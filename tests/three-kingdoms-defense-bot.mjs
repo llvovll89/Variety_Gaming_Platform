@@ -3,15 +3,17 @@
  * 이 봇이 대체로 중반까지 버티고 가끔 평정하면, 진형·사건을 쓰는 사람은 충분히 깰 수 있다.
  */
 export function makeBot(E, D) {
-  const ORDER = { spear: [4, 3, 2], cavalry: [4, 3, 2], archer: [2, 1, 3, 0], strategist: [0, 1, 2] };
+  // 창·기병은 순환로에 붙은 바깥 칸, 궁병은 한 칸 안쪽, 책사는 가운데.
+  const LAYER = { spear: [0], cavalry: [0, 1], archer: [1, 0], strategist: [2, 1, 0] };
+  const layerOf = (r, c) => Math.min(r, c, D.ROWS - 1 - r, D.COLS - 1 - c);
   const units = s => [...E.onGrid(s), ...s.bench.filter(Boolean)];
   function place(s) {
     for (let i = 0; i < D.BENCH; i++) {
       const unit = s.bench[i];
       if (!unit || E.onGrid(s).length >= E.capOf(s)) continue;
       const role = D.UNIT_BY_ID[unit.id].role;
-      search: for (const c of ORDER[role]) for (let r = 0; r < D.ROWS; r++) {
-        if (!s.grid[E.gridIndex(r, c)]) { E.move(s, { kind: 'bench', i }, { kind: 'grid', r, c }); break search; }
+      search: for (const layer of LAYER[role]) for (let r = 0; r < D.ROWS; r++) for (let c = 0; c < D.COLS; c++) {
+        if (layerOf(r, c) === layer && !s.grid[E.gridIndex(r, c)]) { E.move(s, { kind: 'bench', i }, { kind: 'grid', r, c }); break search; }
       }
     }
   }

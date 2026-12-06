@@ -1,17 +1,19 @@
 import {
-  BENCH, boardCap, COLS, ENEMIES, EVENTS, FACTIONS, FIELD_END, FORMATIONS, hpScale, MONARCHS, REROLL_COST, REWARDS, ROLES, ROWS,
+  BENCH, boardCap, CASTLE_D, COLS, ENEMIES, EVENTS, FACTIONS, FORMATIONS, LAP, pathPoint, hpScale, MONARCHS, REROLL_COST, REWARDS, ROLES, ROWS,
   SHOP, shopOdds, STAR_MULT, START_GOLD, SYNERGIES, UNIT_BY_ID, UNITS, WAVES,
   type Buff, type EnemyKind, type Faction, type MonarchId, type RewardId, type Role, type Spawn,
 } from './data';
 
 export interface Unit { uid: number; id: string; star: number; cd: number }
-export interface Enemy { eid: number; kind: EnemyKind; lane: number; x: number; hp: number; maxHp: number; hitAt: number }
+/** d는 순환로를 따라 걸은 거리(바퀴를 넘어 계속 는다). nextHit에 닿으면 성을 치고 한 바퀴 뒤로 미룬다. */
+export interface Enemy { eid: number; kind: EnemyKind; d: number; nextHit: number; hp: number; maxHp: number; hitAt: number }
+export const enemyPos = (e: Enemy) => pathPoint(e.d);
 export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: number };
 export type Fx =
-  | { kind: 'shot'; role: Role; r: number; c: number; lane: number; x: number; at: number; crit: boolean }
+  | { kind: 'shot'; role: Role; r: number; c: number; tx: number; ty: number; at: number; crit: boolean }
   | { kind: 'fire'; at: number }
-  | { kind: 'poof'; lane: number; x: number; at: number; boss: boolean }
-  | { kind: 'text'; lane: number; x: number; text: string; at: number; tone: 'gold' | 'leak' | 'crit' };
+  | { kind: 'poof'; x: number; y: number; at: number; boss: boolean }
+  | { kind: 'text'; x: number; y: number; text: string; at: number; tone: 'gold' | 'leak' | 'crit' };
 export type Phase = 'plan' | 'battle' | 'reward' | 'won' | 'lost';
 
 export interface RunState {
@@ -267,9 +269,9 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
   for (let i = 0; i < count; i++) {
     const roll = rand(s);
     const kind: EnemyKind = wave >= 3 && roll < 0.22 ? 'brute' : wave >= 4 && roll < 0.44 ? 'rider' : 'soldier';
-    spawns.push({ at: i * gap, kind, lane: Math.floor(rand(s) * ROWS) });
+    spawns.push({ at: i * gap, kind });
   }
-  if (boss) spawns.push({ at: count * gap * 0.5, kind: boss, lane: Math.floor(rand(s) * ROWS) });
+  if (boss) spawns.push({ at: count * gap * 0.5, kind: boss });
   return spawns.sort((a, b) => a.at - b.at);
 }
 
@@ -311,10 +313,11 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number) {
   enemy.hitAt = s.time;
   if (enemy.hp > 0) return;
   const info = ENEMIES[enemy.kind];
-  s.fx.push({ kind: 'poof', lane: enemy.lane, x: enemy.x, at: s.time, boss: !!info.boss });
+  const p = enemyPos(enemy);
+  s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss });
   let gold = info.gold;
   if (qunTier >= 0 && rand(s) < [0.2, 0.45][qunTier]) gold++;
-  if (gold > 0) { s.gold += gold; s.fx.push({ kind: 'text', lane: enemy.lane, x: enemy.x, text: `+${gold}`, at: s.time, tone: 'gold' }); }
+  if (gold > 0) { s.gold += gold; s.fx.push({ kind: 'text', x: p.x, y: p.y, text: `+${gold}`, at: s.time, tone: 'gold' }); }
   s.stats.kills++;
 }
 
@@ -338,31 +341,31 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
     const sp = s.spawns[s.spawnIdx++];
     const info = ENEMIES[sp.kind];
     const hp = info.boss ? info.hp : info.hp * scale;
-    s.enemies.push({ eid: s.nextEid++, kind: sp.kind, lane: sp.lane, x: FIELD_END, hp, maxHp: hp, hitAt: -1 });
+    s.enemies.push({ eid: s.nextEid++, kind: sp.kind, d: 0, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1 });
   }
 
-  for (const e of s.enemies) e.x -= ENEMIES[e.kind].speed * (1 - a.slow) * dt;
+  for (const e of s.enemies) e.d += ENEMIES[e.kind].speed * (1 - a.slow) * dt;
+  const pos = new Map(s.enemies.map(e => [e, pathPoint(e.d)]));
 
   for (const at of team) {
     at.unit.cd -= dt;
     if (at.unit.cd > 0) continue;
     const def = UNIT_BY_ID[at.unit.id];
     const role = ROLES[def.role];
-    const reach = (e: Enemy) => e.hp > 0 && e.x - (at.c + 1) <= at.range
-      && (role.lanes === 'all' || e.lane === at.r || (role.lanes === 'adjacent' && Math.abs(e.lane - at.r) === 1));
+    const cx = at.c + 0.5, cy = at.r + 0.5;
+    const reach = (e: Enemy) => { const p = pos.get(e)!; return e.hp > 0 && Math.hypot(p.x - cx, p.y - cy) <= at.range; };
     const inRange = s.enemies.filter(reach);
     if (inRange.length === 0) continue;
     at.unit.cd = at.interval;
     const crit = at.crit > 0 && rand(s) < at.crit;
     const dmg = at.dmg * (crit ? 2 : 1);
-    // 책사는 레인마다 가장 앞선 적을 동시에 친다. 나머지는 가장 앞선 적 하나.
-    const targets = role.lanes === 'all'
-      ? [...new Set(inRange.map(e => e.lane))].map(lane => inRange.filter(e => e.lane === lane).reduce((m, e) => (e.x < m.x ? e : m)))
-      : [inRange.reduce((m, e) => (e.x < m.x ? e : m))];
+    // 가장 멀리 걸어온(성에 가장 가까운) 적부터. 책사는 그런 적 여럿을 동시에 친다.
+    const targets = [...inRange].sort((p, q) => q.d - p.d).slice(0, role.targets);
     for (const target of targets) {
-      s.fx.push({ kind: 'shot', role: def.role, r: at.r, c: at.c, lane: target.lane, x: target.x, at: s.time, crit });
+      const tp = pos.get(target)!;
+      s.fx.push({ kind: 'shot', role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit });
       if (role.splash > 0) {
-        for (const e of s.enemies) if (e !== target && e.hp > 0 && e.lane === target.lane && Math.abs(e.x - target.x) <= role.splash) damage(s, e, dmg * 0.6, qunTier);
+        for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) damage(s, e, dmg * 0.6, qunTier); }
       }
       damage(s, target, dmg, qunTier);
     }
@@ -375,12 +378,14 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   }
 
   for (const e of s.enemies) {
-    if (e.hp > 0 && e.x <= COLS) {
+    // 성 앞을 지날 때마다 친다. 죽지 않으면 계속 돌며 다음 바퀴에 또 친다.
+    if (e.hp > 0 && e.d >= e.nextHit) {
+      e.nextHit += LAP;
       const leak = ENEMIES[e.kind].leak;
       s.hp -= leak;
       s.stats.leaked += leak;
-      e.hp = 0;
-      s.fx.push({ kind: 'text', lane: e.lane, x: COLS, text: `-${leak}`, at: s.time, tone: 'leak' });
+      const p = pathPoint(e.d);
+      s.fx.push({ kind: 'text', x: p.x, y: p.y, text: `-${leak}`, at: s.time, tone: 'leak' });
     }
   }
   s.enemies = s.enemies.filter(e => e.hp > 0);
