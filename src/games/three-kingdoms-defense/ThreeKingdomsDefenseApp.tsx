@@ -467,7 +467,9 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
             })}
           </div>
 
-          {selUnit && selDef ? (
+          {/* 정보 창은 모병 창 위에 겹친다. 창 높이가 바뀌면 전장 캔버스가 줄어 판이 다시 배치되고, 누르려던 칸이 손가락 밑에서 달아난다. */}
+          <div className="td-trade">
+          {selUnit && selDef && (
             <div className="td-info" style={{ '--td-faction': FACTIONS[selDef.faction].color } as CSSProperties}>
               <Portrait id={selUnit.id} star={selUnit.star} className="td-info-face" />
               <div className="td-info-body">
@@ -482,8 +484,8 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
               </div>
               {plan && <button type="button" className="td-secondary td-sell" onClick={doSell}>내보내기<small>금 +{unitValue(selUnit)}</small></button>}
             </div>
-          ) : (
-            <div className="td-shop" role="group" aria-label="모병" data-title="모병">
+          )}
+            <div className="td-shop" role="group" aria-label="모병" data-title="모병" inert={!!selUnit}>
               {s.shop.map((id, slot) => {
                 if (!id) return <span key={slot} className="td-slip" data-empty="" aria-hidden="true" />;
                 const def = UNIT_BY_ID[id];
@@ -504,7 +506,7 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
                 );
               })}
             </div>
-          )}
+          </div>
 
           <div className="td-actions" data-title="명령">
             <button type="button" className="td-secondary" disabled={!plan} onClick={doReroll}>

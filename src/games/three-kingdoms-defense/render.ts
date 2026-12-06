@@ -23,16 +23,21 @@ export interface View {
   offX: number; offY: number;
 }
 
+const fitScale = (w: number, h: number, show: number) => {
+  const s = Math.min(w / ((BOARD + show + 0.4) * T), h / ((BOARD + 0.8) * T));
+  return s >= 3 ? Math.floor(s) : Math.max(0.75, Math.floor(s * 4) / 4);
+};
+/** 좁은 화면에서 성을 다 보이려 하면 진지 칸이 손가락보다 작아진다. 그때는 성문 쪽만 남기고 성 왼쪽을 화면 밖으로 민다. */
+const CASTLE_PEEK = 1.3;
+
 export function viewOf(w: number, h: number): View {
-  const needW = (BOARD + CASTLE_W + 0.6) * T, needH = (BOARD + 0.8) * T;
-  let scale = Math.min(w / needW, h / needH);
-  scale = scale >= 3 ? Math.floor(scale) : Math.max(0.75, Math.floor(scale * 4) / 4);
-  const cols = Math.ceil(w / (T * scale)) + 1, rows = Math.ceil(h / (T * scale)) + 1;
-  const groupW = BOARD + CASTLE_W;
-  const bx = Math.max(CASTLE_W, Math.floor((cols - groupW) / 2) + CASTLE_W);
-  const by = Math.max(0, Math.floor((rows - BOARD) / 2));
-  // 판(성 포함)이 화면 가운데에 오도록 세계를 민다.
-  const groupCenterX = (bx - CASTLE_W + groupW / 2) * T * scale, groupCenterY = (by + BOARD / 2) * T * scale;
+  let show = CASTLE_W, scale = fitScale(w, h, show);
+  if (scale < 2 && fitScale(w, h, CASTLE_PEEK) > scale) { show = CASTLE_PEEK; scale = fitScale(w, h, show); }
+  const cols = Math.ceil(w / (T * scale)) + 3, rows = Math.ceil(h / (T * scale)) + 3;
+  const bx = Math.max(CASTLE_W, Math.round(cols / 2 - BOARD / 2 + show / 2));
+  const by = Math.max(0, Math.round(rows / 2 - BOARD / 2));
+  // 보일 부분(판 + 성의 show칸)이 화면 가운데에 오도록 세계를 민다.
+  const groupCenterX = (bx + BOARD / 2 - show / 2) * T * scale, groupCenterY = (by + BOARD / 2) * T * scale;
   return { w, h, scale, cols, rows, bx, by, offX: Math.round(w / 2 - groupCenterX), offY: Math.round(h / 2 - groupCenterY) };
 }
 
