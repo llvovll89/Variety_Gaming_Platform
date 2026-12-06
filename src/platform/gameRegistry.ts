@@ -15,6 +15,7 @@ const KidsRhythmApp = lazy(() => import('../games/kids-rhythm/KidsRhythmApp'));
 const HachupingWhackAMoleApp = lazy(() => import('../games/hachuping-whack-a-mole/HachupingWhackAMoleApp'));
 const ThreeKingdomsApp = lazy(() => import('../games/three-kingdoms/ThreeKingdomsApp'));
 const ThreeKingdomsCardApp = lazy(() => import('../games/three-kingdoms-card/ThreeKingdomsCardApp'));
+const ThreeKingdomsDefenseApp = lazy(() => import('../games/three-kingdoms-defense/ThreeKingdomsDefenseApp'));
 const NightTrainApp = lazy(() => import('../games/night-train/NightTrainApp'));
 // Records data is tiny and code-free, so it loads with the registry (unlike the games themselves).
 import { meta as NightTrainMeta } from '../games/night-train/meta';
@@ -24,6 +25,7 @@ import { meta as TenSecondsMeta } from '../games/ten-seconds/meta';
 import { meta as FantasyTacticsMeta } from '../games/fantasy-tactics/meta';
 import { meta as EchoMazeMeta } from '../games/echo-maze/meta';
 import { meta as ThreeKingdomsCardMeta } from '../games/three-kingdoms-card/meta';
+import { meta as ThreeKingdomsDefenseMeta } from '../games/three-kingdoms-defense/meta';
 import { meta as ThreeKingdomsMeta } from '../games/three-kingdoms/meta';
 import { meta as HachupingSlitherMeta } from '../games/hachuping-slither/meta';
 import { meta as HachupingDodgeMeta } from '../games/hachuping-dodge/meta';
@@ -185,6 +187,21 @@ export const GAMES: GameDefinition[] = [
     play: { duration: '5분부터 가볍게', minutes: 5, controls: '한 손 터치', experience: '장수 수집 · 영지', save: '진행 자동 저장' },
     resume: { key: 'three-kingdoms-local-v2', label: () => import('../games/three-kingdoms-card/resume').then(m => m.resumeLabel()) },
     Component: ThreeKingdomsCardApp,
+  },
+  {
+    id: "three-kingdoms-defense",
+    meta: ThreeKingdomsDefenseMeta,
+    title: "삼국 진형 디펜스",
+    description: "죽간에서 장수를 뽑아 진형을 짜고, 연의의 장면을 재현해 황건적에게서 성을 지키는 랜덤 디펜스",
+    thumbnail: '/art/hub/three-kingdoms-defense.jpg',
+    cover: '/art/hub/three-kingdoms-defense-large.jpg',
+    previewThumbnail: '/art/hub/three-kingdoms-defense-small.jpg',
+    spotlightText: "어린진, 학익진, 도원결의. 운으로 받은 장수로 진형을 완성하세요.",
+    accentColor: "#e2b04a",
+    genres: ["전략"],
+    tags: ["삼국지", "디펜스", "랜덤", "합성", "진형"],
+    play: { duration: '10~15분 / 한 판', minutes: 12, controls: '터치 · 마우스 · 키보드', experience: '장수 합성 · 진형 퍼즐', save: '한 판씩 플레이' },
+    Component: ThreeKingdomsDefenseApp,
   },
   {
     id: "three-kingdoms",
