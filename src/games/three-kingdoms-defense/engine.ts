@@ -10,6 +10,7 @@ export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: n
 export type Fx =
   | { kind: 'shot'; role: Role; r: number; c: number; lane: number; x: number; at: number; crit: boolean }
   | { kind: 'fire'; at: number }
+  | { kind: 'poof'; lane: number; x: number; at: number; boss: boolean }
   | { kind: 'text'; lane: number; x: number; text: string; at: number; tone: 'gold' | 'leak' | 'crit' };
 export type Phase = 'plan' | 'battle' | 'reward' | 'won' | 'lost';
 
@@ -310,6 +311,7 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number) {
   enemy.hitAt = s.time;
   if (enemy.hp > 0) return;
   const info = ENEMIES[enemy.kind];
+  s.fx.push({ kind: 'poof', lane: enemy.lane, x: enemy.x, at: s.time, boss: !!info.boss });
   let gold = info.gold;
   if (qunTier >= 0 && rand(s) < [0.2, 0.45][qunTier]) gold++;
   if (gold > 0) { s.gold += gold; s.fx.push({ kind: 'text', lane: enemy.lane, x: enemy.x, text: `+${gold}`, at: s.time, tone: 'gold' }); }

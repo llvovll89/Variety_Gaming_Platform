@@ -21,28 +21,37 @@ import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import { toParticle } from '../../shared/korean';
 import {
   BENCH, EVENTS, FACTIONS, FORMATIONS, MONARCHS, REROLL_COST, REWARDS, ROLES, STAR_MULT, SYNERGIES, UNIT_BY_ID, WAVES, waveName,
-  type MonarchId,
+  type MonarchId, type RewardId,
 } from './data';
 import {
   analyze, buy, capOf, chooseReward, interestCap, move, newRun, onGrid, reroll, scoreOf, sell, startBattle, step, unitAt, unitValue,
   type Loc, type RunState, type Unit,
 } from './engine';
-import { cellAt, draw, drawPortrait, viewOf } from './render';
+import { cellAt, draw, drawBust, resetBackground, viewOf } from './render';
 import './defense.css';
 
 const GAME_ID = 'three-kingdoms-defense';
 const UNLOCK_KEY = gameStorageKey(GAME_ID, 'unlocks-v1');
 
 const KIT_THEME = {
-  '--kit-surface': '#2a1a14',
-  '--kit-ink': '#f3e9d2',
+  '--kit-surface': '#2a1812',
+  '--kit-ink': '#f1e6cc',
   '--kit-muted': '#c4ae8c',
-  '--kit-line': '#5a3a2a',
-  '--kit-accent': '#e2b04a',
-  '--kit-on-accent': '#2a1a14',
-  '--kit-radius': '10px',
-  '--kit-backdrop': '#0b0605c0',
+  '--kit-line': '#5e3d2a',
+  '--kit-accent': '#d6a548',
+  '--kit-on-accent': '#23140f',
+  '--kit-radius': '8px',
+  '--kit-backdrop': '#0b0605c8',
 } as CSSProperties;
+
+/** 시너지·사건·보상을 한 글자 인장으로. 같은 뜻은 늘 같은 글자다. */
+const SEAL: Record<string, string> = {
+  wei: '魏', shu: '蜀', wu: '吳', qun: '群', spear: '槍', cavalry: '騎', archer: '弓', strategist: '策',
+  peach: '義', cottage: '廬', redcliff: '火', chain: '環', emperor: '帝', betrayal: '叛',
+  fish: '魚', crane: '鶴', snake: '蛇',
+};
+const REWARD_SEAL: Record<RewardId, string> = { gold: '金', recruit: '才', tactics: '書', walls: '城', command: '統', crossbow: '弩', saddle: '鐙', fire: '炎', pike: '矛', granary: '糧' };
+const sealColor = (key: string) => (key in FACTIONS ? FACTIONS[key as keyof typeof FACTIONS].color : key === 'risky' ? '#b8322a' : '#6b4a2e');
 
 interface Unlocks { bestWave: number; cleared: boolean }
 function readUnlocks(): Unlocks {
@@ -83,10 +92,32 @@ const HELP_PAGES = [
 
 const sameLoc = (a: Loc | null, b: Loc | null) => !!a && !!b && a.kind === b.kind && (a.kind === 'grid' ? b.kind === 'grid' && a.r === b.r && a.c === b.c : b.kind === 'bench' && a.i === b.i);
 
-function Portrait({ unit }: { unit: Unit }) {
+function Portrait({ id, star = 1, className = 'td-portrait' }: { id: string; star?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => { if (ref.current) drawPortrait(ref.current, unit); }, [unit, unit.star]);
-  return <canvas ref={ref} className="td-portrait" aria-hidden="true" />;
+  useEffect(() => { if (ref.current) drawBust(ref.current, id, { star }); }, [id, star]);
+  return <canvas ref={ref} className={className} aria-hidden="true" />;
+}
+
+/** 메뉴의 군주 전신상. 깃발이 펄럭이도록 이 캔버스만 따로 움직인다. */
+function Hero({ id }: { id: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let frame = 0;
+    const loop = (now: number) => {
+      drawBust(el, id, { full: true, t: calm ? 0 : now / 1000 });
+      if (!calm) frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [id]);
+  return <canvas ref={ref} className="td-hero-figure" aria-hidden="true" />;
+}
+
+function Seal({ k, glyph, on = true }: { k: string; glyph?: string; on?: boolean }) {
+  return <span className="td-seal-mini" data-off={!on || undefined} style={{ '--td-seal': sealColor(k) } as CSSProperties} aria-hidden="true">{glyph ?? SEAL[k]}</span>;
 }
 
 export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
@@ -117,6 +148,8 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
   const analysisRef = useRef(analysis);
   useEffect(() => { selectedRef.current = selected; analysisRef.current = analysis; });
 
+  useEffect(() => { document.fonts?.ready.then(resetBackground).catch(() => undefined); }, []);
+
   const say = useCallback((text: string) => setToast({ text, key: Date.now() }), []);
   useEffect(() => {
     if (!toast) return;
@@ -142,7 +175,7 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
     if (cur && cur.notes.length) { say(cur.notes.join(' · ')); cur.notes = []; }
   }, [say]);
 
-  // 그리기 + 전투 진행. 정비 중에도 진형 붓선이 숨 쉬도록 계속 그린다.
+  // 그리기 + 전투 진행. 정비 중에도 진형 붓선과 깃발이 움직이도록 계속 그린다.
   useEffect(() => {
     if (screen !== 'playing') return;
     const el = canvas.current;
@@ -171,7 +204,8 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
       const sel = selectedRef.current;
       draw(ctx, viewOf(box.width, box.height), {
         state: cur, analysis: analysisRef.current ?? analyze(cur), t: now / 1000,
-        selected: sel?.kind === 'grid' ? { r: sel.r, c: sel.c } : null, calm,
+        selected: sel?.kind === 'grid' ? { r: sel.r, c: sel.c } : null,
+        holding: !!sel && cur.phase === 'plan', calm, dpr,
       });
     };
     frame = requestAnimationFrame(loop);
@@ -286,36 +320,42 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
     const best = records.best('campaign');
     const chosen = MONARCHS.find(m => m.id === monarch)!;
     return (
-      <div className="td-root" style={KIT_THEME}>
+      <div className="td-root td-root-menu" style={KIT_THEME}>
         <header className="td-top">
           <button type="button" className="td-icon" onClick={onExit} aria-label="게임 목록"><ArrowLeftIcon size={20} weight="bold" /></button>
           <span />
           <button type="button" className="td-icon" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
         </header>
         <main className="td-menu">
-          <div className="td-hero">
-            <p className="td-chapter">제1장 황건적의 난</p>
-            <h1 className="td-title">삼국<br />진형 디펜스</h1>
-            <p className="td-lead">장수를 모아 진형을 짜고, 열다섯 차례 몰려오는 황건적에게서 성을 지켜요.</p>
-          </div>
-          <fieldset className="td-monarchs">
-            <legend>군주 고르기</legend>
-            {MONARCHS.map(m => {
-              const open = isUnlocked(m.id, unlocks);
-              return (
-                <button key={m.id} type="button" className="td-monarch" aria-pressed={monarch === m.id} disabled={!open}
-                  style={{ '--td-faction': FACTIONS[m.faction].color } as CSSProperties} onClick={() => setMonarch(m.id)}>
-                  <span className="td-seal" aria-hidden="true">{m.name[0]}</span>
-                  <span className="td-monarch-text">
-                    <b>{m.name} <small>{m.title}</small></b>
-                    <span>{open ? m.text : <><LockSimpleIcon size={14} weight="bold" /> {m.unlock}하면 열려요</>}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </fieldset>
-          <button type="button" className="td-primary" onClick={start}>{chosen.name}{toParticle(chosen.name)} 출진</button>
-          <p className="td-note">{best === null ? '한 판은 10~15분이에요.' : `최고 ${best.toLocaleString()}점 · 가장 멀리 ${Math.min(WAVES, unlocks.bestWave)}웨이브`}</p>
+          <section className="td-stage" style={{ '--td-faction': FACTIONS[chosen.faction].color } as CSSProperties}>
+            <div className="td-mountains" aria-hidden="true" />
+            <Hero id={chosen.id} />
+            <div className="td-hero">
+              <p className="td-chapter">제1장 황건적의 난</p>
+              <h1 className="td-title"><span>삼국</span><span>진형 디펜스</span></h1>
+              <p className="td-lead">장수를 모아 진형을 짜고,<br />열다섯 차례 몰려오는 황건적에게서 성을 지켜요.</p>
+            </div>
+          </section>
+          <section className="td-pick">
+            <fieldset className="td-monarchs">
+              <legend>군주를 고르세요</legend>
+              {MONARCHS.map(m => {
+                const open = isUnlocked(m.id, unlocks);
+                return (
+                  <button key={m.id} type="button" className="td-monarch" aria-pressed={monarch === m.id} disabled={!open}
+                    style={{ '--td-faction': FACTIONS[m.faction].color } as CSSProperties} onClick={() => setMonarch(m.id)}>
+                    <span className="td-monarch-face"><Portrait id={m.id} className="td-monarch-canvas" /></span>
+                    <span className="td-monarch-text">
+                      <b>{m.name}<small>{m.title}</small></b>
+                      <span>{open ? m.text : <><LockSimpleIcon size={14} weight="bold" /> {m.unlock}하면 열려요</>}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </fieldset>
+            <button type="button" className="td-primary td-start" onClick={start}>{chosen.name}{toParticle(chosen.name)} 출진</button>
+            <p className="td-note">{best === null ? '한 판은 10~15분이에요.' : `최고 ${best.toLocaleString()}점 · 가장 멀리 ${Math.min(WAVES, unlocks.bestWave)}웨이브`}</p>
+          </section>
         </main>
         {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
       </div>
@@ -328,12 +368,20 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
   const selBuff = selUnit ? analysis.buffs.get(selUnit.uid) : undefined;
   const interest = Math.min(interestCap(s), Math.floor(s.gold / 10));
   const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.tier - a.tier || b.count - a.count);
+  const owned = [...onGrid(s), ...s.bench.filter((x): x is Unit => !!x)];
 
   return (
     <div className="td-root" style={KIT_THEME}>
-      <header className="td-top">
+      <header className="td-top td-top-play">
         <button type="button" className="td-icon" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
-        <h1 className="td-wave"><b>{s.wave}</b><small>/{WAVES}</small> {waveName(s.wave)}</h1>
+        <div className="td-wave">
+          <h1><b>{s.wave}</b><small>/{WAVES}</small> <span>{waveName(s.wave)}</span></h1>
+          <ol className="td-scroll" aria-hidden="true">
+            {Array.from({ length: WAVES }, (_, i) => (
+              <li key={i} data-done={i + 1 < s.wave || undefined} data-now={i + 1 === s.wave || undefined} data-boss={[5, 10, 15].includes(i + 1) || undefined} />
+            ))}
+          </ol>
+        </div>
         <div className="td-top-right">
           <button type="button" className="td-icon" aria-pressed={speed === 2} onClick={() => setSpeed(v => (v === 1 ? 2 : 1))} aria-label={speed === 2 ? '보통 빠르기로' : '두 배 빠르기로'}>
             <FastForwardIcon size={20} weight={speed === 2 ? 'fill' : 'regular'} />
@@ -344,10 +392,14 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
       </header>
 
       <div className="td-hud" role="status">
-        <span className="td-stat" data-low={s.hp <= 5 || undefined}><i>성</i><b>{s.hp}</b>/{s.maxHp}</span>
-        <span className="td-stat"><i>금</i><b>{s.gold}</b>{plan && interest > 0 && <small>이자 +{interest}</small>}</span>
-        <span className="td-stat"><i>통솔</i><b>{onGrid(s).length}</b>/{capOf(s)}</span>
-        {battling && <span className="td-stat"><i>남은 적</i><b>{s.spawns.length - s.spawnIdx + s.enemies.length}</b></span>}
+        <span className="td-chip td-chip-hp" data-low={s.hp <= 5 || undefined}>
+          <i className="td-ico td-ico-castle" aria-hidden="true" /><span className="td-chip-label">성</span>
+          <b>{s.hp}</b><small>/{s.maxHp}</small>
+          <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
+        </span>
+        <span className="td-chip"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>{plan && interest > 0 && <small className="td-gain">이자 +{interest}</small>}</span>
+        <span className="td-chip"><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">통솔</span><b>{onGrid(s).length}</b><small>/{capOf(s)}</small></span>
+        {battling && <span className="td-chip td-chip-text"><span className="td-chip-label" data-show="">남은 적</span><b>{s.spawns.length - s.spawnIdx + s.enemies.length}</b></span>}
       </div>
 
       <main className="td-play">
@@ -360,13 +412,16 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
           {analysis.events.length > 0 && (
             <section>
               <h2>연의 사건</h2>
-              <ul>{analysis.events.map(id => { const e = EVENTS.find(x => x.id === id)!; return <li key={id} className="td-event" data-risky={e.risky || undefined}><b>{e.name}</b><span>{e.text}</span></li>; })}</ul>
+              <ul>{analysis.events.map(id => {
+                const e = EVENTS.find(x => x.id === id)!;
+                return <li key={id} className="td-row td-event" data-risky={e.risky || undefined}><Seal k={e.risky ? 'risky' : 'event'} glyph={SEAL[id]} /><span><b>{e.name}</b><em>{e.text}</em></span></li>;
+              })}</ul>
             </section>
           )}
           {analysis.formations.length > 0 && (
             <section>
               <h2>진형</h2>
-              <ul>{analysis.formations.map(f => <li key={f.id} className="td-formation"><b>{f.name}</b><span>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</span></li>)}</ul>
+              <ul>{analysis.formations.map(f => <li key={f.id} className="td-row td-formation"><Seal k="formation" glyph={SEAL[f.id]} /><span><b>{f.name}</b><em>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</em></span></li>)}</ul>
             </section>
           )}
           <section>
@@ -374,10 +429,14 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
             {activeSyn.length === 0 ? <p className="td-empty">장수를 세우면 세력·병종 시너지가 보여요.</p> : (
               <ul>{activeSyn.map(x => {
                 const syn = SYNERGIES.find(y => y.key === x.key)!;
+                const goal = x.next ?? syn.tiers[syn.tiers.length - 1];
                 return (
-                  <li key={x.key} className="td-syn" data-on={x.tier >= 0 || undefined}>
-                    <b>{x.name} {x.count}{x.next !== null && <small>/{x.next}</small>}</b>
-                    <span>{x.tier >= 0 ? syn.describe(x.tier) : `${x.next}명이면 ${syn.describe(0)}`}</span>
+                  <li key={x.key} className="td-row td-syn" data-on={x.tier >= 0 || undefined}>
+                    <Seal k={x.key} on={x.tier >= 0} />
+                    <span>
+                      <b>{x.name}<span className="td-pips" aria-label={`${x.count}/${goal}명`}>{Array.from({ length: goal }, (_, i) => <i key={i} data-on={i < x.count || undefined} />)}</span></b>
+                      <em>{x.tier >= 0 ? syn.describe(x.tier) : `${x.next}명이면 ${syn.describe(0)}`}</em>
+                    </span>
                   </li>
                 );
               })}</ul>
@@ -392,8 +451,9 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
               const loc: Loc = { kind: 'bench', i };
               return (
                 <button key={i} type="button" className="td-slot" aria-pressed={sameLoc(selected, loc)} onClick={() => pickLoc(loc)}
+                  style={unit ? { '--td-faction': FACTIONS[UNIT_BY_ID[unit.id].faction].color } as CSSProperties : undefined}
                   aria-label={unit ? `대기열 ${i + 1}: ${UNIT_BY_ID[unit.id].name} ★${unit.star}` : `대기열 ${i + 1}: 빈 자리`}>
-                  {unit && <><Portrait unit={unit} /><span className="td-slot-name">{UNIT_BY_ID[unit.id].name}</span></>}
+                  {unit && <><Portrait id={unit.id} star={unit.star} /><span className="td-slot-star" data-star={unit.star}>{'★'.repeat(unit.star)}</span><span className="td-slot-name">{UNIT_BY_ID[unit.id].name}</span></>}
                 </button>
               );
             })}
@@ -401,30 +461,37 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
 
           {selUnit && selDef ? (
             <div className="td-info" style={{ '--td-faction': FACTIONS[selDef.faction].color } as CSSProperties}>
-              <p><b>{selDef.name}</b> {'★'.repeat(selUnit.star)} <span>{FACTIONS[selDef.faction].name} · {ROLES[selDef.role].name}</span></p>
-              <p className="td-info-stats">
-                공격 {Math.round(selDef.atk * STAR_MULT[selUnit.star] * (1 + (selBuff?.atk ?? 0)))}
-                {' · '}{(selDef.interval / (1 + (selBuff?.speed ?? 0))).toFixed(2)}초마다
-                {' · '}{selDef.role === 'strategist' ? '모든 길' : `사거리 ${ROLES[selDef.role].range + (selBuff?.range ?? 0)}칸`}
-              </p>
-              <p className="td-info-hint">{plan ? '빈 칸이나 다른 장수를 누르면 옮기거나 맞바꿔요.' : '전투 중에는 옮길 수 없어요.'}</p>
-              {plan && <button type="button" className="td-secondary" onClick={doSell}>내보내기 · 금 +{unitValue(selUnit)}</button>}
+              <Portrait id={selUnit.id} star={selUnit.star} className="td-info-face" />
+              <div className="td-info-body">
+                <p className="td-info-name"><b>{selDef.name}</b> <span className="td-info-star" data-star={selUnit.star}>{'★'.repeat(selUnit.star)}</span></p>
+                <p className="td-info-tags"><Seal k={selDef.faction} /> {FACTIONS[selDef.faction].name} <Seal k={selDef.role} /> {ROLES[selDef.role].name}</p>
+                <dl className="td-info-stats">
+                  <div><dt>공격</dt><dd>{Math.round(selDef.atk * STAR_MULT[selUnit.star] * (1 + (selBuff?.atk ?? 0)))}</dd></div>
+                  <div><dt>간격</dt><dd>{(selDef.interval / (1 + (selBuff?.speed ?? 0))).toFixed(2)}초</dd></div>
+                  <div><dt>사거리</dt><dd>{selDef.role === 'strategist' ? '모든 길' : `${ROLES[selDef.role].range + (selBuff?.range ?? 0)}칸`}</dd></div>
+                </dl>
+                <p className="td-info-hint">{plan ? '빈 칸이나 다른 장수를 누르면 옮기거나 맞바꿔요.' : '전투 중에는 옮길 수 없어요.'}</p>
+              </div>
+              {plan && <button type="button" className="td-secondary td-sell" onClick={doSell}>내보내기<small>금 +{unitValue(selUnit)}</small></button>}
             </div>
           ) : (
             <div className="td-shop" role="group" aria-label="죽간 상점">
               {s.shop.map((id, slot) => {
                 if (!id) return <span key={slot} className="td-slip" data-empty="" aria-hidden="true" />;
                 const def = UNIT_BY_ID[id];
-                const owned = [...onGrid(s), ...s.bench.filter((x): x is Unit => !!x)].filter(x => x.id === id && x.star === 1).length;
+                const have = owned.filter(x => x.id === id && x.star === 1).length;
                 return (
                   <button key={slot} type="button" className="td-slip" disabled={!plan} onClick={() => doBuy(slot)} data-tier={def.cost}
-                    data-afford={s.gold >= def.cost || undefined}
+                    data-afford={s.gold >= def.cost || undefined} data-merge={have >= 2 || undefined}
                     style={{ '--td-faction': FACTIONS[def.faction].color } as CSSProperties}
-                    aria-label={`${def.name}, ${FACTIONS[def.faction].name} ${ROLES[def.role].name}, 금 ${def.cost}${owned ? `, ${owned}장 보유` : ''}`}>
-                    <span className="td-slip-cost" aria-hidden="true">{def.cost}</span>
+                    aria-label={`${def.name}, ${FACTIONS[def.faction].name} ${ROLES[def.role].name}, 금 ${def.cost}${have ? `, ${have}장 보유` : ''}`}>
+                    <span className="td-slip-face" aria-hidden="true"><Portrait id={id} className="td-slip-canvas" /></span>
                     <span className="td-slip-name" aria-hidden="true">{def.name}</span>
-                    <span className="td-slip-tag" aria-hidden="true">{FACTIONS[def.faction].name}<br />{ROLES[def.role].name}</span>
-                    {owned > 0 && <span className="td-slip-owned" aria-hidden="true">{'●'.repeat(owned)}</span>}
+                    <span className="td-slip-foot" aria-hidden="true">
+                      <span className="td-slip-cost">{def.cost}</span>
+                      <span className="td-slip-role">{SEAL[def.role]}</span>
+                    </span>
+                    {have > 0 && <span className="td-slip-owned" aria-hidden="true">{have >= 2 ? '합성!' : '●'.repeat(have)}</span>}
                   </button>
                 );
               })}
@@ -433,21 +500,22 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
 
           <div className="td-actions">
             <button type="button" className="td-secondary" disabled={!plan} onClick={doReroll}>
-              <ArrowsClockwiseIcon size={16} weight="bold" /> {s.freeRerolls > 0 ? '새로고침 무료' : `새로고침 ${REROLL_COST}`}
+              <ArrowsClockwiseIcon size={16} weight="bold" /> {s.freeRerolls > 0 ? '새로고침 무료' : <>새로고침 <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{REROLL_COST}</>}
             </button>
-            <button type="button" className="td-primary" disabled={!plan} onClick={doBattle}>{battling ? '전투 중' : '출진'}</button>
+            <button type="button" className="td-primary td-go" disabled={!plan} onClick={doBattle}>{battling ? '전투 중' : '출진'}</button>
           </div>
         </section>
       </main>
 
       {s.phase === 'reward' && !paused && !help && (
         <GameDialog label="전공 보상" onClose={() => undefined} dismissible={false}>
-          <p className="kit-eyebrow">{s.wave}웨이브 방어 성공</p>
-          <h2 className="kit-title">전공 보상을 하나 고르세요</h2>
+          <p className="td-reward-eyebrow">{s.wave}웨이브 방어 성공</p>
+          <h2 className="kit-title td-reward-title">전공 보상을 하나 고르세요</h2>
           <div className="td-rewards">
             {s.rewardChoices.map((id, i) => (
               <button key={id} type="button" className="td-reward" data-kit-autofocus={i === 0 ? '' : undefined} onClick={() => doReward(i)}>
-                <b>{REWARDS[id].name}</b><span>{REWARDS[id].text}</span>
+                <span className="td-reward-seal" aria-hidden="true">{REWARD_SEAL[id]}</span>
+                <span className="td-reward-text"><b>{REWARDS[id].name}</b><span>{REWARDS[id].text}</span></span>
               </button>
             ))}
           </div>
