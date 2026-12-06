@@ -27,7 +27,7 @@ import {
   analyze, buy, capOf, chooseReward, interestCap, move, newRun, onGrid, reroll, scoreOf, sell, startBattle, step, unitAt, unitValue,
   type Loc, type RunState, type Unit,
 } from './engine';
-import { cellAt, draw, drawBust, resetBackground, viewOf } from './render';
+import { cellAt, draw, drawBust, viewOf } from './render';
 import './defense.css';
 
 const GAME_ID = 'three-kingdoms-defense';
@@ -116,6 +116,16 @@ function Hero({ id }: { id: string }) {
   return <canvas ref={ref} className="td-hero-figure" aria-hidden="true" />;
 }
 
+/** 상태창 능력치 막대. */
+function StatBar({ label, value, max, text }: { label: string; value: number; max: number; text?: string }) {
+  return (
+    <div className="td-stat">
+      <dt>{label}</dt>
+      <dd><span className="td-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (value / max) * 100)}%` }} /></span>{text ?? value}</dd>
+    </div>
+  );
+}
+
 function Seal({ k, glyph, on = true }: { k: string; glyph?: string; on?: boolean }) {
   return <span className="td-seal-mini" data-off={!on || undefined} style={{ '--td-seal': sealColor(k) } as CSSProperties} aria-hidden="true">{glyph ?? SEAL[k]}</span>;
 }
@@ -147,8 +157,6 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
   const selectedRef = useRef(selected);
   const analysisRef = useRef(analysis);
   useEffect(() => { selectedRef.current = selected; analysisRef.current = analysis; });
-
-  useEffect(() => { document.fonts?.ready.then(resetBackground).catch(() => undefined); }, []);
 
   const say = useCallback((text: string) => setToast({ text, key: Date.now() }), []);
   useEffect(() => {
@@ -408,7 +416,7 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
           {toast && <p key={toast.key} className="td-toast" role="status">{toast.text}</p>}
         </div>
 
-        <aside className="td-side" aria-label="켜진 조합">
+        <aside className="td-side" aria-label="전황" data-title="전황">
           {analysis.events.length > 0 && (
             <section>
               <h2>연의 사건</h2>
@@ -445,7 +453,7 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
         </aside>
 
         <section className="td-dock" aria-label="정비">
-          <div className="td-bench" role="group" aria-label="대기열">
+          <div className="td-bench" role="group" aria-label="대기열" data-title="대기 장수">
             {Array.from({ length: BENCH }, (_, i) => {
               const unit = s.bench[i];
               const loc: Loc = { kind: 'bench', i };
@@ -466,16 +474,16 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
                 <p className="td-info-name"><b>{selDef.name}</b> <span className="td-info-star" data-star={selUnit.star}>{'★'.repeat(selUnit.star)}</span></p>
                 <p className="td-info-tags"><Seal k={selDef.faction} /> {FACTIONS[selDef.faction].name} <Seal k={selDef.role} /> {ROLES[selDef.role].name}</p>
                 <dl className="td-info-stats">
-                  <div><dt>공격</dt><dd>{Math.round(selDef.atk * STAR_MULT[selUnit.star] * (1 + (selBuff?.atk ?? 0)))}</dd></div>
-                  <div><dt>간격</dt><dd>{(selDef.interval / (1 + (selBuff?.speed ?? 0))).toFixed(2)}초</dd></div>
-                  <div><dt>사거리</dt><dd>{selDef.role === 'strategist' ? '모든 길' : `${ROLES[selDef.role].range + (selBuff?.range ?? 0)}칸`}</dd></div>
+                  <StatBar label="공격" value={Math.round(selDef.atk * STAR_MULT[selUnit.star] * (1 + (selBuff?.atk ?? 0)))} max={300} />
+                  <StatBar label="속도" value={1 / (selDef.interval / (1 + (selBuff?.speed ?? 0)))} max={2.5} text={`${(selDef.interval / (1 + (selBuff?.speed ?? 0))).toFixed(2)}초`} />
+                  <StatBar label="사거리" value={selDef.role === 'strategist' ? 12 : ROLES[selDef.role].range + (selBuff?.range ?? 0)} max={12} text={selDef.role === 'strategist' ? '모든 길' : `${ROLES[selDef.role].range + (selBuff?.range ?? 0)}칸`} />
                 </dl>
                 <p className="td-info-hint">{plan ? '빈 칸이나 다른 장수를 누르면 옮기거나 맞바꿔요.' : '전투 중에는 옮길 수 없어요.'}</p>
               </div>
               {plan && <button type="button" className="td-secondary td-sell" onClick={doSell}>내보내기<small>금 +{unitValue(selUnit)}</small></button>}
             </div>
           ) : (
-            <div className="td-shop" role="group" aria-label="죽간 상점">
+            <div className="td-shop" role="group" aria-label="모병" data-title="모병">
               {s.shop.map((id, slot) => {
                 if (!id) return <span key={slot} className="td-slip" data-empty="" aria-hidden="true" />;
                 const def = UNIT_BY_ID[id];
@@ -498,7 +506,7 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
             </div>
           )}
 
-          <div className="td-actions">
+          <div className="td-actions" data-title="명령">
             <button type="button" className="td-secondary" disabled={!plan} onClick={doReroll}>
               <ArrowsClockwiseIcon size={16} weight="bold" /> {s.freeRerolls > 0 ? '새로고침 무료' : <>새로고침 <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{REROLL_COST}</>}
             </button>
