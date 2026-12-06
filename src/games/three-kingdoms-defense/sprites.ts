@@ -2,158 +2,41 @@ import type { Look } from './looks';
 import { SKIN } from './looks';
 
 /**
- * 도트 장수. 16칸 너비의 판형(머리·몸통)을 겹쳐 32×40 캔버스에 그린 뒤 화면에서 키운다.
- * 글자 한 칸이 화소 한 개다. '.'은 비움, 나머지는 겉모습 팔레트의 색이다.
- *  k 외곽선  x 머리카락  s/S 피부  e 눈  r/R 도포  t 띠·안감  a/A 갑옷  g 금  n 신
- *  h/H 모자  b 수염  m 갈기  o/O 말  w 흰색
+ * 도트 장수: 40×44 캔버스에 3~3.5등신 SRPG 비율로 그린다.
+ * 1) 몸·머리·모자를 원래 크기 그대로 도형으로 그리고, 2) 반투명 가장자리를 잘라 화소로 만들고,
+ * 3) 무기·눈·갑옷 무늬 같은 잔 화소를 찍고, 4) 바깥에 한 화소 외곽선을 두른다.
+ * 그래서 장수마다 겉모습 데이터(looks.ts)만 바꾸면 같은 그림체로 나온다.
  */
-export const SPRITE_W = 32;
-export const SPRITE_H = 40;
-/** 보병 판형의 왼쪽 위. 판형 22줄의 마지막 줄이 캔버스 바닥(발밑)에 닿는다. */
-const FOOT = { x: 8, y: 18 };
-/** 깃발 글자를 화면에서 덧쓸 자리(스프라이트 좌표, 깃발 가운데). */
-export const FLAG_GLYPH = { x: 6, y: 15 };
-export const FLAG_GLYPH_MOUNTED = { x: 5, y: 12 };
-/** 머리 꼭대기(★을 얹는 높이). */
-export const HEAD_TOP = { foot: 18, mounted: 15 };
+export const SPRITE_W = 40;
+export const SPRITE_H = 44;
+/** 발밑(보병) / 말발굽(기병)이 닿는 줄. */
+export const FEET_Y = 42;
+/** 깃발 가운데(글자를 화면에서 덧쓸 자리), 머리 꼭대기(★ 높이). */
+export const FLAG_GLYPH = { x: 8, y: 13 };
+export const FLAG_GLYPH_MOUNTED = { x: 7, y: 5 };
+export const HEAD_TOP = { foot: 10, mounted: 2 };
+/** 초상: 머리와 가슴을 잘라 쓴다. */
+export const BUST = { x: 10, y: 8, w: 22, h: 22 };
 
-type Rows = readonly string[];
-
-const HEAD: Rows = [
-  '......kkkkk.....',
-  '....kkxxxxxkk...',
-  '...kxxxxxxxxxk..',
-  '...kxxxxxxxxxk..',
-  '..kxxxxsssssssk.',
-  '..kxxxsssssssSk.',
-  '..kxxsssesssesk.',
-  '..kxxsssssscSsk.',
-  '...kxsssssssSk..',
-  '....kksssssSkk..',
-];
-
-const ROBE: Rows = [
-  '.....kRrtrrk....',
-  '....kRrrtrrrk...',
-  '...kRRrrtrrrsk..',
-  '...kRRrrtrrrkk..',
-  '...kRgggggggk...',
-  '...kRRrrtrrrk...',
-  '..kRRrrrtrrrrk..',
-  '..kRRrrrtrrrrk..',
-  '..kRRrrrtrrrrk..',
-  '..kkkkkkkkkkkk..',
-  '....knnk.knnk...',
-  '....kkkk.kkkk...',
-];
-
-const ARMOR: Rows = [
-  '.....kAaaak.....',
-  '...kkAaaaaakk...',
-  '..kAAaaaaaaask..',
-  '...kAaAaAaAakk..',
-  '...kgggggggggk..',
-  '...kRrrrtrrrrk..',
-  '...kRrrrtrrrrk..',
-  '...kRRrrtrrrrk..',
-  '...kkkkkkkkkkk..',
-  '....knnk.knnk...',
-  '....knnk.knnk...',
-  '....kkkk.kkkk...',
-];
-
-/** 걷는 둘째 그림: 발을 앞뒤로 벌린다. 몸통 판형의 마지막 두세 줄만 바꾼다. */
-const STRIDE_ROBE: Rows = ['...knnk...knnk..', '...kkkk...kkkk..'];
-const STRIDE_ARMOR: Rows = ['...knnk...knnk..', '...knnk...knnk..', '...kkkk...kkkk..'];
-
-const HORSE: Rows = [
-  '..................kkk...',
-  '.................kmook..',
-  '................kmooook.',
-  '...............kmmooeok.',
-  '..kk...........kmoooookk',
-  '.kmmkkkkkkkkkkkkmookkkk.',
-  '.kmkoooooooooooooook....',
-  'kmmkoooooooooooooook....',
-  'kmkkOoooooooooooooOk....',
-  'km.kOOoooooooooooOOk....',
-  '...kkkkkkkkkkkkkkkkk....',
-  '....kOk.kOk....kOk.kOk..',
-  '....kOk.kOk....kOk.kOk..',
-  '....kkk.kkk....kkk.kkk..',
-];
-const HORSE_STRIDE: Rows = [
-  '...kOk...kOk..kOk...kOk.',
-  '..kOk.....kOkkOk.....kOk',
-  '..kkk.....kkkkkk.....kkk',
-];
-
-/** 모자: [시작 줄(머리 판형 기준, 음수면 머리 위), 줄들]. */
-const HATS: Record<Look['hat'], [number, Rows]> = {
-  helmet: [-1, ['.....kkkkkk.....', '....kHhhhhhk....', '...kHhhhhhhhk...', '..kHhhhhhhhhhk..', '..kHhhhhhhhhhk..', '..kkkkkkkkkkkk..']],
-  plume: [-4, ['.......trr......', '......trrrr.....', '.......kk.......', '.....kkkkkk.....', '....kHhhhhhk....', '...kHhhhhhhhk...', '..kHhhhhhhhhhk..', '..kHhhhhhhhhhk..', '..kkkkkkkkkkkk..']],
-  feathers: [-1, ['.....kkkkkk.....', '....kHhhhhhk....', '...kHhhhhhhhk...', '..kHhhggghhhhk..', '..kHhhhhhhhhhk..', '..kkkkkkkkkkkk..']],
-  crown: [-3, ['......kkk.......', '.....kgggk......', '....kkgggkk.....', '....kxxxxxk.....']],
-  scholar: [-4, ['.....kkkkkk.....', '....khhhhhhk....', '....khHhhHhk....', '....khhhhhhk....', '...kkhhhhhhkk...', '..kHhhhhhhhhhk..']],
-  hairpin: [-3, ['..kkk...........', '.kxxxk..g.......', '.kxxxxkkgkk.....', '..kxxxxxxxtk....']],
-  topknot: [-2, ['......kkk.......', '.....kxxxk......', '......kxk.......']],
-  bandana: [2, ['..kHhhhhhhhhhk..', 'hhkHHHHHHHHHHk..', '.hh.............']],
-  hood: [-2, ['......kkkk......', '....kkhhhhkk....', '...khhhhhhhhk...', '..khhhhhhhhhhk..', '..khhhhhhhhhhk..', '..khhhhgghhhhk..', '..khhh..........', '..khhh..........', '..khh...........', '...kh...........']],
-};
-
-const BEARDS: Record<NonNullable<Look['beard']>, [number, Rows]> = {
-  long: [8, ['......bbbbbb....', '.....bbbbbbb....', '......bbbbbb....', '......bbbbb.....', '.......bbbb.....', '.......bbb......', '........bb......', '........b.......']],
-  full: [7, ['..........b.b...', '....bbbbbbbbb...', '....bbbbbbbbbb..', '.....bbbbbbbb...', '......b.bb.b....']],
-  goatee: [8, ['........bbbb....', '.........bbb....', '..........b.....']],
-  mustache: [8, ['........bbbbb...']],
-  none: [0, []],
-};
+const INK = '#1b1512';
 
 function shade(hex: string, amount: number) {
   const n = parseInt(hex.slice(1, 7), 16);
   const f = (c: number) => Math.max(0, Math.min(255, Math.round(c + (amount > 0 ? (255 - c) * amount : c * amount))));
-  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  return `#${[f(n >> 16), f((n >> 8) & 255), f(n & 255)].map(v => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
-type Palette = Record<string, string>;
-
-function paletteOf(look: Look, enemy: boolean): Palette {
-  const skin = look.skin ?? SKIN;
-  return {
-    k: enemy ? '#2a1a10' : '#1b1512',
-    x: look.hat === 'hairpin' ? '#2a1a14' : '#1b1512',
-    s: skin, S: shade(skin, -0.2), e: look.eye === 'jade' ? '#2f8a6a' : '#1b1512', c: '#e98a7e',
-    r: look.robe, R: shade(look.robe, -0.25), t: look.trim,
-    a: look.armor ?? look.robe, A: shade(look.armor ?? look.robe, -0.3),
-    g: '#e2b04a', n: '#3a2a1e',
-    h: look.hatColor, H: shade(look.hatColor, look.hatColor === '#1b1512' ? 0.25 : -0.25),
-    b: look.beardColor ?? '#1b1512',
-    m: shade(look.horse ?? '#6e4a2c', -0.5), o: look.horse ?? '#6e4a2c', O: shade(look.horse ?? '#6e4a2c', -0.25),
-    w: '#f4f1e8',
-  };
-}
-
-function stamp(ctx: CanvasRenderingContext2D, rows: Rows, ox: number, oy: number, pal: Palette) {
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x];
-      if (ch === '.') continue;
-      ctx.fillStyle = pal[ch] ?? ch;
-      ctx.fillRect(ox + x, oy + y, 1, 1);
-    }
-  });
-}
-
-function dot(ctx: CanvasRenderingContext2D, x: number, y: number, color: string) {
-  ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
-}
-
-function line(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string) {
+type Ctx = CanvasRenderingContext2D;
+const poly = (ctx: Ctx, pts: [number, number][], c: string) => { ctx.fillStyle = c; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
+const ell = (ctx: Ctx, x: number, y: number, rx: number, ry: number, c: string, a0 = 0, a1 = Math.PI * 2) => { ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, a0, a1); if (a1 - a0 < Math.PI * 2) ctx.closePath(); ctx.fill(); };
+const box = (ctx: Ctx, x: number, y: number, w: number, h: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+const dot = (ctx: Ctx, x: number, y: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
+function line(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, c: string) {
   x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
-  for (;;) {
-    dot(ctx, x0, y0, color);
+  for (let g = 0; g < 200; g++) {
+    dot(ctx, x0, y0, c);
     if (x0 === x1 && y0 === y1) break;
     const e2 = 2 * err;
     if (e2 >= dy) { err += dy; x0 += sx; }
@@ -161,153 +44,276 @@ function line(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number,
   }
 }
 
-const STEEL = '#e6eaef', STEEL_D = '#97a1ad', WOOD = '#7a5530', TASSEL = '#d03a2c';
+/** 반투명 화소를 없애 도형을 화소로 만든다. */
+function crisp(ctx: Ctx) {
+  const img = ctx.getImageData(0, 0, SPRITE_W, SPRITE_H);
+  const d = img.data;
+  for (let i = 3; i < d.length; i += 4) d[i] = d[i] >= 110 ? 255 : 0;
+  ctx.putImageData(img, 0, 0);
+}
 
-/** 손(hx, hy)에서 무기를 그린다. attack이면 앞으로 내지른다. */
-function weapon(ctx: CanvasRenderingContext2D, kind: Look['weapon'], hx: number, hy: number, attack: boolean, trim: string) {
-  const ang = attack ? -0.25 : -1.25;
-  const dx = Math.cos(ang), dy = Math.sin(ang);
-  const px = -dy, py = dx; // 날이 앞·위로 서는 쪽
-  const shaft = (len: number, back = 3) => { line(ctx, hx - dx * back, hy - dy * back, hx + dx * len, hy + dy * len, WOOD); return [hx + dx * len, hy + dy * len] as const; };
-  const tip = (x: number, y: number, len: number) => { for (let i = 1; i <= len; i++) dot(ctx, x + dx * i, y + dy * i, i === len ? STEEL_D : STEEL); };
-  switch (kind) {
-    case 'glaive': {
-      const [x, y] = shaft(11);
-      for (let i = 0; i <= 4; i++) { dot(ctx, x + dx * i, y + dy * i, STEEL); dot(ctx, x + dx * i - px * (1 + (i > 0 && i < 4 ? 1 : 0)), y + dy * i - py * (1 + (i > 0 && i < 4 ? 1 : 0)), i % 2 ? STEEL_D : STEEL); }
-      dot(ctx, x - dx, y - dy, '#3f9b4f'); dot(ctx, x - dx * 2 + px, y - dy * 2 + py, TASSEL);
-      break;
-    }
-    case 'snake': {
-      const [x, y] = shaft(11);
-      for (let i = 1; i <= 5; i++) dot(ctx, x + dx * i + px * (i % 2 ? 1 : 0), y + dy * i + py * (i % 2 ? 1 : 0), i === 5 ? STEEL_D : STEEL);
-      dot(ctx, x + px, y + py, TASSEL); dot(ctx, x - px, y - py, TASSEL);
-      break;
-    }
-    case 'spear': {
-      const [x, y] = shaft(12);
-      tip(x, y, 3); dot(ctx, x + px, y + py, TASSEL); dot(ctx, x - px, y - py, TASSEL);
-      break;
-    }
-    case 'halberd': {
-      const [x, y] = shaft(12);
-      tip(x, y, 3);
-      for (const k of [1, -1]) { dot(ctx, x + px * k, y + py * k, STEEL); dot(ctx, x + px * k * 2 + dx, y + py * k * 2 + dy, STEEL_D); }
-      dot(ctx, x - dx * 2 + px, y - dy * 2 + py, TASSEL);
-      break;
-    }
-    case 'sword':
-      dot(ctx, hx, hy, '#e2b04a'); line(ctx, hx + dx, hy + dy, hx + dx * 7, hy + dy * 7, STEEL); dot(ctx, hx - dx, hy - dy, trim);
-      break;
-    case 'twin':
-      for (const off of [-0.35, 0.35]) {
-        const a = ang + off, ex = Math.cos(a), ey = Math.sin(a);
-        line(ctx, hx + ex, hy + ey, hx + ex * 6, hy + ey * 6, STEEL);
-      }
-      dot(ctx, hx, hy, '#e2b04a');
-      break;
-    case 'bow': {
-      const arc = [0, 1, 2, 2, 2, 2, 2, 1, 0];
-      arc.forEach((o, i) => dot(ctx, hx + 1 + o, hy - 4 + i, '#8a4a24'));
-      line(ctx, hx + 1 - (attack ? 2 : 0), hy - 4, hx + 1 - (attack ? 2 : 0), hy + 4, '#efe6d0');
-      if (attack) line(ctx, hx - 2, hy, hx + 5, hy, '#d8c8a0');
-      break;
-    }
-    case 'fan': {
-      const fan = ['.ww.', 'wwww', 'wwww', '.wt.', '..t.'];
-      const fx = Math.round(hx - 1 + (attack ? 2 : 0)), fy = Math.round(hy - 5);
-      fan.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') dot(ctx, fx + x, fy + y, row[x] === 'w' ? '#f4f1e8' : trim); });
-      dot(ctx, fx + 1, fy + 1, '#cfc6b2');
-      break;
-    }
-    case 'axe': {
-      const [x, y] = shaft(7, 2);
-      for (let i = 0; i < 3; i++) for (let j = 1; j <= 3; j++) dot(ctx, x - dx * i + px * j, y - dy * i + py * j, j === 3 ? STEEL_D : STEEL);
-      break;
-    }
-    case 'mallet': {
-      const [x, y] = shaft(7, 2);
-      for (let i = -1; i <= 2; i++) for (let j = -2; j <= 2; j++) dot(ctx, x + dx * i + px * j, y + dy * i + py * j, j === 2 || i === 2 ? '#3a3632' : '#5e5954');
-      break;
-    }
-    case 'whip':
-      for (let i = 0; i <= 7; i++) dot(ctx, hx + dx * i, hy + dy * i, i % 2 ? '#5a6068' : '#8a929c');
-      break;
-    case 'staff': {
-      const [x, y] = shaft(12);
-      dot(ctx, x + dx, y + dy, '#f2cf7a'); dot(ctx, x + dx + px, y + dy + py, '#e2b04a'); dot(ctx, x + dx * 2, y + dy * 2, '#e2b04a'); dot(ctx, x + dx * 2 + px, y + dy * 2 + py, '#b07a20');
-      break;
-    }
-    case 'club': {
-      const [x, y] = shaft(6, 1);
-      for (let i = 0; i < 3; i++) for (let j = -1; j <= 1; j++) dot(ctx, x + dx * i + px * j, y + dy * i + py * j, '#6a4a2a');
-      break;
-    }
-    case 'hoe': {
-      const [x, y] = shaft(8, 2);
-      for (let j = 1; j <= 3; j++) dot(ctx, x + px * j, y + py * j, STEEL_D);
-      break;
-    }
+/** 그림 바깥 둘레에 한 화소 외곽선. */
+function outline(ctx: Ctx, color: string) {
+  const img = ctx.getImageData(0, 0, SPRITE_W, SPRITE_H);
+  const d = img.data;
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < SPRITE_W && y < SPRITE_H && d[(y * SPRITE_W + x) * 4 + 3] > 0;
+  const add: number[] = [];
+  for (let y = 0; y < SPRITE_H; y++) for (let x = 0; x < SPRITE_W; x++) {
+    if (solid(x, y)) continue;
+    if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) add.push(x, y);
   }
-  dot(ctx, hx, hy, '#f3cfa5');
+  ctx.fillStyle = color;
+  for (let i = 0; i < add.length; i += 2) ctx.fillRect(add[i], add[i + 1], 1, 1);
 }
 
 export type Frame = 'idle' | 'attack' | 'walk';
 
-function drawFlag(ctx: CanvasRenderingContext2D, poleX: number, top: number, bottom: number, color: string) {
-  line(ctx, poleX, top - 1, poleX, bottom, '#4a3020');
-  for (let y = 0; y < 7; y++) for (let x = 0; x < 6; x++) {
-    const edge = x === 0 || y === 0 || y === 6;
-    dot(ctx, poleX - 6 + x, top + y + (x < 2 && y === 6 ? -1 : 0), edge ? shade(color, -0.35) : color);
+const STEEL = '#e8ecf0', STEEL_D = '#98a2ae', WOOD = '#7a5530', TASSEL = '#d23a2c';
+
+function weapon(ctx: Ctx, kind: Look['weapon'], hx: number, hy: number, attack: boolean, trim: string) {
+  const ang = attack ? -0.3 : -1.3;
+  const dx = Math.cos(ang), dy = Math.sin(ang), px = -dy, py = dx;
+  const shaft = (len: number, back = 4) => { line(ctx, hx - dx * back, hy - dy * back, hx + dx * len, hy + dy * len, WOOD); return [hx + dx * len, hy + dy * len] as const; };
+  const tip = (x: number, y: number, len: number) => { for (let i = 1; i <= len; i++) { dot(ctx, x + dx * i, y + dy * i, STEEL); if (i < len) dot(ctx, x + dx * i + px, y + dy * i + py, STEEL_D); } };
+  switch (kind) {
+    case 'glaive': {
+      const [x, y] = shaft(15);
+      for (let i = 0; i <= 6; i++) { const w = i === 0 || i === 6 ? 1 : i < 3 ? 2 : 3; for (let j = 0; j < w; j++) dot(ctx, x + dx * i - px * j, y + dy * i - py * j, j === w - 1 ? STEEL_D : STEEL); }
+      dot(ctx, x - dx, y - dy, '#3f9b4f'); dot(ctx, x - dx * 2 + px, y - dy * 2 + py, TASSEL); dot(ctx, x - dx * 3 + px, y - dy * 3 + py, TASSEL);
+      break;
+    }
+    case 'snake': {
+      const [x, y] = shaft(15);
+      for (let i = 1; i <= 7; i++) dot(ctx, x + dx * i + px * (i % 2), y + dy * i + py * (i % 2), i === 7 ? STEEL_D : STEEL);
+      dot(ctx, x + px, y + py, TASSEL); dot(ctx, x - px, y - py, TASSEL); dot(ctx, x - dx + px, y - dy + py, TASSEL);
+      break;
+    }
+    case 'spear': {
+      const [x, y] = shaft(16);
+      tip(x, y, 4); dot(ctx, x + px, y + py, TASSEL); dot(ctx, x - px, y - py, TASSEL); dot(ctx, x - dx + px, y - dy + py, TASSEL);
+      break;
+    }
+    case 'halberd': {
+      const [x, y] = shaft(16);
+      tip(x, y, 4);
+      for (const k of [1, -1]) for (let j = 1; j <= 3; j++) dot(ctx, x + dx * (j === 3 ? 1 : 0) + px * k * j, y + dy * (j === 3 ? 1 : 0) + py * k * j, j === 3 ? STEEL_D : STEEL);
+      dot(ctx, x - dx * 2 + px, y - dy * 2 + py, TASSEL);
+      break;
+    }
+    case 'sword':
+      dot(ctx, hx - dx, hy - dy, trim); line(ctx, hx - px * 2, hy - py * 2, hx + px * 2, hy + py * 2, '#e2b04a');
+      line(ctx, hx + dx, hy + dy, hx + dx * 10, hy + dy * 10, STEEL); line(ctx, hx + dx + px, hy + dy + py, hx + dx * 9 + px, hy + dy * 9 + py, STEEL_D);
+      break;
+    case 'twin':
+      for (const off of [-0.4, 0.3]) {
+        const a = ang + off, ex = Math.cos(a), ey = Math.sin(a);
+        line(ctx, hx + ex, hy + ey, hx + ex * 9, hy + ey * 9, STEEL);
+        dot(ctx, hx + ex, hy + ey, '#e2b04a');
+      }
+      break;
+    case 'bow': {
+      const arc = [0, 1, 2, 2, 3, 3, 3, 2, 2, 1, 0];
+      arc.forEach((o, i) => { dot(ctx, hx + 2 + o, hy - 5 + i, '#8a4a24'); dot(ctx, hx + 3 + o, hy - 5 + i, '#5a3014'); });
+      const pull = attack ? 3 : 0;
+      line(ctx, hx + 2, hy - 5, hx + 2 - pull, hy, '#efe6d0'); line(ctx, hx + 2, hy + 5, hx + 2 - pull, hy, '#efe6d0');
+      if (attack) { line(ctx, hx - 3, hy, hx + 8, hy, '#c9b48a'); dot(ctx, hx + 9, hy, STEEL); }
+      break;
+    }
+    case 'fan': {
+      const fx = Math.round(hx - 2 + (attack ? 3 : 0)), fy = Math.round(hy - 8);
+      const fan = ['..ww..', '.wwww.', 'wwwwww', 'wwwwww', '.wggw.', '..tt..', '..tt..'];
+      fan.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== '.') dot(ctx, fx + x, fy + y, row[x] === 'w' ? (x + y) % 3 ? '#f6f3ec' : '#d8d0bc' : row[x] === 'g' ? '#cfc6b2' : trim); });
+      break;
+    }
+    case 'axe': {
+      const [x, y] = shaft(10, 3);
+      for (let i = -1; i < 4; i++) for (let j = 1; j <= 4; j++) if (!(j === 4 && (i === -1 || i === 3))) dot(ctx, x - dx * i + px * j, y - dy * i + py * j, j >= 3 ? STEEL_D : STEEL);
+      break;
+    }
+    case 'mallet': {
+      const [x, y] = shaft(10, 3);
+      for (let i = -1; i <= 3; i++) for (let j = -3; j <= 3; j++) dot(ctx, x + dx * i + px * j, y + dy * i + py * j, j === 3 || i === 3 ? '#3a3632' : '#625d58');
+      break;
+    }
+    case 'whip':
+      for (let i = 0; i <= 10; i++) { dot(ctx, hx + dx * i, hy + dy * i, i % 2 ? '#5a6068' : '#9aa2ac'); if (i % 2) dot(ctx, hx + dx * i + px, hy + dy * i + py, '#5a6068'); }
+      break;
+    case 'staff': {
+      const [x, y] = shaft(16);
+      for (let i = 0; i < 3; i++) for (let j = -1; j <= 1; j++) dot(ctx, x + dx * (i + 1) + px * j, y + dy * (i + 1) + py * j, i === 1 && j === 0 ? '#fff2b0' : '#e2b04a');
+      break;
+    }
+    case 'club': {
+      const [x, y] = shaft(8, 2);
+      for (let i = 0; i < 4; i++) for (let j = -1; j <= 1; j++) dot(ctx, x + dx * i + px * j, y + dy * i + py * j, j === 1 ? '#4a3018' : '#6a4a2a');
+      break;
+    }
+    case 'hoe': {
+      const [x, y] = shaft(12, 3);
+      for (let j = 1; j <= 4; j++) { dot(ctx, x + px * j, y + py * j, STEEL); dot(ctx, x + px * j - dx, y + py * j - dy, STEEL_D); }
+      break;
+    }
   }
+}
+
+function hat(ctx: Ctx, look: Look, hx: number, hy: number) {
+  const c = look.hatColor, cd = shade(c, -0.3), ch = shade(c, 0.3);
+  switch (look.hat) {
+    case 'helmet': case 'plume': case 'feathers':
+      ell(ctx, hx, hy - 1, 5.6, 5.2, c, Math.PI, Math.PI * 2);
+      ell(ctx, hx - 1.5, hy - 4, 2, 1.2, ch);
+      box(ctx, hx - 6, hy - 1, 12, 2, cd);
+      box(ctx, hx - 6, hy + 1, 2, 4, cd);
+      box(ctx, hx - 0.5, hy - 8, 1.5, 2.5, '#e2b04a');
+      if (look.hat === 'plume') poly(ctx, [[hx, hy - 7], [hx - 4, hy - 11], [hx - 7, hy - 8], [hx - 5, hy - 6], [hx - 1, hy - 6]], '#c4342c');
+      if (look.hat === 'feathers') {
+        // 꿩깃 두 가닥: 투구 뒤로 길게 휘어 넘어간다(말 위에서도 캔버스 안에 들도록 뒤쪽으로).
+        ctx.lineWidth = 1.6;
+        for (const [k, col] of [[0, '#c4342c'], [1, '#e8c24a']] as const) {
+          ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(hx - 1 + k * 2, hy - 6);
+          ctx.bezierCurveTo(hx - 3, hy - 11, hx - 10, hy - 11, hx - 15 + k, hy - 6 - k * 2); ctx.stroke();
+        }
+      }
+      break;
+    case 'crown':
+      ell(ctx, hx - 0.5, hy - 1, 5, 4.5, INK, Math.PI, Math.PI * 2);
+      box(ctx, hx - 3, hy - 9, 6, 4, c === INK ? '#e2b04a' : c);
+      box(ctx, hx - 5, hy - 5, 10, 1, '#e2b04a');
+      box(ctx, hx - 4, hy - 10, 8, 1, shade(c === INK ? '#e2b04a' : c, -0.2));
+      break;
+    case 'scholar':
+      ell(ctx, hx - 0.5, hy - 1, 5, 4.5, INK, Math.PI, Math.PI * 2);
+      poly(ctx, [[hx - 4, hy - 4], [hx - 3.5, hy - 11], [hx + 3.5, hy - 11], [hx + 4, hy - 4]], c);
+      box(ctx, hx - 3.5, hy - 8, 7, 1, ch);
+      poly(ctx, [[hx - 4, hy - 5], [hx - 8, hy + 2], [hx - 7, hy + 3], [hx - 3, hy - 3]], c);
+      break;
+    case 'hairpin':
+      ell(ctx, hx - 0.5, hy - 1, 5.2, 5, '#2a1a14', Math.PI * 0.9, Math.PI * 2.1);
+      ell(ctx, hx - 3, hy - 6, 3.2, 2.6, '#2a1a14');
+      poly(ctx, [[hx - 5, hy - 1], [hx - 7, hy + 6], [hx - 5, hy + 9], [hx - 3, hy + 1]], '#2a1a14');
+      break;
+    case 'topknot':
+      ell(ctx, hx - 0.5, hy - 1, 5, 4.8, c, Math.PI, Math.PI * 2);
+      ell(ctx, hx - 1, hy - 7, 2, 2, c);
+      break;
+    case 'bandana':
+      ell(ctx, hx - 0.5, hy - 1, 5, 4.8, INK, Math.PI, Math.PI * 2);
+      box(ctx, hx - 5.5, hy - 3, 11, 2.5, c);
+      poly(ctx, [[hx - 5, hy - 3], [hx - 10, hy - 1], [hx - 9, hy + 1], [hx - 5, hy - 0.5]], c);
+      break;
+    case 'hood':
+      // 녹건: 정수리와 뒤통수만 감싸고 얼굴은 드러낸다.
+      ell(ctx, hx - 0.5, hy - 1.5, 5.6, 4.6, c, Math.PI * 0.9, Math.PI * 2.02);
+      poly(ctx, [[hx - 5.5, hy - 2], [hx - 7.5, hy + 7], [hx - 4, hy + 6], [hx - 2.5, hy - 1]], cd);
+      box(ctx, hx - 5, hy - 2.5, 10, 1.2, ch);
+      ell(ctx, hx + 0.5, hy - 5, 1.3, 1.3, '#e2b04a');
+      break;
+  }
+}
+
+function beard(ctx: Ctx, look: Look, hx: number, hy: number) {
+  const b = look.beardColor ?? INK;
+  switch (look.beard) {
+    case 'long': poly(ctx, [[hx - 1, hy + 2.5], [hx + 5, hy + 2.5], [hx + 4, hy + 8], [hx + 2.5, hy + 13], [hx + 1, hy + 8]], b); break;
+    case 'full': poly(ctx, [[hx - 3.5, hy + 1.5], [hx - 1, hy + 2.6], [hx + 5.5, hy + 2.6], [hx + 5, hy + 6], [hx + 1, hy + 7.5], [hx - 3, hy + 5]], b); break;
+    case 'goatee': poly(ctx, [[hx + 1.5, hy + 3.5], [hx + 4, hy + 3.5], [hx + 3, hy + 7]], b); box(ctx, hx + 1, hy + 2.5, 4.5, 1, b); break;
+    case 'mustache': box(ctx, hx + 1, hy + 2.5, 4.5, 1, b); break;
+    default:
+  }
+}
+
+/** 사람 하나. (cx, feet)가 발밑 가운데. seated면 다리 없이 허리 아래를 말에 걸친다. */
+function person(ctx: Ctx, look: Look, cx: number, feet: number, frame: Frame, seated: boolean, banner?: string) {
+  const skin = look.skin ?? SKIN;
+  const robe = look.robe, robeD = shade(robe, -0.28), robeH = shade(robe, 0.2);
+  const bulk = look.bulk ?? 1;
+  const hw = 5 * bulk;
+  const shoulder = feet - 19, waist = feet - 12, hem = seated ? feet - 8 : feet - 3;
+  const hx = cx + 1, hy = shoulder - 5;
+
+  if (banner) {
+    box(ctx, cx - 7, hy - 10, 1, seated ? 22 : 27, '#4a3020');
+    poly(ctx, [[cx - 8, hy - 10], [cx - 16, hy - 10], [cx - 16, hy + 1], [cx - 12, hy - 0.5], [cx - 8, hy + 1]], banner);
+    box(ctx, cx - 16, hy - 10, 8, 1, shade(banner, 0.35));
+  }
+  if (!seated) {
+    const stride = frame === 'walk' ? 2 : 0;
+    box(ctx, cx - 3 - stride, waist, 3, feet - waist, shade(robe, -0.45));
+    box(ctx, cx + 1 + stride, waist, 3, feet - waist, shade(robe, -0.35));
+    box(ctx, cx - 4 - stride, feet - 2, 4, 2, '#3a2a1e');
+    box(ctx, cx + 1 + stride, feet - 2, 4, 2, '#3a2a1e');
+  }
+  const skirt = look.armor ? (seated ? hem : waist + 5) : hem;
+  poly(ctx, [[cx - hw, shoulder], [cx + hw, shoulder], [cx + hw + 1.5, skirt], [cx - hw - 1.5, skirt]], robe);
+  poly(ctx, [[cx - hw, shoulder], [cx - 1, shoulder], [cx - 2, skirt], [cx - hw - 1.5, skirt]], robeD);
+  box(ctx, cx, shoulder, 1.5, skirt - shoulder, look.trim);
+  if (look.armor) {
+    const a = look.armor, ad = shade(a, -0.32), ah = shade(a, 0.3);
+    poly(ctx, [[cx - hw + 0.5, shoulder], [cx + hw - 0.5, shoulder], [cx + hw, waist], [cx - hw, waist]], a);
+    poly(ctx, [[cx - hw + 0.5, shoulder], [cx - 1, shoulder], [cx - 1, waist], [cx - hw, waist]], ad);
+    ell(ctx, cx - hw + 0.5, shoulder + 1.5, 2.6, 2, ad);
+    ell(ctx, cx + hw - 0.5, shoulder + 1.5, 2.6, 2, ah);
+    box(ctx, cx - hw, waist + 1, hw * 2, skirt - waist - 1, ad);
+  }
+  box(ctx, cx - hw, waist - 1, hw * 2, 2, '#4a2e18');
+  box(ctx, cx - hw - 1.5, shoulder + 1, 2.5, 7, robeD);
+  ell(ctx, hx, hy, 4.6, 4.9, skin);
+  ell(ctx, hx - 1.5, hy + 1, 2.5, 3.2, shade(skin, -0.12));
+  ell(ctx, hx, hy - 1.5, 4.8, 3.6, INK, Math.PI * 0.95, Math.PI * 2.02);
+  box(ctx, hx - 5, hy - 2, 3, 5, INK);
+  hat(ctx, look, hx, hy);
+  beard(ctx, look, hx, hy);
+  const attack = frame === 'attack';
+  const hand: [number, number] = [cx + hw + (attack ? 5 : 3), shoulder + 7];
+  poly(ctx, [[cx + hw - 1, shoulder + 0.5], [cx + hw + 1.5, shoulder + 0.5], [hand[0], hand[1] - 1], [hand[0] - 2, hand[1]]], robeH);
+  return { hx, hy, hand, shoulder, waist, cx };
+}
+
+function horse(ctx: Ctx, look: Look, cx: number, feet: number, frame: Frame) {
+  const c = look.horse!, cd = shade(c, -0.28), ch = shade(c, 0.18), mane = shade(c, -0.55);
+  const walk = frame === 'walk';
+  const legY = feet - 8;
+  for (const [x, ph] of [[-8, 0], [-5, 1], [5, 1], [8, 0]] as const) {
+    const off = walk ? (ph ? 2 : -2) : 0;
+    box(ctx, cx + x + off - 1, legY, 2.5, 7, ph ? cd : c);
+    box(ctx, cx + x + off - 1, feet - 1.5, 2.5, 1.5, INK);
+  }
+  poly(ctx, [[cx - 11, feet - 14], [cx - 15, feet - 9], [cx - 14, feet - 5], [cx - 11, feet - 10]], mane);
+  ell(ctx, cx, feet - 11, 11, 5, c);
+  ell(ctx, cx - 1, feet - 9.5, 10, 3, cd);
+  poly(ctx, [[cx + 6, feet - 14], [cx + 10, feet - 22], [cx + 15, feet - 21], [cx + 16, feet - 18], [cx + 12, feet - 17], [cx + 10, feet - 11]], c);
+  poly(ctx, [[cx + 6, feet - 14], [cx + 9, feet - 22], [cx + 8, feet - 14]], mane);
+  ell(ctx, cx - 2, feet - 15, 4, 1.4, ch);
+  poly(ctx, [[cx - 5, feet - 16], [cx + 4, feet - 16], [cx + 3, feet - 9], [cx - 4, feet - 9]], look.trim);
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
 
-/**
- * 한 장수(또는 적)의 한 동작 그림. 같은 열쇠는 한 번만 그린다.
- * banner가 있으면 등 깃발을 단다(글자는 화면에서 덧쓴다).
- */
+/** 한 장수(또는 적)의 한 동작 그림. 같은 열쇠는 한 번만 그린다. */
 export function sprite(key: string, look: Look, frame: Frame, opts: { banner?: string; enemy?: boolean } = {}): HTMLCanvasElement {
   const id = `${key}|${frame}|${opts.banner ?? ''}`;
   const hit = cache.get(id);
   if (hit) return hit;
   const canvas = document.createElement('canvas');
   canvas.width = SPRITE_W; canvas.height = SPRITE_H;
-  const ctx = canvas.getContext('2d')!;
-  const pal = paletteOf(look, !!opts.enemy);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const mounted = !!look.horse;
-  const bulky = (look.bulk ?? 1) > 1.2;
-
-  let ox = FOOT.x, oy = FOOT.y;
-  if (mounted) {
-    const hx = 4, hy = SPRITE_H - HORSE.length;
-    stamp(ctx, frame === 'walk' ? [...HORSE.slice(0, 11), ...HORSE_STRIDE] : HORSE, hx, hy, pal);
-    // 안장 천
-    for (let y = 5; y <= 7; y++) for (let x = 8; x <= 13; x++) dot(ctx, hx + x, hy + y, y === 7 ? shade(look.trim, -0.3) : look.trim);
-    ox = 7; oy = hy + 5 - 16;
-  }
-  const body = look.armor ? ARMOR : ROBE;
-  if (opts.banner) drawFlag(ctx, ox + 2, oy - 6, oy + 14, opts.banner);
-  if (look.hat === 'hairpin') stamp(ctx, ['..xx', '.xxx', '.xxx', '.xx.', '.xx.', '..x.'], ox, oy + 5, pal);
-
-  const bodyRows = mounted ? body.slice(0, 7) : frame === 'walk' ? [...body.slice(0, body.length - (look.armor ? 3 : 2)), ...(look.armor ? STRIDE_ARMOR : STRIDE_ROBE)] : body;
-  stamp(ctx, bodyRows, ox, oy + 10, pal);
-  if (bulky) { stamp(ctx, ['k', 'R', 'R', 'R', 'R', 'R', 'k'], ox + 1, oy + 13, pal); stamp(ctx, ['k', 'r', 'r', 'r', 'r', 'k'], ox + 14, oy + 13, pal); }
-  stamp(ctx, HEAD, ox, oy, pal);
-  if (look.eye === 'patch') { dot(ctx, ox + 8, oy + 6, '#1b1512'); dot(ctx, ox + 7, oy + 6, '#1b1512'); line(ctx, ox + 4, oy + 4, ox + 9, oy + 5, '#1b1512'); }
-  if (look.beard && look.beard !== 'none') { const [start, rows] = BEARDS[look.beard]; stamp(ctx, rows, ox, oy + start, pal); }
-  const [hatStart, hatRows] = HATS[look.hat];
-  stamp(ctx, hatRows, ox, oy + hatStart, pal);
-  if (look.hat === 'feathers') {
-    // 꿩깃 두 가닥: 투구 뒤에서 위로 길게 휜다.
-    const pts = [[6, -1], [5, -3], [4, -5], [2, -7], [0, -8], [-2, -8]];
-    pts.forEach(([x, y], i) => { dot(ctx, ox + x, oy + y, i % 2 ? '#e8c24a' : '#c4342c'); dot(ctx, ox + x + 2, oy + y + 1, i % 2 ? '#c4342c' : '#e8c24a'); });
-  }
-
-  weapon(ctx, look.weapon, ox + 12, oy + 12, frame === 'attack', look.trim);
+  if (mounted) horse(ctx, look, 19, FEET_Y, frame);
+  const p = person(ctx, look, mounted ? 18 : 20, mounted ? FEET_Y - 8 : FEET_Y, frame, mounted, opts.banner);
+  crisp(ctx);
+  // 잔 화소: 눈, 눈썹, 귀, 말 눈, 갑옷 비늘
+  const eye = look.eye === 'jade' ? '#2f8a6a' : INK;
+  if (look.eye === 'patch') { line(ctx, p.hx - 3, p.hy - 3, p.hx + 3, p.hy - 1, INK); dot(ctx, p.hx + 1, p.hy, INK); dot(ctx, p.hx + 2, p.hy, INK); }
+  else { dot(ctx, p.hx + 1, p.hy, eye); dot(ctx, p.hx + 1, p.hy + 1, eye); }
+  dot(ctx, p.hx + 4, p.hy, eye); dot(ctx, p.hx + 4, p.hy + 1, eye);
+  const brow = look.armor || look.beard === 'full' ? 1 : 0;
+  line(ctx, p.hx, p.hy - 2 + brow, p.hx + 2, p.hy - 2, INK); line(ctx, p.hx + 3, p.hy - 2, p.hx + 5, p.hy - 2 + brow, INK);
+  dot(ctx, p.hx - 2, p.hy + 1, shade(look.skin ?? SKIN, -0.3));
+  if (mounted) dot(ctx, 19 + 13, FEET_Y - 20, INK);
+  if (look.armor) for (let y = p.shoulder + 3; y < p.waist - 1; y += 2) for (let x = -3; x <= 3; x += 2) dot(ctx, p.cx + x + ((y / 2) % 2), y, shade(look.armor, -0.45));
+  weapon(ctx, look.weapon, p.hand[0], p.hand[1], frame === 'attack', look.trim);
+  dot(ctx, p.hand[0], p.hand[1], look.skin ?? SKIN);
+  outline(ctx, opts.enemy ? '#2a1608' : INK);
   cache.set(id, canvas);
   return canvas;
 }
-
-/** 대기열·상점·군주 고르기 초상: 스프라이트의 머리와 가슴을 잘라 쓴다. */
-export const BUST = { x: 6, y: 14, w: 20, h: 20 };

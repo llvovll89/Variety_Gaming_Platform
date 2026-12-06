@@ -131,31 +131,57 @@ test('the betrayal sometimes costs Dong Zhuo at the start of a battle', () => {
   assert.ok(lost > 6 && lost < 35, `${lost}/60 battles`);
 });
 
-test('a spear in the back row never reaches the field; in the front row it does', () => {
-  const run = c => {
+test('a spear deep inside the grid never reaches the ring; on the outer edge it does', () => {
+  const run = (r, c) => {
     const s = E.newRun('liubei', 3);
-    place(s, 'zhaoyun', 0, c, 3);
+    place(s, 'zhaoyun', r, c, 3);
     E.startBattle(s);
-    s.spawns = [{ at: 0, kind: 'soldier', lane: 0 }];
-    for (let i = 0; i < 30 && s.phase === 'battle'; i++) E.step(s, 1);
+    s.spawns = [{ at: 0, kind: 'soldier' }];
+    for (let i = 0; i < 40 && s.phase === 'battle'; i++) E.step(s, 1);
     return s;
   };
-  assert.equal(run(0).stats.kills, 0);
-  assert.equal(run(0).stats.leaked, 1);
-  assert.equal(run(4).stats.kills, 1);
+  const inner = run(2, 2);
+  assert.equal(inner.stats.kills, 0);
+  assert.ok(inner.stats.leaked >= 1, 'the soldier reaches the castle');
+  assert.equal(run(0, 2).stats.kills, 1);
 });
 
-test('a strategist hits the front enemy of every lane at once', () => {
+test('an enemy that is not killed keeps circling and hits the castle on every lap', () => {
   const s = E.newRun('liubei', 3);
-  place(s, 'zhugeliang', 0, 0, 3);
+  place(s, 'xuchu', 2, 2);
   E.startBattle(s);
-  s.spawns = [0, 1, 2, 3].map(lane => ({ at: 0, kind: 'soldier', lane }));
-  E.step(s, 0.5);
-  const lanes = new Set(s.fx.filter(f => f.kind === 'shot').map(f => f.lane));
-  assert.equal(lanes.size, 4);
+  s.spawns = [{ at: 0, kind: 'soldier' }];
+  const speed = D.ENEMIES.soldier.speed;
+  const lapTime = D.LAP / speed;
+  E.step(s, (D.CASTLE_D / speed) + 0.1);
+  assert.equal(s.stats.leaked, 1);
+  E.step(s, lapTime);
+  assert.equal(s.stats.leaked, 2, 'one more lap, one more hit');
+  assert.equal(s.enemies.length, 1, 'it is still on the road');
 });
 
-test('a lone back-row spear loses, and a won wave pays income and offers three rewards', () => {
+test('the ring path is a closed square around the grid', () => {
+  const a = D.pathPoint(0), b = D.pathPoint(D.LAP);
+  assert.deepEqual(a, b);
+  assert.deepEqual(D.pathPoint(0), { x: -0.5, y: -0.5 });
+  assert.deepEqual(D.pathPoint(D.COLS + 1), { x: D.COLS + 0.5, y: -0.5 });
+  assert.equal(D.pathPoint(D.CASTLE_D).x, -0.5, 'the castle stands on the left side');
+});
+
+test('a strategist hits several of the most advanced enemies at once', () => {
+  const s = E.newRun('liubei', 3);
+  place(s, 'zhugeliang', 2, 2, 3);
+  E.startBattle(s);
+  s.spawns = [0, 1, 2, 3].map(i => ({ at: i * 0.6, kind: 'brute' }));
+  E.step(s, 2.5);
+  for (const u of E.onGrid(s)) u.cd = 0;
+  s.fx = [];
+  E.step(s, 0.05);
+  const shots = s.fx.filter(f => f.kind === 'shot');
+  assert.equal(shots.length, D.ROLES.strategist.targets);
+});
+
+test('a lone inner spear loses, and a won wave pays income and offers three rewards', () => {
   const s = E.newRun('liubei', 2);
   place(s, 'xuchu', 0, 4);
   E.startBattle(s);
@@ -170,7 +196,7 @@ test('a lone back-row spear loses, and a won wave pays income and offers three r
 
   const lost = E.newRun('liubei', 2);
   lost.wave = 6;
-  place(lost, 'xuchu', 0, 0);
+  place(lost, 'xuchu', 2, 2);
   E.startBattle(lost);
   for (let i = 0; i < 200 && lost.phase === 'battle'; i++) E.step(lost, 1);
   assert.equal(lost.phase, 'lost');

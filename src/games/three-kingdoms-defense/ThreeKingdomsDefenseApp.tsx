@@ -66,7 +66,7 @@ const HELP_PAGES = [
   {
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
-      <li>황건적이 오른쪽에서 네 갈래 길로 몰려와요. 방책에 닿으면 성 HP가 깎여요.</li>
+      <li>황건적이 진지 둘레의 길을 빙빙 돌아요. 왼쪽 성문 앞을 지날 때마다 성 HP가 깎이고, 쓰러뜨릴 때까지 계속 돌아요.</li>
       <li>정비 시간에 죽간(상점)에서 장수를 사고, 대기열의 장수를 눌러 격자에 세워요.</li>
       <li>같은 장수 셋이 모이면 저절로 합쳐져 ★이 올라요.</li>
       <li>준비가 끝나면 「출진」. 전투는 자동이에요.</li>
@@ -75,9 +75,9 @@ const HELP_PAGES = [
   {
     title: '어디에 세우느냐',
     body: <ul className="td-help">
-      <li>창병은 사거리가 짧아 앞 열(오른쪽)에 둬야 닿아요. 기병은 자기 길을 휩쓸어요.</li>
-      <li>궁병은 옆 길까지, 책사는 모든 길의 맨 앞 적을 동시에 쳐요.</li>
-      <li>격자에 모양을 만들면 진형이 펼쳐져요: 어린진(앞을 향한 삼각형), 학익진(V), 장사진(세로 한 줄).</li>
+      <li>창병은 사거리가 짧아 길에 붙은 바깥 칸에 둬야 닿아요. 기병은 주변 적까지 함께 베어요.</li>
+      <li>궁병은 한 칸 안쪽에서도 닿고, 책사는 어디서든 성에 가장 가까운 적 셋을 동시에 쳐요.</li>
+      <li>진지에 모양을 만들면 진형이 펼쳐져요: 어린진(오른쪽을 향한 삼각형), 학익진(V), 장사진(세로로 넷).</li>
     </ul>,
   },
   {
@@ -476,7 +476,7 @@ export default function ThreeKingdomsDefenseApp({ onExit }: GameProps) {
                 <dl className="td-info-stats">
                   <StatBar label="공격" value={Math.round(selDef.atk * STAR_MULT[selUnit.star] * (1 + (selBuff?.atk ?? 0)))} max={300} />
                   <StatBar label="속도" value={1 / (selDef.interval / (1 + (selBuff?.speed ?? 0)))} max={2.5} text={`${(selDef.interval / (1 + (selBuff?.speed ?? 0))).toFixed(2)}초`} />
-                  <StatBar label="사거리" value={selDef.role === 'strategist' ? 12 : ROLES[selDef.role].range + (selBuff?.range ?? 0)} max={12} text={selDef.role === 'strategist' ? '모든 길' : `${ROLES[selDef.role].range + (selBuff?.range ?? 0)}칸`} />
+                  <StatBar label="사거리" value={selDef.role === 'strategist' ? 5 : ROLES[selDef.role].range + (selBuff?.range ?? 0)} max={5} text={selDef.role === 'strategist' ? '어디든 3명' : `${ROLES[selDef.role].range + (selBuff?.range ?? 0)}칸`} />
                 </dl>
                 <p className="td-info-hint">{plan ? '빈 칸이나 다른 장수를 누르면 옮기거나 맞바꿔요.' : '전투 중에는 옮길 수 없어요.'}</p>
               </div>

@@ -1,12 +1,30 @@
 export type Faction = 'wei' | 'shu' | 'wu' | 'qun';
 export type Role = 'spear' | 'cavalry' | 'archer' | 'strategist';
 
-export const ROWS = 4;
-export const COLS = 5;
+export const ROWS = 6;
+export const COLS = 6;
 export const BENCH = 6;
 export const SHOP = 5;
-/** 격자 오른쪽 끝(앞 열)이 x=COLS, 적은 x=FIELD_END에서 나와 왼쪽으로 걷는다. 방책 x=COLS에 닿으면 성이 다친다. */
-export const FIELD_END = 16;
+/**
+ * 순환로: 격자(0~COLS, 0~ROWS 칸) 바깥 반 칸을 시계 방향으로 도는 사각 길.
+ * 적은 왼쪽 위 모퉁이(거리 0)에서 출발해 위→오른쪽→아래→왼쪽 변을 돈다.
+ * 성은 왼쪽 변 가운데에 붙어 있고, 적이 그 앞을 지날 때마다 성 HP를 깎는다. 죽을 때까지 계속 돈다.
+ */
+export const LAP = 2 * (COLS + 1) + 2 * (ROWS + 1);
+export const CASTLE_D = 2 * (COLS + 1) + (ROWS + 1) + (ROWS + 1) / 2;
+
+/** 순환로 위 거리 d의 좌표(칸 단위, 격자 왼쪽 위가 0,0). */
+export function pathPoint(d: number): { x: number; y: number } {
+  const w = COLS + 1, h = ROWS + 1;
+  let k = ((d % LAP) + LAP) % LAP;
+  if (k < w) return { x: -0.5 + k, y: -0.5 };
+  k -= w;
+  if (k < h) return { x: COLS + 0.5, y: -0.5 + k };
+  k -= h;
+  if (k < w) return { x: COLS + 0.5 - k, y: ROWS + 0.5 };
+  k -= w;
+  return { x: -0.5, y: ROWS + 0.5 - k };
+}
 export const WAVES = 15;
 export const REROLL_COST = 2;
 export const START_GOLD = 10;
@@ -19,14 +37,14 @@ export const FACTIONS: Record<Faction, { name: string; color: string }> = {
 };
 
 /**
- * 병종은 사거리와 맞는 레인을 정한다. 창은 앞 열에 둬야 들판에 닿고, 궁은 뒤에서도 옆 레인까지 쏜다.
- * range는 장수 자리(열)에서 오른쪽으로 잰 칸 수다.
+ * 병종은 사거리를 정한다(칸 중심에서 잰 칸 수). 창은 순환로에 붙은 바깥 칸에 둬야 닿고,
+ * 궁은 한 칸 안쪽에서도 닿는다. 책사는 거리와 상관없이 가장 앞선 적 여럿을 동시에 친다.
  */
-export const ROLES: Record<Role, { name: string; range: number; lanes: 'own' | 'adjacent' | 'all'; splash: number }> = {
-  spear: { name: '창병', range: 3, lanes: 'own', splash: 0 },
-  cavalry: { name: '기병', range: 5, lanes: 'own', splash: 1.2 },
-  archer: { name: '궁병', range: 9, lanes: 'adjacent', splash: 0 },
-  strategist: { name: '책사', range: 99, lanes: 'all', splash: 0 },
+export const ROLES: Record<Role, { name: string; range: number; targets: number; splash: number }> = {
+  spear: { name: '창병', range: 1.6, targets: 1, splash: 0 },
+  cavalry: { name: '기병', range: 2.3, targets: 1, splash: 1.1 },
+  archer: { name: '궁병', range: 3.6, targets: 1, splash: 0 },
+  strategist: { name: '책사', range: 99, targets: 3, splash: 0 },
 };
 
 export interface UnitDef { id: string; name: string; faction: Faction; role: Role; cost: 1 | 2 | 3 | 4; atk: number; interval: number }
@@ -80,15 +98,15 @@ export function boardCap(wave: number, bonus: number) {
 
 export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
 export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; leak: number; gold: number; boss?: boolean }> = {
-  soldier: { name: '황건병', hp: 34, speed: 1.0, leak: 1, gold: 1 },
-  brute: { name: '황건 역사', hp: 110, speed: 0.65, leak: 2, gold: 2 },
-  rider: { name: '황건 기병', hp: 48, speed: 1.75, leak: 1, gold: 1 },
-  zhangbao: { name: '장보', hp: 520, speed: 0.5, leak: 5, gold: 10, boss: true },
-  zhangliang: { name: '장량', hp: 1900, speed: 0.5, leak: 8, gold: 15, boss: true },
-  zhangjiao: { name: '장각', hp: 7000, speed: 0.42, leak: 20, gold: 0, boss: true },
+  soldier: { name: '황건병', hp: 60, speed: 1.6, leak: 1, gold: 1 },
+  brute: { name: '황건 역사', hp: 190, speed: 1.05, leak: 2, gold: 2 },
+  rider: { name: '황건 기병', hp: 80, speed: 2.6, leak: 1, gold: 1 },
+  zhangbao: { name: '장보', hp: 1000, speed: 0.8, leak: 5, gold: 10, boss: true },
+  zhangliang: { name: '장량', hp: 3600, speed: 0.75, leak: 8, gold: 15, boss: true },
+  zhangjiao: { name: '장각', hp: 11000, speed: 0.7, leak: 20, gold: 0, boss: true },
 };
 
-export interface Spawn { at: number; kind: EnemyKind; lane: number }
+export interface Spawn { at: number; kind: EnemyKind }
 
 /** 웨이브 n의 적 체력 배수. 장수 성장(★·시너지)이 대략 이 곡선을 따라잡아야 한다. */
 export const hpScale = (wave: number) => Math.pow(1.19, wave - 1);
@@ -109,7 +127,7 @@ export const SYNERGIES: Synergy[] = [
   { key: 'shu', name: '촉', tiers: [2, 4], describe: t => `촉 장수 공격 속도 +${[15, 40][t]}%` },
   { key: 'wu', name: '오', tiers: [2, 4], describe: t => `오 장수 치명타 ${[15, 35][t]}% (2배)` },
   { key: 'qun', name: '군웅', tiers: [2, 4], describe: t => `적 처치 시 ${[20, 45][t]}% 확률로 금 +1` },
-  { key: 'spear', name: '창병', tiers: [2, 4], describe: t => `창병 사거리 +${[1, 2][t]}` },
+  { key: 'spear', name: '창병', tiers: [2, 4], describe: t => `창병 사거리 +${[0.5, 1][t]}` },
   { key: 'cavalry', name: '기병', tiers: [2, 4], describe: t => `기병 공격 속도 +${[20, 45][t]}%` },
   { key: 'archer', name: '궁병', tiers: [2, 4], describe: t => `궁병 공격력 +${[20, 45][t]}%` },
   { key: 'strategist', name: '책사', tiers: [2, 3], describe: t => `모든 적 이동 속도 -${[12, 25][t]}%` },
@@ -121,9 +139,9 @@ export const SYNERGIES: Synergy[] = [
  */
 export interface Formation { id: string; name: string; cells: [number, number][]; buff: Buff; text: string }
 export const FORMATIONS: Formation[] = [
-  { id: 'fish', name: '어린진', cells: [[0, 0], [-1, -1], [1, -1]], buff: { atk: 0.3 }, text: '앞을 향한 삼각형 · 공격력 +30%' },
-  { id: 'crane', name: '학익진', cells: [[0, 0], [1, -1], [2, -1], [3, 0]], buff: { atk: 0.15, range: 2 }, text: '양 날개를 앞으로 편 V · 공격력 +15%, 사거리 +2' },
-  { id: 'snake', name: '장사진', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], buff: { speed: 0.3 }, text: '네 레인을 잇는 세로 한 줄 · 공격 속도 +30%' },
+  { id: 'fish', name: '어린진', cells: [[0, 0], [-1, -1], [1, -1]], buff: { atk: 0.3 }, text: '오른쪽을 향한 삼각형 · 공격력 +30%' },
+  { id: 'crane', name: '학익진', cells: [[0, 0], [1, -1], [2, -1], [3, 0]], buff: { atk: 0.15, range: 1 }, text: '양 날개를 편 V · 공격력 +15%, 사거리 +1' },
+  { id: 'snake', name: '장사진', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], buff: { speed: 0.3 }, text: '세로로 넷 한 줄 · 공격 속도 +30%' },
 ];
 
 /**
@@ -158,6 +176,6 @@ export const REWARDS: Record<RewardId, { name: string; text: string; once?: bool
   crossbow: { name: '연노', text: '궁병 공격 속도 +20%' },
   saddle: { name: '등자', text: '기병 공격력 +25%' },
   fire: { name: '화공 비책', text: '책사 공격력 +35%' },
-  pike: { name: '장창', text: '창병 사거리 +1' },
+  pike: { name: '장창', text: '창병 사거리 +0.5' },
   granary: { name: '군량미', text: '이자 상한 +2' },
 };
