@@ -36,6 +36,11 @@ function validStats(x: unknown): boolean {
     && Array.isArray(st.events) && st.events.every(e => typeof e === 'string')
     && Array.isArray(st.formations) && st.formations.every(f => typeof f === 'string');
 }
+/** 장수별 전공. 예전 저장본에는 없어도 된다. 모르는 장수 칸은 판을 버리지 않고 아래에서 지운다. */
+const validDealt = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && !Array.isArray(x)
+  && Object.values(x).every(d => d !== null && typeof d === 'object' && num((d as { wave?: unknown }).wave) && num((d as { total?: unknown }).total)));
+/** 오늘의 출진 표시. 없으면 보통 판. */
+const validDaily = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && num((x as { goal?: unknown }).goal));
 const slots = (x: unknown, length: number) => Array.isArray(x) && x.length === length && x.every(u => u === null || validUnit(u));
 
 /** 저장본을 읽는다. 없거나 깨졌거나 성이 뚫린 판이면 null. */
@@ -55,11 +60,15 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && Array.isArray(run.shop) && run.shop.length === SHOP && run.shop.every(id => id === null || has(UNIT_BY_ID, id))
     && ids(run.awakened) && ids(run.locked) && ids(run.drops)
     && Array.isArray(run.rewardChoices) && run.rewardChoices.every(id => has(REWARDS, id))
-    && Array.isArray(run.spawns) && Array.isArray(run.enemies) && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
+    && Array.isArray(run.spawns) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object') && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
     && num(run.spawnIdx) && num(run.fireAt) && num(run.nextUid) && num(run.nextEid)
+    && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))
     && !!run.perks && typeof run.perks === 'object' && Object.values(run.perks).every(num)
-    && validStats(run.stats);
+    && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily);
   if (!ok) return null;
+  // 전공은 기록일 뿐이라, 모르는 장수(이름이 바뀐 장수 등)의 칸과 불 붙인 장수 표시는 지우고 판은 살린다.
+  for (const id of Object.keys(run.dealt ?? {})) if (!has(UNIT_BY_ID, id)) delete run.dealt![id];
+  for (const e of run.enemies as { burnBy?: unknown }[]) if (e.burnBy !== undefined && !(typeof e.burnBy === 'string' && has(UNIT_BY_ID, e.burnBy))) delete e.burnBy;
   const played = data.played && num(data.played.ms) && num(data.played.reported) ? data.played : { ms: 0, reported: 0 };
   return { run: run as RunState, played };
 }

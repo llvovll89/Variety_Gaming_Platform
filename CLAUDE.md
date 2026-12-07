@@ -11,6 +11,7 @@
 - 삼국 진형 디펜스(`src/games/three-kingdoms-defense/`)
   - [docs/three-kingdoms-defense-design.md](docs/three-kingdoms-defense-design.md): 규칙, 수치, 밸런스 기록.
   - [docs/three-kingdoms-defense-art.md](docs/three-kingdoms-defense-art.md): 장수 그림 생성기(rig3), 사용자가 정한 아트 방향, 장수 추가 체크리스트, 화면·밸런스 확인 방법.
+  - [docs/three-kingdoms-defense-competitor.md](docs/three-kingdoms-defense-competitor.md): 비슷한 게임과의 비교, 가져온 기능(전공·도감·오늘의 출진)과 하지 않기로 한 것.
 - 그 밖의 게임은 `docs/`의 해당 문서(`*-redesign.md`, `*-art-refresh.md` 등)를 본다.
 
 ## 주의

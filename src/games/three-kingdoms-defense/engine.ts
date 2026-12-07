@@ -1,7 +1,7 @@
 import {
-  AWAKEN_ATK, BENCH, bossesOf, CASTLE_D, COLS, DIFFICULTIES, ENEMIES, EVENTS, FACTIONS, FORMATIONS, LAP, MAX_STAR, pathPoint, hpScale, REROLL_COST, REWARDS, ROLES, ROWS, SPAWN_LEAD,
+  AWAKEN_ATK, BENCH, bossesOf, CASTLE_D, CLASS_ORDER, counterOf, ENEMY_CLASSES, COLS, DIFFICULTIES, ENEMIES, EVENTS, FACTIONS, FORMATIONS, LAP, MAX_STAR, pathPoint, hpScale, REROLL_COST, REWARDS, ROLES, ROWS, SPAWN_LEAD,
   SHOP, shopOdds, skillCd, skillOf, STAR_COPIES, STAR_MULT, STAR_SPEED, starOf, START_GOLD, SYNERGIES, ULTIMATES, UNIT_BY_ID, UNITS,
-  type Buff, type Difficulty, type EnemyKind, type Faction, type RewardId, type Role, type SkillDef, type Spawn, type UnitDef,
+  type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type RewardId, type Role, type SkillDef, type Spawn, type UnitDef,
 } from './data';
 
 /**
@@ -29,6 +29,10 @@ export function toNextStar(unit: Pick<Unit, 'star' | 'copies'>): { have: number;
 export interface Enemy {
   eid: number; kind: EnemyKind; d: number; nextHit: number; hp: number; maxHp: number; hitAt: number;
   stunUntil: number; slowUntil: number; slowAmt: number; charmUntil: number; burnUntil: number; burnDps: number;
+  /** 지금 타는 불을 놓은 장수(id). 화상 피해를 그 장수의 전공으로 센다. */
+  burnBy?: string;
+  /** 이 적이 나온 웨이브. 앞 웨이브 적이 남아 있으면 다음 웨이브가 기다린다. 예전 저장본에는 없다. */
+  wave?: number;
 }
 export const enemyPos = (e: Enemy) => pathPoint(e.d);
 export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: number };
@@ -52,12 +56,21 @@ export interface RunState {
   waves: number;
   /** 평정한 뒤 추가 웨이브를 이어 가는 중인가. */
   endless?: boolean;
+  /** 오늘의 출진(일일 도전)으로 시작한 판: 도전 id와 목표 웨이브. 판이 끝나면 이 id로 기록한다. */
+  daily?: { id: string; goal: number };
   /** 양부의 칼(배신)을 마지막으로 굴린 웨이브. 웨이브마다 한 번만 굴린다. */
   betrayWave?: number;
   phase: Phase;
   wave: number;
-  /** 정비 시간이 끝나 웨이브가 저절로 시작되기까지 남은 초. 정비 중에만 줄어든다. */
+  /** 첫 웨이브 전 정비 시간이 끝나 저절로 출진하기까지 남은 초. 첫 웨이브 앞에만 정비 단계가 있다. */
   planLeft: number;
+  /**
+   * 다음 웨이브가 저절로 오기까지 남은 초(싸우는 중에만 준다). 남은 적이 있어도 시간이 되면 다음 웨이브가 겹쳐 온다.
+   * 마지막 웨이브에는 없다(다 쓰러뜨려야 평정). 예전 저장본에는 없다.
+   */
+  waveLeft?: number;
+  /** 웨이브마다 많이 나오는 적 병종을 정하는 씨앗(판 난수와 따로라 미리 예고할 수 있다). 예전 저장본에는 없다. */
+  classSeed?: number;
   gold: number;
   hp: number;
   maxHp: number;
@@ -84,6 +97,26 @@ export interface RunState {
   nextUid: number;
   nextEid: number;
   stats: { kills: number; leaked: number; events: string[]; formations: string[]; bestStar: number; bosses: number };
+  /**
+   * 장수별 전공(실제로 깎은 적 체력, 넘친 피해는 빼고). wave는 이번(또는 방금 끝난) 웨이브, total은 판 전체.
+   * 같은 장수는 한 명뿐이라 장수 id로 센다. 판 데미지 미터와 결과 화면이 읽는다. 예전 저장본에는 없다.
+   */
+  dealt?: Record<string, Dealt>;
+}
+
+export interface Dealt { wave: number; total: number }
+
+/** 장수 id에 실제 피해를 더한다. */
+function credit(s: RunState, id: string, amount: number) {
+  if (amount <= 0) return;
+  const d = ((s.dealt ??= {})[id] ??= { wave: 0, total: 0 });
+  d.wave += amount;
+  d.total += amount;
+}
+
+/** 전공 순위: 이번 웨이브(wave) 또는 판 전체(total)가 큰 순. 0은 뺀다. */
+export function dealtRanking(s: RunState, by: keyof Dealt): { id: string; amount: number }[] {
+  return Object.entries(s.dealt ?? {}).map(([id, d]) => ({ id, amount: d[by] })).filter(x => x.amount > 0).sort((a, b) => b.amount - a.amount);
 }
 
 /** 상태 안에 씨앗을 두어 한 판을 그대로 다시 돌릴 수 있게 한다(mulberry32). */
@@ -123,9 +156,19 @@ export function newRun(difficulty: Difficulty, seed: number): RunState {
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), shop: [], awakened: [], locked: [], drops: [],
     perks: {}, rewardChoices: [],
     time: 0, spawns: [], spawnIdx: 0, enemies: [], fireAt: 0, fx: [], boosts: [], notes: [],
-    nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestStar: 1, bosses: 0 },
+    nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestStar: 1, bosses: 0 }, dealt: {},
+    classSeed: Math.imul(seed ^ 0x5bd1e995, 0x27d4eb2d) >>> 0,
   };
   rollShop(s);
+  return s;
+}
+
+/** 오늘의 출진: 그날의 씨앗과 난이도로 새 판을 열고, 기록할 도전 id와 목표 웨이브를 붙인다. 같은 날이면 누구나 같은 판이다. */
+export function newDailyRun(challenge: { id: string; seed: number; goal: number; difficulty?: string }): RunState {
+  // 플랫폼이 같은 씨앗·같은 난수로 그날의 템플릿과 목표를 뽑았다. 그대로 쓰면 첫 모병 창이 난이도·목표에 묶이므로 섞어 쓴다.
+  const seed = Math.imul(challenge.seed ^ 0x9e3779b9, 0x85ebca6b) ^ 0x2545f491;
+  const s = newRun(challenge.difficulty === 'hard' ? 'hard' : 'easy', seed);
+  s.daily = { id: challenge.id, goal: challenge.goal };
   return s;
 }
 
@@ -385,22 +428,82 @@ export function analyze(s: RunState): Analysis {
 }
 
 /** 웨이브 구성. 같은 씨앗이면 같은 적이 같은 순서로 온다. */
+/** 웨이브 n까지 열린 적 병종: 1~2웨이브는 보병만, 3웨이브부터 역사, 4웨이브부터 기병, 5웨이브부터 도사. */
+const classesBy = (wave: number) => CLASS_ORDER.slice(0, wave < 3 ? 1 : Math.min(CLASS_ORDER.length, wave - 1));
+/** 이 웨이브의 적 대부분(MAIN_SHARE)이 이 병종이다. 판 난수를 쓰지 않아 미리 알 수 있다(다음 웨이브 예고). */
+export function waveClass(s: Pick<RunState, 'classSeed'>, wave: number): EnemyClass {
+  const open = classesBy(wave);
+  let h = Math.imul((s.classSeed ?? 0) ^ Math.imul(wave, 0x9e3779b1), 0x85ebca6b);
+  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return open[(h >>> 0) % open.length];
+}
+/** 웨이브에서 그 웨이브 병종이 차지하는 몫. 나머지는 열린 병종이 고루 섞인다. */
+export const MAIN_SHARE = 0.65;
+/** 적 하나의 평균 체력(1웨이브 기준). 웨이브의 체력 총량을 맞추는 데 쓴다. 병종에 따라 마릿수가 바뀐다. */
+const HP_PER_SPAWN = 100;
+
+/**
+ * 웨이브의 적. 체력 총량과 나오는 시간은 웨이브 번호로 정하고, 병종이 단단하면 적게, 무르면 많이 나온다.
+ * at은 웨이브가 열린 때부터 센 초.
+ */
 export function makeWave(s: RunState, wave: number): Spawn[] {
   const spawns: Spawn[] = [];
   const bosses = bossesOf(wave, s.difficulty);
   const boss = bosses.length > 0;
   const count = Math.round(((boss ? 4 : 5) + wave * (boss ? 1.1 : 1.9)) * DIFFICULTIES[s.difficulty].count);
-  const gap = Math.max(0.45, 1.0 - wave * 0.03);
-  for (let i = 0; i < count; i++) {
-    const roll = rand(s);
-    const kind: EnemyKind = wave >= 3 && roll < 0.22 ? 'brute' : wave >= 4 && roll < 0.44 ? 'rider' : 'soldier';
-    spawns.push({ at: i * gap, kind });
+  const duration = count * Math.max(0.45, 1.0 - wave * 0.03);
+  const main = waveClass(s, wave), open = classesBy(wave);
+  const kinds: EnemyKind[] = [];
+  for (let budget = count * HP_PER_SPAWN; budget > 0;) {
+    const cls = rand(s) < MAIN_SHARE ? main : pick(s, open);
+    const kind = ENEMY_CLASSES[cls].kind;
+    kinds.push(kind);
+    budget -= ENEMIES[kind].hp;
   }
-  bosses.forEach((kind, i) => spawns.push({ at: count * gap * 0.5 + i * 3, kind }));
+  const gap = duration / kinds.length;
+  kinds.forEach((kind, i) => spawns.push({ at: i * gap, kind }));
+  bosses.forEach((kind, i) => spawns.push({ at: duration * 0.5 + i * 3, kind }));
   return spawns.sort((a, b) => a.at - b.at);
 }
 
-/** 웨이브마다 주는 정비 시간(초). 첫 웨이브는 판을 처음 짜므로 조금 길게. 다 지나면 저절로 출진한다. */
+/** 웨이브의 적이 다 나온 뒤 다음 웨이브까지 기다리는 초. 그 안에 다 쓰러뜨리면 바로 넘어가고, 남으면 다음 웨이브가 겹쳐 온다. */
+export const WAVE_GRACE = 15;
+/** 「다음 웨이브」를 앞당겨 부르면 남은 초 이만큼마다 금 1. */
+export const CALL_GOLD_EVERY = 3;
+/** 마지막 웨이브(평정이 걸린 웨이브)인가. 이 웨이브에는 타이머가 없다. */
+const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
+
+/** 다음 웨이브를 연다: 적을 줄 세우고(남은 적은 그대로 두어 겹친다), 이번 웨이브 전공을 0으로, 타이머를 건다. */
+function openWave(s: RunState) {
+  const spawns = makeWave(s, s.wave);
+  s.spawns = spawns.map(sp => ({ ...sp, at: s.time + sp.at }));
+  s.spawnIdx = 0;
+  for (const d of Object.values(s.dealt ??= {})) d.wave = 0;
+  s.waveLeft = finalWave(s) ? undefined : spawns[spawns.length - 1].at + WAVE_GRACE;
+}
+
+/**
+ * 앞 웨이브(이번 웨이브보다 먼저 나온) 적이 아직 있나. 있으면 다음 웨이브는 오지 않고 기다린다.
+ * 전장에 겹치는 웨이브는 둘까지라, 밀리기 시작해도 끝없이 쌓이지는 않는다.
+ */
+export const olderLeft = (s: RunState) => s.enemies.some(e => e.hp > 0 && (e.wave ?? s.wave) < s.wave);
+/** 지금 「다음 웨이브」를 부를 수 있나: 싸우는 중, 이번 웨이브 적이 다 나왔고, 앞 웨이브 적이 없고, 마지막 웨이브가 아님. */
+export const canCallNext = (s: RunState) => s.phase === 'battle' && s.waveLeft !== undefined && s.spawnIdx >= s.spawns.length && !olderLeft(s);
+/** 앞당겨 부를 때 받을 금. */
+export const callGold = (s: RunState) => (s.waveLeft === undefined ? 0 : Math.floor(Math.max(0, s.waveLeft) / CALL_GOLD_EVERY));
+/**
+ * 「다음 웨이브」: 남은 적을 둔 채 이번 웨이브를 끝내고 수입·보상으로 넘어간다. 남은 시간만큼 금을 더 받는다.
+ * 부를 수 없으면 false.
+ */
+export function callNext(s: RunState): boolean {
+  if (!canCallNext(s)) return false;
+  const bonus = callGold(s);
+  if (bonus > 0) { s.gold += bonus; s.notes.push(`일찍 불러 금 +${bonus}`); }
+  endWave(s, analyze(s));
+  return true;
+}
+
+/** 첫 웨이브 전 정비 시간(초). 그 뒤로는 웨이브가 쉬지 않고 이어지고, 정비는 싸우면서 한다. 다 지나면 저절로 출진한다. */
 export const planTime = (wave: number) => (wave === 1 ? 30 : 15);
 
 /**
@@ -448,12 +551,11 @@ export function startBattle(s: RunState) {
   betrayal(s, a);
   s.phase = 'battle';
   s.time = 0;
-  s.spawns = makeWave(s, s.wave);
-  s.spawnIdx = 0;
   s.enemies = [];
   s.fx = [];
   s.fireAt = 10;
   s.boosts = [];
+  openWave(s);
   // 첫 스킬은 대기의 절반쯤에서. 장수마다 조금씩 어긋나게 한다.
   for (const unit of onGrid(s)) {
     unit.cd = rand(s) * 0.4;
@@ -504,12 +606,17 @@ function boostMap(s: RunState) {
   return map;
 }
 
-/** flash=false는 화상처럼 매 순간 들어가는 피해(맞은 깜빡임을 띄우지 않는다). */
-function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flash = true) {
-  if (enemy.hp <= 0) return;
+/**
+ * flash=false는 화상처럼 매 순간 들어가는 피해(맞은 깜빡임을 띄우지 않는다). by는 피해를 낸 장수(id)로, 그 장수의 전공에 더한다.
+ * 실제로 깎은 체력(넘친 피해는 뺀다)을 돌려준다.
+ */
+function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flash = true, by?: string): number {
+  if (enemy.hp <= 0) return 0;
+  const dealt = Math.min(amount, enemy.hp);
   enemy.hp -= amount;
+  if (by) credit(s, by, dealt);
   if (flash) enemy.hitAt = s.time;
-  if (enemy.hp > 0) return;
+  if (enemy.hp > 0) return dealt;
   const info = ENEMIES[enemy.kind];
   const p = enemyPos(enemy);
   s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss });
@@ -526,6 +633,7 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flas
     }
   } else if (rand(s) < AWAKEN_CHANCE) awaken(s);
   if (gold > 0) { s.gold += gold; s.fx.push({ kind: 'text', x: p.x, y: p.y, text: `+${gold}`, at: s.time, tone: 'gold' }); }
+  return dealt;
 }
 
 /** 일반 적을 쓰러뜨렸을 때 각성 무기가 나올 확률. */
@@ -593,8 +701,8 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
   for (const e of hit) {
     const boss = !!ENEMIES[e.kind].boss;
     const resist = boss ? BOSS_RESIST : 1;
-    if (sk.execute && !boss && e.hp <= e.maxHp * sk.execute) { damage(s, e, e.hp, qunTier); continue; }
-    if (sk.dmg) damage(s, e, st.dmg * sk.dmg * (boss ? 1 + st.boss : 1), qunTier);
+    if (sk.execute && !boss && e.hp <= e.maxHp * sk.execute) { damage(s, e, e.hp, qunTier, true, at.unit.id); continue; }
+    if (sk.dmg) damage(s, e, st.dmg * sk.dmg * (boss ? 1 + st.boss : 1) * counterOf(UNIT_BY_ID[at.unit.id].role, e.kind), qunTier, true, at.unit.id);
     if (e.hp <= 0) continue;
     if (sk.stun) e.stunUntil = Math.max(e.stunUntil, s.time + sk.stun * resist);
     if (sk.charm) {
@@ -606,7 +714,10 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
       e.slowUntil = Math.max(e.slowUntil, s.time + sk.slow.time);
     }
     if (sk.burn) {
-      e.burnDps = Math.max(e.burnUntil > s.time ? e.burnDps : 0, st.dmg * sk.burn.dps);
+      const dps = st.dmg * sk.burn.dps, burning = e.burnUntil > s.time ? e.burnDps : 0;
+      // 더 센 불이 덮으면 그 불을 놓은 장수의 전공이 된다.
+      if (dps >= burning) e.burnBy = at.unit.id;
+      e.burnDps = Math.max(burning, dps);
       e.burnUntil = Math.max(e.burnUntil, s.time + sk.burn.time);
     }
     // 뒤로 밀려 성 앞을 거꾸로 지나도 nextHit는 그대로라 성을 두 번 치지 않는다.
@@ -639,8 +750,12 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
   return true;
 }
 
-/** 한 번 칠 때 들어가는 피해: 우두머리면 초한 시너지만큼 더, 처형 기준 아래로 떨어질 일반 적이면 남은 체력 전부. */
-function hitFor(e: Enemy, dmg: number, st: Stats) {
+/**
+ * 한 번 칠 때 들어가는 피해: 병종 상성을 곱하고, 우두머리면 초한 시너지만큼 더,
+ * 처형 기준 아래로 떨어질 일반 적이면 남은 체력 전부.
+ */
+function hitFor(e: Enemy, base: number, st: Stats, role: Role) {
+  const dmg = base * counterOf(role, e.kind);
   if (ENEMIES[e.kind].boss) return dmg * (1 + st.boss);
   return st.execute > 0 && e.hp - dmg <= e.maxHp * st.execute ? Math.max(dmg, e.hp) : dmg;
 }
@@ -668,13 +783,13 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
     const hp = ENEMIES[sp.kind].hp * scale;
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
-      stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0,
+      stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave: s.wave,
     });
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
 
   for (const e of s.enemies) {
-    if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, qunTier, false);
+    if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, qunTier, false, e.burnBy);
     if (e.hp <= 0 || e.stunUntil > s.time) continue;
     const v = ENEMIES[e.kind].speed * (1 - a.slow) * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
     e.d = e.charmUntil > s.time ? Math.max(-SPAWN_LEAD, e.d - v * CHARM_WALK * dt) : e.d + v * dt;
@@ -714,9 +829,9 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
       if (Math.abs(tp.x - cx) > 0.25) at.unit.face = tp.x < cx ? -1 : 1;
       s.fx.push({ kind: 'shot', uid: at.unit.uid, role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit });
       if (role.splash > 0) {
-        for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) damage(s, e, hitFor(e, dmg * 0.6, st), qunTier); }
+        for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) damage(s, e, hitFor(e, dmg * 0.6, st, def.role), qunTier, true, at.unit.id); }
       }
-      damage(s, target, hitFor(target, dmg, st), qunTier);
+      damage(s, target, hitFor(target, dmg, st, def.role), qunTier, true, at.unit.id);
     }
   }
 
@@ -726,7 +841,8 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
     // 불의 세기는 세 장수의 공격력에서 나온다(적 체력 비율로 깎으면 웨이브가 아무리 단단해져도 다 녹는다).
     const members = EVENTS.find(e => e.id === 'redcliff')!.members;
     const power = members.reduce((sum, id) => sum + Math.max(0, ...team.filter(t => t.unit.id === id).map(t => statsOf(t.unit, t.buff).dmg)), 0);
-    for (const e of s.enemies) if (e.hp > 0) damage(s, e, power * FIRE_MULT, qunTier);
+    // 화공의 전공은 세 장수가 똑같이 나눈다.
+    for (const e of s.enemies) if (e.hp > 0) { const dealt = damage(s, e, power * FIRE_MULT, qunTier); for (const id of members) credit(s, id, dealt / members.length); }
   }
 
   for (const e of s.enemies) {
@@ -746,15 +862,19 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   if (s.fx.length > 80 || (s.fx.length && s.time - s.fx[0].at > life(s.fx[0]))) s.fx = s.fx.filter(f => s.time - f.at < life(f));
 
   if (s.hp <= 0) { s.hp = 0; s.phase = 'lost'; return; }
-  if (s.spawnIdx >= s.spawns.length && s.enemies.length === 0) endWave(s, a);
+  // 이번 웨이브 적이 다 나왔고 전장이 비면 바로 넘어간다. 아니면 타이머가 다 되는 대로 다음 웨이브가 겹쳐 온다.
+  const out = s.spawnIdx >= s.spawns.length;
+  if (s.waveLeft !== undefined) s.waveLeft = Math.max(0, s.waveLeft - dt);
+  if ((out && s.enemies.length === 0) || (s.waveLeft !== undefined && s.waveLeft <= 0 && !olderLeft(s))) endWave(s, a);
 }
 
+/** 웨이브를 마친다. 마지막 웨이브를 다 쓰러뜨렸으면 평정, 아니면 수입과 보상(남은 적은 보상을 고르는 동안 멈춰 있다). */
 function endWave(s: RunState, a: Analysis) {
-  if (s.wave >= s.waves && !s.endless) { s.phase = 'won'; return; }
+  if (finalWave(s)) { s.phase = 'won'; return; }
   payAndOffer(s, a);
 }
 
-/** 웨이브를 넘긴 수입을 주고 보상 셋을 내놓는다. */
+/** 웨이브를 넘긴 수입을 주고 보상 셋을 내놓는다. 고르면 곧바로 다음 웨이브가 온다(정비 단계 없이). */
 function payAndOffer(s: RunState, a: Analysis) {
   const interest = Math.min(interestCap(s), Math.floor(s.gold / 10));
   const income = 5 + Math.floor(s.wave / 3) + interest + (a.events.includes('emperor') ? 3 : 0);
@@ -783,9 +903,9 @@ export function chooseReward(s: RunState, index: number) {
   } else s.perks[id] = (s.perks[id] ?? 0) + 1;
   s.rewardChoices = [];
   s.wave++;
-  s.phase = 'plan';
-  s.planLeft = planTime(s.wave);
+  s.phase = 'battle';
   rollShop(s);
+  openWave(s);
 }
 
 /**

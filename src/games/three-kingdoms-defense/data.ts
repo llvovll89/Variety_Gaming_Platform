@@ -544,14 +544,39 @@ export function shopOdds(wave: number, waves = 15): [number, number, number, num
   return [18, 30, 32, 20];
 }
 
-export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
-export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; leak: number; gold: number; drop: number; boss?: boolean }> = {
+export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'sorcerer' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
+/**
+ * 적 병종. 웨이브마다 한 병종이 많이 나오고(예고된다), 우리 병종마다 잘 잡는 적과 못 잡는 적이 있다(COUNTER).
+ * 우두머리는 병종이 없어 상성을 타지 않는다.
+ */
+export type EnemyClass = 'foot' | 'horse' | 'heavy' | 'mystic';
+export const ENEMY_CLASSES: Record<EnemyClass, { name: string; kind: EnemyKind; text: string }> = {
+  foot: { name: '보병', kind: 'soldier', text: '흩어져 몰려오는 황건병' },
+  horse: { name: '기병', kind: 'rider', text: '빠르게 길을 도는 기마' },
+  heavy: { name: '역사', kind: 'brute', text: '느리지만 단단한 장사' },
+  mystic: { name: '도사', kind: 'sorcerer', text: '부적과 요술을 쓰는 태평도 도사' },
+};
+/** 나오는 웨이브 순서(앞의 것부터 열린다). */
+export const CLASS_ORDER: readonly EnemyClass[] = ['foot', 'heavy', 'horse', 'mystic'];
+/**
+ * 상성: 우리 병종이 적 병종에 주는 피해 배수(+0.5는 1.5배). 병종마다 잘 잡는 적 하나, 못 잡는 적 하나.
+ * 창은 말을 막지만 역사의 갑옷엔 박히지 않고, 기병은 보병을 짓밟지만 도사의 요술에 말이 놀란다.
+ * 궁병은 멀리서 도사를 쏘지만 빠른 기마는 놓치고, 책사는 우직한 역사를 꾀지만 흩어진 보병엔 계략이 듣지 않는다.
+ */
+export const COUNTER: Record<Role, Partial<Record<EnemyClass, number>>> = {
+  spear: { horse: 0.5, heavy: -0.25 },
+  cavalry: { foot: 0.5, mystic: -0.25 },
+  archer: { mystic: 0.5, horse: -0.25 },
+  strategist: { heavy: 0.5, foot: -0.25 },
+};
+export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; leak: number; gold: number; drop: number; boss?: boolean; cls?: EnemyClass }> = {
   // 순환로가 두 겹(한 순환 80칸)이라 걸음이 빠르다. 그래도 황건병이 처음 성에 닿기까지 30초쯤 걸린다.
   // hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).
   // 쓰러뜨리면 drop 확률로 금 gold를 떨군다.
-  soldier: { name: '황건병', hp: 75, speed: 2.4, leak: 1, gold: 1, drop: 0.3 },
-  brute: { name: '황건 역사', hp: 240, speed: 1.6, leak: 2, gold: 1, drop: 0.6 },
-  rider: { name: '황건 기병', hp: 100, speed: 3.8, leak: 1, gold: 1, drop: 0.3 },
+  soldier: { name: '황건병', hp: 75, speed: 2.4, leak: 1, gold: 1, drop: 0.3, cls: 'foot' },
+  brute: { name: '황건 역사', hp: 240, speed: 1.6, leak: 2, gold: 1, drop: 0.6, cls: 'heavy' },
+  rider: { name: '황건 기병', hp: 100, speed: 3.8, leak: 1, gold: 1, drop: 0.3, cls: 'horse' },
+  sorcerer: { name: '황건 도사', hp: 130, speed: 2.1, leak: 1, gold: 1, drop: 0.4, cls: 'mystic' },
   zhangbao: { name: '장보', hp: 640, speed: 1.2, leak: 5, gold: 10, drop: 1, boss: true },
   zhangliang: { name: '장량', hp: 950, speed: 1.15, leak: 8, gold: 15, drop: 1, boss: true },
   zhangjiao: { name: '장각', hp: 1250, speed: 1.1, leak: 20, gold: 0, drop: 1, boss: true },
@@ -567,9 +592,12 @@ export type Difficulty = 'easy' | 'hard';
 export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 격자 한도가 없어 장수 수가 판 크기(바깥 세 겹 60칸)까지 늘어나고, 두 겹 순환로가 길어 오래 맞으므로 적 체력도 가파르게 붙는다.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 20, castle: 25, hp: 1.45, growth: 1.485, count: 1, score: 1, text: '20웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~30' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 30, castle: 15, hp: 1.27, growth: 1.44, count: 1.25, score: 2, text: '30웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '35~45' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 20, castle: 25, hp: 1.45, growth: 1.415, count: 1, score: 1, text: '20웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~25' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 30, castle: 15, hp: 1.27, growth: 1.34, count: 1.25, score: 2, text: '30웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '35~40' },
 };
+
+/** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */
+export const counterOf = (role: Role, kind: EnemyKind) => { const cls = ENEMIES[kind].cls; return 1 + (cls ? COUNTER[role][cls] ?? 0 : 0); };
 
 /** 웨이브 n의 적 체력 배수. 장수 성장(★·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
 export const hpScale = (wave: number, diff: Difficulty = 'easy') => DIFFICULTIES[diff].hp * Math.pow(DIFFICULTIES[diff].growth, wave - 1);

@@ -3,14 +3,18 @@ import type { GameMeta } from '../../platform/meta/types';
 /**
  * Records and achievements for this game. Data only, loaded with the registry.
  *
- * 오늘의 도전은 아직 없다. 한 판이 20~45분이라 하루 목표로 내기엔 길고, 씨앗을 날짜로 묶을
- * 이유(같은 상점·같은 적)를 아직 화면에 보여 주지 않는다.
+ * 오늘의 도전(오늘의 출진): 그날은 모두 같은 씨앗으로 시작한다(첫 모병 창이 같다).
+ * 한 판이 20~40분이라 평정이 아니라 웨이브 몇 개 넘기기를 목표로 둔다. 기록은 'daily' 모드로 따로 남는다.
  */
 export const meta: GameMeta = {
   reportsRuns: true,
   scoreUnit: '점',
   // 평정한 뒤 이어 싸운 추가 웨이브는 'endless'로 따로 남긴다. 카드·프로필의 최고 점수는 본편(campaign)으로.
   bestMode: 'campaign',
+  daily: [
+    { id: 'easy-waves', label: '오늘의 판(쉬움)에서 {n}웨이브 넘기기', stat: 'waves', range: [10, 16], step: 2, mode: 'daily', difficulty: [{ id: 'easy', label: '쉬움' }], seeded: true },
+    { id: 'hard-waves', label: '오늘의 판(어려움)에서 {n}웨이브 넘기기', stat: 'waves', range: [8, 14], step: 2, mode: 'daily', difficulty: [{ id: 'hard', label: '어려움' }], seeded: true },
+  ],
   achievements: [
     { id: 'first', title: '첫 출진', description: '한 판을 끝까지 치르기', tier: 1, rule: { kind: 'runs', atLeast: 1 } },
     { id: 'zhangbao', title: '장보 격퇴', description: '5웨이브 넘기기', tier: 1, rule: { kind: 'peak', stat: 'waves', atLeast: 5 } },

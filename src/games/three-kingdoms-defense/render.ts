@@ -488,6 +488,8 @@ const ENEMY_LOOK: Record<EnemyKind, Look> = {
   soldier: { glyph: '', build: 'light', robe: '#8a6a44', trim: '#5a4630', armor: '#6a5136', hat: 'bandana', hatColor: '#efc21a', weapon: 'hoe', face: 'fierce' },
   brute: { glyph: '', build: 'bare', robe: '#6a5136', trim: '#3a2c1c', skin: '#e0ae80', hat: 'bandana', hatColor: '#efc21a', weapon: 'mallet', bulk: 1.3, gear: ['belly'], face: 'bold', beard: 'full', beardColor: '#3a2c1c' },
   rider: { glyph: '', build: 'light', robe: '#7a5a3a', trim: '#efc21a', armor: '#5a4630', hat: 'bandana', hatColor: '#efc21a', weapon: 'spear', horse: '#8a6a44', face: 'fierce' },
+  // 태평도 도사: 누런 도포에 부적 두루마리. 보병과 실루엣(긴 도포·수염)이 달라 웨이브 예고와 맞춰 보기 쉽다.
+  sorcerer: { glyph: '', build: 'robe', robe: '#c9a227', trim: '#6a3a1a', hat: 'bandana', hatColor: '#efc21a', weapon: 'scroll', face: 'old', beard: 'goatee', beardColor: '#5a4630' },
   zhangbao: { glyph: '', build: 'robe', robe: '#5a3a7a', trim: '#efc21a', hat: 'scholar', hatColor: '#c9a21a', weapon: 'sword', face: 'fierce', beard: 'goatee', beardColor: INK },
   zhangliang: { glyph: '', build: 'armor', robe: '#2f3a5a', trim: '#efc21a', armor: '#8a7a50', hat: 'scholar', hatColor: '#c9a21a', weapon: 'staff', face: 'fierce', beard: 'full', beardColor: INK, bulk: 1.2 },
   zhangjiao: { glyph: '', build: 'robe', robe: '#d9a92a', trim: '#7a1f1f', hat: 'crown', hatColor: '#efc21a', weapon: 'staff', face: 'old', beard: 'long', beardColor: '#e8e6df' },

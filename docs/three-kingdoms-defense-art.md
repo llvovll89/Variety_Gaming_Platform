@@ -79,7 +79,7 @@
 4. 사건 조합을 더하려면 `data.ts`의 `EVENTS`와 `engine.ts`의 `analyze` 안 효과 줄을 함께 고친다. `ThreeKingdomsDefenseApp.tsx`의 `SEAL`에 인장 글자도 넣는다(테스트가 확인한다).
 5. 테스트(`tests/three-kingdoms-defense.test.mjs`)의 장수 수·세력당 수, 메뉴 문구(「고금의 장수 N명」), 설계 문서의 숫자를 고친다.
 6. 등급이 한쪽에 몰리지 않게 한다. 현재 1등급 18, 2등급 18, 3등급 11, 4등급 9명이다. 한 등급만 불면 그 등급에서 같은 장수를 다시 만나기 어려워진다.
-7. 밸런스를 잰다(아래). 장수가 늘면 봇 승률이 떨어진다. 56명으로 늘릴 때 적 체력 증가를 쉬움 1.485, 어려움 1.44로 낮췄다(설계 문서에 기록).
+7. 밸런스를 잰다(아래). 장수가 늘면 봇 승률이 떨어진다. 56명으로 늘릴 때 적 체력 증가를 쉬움 1.485, 어려움 1.44로 낮췄고, 웨이브를 시계로 잇고 병종 상성을 넣으며 1.415, 1.34로 다시 낮췄다(설계 문서에 기록).
 8. `build.mjs`로 PNG를 만들고 게임 화면에서 확인한다.
 
 ## 확인하는 법
@@ -97,7 +97,7 @@ node scripts/three-kingdoms-defense-art/grid.mjs <저장소 밖 경로>/all.png 
 
 ```
 node scripts/three-kingdoms-defense-balance.mjs 120 48
-node scripts/three-kingdoms-defense-balance.mjs 120 48 --growth=1.485,1.44 --without=machao,luxun
+node scripts/three-kingdoms-defense-balance.mjs 120 48 --growth=1.415,1.34 --without=machao,luxun
 ```
 
 봇은 진형·사건을 모르는 단순 플레이다. 목표는 쉬움 다섯 판에 한 판쯤(약 20%), 어려움 여덟 판에 한 판쯤(약 12%) 평정이다. 60판 아래 표본은 흔들림이 크다.
@@ -116,6 +116,6 @@ node scripts/three-kingdoms-defense-balance.mjs 120 48 --growth=1.485,1.44 --wit
 
 ## 남은 일·주의
 
-- 적 병사(황건적)는 아직 코드 도트다. 시트로 바꾸려면 같은 리그에 적 체형을 더하면 된다.
+- 적 병사(황건병·역사·기병·도사)는 아직 코드 도트다(render.ts `ENEMY_LOOK`). 시트로 바꾸려면 같은 리그에 적 체형을 더하면 된다.
 - 평정한 판은 저장해 둔다. 새로고침해도 추가 웨이브를 이어 할 수 있게 하려는 것이고, 평정 기록을 낸 뒤에만 저장한다. 이 저장본은 「새로 출진」 전까지 메뉴·허브에 「이어하기」로 남는다. 이걸 바꿀지는 사용자 판단으로 남겨 두었다.
 - 유비까지 함께 세우면 오호대장군과 도원결의가 겹쳐 관우·장비는 공격력 +70%, 공격 속도 +40%를 받는다. 의도한 겹침인지는 사용자 판단으로 남겨 두었다.

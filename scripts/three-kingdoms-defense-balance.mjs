@@ -29,12 +29,12 @@ for (const id of flag('without')?.split(',') ?? []) {
 const bot = makeBot(E, D);
 for (const [diff, n] of [['easy', easyN], ['hard', hardN]]) {
   let wins = 0;
-  const reached = [];
+  const reached = [], minutes = [];
   for (let seed = 1; seed <= n; seed++) {
     const s = bot(diff, seed);
-    if (s.phase === 'won') wins++;
+    if (s.phase === 'won') { wins++; minutes.push(s.time / 60); } // 웨이브가 쉬지 않고 이어져 s.time이 곧 ×1 전투 시간
     reached.push(s.phase === 'won' ? s.waves + 1 : s.wave);
   }
   reached.sort((a, b) => a - b);
-  console.log(`${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 증가 ${D.DIFFICULTIES[diff].growth}`);
+  console.log(`${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 증가 ${D.DIFFICULTIES[diff].growth}${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
 }
