@@ -22,7 +22,7 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
+  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
   BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, skillOf, START_GOLD, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
   type Buff, type Difficulty, type EnemyClass, type Faction, type Grade, type Role,
 } from './data';
@@ -311,6 +311,25 @@ function topDealtText(s: RunState) {
  * 전공(데미지 미터): 장수마다 실제로 깎은 적 체력. 이번 웨이브와 판 전체를 바꿔 본다.
  * 막대 길이는 1위 대비, 색은 세력 색(병사는 흙빛). 같은 장수 여럿, 같은 병종 병사들은 한 줄로 모인다.
  */
+/** 정비 중 오른쪽 창: 이번 웨이브에 오는 적, 잘 잡는·못 잡는 병종, 다음 우두머리. 전공은 싸움이 시작돼야 쌓이므로 그 자리를 쓴다. */
+function WavePreview({ s, cls }: { s: RunState; cls: EnemyClass }) {
+  const against = rolesAgainst(cls);
+  let bossWave = s.wave;
+  while (bossWave < s.waves && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
+  const bosses = bossesOf(bossWave, s.difficulty);
+  return (
+    <section className="td-preview">
+      <h2>이번 웨이브</h2>
+      <p className="td-preview-cls"><b>{ENEMY_CLASSES[cls].name}</b><em>{ENEMY_CLASSES[cls].text}</em></p>
+      <ul>
+        {against.strong.map(r => <li key={r} className="td-row td-preview-up"><Seal k={r} /><span><b>{ROLES[r].name}</b><em>이 적에게 피해 1.5배</em></span></li>)}
+        {against.weak.map(r => <li key={r} className="td-row td-preview-down"><Seal k={r} /><span><b>{ROLES[r].name}</b><em>이 적에게 피해 0.75배</em></span></li>)}
+      </ul>
+      {bosses.length > 0 && <p className="td-empty">{bossWave}웨이브에 우두머리 {bosses.map(k => ENEMIES[k].name).join('·')}</p>}
+    </section>
+  );
+}
+
 function Meter({ s }: { s: RunState }) {
   const [by, setBy] = useState<keyof Dealt>('wave');
   const all = dealtRanking(s, by);
@@ -1161,6 +1180,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const selSkill = selUnit && !selTroop ? skillOf(selUnit.id, selAwake) : null;
   const selMerge = selected && selUnit ? canMerge(s, selected) : false;
   const benchFull = !s.bench.includes(null);
+  // 격자가 비어 있으면 다음에 할 일을 전장 아래에 띄우고, 대기열 유닛을 반짝인다.
+  const fieldEmpty = onGrid(s).length === 0;
+  const hint = !manage || !fieldEmpty ? null : s.bench.some(Boolean) ? '대기열의 유닛을 격자로 끌어다 놓으세요' : canDraw(s) ? '「뽑기」로 유닛을 뽑으세요' : null;
   const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.tier - a.tier || b.count - a.count);
 
   return (
@@ -1206,7 +1228,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         {plan && (
           <span className="td-chip td-clock" data-soon={planLeft <= 5 || undefined} data-wait={(planLeft === 0 && onGrid(s).length === 0) || undefined} aria-live="off">
             {planLeft === 0 && onGrid(s).length === 0
-              ? <span className="td-chip-label" data-show="">장수를 세우면 바로 출진해요</span>
+              ? <><span className="td-chip-label td-wait-long" data-show="">장수를 세우면 바로 출진해요</span><span className="td-wait-short" aria-hidden="true">배치 대기</span></>
               : <><span className="td-chip-label" data-show="">출진까지</span><b>{planLeft}</b><small>초</small></>}
             <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${(s.planLeft / planTime(s.wave)) * 100}%` }} /></span>
           </span>
@@ -1240,11 +1262,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             <button type="button" className="td-zoom-fit" onClick={resetZoom} disabled={zoom === 1 && cam.current.panX === 0 && cam.current.panY === 0} aria-label="판에 맞추기" title="판에 맞추기 (0)">{Math.round(zoom * 100)}%</button>
           </div>
           {toast && <p key={toast.key} className="td-toast" role="status">{toast.text}</p>}
+          {hint && !dragging && <p className="td-hint">{hint}</p>}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
         </div>
 
         <aside className="td-side" aria-label="전황">
-          <Meter s={s} />
+          {plan && nextCls ? <WavePreview s={s} cls={nextCls} /> : <Meter s={s} />}
           {analysis.events.length > 0 && (
             <section>
               <h2>연의 사건</h2>
@@ -1287,6 +1310,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               const loc: Loc = { kind: 'bench', i };
               return (
                 <button key={i} type="button" className="td-slot" aria-pressed={sameLoc(selected, loc)} data-bench={i} data-keep={unit?.keep || undefined}
+                  data-hint={(unit && hint && !selected) || undefined}
                   data-merge={(selected && !sameLoc(selected, loc) && mergePartners(s, selected)?.some(l => sameLoc(l, loc))) || undefined}
                   onClick={event => {
                     // 끌어 놓은 뒤 따라온 포인터 click만 삼킨다. 키보드 click(detail 0)은 늘 통과.
@@ -1367,7 +1391,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw}
                 aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
                 <span className="td-draw-seal" aria-hidden="true" lang="zh-Hant">募</span>
-                <span className="td-draw-text"><b>뽑기</b><small>{benchFull ? '대기열이 꽉 찼어요' : '유닛 하나를 대기열로'}</small></span>
+                <span className="td-draw-text"><b>뽑기</b><small data-short={(!benchFull && s.gold < DRAW_COST) || undefined}>{benchFull ? '대기열이 꽉 찼어요' : s.gold < DRAW_COST ? `금 ${DRAW_COST - s.gold} 모자라요` : '유닛 하나를 대기열로'}</small></span>
                 <span className="td-draw-cost"><i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{DRAW_COST}</span>
                 <kbd className="td-key td-draw-key">D</kbd>
               </button>
@@ -1376,11 +1400,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               </ol>
               <div className="td-ups" role="group" aria-label="강화">
                 {UPGRADE_GROUPS.map((g, i) => {
-                  const cost = upgradeCost(s, i), lv = s.upgrades[i];
+                  const cost = upgradeCost(s, i), lv = s.upgrades[i], now = Math.round(UPGRADE_ATK * lv * 100), step = Math.round(UPGRADE_ATK * 100);
                   return (
                     <button key={g.name} type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
-                      aria-label={`${g.name} 강화 ${lv}단계${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
-                      <b>{g.name}</b><small>Lv.{lv}{cost !== null && <> · <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
+                      title={cost === null ? `${g.name} 공격력 +${now}% (끝까지 올림)` : `${g.name} 공격력 +${now}% → +${now + step}%${s.gold < cost ? ` · 금 ${cost - s.gold} 모자라요` : ''}`}
+                      aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
+                      <b>{g.name}{lv > 0 && <em>+{now}%</em>}</b><small>{cost === null ? '최고 단계' : <>Lv.{lv} · <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
                       <kbd className="td-key">{i + 1}</kbd>
                     </button>
                   );
