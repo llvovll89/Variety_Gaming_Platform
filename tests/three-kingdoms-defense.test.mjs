@@ -132,6 +132,7 @@ test('a ★5 general casts its ultimate besides its skill; a ★4 never does', (
     place(s, 'lubu', 0, 3, star);
     E.startBattle(s);
     s.spawns = Array.from({ length: 6 }, (_, i) => ({ at: i * 0.3, kind: 'brute' }));
+    s.waveLeft = undefined;
     let ult = false;
     for (let i = 0; i < 40 * 30 && s.phase === 'battle'; i++) {
       E.step(s, 1 / 30);
@@ -274,6 +275,7 @@ test('a spear deep inside the grid never reaches the ring; on the outer edge it 
     place(s, 'zhaoyun', r, c, 3);
     E.startBattle(s);
     s.spawns = [{ at: 0, kind: 'soldier' }];
+    s.waveLeft = undefined;
     for (let i = 0; i < 40 && s.phase === 'battle'; i++) E.step(s, 1);
     return s;
   };
@@ -288,6 +290,7 @@ test('an enemy that is not killed keeps circling and hits the castle on every la
   place(s, 'xuchu', 2, 2);
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'soldier' }];
+  s.waveLeft = undefined;
   const speed = D.ENEMIES.soldier.speed;
   const lapTime = D.LAP / speed;
   // 진영에서 SPAWN_LEAD만큼 걸어 내려와 순환로에 들어선다.
@@ -358,14 +361,16 @@ test('a lone inner spear loses, and a won wave pays income and offers three rewa
   assert.ok(!s.rewardChoices.includes('command'), 'no reward raises a command limit any more');
   assert.equal(new Set(s.rewardChoices).size, 3);
   E.chooseReward(s, 0);
-  assert.equal(s.phase, 'plan');
+  assert.equal(s.phase, 'battle', 'no planning break: the next wave comes at once');
   assert.equal(s.wave, 2);
 
   const lost = E.newRun('easy', 2);
   lost.wave = 6;
   place(lost, 'xuchu', 2, 2);
   E.startBattle(lost);
-  for (let i = 0; i < 200 && lost.phase === 'battle'; i++) E.step(lost, 1);
+  for (let i = 0; i < 400 && (lost.phase === 'battle' || lost.phase === 'reward'); i++) {
+    if (lost.phase === 'reward') E.chooseReward(lost, 0); else E.step(lost, 1);
+  }
   assert.equal(lost.phase, 'lost');
 });
 
@@ -375,6 +380,7 @@ function skillBench(id, r, c, kinds, star = 1) {
   place(s, id, r, c, star);
   E.startBattle(s);
   s.spawns = kinds.map((kind, i) => ({ at: i * 0.3, kind }));
+  s.waveLeft = undefined; // 시험하는 동안 다음 웨이브가 오지 않게
   const unit = E.onGrid(s)[0];
   unit.sk = 999;
   return { s, unit, cast: () => { unit.sk = 0; s.fx = []; E.step(s, 1 / 30); return s.fx.filter(f => f.kind === 'skill').length; } };
@@ -718,8 +724,7 @@ test('the planning clock runs down and starts the wave by itself, but never with
   const s = E.newRun('easy', 1);
   place(s, 'xuchu', 0, 3);
   assert.equal(s.planLeft, E.planTime(1));
-  assert.ok(E.planTime(1) > E.planTime(2), 'the first wave gives more time');
-  assert.ok(E.planTime(1) <= 30 && E.planTime(2) <= 15, 'short enough not to drag');
+  assert.ok(E.planTime(1) <= 30, 'short enough not to drag');
   assert.equal(E.tickPlan(s, E.planTime(1) - 1), false);
   assert.equal(s.phase, 'plan');
   assert.equal(E.tickPlan(s, 1.5), true);
@@ -728,7 +733,7 @@ test('the planning clock runs down and starts the wave by itself, but never with
   s.spawns = []; s.enemies = [];
   E.step(s, 0.1);
   E.chooseReward(s, 0);
-  assert.equal(s.planLeft, E.planTime(2), 'a fresh clock for the next wave');
+  assert.equal(s.phase, 'battle', 'only the first wave has a planning clock; after that the waves keep coming');
 });
 test('56 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
   assert.equal(D.UNITS.length, 56);
@@ -917,15 +922,18 @@ test('after the last boss the run can go on into extra waves that keep growing u
   assert.ok(s.gold > gold);
   E.chooseReward(s, 0);
   assert.equal(s.wave, s.waves + 1);
-  assert.equal(s.phase, 'plan');
+  assert.equal(s.phase, 'battle');
+  assert.ok(s.waveLeft > 0, 'extra waves run on the clock too');
   assert.match(D.waveName(s.wave, s.difficulty), /잔당 1진/);
   assert.ok(D.hpScale(s.wave, s.difficulty) > D.hpScale(s.waves, s.difficulty), 'tougher than the last campaign wave');
   assert.deepEqual(D.bossesOf(s.waves + 5, 'easy'), ['zhangbao', 'zhangliang']);
   assert.deepEqual(D.bossesOf(s.waves + 10, 'easy'), ['zhangbao', 'zhangliang', 'zhangjiao']);
   // 추가 웨이브의 우두머리는 전리품을 준다.
   s.wave = s.waves + 5;
+  s.phase = 'plan';
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'zhangbao' }];
+  s.waveLeft = undefined;
   E.step(s, 0.1);
   s.enemies[0].hp = 1;
   for (let i = 0; i < 200 && s.enemies.length; i++) E.step(s, 0.1);
@@ -962,4 +970,238 @@ test('a save whose battle records are broken is refused instead of crashing mid-
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, stats: {} } })), null);
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, perks: { granary: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, waveLeft: 'soon' } })), null);
+});
+
+// ── 전공(데미지 미터)·오늘의 출진 ──
+
+/** 웨이브를 열고 단단한 적을 길에 세운다(죽지 않으니 깎인 체력을 그대로 셀 수 있다). 장수의 평타·스킬은 멈춰 둔다. */
+function meterBench(ids, kinds = ['brute', 'brute', 'brute']) {
+  const s = E.newRun('easy', 3);
+  ids.forEach(([id, r, c, star], i) => place(s, id, r, c, star ?? 2 + (i % 2)));
+  E.startBattle(s);
+  s.spawns = kinds.map((kind, i) => ({ at: i * 0.3, kind }));
+  s.waveLeft = undefined;
+  E.step(s, 1.2);
+  for (const e of s.enemies) { e.hp = 1e6; e.maxHp = 1e6; }
+  s.dealt = {};
+  return s;
+}
+const lost = s => s.enemies.reduce((t, e) => t + (e.maxHp - e.hp), 0);
+const sumDealt = s => Object.values(s.dealt).reduce((t, d) => t + d.total, 0);
+
+test('the damage meter credits each general with exactly the hp it took off, this wave and for the run', () => {
+  const s = meterBench([['guanyu', 0, 3, 3], ['zhugeliang', 3, 3, 2]]);
+  E.step(s, 6);
+  assert.ok(lost(s) > 0);
+  assert.ok(Math.abs(sumDealt(s) - lost(s)) < 1e-6 * lost(s), 'every point of damage has an owner');
+  assert.ok(s.dealt.zhugeliang.total > 0, 'the strategist reaches from anywhere');
+  for (const [id, d] of Object.entries(s.dealt)) {
+    assert.ok(['guanyu', 'zhugeliang'].includes(id), id);
+    assert.equal(d.wave, d.total, 'one wave so far');
+  }
+  const ranking = E.dealtRanking(s, 'total');
+  assert.deepEqual(ranking.map(x => x.amount), [...ranking.map(x => x.amount)].sort((a, b) => b - a), 'best first');
+
+  // 다음 웨이브를 열면 이번 웨이브 몫만 0으로 돌아간다.
+  const total = s.dealt.zhugeliang.total;
+  s.phase = 'plan';
+  E.startBattle(s);
+  assert.equal(s.dealt.zhugeliang.wave, 0);
+  assert.equal(s.dealt.zhugeliang.total, total);
+  assert.deepEqual(E.dealtRanking(s, 'wave'), [], 'nobody has dealt anything this wave yet');
+});
+
+test('overkill does not count: a killing blow is worth only the hp the enemy had left', () => {
+  const s = meterBench([['zhugeliang', 3, 3, 2]], ['brute', 'brute']);
+  assert.equal(s.enemies.length, 2);
+  for (const e of s.enemies) { e.hp = 1; e.maxHp = 1; }
+  E.step(s, 3);
+  assert.equal(s.enemies.filter(e => e.hp > 0).length, 0);
+  assert.ok(Math.abs(s.dealt.zhugeliang.total - 2) < 1e-9, `${s.dealt.zhugeliang.total}`);
+});
+
+test('fire keeps crediting the general who lit it, after the blast', () => {
+  const { s, unit, cast } = skillBench('zhouyu', 3, 3, ['brute', 'brute']);
+  E.step(s, 1);
+  unit.cd = 999;
+  assert.equal(cast(), 1);
+  assert.ok(s.enemies.every(e => e.burnBy === 'zhouyu'));
+  const before = s.dealt.zhouyu.total;
+  unit.cd = 999; unit.sk = 999;
+  E.step(s, 2);
+  assert.ok(s.dealt.zhouyu.total > before, 'the burn after the blast is Zhou Yu\'s too');
+});
+
+test('the fire attack of Red Cliffs is shared equally by its three generals', () => {
+  const s = meterBench([['zhouyu', 0, 2], ['huanggai', 0, 4], ['zhugeliang', 3, 3]]);
+  assert.ok(E.analyze(s).events.includes('redcliff'));
+  for (const u of E.onGrid(s)) { u.cd = 999; u.sk = 999; u.ult = 999; }
+  s.fireAt = s.time;
+  E.step(s, 1 / 30);
+  const [a, b, c] = ['zhouyu', 'huanggai', 'zhugeliang'].map(id => s.dealt[id]?.total ?? 0);
+  assert.ok(a > 0 && Math.abs(a - b) < 1e-9 && Math.abs(a - c) < 1e-9, `${a} ${b} ${c}`);
+  assert.ok(Math.abs(sumDealt(s) - lost(s)) < 1e-6 * lost(s));
+});
+
+test('a saved run keeps its damage meter and its daily challenge; unknown generals in the meter are cleared, not fatal', () => {
+  const s = E.newDailyRun({ id: '2026-12-07:three-kingdoms-defense:easy-waves', seed: 42, goal: 12, difficulty: 'easy' });
+  s.dealt = { guanyu: { wave: 10, total: 30 } };
+  const got = S.loadRun(JSON.stringify({ v: 1, run: s }));
+  assert.ok(got);
+  assert.deepEqual(got.run.dealt, s.dealt);
+  assert.deepEqual(got.run.daily, s.daily);
+  const old = { ...s };
+  delete old.dealt; delete old.daily;
+  assert.ok(S.loadRun(JSON.stringify({ v: 1, run: old })), 'saves from before the meter still load');
+  const stray = S.loadRun(JSON.stringify({ v: 1, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
+  assert.deepEqual(stray.run.dealt, s.dealt, 'a general the game no longer knows is dropped from the meter, the run lives on');
+  E.startBattle(s);
+  s.spawns = [{ at: 0, kind: 'brute' }];
+  E.step(s, 0.5);
+  s.enemies[0].burnBy = 'nobody'; s.enemies[0].burnUntil = 99; s.enemies[0].burnDps = 5;
+  const burnt = S.loadRun(JSON.stringify({ v: 1, run: s }));
+  assert.equal(burnt.run.enemies[0].burnBy, undefined);
+  E.step(burnt.run, 1);
+  assert.ok(!('nobody' in burnt.run.dealt), 'an unknown fire-starter is never credited');
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
+});
+
+test('the daily challenge: same day, same run for everyone, on its own difficulty with a reachable goal', async () => {
+  const M = await load('src/games/three-kingdoms-defense/meta.ts');
+  const P = await load('src/platform/meta/daily.ts');
+  const seen = new Set();
+  for (let day = 1; day <= 28; day++) {
+    const date = `2026-12-${String(day).padStart(2, '0')}`;
+    const c = P.dailyChallenge(date, 'three-kingdoms-defense', M.meta.daily);
+    assert.ok(c && c.seeded && c.mode === 'daily');
+    assert.ok(c.difficulty in D.DIFFICULTIES, c.difficulty);
+    assert.ok(c.goal > 0 && c.goal < D.DIFFICULTIES[c.difficulty].waves, `${c.goal}`);
+    seen.add(c.difficulty);
+    const a = E.newDailyRun(c), b = E.newDailyRun(c);
+    assert.equal(a.difficulty, c.difficulty);
+    assert.deepEqual(a.shop, b.shop, 'the same first shop');
+    assert.deepEqual(a.daily, { id: c.id, goal: c.goal });
+    // 결과 보고: 목표 웨이브를 넘긴 오늘의 출진 판은 도전을 채운다. 보통 판은 세지 않는다.
+    const report = { mode: 'daily', difficulty: c.difficulty, outcome: 'lose', stats: { waves: c.goal } };
+    assert.equal(P.meetsChallenge(c, report).done, true);
+    assert.equal(P.meetsChallenge(c, { ...report, stats: { waves: c.goal - 1 } }).done, false);
+    assert.equal(P.meetsChallenge(c, { ...report, mode: 'campaign' }).matches, false);
+  }
+  assert.equal(seen.size, 2, 'both difficulties come up within a month');
+
+  // 판의 첫 모병 창은 그날의 난이도·목표와 따로 논다(도전을 고른 난수를 그대로 쓰지 않는다).
+  const firstCost = new Map();
+  for (let day = 0; day < 365; day++) {
+    const d = new Date(2026, 0, 1 + day);
+    const c = P.dailyChallenge(P.localDateKey(d), 'three-kingdoms-defense', M.meta.daily);
+    const key = `${c.difficulty}:${c.goal}`;
+    const cost = D.UNIT_BY_ID[E.newDailyRun(c).shop[0]].cost;
+    firstCost.set(key, (firstCost.get(key) ?? new Set()).add(E.newDailyRun(c).shop[0]));
+    if (c.difficulty === 'easy') firstCost.set('easy-cost', (firstCost.get('easy-cost') ?? new Set()).add(cost));
+  }
+  assert.ok(firstCost.get('easy-cost').size > 1, 'easy days do not always open on a 1-gold general');
+  for (const [key, ids] of firstCost) if (key.includes(':')) assert.ok(ids.size > 5, `${key}: the first general varies (${ids.size})`);
+});
+
+test('waves run on a clock: the next wave comes while the last one is still on the field', () => {
+  const s = E.newRun('easy', 3);
+  place(s, 'xuchu', 2, 2); // 안쪽 창병은 길에 닿지 않아 적이 남는다
+  s.hp = s.maxHp = 9999;
+  E.startBattle(s);
+  const lastAt = s.spawns[s.spawns.length - 1].at;
+  assert.equal(s.waveLeft, lastAt + E.WAVE_GRACE);
+  for (let i = 0; i < 2000 && s.phase === 'battle'; i++) E.step(s, 0.1);
+  assert.equal(s.phase, 'reward');
+  assert.ok(Math.abs(s.time - (lastAt + E.WAVE_GRACE)) < 0.2, 'the wave ends when its clock runs out');
+  const left = s.enemies.length;
+  assert.ok(left > 0, 'enemies are still marching');
+  E.chooseReward(s, 0);
+  assert.equal(s.phase, 'battle');
+  assert.equal(s.wave, 2);
+  assert.equal(s.enemies.length, left, 'the enemies of wave 1 stay on the field');
+  assert.ok(s.enemies.every(e => e.wave === 1));
+  assert.ok(E.olderLeft(s));
+});
+
+test('the next wave waits while enemies of an earlier wave remain, so at most two waves share the field', () => {
+  const s = E.newRun('easy', 3);
+  place(s, 'xuchu', 2, 2);
+  s.hp = s.maxHp = 9999;
+  E.startBattle(s);
+  for (let i = 0; i < 2000 && s.phase === 'battle'; i++) E.step(s, 0.1);
+  E.chooseReward(s, 0);
+  for (let i = 0; i < 3000 && s.waveLeft > -20; i++) E.step(s, 0.1);
+  assert.equal(s.phase, 'battle', 'wave 2 is overdue but wave 1 enemies are still there');
+  assert.equal(s.wave, 2);
+  assert.ok(E.olderLeft(s));
+  assert.equal(E.canCallNext(s), false, 'and it cannot be called early either');
+  assert.equal(E.callNext(s), false);
+  assert.ok(new Set(s.enemies.map(e => e.wave)).size <= 2);
+  // 앞 웨이브 적이 사라지면 바로 넘어간다.
+  s.enemies = s.enemies.filter(e => e.wave === 2);
+  E.step(s, 0.1);
+  assert.equal(s.phase, 'reward');
+});
+
+test('calling the next wave early pays a gold for every 3 seconds left, but only once all its enemies are out', () => {
+  const s = E.newRun('easy', 4);
+  place(s, 'xuchu', 0, 4);
+  E.startBattle(s);
+  E.step(s, 0.1);
+  assert.ok(s.spawnIdx < s.spawns.length);
+  assert.equal(E.canCallNext(s), false, 'not before every enemy of this wave has come out');
+  s.spawnIdx = s.spawns.length;
+  s.waveLeft = 10;
+  assert.equal(E.callGold(s), 3);
+  const gold = s.gold;
+  assert.equal(E.callNext(s), true);
+  assert.equal(s.phase, 'reward');
+  assert.ok(s.gold >= gold + 3 + 5, 'the bonus comes on top of the wave income');
+  assert.ok(s.notes.some(n => n.includes('+3')));
+});
+
+test('the last wave has no clock and cannot be called early', () => {
+  const s = E.newRun('easy', 4);
+  s.wave = s.waves;
+  place(s, 'xuchu', 0, 4);
+  E.startBattle(s);
+  assert.equal(s.waveLeft, undefined);
+  s.spawnIdx = s.spawns.length;
+  assert.equal(E.canCallNext(s), false);
+});
+
+test('enemy classes and counters: each kind of general hits one class 1.5x and another 0.75x; bosses take plain damage', () => {
+  assert.equal(D.counterOf('spear', 'rider'), 1.5);
+  assert.equal(D.counterOf('spear', 'brute'), 0.75);
+  assert.equal(D.counterOf('spear', 'soldier'), 1);
+  for (const boss of ['zhangbao', 'zhangliang', 'zhangjiao']) for (const role of Object.keys(D.COUNTER)) assert.equal(D.counterOf(role, boss), 1, `${role} vs ${boss}`);
+  const strong = new Map(), weak = new Map();
+  for (const [role, table] of Object.entries(D.COUNTER)) for (const [cls, v] of Object.entries(table)) (v > 0 ? strong : weak).set(cls, role);
+  assert.equal(strong.size, D.CLASS_ORDER.length, 'every class has exactly one kind of general strong against it');
+  assert.equal(weak.size, D.CLASS_ORDER.length, 'and one weak against it');
+});
+
+test('the next wave\'s class is known in advance, and that class makes up most of the wave', () => {
+  const a = E.newRun('easy', 11), b = E.newRun('easy', 11);
+  for (let w = 1; w <= 2; w++) assert.equal(E.waveClass(a, w), 'foot', 'the first two waves are foot soldiers only');
+  let main = 0, all = 0;
+  for (let w = 1; w <= 20; w++) {
+    assert.equal(E.waveClass(a, w), E.waveClass(b, w));
+    const cls = E.waveClass(a, w);
+    const kinds = E.makeWave(a, w).map(sp => sp.kind).filter(k => D.ENEMIES[k].cls);
+    main += kinds.filter(k => D.ENEMIES[k].cls === cls).length;
+    all += kinds.length;
+  }
+  assert.ok(main / all >= 0.6, `main class share ${(main / all).toFixed(2)}`);
+});
+
+test('a wave of heavy brutes brings fewer enemies than a wave of foot soldiers', () => {
+  const find = cls => { for (let seed = 1; seed < 200; seed++) { const s = E.newRun('easy', seed); if (E.waveClass(s, 10) === cls) return s; } };
+  const heavy = find('heavy'), foot = find('foot');
+  assert.ok(heavy && foot);
+  const n = s => E.makeWave(s, 10).filter(sp => D.ENEMIES[sp.kind].cls).length;
+  assert.ok(n(heavy) < n(foot), `${n(heavy)} < ${n(foot)}`);
 });

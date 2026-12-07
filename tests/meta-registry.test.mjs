@@ -103,6 +103,7 @@ const REPORTED = {
   'fantasy-tactics': { modes: ['stage', 'side'], difficulties: [], stats: ['rounds', 'survivors', 'chests'] },
   'hangul-words': { modes: ['daily', 'free'], difficulties: [], stats: ['score', 'guesses', 'solved'] },
   'kids-rhythm': { modes: ['daily'], difficulties: ['easy', 'normal'], stats: ['score', 'hits', 'perfect', 'combo'] },
+  'three-kingdoms-defense': { modes: ['campaign', 'endless', 'daily'], difficulties: ['easy', 'hard'], stats: ['score', 'waves', 'kills', 'star', 'events', 'formations', 'awakened', 'bosses', 'extra'] },
 };
 
 test('a daily challenge only asks for numbers its game reports', () => {
