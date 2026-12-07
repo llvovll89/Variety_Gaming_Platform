@@ -223,6 +223,21 @@ export function mergePartners(s: RunState, loc: Loc): Loc[] | null {
 export const canMerge = (s: RunState, loc: Loc) => canManage(s) && mergePartners(s, loc) !== null;
 
 /**
+ * 지금 합칠 수 있는 등급마다 합성 자리와 몇 번 합칠 수 있는지(전장 위 합성 단추).
+ * 자리는 격자 유닛을 먼저 골라 새 유닛이 격자에 서게 한다. 재료는 mergePartners대로 대기열부터 쓴다.
+ */
+export function mergeOptions(s: RunState): { grade: Grade; loc: Loc; times: number }[] {
+  if (!canManage(s)) return [];
+  const out: { grade: Grade; loc: Loc; times: number }[] = [];
+  for (let g = 0; g < MAX_GRADE; g++) {
+    const locs = allLocs().filter(l => { const u = unitAt(s, l); return !!u && u.grade === g && !u.keep; });
+    if (locs.length < MERGE_COUNT) continue;
+    out.push({ grade: g as Grade, loc: locs.find(l => l.kind === 'grid') ?? locs[0], times: Math.floor(locs.length / MERGE_COUNT) });
+  }
+  return out;
+}
+
+/**
  * 합성: 이 자리 유닛과 같은 등급 둘(mergePartners)을 합쳐 위 등급 하나를 만든다. MERGE_STEP 확률로 한·두·세 단계 위(고대까지).
  * 병종은 셋 중 가장 많은 병종(모두 다르면 이 자리 유닛의 병종)을 따르고, 새 유닛은 이 자리에 선다. 재료 자리는 빈다.
  */

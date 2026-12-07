@@ -1,12 +1,15 @@
 /**
- * 그려 둔 스프라이트 시트(투명 PNG)로 그리는 장수. 56명 모두 시트가 있다(looks.ts의 겉모습으로 생성).
+ * 그려 둔 스프라이트 시트(투명 PNG)로 그리는 장수와 황건적. 56명과 적 병사·우두머리 모두 시트가 있다(looks.ts의 겉모습으로 생성).
  * 시트는 scripts/three-kingdoms-defense-art/build.mjs가 만든다: ★1~5 다섯 묶음 × 동작 다섯 줄 × 프레임 넷.
  * 프레임은 96×120으로 장수 칸(32×40)의 세 배 촘촘한 고밀도 3/4 시점 도트다. 전장 캔버스를 화면 배율에 맞춰 키워 그린다.
  * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌려 코드 도트(sprites.ts)로 그리게 한다.
  */
-import { LOOKS } from './looks';
+import { ENEMY_LOOKS, LOOKS } from './looks';
 import { SPRITE_H, SPRITE_W } from './sprites';
 
+
+/** 장수 또는 황건적(enemy-) 겉모습. */
+const lookOf = (id: string) => LOOKS[id] ?? ENEMY_LOOKS[id];
 
 export type SheetAnim = 'idle' | 'walk' | 'attack' | 'hit' | 'death';
 /** 시트 안 동작 줄 순서와 프레임 수(build.mjs의 ORDER와 같다). */
@@ -18,12 +21,12 @@ const ROWS_PER_STAR = 5;
 const SHEET_DENSITY = 3;
 export const sheetDensity = (_id: string) => SHEET_DENSITY;
 /** 머리 꼭대기(장수 칸 좌표, ★ 높이): 기병은 말 위라 높다. */
-export const sheetHeadTop = (id: string) => (LOOKS[id]?.horse ? 5 : 12);
+export const sheetHeadTop = (id: string) => (lookOf(id)?.horse ? 5 : 12);
 /**
  * 초상으로 잘라 쓸 머리·가슴 칸(시트 화소): 머리 가운데가 위에서 1/3쯤 오게.
  * 머리 가운데는 리그 시점 계산으로 보병 (46,48), 기병 (48,28).
  */
-export const sheetBust = (id: string) => (LOOKS[id]?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 35, w: 36, h: 36 });
+export const sheetBust = (id: string) => (lookOf(id)?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 35, w: 36, h: 36 });
 
 const images = new Map<string, HTMLImageElement | 'failed'>();
 /** 읽히기를 기다리는 다시 그리기: 장수마다, 그리는 곳(캔버스 등)마다 하나만 둔다. */
@@ -44,7 +47,7 @@ function image(id: string): HTMLImageElement | null {
   return img !== 'failed' && img.complete && img.naturalWidth > 0 ? img : null;
 }
 
-export const hasSheet = (id: string) => Object.hasOwn(LOOKS, id);
+export const hasSheet = (id: string) => Object.hasOwn(LOOKS, id) || Object.hasOwn(ENEMY_LOOKS, id);
 /** 시트를 다 읽어 지금 그릴 수 있는가(읽기 시작도 이걸로 한다). */
 export const sheetReady = (id: string) => image(id) !== null;
 

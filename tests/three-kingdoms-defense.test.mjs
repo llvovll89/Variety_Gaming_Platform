@@ -113,6 +113,36 @@ test('what can be merged: three of one grade, never a locked unit or an ancient 
   assert.equal(E.merge(s, grid(0, 0)), null, 'not once the run is over');
 });
 
+test('every enemy kind has a generated sheet with as many stars as it is drawn in', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const kind of Object.keys(D.ENEMIES)) {
+    for (const id of kind === 'soldier' ? ['enemy-soldier', 'enemy-soldier-club'] : [`enemy-${kind}`]) {
+      assert.ok(L.ENEMY_LOOKS[id], `${id} has a look`);
+      const png = readFileSync(`public/art/three-kingdoms-defense/${id}.png`);
+      // PNG 머리의 높이(IHDR): 성급 하나에 동작 다섯 줄 × 120.
+      assert.equal(png.readUInt32BE(20), L.enemyStar(id) * 5 * 120, `${id} sheet height`);
+    }
+  }
+});
+
+test('merge buttons: one per grade with three free units, merging onto the grid so the new unit stays there', () => {
+  const s = E.newRun('easy', 1);
+  for (const i of [0, 1, 2, 3, 4]) s.bench[i] = { uid: s.nextUid++, id: 'troop-spear', grade: 0, cd: 0 };
+  place(s, 'troop-archer', 2, 2, 0);
+  place(s, 'troop-spear', 0, 0, 1); place(s, 'troop-spear', 0, 1, 1);
+  const kept = place(s, 'troop-spear', 0, 2, 1);
+  E.toggleKeep(s, grid(0, 2));
+  assert.deepEqual(E.mergeOptions(s), [{ grade: 0, loc: grid(2, 2), times: 2 }], 'six commons merge twice; two free skilled do not');
+  E.toggleKeep(s, grid(0, 2));
+  assert.equal(kept.keep, false);
+  assert.deepEqual(E.mergeOptions(s).map(o => o.grade), [0, 1]);
+  const made = E.merge(s, E.mergeOptions(s)[0].loc);
+  assert.equal(s.grid[E.gridIndex(2, 2)], made, 'the new unit stands on the grid');
+  assert.equal(s.bench.filter(Boolean).length, 3, 'the ingredients come from the bench');
+  s.phase = 'won';
+  assert.deepEqual(E.mergeOptions(s), [], 'nothing once the run is over');
+});
+
 test('selling pays back by grade', () => {
   assert.deepEqual([...D.SELL_VALUE], [1, 2, 3, 8, 20, 50]);
   const s = E.newRun('easy', 1);

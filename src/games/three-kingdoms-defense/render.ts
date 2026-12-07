@@ -1,6 +1,6 @@
-import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type EnemyKind, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
-import { LOOKS, type Look } from './looks';
+import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
 import { hasSheet, sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetReady, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 
@@ -484,17 +484,8 @@ function buildMap(v: View): HTMLCanvasElement {
 
 // ───────────────────────── 인물 ─────────────────────────
 
-const ENEMY_LOOK: Record<EnemyKind, Look> = {
-  soldier: { glyph: '', build: 'light', robe: '#8a6a44', trim: '#5a4630', armor: '#6a5136', hat: 'bandana', hatColor: '#efc21a', weapon: 'hoe', face: 'fierce' },
-  brute: { glyph: '', build: 'bare', robe: '#6a5136', trim: '#3a2c1c', skin: '#e0ae80', hat: 'bandana', hatColor: '#efc21a', weapon: 'mallet', bulk: 1.3, gear: ['belly'], face: 'bold', beard: 'full', beardColor: '#3a2c1c' },
-  rider: { glyph: '', build: 'light', robe: '#7a5a3a', trim: '#efc21a', armor: '#5a4630', hat: 'bandana', hatColor: '#efc21a', weapon: 'spear', horse: '#8a6a44', face: 'fierce' },
-  // 태평도 도사: 누런 도포에 부적 두루마리. 보병과 실루엣(긴 도포·수염)이 달라 웨이브 예고와 맞춰 보기 쉽다.
-  sorcerer: { glyph: '', build: 'robe', robe: '#c9a227', trim: '#6a3a1a', hat: 'bandana', hatColor: '#efc21a', weapon: 'scroll', face: 'old', beard: 'goatee', beardColor: '#5a4630' },
-  zhangbao: { glyph: '', build: 'robe', robe: '#5a3a7a', trim: '#efc21a', hat: 'scholar', hatColor: '#c9a21a', weapon: 'sword', face: 'fierce', beard: 'goatee', beardColor: INK },
-  zhangliang: { glyph: '', build: 'armor', robe: '#2f3a5a', trim: '#efc21a', armor: '#8a7a50', hat: 'scholar', hatColor: '#c9a21a', weapon: 'staff', face: 'fierce', beard: 'full', beardColor: INK, bulk: 1.2 },
-  zhangjiao: { glyph: '', build: 'robe', robe: '#d9a92a', trim: '#7a1f1f', hat: 'crown', hatColor: '#efc21a', weapon: 'staff', face: 'old', beard: 'long', beardColor: '#e8e6df' },
-};
-const CLUB_SOLDIER: Look = { ...ENEMY_LOOK.soldier, weapon: 'club' };
+/** 황건적 시트 id: 황건병은 둘 중 하나가 몽둥이를 든다. */
+const enemyId = (e: Enemy) => `enemy-${e.kind}${e.kind === 'soldier' && e.eid % 2 ? '-club' : ''}`;
 
 interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number }[]; names: { x: number; y: number; text: string }[] }
 
@@ -625,9 +616,12 @@ function statusMarks(ctx: Ctx, e: Enemy, cx: number, top: number, feet: number, 
 
 function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overlay) {
   const info = ENEMIES[e.kind];
-  const look = e.kind === 'soldier' && e.eid % 2 ? CLUB_SOLDIER : ENEMY_LOOK[e.kind];
+  const id = enemyId(e), look = ENEMY_LOOKS[id];
+  // 시트: 걷는 네 프레임(기절하면 선 채로). 못 읽었으면 예전 코드 도트로.
+  const stunned = e.stunUntil > bt;
+  const sheet = sheetFrame(id, enemyStar(id), stunned ? 'idle' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
   const frame: Frame = Math.floor(t * 5 + e.eid) % 2 ? 'walk' : 'idle';
-  const img = sprite(e.kind + (look === CLUB_SOLDIER ? '-club' : ''), look, frame, { banner: info.boss ? '#efc21a' : undefined, enemy: true });
+  const img = sheet ? null : sprite(id, look, frame, { banner: info.boss ? '#efc21a' : undefined, enemy: true });
   const p = enemyPos(e);
   // 진행 방향을 바라본다: 위 변은 오른쪽, 아래 변은 왼쪽, 세로 변은 직전 방향 유지.
   const ahead = pathPoint(e.d + 0.3);
@@ -639,11 +633,14 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   footShadow(ctx, Math.round(cx - 7 * k), Math.round(14 * k), feet);
   ctx.save();
   if (faceLeft) { ctx.translate(x + w, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
-  ctx.drawImage(img, 0, 0, w, h);
-  if (t - e.hitAt < 0.08) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; ctx.drawImage(img, 0, 0, w, h); }
+  const put = () => (sheet ? blit(ctx, sheet, 0, 0, w, h) : ctx.drawImage(img!, 0, 0, w, h));
+  put();
+  // 맞은 순간 하얗게 번쩍인다(hitAt은 전투 시각).
+  if (bt - e.hitAt < 0.08) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; put(); }
   ctx.restore();
-  if (info.boss) { const fx = faceLeft ? x + w - FLAG_GLYPH.x * k : x + FLAG_GLYPH.x * k; ov.glyphs.push({ x: fx, y: y + FLAG_GLYPH.y * k, text: '天', size: 8 }); }
-  const top = y + (look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * k;
+  // 코드 도트 우두머리는 등에 天 깃발을 진다. 시트 우두머리는 깃발 없이 이름표로 읽는다.
+  if (info.boss && !sheet) { const fx = faceLeft ? x + w - FLAG_GLYPH.x * k : x + FLAG_GLYPH.x * k; ov.glyphs.push({ x: fx, y: y + FLAG_GLYPH.y * k, text: '天', size: 8 }); }
+  const top = y + (sheet ? sheetHeadTop(id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * k;
   statusMarks(ctx, e, cx, top - (e.hp < e.maxHp || info.boss ? 4 : 0), feet, bt, t);
   if (e.hp < e.maxHp || info.boss) {
     const bw = info.boss ? 24 : 12, by = top - 4;

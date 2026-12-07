@@ -115,3 +115,21 @@ export const LOOKS: Record<string, Look> = {
   'troop-archer': { glyph: '弓', build: 'light', robe: '#6a7448', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#5a4a3a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'none' },
   'troop-strategist': { glyph: '謀', build: 'robe', robe: '#8a7a5a', trim: '#e2d6b0', hat: 'scholar', hatColor: '#3a3430', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
 };
+
+/**
+ * 황건적(적 병사·우두머리). 장수와 같은 생성기로 시트를 만든다(id 앞에 enemy-).
+ * 누런 두건이 표지다. 병사는 바랜 흙빛 누더기, 우두머리는 태평도의 누런빛·자줏빛에 금테.
+ */
+export const ENEMY_LOOKS: Record<string, Look> = {
+  'enemy-soldier': { glyph: '', build: 'light', robe: '#8a6a44', trim: '#5a4630', armor: '#6a5136', hat: 'bandana', hatColor: '#efc21a', weapon: 'spear', face: 'fierce', beard: 'mustache', beardColor: INK },
+  'enemy-soldier-club': { glyph: '', build: 'light', robe: '#7a5e3e', trim: '#4a3a28', armor: '#5e4a34', hat: 'bandana', hatColor: '#e6b818', weapon: 'club', face: 'bold', beard: 'none' },
+  'enemy-brute': { glyph: '', build: 'bare', robe: '#6a5136', trim: '#3a2c1c', skin: '#e0ae80', hat: 'bandana', hatColor: '#efc21a', weapon: 'mallet', bulk: 1.35, gear: ['belly'], face: 'bold', beard: 'full', beardColor: '#3a2c1c' },
+  'enemy-rider': { glyph: '', build: 'light', robe: '#7a5a3a', trim: '#efc21a', armor: '#5a4630', hat: 'bandana', hatColor: '#efc21a', weapon: 'spear', horse: '#8a6a44', face: 'fierce', beard: 'goatee', beardColor: INK },
+  // 태평도 도사: 누런 도포에 부적 두루마리. 보병과 실루엣(긴 도포·수염)이 달라 웨이브 예고와 맞춰 보기 쉽다.
+  'enemy-sorcerer': { glyph: '', build: 'robe', robe: '#c9a227', trim: '#6a3a1a', hat: 'bandana', hatColor: '#f2d04a', weapon: 'scroll', gear: ['gourd'], face: 'old', beard: 'goatee', beardColor: '#5a4630' },
+  'enemy-zhangbao': { glyph: '', build: 'robe', robe: '#5a3a7a', trim: '#efc21a', hat: 'scholar', hatColor: '#c9a21a', weapon: 'sword', gear: ['cape'], cape: '#c9a227', face: 'fierce', beard: 'goatee', beardColor: INK },
+  'enemy-zhangliang': { glyph: '', build: 'armor', robe: '#2f3a5a', trim: '#efc21a', armor: '#8a7a50', hat: 'scholar', hatColor: '#c9a21a', weapon: 'staff', face: 'fierce', beard: 'full', beardColor: INK, bulk: 1.2 },
+  'enemy-zhangjiao': { glyph: '', build: 'robe', robe: '#d9a92a', trim: '#7a1f1f', hat: 'crown', hatColor: '#efc21a', weapon: 'staff', gear: ['cape'], cape: '#7a1f1f', face: 'old', beard: 'long', beardColor: '#e8e6df' },
+};
+/** 적 시트의 차림 성급: 병사는 ★1(맨 차림), 우두머리는 ★3(금 허리띠·호심경). 시트는 이 성급까지만 만든다. */
+export const enemyStar = (id: string) => (id.startsWith('enemy-zhang') ? 3 : 1);
