@@ -55,6 +55,8 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   if (!data || data.v !== VERSION || !run || typeof run !== 'object') return null;
   // 세력을 뽑던 때 저장한 판에 남은 칸. 이제는 모든 세력이 나오므로 버린다.
   delete (run as { factions?: unknown }).factions;
+  // 대기열이 6칸이던 때(2026-12-07 이전) 저장한 판은 빈 칸을 붙여 9칸으로 늘린다.
+  if (Array.isArray(run.bench) && run.bench.length < BENCH) run.bench = [...run.bench, ...Array(BENCH - run.bench.length).fill(null)];
   const ok = has(DIFFICULTIES, run.difficulty) && typeof run.phase === 'string' && PHASES.has(run.phase)
     && num(run.seed) && num(run.wave) && num(run.waves) && run.wave >= 1 && (run.wave <= run.waves || run.endless === true)
     && (run.endless === undefined || typeof run.endless === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))

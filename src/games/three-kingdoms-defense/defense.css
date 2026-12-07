@@ -227,15 +227,15 @@
 
 /* ── 정비 dock: [대기 장수] [모병 / 상태창] [명령] ── */
 .td-dock { grid-area: dock; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; gap: 10px; }
-.td-bench { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; align-content: center; padding: 8px; }
-.td-slot { position: relative; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; cursor: pointer; overflow: hidden; border: 0; border-radius: 2px; background: #120806; box-shadow: inset 0 0 0 1px #6a4c30; touch-action: none; }
+.td-bench { display: grid; grid-template-columns: repeat(3, 50px); gap: 5px; align-content: center; padding: 8px; }
+.td-slot { position: relative; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; cursor: pointer; overflow: hidden; border: 0; border-radius: 2px; background: #120806; box-shadow: inset 0 0 0 1px #6a4c30; touch-action: none; }
 .td-slot:has(canvas) { box-shadow: inset 0 0 0 2px var(--td-faction); }
 .td-slot[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--td-gold-hi), 0 0 0 2px var(--td-gold); }
 /* 고른 유닛과 함께 합성될 재료. */
 .td-slot[data-merge] { animation: td-merge 0.66s steps(2) infinite; }
 @keyframes td-merge { 0% { box-shadow: inset 0 0 0 2px #8fe3c4, 0 0 0 2px #3f9b7a; } 100% { box-shadow: inset 0 0 0 2px #3f9b7a, 0 0 0 2px transparent; } }
 .td-slot[aria-pressed='true']::after { content: '▶'; position: absolute; left: 2px; top: 50%; transform: translateY(-50%); color: var(--td-gold-hi); font-size: 10px; }
-.td-portrait { width: 56px; height: 56px; display: block; }
+.td-portrait { width: 50px; height: 50px; display: block; }
 .td-slot-name { position: absolute; bottom: 0; left: 0; right: 0; padding: 1px 0; font: 10px var(--td-pixel); color: var(--td-text); text-align: center; background: #120806cc; }
 /* 등급: 이름을 등급 빛깔로(일반 회색 … 고대 붉은빛). */
 .td-grade { margin-left: 6px; padding: 0 4px; border-radius: 2px; font: 11px var(--td-pixel); color: #120806; background: var(--td-grade); white-space: nowrap; }
@@ -536,7 +536,7 @@
   .td-draw-btn { padding: 4px 10px 4px 6px; gap: 8px; }
   .td-draw-seal { width: 32px; height: 32px; font-size: 19px; }
   .td-draw-text b { font-size: 16px; }
-  .td-bench { grid-area: bench; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; padding: 5px; }
+  .td-bench { grid-area: bench; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 4px; }
   .td-slot { width: 100%; height: auto; aspect-ratio: 1; }
   .td-portrait { width: 100%; height: 100%; }
   .td-slot-name { font-size: 8px; }
