@@ -1,0 +1,19 @@
+# GH ARCADE 작업 안내
+
+브라우저 웹 게임 모음(React 19 + Vite + TypeScript). 게임마다 `src/games/<게임>/`에 있고, 설계·작업 기록은 `docs/`에 있다.
+
+## 검증
+
+변경 후에는 `npx tsc -b`, `npm run lint`, `npm test`(node --test, `tests/*.test.mjs`)를 돌린다.
+
+## 게임별 문서 (작업 전에 먼저 읽기)
+
+- 삼국 진형 디펜스(`src/games/three-kingdoms-defense/`)
+  - [docs/three-kingdoms-defense-design.md](docs/three-kingdoms-defense-design.md): 규칙, 수치, 밸런스 기록.
+  - [docs/three-kingdoms-defense-art.md](docs/three-kingdoms-defense-art.md): 장수 그림 생성기(rig3), 사용자가 정한 아트 방향, 장수 추가 체크리스트, 화면·밸런스 확인 방법.
+- 그 밖의 게임은 `docs/`의 해당 문서(`*-redesign.md`, `*-art-refresh.md` 등)를 본다.
+
+## 주의
+
+- 장수 그림(`public/art/three-kingdoms-defense/*.png`)은 생성물이다. 손으로 고치지 말고 `looks.ts`나 생성기를 고친 뒤 `node scripts/three-kingdoms-defense-art/build.mjs`로 다시 만든다.
+- 검토용 이미지·임시 빌드는 저장소 밖에 둔다.
