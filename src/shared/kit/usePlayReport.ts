@@ -10,6 +10,7 @@ const MIN_PLAY_REPORT_MS = 1000;
  * - 탭 숨김·창 닫기·unmount 때는 자동으로 보고한다.
  * - 새 판을 시작할 때는 clock.reset() 대신 reset()을 부른다(버린 판의 시간을 먼저 보고).
  * - run이 끝나 reportRun할 때는 reportedMs()를 함께 넘겨 이미 보고한 시간을 다시 세지 않게 한다.
+ * - reportRun한 뒤 같은 판을 이어 가면 markReported()로 지금까지를 보고한 것으로 친다(다시 세지 않게).
  * - onReport는 실제로 보고한 뒤에만 불린다. 세션을 넘겨 이어지는 판이 누적 시간을 따로 저장할 때 쓴다.
  */
 export function usePlayReport(
@@ -39,6 +40,7 @@ export function usePlayReport(
   }, [flush]);
 
   const reportedMs = useCallback(() => reported.current, []);
+  const markReported = useCallback(() => { reported.current = latest.current.clock.elapsed(); }, []);
 
   useEffect(() => {
     const onHide = () => { if (document.hidden) flush(); };
@@ -51,5 +53,5 @@ export function usePlayReport(
     };
   }, [flush]);
 
-  return useMemo(() => ({ flush, reset, reportedMs }), [flush, reset, reportedMs]);
+  return useMemo(() => ({ flush, reset, reportedMs, markReported }), [flush, reset, reportedMs, markReported]);
 }
