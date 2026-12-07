@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BENCH, COLS, DIFFICULTIES, MAX_STAR, REWARDS, ROWS, SHOP, UNIT_BY_ID } from './data';
+import { BENCH, COLS, DIFFICULTIES, GENERAL_GRADE, isTroop, MAX_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -10,29 +10,32 @@ import { RUN_KEY } from './resume';
  * 성이 뚫린 판(lost)과 추가 웨이브에 들어선 뒤의 won(없는 모양)은 버린다.
  */
 
-const VERSION = 1;
+// 2: 상점·★ 승급·보상 3택1을 뽑기·등급 합성·강화로 바꿨다(2026-12-07).
+const VERSION = 2;
 
 /** 판과 함께 두는 플레이 시간: 지금까지 잰 시간(ms), 그중 이미 보고한 시간. 기록의 걸린 시간을 이어 세려고 둔다. */
 export interface PlayedTime { ms: number; reported: number }
 interface Saved { v: number; run: RunState; played: PlayedTime }
 
-const PHASES = new Set(['plan', 'battle', 'reward', 'won']);
+const PHASES = new Set(['plan', 'battle', 'won']);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 /** 저장본은 사람이 고칠 수도 있다. in은 toString 같은 물려받은 이름도 통과시키므로 제 이름만 본다. */
 const has = (map: object, key: unknown): key is string => typeof key === 'string' && Object.hasOwn(map, key);
-const ids = (x: unknown): x is string[] => Array.isArray(x) && x.every(id => has(UNIT_BY_ID, id));
+/** 장수 id 목록(각성 등). 병사는 들 수 없다. */
+const ids = (x: unknown): x is string[] => Array.isArray(x) && x.every(id => has(UNIT_BY_ID, id) && !isTroop(id));
 
 function validUnit(x: unknown): x is Unit {
   if (x === null || typeof x !== 'object') return false;
   const u = x as Partial<Unit>;
-  return num(u.uid) && has(UNIT_BY_ID, u.id) && num(u.star) && u.star >= 1 && u.star <= MAX_STAR && num(u.cd)
-    && (u.copies === undefined || num(u.copies)) && (u.value === undefined || num(u.value));
+  if (!(num(u.uid) && has(UNIT_BY_ID, u.id) && num(u.grade) && Number.isInteger(u.grade) && u.grade >= 0 && u.grade <= MAX_GRADE && num(u.cd))) return false;
+  // 병사는 정예까지, 장수는 제 등급으로만 있다.
+  return (isTroop(u.id) ? u.grade < GENERAL_GRADE : u.grade === UNIT_BY_ID[u.id].grade) && (u.keep === undefined || typeof u.keep === 'boolean');
 }
 /** 기록용 셈. 전투가 매 순간 쓰므로(사건·진형 목록, 처치 수) 모양까지 본다. */
 function validStats(x: unknown): boolean {
   if (x === null || typeof x !== 'object') return false;
   const st = x as Partial<RunState['stats']>;
-  return num(st.kills) && num(st.leaked) && num(st.bestStar) && num(st.bosses)
+  return num(st.kills) && num(st.leaked) && num(st.bestGrade) && num(st.bosses)
     && Array.isArray(st.events) && st.events.every(e => typeof e === 'string')
     && Array.isArray(st.formations) && st.formations.every(f => typeof f === 'string');
 }
@@ -57,13 +60,11 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && (run.endless === undefined || typeof run.endless === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))
     && num(run.gold) && num(run.hp) && num(run.maxHp) && run.hp > 0 && num(run.planLeft) && num(run.time)
     && slots(run.grid, ROWS * COLS) && slots(run.bench, BENCH)
-    && Array.isArray(run.shop) && run.shop.length === SHOP && run.shop.every(id => id === null || has(UNIT_BY_ID, id))
-    && ids(run.awakened) && ids(run.locked) && ids(run.drops)
-    && Array.isArray(run.rewardChoices) && run.rewardChoices.every(id => has(REWARDS, id))
+    && ids(run.awakened) && ids(run.drops)
+    && Array.isArray(run.upgrades) && run.upgrades.length === UPGRADE_GROUPS.length && run.upgrades.every(n => num(n) && Number.isInteger(n) && n >= 0 && n <= UPGRADE_MAX)
     && Array.isArray(run.spawns) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object') && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
     && num(run.spawnIdx) && num(run.fireAt) && num(run.nextUid) && num(run.nextEid)
     && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))
-    && !!run.perks && typeof run.perks === 'object' && Object.values(run.perks).every(num)
     && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily);
   if (!ok) return null;
   // 전공은 기록일 뿐이라, 모르는 장수(이름이 바뀐 장수 등)의 칸과 불 붙인 장수 표시는 지우고 판은 살린다.

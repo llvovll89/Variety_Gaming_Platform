@@ -1,27 +1,20 @@
 import {
-  AWAKEN_ATK, BENCH, bossesOf, CASTLE_D, CLASS_ORDER, counterOf, ENEMY_CLASSES, COLS, DIFFICULTIES, ENEMIES, EVENTS, FACTIONS, FORMATIONS, LAP, MAX_STAR, pathPoint, hpScale, REROLL_COST, REWARDS, ROLES, ROWS, SPAWN_LEAD,
-  SHOP, shopOdds, skillCd, skillOf, STAR_COPIES, STAR_MULT, STAR_SPEED, starOf, START_GOLD, SYNERGIES, ULTIMATES, UNIT_BY_ID, UNITS,
-  type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type RewardId, type Role, type SkillDef, type Spawn, type UnitDef,
+  ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, COLS, EVENTS, FLAT_ALLOWANCE_WAVES,
+  FORMATIONS, GENERAL_GRADE, generalsOf, GRADE_MULT, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SPAWN_LEAD, skillCd, skillOf,
+  START_GOLD, SYNERGIES, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf,
+  type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type SkillDef, type Spawn,
 } from './data';
 
 /**
- * 같은 장수는 한 명만 둘 수 있다. copies는 이 장수에게 들인 수(산 수), star는 거기서 나온 ★(starOf).
- * cd = 다음 공격까지, sk = 다음 스킬까지, ult = 다음 ★5 특급 스킬까지(초). sk·ult는 출진할 때 채운다.
- * face는 마지막으로 친 쪽(1 = 오른쪽, -1 = 왼쪽). 그리기만 쓴다.
+ * 진지·대기열의 유닛 하나. 병사(troop-*)와 장수가 있고, grade는 등급(일반 0 ~ 고대 5). 같은 장수가 여럿일 수도 있다.
+ * cd = 다음 공격까지, sk = 다음 스킬까지, ult = 다음 특급 스킬까지(초). sk·ult는 출진할 때 채운다.
+ * face는 마지막으로 친 쪽(1 = 오른쪽, -1 = 왼쪽). 그리기만 쓴다. keep이면 합성 재료로 쓰지 않는다(잠금).
  */
-export interface Unit {
-  uid: number; id: string; star: number; copies?: number; cd: number; sk?: number; ult?: number; face?: 1 | -1;
-  /** 조합으로 얻은 장수의 판 값(재료 둘을 팔 때 받았을 금). 없으면 들인 수로 셈한다. */
-  value?: number;
-}
-/** 이 장수에게 들인 수. copies가 없는(예전에 만든) 장수는 ★에서 거꾸로 셈한다. */
-export const copiesOf = (unit: Pick<Unit, 'star' | 'copies'>) => unit.copies ?? STAR_COPIES[unit.star];
-/** 다음 ★까지 더 사야 하는 수. ★5면 null. */
-export function toNextStar(unit: Pick<Unit, 'star' | 'copies'>): { have: number; need: number } | null {
-  if (unit.star >= MAX_STAR) return null;
-  const base = STAR_COPIES[unit.star];
-  return { have: copiesOf(unit) - base, need: STAR_COPIES[unit.star + 1] - base };
-}
+export interface Unit { uid: number; id: string; grade: Grade; cd: number; sk?: number; ult?: number; face?: 1 | -1; keep?: boolean }
+/** 유닛 이름: 병사는 「숙련 창병」, 장수는 이름만. */
+export const unitName = (unit: Pick<Unit, 'id' | 'grade'>) => (isTroop(unit.id) ? `${GRADES[unit.grade].name} ${UNIT_BY_ID[unit.id].name}` : UNIT_BY_ID[unit.id].name);
+/** 등급을 붙인 이름: 「숙련 창병」, 「희귀 관우」. */
+export const gradedName = (unit: Pick<Unit, 'id' | 'grade'>) => (isTroop(unit.id) ? unitName(unit) : `${GRADES[unit.grade].name} ${unitName(unit)}`);
 /**
  * d는 순환로를 따라 걸은 거리(바퀴를 넘어 계속 는다). nextHit에 닿으면 성을 치고 한 바퀴 뒤로 미룬다.
  * ~Until은 상태이상이 풀리는 전투 시각.
@@ -33,6 +26,8 @@ export interface Enemy {
   burnBy?: string;
   /** 이 적이 나온 웨이브. 앞 웨이브 적이 남아 있으면 다음 웨이브가 기다린다. 예전 저장본에는 없다. */
   wave?: number;
+  /** 쓰러뜨리면 받는 웨이브 수입 몫. */
+  gold?: number;
 }
 export const enemyPos = (e: Enemy) => pathPoint(e.d);
 export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: number };
@@ -47,7 +42,7 @@ export type Fx =
   | { kind: 'skill'; uid: number; id: string; r: number; c: number; at: number; ult?: boolean }
   /** 스킬이 터진 자리(격자 좌표 중심, 반경 칸). */
   | { kind: 'burst'; id: string; x: number; y: number; radius: number; at: number; ult?: boolean };
-export type Phase = 'plan' | 'battle' | 'reward' | 'won' | 'lost';
+export type Phase = 'plan' | 'battle' | 'won' | 'lost';
 
 export interface RunState {
   seed: number;
@@ -76,15 +71,12 @@ export interface RunState {
   maxHp: number;
   grid: (Unit | null)[];
   bench: (Unit | null)[];
-  shop: (string | null)[];
   /** 각성 무기를 얻은 장수(id). 같은 장수는 몇 명이든 모두 각성한다. */
   awakened: string[];
-  /** 잠근 장수(id). 상점·모병 보상·조합에 나오지 않는다. */
-  locked: string[];
   /** 방금 각성한 장수. UI가 큰 알림으로 띄우고 비운다. */
   drops: string[];
-  perks: Partial<Record<RewardId, number>>;
-  rewardChoices: RewardId[];
+  /** 강화 단계: 병사 / 희귀·전설 / 고대(UPGRADE_GROUPS 순). */
+  upgrades: number[];
   time: number;
   spawns: Spawn[];
   spawnIdx: number;
@@ -96,10 +88,11 @@ export interface RunState {
   notes: string[];
   nextUid: number;
   nextEid: number;
-  stats: { kills: number; leaked: number; events: string[]; formations: string[]; bestStar: number; bosses: number };
+  /** bestGrade: 이 판에서 얻은 가장 높은 등급(업적). */
+  stats: { kills: number; leaked: number; events: string[]; formations: string[]; bestGrade: number; bosses: number };
   /**
-   * 장수별 전공(실제로 깎은 적 체력, 넘친 피해는 빼고). wave는 이번(또는 방금 끝난) 웨이브, total은 판 전체.
-   * 같은 장수는 한 명뿐이라 장수 id로 센다. 판 데미지 미터와 결과 화면이 읽는다. 예전 저장본에는 없다.
+   * 장수별 전공(실제로 깎은 적 체력, 넘친 피해는 빼고). wave는 이번 웨이브, total은 판 전체.
+   * 장수 id로 센다(같은 장수 여럿과 같은 병종 병사들은 한 줄로 모인다). 판 데미지 미터와 결과 화면이 읽는다.
    */
   dealt?: Record<string, Dealt>;
 }
@@ -129,9 +122,11 @@ export function rand(s: RunState) {
 }
 const pick = <T,>(s: RunState, list: readonly T[]) => list[Math.floor(rand(s) * list.length)];
 
-export const interestCap = (s: RunState) => 5 + 2 * (s.perks.granary ?? 0);
 export const isAwake = (s: RunState, id: string) => s.awakened.includes(id);
-/** 정비(사기·팔기·새로고침·옮기기)는 웨이브 사이에도, 전투 중에도 할 수 있다. 보상을 고르는 동안과 판이 끝난 뒤만 막는다. */
+/** 특급 스킬을 쓰나: 전설·고대 장수, 또는 각성한 장수. */
+export const ultOpen = (id: string, grade: number, awake: boolean) => !isTroop(id) && (grade >= ULT_GRADE || awake);
+export const hasUlt = (s: RunState, unit: Pick<Unit, 'id' | 'grade'>) => ultOpen(unit.id, unit.grade, isAwake(s, unit.id));
+/** 정비(뽑기·합성·팔기·옮기기)는 첫 웨이브 앞에도, 전투 중에도 할 수 있다. 판이 끝난 뒤만 막는다. */
 export const canManage = (s: RunState) => s.phase === 'plan' || s.phase === 'battle';
 /** 전투 중에 옮긴 장수는 자리를 잡느라 이만큼(초) 공격을 쉰다. */
 export const MOVE_DELAY = 0.5;
@@ -141,127 +136,141 @@ const setAt = (s: RunState, loc: Loc, unit: Unit | null) => {
   if (loc.kind === 'grid') s.grid[gridIndex(loc.r, loc.c)] = unit; else s.bench[loc.i] = unit;
 };
 export const onGrid = (s: RunState) => s.grid.filter((x): x is Unit => x !== null);
-/** 팔 때 돌려받는 금: 들인 수만큼, 둘 이상 들였으면 1 덜. 조합한 장수는 재료 값에 그 뒤로 더한 몫. */
-export const unitValue = (unit: Unit) => {
-  if (unit.value !== undefined) return unit.value;
-  const n = copiesOf(unit);
-  return UNIT_BY_ID[unit.id].cost * n - (n > 1 ? 1 : 0);
-};
+/** 팔 때 돌려받는 금(등급으로 정해진다). */
+export const unitValue = (unit: Pick<Unit, 'grade'>) => SELL_VALUE[unit.grade];
 
-/** 판을 새로 연다. 56명 모두 상점·보상·조합에 나온다. */
+/** 판을 새로 연다. */
 export function newRun(difficulty: Difficulty, seed: number): RunState {
   const d = DIFFICULTIES[difficulty];
-  const s: RunState = {
+  return {
     seed, difficulty, waves: d.waves, phase: 'plan', wave: 1, planLeft: planTime(1), gold: START_GOLD, hp: d.castle, maxHp: d.castle,
-    grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), shop: [], awakened: [], locked: [], drops: [],
-    perks: {}, rewardChoices: [],
+    grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), awakened: [], drops: [], upgrades: UPGRADE_GROUPS.map(() => 0),
     time: 0, spawns: [], spawnIdx: 0, enemies: [], fireAt: 0, fx: [], boosts: [], notes: [],
-    nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestStar: 1, bosses: 0 }, dealt: {},
+    nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestGrade: 0, bosses: 0 }, dealt: {},
     classSeed: Math.imul(seed ^ 0x5bd1e995, 0x27d4eb2d) >>> 0,
   };
-  rollShop(s);
-  return s;
 }
 
 /** 오늘의 출진: 그날의 씨앗과 난이도로 새 판을 열고, 기록할 도전 id와 목표 웨이브를 붙인다. 같은 날이면 누구나 같은 판이다. */
 export function newDailyRun(challenge: { id: string; seed: number; goal: number; difficulty?: string }): RunState {
-  // 플랫폼이 같은 씨앗·같은 난수로 그날의 템플릿과 목표를 뽑았다. 그대로 쓰면 첫 모병 창이 난이도·목표에 묶이므로 섞어 쓴다.
+  // 플랫폼이 같은 씨앗·같은 난수로 그날의 템플릿과 목표를 뽑았다. 그대로 쓰면 뽑기 결과가 난이도·목표에 묶이므로 섞어 쓴다.
   const seed = Math.imul(challenge.seed ^ 0x9e3779b9, 0x85ebca6b) ^ 0x2545f491;
   const s = newRun(challenge.difficulty === 'hard' ? 'hard' : 'easy', seed);
   s.daily = { id: challenge.id, goal: challenge.goal };
   return s;
 }
 
-/** 진지·대기열에 있는 이 장수(같은 장수는 하나뿐). */
-export function ownedUnit(s: RunState, id: string): Unit | null {
-  return s.grid.find(x => x?.id === id) ?? s.bench.find(x => x?.id === id) ?? null;
-}
-const maxed = (s: RunState, id: string) => (ownedUnit(s, id)?.star ?? 0) >= MAX_STAR;
-export const isLocked = (s: RunState, id: string) => s.locked.includes(id);
-
-/** 한 판에 잠글 수 있는 장수 수. 많이 잠그면 원하는 장수만 골라 나오게 되어 승급이 너무 쉬워진다. */
-export const LOCK_MAX = 5;
-
-/** 잠그거나 푼다. 바꿨으면 true(이미 LOCK_MAX명을 잠갔으면 더 잠그지 못한다). 지금 상점에 올라 있는 것은 그대로 둔다. */
-export function toggleLock(s: RunState, id: string): boolean {
-  if (!UNIT_BY_ID[id]) return false;
-  if (isLocked(s, id)) { s.locked = s.locked.filter(x => x !== id); return true; }
-  if (s.locked.length >= LOCK_MAX) return false;
-  s.locked = [...s.locked, id];
-  return true;
-}
-
-/**
- * 장수가 56명이라 고르게 뽑으면 같은 장수를 다시 만나기 어렵다. 그래서 등급을 정한 뒤 이 몫만큼은
- * 그 등급에서 이미 데리고 있는 장수 가운데서 고른다(★를 올릴 길). 나머지는 그 등급 전체에서.
- */
-export const OWNED_BIAS = 0.4;
-
-/** 상점에 올릴 장수 하나. ★5를 채운 장수와 잠근 장수는 빼고 고른다(그 등급이 다 찼으면 다른 등급에서). */
-function rollUnit(s: RunState): string | null {
-  const odds = shopOdds(s.wave, s.waves);
-  const pool = (tier: number) => UNITS.filter(def => def.cost === tier && !maxed(s, def.id) && !isLocked(s, def.id));
-  const weights = odds.map((w, i) => (pool(i + 1).length ? w : 0));
+/** 등급 하나를 가중치(일반~고대)로 뽑는다. */
+function rollGrade(s: RunState, weights: readonly number[]): Grade {
   const total = weights.reduce((a, b) => a + b, 0);
-  if (total <= 0) return null;
   let roll = rand(s) * total;
-  // 소수점 끝수로 끝까지 못 고르면 마지막으로 열린 등급.
-  let tier = weights.reduce((last, w, i) => (w > 0 ? i + 1 : last), 1);
-  for (const [i, w] of weights.entries()) { if (w > 0 && roll < w) { tier = i + 1; break; } roll -= w; }
-  const all = pool(tier), mine = all.filter(def => ownedUnit(s, def.id));
-  return pick(s, mine.length && rand(s) < OWNED_BIAS ? mine : all).id;
-}
-
-export function rollShop(s: RunState) {
-  s.shop = Array.from({ length: SHOP }, () => rollUnit(s));
-}
-
-export function reroll(s: RunState): boolean {
-  if (!canManage(s) || s.gold < REROLL_COST) return false;
-  s.gold -= REROLL_COST;
-  rollShop(s);
-  return true;
-}
-
-/** 새 장수를 들일 수 있나: 이미 있는 장수(★5 미만)는 승급하므로 자리가 필요 없고, 처음 오는 장수는 대기열 빈자리가 있어야 한다. */
-export function canTake(s: RunState, id: string) {
-  const own = ownedUnit(s, id);
-  return own ? own.star < MAX_STAR : s.bench.includes(null);
+  for (const [i, w] of weights.entries()) { if (roll < w) return i as Grade; roll -= w; }
+  // 소수점 끝수로 끝까지 못 고르면 가중치가 있는 마지막 등급.
+  return weights.reduce((last, w, i) => (w > 0 ? i : last), 0) as Grade;
 }
 
 /**
- * 장수를 들인다. 이미 있는 장수면 그 장수에게 더해 ★를 올리고(promoted = 이번에 ★가 올랐나), 처음이면 대기열에 둔다.
- * 들일 수 없으면 null.
+ * 그 등급의 새 유닛. 정예 이하는 병사(role이 없으면 병종을 고루), 희귀 이상은 그 등급 장수를 고루 뽑는다.
+ * role을 주면 그 병종 장수 가운데서 고르고, 그 병종 장수가 없으면 아무 장수나.
  */
-function addUnit(s: RunState, id: string): { unit: Unit; promoted: boolean } | null {
-  if (!canTake(s, id)) return null;
-  const own = ownedUnit(s, id);
-  if (own) {
-    const before = own.star;
-    if (own.value !== undefined) own.value += UNIT_BY_ID[id].cost;
-    own.copies = copiesOf(own) + 1;
-    own.star = starOf(own.copies);
-    s.stats.bestStar = Math.max(s.stats.bestStar, own.star);
-    // 싸우는 중에 ★5가 되면 특급 스킬은 대기의 절반부터 찬다.
-    if (own.star >= MAX_STAR && before < MAX_STAR && s.phase === 'battle') own.ult = ULTIMATES[id].cd * 0.5;
-    return { unit: own, promoted: own.star > before };
+function makeUnit(s: RunState, grade: Grade, role?: Role): Unit {
+  const roles = Object.keys(TROOPS) as Role[];
+  let id: string;
+  if (grade < GENERAL_GRADE) id = TROOPS[role ?? pick(s, roles)].id;
+  else {
+    const all = generalsOf(grade), same = role ? all.filter(def => def.role === role) : [];
+    id = pick(s, same.length ? same : all).id;
   }
-  const unit: Unit = { uid: s.nextUid++, id, star: 1, copies: 1, cd: 0 };
-  s.bench[s.bench.indexOf(null)] = unit;
-  return { unit, promoted: false };
+  s.stats.bestGrade = Math.max(s.stats.bestGrade, grade);
+  return { uid: s.nextUid++, id, grade, cd: 0 };
 }
 
-export function buy(s: RunState, slot: number): { ok: boolean; unit?: Unit; promoted: boolean } {
-  const id = s.shop[slot];
-  if (!canManage(s) || !id) return { ok: false, promoted: false };
-  const cost = UNIT_BY_ID[id].cost;
-  if (s.gold < cost || !canTake(s, id)) return { ok: false, promoted: false };
-  s.gold -= cost;
-  s.shop[slot] = null;
-  const added = addUnit(s, id)!;
-  // ★5를 채웠으면 상점에 남은 같은 장수는 거둔다(더 살 수 없다).
-  if (added.unit.star >= MAX_STAR) s.shop = s.shop.map(x => (x === id ? null : x));
-  return { ok: true, unit: added.unit, promoted: added.promoted };
+/** 뽑을 수 있나: 금이 DRAW_COST 이상이고 대기열에 빈자리가 있다. */
+export const canDraw = (s: RunState) => canManage(s) && s.gold >= DRAW_COST && s.bench.includes(null);
+
+/** 뽑기: 금을 내고 등급을 추첨해 유닛 하나를 대기열에 둔다. 뽑을 수 없으면 null. */
+export function draw(s: RunState): Unit | null {
+  if (!canDraw(s)) return null;
+  s.gold -= DRAW_COST;
+  const unit = makeUnit(s, rollGrade(s, DRAW_WEIGHTS));
+  s.bench[s.bench.indexOf(null)] = unit;
+  return unit;
+}
+
+/** 모든 자리(대기열 먼저, 그다음 격자). */
+const allLocs = (): Loc[] => [
+  ...Array.from({ length: BENCH }, (_, i): Loc => ({ kind: 'bench', i })),
+  ...Array.from({ length: ROWS * COLS }, (_, k): Loc => ({ kind: 'grid', r: Math.floor(k / COLS), c: k % COLS })),
+];
+
+/**
+ * 이 자리 유닛과 함께 합성될 재료 둘(MERGE_COUNT - 1). 같은 등급이고 잠그지 않은 유닛 가운데
+ * 같은 장수·병사, 같은 병종, 대기열 순으로 먼저 고른다. 모자라거나 고대·잠금이면 null.
+ */
+export function mergePartners(s: RunState, loc: Loc): Loc[] | null {
+  const base = unitAt(s, loc);
+  if (!base || base.keep || base.grade >= MAX_GRADE) return null;
+  const role = UNIT_BY_ID[base.id].role;
+  const rank = (u: Unit, l: Loc) => (u.id === base.id ? 0 : 4) + (UNIT_BY_ID[u.id].role === role ? 0 : 2) + (l.kind === 'bench' ? 0 : 1);
+  const found = allLocs()
+    .map(l => ({ l, u: unitAt(s, l) }))
+    .filter((x): x is { l: Loc; u: Unit } => !!x.u && x.u.uid !== base.uid && x.u.grade === base.grade && !x.u.keep)
+    .sort((p, q) => rank(p.u, p.l) - rank(q.u, q.l))
+    .slice(0, MERGE_COUNT - 1);
+  return found.length === MERGE_COUNT - 1 ? found.map(x => x.l) : null;
+}
+
+export const canMerge = (s: RunState, loc: Loc) => canManage(s) && mergePartners(s, loc) !== null;
+
+/**
+ * 합성: 이 자리 유닛과 같은 등급 둘(mergePartners)을 합쳐 위 등급 하나를 만든다. MERGE_STEP 확률로 한·두·세 단계 위(고대까지).
+ * 병종은 셋 중 가장 많은 병종(모두 다르면 이 자리 유닛의 병종)을 따르고, 새 유닛은 이 자리에 선다. 재료 자리는 빈다.
+ */
+export function merge(s: RunState, loc: Loc): Unit | null {
+  const partners = canManage(s) ? mergePartners(s, loc) : null;
+  if (!partners) return null;
+  const base = unitAt(s, loc)!;
+  const roles = [base, ...partners.map(l => unitAt(s, l)!)].map(u => UNIT_BY_ID[u.id].role);
+  const role = roles.find(r => roles.filter(x => x === r).length >= 2) ?? roles[0];
+  const grade = Math.min(MAX_GRADE, base.grade + 1 + rollGrade(s, MERGE_STEP)) as Grade;
+  const unit = makeUnit(s, grade, role);
+  for (const l of partners) setAt(s, l, null);
+  setAt(s, loc, unit);
+  // 싸우는 중에 격자에 바로 서면, 막 옮겨 온 장수처럼 잠깐 쉬고 스킬은 반쯤에서 시작한다.
+  if (s.phase === 'battle' && loc.kind === 'grid') warmUp(s, unit, 0.5);
+  return unit;
+}
+
+/** 이 묶음을 한 단계 강화하는 값. 다 올렸으면 null. */
+export const upgradeCost = (s: RunState, group: number) =>
+  (s.upgrades[group] >= UPGRADE_MAX ? null : UPGRADE_GROUPS[group].base + UPGRADE_GROUPS[group].perLevel * s.upgrades[group]);
+export const canUpgrade = (s: RunState, group: number) => { const cost = upgradeCost(s, group); return canManage(s) && cost !== null && s.gold >= cost; };
+
+/** 강화: 금을 내고 그 묶음(병사 / 희귀·전설 / 고대)의 기본 공격력을 UPGRADE_ATK만큼 올린다. 올렸으면 true. */
+export function upgrade(s: RunState, group: number): boolean {
+  if (!canUpgrade(s, group)) return false;
+  s.gold -= upgradeCost(s, group)!;
+  s.upgrades[group]++;
+  return true;
+}
+
+/** 잠그거나 푼다(잠근 유닛은 합성 재료로 쓰이지 않는다). */
+export function toggleKeep(s: RunState, loc: Loc): boolean {
+  const unit = unitAt(s, loc);
+  if (!unit) return false;
+  unit.keep = !unit.keep;
+  return true;
+}
+
+/**
+ * 싸우는 중에 격자로 들어오는 유닛: 잠깐 쉬고, 스킬·특급 스킬 대기는 그 몫(part)에서 시작한다.
+ * 남은 대기가 그보다 길면 그대로 둔다(대기열에 넣었다 빼서 대기를 줄이지 못하게).
+ */
+function warmUp(s: RunState, unit: Unit, part: number) {
+  unit.cd = Math.max(unit.cd, MOVE_DELAY);
+  if (isTroop(unit.id)) return;
+  unit.sk = Math.max(unit.sk ?? 0, skillCd(unit.id, isAwake(s, unit.id)) * part);
+  if (hasUlt(s, unit)) unit.ult = Math.max(unit.ult ?? 0, ULTIMATES[unit.id].cd * part);
 }
 
 /** 옮기거나(빈 자리) 맞바꾼다. 격자에 세울 수 있는 수에는 한도가 없다. */
@@ -276,11 +285,7 @@ export function move(s: RunState, from: Loc, to: Loc): boolean {
     for (const u of [a, b]) if (u) u.cd = Math.max(u.cd, MOVE_DELAY);
     // 대기열에서 막 들어온 장수는 지난 전투의 스킬 대기가 남아 있을 수 있다(음수면 바로 터진다). 출진 때처럼 반쯤에서 시작.
     const entered = from.kind === 'bench' && to.kind === 'grid' ? a : to.kind === 'bench' && from.kind === 'grid' ? b : null;
-    // 남은 대기가 그보다 길면 그대로 둔다(대기열에 넣었다 빼서 대기를 줄이지 못하게).
-    if (entered) {
-      entered.sk = Math.max(entered.sk ?? 0, skillCd(entered.id, entered.star, isAwake(s, entered.id)) * 0.5);
-      if (entered.star >= MAX_STAR) entered.ult = Math.max(entered.ult ?? 0, ULTIMATES[entered.id].cd * 0.5);
-    }
+    if (entered) warmUp(s, entered, 0.5);
   }
   return true;
 }
@@ -292,56 +297,6 @@ export function sell(s: RunState, loc: Loc): boolean {
   setAt(s, loc, null);
   return true;
 }
-
-/** 조합 재료의 ★과, 조합해서 나오는 ★. */
-export const COMBINE_FROM = 3, COMBINE_TO = 4;
-
-/** 조합으로 나올 수 있는 장수인가: 갖고 있지도 잠그지도 않았고, 재료도 아니다. */
-const combinable = (s: RunState, a: Unit, b: Unit) => (def: UnitDef) =>
-  def.id !== a.id && def.id !== b.id && !isLocked(s, def.id) && !ownedUnit(s, def.id);
-
-/**
- * 조합해서 나올 수 있는 장수: 아직 없는(재료 둘도 아닌) 장수, 잠그지 않은 장수.
- * 재료 두 장수의 금 등급 사이(위로 한 등급까지)에서 고르고, 거기 아무도 없으면 아무 등급에서나.
- */
-function combinePool(s: RunState, a: Unit, b: Unit): string[] {
-  const free = UNITS.filter(combinable(s, a, b));
-  const lo = Math.min(UNIT_BY_ID[a.id].cost, UNIT_BY_ID[b.id].cost), hi = Math.max(UNIT_BY_ID[a.id].cost, UNIT_BY_ID[b.id].cost) + 1;
-  const near = free.filter(def => def.cost >= lo && def.cost <= hi);
-  return (near.length ? near : free).map(def => def.id);
-}
-
-/** 두 자리의 장수를 조합할 수 있나: 서로 다른 ★3 장수 둘이고, 나올 장수가 남아 있어야 한다. */
-export function canCombine(s: RunState, from: Loc, to: Loc): boolean {
-  const a = unitAt(s, from), b = unitAt(s, to);
-  return canManage(s) && !!a && !!b && a.uid !== b.uid && a.id !== b.id && a.star === COMBINE_FROM && b.star === COMBINE_FROM
-    && UNITS.some(combinable(s, a, b)); // 비슷한 값이 없으면 전체에서 고르므로 하나만 남아도 된다
-}
-
-/**
- * 서로 다른 ★3 장수 둘을 바쳐 ★4 장수 하나를 무작위로 얻는다. 새 장수는 from 자리에 서고 to 자리는 빈다
- * (from이 대기열이고 to가 격자면 격자 쪽에 선다).
- * 판 값은 재료 둘의 값을 그대로 물려받아, 비싼 장수가 나와도 팔아서 금을 불릴 수 없다.
- */
-export function combine(s: RunState, from: Loc, to: Loc): Unit | null {
-  if (!canCombine(s, from, to)) return null;
-  const [keep, drop] = from.kind === 'bench' && to.kind === 'grid' ? [to, from] : [from, to];
-  const a = unitAt(s, keep)!, b = unitAt(s, drop)!;
-  const id = pick(s, combinePool(s, a, b));
-  const unit: Unit = { uid: s.nextUid++, id, star: COMBINE_TO, copies: STAR_COPIES[COMBINE_TO], cd: 0, value: unitValue(a) + unitValue(b) };
-  setAt(s, drop, null);
-  setAt(s, keep, unit);
-  s.stats.bestStar = Math.max(s.stats.bestStar, unit.star);
-  // 싸우는 중에 격자에 바로 서면, 막 옮겨 온 장수처럼 잠깐 쉬고 스킬은 반쯤에서 시작한다.
-  if (s.phase === 'battle' && keep.kind === 'grid') {
-    unit.cd = MOVE_DELAY;
-    unit.sk = skillCd(id, unit.star, isAwake(s, id)) * 0.5;
-  }
-  return unit;
-}
-
-/** 보상 한 번이 올려 주는 몫(REWARDS 글과 맞춘다). */
-export const REWARD_TACTICS = 0.06, REWARD_CROSSBOW = 0.12, REWARD_SADDLE = 0.15, REWARD_FIRE = 0.2, REWARD_PIKE = 0.5;
 
 /** 격자 위에서 지금 켜진 것들: 시너지, 진형, 사건, 그리고 장수마다 합친 버프. */
 export interface Analysis {
@@ -359,8 +314,10 @@ export function analyze(s: RunState): Analysis {
     if (unit) placed.push({ unit, r, c });
   }
   const ids = new Set(placed.map(p => p.unit.id));
+  // 시너지는 서로 다른 장수를 센다(같은 장수 여럿은 한 명). 병사는 이름이 없어 한 명씩 센다.
+  const members = new Map(placed.map(p => [isTroop(p.unit.id) ? `${p.unit.id}#${p.unit.uid}` : p.unit.id, UNIT_BY_ID[p.unit.id]]));
   const synergies = SYNERGIES.map(syn => {
-    const count = [...ids].filter(id => UNIT_BY_ID[id].faction === syn.key || UNIT_BY_ID[id].role === syn.key).length;
+    const count = [...members.values()].filter(def => def.faction === syn.key || def.role === syn.key).length;
     let tier = -1;
     syn.tiers.forEach((need, i) => { if (count >= need) tier = i; });
     return { key: syn.key, name: syn.name, count, tier, next: syn.tiers[tier + 1] ?? null };
@@ -384,7 +341,7 @@ export function analyze(s: RunState): Analysis {
   const buffs = new Map<number, Required<Buff>>();
   for (const { unit, r, c } of placed) {
     const def = UNIT_BY_ID[unit.id];
-    const b: Required<Buff> = { ...NO_BUFF, atk: REWARD_TACTICS * (s.perks.tactics ?? 0) + (isAwake(s, unit.id) ? AWAKEN_ATK : 0) };
+    const b: Required<Buff> = { ...NO_BUFF, atk: (isAwake(s, unit.id) ? AWAKEN_ATK : 0) + UPGRADE_ATK * s.upgrades[upgradeGroupOf(unit.grade)] };
     const t = (key: string) => tierOf(key);
     if (def.faction === 'wei' && t('wei') >= 0) b.atk += [0.15, 0.4][t('wei')];
     if (def.faction === 'shu' && t('shu') >= 0) b.speed += [0.15, 0.4][t('shu')];
@@ -396,10 +353,6 @@ export function analyze(s: RunState): Analysis {
     if (def.role === 'spear' && t('spear') >= 0) b.range += [0.5, 1][t('spear')];
     if (def.role === 'cavalry' && t('cavalry') >= 0) b.speed += [0.2, 0.45][t('cavalry')];
     if (def.role === 'archer' && t('archer') >= 0) b.atk += [0.2, 0.45][t('archer')];
-    if (def.role === 'archer') b.speed += REWARD_CROSSBOW * (s.perks.crossbow ?? 0);
-    if (def.role === 'cavalry') b.atk += REWARD_SADDLE * (s.perks.saddle ?? 0);
-    if (def.role === 'strategist') b.atk += REWARD_FIRE * (s.perks.fire ?? 0);
-    if (def.role === 'spear') b.range += REWARD_PIKE * (s.perks.pike ?? 0);
     for (const f of formations) {
       if (!f.cells.some(([rr, cc]) => rr === r && cc === c)) continue;
       const buff = FORMATIONS.find(x => x.id === f.id)!.buff;
@@ -444,14 +397,15 @@ const HP_PER_SPAWN = 100;
 
 /**
  * 웨이브의 적. 체력 총량과 나오는 시간은 웨이브 번호로 정하고, 병종이 단단하면 적게, 무르면 많이 나온다.
+ * 적 수는 참고작처럼 10에서 네 웨이브마다 하나씩 늘고(우두머리 웨이브는 절반), 1초 남짓마다 하나씩 나온다(뒤로 갈수록 촘촘히).
  * at은 웨이브가 열린 때부터 센 초.
  */
 export function makeWave(s: RunState, wave: number): Spawn[] {
   const spawns: Spawn[] = [];
   const bosses = bossesOf(wave, s.difficulty);
   const boss = bosses.length > 0;
-  const count = Math.round(((boss ? 4 : 5) + wave * (boss ? 1.1 : 1.9)) * DIFFICULTIES[s.difficulty].count);
-  const duration = count * Math.max(0.45, 1.0 - wave * 0.03);
+  const count = Math.round((10 + Math.floor((wave - 1) / 4)) * (boss ? 0.5 : 1) * DIFFICULTIES[s.difficulty].count);
+  const duration = count * Math.max(0.5, 1 - (wave - 1) * 0.005);
   const main = waveClass(s, wave), open = classesBy(wave);
   const kinds: EnemyKind[] = [];
   for (let budget = count * HP_PER_SPAWN; budget > 0;) {
@@ -463,7 +417,13 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
   const gap = duration / kinds.length;
   kinds.forEach((kind, i) => spawns.push({ at: i * gap, kind }));
   bosses.forEach((kind, i) => spawns.push({ at: duration * 0.5 + i * 3, kind }));
-  return spawns.sort((a, b) => a.at - b.at);
+  spawns.sort((a, b) => a.at - b.at);
+  // 6웨이브부터는 웨이브 수입을 적들이 나눠 들고 온다(쓰러뜨려야 받는다). 금 1씩 고르게 흩어 둔다.
+  if (wave > FLAT_ALLOWANCE_WAVES) for (let k = 0; k < ALLOWANCE; k++) {
+    const sp = spawns[Math.floor(((k + 0.5) * spawns.length) / ALLOWANCE)];
+    sp.gold = (sp.gold ?? 0) + 1;
+  }
+  return spawns;
 }
 
 /** 웨이브의 적이 다 나온 뒤 다음 웨이브까지 기다리는 초. 그 안에 다 쓰러뜨리면 바로 넘어가고, 남으면 다음 웨이브가 겹쳐 온다. */
@@ -473,8 +433,12 @@ export const CALL_GOLD_EVERY = 3;
 /** 마지막 웨이브(평정이 걸린 웨이브)인가. 이 웨이브에는 타이머가 없다. */
 const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
 
-/** 다음 웨이브를 연다: 적을 줄 세우고(남은 적은 그대로 두어 겹친다), 이번 웨이브 전공을 0으로, 타이머를 건다. */
+/**
+ * 다음 웨이브를 연다: 적을 줄 세우고(남은 적은 그대로 두어 겹친다), 이번 웨이브 전공을 0으로, 타이머를 건다.
+ * 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브 수입을 여기서 한꺼번에 준다.
+ */
 function openWave(s: RunState) {
+  if (s.wave <= FLAT_ALLOWANCE_WAVES) { s.gold += ALLOWANCE; s.notes.push(`${s.wave}웨이브 군자금 +${ALLOWANCE}`); }
   const spawns = makeWave(s, s.wave);
   s.spawns = spawns.map(sp => ({ ...sp, at: s.time + sp.at }));
   s.spawnIdx = 0;
@@ -492,7 +456,7 @@ export const canCallNext = (s: RunState) => s.phase === 'battle' && s.waveLeft !
 /** 앞당겨 부를 때 받을 금. */
 export const callGold = (s: RunState) => (s.waveLeft === undefined ? 0 : Math.floor(Math.max(0, s.waveLeft) / CALL_GOLD_EVERY));
 /**
- * 「다음 웨이브」: 남은 적을 둔 채 이번 웨이브를 끝내고 수입·보상으로 넘어간다. 남은 시간만큼 금을 더 받는다.
+ * 「다음 웨이브」: 남은 적을 둔 채 이번 웨이브를 끝내고 다음 웨이브를 부른다. 남은 시간만큼 금을 더 받는다.
  * 부를 수 없으면 false.
  */
 export function callNext(s: RunState): boolean {
@@ -528,7 +492,7 @@ function noteShapes(s: RunState, a: Analysis) {
 export const BETRAY_CHANCE = 0.3;
 /**
  * 양부의 칼: 여포와 동탁이 함께 서 있으면 웨이브마다 한 번 굴려, 걸리면 여포가 동탁을 벤다. 동탁에게 들인 금은
- * 여포가 챙겨 돌려받는다(★5 동탁도 판 값은 남는다). 출진 때 서 있지 않았어도 싸우는 중에 함께 서면 그때 굴린다.
+ * 여포가 챙겨 돌려받는다(팔 때 받을 값). 출진 때 서 있지 않았어도 싸우는 중에 함께 서면 그때 굴린다.
  * 동탁을 벴으면 true.
  */
 function betrayal(s: RunState, a: Analysis): boolean {
@@ -559,8 +523,9 @@ export function startBattle(s: RunState) {
   // 첫 스킬은 대기의 절반쯤에서. 장수마다 조금씩 어긋나게 한다.
   for (const unit of onGrid(s)) {
     unit.cd = rand(s) * 0.4;
-    unit.sk = skillCd(unit.id, unit.star, isAwake(s, unit.id)) * (0.4 + rand(s) * 0.2);
-    if (unit.star >= MAX_STAR) unit.ult = ULTIMATES[unit.id].cd * (0.5 + rand(s) * 0.2);
+    if (isTroop(unit.id)) continue;
+    unit.sk = skillCd(unit.id, isAwake(s, unit.id)) * (0.4 + rand(s) * 0.2);
+    if (hasUlt(s, unit)) unit.ult = ULTIMATES[unit.id].cd * (0.5 + rand(s) * 0.2);
   }
 }
 
@@ -572,12 +537,12 @@ export const NO_BUFF: Required<Buff> = { atk: 0, speed: 0, range: 0, crit: 0, ha
  */
 export interface Stats { dmg: number; interval: number; range: number; crit: number; boss: number; execute: number; haste: number }
 
-/** 장수의 실제 능력치. ★는 공격력과 공격 속도를 함께 올린다. buff는 analyze가 준 상시 버프, boost는 스킬이 잠깐 올려 준 몫. */
-export function statsOf(unit: Pick<Unit, 'id' | 'star'>, buff: Required<Buff> = NO_BUFF, boost?: Partial<Buff>): Stats {
+/** 유닛의 실제 능력치. 등급이 공격력을 곱한다. buff는 analyze가 준 상시 버프, boost는 스킬이 잠깐 올려 준 몫. */
+export function statsOf(unit: Pick<Unit, 'id' | 'grade'>, buff: Required<Buff> = NO_BUFF, boost?: Partial<Buff>): Stats {
   const def = UNIT_BY_ID[unit.id];
   return {
-    dmg: def.atk * STAR_MULT[unit.star] * (1 + buff.atk + (boost?.atk ?? 0)),
-    interval: def.interval / (1 + STAR_SPEED[unit.star] + buff.speed + (boost?.speed ?? 0)),
+    dmg: def.atk * GRADE_MULT[unit.grade] * (1 + buff.atk + (boost?.atk ?? 0)),
+    interval: def.interval / (1 + buff.speed + (boost?.speed ?? 0)),
     range: ROLES[def.role].range + buff.range + (boost?.range ?? 0),
     crit: Math.min(1, buff.crit + (boost?.crit ?? 0)),
     boss: buff.boss, execute: buff.execute, haste: Math.min(0.6, buff.haste),
@@ -620,33 +585,43 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flas
   const info = ENEMIES[enemy.kind];
   const p = enemyPos(enemy);
   s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss });
-  let gold = rand(s) < info.drop ? info.gold : 0;
+  // 웨이브 수입 몫(6웨이브부터 적들이 나눠 들고 온다)과 군웅 시너지의 덤.
+  let gold = enemy.gold ?? 0;
   if (qunTier >= 0 && rand(s) < [0.2, 0.45][qunTier]) gold++;
   s.stats.kills++;
   if (info.boss) {
     s.stats.bosses++;
-    // 우두머리 전리품: 금과 각성 무기 하나. 각성할 장수가 없으면 금을 더 준다.
+    // 우두머리 전리품: 금, 유닛 하나, 각성 무기 하나(받을 장수가 있으면).
     // 마지막 웨이브의 장각은 쓰러뜨리면 판이 끝나므로 전리품이 없다(추가 웨이브의 우두머리는 준다).
     if (s.wave < s.waves || s.endless) {
-      if (!awaken(s)) gold += BOSS_SPARE_GOLD;
-      s.notes.push(`${info.name} 격파! 전리품 금 +${gold}`);
+      gold += BOSS_GOLD;
+      s.notes.push(`${info.name} 격파! 전리품 ${loot(s)} · 금 +${gold}`);
+      awaken(s);
     }
   } else if (rand(s) < AWAKEN_CHANCE) awaken(s);
   if (gold > 0) { s.gold += gold; s.fx.push({ kind: 'text', x: p.x, y: p.y, text: `+${gold}`, at: s.time, tone: 'gold' }); }
   return dealt;
 }
 
+/**
+ * 우두머리 전리품 유닛(bossLoot 등급 확률)을 대기열에 둔다. 대기열이 꽉 찼으면 그 유닛을 판 값만큼 금으로 준다.
+ * 무엇을 받았는지 글로 돌려준다.
+ */
+function loot(s: RunState): string {
+  const unit = makeUnit(s, rollGrade(s, bossLoot(s.wave)));
+  const name = gradedName(unit);
+  const free = s.bench.indexOf(null);
+  if (free >= 0) { s.bench[free] = unit; return name; }
+  s.gold += unitValue(unit);
+  return `${name}(대기열이 꽉 차 금 +${unitValue(unit)})`;
+}
+
 /** 일반 적을 쓰러뜨렸을 때 각성 무기가 나올 확률. */
 export const AWAKEN_CHANCE = 0.005;
-/** 우두머리를 쓰러뜨렸는데 각성할 장수가 없을 때 대신 주는 금. */
-export const BOSS_SPARE_GOLD = 10;
 
-/** 각성 무기를 받을 수 있는 가장 낮은 ★. */
-export const AWAKEN_MIN_STAR = 4;
-
-/** 격자에 선 ★4 이상, 아직 각성하지 않은 장수 하나에게 각성 무기를 준다. 줄 장수가 없으면 null. */
+/** 격자에 선 장수(희귀 이상) 가운데 아직 각성하지 않은 하나에게 각성 무기를 준다. 줄 장수가 없으면 null. */
 export function awaken(s: RunState): string | null {
-  const ids = onGrid(s).filter(u => u.star >= AWAKEN_MIN_STAR && !isAwake(s, u.id)).map(u => u.id);
+  const ids = onGrid(s).filter(u => u.grade >= GENERAL_GRADE && !isAwake(s, u.id)).map(u => u.id);
   if (ids.length === 0) return null;
   const id = pick(s, ids);
   s.awakened.push(id);
@@ -783,7 +758,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
     const hp = ENEMIES[sp.kind].hp * scale;
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
-      stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave: s.wave,
+      stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave: s.wave, gold: sp.gold,
     });
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
@@ -800,11 +775,13 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   for (const at of team) {
     const st = statsOf(at.unit, at.buff, boosted?.get(at.unit.uid));
     const awake = isAwake(s, at.unit.id);
-    // 춘추전국 시너지(haste)는 스킬과 특급 스킬의 대기를 함께 줄인다.
-    at.unit.sk ??= skillCd(at.unit.id, at.unit.star, awake) * 0.5;
-    at.unit.sk -= dt;
-    if (at.unit.sk <= 0 && castSkill(s, at, st, team, pos, qunTier, skillOf(at.unit.id, awake))) at.unit.sk = skillCd(at.unit.id, at.unit.star, awake) * (1 - st.haste);
-    if (at.unit.star >= MAX_STAR) {
+    // 병사는 스킬이 없다. 춘추전국 시너지(haste)는 스킬과 특급 스킬의 대기를 함께 줄인다.
+    if (!isTroop(at.unit.id)) {
+      at.unit.sk ??= skillCd(at.unit.id, awake) * 0.5;
+      at.unit.sk -= dt;
+      if (at.unit.sk <= 0 && castSkill(s, at, st, team, pos, qunTier, skillOf(at.unit.id, awake))) at.unit.sk = skillCd(at.unit.id, awake) * (1 - st.haste);
+    }
+    if (hasUlt(s, at.unit)) {
       const ult = ULTIMATES[at.unit.id];
       at.unit.ult ??= ult.cd * 0.5;
       at.unit.ult -= dt;
@@ -868,54 +845,27 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   if ((out && s.enemies.length === 0) || (s.waveLeft !== undefined && s.waveLeft <= 0 && !olderLeft(s))) endWave(s, a);
 }
 
-/** 웨이브를 마친다. 마지막 웨이브를 다 쓰러뜨렸으면 평정, 아니면 수입과 보상(남은 적은 보상을 고르는 동안 멈춰 있다). */
+/** 협천자(조조·곽가)가 서 있으면 웨이브를 넘길 때마다 받는 금. */
+export const EMPEROR_GOLD = 3;
+
+/** 웨이브를 마친다. 마지막 웨이브를 다 쓰러뜨렸으면 평정, 아니면 곧바로 다음 웨이브(남은 적은 그대로 겹친다). */
 function endWave(s: RunState, a: Analysis) {
   if (finalWave(s)) { s.phase = 'won'; return; }
-  payAndOffer(s, a);
+  nextWave(s, a);
 }
 
-/** 웨이브를 넘긴 수입을 주고 보상 셋을 내놓는다. 고르면 곧바로 다음 웨이브가 온다(정비 단계 없이). */
-function payAndOffer(s: RunState, a: Analysis) {
-  const interest = Math.min(interestCap(s), Math.floor(s.gold / 10));
-  const income = 5 + Math.floor(s.wave / 3) + interest + (a.events.includes('emperor') ? 3 : 0);
-  s.gold += income;
-  s.notes.push(`전투 수입 +${income}${interest ? ` (이자 ${interest})` : ''}`);
-  s.phase = 'reward';
-  const pool = Object.keys(REWARDS) as RewardId[];
-  const choices: RewardId[] = [];
-  while (choices.length < 3) { const id = pick(s, pool); if (!choices.includes(id)) choices.push(id); }
-  s.rewardChoices = choices;
-}
-
-export function chooseReward(s: RunState, index: number) {
-  const id = s.rewardChoices[index];
-  if (s.phase !== 'reward' || !id) return;
-  if (id === 'gold') s.gold += 8;
-  else if (id === 'walls') { s.maxHp += 5; s.hp += 5; }
-  else if (id === 'recruit') {
-    const unitId = rollUnit(s);
-    const added = unitId ? addUnit(s, unitId) : null;
-    if (unitId && added) {
-      const name = UNIT_BY_ID[unitId].name;
-      s.notes.push(added.promoted ? `${name} ★${added.unit.star} 승급` : copiesOf(added.unit) > 1 ? `${name} 병력 보충` : `${name} 합류`);
-    }
-    else s.gold += unitId ? UNIT_BY_ID[unitId].cost : 4;
-  } else s.perks[id] = (s.perks[id] ?? 0) + 1;
-  s.rewardChoices = [];
+function nextWave(s: RunState, a: Analysis) {
+  if (a.events.includes('emperor')) { s.gold += EMPEROR_GOLD; s.notes.push(`협천자 금 +${EMPEROR_GOLD}`); }
   s.wave++;
   s.phase = 'battle';
-  rollShop(s);
   openWave(s);
 }
 
-/**
- * 평정한 판을 추가 웨이브로 잇는다. 마지막 웨이브를 넘긴 수입과 보상을 받고, 보상을 고르면 다음 웨이브가 온다.
- * 적은 계속 단단해져 언젠가는 성이 뚫린다. 이었으면 true.
- */
+/** 평정한 판을 추가 웨이브로 잇는다. 적은 계속 단단해져 언젠가는 성이 뚫린다. 이었으면 true. */
 export function continueEndless(s: RunState): boolean {
   if (s.phase !== 'won') return false;
   s.endless = true;
-  payAndOffer(s, analyze(s));
+  nextWave(s, analyze(s));
   return true;
 }
 
@@ -928,5 +878,3 @@ export function scoreOf(s: RunState) {
   const base = clearedOf(s) * 100 + s.stats.kills + (s.phase === 'won' ? s.hp * 25 : 0);
   return Math.round(base * DIFFICULTIES[s.difficulty].score);
 }
-
-export const factionColor = (id: string) => FACTIONS[UNIT_BY_ID[id].faction].color;

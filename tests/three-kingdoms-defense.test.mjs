@@ -14,94 +14,132 @@ const S = await load('src/games/three-kingdoms-defense/save.ts');
 
 const grid = (r, c) => ({ kind: 'grid', r, c });
 const bench = i => ({ kind: 'bench', i });
-/** 원하는 장수를 원하는 자리에 바로 세운다. 상점 운에 기대지 않고 조합을 시험하려고. */
-function place(s, id, r, c, star = 1) {
-  s.grid[E.gridIndex(r, c)] = { uid: s.nextUid++, id, star, cd: 0 };
+/** 원하는 유닛을 원하는 자리에 바로 세운다. 뽑기 운에 기대지 않고 조합을 시험하려고. 장수는 제 등급, 병사는 grade로. */
+function place(s, id, r, c, grade = D.UNIT_BY_ID[id].grade) {
+  s.grid[E.gridIndex(r, c)] = { uid: s.nextUid++, id, grade, cd: 0 };
+  return s.grid[E.gridIndex(r, c)];
 }
 
 test('every unit, event member and formation cell refers to something real', () => {
   assert.equal(new Set(D.UNITS.map(u => u.id)).size, D.UNITS.length);
-  for (const e of D.EVENTS) for (const id of e.members) assert.ok(D.UNIT_BY_ID[id], `${e.id}: ${id}`);
+  for (const e of D.EVENTS) for (const id of e.members) assert.ok(D.UNIT_BY_ID[id] && !D.isTroop(id), `${e.id}: ${id}`);
   for (const f of D.FORMATIONS) for (const [r] of f.cells) assert.ok(Math.abs(r) < D.ROWS, f.id);
-  for (const tier of [1, 2, 3, 4]) assert.ok(D.UNITS.filter(u => u.cost === tier).length >= 4, `cost ${tier} has a choice`);
+  for (const grade of [3, 4, 5]) assert.ok(D.generalsOf(grade).length >= 4, `grade ${grade} has a choice`);
+  for (const role of Object.keys(D.ROLES)) assert.ok(D.isTroop(D.TROOPS[role].id) && L.LOOKS[D.TROOPS[role].id], `${role} troops have a look`);
 });
 
-test('the same seed gives the same shop and the same wave', () => {
+test('the same seed draws the same units and brings the same wave', () => {
   const a = E.newRun('easy', 7), b = E.newRun('easy', 7);
-  assert.deepEqual(a.shop, b.shop);
+  for (let i = 0; i < 5; i++) assert.deepEqual(E.draw(a), E.draw(b));
   assert.deepEqual(E.makeWave(a, 6), E.makeWave(b, 6));
 });
 
-test('buying a general you already have promotes it: ★2 at 3, ★3 at 6, ★4 at 10, ★5 at 15, and there is only ever one', () => {
+test('a draw costs 5 gold, lands on the bench and follows the grade odds: troops up to elite, generals from rare up', () => {
+  assert.equal(D.START_GOLD, 25);
+  assert.equal(D.DRAW_COST, 5);
   const s = E.newRun('easy', 1);
-  s.gold = 999;
-  const stars = [];
-  for (let i = 0; i < 15; i++) {
-    s.shop[0] = 'zhangfei';
-    const result = E.buy(s, 0);
-    assert.ok(result.ok, `copy ${i + 1}`);
-    stars.push(result.unit.star);
-    assert.equal(result.promoted, [3, 6, 10, 15].includes(i + 1), `copy ${i + 1} promotes`);
+  assert.equal(s.gold, D.START_GOLD);
+  const unit = E.draw(s);
+  assert.ok(unit);
+  assert.equal(s.gold, D.START_GOLD - D.DRAW_COST);
+  assert.equal(s.bench[0], unit);
+
+  const t = E.newRun('easy', 2), counts = [0, 0, 0, 0, 0, 0], n = 20000;
+  for (let i = 0; i < n; i++) {
+    t.gold = 99; t.bench.fill(null);
+    const u = E.draw(t);
+    counts[u.grade]++;
+    assert.equal(D.isTroop(u.id), u.grade < D.GENERAL_GRADE, `${u.id} at grade ${u.grade}`);
+    if (!D.isTroop(u.id)) assert.equal(D.UNIT_BY_ID[u.id].grade, u.grade, 'a general comes at its own grade');
   }
-  assert.deepEqual(stars, [1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 5]);
-  assert.equal(s.bench.filter(Boolean).length, 1, 'one Zhang Fei, never a duplicate');
-  assert.equal(s.stats.bestStar, 5);
-  s.shop[0] = 'zhangfei';
-  assert.equal(E.buy(s, 0).ok, false, 'a ★5 general takes no more copies');
-  assert.equal(E.unitValue(s.bench.find(Boolean)), 15 - 1, 'selling refunds the copies (less 1)');
+  D.DRAW_WEIGHTS.forEach((w, g) => assert.ok(Math.abs((counts[g] / n) * 100 - w) < Math.max(1, w * 0.1), `grade ${g}: ${counts[g]}`));
+  assert.ok(t.stats.bestGrade >= 4);
+
+  const full = E.newRun('easy', 3);
+  full.bench = full.bench.map((_, i) => ({ uid: 100 + i, id: 'troop-spear', grade: 0, cd: 0 }));
+  assert.equal(E.canDraw(full), false);
+  assert.equal(E.draw(full), null, 'no room on the bench');
+  const poor = E.newRun('easy', 3);
+  poor.gold = D.DRAW_COST - 1;
+  assert.equal(E.draw(poor), null, 'not enough gold');
 });
 
-test('a promoted general keeps its spot on the grid', () => {
+test('three of a grade merge into one a grade up (sometimes two or three); the role follows the majority', () => {
+  const up = [0, 0, 0, 0];
+  for (let seed = 1; seed <= 400; seed++) {
+    const s = E.newRun('easy', seed);
+    place(s, 'troop-archer', 0, 0, 0);
+    s.bench[0] = { uid: s.nextUid++, id: 'troop-archer', grade: 0, cd: 0 };
+    s.bench[1] = { uid: s.nextUid++, id: 'troop-spear', grade: 0, cd: 0 };
+    const made = E.merge(s, grid(0, 0));
+    assert.ok(made, `seed ${seed}`);
+    up[made.grade]++;
+    assert.equal(s.grid[E.gridIndex(0, 0)], made, 'the new unit takes the chosen spot');
+    assert.deepEqual(s.bench.slice(0, 2), [null, null], 'the two others are used up');
+    assert.equal(D.UNIT_BY_ID[made.id].role, 'archer', 'two archers and a spear make an archer');
+  }
+  assert.equal(up[0], 0);
+  assert.ok(up[1] > 320 && up[2] > 15 && up[2] < 65 && up[3] < 15, up.join('/'));
+
+  // 정예 셋은 희귀 이상 장수가 된다. 병종이 같은 장수가 있으면 그 병종으로.
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = E.newRun('easy', seed);
+    for (const i of [0, 1, 2]) s.bench[i] = { uid: s.nextUid++, id: 'troop-cavalry', grade: 2, cd: 0 };
+    const g = E.merge(s, bench(0));
+    assert.ok(g.grade >= D.GENERAL_GRADE && !D.isTroop(g.id), g.id);
+    assert.equal(D.UNIT_BY_ID[g.id].grade, g.grade);
+    assert.equal(D.UNIT_BY_ID[g.id].role, 'cavalry');
+    assert.equal(s.bench.filter(Boolean).length, 1);
+  }
+});
+
+test('what can be merged: three of one grade, never a locked unit or an ancient one; the same unit and the bench go first', () => {
   const s = E.newRun('easy', 1);
-  s.gold = 100;
-  place(s, 'guanyu', 2, 4);
-  for (let i = 0; i < 2; i++) { s.shop[0] = 'guanyu'; E.buy(s, 0); }
-  assert.equal(s.grid[E.gridIndex(2, 4)].star, 2);
-  assert.equal(s.bench.filter(Boolean).length, 0);
+  place(s, 'troop-spear', 0, 0, 1); place(s, 'troop-spear', 0, 1, 1); place(s, 'troop-spear', 0, 2, 0);
+  assert.equal(E.canMerge(s, grid(0, 0)), false, 'only two of that grade');
+  const kept = place(s, 'troop-archer', 0, 3, 1);
+  assert.equal(E.toggleKeep(s, grid(0, 3)), true);
+  assert.equal(kept.keep, true);
+  assert.equal(E.canMerge(s, grid(0, 0)), false, 'a locked unit is no ingredient');
+  assert.equal(E.merge(s, grid(0, 3)), null, 'nor is it merged itself');
+  E.toggleKeep(s, grid(0, 3));
+  assert.equal(E.canMerge(s, grid(0, 0)), true);
+  assert.deepEqual(E.mergePartners(s, grid(0, 0)), [grid(0, 1), grid(0, 3)], 'the same unit before another role');
+  s.bench[0] = { uid: s.nextUid++, id: 'troop-spear', grade: 1, cd: 0 };
+  assert.deepEqual(E.mergePartners(s, grid(0, 0)), [bench(0), grid(0, 1)], 'the bench before the grid');
+  place(s, 'caocao', 1, 0); place(s, 'machao', 1, 1); place(s, 'zhugeliang', 1, 2);
+  assert.equal(E.canMerge(s, grid(1, 0)), false, 'ancient is the top grade');
+  s.phase = 'won';
+  assert.equal(E.merge(s, grid(0, 0)), null, 'not once the run is over');
 });
 
-test('a full bench still takes a general you already have, but not a new one', () => {
+test('selling pays back by grade', () => {
+  assert.deepEqual([...D.SELL_VALUE], [1, 2, 3, 8, 20, 50]);
   const s = E.newRun('easy', 1);
-  s.gold = 100;
-  const ids = ['xuchu', 'liubei', 'huanggai', 'taishici', 'yuanshao', 'huaxiong'];
-  ids.forEach((id, i) => { s.bench[i] = { uid: 50 + i, id, star: 1, copies: 1, cd: 0 }; });
-  s.shop[0] = 'zhangfei';
-  assert.equal(E.buy(s, 0).ok, false);
-  s.shop[0] = 'xuchu';
-  assert.ok(E.buy(s, 0).ok);
-  assert.equal(s.bench[0].copies, 2);
-});
-
-test('the shop stops offering a ★5 general, and a ★5 bought out of the shop clears its other slots', () => {
-  const s = E.newRun('easy', 3);
-  s.gold = 999;
-  s.bench[0] = { uid: 70, id: 'xuchu', star: 4, copies: 14, cd: 0 };
-  s.shop = ['xuchu', 'xuchu', 'liubei', 'xuchu', 'huaxiong'];
-  assert.ok(E.buy(s, 0).promoted);
-  assert.deepEqual(s.shop, [null, null, 'liubei', null, 'huaxiong']);
-  for (let i = 0; i < 40; i++) { E.rollShop(s); assert.ok(!s.shop.includes('xuchu')); }
+  place(s, 'guanyu', 0, 0);
+  const gold = s.gold;
+  assert.ok(E.sell(s, grid(0, 0)));
+  assert.equal(s.gold, gold + D.SELL_VALUE[D.UNIT_BY_ID.guanyu.grade]);
+  assert.equal(s.grid[0], null);
 });
 
 test('there is no limit on how many generals stand on the grid', () => {
   const s = E.newRun('easy', 1);
   const ids = ['xuchu', 'liubei', 'huanggai', 'taishici', 'yuanshao', 'huaxiong'];
-  ids.forEach((id, i) => { s.bench[i] = { uid: 10 + i, id, star: 2, cd: 0 }; });
+  ids.forEach((id, i) => { s.bench[i] = { uid: 10 + i, id, grade: D.UNIT_BY_ID[id].grade, cd: 0 }; });
   for (let i = 0; i < D.BENCH; i++) assert.ok(E.move(s, bench(i), grid(0, i)), `general ${i + 1}`);
   assert.equal(E.onGrid(s).length, D.BENCH);
   assert.equal(E.capOf, undefined, 'the old command limit is gone');
 });
 
-test('stars climb to ★5: each star hits harder and casts sooner', () => {
-  assert.equal(D.MAX_STAR, 5);
-  for (let n = 2; n <= 5; n++) {
-    assert.ok(D.STAR_MULT[n] > D.STAR_MULT[n - 1], `★${n} hits harder`);
-    assert.ok(D.skillCd('guanyu', n) < D.skillCd('guanyu', n - 1), `★${n} casts sooner`);
-    assert.equal(D.starOf(D.STAR_COPIES[n]), n);
-    assert.equal(D.starOf(D.STAR_COPIES[n] - 1), n - 1);
-  }
-  const next = E.toNextStar({ star: 2, copies: 4 });
-  assert.deepEqual(next, { have: 1, need: 3 });
-  assert.equal(E.toNextStar({ star: 5, copies: 15 }), null);
+test('each grade hits about three times harder, and legendary and ancient generals cast sooner', () => {
+  assert.equal(D.MAX_GRADE, 5);
+  for (let g = 1; g <= D.MAX_GRADE; g++) assert.ok(D.GRADE_MULT[g] >= D.GRADE_MULT[g - 1] * 2.3, `grade ${g}`);
+  const dmg = grade => E.statsOf({ id: 'troop-spear', grade }).dmg;
+  assert.ok(Math.abs(dmg(1) / dmg(0) - 3) < 1e-9);
+  assert.equal(D.skillCd('xuchu'), D.SKILLS.xuchu.cd, 'a rare general casts on its plain cooldown');
+  assert.ok(D.skillCd('guanyu') < D.SKILLS.guanyu.cd, 'a legendary one sooner');
+  assert.ok(D.skillCd('caocao') / D.SKILLS.caocao.cd < D.skillCd('guanyu') / D.SKILLS.guanyu.cd, 'an ancient one sooner still');
 });
 
 test('every general has a ★5 ultimate with a description', () => {
@@ -126,10 +164,11 @@ test('moving a general to the bench and back mid-battle does not shorten its coo
   assert.equal(unit.ult, 19);
 });
 
-test('a ★5 general casts its ultimate besides its skill; a ★4 never does', () => {
-  for (const [star, want] of [[5, true], [4, false]]) {
+test('legendary and ancient generals cast an ultimate besides their skill; a rare one only once awakened; troops never', () => {
+  for (const [id, awake, want] of [['guanyu', false, true], ['lubu', false, true], ['xuchu', false, false], ['xuchu', true, true], ['troop-spear', true, false]]) {
     const s = E.newRun('easy', 5);
-    place(s, 'lubu', 0, 3, star);
+    place(s, id, 0, 3);
+    if (awake) s.awakened.push(id);
     E.startBattle(s);
     s.spawns = Array.from({ length: 6 }, (_, i) => ({ at: i * 0.3, kind: 'brute' }));
     s.waveLeft = undefined;
@@ -140,42 +179,84 @@ test('a ★5 general casts its ultimate besides its skill; a ★4 never does', (
       s.hp = s.maxHp;
       for (const e of s.enemies) { e.maxHp = 1e9; e.hp = 1e9; }
     }
-    assert.equal(ult, want, `★${star}`);
+    assert.equal(ult, want, `${id}${awake ? ' awakened' : ''}`);
   }
 });
 
-test('generals can be bought, moved and sold during a battle, but not while picking a reward', () => {
+test('units can be drawn, moved and sold during a battle, but not once the run is over', () => {
   const s = E.newRun('easy', 1);
   s.gold = 50;
   place(s, 'xuchu', 0, 4);
-  s.bench[0] = { uid: 90, id: 'guanyu', star: 1, cd: 0 };
+  s.bench[0] = { uid: 90, id: 'guanyu', grade: 4, cd: 0 };
   E.startBattle(s);
   assert.ok(E.move(s, bench(0), grid(0, 5)), 'bench to grid mid-battle');
-  assert.ok(s.grid[E.gridIndex(0, 5)].cd >= E.MOVE_DELAY, 'a moved general rests a moment');
+  assert.ok(s.grid[E.gridIndex(0, 5)].cd >= E.MOVE_DELAY, 'a moved unit rests a moment');
   assert.ok(E.move(s, grid(0, 4), grid(1, 1)), 'grid to grid mid-battle');
-  assert.ok(E.reroll(s));
-  s.shop[0] = 'zhangfei';
-  assert.ok(E.buy(s, 0).ok);
+  assert.ok(E.draw(s));
   assert.ok(E.sell(s, grid(1, 1)));
-  s.phase = 'reward';
+  s.phase = 'lost';
   assert.equal(E.move(s, grid(0, 5), grid(2, 2)), false);
-  assert.equal(E.buy(s, 1).ok, false);
+  assert.equal(E.draw(s), null);
 });
 
 test('difficulty sets the length of the run, the castle and the toughness of the waves', () => {
   const easy = E.newRun('easy', 1), hard = E.newRun('hard', 1);
-  assert.equal(easy.waves, 20);
-  assert.equal(hard.waves, 30);
+  assert.equal(easy.waves, 60, 'long runs, like the reference game');
+  assert.equal(hard.waves, 100);
   assert.ok(hard.maxHp < easy.maxHp);
-  assert.ok(E.makeWave(hard, 10).length > E.makeWave(easy, 10).length, 'more enemies on hard');
-  // 우두머리: 다섯 웨이브마다, 마지막은 장각.
+  assert.ok(E.makeWave(hard, 12).length > E.makeWave(easy, 12).length, 'more enemies on hard');
+  // 우두머리: 열 웨이브마다, 마지막은 장각.
   for (const diff of ['easy', 'hard']) {
     const waves = D.DIFFICULTIES[diff].waves;
     assert.deepEqual(D.bossesOf(waves, diff), ['zhangjiao']);
-    assert.equal(D.bossesOf(waves - 5, diff).length, 2, 'the brothers come together before the end');
-    for (let w = 1; w < waves; w++) assert.equal(D.bossesOf(w, diff).length > 0, w % 5 === 0, `${diff} wave ${w}`);
+    assert.equal(D.bossesOf(waves - D.BOSS_EVERY, diff).length, 2, 'the brothers come together before the end');
+    for (let w = 1; w < waves; w++) assert.equal(D.bossesOf(w, diff).length > 0, w % 10 === 0, `${diff} wave ${w}`);
   }
-  assert.ok(D.hpScale(30, 'hard') > D.hpScale(20, 'easy'));
+  assert.ok(D.hpScale(100, 'hard') > D.hpScale(60, 'easy'));
+  // 적 체력은 지수가 아니라 다항식으로 붙는다: 초반은 완만하고, 뒤로 갈수록 가파르다.
+  for (const diff of ['easy', 'hard']) {
+    const h = w => D.hpScale(w, diff);
+    assert.ok(h(10) < h(1) * 10, `${diff}: gentle start`);
+    assert.ok(h(60) - h(50) > h(20) - h(10), `${diff}: steeper late`);
+  }
+});
+
+test('a wave brings ten enemies and one more every four waves, a boss wave half as many', () => {
+  const s = E.newRun('easy', 3);
+  // 병종에 따라 마릿수가 바뀌므로(단단하면 적게) 1웨이브 적 체력(적 하나 평균 100)의 합으로 잰다.
+  const budget = w => E.makeWave(s, w).filter(sp => !D.ENEMIES[sp.kind].boss).reduce((t, sp) => t + D.ENEMIES[sp.kind].hp, 0);
+  for (const [w, n] of [[1, 10], [5, 11], [41, 20]]) assert.ok(budget(w) >= n * 100 && budget(w) < n * 100 + 240, `wave ${w}: ${budget(w)}`);
+  assert.ok(budget(40) < budget(41) * 0.6, 'a boss wave brings about half as many');
+});
+
+test('upgrades raise a grade group by 40% a level for gold that climbs each level, twenty levels at most', () => {
+  const s = E.newRun('easy', 1);
+  s.gold = 9999;
+  const troop = place(s, 'troop-spear', 0, 0, 1), rare = place(s, 'huanggai', 0, 1), ancient = place(s, 'caocao', 3, 3);
+  const atk = u => E.analyze(s).buffs.get(u.uid).atk;
+  assert.deepEqual(s.upgrades, [0, 0, 0]);
+  assert.deepEqual([0, 1, 2].map(g => E.upgradeCost(s, g)), [5, 10, 20]);
+  const gold = s.gold;
+  assert.ok(E.upgrade(s, 0));
+  assert.equal(s.gold, gold - 5);
+  assert.equal(E.upgradeCost(s, 0), 7, 'the next level costs more');
+  assert.ok(Math.abs(atk(troop) - D.UPGRADE_ATK) < 1e-9);
+  assert.equal(atk(rare), 0, 'only that group');
+  assert.ok(E.upgrade(s, 1) && E.upgrade(s, 1));
+  assert.ok(Math.abs(atk(rare) - 2 * D.UPGRADE_ATK) < 1e-9);
+  assert.equal(atk(ancient), 0);
+  assert.equal(D.upgradeGroupOf(4), 1, 'rare and legendary share a group');
+  for (let i = 0; i < 30; i++) E.upgrade(s, 2);
+  assert.equal(s.upgrades[2], D.UPGRADE_MAX);
+  assert.equal(E.upgradeCost(s, 2), null);
+  assert.equal(E.upgrade(s, 2), false);
+  const poor = E.newRun('easy', 1);
+  poor.gold = 4;
+  assert.equal(E.upgrade(poor, 0), false, 'not enough gold');
+  // 저장본에 강화 단계가 남는다.
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 2, run: s })).run.upgrades, s.upgrades);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, upgrades: [0, 0] } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, upgrades: [0, 0, 99] } })), null);
 });
 
 test('formations are found by shape anywhere on the grid', () => {
@@ -276,7 +357,7 @@ test('a spear deep inside the grid never reaches the ring; on the outer edge it 
     E.startBattle(s);
     s.spawns = [{ at: 0, kind: 'soldier' }];
     s.waveLeft = undefined;
-    for (let i = 0; i < 40 && s.phase === 'battle'; i++) E.step(s, 1);
+    for (let i = 0; i < 40 && s.wave === 1; i++) E.step(s, 1);
     return s;
   };
   const inner = run(2, 2);
@@ -350,34 +431,45 @@ test('a strategist hits several of the most advanced enemies at once', () => {
   assert.equal(shots.length, D.ROLES.strategist.targets);
 });
 
-test('a lone inner spear loses, and a won wave pays income and offers three rewards', () => {
+test('a won wave brings the next at once; the first five pay their income as they open, later ones carry it on their enemies', () => {
   const s = E.newRun('easy', 2);
   place(s, 'xuchu', 0, 4);
   E.startBattle(s);
+  assert.equal(s.gold, D.START_GOLD + D.ALLOWANCE, 'wave 1 pays as it opens');
   s.spawns = [];
   E.step(s, 0.1);
-  assert.equal(s.phase, 'reward');
-  assert.equal(s.gold, D.START_GOLD + 5 + 1, 'base income and 1 interest on 10 gold');
-  assert.ok(!s.rewardChoices.includes('command'), 'no reward raises a command limit any more');
-  assert.equal(new Set(s.rewardChoices).size, 3);
-  E.chooseReward(s, 0);
-  assert.equal(s.phase, 'battle', 'no planning break: the next wave comes at once');
+  assert.equal(s.phase, 'battle', 'no reward to pick, no planning break');
   assert.equal(s.wave, 2);
+  assert.equal(s.gold, D.START_GOLD + 2 * D.ALLOWANCE);
+  assert.equal(E.chooseReward, undefined, 'the old pick-one-of-three rewards are gone');
+
+  const w = E.newRun('easy', 2);
+  const carried = wave => E.makeWave(w, wave).reduce((t, sp) => t + (sp.gold ?? 0), 0);
+  assert.equal(carried(D.FLAT_ALLOWANCE_WAVES), 0);
+  assert.equal(carried(D.FLAT_ALLOWANCE_WAVES + 1), D.ALLOWANCE);
+  assert.equal(carried(15), D.ALLOWANCE);
+  w.wave = D.FLAT_ALLOWANCE_WAVES + 1;
+  place(w, 'zhugeliang', 3, 3);
+  E.startBattle(w);
+  assert.equal(w.gold, D.START_GOLD, 'nothing up front from wave 6 on');
+  w.spawns = [{ at: 0, kind: 'soldier', gold: 2 }];
+  w.waveLeft = undefined;
+  for (let i = 0; i < 300 && w.stats.kills === 0; i++) E.step(w, 0.1);
+  assert.equal(w.gold, D.START_GOLD + 2, 'the share comes with the kill');
 
   const lost = E.newRun('easy', 2);
   lost.wave = 6;
   place(lost, 'xuchu', 2, 2);
   E.startBattle(lost);
-  for (let i = 0; i < 400 && (lost.phase === 'battle' || lost.phase === 'reward'); i++) {
-    if (lost.phase === 'reward') E.chooseReward(lost, 0); else E.step(lost, 1);
-  }
-  assert.equal(lost.phase, 'lost');
+  for (let i = 0; i < 600 && lost.phase === 'battle'; i++) E.step(lost, 1);
+  assert.equal(lost.phase, 'lost', 'a lone spear that reaches no road loses');
 });
 
 /** 한 장수만 세우고 적을 보낸 뒤, 스킬은 내가 원할 때 쓰게 한다. */
-function skillBench(id, r, c, kinds, star = 1) {
+function skillBench(id, r, c, kinds) {
   const s = E.newRun('easy', 5);
-  place(s, id, r, c, star);
+  // 평타는 일반 등급 배수로 약하게 둔다(스킬을 펼칠 때 적이 남아 있게).
+  place(s, id, r, c, 0);
   E.startBattle(s);
   s.spawns = kinds.map((kind, i) => ({ at: i * 0.3, kind }));
   s.waveLeft = undefined; // 시험하는 동안 다음 웨이브가 오지 않게
@@ -386,12 +478,12 @@ function skillBench(id, r, c, kinds, star = 1) {
   return { s, unit, cast: () => { unit.sk = 0; s.fx = []; E.step(s, 1 / 30); return s.fx.filter(f => f.kind === 'skill').length; } };
 }
 
-test('every general has a skill with a description, and stars shorten its cooldown', () => {
+test('every general has a skill with a description', () => {
   for (const def of D.UNITS) {
     const sk = D.SKILLS[def.id];
     assert.ok(sk && sk.name && sk.lore, def.id);
     assert.ok(D.describeSkill(sk).length > 8, `${def.id}: ${D.describeSkill(sk)}`);
-    assert.ok(D.skillCd(def.id, 5) < D.skillCd(def.id, 3) && D.skillCd(def.id, 3) < D.skillCd(def.id, 2) && D.skillCd(def.id, 2) < D.skillCd(def.id, 1));
+    assert.ok(D.skillCd(def.id) <= D.SKILLS[def.id].cd);
   }
 });
 
@@ -450,32 +542,41 @@ test('Zhou Yu\'s fire keeps burning every enemy after the blast', () => {
   s.enemies.forEach((e, i) => assert.ok(e.hp < hp[i], 'burning'));
 });
 
-test('a boss always drops an awakening weapon for a ★4 or better general on the grid', () => {
+test('a boss drops gold, a unit for the bench and an awakening weapon for a general on the grid', () => {
   const s = E.newRun('easy', 4);
-  place(s, 'zhangfei', 0, 4, 3);
-  place(s, 'guanyu', 0, 3, 4);
+  place(s, 'troop-spear', 0, 4, 2);
+  place(s, 'guanyu', 0, 3);
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'zhangbao' }];
+  s.waveLeft = undefined;
   E.step(s, 0.1);
   s.enemies[0].hp = 1;
-  for (let i = 0; i < 120 && s.enemies.length; i++) E.step(s, 0.1);
+  const gold = s.gold;
+  for (let i = 0; i < 120 && s.stats.bosses === 0; i++) E.step(s, 0.1);
   assert.equal(s.stats.bosses, 1);
-  assert.deepEqual(s.awakened, ['guanyu']);
+  assert.deepEqual(s.awakened, ['guanyu'], 'troops get no weapon');
   assert.deepEqual(s.drops, ['guanyu'], 'the UI is told to announce it');
-  assert.ok(s.notes.some(n => n.includes('장보')), 'the boss reward is announced');
-  // 각성할 장수가 없으면(★4 이상이 없거나 다 각성했으면) 금을 대신 준다.
+  assert.ok(s.gold >= gold + D.BOSS_GOLD);
+  const loot = s.bench.filter(Boolean);
+  assert.equal(loot.length, 1, 'a unit joins the bench');
+  assert.ok(loot[0].grade >= 2, 'elite or better');
+  assert.ok(s.notes.some(n => n.includes('장보') && n.includes('전리품')), 'the spoils are announced');
+  assert.deepEqual([...D.bossLoot(30)], [0, 0, 60, 30, 10, 0]);
+  assert.deepEqual([...D.bossLoot(40)], [0, 0, 60, 30, 5, 5], 'ancients from wave 40 on');
+
+  // 대기열이 꽉 차 있으면 그 유닛 값을 금으로 받는다.
   const t = E.newRun('easy', 4);
-  place(t, 'guanyu', 0, 3, 4);
-  place(t, 'zhangfei', 0, 4, 3);
-  t.awakened = ['guanyu'];
+  place(t, 'guanyu', 0, 3);
+  t.bench = t.bench.map((_, i) => ({ uid: 200 + i, id: 'troop-spear', grade: 0, cd: 0 }));
   E.startBattle(t);
   t.spawns = [{ at: 0, kind: 'zhangbao' }];
+  t.waveLeft = undefined;
   E.step(t, 0.1);
   t.enemies[0].hp = 1;
-  const gold = t.gold;
-  for (let i = 0; i < 120 && t.enemies.length; i++) E.step(t, 0.1);
-  assert.ok(t.gold >= gold + D.ENEMIES.zhangbao.gold + E.BOSS_SPARE_GOLD);
-  assert.deepEqual(t.awakened, ['guanyu'], 'a ★3 general gets no weapon');
+  const before = t.gold;
+  for (let i = 0; i < 120 && t.stats.bosses === 0; i++) E.step(t, 0.1);
+  assert.ok(t.gold >= before + D.BOSS_GOLD + D.SELL_VALUE[2]);
+  assert.ok(t.bench.every(u => u.id === 'troop-spear' && u.grade === 0), 'the bench is untouched');
 });
 
 test('a formation made by moving generals mid-battle still counts toward the record', () => {
@@ -489,97 +590,22 @@ test('a formation made by moving generals mid-battle still counts toward the rec
   assert.ok(s.stats.formations.length > 0, `recorded ${s.stats.formations}`);
 });
 
-test('awakening weapons go only to ★4 or better generals', () => {
+test('awakening weapons go only to generals on the grid, never to troops', () => {
   const s = E.newRun('easy', 2);
-  place(s, 'zhangfei', 0, 3, 3);
-  place(s, 'lubu', 0, 4, 1);
+  place(s, 'troop-spear', 0, 3, 2);
   assert.equal(E.awaken(s), null);
-  place(s, 'caocao', 0, 5, 4);
-  assert.equal(E.awaken(s), 'caocao');
+  place(s, 'xuchu', 0, 5);
+  assert.equal(E.awaken(s), 'xuchu');
   assert.equal(E.awaken(s), null, 'only once per general');
-});
-
-test('a locked general never comes up in the shop, in recruit rewards or out of a combination', () => {
-  const s = E.newRun('easy', 3);
-  s.wave = 12;
-  const locks = ['xuchu', 'liubei', 'zhangfei', 'huanggai', 'huaxiong'];
-  for (const id of locks) assert.equal(E.toggleLock(s, id), true);
-  assert.equal(s.locked.length, E.LOCK_MAX);
-  assert.equal(E.toggleLock(s, 'yuanshao'), false, `no more than ${E.LOCK_MAX} locks`);
-  for (let i = 0; i < 200; i++) {
-    E.rollShop(s);
-    for (const id of s.shop) assert.ok(!id || !locks.includes(id), `rolled ${id}`);
-  }
-  // 풀면 다시 나온다.
-  assert.equal(E.toggleLock(s, 'xuchu'), true);
-  assert.ok(!E.isLocked(s, 'xuchu'));
-  let seen = false;
-  for (let i = 0; i < 300 && !seen; i++) { E.rollShop(s); seen = s.shop.includes('xuchu'); }
-  assert.ok(seen, 'an unlocked general comes back');
-  // 모병 보상도 잠근 장수를 주지 않는다.
-  for (let i = 0; i < 60; i++) {
-    const t = E.newRun('easy', 100 + i);
-    for (const id of locks) E.toggleLock(t, id);
-    t.phase = 'reward'; t.rewardChoices = ['recruit', 'gold', 'walls'];
-    E.chooseReward(t, 0);
-    for (const u of t.bench) assert.ok(!u || !locks.includes(u.id), `recruited ${u?.id}`);
-  }
-});
-
-test('two different ★3 generals combine into one random ★4 general', () => {
-  for (let seed = 1; seed <= 40; seed++) {
-    const s = E.newRun('easy', seed);
-    place(s, 'zhangfei', 1, 0, 3);
-    s.bench[0] = { uid: s.nextUid++, id: 'xiahoudun', star: 3, copies: 6, cd: 0 };
-    place(s, 'guanyu', 2, 0, 2);
-    E.toggleLock(s, 'huangzhong');
-    const worth = E.unitValue(s.grid[E.gridIndex(1, 0)]) + E.unitValue(s.bench[0]);
-    assert.equal(E.canCombine(s, bench(0), grid(1, 0)), true);
-    const made = E.combine(s, bench(0), grid(1, 0));
-    assert.ok(made, `seed ${seed}`);
-    assert.equal(made.star, 4);
-    assert.equal(E.copiesOf(made), D.STAR_COPIES[4]);
-    assert.ok(!['zhangfei', 'xiahoudun', 'guanyu', 'huangzhong'].includes(made.id), `not owned, not locked, not an ingredient: ${made.id}`);
-    const cost = D.UNIT_BY_ID[made.id].cost;
-    assert.ok(cost >= 1 && cost <= 3, `from the ingredients' tiers, one up at most: ${made.id}`);
-    assert.equal(s.grid[E.gridIndex(1, 0)], made, 'it takes the grid spot');
-    assert.equal(s.bench[0], null);
-    assert.equal(E.unitValue(made), worth, 'selling it pays what the two were worth');
-    assert.ok(s.stats.bestStar >= 4);
-  }
-  const s = E.newRun('easy', 1);
-  place(s, 'zhangfei', 0, 0, 3);
-  place(s, 'guanyu', 0, 1, 4);
-  place(s, 'zhaoyun', 0, 2, 2);
-  assert.equal(E.combine(s, grid(0, 0), grid(0, 1)), null, 'a ★4 is no ingredient');
-  assert.equal(E.combine(s, grid(0, 0), grid(0, 2)), null, 'nor a ★2');
-  assert.equal(E.combine(s, grid(0, 0), grid(0, 0)), null, 'not with itself');
-  assert.equal(E.combine(s, grid(0, 0), grid(5, 5)), null, 'not with an empty cell');
-  s.phase = 'reward';
-  place(s, 'zhaoyun', 0, 2, 3);
-  assert.equal(E.combine(s, grid(0, 0), grid(0, 2)), null, 'not while picking a reward');
-});
-
-test('a combined general keeps its worth as more copies are bought', () => {
-  const s = E.newRun('easy', 5);
-  place(s, 'zhangfei', 0, 0, 3);
-  place(s, 'zhaoyun', 0, 1, 3);
-  const made = E.combine(s, grid(0, 0), grid(0, 1));
-  const before = E.unitValue(made);
-  s.shop[0] = made.id; s.gold = 99;
-  assert.equal(E.buy(s, 0).ok, true);
-  assert.equal(E.unitValue(made), before + D.UNIT_BY_ID[made.id].cost);
-  assert.equal(E.copiesOf(made), D.STAR_COPIES[4] + 1);
 });
 
 test('a run is saved whole and picks up exactly where it left off, even mid-battle', () => {
   const s = E.newRun('hard', 9);
-  place(s, 'guanyu', 0, 3, 3);
-  place(s, 'zhugeliang', 3, 3, 2);
-  E.toggleLock(s, 'xuchu');
+  place(s, 'guanyu', 0, 3);
+  place(s, 'troop-archer', 3, 3, 2).keep = true;
   E.startBattle(s);
   E.step(s, 6);
-  const raw = JSON.stringify({ v: 1, run: s, played: { ms: 1234, reported: 1000 } });
+  const raw = JSON.stringify({ v: 2, run: s, played: { ms: 1234, reported: 1000 } });
   const got = S.loadRun(raw);
   assert.ok(got);
   assert.deepEqual(got.played, { ms: 1234, reported: 1000 });
@@ -592,14 +618,17 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
 
   assert.equal(S.loadRun(null), null);
   assert.equal(S.loadRun('{oops'), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 0, run: s })), null, 'an old version is dropped');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, phase: 'lost' } })), null, 'a finished run is not resumed');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, grid: s.grid.slice(1) } })), null, 'a broken grid');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, bench: [{ uid: 1, id: 'nobody', star: 1, cd: 0 }, ...s.bench.slice(1)] } })), null, 'an unknown general');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, locked: undefined } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, shop: ['toString', null, null, null, null] } })), null, 'nor generals');
-  assert.deepEqual(S.loadRun(JSON.stringify({ v: 1, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: s })), null, 'a save from the shop days is dropped');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, phase: 'lost' } })), null, 'a finished run is not resumed');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, grid: s.grid.slice(1) } })), null, 'a broken grid');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, bench: [{ uid: 1, id: 'nobody', grade: 0, cd: 0 }, ...s.bench.slice(1)] } })), null, 'an unknown general');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, awakened: undefined } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, bench: [{ uid: 1, id: 'troop-spear', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'troops stop at elite');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, bench: [{ uid: 1, id: 'guanyu', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'a general only at its own grade');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, awakened: ['troop-spear'] } })), null, 'troops cannot awaken');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, awakened: ['toString'] } })), null, 'nor generals');
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 2, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
 });
 
 test('a cleared run stays saved so a reload can still go on to the extra waves', async () => {
@@ -607,11 +636,11 @@ test('a cleared run stays saved so a reload can still go on to the extra waves',
   const s = E.newRun('easy', 4);
   s.wave = s.waves;
   s.phase = 'won';
-  const got = S.loadRun(JSON.stringify({ v: 1, run: s }));
+  const got = S.loadRun(JSON.stringify({ v: 2, run: s }));
   assert.ok(got, 'a cleared run comes back');
   assert.equal(got.run.phase, 'won');
   assert.ok(E.continueEndless(got.run), 'and can still go on');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
   assert.match(R.runSummary(s, '쉬움'), /평정/);
 });
 
@@ -672,10 +701,10 @@ test('attacks go for the enemy closest to the castle, not the one that has walke
 test('a general brought in from the bench mid-battle starts its skill cooldown afresh', () => {
   const s = E.newRun('easy', 1);
   place(s, 'xuchu', 0, 4);
-  s.bench[0] = { uid: 90, id: 'liubei', star: 1, cd: 0, sk: -60 };
+  s.bench[0] = { uid: 90, id: 'liubei', grade: 3, cd: 0, sk: -60 };
   E.startBattle(s);
   assert.ok(E.move(s, bench(0), grid(0, 5)));
-  assert.equal(s.grid[E.gridIndex(0, 5)].sk, D.skillCd('liubei', 1) * 0.5);
+  assert.equal(s.grid[E.gridIndex(0, 5)].sk, D.skillCd('liubei') * 0.5);
 });
 
 test('the last boss gives no spoils, since the run ends with it', () => {
@@ -732,7 +761,7 @@ test('the planning clock runs down and starts the wave by itself, but never with
   assert.equal(E.tickPlan(s, 10), false, 'the clock does nothing during battle');
   s.spawns = []; s.enemies = [];
   E.step(s, 0.1);
-  E.chooseReward(s, 0);
+  assert.equal(s.wave, 2);
   assert.equal(s.phase, 'battle', 'only the first wave has a planning clock; after that the waves keep coming');
 });
 test('56 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
@@ -740,7 +769,7 @@ test('56 generals from eight factions, each with stats grounded in might or wit 
   for (const f of D.ALL_FACTIONS) assert.equal(D.UNITS.filter(u => u.faction === f).length, 7, f);
   for (const def of D.UNITS) {
     assert.ok(def.might >= 1 && def.might <= 100 && def.wit >= 1 && def.wit <= 100, def.id);
-    assert.equal(def.atk, D.atkOf(def.role, def.cost, D.keyStat(def), def.interval), `${def.id}: attack comes from its stats`);
+    assert.equal(def.atk, D.atkOf(def.role, D.keyStat(def), def.interval), `${def.id}: attack comes from its stats`);
     assert.ok(L.LOOKS[def.id], `${def.id} has a look`);
     assert.ok(D.SKILLS[def.id] && D.ULTIMATES[def.id] && D.AWAKEN[def.id], `${def.id} has its skills`);
     const bio = D.BIOS[def.id];
@@ -753,50 +782,15 @@ test('56 generals from eight factions, each with stats grounded in might or wit 
   assert.ok(dps('xiangyu') >= dps('lubu') - 0.5, 'two peerless warriors stand level');
 });
 
-test('every run brings all 56 generals, and owned ones come back to the shop more often', () => {
+test('every one of the 56 generals can come out of a draw', () => {
   const s = E.newRun('easy', 5);
-  s.wave = 14;
   const seen = new Set();
-  for (let i = 0; i < 400; i++) { E.rollShop(s); for (const id of s.shop) if (id) seen.add(id); }
-  assert.equal(seen.size, 56, 'no faction is left out');
-
-  // 1원 장수 둘을 데리고 있으면, 그 둘이 1원 칸에 고르게 뽑을 때(2/12)보다 훨씬 자주 나온다.
-  const t = E.newRun('easy', 6);
-  place(t, 'xuchu', 0, 0);
-  place(t, 'lianpo', 0, 1);
-  let ones = 0, mine = 0;
-  for (let i = 0; i < 600; i++) {
-    E.rollShop(t);
-    for (const id of t.shop) if (id && D.UNIT_BY_ID[id].cost === 1) { ones++; if (id === 'xuchu' || id === 'lianpo') mine++; }
+  for (let i = 0; i < 60000 && seen.size < D.UNITS.length; i++) {
+    s.gold = 99; s.bench.fill(null);
+    const u = E.draw(s);
+    if (!D.isTroop(u.id)) seen.add(u.id);
   }
-  const tier1 = D.UNITS.filter(u => u.cost === 1).length;
-  assert.ok(mine / ones > 2 / tier1 + E.OWNED_BIAS * 0.6, `owned share ${(mine / ones).toFixed(2)}`);
-
-  s.gold = 0;
-  place(s, 'zhangfei', 0, 0, 3);
-  place(s, 'fankuai', 0, 1, 3);
-  const made = new Set();
-  for (let i = 0; i < 40; i++) {
-    const c = structuredClone(s);
-    c.seed = i + 1;
-    const got = E.combine(c, grid(0, 0), grid(0, 1));
-    assert.ok(got, 'combine works');
-    made.add(D.UNIT_BY_ID[got.id].faction);
-  }
-  assert.ok(made.size >= 4, 'combining reaches across factions');
-});
-
-test('stars set generals far apart: attack and speed both climb', () => {
-  const power = star => { const st = E.statsOf({ id: 'guanyu', star }); return st.dmg / st.interval; };
-  assert.ok(power(2) >= power(1) * 2, '★2 doubles');
-  assert.ok(power(3) >= power(1) * 4, '★3 more than four times ★1');
-  assert.ok(power(5) >= power(1) * 13, '★5 nearly fifteen times');
-  for (let n = 2; n <= D.MAX_STAR; n++) {
-    assert.ok(E.statsOf({ id: 'guanyu', star: n }).interval < E.statsOf({ id: 'guanyu', star: n - 1 }).interval, `★${n} swings faster`);
-  }
-  // 들인 수(1·3·6·10·15)에 견줘 봐도 ★3부터는 한 명당 값이 다시 오르고, ★5는 ★1 열다섯 명에 맞먹는다.
-  for (let n = 4; n <= D.MAX_STAR; n++) assert.ok(power(n) / D.STAR_COPIES[n] > power(n - 1) / D.STAR_COPIES[n - 1], `★${n} is worth more per copy`);
-  assert.ok(power(5) / 15 > 0.9);
+  assert.equal(seen.size, 56, 'no general is left out');
 });
 
 test('the new faction synergies: Warring States skills come sooner, Chu hits bosses harder, the West hits harder and faster, legends finish the weak', () => {
@@ -825,14 +819,14 @@ test('the new faction synergies: Warring States skills come sooner, Chu hits bos
   assert.ok(near !== undefined, 'a spot on the ring next to Jack');
   // 멀리 진영 쪽에 하나를 더 두어 웨이브가 끝나지 않게 한다.
   const far = enemyAt('soldier', -1.9, D.CASTLE_D);
-  s.enemies = [{ ...enemyAt('soldier', near, D.CASTLE_D), hp: 100, maxHp: 1000 }, far];
+  s.enemies = [{ ...enemyAt('soldier', near, D.CASTLE_D), hp: 1e5, maxHp: 1e6 }, far];
   E.step(s, 1 / 30);
   assert.deepEqual(s.enemies, [far], 'a soldier at 10% falls to one cut');
   jack.cd = 0;
-  s.enemies = [{ ...enemyAt('zhangbao', near, D.CASTLE_D), hp: 100, maxHp: 1000 }, far];
+  s.enemies = [{ ...enemyAt('zhangbao', near, D.CASTLE_D), hp: 1e5, maxHp: 1e6 }, far];
   E.step(s, 1 / 30);
   assert.equal(s.enemies.length, 2, 'a boss is not executed');
-  assert.ok(s.enemies[0].hp < 100);
+  assert.ok(s.enemies[0].hp < 1e5);
 });
 
 test('a Warring States general recasts sooner, and a Chu general hits a boss harder', () => {
@@ -887,7 +881,7 @@ test('the betrayal is rolled once a wave, even when the two first stand together
   for (let seed = 1; seed <= 80; seed++) {
     const s = E.newRun('easy', seed);
     place(s, 'lubu', 0, 4);
-    s.bench[0] = { uid: s.nextUid++, id: 'dongzhuo', star: 5, copies: 15, cd: 0 };
+    s.bench[0] = { uid: s.nextUid++, id: 'dongzhuo', grade: D.UNIT_BY_ID.dongzhuo.grade, cd: 0 };
     E.startBattle(s);
     const gold = s.gold;
     E.move(s, bench(0), grid(1, 4));
@@ -895,7 +889,7 @@ test('the betrayal is rolled once a wave, even when the two first stand together
     assert.equal(s.betrayWave, s.wave, 'rolled when they first stand together');
     if (!s.grid.some(x => x?.id === 'dongzhuo')) {
       cut++;
-      assert.equal(s.gold - gold >= 2 * 15 - 1, true, 'the ★5 Dong Zhuo\'s worth is refunded');
+      assert.ok(s.gold - gold >= D.SELL_VALUE[D.UNIT_BY_ID.dongzhuo.grade], 'Dong Zhuo\'s worth is refunded');
       continue;
     }
     // 같은 웨이브에 빼고 다시 넣어도 다시 굴리지 않는다.
@@ -910,68 +904,61 @@ test('the betrayal is rolled once a wave, even when the two first stand together
 test('after the last boss the run can go on into extra waves that keep growing until the gate falls', () => {
   const s = E.newRun('easy', 2);
   s.wave = s.waves;
-  place(s, 'guanyu', 0, 3, 4);
+  place(s, 'guanyu', 0, 3);
   E.startBattle(s);
   s.spawns = []; s.enemies = [];
   E.step(s, 0.1);
   assert.equal(s.phase, 'won');
-  const gold = s.gold;
   assert.equal(E.continueEndless(s), true);
   assert.equal(s.endless, true);
-  assert.equal(s.phase, 'reward', 'the last wave pays its income and offers a reward');
-  assert.ok(s.gold > gold);
-  E.chooseReward(s, 0);
   assert.equal(s.wave, s.waves + 1);
-  assert.equal(s.phase, 'battle');
+  assert.equal(s.phase, 'battle', 'the next wave comes at once');
   assert.ok(s.waveLeft > 0, 'extra waves run on the clock too');
   assert.match(D.waveName(s.wave, s.difficulty), /잔당 1진/);
   assert.ok(D.hpScale(s.wave, s.difficulty) > D.hpScale(s.waves, s.difficulty), 'tougher than the last campaign wave');
-  assert.deepEqual(D.bossesOf(s.waves + 5, 'easy'), ['zhangbao', 'zhangliang']);
-  assert.deepEqual(D.bossesOf(s.waves + 10, 'easy'), ['zhangbao', 'zhangliang', 'zhangjiao']);
+  assert.deepEqual(D.bossesOf(s.waves + 10, 'easy'), ['zhangbao', 'zhangliang']);
+  assert.deepEqual(D.bossesOf(s.waves + 20, 'easy'), ['zhangbao', 'zhangliang', 'zhangjiao']);
+  assert.deepEqual(D.bossesOf(s.waves + 5, 'easy'), []);
   // 추가 웨이브의 우두머리는 전리품을 준다.
-  s.wave = s.waves + 5;
+  s.wave = s.waves + 10;
   s.phase = 'plan';
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'zhangbao' }];
   s.waveLeft = undefined;
   E.step(s, 0.1);
   s.enemies[0].hp = 1;
-  for (let i = 0; i < 200 && s.enemies.length; i++) E.step(s, 0.1);
+  for (let i = 0; i < 200 && s.stats.bosses === 0; i++) E.step(s, 0.1);
   assert.ok(s.notes.some(n => n.includes('전리품')), 'spoils in extra waves');
   assert.equal(s.awakened.length, 1, 'and an awakening weapon');
-  // 한 번 이으면 다시 평정하지 않는다: 웨이브를 넘기면 보상, 성이 뚫리면 끝.
-  s.spawns = []; s.enemies = [];
-  E.step(s, 0.1);
-  assert.equal(s.phase, 'reward');
+  // 한 번 이으면 다시 평정하지 않는다: 웨이브를 넘기면 다음 웨이브, 성이 뚫리면 끝.
+  assert.equal(s.phase, 'battle');
+  assert.equal(s.wave, s.waves + 11);
   assert.equal(E.continueEndless(s), false, 'only a won run continues');
   // 추가 웨이브 중에도 저장하고 이어 한다.
-  assert.ok(S.loadRun(JSON.stringify({ v: 1, run: s })), 'an extra wave past the last is a valid save');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, endless: false } })), null, 'but not without the flag');
-  s.hp = 0;
-  E.chooseReward(s, 0);
-  E.startBattle(s);
+  assert.ok(S.loadRun(JSON.stringify({ v: 2, run: s })), 'an extra wave past the last is a valid save');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, endless: false } })), null, 'but not without the flag');
   s.spawns = []; s.enemies = [enemyAt('soldier', D.CASTLE_D - 0.01, D.CASTLE_D)];
   s.hp = 1;
   E.step(s, 0.1);
   assert.equal(s.phase, 'lost');
-  assert.equal(E.extraOf(s), 5, 'five extra waves held');
+  assert.equal(E.extraOf(s), 10, 'ten extra waves held');
 });
 
 test('a save from the faction-draft days still loads, with every general back in play', () => {
   const s = E.newRun('easy', 4);
-  const got = S.loadRun(JSON.stringify({ v: 1, run: { ...s, factions: ['wei', 'chu'] } }));
+  const got = S.loadRun(JSON.stringify({ v: 2, run: { ...s, factions: ['wei', 'chu'] } }));
   assert.ok(got);
   assert.equal('factions' in got.run, false);
 });
 
 test('a save whose battle records are broken is refused instead of crashing mid-battle', () => {
   const s = E.newRun('easy', 4);
-  assert.ok(S.loadRun(JSON.stringify({ v: 1, run: s })));
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, stats: {} } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, perks: { granary: 'lots' } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, waveLeft: 'soon' } })), null);
+  assert.ok(S.loadRun(JSON.stringify({ v: 2, run: s })));
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, stats: {} } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, stats: { ...s.stats, bestGrade: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, waveLeft: 'soon' } })), null);
 });
 
 // ── 전공(데미지 미터)·오늘의 출진 ──
@@ -979,7 +966,8 @@ test('a save whose battle records are broken is refused instead of crashing mid-
 /** 웨이브를 열고 단단한 적을 길에 세운다(죽지 않으니 깎인 체력을 그대로 셀 수 있다). 장수의 평타·스킬은 멈춰 둔다. */
 function meterBench(ids, kinds = ['brute', 'brute', 'brute']) {
   const s = E.newRun('easy', 3);
-  ids.forEach(([id, r, c, star], i) => place(s, id, r, c, star ?? 2 + (i % 2)));
+  // 평타는 일반 등급 배수로 약하게 둔다(단단하게 바꾸기 전에 쓰러뜨리지 않게).
+  ids.forEach(([id, r, c]) => place(s, id, r, c, 0));
   E.startBattle(s);
   s.spawns = kinds.map((kind, i) => ({ at: i * 0.3, kind }));
   s.waveLeft = undefined;
@@ -992,7 +980,7 @@ const lost = s => s.enemies.reduce((t, e) => t + (e.maxHp - e.hp), 0);
 const sumDealt = s => Object.values(s.dealt).reduce((t, d) => t + d.total, 0);
 
 test('the damage meter credits each general with exactly the hp it took off, this wave and for the run', () => {
-  const s = meterBench([['guanyu', 0, 3, 3], ['zhugeliang', 3, 3, 2]]);
+  const s = meterBench([['guanyu', 0, 3], ['zhugeliang', 3, 3]]);
   E.step(s, 6);
   assert.ok(lost(s) > 0);
   assert.ok(Math.abs(sumDealt(s) - lost(s)) < 1e-6 * lost(s), 'every point of damage has an owner');
@@ -1006,18 +994,20 @@ test('the damage meter credits each general with exactly the hp it took off, thi
 
   // 다음 웨이브를 열면 이번 웨이브 몫만 0으로 돌아간다.
   const total = s.dealt.zhugeliang.total;
-  s.phase = 'plan';
-  E.startBattle(s);
+  s.spawns = []; s.enemies = [];
+  E.step(s, 1 / 30);
+  assert.equal(s.wave, 2);
   assert.equal(s.dealt.zhugeliang.wave, 0);
   assert.equal(s.dealt.zhugeliang.total, total);
   assert.deepEqual(E.dealtRanking(s, 'wave'), [], 'nobody has dealt anything this wave yet');
 });
 
 test('overkill does not count: a killing blow is worth only the hp the enemy had left', () => {
-  const s = meterBench([['zhugeliang', 3, 3, 2]], ['brute', 'brute']);
+  const s = meterBench([['zhugeliang', 3, 3]], ['brute', 'brute']);
   assert.equal(s.enemies.length, 2);
   for (const e of s.enemies) { e.hp = 1; e.maxHp = 1; }
-  E.step(s, 3);
+  // 둘을 쓰러뜨리면 다음 웨이브가 오므로 거기서 멈춘다.
+  for (let i = 0; i < 90 && s.wave === 1; i++) E.step(s, 1 / 30);
   assert.equal(s.enemies.filter(e => e.hp > 0).length, 0);
   assert.ok(Math.abs(s.dealt.zhugeliang.total - 2) < 1e-9, `${s.dealt.zhugeliang.total}`);
 });
@@ -1048,25 +1038,25 @@ test('the fire attack of Red Cliffs is shared equally by its three generals', ()
 test('a saved run keeps its damage meter and its daily challenge; unknown generals in the meter are cleared, not fatal', () => {
   const s = E.newDailyRun({ id: '2026-12-07:three-kingdoms-defense:easy-waves', seed: 42, goal: 12, difficulty: 'easy' });
   s.dealt = { guanyu: { wave: 10, total: 30 } };
-  const got = S.loadRun(JSON.stringify({ v: 1, run: s }));
+  const got = S.loadRun(JSON.stringify({ v: 2, run: s }));
   assert.ok(got);
   assert.deepEqual(got.run.dealt, s.dealt);
   assert.deepEqual(got.run.daily, s.daily);
   const old = { ...s };
   delete old.dealt; delete old.daily;
-  assert.ok(S.loadRun(JSON.stringify({ v: 1, run: old })), 'saves from before the meter still load');
-  const stray = S.loadRun(JSON.stringify({ v: 1, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
+  assert.ok(S.loadRun(JSON.stringify({ v: 2, run: old })), 'saves from before the meter still load');
+  const stray = S.loadRun(JSON.stringify({ v: 2, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
   assert.deepEqual(stray.run.dealt, s.dealt, 'a general the game no longer knows is dropped from the meter, the run lives on');
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'brute' }];
   E.step(s, 0.5);
   s.enemies[0].burnBy = 'nobody'; s.enemies[0].burnUntil = 99; s.enemies[0].burnDps = 5;
-  const burnt = S.loadRun(JSON.stringify({ v: 1, run: s }));
+  const burnt = S.loadRun(JSON.stringify({ v: 2, run: s }));
   assert.equal(burnt.run.enemies[0].burnBy, undefined);
   E.step(burnt.run, 1);
   assert.ok(!('nobody' in burnt.run.dealt), 'an unknown fire-starter is never credited');
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
 });
 
 test('the daily challenge: same day, same run for everyone, on its own difficulty with a reachable goal', async () => {
@@ -1082,7 +1072,7 @@ test('the daily challenge: same day, same run for everyone, on its own difficult
     seen.add(c.difficulty);
     const a = E.newDailyRun(c), b = E.newDailyRun(c);
     assert.equal(a.difficulty, c.difficulty);
-    assert.deepEqual(a.shop, b.shop, 'the same first shop');
+    assert.deepEqual(E.draw(a), E.draw(b), 'the same first draw');
     assert.deepEqual(a.daily, { id: c.id, goal: c.goal });
     // 결과 보고: 목표 웨이브를 넘긴 오늘의 출진 판은 도전을 채운다. 보통 판은 세지 않는다.
     const report = { mode: 'daily', difficulty: c.difficulty, outcome: 'lose', stats: { waves: c.goal } };
@@ -1092,18 +1082,16 @@ test('the daily challenge: same day, same run for everyone, on its own difficult
   }
   assert.equal(seen.size, 2, 'both difficulties come up within a month');
 
-  // 판의 첫 모병 창은 그날의 난이도·목표와 따로 논다(도전을 고른 난수를 그대로 쓰지 않는다).
-  const firstCost = new Map();
+  // 판의 첫 뽑기는 그날의 난이도·목표와 따로 논다(도전을 고른 난수를 그대로 쓰지 않는다).
+  const first = new Map();
   for (let day = 0; day < 365; day++) {
     const d = new Date(2026, 0, 1 + day);
     const c = P.dailyChallenge(P.localDateKey(d), 'three-kingdoms-defense', M.meta.daily);
-    const key = `${c.difficulty}:${c.goal}`;
-    const cost = D.UNIT_BY_ID[E.newDailyRun(c).shop[0]].cost;
-    firstCost.set(key, (firstCost.get(key) ?? new Set()).add(E.newDailyRun(c).shop[0]));
-    if (c.difficulty === 'easy') firstCost.set('easy-cost', (firstCost.get('easy-cost') ?? new Set()).add(cost));
+    const u = E.draw(E.newDailyRun(c));
+    for (const key of [`${c.difficulty}:${c.goal}`, `${c.difficulty}-grade`]) first.set(key, (first.get(key) ?? new Set()).add(key.includes(':') ? u.id : u.grade));
   }
-  assert.ok(firstCost.get('easy-cost').size > 1, 'easy days do not always open on a 1-gold general');
-  for (const [key, ids] of firstCost) if (key.includes(':')) assert.ok(ids.size > 5, `${key}: the first general varies (${ids.size})`);
+  assert.ok(first.get('easy-grade').size > 2, 'easy days do not always open on the same grade');
+  for (const [key, ids] of first) if (key.includes(':')) assert.ok(ids.size > 3, `${key}: the first draw varies (${ids.size})`);
 });
 
 test('waves run on a clock: the next wave comes while the last one is still on the field', () => {
@@ -1113,16 +1101,11 @@ test('waves run on a clock: the next wave comes while the last one is still on t
   E.startBattle(s);
   const lastAt = s.spawns[s.spawns.length - 1].at;
   assert.equal(s.waveLeft, lastAt + E.WAVE_GRACE);
-  for (let i = 0; i < 2000 && s.phase === 'battle'; i++) E.step(s, 0.1);
-  assert.equal(s.phase, 'reward');
-  assert.ok(Math.abs(s.time - (lastAt + E.WAVE_GRACE)) < 0.2, 'the wave ends when its clock runs out');
-  const left = s.enemies.length;
-  assert.ok(left > 0, 'enemies are still marching');
-  E.chooseReward(s, 0);
+  for (let i = 0; i < 2000 && s.wave === 1; i++) E.step(s, 0.1);
   assert.equal(s.phase, 'battle');
   assert.equal(s.wave, 2);
-  assert.equal(s.enemies.length, left, 'the enemies of wave 1 stay on the field');
-  assert.ok(s.enemies.every(e => e.wave === 1));
+  assert.ok(Math.abs(s.time - (lastAt + E.WAVE_GRACE)) < 0.2, 'the wave ends when its clock runs out');
+  assert.ok(s.enemies.some(e => e.wave === 1), 'the enemies of wave 1 stay on the field');
   assert.ok(E.olderLeft(s));
 });
 
@@ -1131,9 +1114,8 @@ test('the next wave waits while enemies of an earlier wave remain, so at most tw
   place(s, 'xuchu', 2, 2);
   s.hp = s.maxHp = 9999;
   E.startBattle(s);
-  for (let i = 0; i < 2000 && s.phase === 'battle'; i++) E.step(s, 0.1);
-  E.chooseReward(s, 0);
-  for (let i = 0; i < 3000 && s.waveLeft > -20; i++) E.step(s, 0.1);
+  for (let i = 0; i < 2000 && s.wave === 1; i++) E.step(s, 0.1);
+  for (let i = 0; i < 3000; i++) E.step(s, 0.1);
   assert.equal(s.phase, 'battle', 'wave 2 is overdue but wave 1 enemies are still there');
   assert.equal(s.wave, 2);
   assert.ok(E.olderLeft(s));
@@ -1143,7 +1125,7 @@ test('the next wave waits while enemies of an earlier wave remain, so at most tw
   // 앞 웨이브 적이 사라지면 바로 넘어간다.
   s.enemies = s.enemies.filter(e => e.wave === 2);
   E.step(s, 0.1);
-  assert.equal(s.phase, 'reward');
+  assert.equal(s.wave, 3);
 });
 
 test('calling the next wave early pays a gold for every 3 seconds left, but only once all its enemies are out', () => {
@@ -1158,8 +1140,9 @@ test('calling the next wave early pays a gold for every 3 seconds left, but only
   assert.equal(E.callGold(s), 3);
   const gold = s.gold;
   assert.equal(E.callNext(s), true);
-  assert.equal(s.phase, 'reward');
-  assert.ok(s.gold >= gold + 3 + 5, 'the bonus comes on top of the wave income');
+  assert.equal(s.phase, 'battle');
+  assert.equal(s.wave, 2);
+  assert.ok(s.gold >= gold + 3 + D.ALLOWANCE, 'the bonus comes on top of the wave income');
   assert.ok(s.notes.some(n => n.includes('+3')));
 });
 

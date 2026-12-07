@@ -1,4 +1,4 @@
-import { CASTLE_D, COLS, ENEMIES, FACTIONS, LAP, MAX_STAR, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, UNIT_BY_ID, type EnemyKind, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type EnemyKind, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { LOOKS, type Look } from './looks';
 import { hasSheet, sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetReady, whenSheet, type SheetAnim } from './art';
@@ -496,7 +496,7 @@ const ENEMY_LOOK: Record<EnemyKind, Look> = {
 };
 const CLUB_SOLDIER: Look = { ...ENEMY_LOOK.soldier, weapon: 'club' };
 
-interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; n: number }[]; names: { x: number; y: number; text: string }[] }
+interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number }[]; names: { x: number; y: number; text: string }[] }
 
 /** 발 그림자 자리: 말은 길고, 말 몸통이 캔버스 가운데(16)보다 오른쪽(약 18)에 있어 그쪽에 맞춘다. */
 const footprint = (look: Look) => (look.horse ? { x: 5, w: 24 } : { x: 8, w: 16 });
@@ -518,8 +518,8 @@ const SHOT_FROM: Record<Dir, [number, number]> = { E: [0.8, 0.3], W: [0.2, 0.3],
  * 왼쪽(서)을 치거나 마지막으로 왼쪽을 쳤으면 좌우로 뒤집어 그쪽을 본다.
  */
 function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: number, shot: Shot | null, sinceShot: number, awake: boolean, ov: Overlay | null) {
-  const def = UNIT_BY_ID[unit.id];
   const look = LOOKS[unit.id];
+  const star = lookStar(unit.grade);
   const swinging = !!shot && sinceShot >= 0 && sinceShot < 0.22;
   const dir = swinging ? shotDir(shot) : null;
   const frame: Frame = dir ? DIR_FRAME[dir] : 'idle';
@@ -527,20 +527,20 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   // 시트에는 옆으로 치는 동작만 있어 위·아래를 칠 때도 옆 공격을 쓰고, 네 프레임 내내 과녁이 있는 좌우를 본다.
   const attacking = !!shot && sinceShot >= 0 && sinceShot < 0.32;
   const sheet = attacking
-    ? sheetFrame(unit.id, unit.star, 'attack', Math.floor(sinceShot / 0.08))
-    : sheetFrame(unit.id, unit.star, 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
+    ? sheetFrame(unit.id, star, 'attack', Math.floor(sinceShot / 0.08))
+    : sheetFrame(unit.id, star, 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
   const toward = attacking && shot ? shot.tx - (shot.c + 0.5) : 0;
   const flip = sheet && Math.abs(toward) > 0.05 ? toward < 0 : dir === 'W' || (dir !== 'E' && unit.face === -1);
-  const img = sprite(unit.id, look, frame, { star: unit.star });
+  const img = sprite(unit.id, look, frame, { star });
   const bob = sheet ? 0 : Math.floor(t * 1.6 + unit.uid * 0.37) % 2 === 0 ? 0 : -1;
   const x = Math.round(gx(v, c + 0.5) - SPRITE_W / 2), feet = gy(v, r + 1) - 3;
   const y = feet - FEET_Y + bob;
   const fp = footprint(look);
   const fx = flip ? SPRITE_W - fp.x - fp.w : fp.x;
   footShadow(ctx, x + fx, fp.w, feet);
-  factionRing(ctx, x + fx, fp.w, feet, FACTIONS[def.faction].color);
+  factionRing(ctx, x + fx, fp.w, feet, unitColor(unit.id));
   if (awake) awakeAura(ctx, x + fx, fp.w, feet, t, unit.uid);
-  if (unit.star >= MAX_STAR) starAura(ctx, x + fx, fp.w, feet, t, unit.uid);
+  if (unit.grade >= MAX_GRADE) starAura(ctx, x + fx, fp.w, feet, t, unit.uid);
   const put = () => (sheet ? blit(ctx, sheet, 0, 0, SPRITE_W, SPRITE_H) : ctx.drawImage(img, 0, 0));
   ctx.save();
   if (flip) { ctx.translate(x + SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
@@ -548,7 +548,7 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   ctx.restore();
   const mirror = (px: number) => (flip ? x + SPRITE_W - px : x + px);
   if (!ov) return;
-  ov.stars.push({ x: mirror(17), y: y + (sheet ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, n: unit.star });
+  ov.stars.push({ x: mirror(17), y: y + (sheet ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade });
 }
 
 /**
@@ -562,7 +562,7 @@ function factionRing(ctx: Ctx, x: number, w: number, feet: number, color: string
   ctx.globalAlpha = 1;
 }
 
-/** ★5 장수: 붉은 금 불꽃이 발밑에서 날름거리며 올라간다. */
+/** 고대 장수: 붉은 금 불꽃이 발밑에서 날름거리며 올라간다. */
 function starAura(ctx: Ctx, x: number, w: number, feet: number, t: number, seed: number) {
   const base = ctx.globalAlpha;
   for (let k = 0; k < 5; k++) {
@@ -728,7 +728,7 @@ function reachOverlay(ctx: Ctx, v: View, reach: Reach, t: number) {
 // ───────────────────────── 그리기 ─────────────────────────
 
 /** 끌고 있는 장수: 화면 좌표(캔버스 기준), 떠난 칸, 놓일 칸과 놓을 수 있는지. */
-export interface DragView { id: string; star: number; from: { r: number; c: number } | null; x: number; y: number; cell: { r: number; c: number } | null; ok: boolean }
+export interface DragView { id: string; grade: number; from: { r: number; c: number } | null; x: number; y: number; cell: { r: number; c: number } | null; ok: boolean }
 
 export interface DrawInput {
   state: RunState;
@@ -748,8 +748,6 @@ export interface DrawInput {
 let world: HTMLCanvasElement | null = null;
 const SHOT: Record<Role, string> = { spear: '#fbf6ea', cavalry: '#ffe1a0', archer: '#efe3c2', strategist: '#c8b0ff' };
 const TEXT_TONE = { gold: '#ffd760', leak: '#ff5a4a', crit: '#ff9a6a', heal: '#8af07a' } as const;
-/** ★ 글자 색: 동·은·금·비취·붉은 금(CSS의 td-slot-star와 같다). */
-const STAR_TONE: Record<number, string> = { 1: '#d79a5a', 2: '#e8edf2', 3: '#ffd76a', 4: '#8fe3c4', 5: '#ff9a6a' };
 /** 스킬 색: 가장 눈에 띄는 효과를 따른다. */
 const skillTone = (sk: SkillDef) =>
   sk.burn ? '#ff8a2a' : sk.charm ? '#ff8ac8' : sk.stun ? '#ffe45a' : sk.slow ? '#7ac8ff' : sk.heal ? '#8af07a' : sk.gold || sk.allies ? '#ffd76a' : sk.self ? '#ff6a4a' : '#ffffff';
@@ -855,9 +853,9 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     const wx = Math.round((drag.x - v.offX) / v.scale - SPRITE_W / 2), wy = Math.round((drag.y - v.offY) / v.scale - FEET_Y + 4);
     ctx.globalAlpha = 0.85;
     // 시트 장수는 끌려가는 동안 걷는다.
-    const walk = sheetFrame(drag.id, drag.star, 'walk' satisfies SheetAnim, Math.floor(t * 8) % 4);
+    const walk = sheetFrame(drag.id, lookStar(drag.grade), 'walk' satisfies SheetAnim, Math.floor(t * 8) % 4);
     if (walk) blit(ctx, walk, wx, wy, SPRITE_W, SPRITE_H);
-    else ctx.drawImage(sprite(drag.id, look, 'idle', { star: drag.star }), wx, wy);
+    else ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy);
     ctx.globalAlpha = 1;
   }
 
@@ -941,10 +939,11 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.fillStyle = '#fbf2dc'; screen.fillText(g.text, sx(v, g.x), sy(v, g.y) + 1);
   }
   screen.font = `900 ${Math.max(9, Math.round(v.scale * 5))}px sans-serif`;
+  // 등급: 병사·장수 각각 ★1~3, 색이 등급(일반 회색 … 고대 붉은빛)을 가른다.
   for (const st of ov.stars) {
-    const text = '★'.repeat(st.n);
+    const text = '★'.repeat((st.grade % 3) + 1);
     screen.lineWidth = 3; screen.strokeStyle = INK; screen.strokeText(text, sx(v, st.x), sy(v, st.y));
-    screen.fillStyle = STAR_TONE[st.n] ?? STAR_TONE[1];
+    screen.fillStyle = GRADES[st.grade].color;
     screen.fillText(text, sx(v, st.x), sy(v, st.y));
   }
   screen.font = `${Math.max(11, Math.round(v.scale * 5.5))}px ${PIXEL}`;
@@ -1017,8 +1016,7 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
   ctx.clearRect(0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
   const look = LOOKS[id];
-  const def = UNIT_BY_ID[id];
-  const banner = def ? FACTIONS[def.faction].color : '#c9433a';
+  const banner = unitColor(id);
   const anim: SheetAnim = opts.full && opts.t !== undefined && Math.floor(opts.t * 0.8) % 4 === 3 ? 'attack' : 'idle';
   const sheet = sheetFrame(id, opts.star ?? 1, anim, opts.full && opts.t !== undefined ? Math.floor(opts.t * (anim === 'attack' ? 5 : 4)) % 4 : 0);
   // 시트를 아직 못 읽었으면 코드 도트로 먼저 그리고, 읽히면 같은 초상을 한 번 다시 그린다(그 사이 다른 장수로 바뀌었으면 두지 않는다).
