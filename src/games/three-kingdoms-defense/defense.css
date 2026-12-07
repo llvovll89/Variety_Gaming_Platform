@@ -53,7 +53,7 @@
 .td-icon[aria-pressed='true'] { background: var(--td-gold); color: var(--td-ink); }
 
 /* 웨이브 창 */
-.td-wave { display: grid; justify-items: center; gap: 4px; padding: 4px 14px 6px; min-width: 0; }
+.td-wave { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; padding: 4px 14px 6px; min-width: 0; }
 .td-wave h1 { margin: 0; font: 13px var(--td-pixel); color: var(--td-muted); white-space: nowrap; }
 .td-wave h1 b { font: 18px var(--td-pixel-big); color: var(--td-text); }
 .td-wave h1 small { font-size: 12px; }
@@ -130,19 +130,6 @@
 /* 이어하기: 저장해 둔 판의 난이도·웨이브·성 HP를 아래 줄에. */
 .td-continue { flex-direction: column; gap: 2px; min-height: 52px; font: 17px var(--td-pixel-big); }
 .td-continue small { font: 11px var(--td-pixel); color: var(--td-gold-hi); }
-/* 이번 판 세력: 넷을 인장 한 줄로. 세력 이름 옆에 그 세력의 큰 장수(3·4원)를 작게 적어 누가 나오는지 보인다. */
-.td-draft { display: grid; gap: 8px; }
-.td-draft-head { margin: 0; display: flex; align-items: baseline; gap: 8px; font: 14px var(--td-pixel); color: var(--td-text); }
-.td-draft-head small { font-size: 11px; color: var(--td-muted); }
-.td-draft-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.td-draft-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 5px 8px 5px 5px; border-left: 3px solid var(--td-faction); background: #12080680; }
-.td-draft-seal {
-  grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 2px;
-  font: 800 17px var(--td-serif); color: #fbf2dc; background: var(--td-faction); box-shadow: inset 0 0 0 1px #ffffff55, 0 2px 0 #0008;
-}
-.td-draft-list b { font: 13px var(--td-pixel); font-weight: 400; }
-.td-draft-list small { font-size: 10px; color: var(--td-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-draft-again { justify-self: end; min-height: 32px; padding: 0 10px; font-size: 12px; }
 
 /* ── 플레이 ── */
 /* 상태 줄: 창틀 없이 한 줄. 성·금·장수·남은 시간. */
@@ -209,10 +196,6 @@
 
 .td-side { grid-area: side; overflow-y: auto; display: grid; align-content: start; gap: 12px; padding: 10px; }
 .td-side h2 { margin: 0 0 6px; font: 12px var(--td-pixel); color: var(--td-gold-hi); }
-/* 이번 판 세력 넷: 전황 창 맨 위 한 줄. */
-.td-run-factions { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--td-muted); }
-.td-run-faction { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.td-run-faction .td-seal-mini { width: 18px; height: 18px; font-size: 11px; }
 .td-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .td-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; }
 .td-row > span { display: grid; gap: 2px; }
@@ -305,7 +288,7 @@
 .td-slip-owned i[data-next] { background: transparent; box-shadow: inset 0 0 0 1px var(--td-gold-hi); }
 
 /* 상태창 */
-.td-info { position: absolute; inset: 0; margin: 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; max-width: 34rem; width: 100%; box-sizing: border-box; }
+.td-info { position: absolute; inset: 0; overflow: hidden; margin: 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; max-width: 34rem; width: 100%; box-sizing: border-box; }
 .td-info-face { width: 84px; height: 84px; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--td-faction) 40%, #3a2119), #120806); box-shadow: inset 0 0 0 2px var(--td-faction); }
 .td-info-body { display: grid; gap: 2px; min-width: 0; line-height: 1.2; }
 .td-info p { margin: 0; }
@@ -314,6 +297,10 @@
 .td-info-tags { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--td-muted); }
 .td-info-tags .td-seal-mini { width: 18px; height: 18px; font-size: 11px; }
 .td-info-attr { margin-left: 6px; color: var(--td-text); }
+/* 좁은 화면에서 세력·병종 줄을 접을 때 이름 옆에 인장만 둔다. */
+.td-info-seals { display: none; }
+.td-info-bio { font-size: 11px; color: var(--td-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-info-bio b { font-weight: 400; color: var(--td-gold-hi); margin-right: 2px; }
 .td-info-stats { display: grid; gap: 1px; margin: 0; }
 .td-stat { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 6px; }
 .td-stat dt { font-size: 11px; color: var(--td-gold-hi); }
@@ -351,6 +338,8 @@
 .td-tip p { margin: 0; }
 .td-tip-name { display: flex; align-items: baseline; gap: 6px; }
 .td-tip-name b { font: 16px var(--td-pixel-big); font-weight: 400; }
+.td-tip-bio { color: var(--td-muted); font-size: 11px; line-height: 1.5; }
+.td-tip-bio b { font-weight: 400; color: var(--td-gold-hi); margin-right: 2px; }
 .td-tip-tags { display: flex; align-items: center; gap: 5px; color: var(--td-muted); }
 .td-tip-tags .td-seal-mini { width: 18px; height: 18px; font-size: 11px; }
 .td-tip-tags .td-seal-mini:not(:first-child) { margin-left: 4px; }
@@ -459,8 +448,13 @@
   .td-icon { width: 34px; height: 34px; }
   .td-wave { padding: 2px 10px 4px; }
   .td-wave h1 span { display: none; }
-  .td-scroll li { width: 7px; }
-  .td-hud { gap: 2px 12px; padding: 0 6px 6px; }
+  .td-wave { flex: 1 1 auto; max-width: 15rem; }
+  .td-scroll li { flex: 1 1 0; max-width: 8px; min-width: 2px; }
+  /* 상태 줄은 늘 한 줄. 정비 시간은 출진 단추에 남은 초가 있으니 접는다. */
+  .td-hud { flex-wrap: nowrap; gap: 2px 12px; padding: 0 6px 6px; overflow: hidden; }
+  .td-chip { flex: none; }
+  /* 장수가 없어 시계가 0에서 멈췄을 때는 까닭(「장수를 세우면 바로 출진해요」)을 보여야 하므로 남긴다. */
+  .td-hud .td-clock:not([data-wait]) { display: none; }
   .td-chip { height: 22px; gap: 4px; font-size: 11px; }
   .td-chip b { font-size: 15px; }
   .td-hpbar { display: none; }
@@ -468,9 +462,6 @@
   .td-play { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) auto auto; grid-template-areas: 'arena' 'side' 'dock'; padding: 0 4px 6px; gap: 6px; }
   .td-arena { border-width: 1px; }
   .td-side { display: flex; align-items: center; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 5px 8px; scrollbar-width: none; }
-  /* 이번 판 세력은 인장만(이름은 화면을 읽는 프로그램이 aria-label로). */
-  .td-run-factions { flex: none; flex-wrap: nowrap; gap: 3px; }
-  .td-run-faction { font-size: 0; }
   .td-side section { flex: none; }
   .td-side h2 { display: none; }
   .td-side ul { display: flex; gap: 10px; }
@@ -503,7 +494,13 @@
   .td-info { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding: 5px 8px; }
   .td-info-face { width: 44px; height: 44px; }
   .td-info-name b { font-size: 14px; }
+  .td-info-name { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .td-info-seals { display: inline-flex; align-items: center; gap: 2px; }
+  .td-info-seals small { margin-left: 4px; font-size: 11px; color: var(--td-text); }
+  .td-info-seals .td-seal-mini { width: 16px; height: 16px; font-size: 10px; }
   .td-info-stats, .td-info-hint { display: none; }
+  /* 세력·병종은 이름 줄 인장으로 보이니 화면에선 숨기되, 읽기 프로그램에는 남긴다(인장 줄은 aria-hidden). */
+  .td-info-tags { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .td-info-brief { display: flex; }
   .td-info-skill { -webkit-line-clamp: 1; }
   .td-info-ult { display: none; }
@@ -517,7 +514,10 @@
   .td-side .td-locks { flex-wrap: nowrap; }
 }
 @media (max-width: 460px) {
-  .td-hud { gap: 2px 10px; padding: 4px 8px; }
+  .td-hud { gap: 2px 9px; padding: 4px 6px; }
+  .td-chip { gap: 3px; }
+  .td-chip b { font-size: 14px; }
+  .td-gain-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .td-hpbar { width: 36px; }
   .td-stage { grid-template-columns: 1fr; }
   .td-hero-figure { position: absolute; right: -6%; bottom: 0; width: 55%; height: 12rem; }

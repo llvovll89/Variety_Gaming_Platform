@@ -51,8 +51,8 @@ export default tseslint.config(
     },
   },
   {
-    // 테스트는 Node에서 돌고, 번들러를 직접 불러 쓰느라 any가 섞인다.
-    files: ['tests/**/*.mjs', '*.config.{js,ts}'],
+    // 테스트와 에셋 생성 스크립트(scripts/)는 Node에서 돌고, 테스트는 번들러를 직접 불러 쓰느라 any가 섞인다.
+    files: ['tests/**/*.mjs', 'scripts/**/*.mjs', '*.config.{js,ts}'],
     languageOptions: { globals: { ...globals.node } },
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },

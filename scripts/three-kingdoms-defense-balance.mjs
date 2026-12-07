@@ -1,0 +1,40 @@
+// 삼국 진형 디펜스 밸런스 측정: 테스트의 단순 봇(tests/three-kingdoms-defense-bot.mjs)을 여러 씨앗으로 돌려 평정 수를 센다.
+//   node scripts/three-kingdoms-defense-balance.mjs [쉬움 판 수=60] [어려움 판 수=24]
+//   ... --growth=1.485,1.44   쉬움·어려움 적 체력 증가(DIFFICULTIES.growth)를 잠깐 바꿔 재 본다(파일은 그대로)
+//   ... --without=id,id       그 장수들을 빼고 잰다(장수 수가 승률에 주는 영향 보기)
+// 테스트의 밸런스 기준(씨앗 1~8 쉬움 1~5승, 1~6 어려움 2승 이하)은 표본이 작아 흔들리므로, 바꿀 땐 이걸로 60판 이상 본다.
+import { build } from 'esbuild';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeBot } from '../tests/three-kingdoms-defense-bot.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// 엔진과 데이터를 한 묶음으로 읽어야 데이터 표를 고친 것이 엔진에도 보인다.
+const entry = `export * as E from './src/games/three-kingdoms-defense/engine.ts';
+export * as D from './src/games/three-kingdoms-defense/data.ts';`;
+const out = await build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+const { E, D } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+
+const args = process.argv.slice(2);
+const flag = name => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
+const [easyN = 60, hardN = 24] = args.filter(a => !a.startsWith('--')).map(Number);
+const growth = flag('growth')?.split(',').map(Number);
+if (growth) { D.DIFFICULTIES.easy.growth = growth[0]; D.DIFFICULTIES.hard.growth = growth[1] ?? D.DIFFICULTIES.hard.growth; }
+for (const id of flag('without')?.split(',') ?? []) {
+  const i = D.UNITS.findIndex(u => u.id === id);
+  if (i < 0) throw new Error(`모르는 장수: ${id}`);
+  D.UNITS.splice(i, 1);
+}
+
+const bot = makeBot(E, D);
+for (const [diff, n] of [['easy', easyN], ['hard', hardN]]) {
+  let wins = 0;
+  const reached = [];
+  for (let seed = 1; seed <= n; seed++) {
+    const s = bot(diff, seed);
+    if (s.phase === 'won') wins++;
+    reached.push(s.phase === 'won' ? s.waves + 1 : s.wave);
+  }
+  reached.sort((a, b) => a - b);
+  console.log(`${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 증가 ${D.DIFFICULTIES[diff].growth}`);
+}

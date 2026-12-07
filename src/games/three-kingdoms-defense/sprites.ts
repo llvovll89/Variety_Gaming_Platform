@@ -6,7 +6,8 @@ import {
 } from './pixels';
 
 /**
- * 도트 장수: 32×36 캔버스에 90년대 SRPG 전장 인물처럼 큰 머리의 2.5등신으로 찍는다(머리 12, 몸 9, 다리 5줄).
+ * 도트 장수: 32×40 캔버스에 조조전 같은 90년대 SRPG 전장 인물의 비율로 찍는다(머리 12, 몸 11, 다리 8줄,
+ * 어깨는 머리보다 넓게). 기병은 말이 칸을 거의 채우고 장수는 그 등에 앉는다.
  * 손으로 찍은 부품(pixels.ts)을 체형(build)에 맞춰 골라 겹쳐 놓고, 부품 글자 자리에 장수 색을 끼운다.
  * 체형·투구·수염·무기·소품이 장수마다 달라 실루엣만으로도 누군지 갈린다.
  * 색은 한 가지를 받아 4단 명암(깊은 그늘·그늘·바탕·밝은 면)으로 펼치는데, 그늘은 푸른 쪽,
@@ -16,9 +17,9 @@ import {
  * ★2 망토, ★3 금 허리띠와 투구 장식, ★4 금 테 두른 큰 견갑, ★5 금빛 갑주와 붉은 망토.
  */
 export const SPRITE_W = 32;
-export const SPRITE_H = 36;
+export const SPRITE_H = 40;
 /** 발밑(보병) / 말발굽(기병)이 닿는 줄. */
-export const FEET_Y = 34;
+export const FEET_Y = 39;
 /** 깃발 가운데(글자를 화면에서 덧쓸 자리), 머리 꼭대기(★ 높이). */
 export const FLAG_GLYPH = { x: 4.5, y: 6 };
 export const FLAG_GLYPH_MOUNTED = FLAG_GLYPH;
@@ -28,9 +29,13 @@ export const BUST = { x: 5, y: 4, w: 22, h: 22 };
 
 /** 보병 머리 기준점(몸통은 그 한 칸 왼쪽, 12줄 아래), 기병 말 기준점과 앉은 몸 기준점, 깃대 열. */
 const FOOT = { x: 10, y: 8 };
-const MOUNT = { x: 4, y: 16 };
-/** 탄 장수는 안장 가운데보다 조금 뒤에 앉혀 말 목과 머리가 드러나게 한다. 몸통 7줄째가 안장에 닿는다. */
-const SEAT = { x: MOUNT.x + SADDLE[0] - 7, y: MOUNT.y + SADDLE[1] - 7 - 12 };
+const MOUNT = { x: 1, y: 17 };
+/** 탄 장수는 안장 가운데보다 조금 뒤에 앉혀 말 목과 머리가 드러나게 한다. 몸통 8줄째(허리띠 아래)가 안장에 닿는다. */
+const SEAT = { x: MOUNT.x + SADDLE[0] - 9, y: MOUNT.y + SADDLE[1] - 8 - 12 };
+/** 어깨를 머리보다 넓게: 몸통·다리를 가운데 열에서 이만큼 늘린다. */
+const SHOULDER = 2;
+/** 허리띠 줄(몸통 기준). */
+const BELT_Y = 6;
 const POLE_X = 8;
 
 /**
@@ -391,7 +396,7 @@ function crest(px: Px, x: number, y: number, pal: Palette) {
   px.set(x + 6, cy + 2, pal.G);
 }
 
-/** ★3 이상: 허리띠(n 줄)를 금으로. 몸통 기준 5번째 줄. */
+/** ★3 이상: 허리띠(n 줄)를 금으로. 몸통 기준 BELT_Y 줄. */
 function goldBelt(px: Px, x0: number, y: number, w: number, pal: Palette) {
   for (let x = x0; x < x0 + w; x++) {
     const c = px.get(x, y);
@@ -417,7 +422,8 @@ function armPal(look: Look, pal: Palette): Palette {
 
 /** 몸통·팔 부품을 덩치에 맞춰 늘린 뒤 찍는다. */
 function body(px: Px, look: Look, tx: number, ty: number, pose: Pose, aim: Aim, pal: Palette, seated: boolean, star: number) {
-  const extra = Math.max(0, Math.round(((look.bulk ?? 1) - 1) * 7));
+  // 말 위에서는 어깨를 넓히지 않는다(말 목을 가리지 않게).
+  const extra = Math.max(0, Math.round(((look.bulk ?? 1) - 1) * 7)) + (seated ? 0 : SHOULDER);
   const left = Math.floor(extra / 2), right = extra - left;
   const gear = look.gear ?? [];
   const cape = star >= 2 || gear.includes('cape');
@@ -426,18 +432,20 @@ function body(px: Px, look: Look, tx: number, ty: number, pose: Pose, aim: Aim, 
   if (gear.includes('quiver')) px.part(QUIVER, x0, ty, pal);
   if (gear.includes('shawl')) px.part(SHAWL, x0, ty, pal);
   if (gear.includes('shield')) px.part(SHIELD, x0, ty, pal);
-  if (!seated) px.tpl(widen(LOWER[look.build][pose], 6, extra), x0, ty + 9, pal);
-  px.tpl(widen(TORSOS[look.build], 6, extra), x0, ty, pal);
+  if (!seated) px.tpl(widen(LOWER[look.build][pose], 6, extra), x0, ty + TORSOS[look.build].length, pal);
+  // 말 위에서는 허리띠 아래 한 줄까지만(그 밑은 앉은 다리가 덮는다).
+  const torso = seated ? TORSOS[look.build].slice(0, BELT_Y + 3) : TORSOS[look.build];
+  px.tpl(widen(torso, 6, extra), x0, ty, pal);
   if (look.gear?.includes('belly')) {
     // 앞으로 나온 배: 허리띠 위아래로 둥글게.
     const P = look.build === 'bare' ? pal.S : pal.R, Q = look.build === 'bare' ? pal.s : pal.r;
-    for (const [dx, dy, c] of [[10, 3, P], [11, 3, P], [10, 4, P], [11, 4, P], [12, 4, Q], [11, 6, P], [12, 6, Q], [12, 5, Q]] as const) px.set(x0 + extra + dx, ty + dy, c);
+    for (const [dx, dy, c] of [[10, 4, P], [11, 4, P], [10, 5, P], [11, 5, P], [12, 5, Q], [11, 7, P], [12, 7, Q], [12, 6, Q]] as const) px.set(x0 + extra + dx, ty + dy, c);
   }
   if (look.build === 'bare' && look.armor) px.tpl(widen(VEST, 6, extra), x0, ty, pal);
-  if (seated) px.tpl(widen(SEAT_LEG, 6, extra), x0, ty + 6, pal);
-  if (star >= 3) goldBelt(px, x0 + 1, ty + 5, 11 + extra, pal);
+  if (seated) px.tpl(widen(SEAT_LEG, 6, extra), x0, ty + BELT_Y + 1, pal);
+  if (star >= 3) goldBelt(px, x0 + 1, ty + BELT_Y, 11 + extra, pal);
   if (gear.includes('gourd')) px.part(GOURD, x0 + extra, ty, pal);
-  if (gear.includes('bells')) { px.set(x0 + 5, ty + 5, pal.Y); px.set(x0 + 8 + extra, ty + 5, pal.Y); }
+  if (gear.includes('bells')) { px.set(x0 + 5, ty + BELT_Y, pal.Y); px.set(x0 + 8 + extra, ty + BELT_Y, pal.Y); }
   const arms = ARMS[look.build];
   const arm: Arm = aim === 'up' ? arms.up : aim === 'down' ? arms.down : arms[pose];
   return { arm, ax: x0 + right + left, armPal: armPal(look, pal) };

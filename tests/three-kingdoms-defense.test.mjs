@@ -221,6 +221,42 @@ test('story events: the oath, and the chain stratagem calming the betrayal', () 
   assert.deepEqual(E.analyze(t).events, ['chain'], 'with Diaochan the betrayal never fires');
 });
 
+test('the events of the newer generals fire and lift exactly the generals they name', async () => {
+  // [바꿔 넣을 장수, 효과를 볼 장수, 늘어나는 몫]. 자리는 그대로 두고 한 명만 다른 장수로 바꿔 사건만 꺼 본다.
+  const cases = {
+    tigers: ['huangzhong', 'guanyu', { atk: 0.3, speed: 0.2 }],
+    guards: ['caocao', 'dianwei', { atk: 0.4, speed: 0 }],
+    yiling: ['liubei', 'luxun', { atk: 0.6, speed: 0 }],
+    pillars: ['lianpo', 'limu', { atk: 0.3, speed: 0.2 }],
+    troy: ['achilles', 'odysseus', { atk: 0.4, speed: 0 }],
+    archers: ['robinhood', 'williamtell', { atk: 0, speed: 0.4 }],
+  };
+  const inEvents = new Set(D.EVENTS.flatMap(e => e.members));
+  for (const [id, [swap, check, gain]] of Object.entries(cases)) {
+    const members = D.EVENTS.find(e => e.id === id).members;
+    const sw = D.UNIT_BY_ID[swap];
+    // 세력·병종이 같은 장수가 없으면(촉 궁병은 모두 오호대장군) 병종만 같은 장수로. 시너지 단계가 그대로인지는 아래 수치가 가린다.
+    const free = D.UNITS.filter(u => u.role === sw.role && !inEvents.has(u.id));
+    const sub = free.find(u => u.faction === sw.faction) ?? free[0];
+    assert.ok(sub, `${id}: a stand-in for ${swap}`);
+    const buffOf = list => {
+      const s = E.newRun('easy', 1);
+      list.forEach((m, i) => place(s, m, (i % 3) * 3, Math.floor(i / 3) * 3));
+      const a = E.analyze(s);
+      return { events: a.events, buff: a.buffs.get(s.grid.find(u => u?.id === check).uid) };
+    };
+    const on = buffOf(members), off = buffOf(members.map(m => (m === swap ? sub.id : m)));
+    assert.deepEqual(off.events, on.events.filter(e => e !== id), `${id}: only this event goes out`);
+    assert.ok(Math.abs(on.buff.atk - off.buff.atk - gain.atk) < 1e-9, `${id}: attack`);
+    assert.ok(Math.abs(on.buff.speed - off.buff.speed - gain.speed) < 1e-9, `${id}: speed`);
+  }
+  // 사건마다 인장 글자가 있다(없으면 사건 목록에 빈 인장이 뜬다).
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync('src/games/three-kingdoms-defense/ThreeKingdomsDefenseApp.tsx', 'utf8');
+  const seal = app.slice(app.indexOf('const SEAL'), app.indexOf('};', app.indexOf('const SEAL')));
+  for (const e of D.EVENTS) assert.match(seal, new RegExp(`\\b${e.id}: '`), `${e.id} has a seal`);
+});
+
 test('the betrayal sometimes costs Dong Zhuo at the start of a battle', () => {
   let lost = 0;
   for (let seed = 1; seed <= 60; seed++) {
@@ -458,7 +494,7 @@ test('awakening weapons go only to ★4 or better generals', () => {
 });
 
 test('a locked general never comes up in the shop, in recruit rewards or out of a combination', () => {
-  const s = E.newRun('easy', 3, ['wei', 'shu', 'wu', 'qun']);
+  const s = E.newRun('easy', 3);
   s.wave = 12;
   const locks = ['xuchu', 'liubei', 'zhangfei', 'huanggai', 'huaxiong'];
   for (const id of locks) assert.equal(E.toggleLock(s, id), true);
@@ -476,7 +512,7 @@ test('a locked general never comes up in the shop, in recruit rewards or out of 
   assert.ok(seen, 'an unlocked general comes back');
   // 모병 보상도 잠근 장수를 주지 않는다.
   for (let i = 0; i < 60; i++) {
-    const t = E.newRun('easy', 100 + i, ['wei', 'shu', 'wu', 'qun']);
+    const t = E.newRun('easy', 100 + i);
     for (const id of locks) E.toggleLock(t, id);
     t.phase = 'reward'; t.rewardChoices = ['recruit', 'gold', 'walls'];
     E.chooseReward(t, 0);
@@ -558,6 +594,19 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, shop: ['toString', null, null, null, null] } })), null, 'nor generals');
   assert.deepEqual(S.loadRun(JSON.stringify({ v: 1, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
+});
+
+test('a cleared run stays saved so a reload can still go on to the extra waves', async () => {
+  const R = await load('src/games/three-kingdoms-defense/resume.ts');
+  const s = E.newRun('easy', 4);
+  s.wave = s.waves;
+  s.phase = 'won';
+  const got = S.loadRun(JSON.stringify({ v: 1, run: s }));
+  assert.ok(got, 'a cleared run comes back');
+  assert.equal(got.run.phase, 'won');
+  assert.ok(E.continueEndless(got.run), 'and can still go on');
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
+  assert.match(R.runSummary(s, '쉬움'), /평정/);
 });
 
 test('every general has a unique awakening weapon that strengthens attack and skill', () => {
@@ -681,14 +730,16 @@ test('the planning clock runs down and starts the wave by itself, but never with
   E.chooseReward(s, 0);
   assert.equal(s.planLeft, E.planTime(2), 'a fresh clock for the next wave');
 });
-test('48 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
-  assert.equal(D.UNITS.length, 48);
-  for (const f of D.ALL_FACTIONS) assert.equal(D.UNITS.filter(u => u.faction === f).length, 6, f);
+test('56 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
+  assert.equal(D.UNITS.length, 56);
+  for (const f of D.ALL_FACTIONS) assert.equal(D.UNITS.filter(u => u.faction === f).length, 7, f);
   for (const def of D.UNITS) {
     assert.ok(def.might >= 1 && def.might <= 100 && def.wit >= 1 && def.wit <= 100, def.id);
     assert.equal(def.atk, D.atkOf(def.role, def.cost, D.keyStat(def), def.interval), `${def.id}: attack comes from its stats`);
     assert.ok(L.LOOKS[def.id], `${def.id} has a look`);
     assert.ok(D.SKILLS[def.id] && D.ULTIMATES[def.id] && D.AWAKEN[def.id], `${def.id} has its skills`);
+    const bio = D.BIOS[def.id];
+    assert.ok(bio && bio[0].length > 3 && bio[1].length > 8, `${def.id} has a bio`);
   }
   // 같은 등급·병종이면 이름난 장수가 더 세다: 여포(무력 100)가 손책(92)보다, 제갈량(지력 100)이 조조(91)보다.
   const dps = id => D.UNIT_BY_ID[id].atk / D.UNIT_BY_ID[id].interval;
@@ -697,32 +748,37 @@ test('48 generals from eight factions, each with stats grounded in might or wit 
   assert.ok(dps('xiangyu') >= dps('lubu') - 0.5, 'two peerless warriors stand level');
 });
 
-test('each run opens two Three Kingdoms factions and two from other ages, and only their generals come up', () => {
-  for (let seed = 1; seed <= 30; seed++) {
-    const f = E.draftFactions(seed);
-    assert.deepEqual(f, E.draftFactions(seed), 'the same seed drafts the same four');
-    assert.equal(f.filter(x => D.THREE_KINGDOMS.includes(x)).length, 2);
-    assert.equal(f.filter(x => D.ANCIENTS.includes(x)).length, 2);
-  }
-  const seen = new Set();
-  for (let seed = 1; seed <= 60; seed++) for (const x of E.draftFactions(seed)) seen.add(x);
-  assert.equal(seen.size, 8, 'every faction gets its turn');
-
-  const s = E.newRun('easy', 5, ['shu', 'qun', 'chu', 'legend']);
+test('every run brings all 56 generals, and owned ones come back to the shop more often', () => {
+  const s = E.newRun('easy', 5);
   s.wave = 14;
-  for (let i = 0; i < 200; i++) {
-    E.rollShop(s);
-    for (const id of s.shop) assert.ok(!id || s.factions.includes(D.UNIT_BY_ID[id].faction), `rolled ${id}`);
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) { E.rollShop(s); for (const id of s.shop) if (id) seen.add(id); }
+  assert.equal(seen.size, 56, 'no faction is left out');
+
+  // 1원 장수 둘을 데리고 있으면, 그 둘이 1원 칸에 고르게 뽑을 때(2/12)보다 훨씬 자주 나온다.
+  const t = E.newRun('easy', 6);
+  place(t, 'xuchu', 0, 0);
+  place(t, 'lianpo', 0, 1);
+  let ones = 0, mine = 0;
+  for (let i = 0; i < 600; i++) {
+    E.rollShop(t);
+    for (const id of t.shop) if (id && D.UNIT_BY_ID[id].cost === 1) { ones++; if (id === 'xuchu' || id === 'lianpo') mine++; }
   }
+  const tier1 = D.UNITS.filter(u => u.cost === 1).length;
+  assert.ok(mine / ones > 2 / tier1 + E.OWNED_BIAS * 0.6, `owned share ${(mine / ones).toFixed(2)}`);
+
   s.gold = 0;
   place(s, 'zhangfei', 0, 0, 3);
   place(s, 'fankuai', 0, 1, 3);
-  for (let i = 0; i < 20; i++) {
-    const t = structuredClone(s);
-    t.seed = i + 1;
-    const made = E.combine(t, grid(0, 0), grid(0, 1));
-    assert.ok(made && t.factions.includes(D.UNIT_BY_ID[made.id].faction), `combined into ${made?.id}`);
+  const made = new Set();
+  for (let i = 0; i < 40; i++) {
+    const c = structuredClone(s);
+    c.seed = i + 1;
+    const got = E.combine(c, grid(0, 0), grid(0, 1));
+    assert.ok(got, 'combine works');
+    made.add(D.UNIT_BY_ID[got.id].faction);
   }
+  assert.ok(made.size >= 4, 'combining reaches across factions');
 });
 
 test('stars set generals far apart: attack and speed both climb', () => {
@@ -739,7 +795,7 @@ test('stars set generals far apart: attack and speed both climb', () => {
 });
 
 test('the new faction synergies: Warring States skills come sooner, Chu hits bosses harder, the West hits harder and faster, legends finish the weak', () => {
-  const s = E.newRun('easy', 1, D.ALL_FACTIONS);
+  const s = E.newRun('easy', 1);
   place(s, 'sunwu', 0, 0); place(s, 'baiqi', 0, 1);
   place(s, 'xiangyu', 0, 2); place(s, 'hanxin', 0, 3);
   place(s, 'alexander', 0, 4); place(s, 'caesar', 0, 5);
@@ -776,7 +832,7 @@ test('the new faction synergies: Warring States skills come sooner, Chu hits bos
 
 test('a Warring States general recasts sooner, and a Chu general hits a boss harder', () => {
   const cast = factions => {
-    const s = E.newRun('easy', 1, D.ALL_FACTIONS);
+    const s = E.newRun('easy', 1);
     place(s, 'lianpo', 0, 3);
     for (const [i, id] of factions.entries()) place(s, id, 7, i);
     E.startBattle(s);
@@ -791,7 +847,7 @@ test('a Warring States general recasts sooner, and a Chu general hits a boss har
   assert.ok(cast(['yangyouji']) < cast(['zhangfei']) - 1, 'two Warring States generals shorten the next wait');
 
   const hit = id => {
-    const s = E.newRun('easy', 1, D.ALL_FACTIONS);
+    const s = E.newRun('easy', 1);
     place(s, id, 0, 3);
     place(s, id === 'fankuai' ? 'liubang' : 'zhangfei', 7, 0);
     E.startBattle(s);
@@ -809,7 +865,7 @@ test('a Warring States general recasts sooner, and a Chu general hits a boss har
 });
 
 test('the new story events across the ages', () => {
-  const s = E.newRun('easy', 1, D.ALL_FACTIONS);
+  const s = E.newRun('easy', 1);
   place(s, 'xiangyu', 0, 1); place(s, 'yuji', 3, 3);
   assert.ok(E.analyze(s).events.includes('farewell'));
   place(s, 'lubu', 0, 2);
@@ -824,7 +880,7 @@ test('the new story events across the ages', () => {
 test('the betrayal is rolled once a wave, even when the two first stand together mid-battle, and Dong Zhuo\'s worth comes back as gold', () => {
   let cut = 0;
   for (let seed = 1; seed <= 80; seed++) {
-    const s = E.newRun('easy', seed, D.ALL_FACTIONS);
+    const s = E.newRun('easy', seed);
     place(s, 'lubu', 0, 4);
     s.bench[0] = { uid: s.nextUid++, id: 'dongzhuo', star: 5, copies: 15, cd: 0 };
     E.startBattle(s);
@@ -847,7 +903,7 @@ test('the betrayal is rolled once a wave, even when the two first stand together
 });
 
 test('after the last boss the run can go on into extra waves that keep growing until the gate falls', () => {
-  const s = E.newRun('easy', 2, D.ALL_FACTIONS);
+  const s = E.newRun('easy', 2);
   s.wave = s.waves;
   place(s, 'guanyu', 0, 3, 4);
   E.startBattle(s);
@@ -893,13 +949,17 @@ test('after the last boss the run can go on into extra waves that keep growing u
   assert.equal(E.extraOf(s), 5, 'five extra waves held');
 });
 
-test('an older save without factions picks up with the Three Kingdoms four; an unknown faction is refused', () => {
+test('a save from the faction-draft days still loads, with every general back in play', () => {
   const s = E.newRun('easy', 4);
-  const { factions, ...old } = s;
-  void factions;
-  const got = S.loadRun(JSON.stringify({ v: 1, run: old }));
+  const got = S.loadRun(JSON.stringify({ v: 1, run: { ...s, factions: ['wei', 'chu'] } }));
   assert.ok(got);
-  assert.deepEqual(got.run.factions, ['wei', 'shu', 'wu', 'qun']);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, factions: ['wei', 'atlantis'] } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, factions: [] } })), null);
+  assert.equal('factions' in got.run, false);
+});
+
+test('a save whose battle records are broken is refused instead of crashing mid-battle', () => {
+  const s = E.newRun('easy', 4);
+  assert.ok(S.loadRun(JSON.stringify({ v: 1, run: s })));
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, stats: {} } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 1, run: { ...s, perks: { granary: 'lots' } } })), null);
 });

@@ -1,0 +1,49 @@
+// 삼국 진형 디펜스 장수 스프라이트 시트를 만든다(투명 PNG).
+//   node scripts/three-kingdoms-defense-art/build.mjs              → public/art/three-kingdoms-defense/<id>.png (looks.ts의 장수 전원)
+//   ... --only=guanyu,lubu                                          → 그 장수만
+//   ... --preview=<폴더>                                            → 검토용 풀밭 미리보기 <id>.preview.png를 그 폴더에(저장소 밖)
+// 시트 한 장 = ★1~5 다섯 묶음 × 동작 다섯 줄(대기·걷기·공격·맞음·쓰러짐) × 프레임 넷. 프레임은 96×120(rig3), 땅은 117줄 언저리.
+// 겉모습은 게임의 looks.ts(LOOKS)를 그대로 읽는다. 시트 순서는 art.ts의 SHEET_ANIMS와 같아야 한다.
+import { buildSync } from 'esbuild';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { png, preview, sheet } from './paint.mjs';
+import { anims, FH, frame, FW } from './rig3.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const OUT = join(ROOT, 'public', 'art', 'three-kingdoms-defense');
+export const ORDER = ['idle', 'walk', 'attack', 'hit', 'death'];
+
+/** looks.ts를 묶어 읽는다(타입만 지운 ESM). */
+export async function loadLooks() {
+  const out = buildSync({ entryPoints: [join(ROOT, 'src', 'games', 'three-kingdoms-defense', 'looks.ts')], bundle: true, format: 'esm', write: false, platform: 'neutral' });
+  return (await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)).LOOKS;
+}
+
+/** 장수 한 명의 시트(RGBA). */
+export function buildSheet(look) {
+  const draw = frame;
+  const A = anims(look), rows = [];
+  for (let star = 1; star <= 5; star++) for (const k of ORDER) {
+    const frames = A[k].map(p => draw(look, p, star).rgba());
+    // 쓰러짐의 마지막 프레임: 누운 모습이 흐려지며 사라진다.
+    if (k === 'death') frames.push(draw(look, A.death.at(-1), star).rgba(0.45));
+    rows.push(frames);
+  }
+  return sheet(rows, FW, FH);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const LOOKS = await loadLooks();
+  const only = process.argv.find(a => a.startsWith('--only='))?.slice(7).split(',');
+  const prev = process.argv.find(a => a.startsWith('--preview='))?.slice(10);
+  mkdirSync(OUT, { recursive: true });
+  for (const [id, look] of Object.entries(LOOKS)) {
+    if (only && !only.includes(id)) continue;
+    const sh = buildSheet(look);
+    writeFileSync(join(OUT, `${id}.png`), png(sh.W, sh.H, sh.data));
+    if (prev) writeFileSync(join(prev, `${id}.preview.png`), preview(sh, 2, undefined, undefined, [FW, FH]));
+    console.log(`${id}.png ${sh.W}×${sh.H}`);
+  }
+}

@@ -1,6 +1,7 @@
 import { CASTLE_D, COLS, ENEMIES, FACTIONS, LAP, MAX_STAR, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, UNIT_BY_ID, type EnemyKind, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { LOOKS, type Look } from './looks';
+import { hasSheet, sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetReady, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 
 /**
@@ -12,6 +13,23 @@ import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_
  * 좌표: "격자 좌표"는 진지 왼쪽 위가 (0,0)인 칸 단위. 안쪽 고리는 -0.5와 COLS+0.5, 바깥 고리는 -1.5와 COLS+1.5 위를 지난다.
  */
 const T = 24;
+/**
+ * 전장 캔버스 배율: 판에 있는(또는 끄는) 시트 장수 중 가장 촘촘한 시트에 맞춘다(없으면 1).
+ * 화면 화소보다 지나치게 촘촘하면 줄이며 화소가 빠지므로 cap(화면 화소/전장 칸, 최소 2)을 넘지 않는다.
+ */
+const resOf = (s: RunState, cap: number, dragId?: string) => {
+  let res = 1;
+  for (const id of [...s.grid.map(u => u?.id), dragId]) if (id !== undefined && sheetReady(id)) res = Math.max(res, sheetDensity(id));
+  return Math.min(res, cap);
+};
+/** 시트 한 프레임을 dw×dh 자리에 그린다. 그리는 곳보다 시트가 촘촘하면(3배 시트를 2배 캔버스에) 화소가 빠지지 않게 부드럽게 줄인다. */
+function blit(ctx: Ctx, f: NonNullable<ReturnType<typeof sheetFrame>>, dx: number, dy: number, dw: number, dh: number) {
+  const m = ctx.getTransform(), scale = Math.hypot(m.a, m.b) * (dw / f.sw);
+  const smooth = scale < 0.99;
+  if (smooth) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+  ctx.drawImage(f.img, f.sx, f.sy, f.sw, f.sh, dx, dy, dw, dh);
+  if (smooth) ctx.imageSmoothingEnabled = false;
+}
 const INK = '#1b1512';
 const SERIF = "'Nanum Myeongjo', Batang, serif";
 const PIXEL = "Galmuri11, 'Nanum Myeongjo', sans-serif";
@@ -479,7 +497,7 @@ const CLUB_SOLDIER: Look = { ...ENEMY_LOOK.soldier, weapon: 'club' };
 interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; n: number }[]; names: { x: number; y: number; text: string }[] }
 
 /** 발 그림자 자리: 말은 길고, 말 몸통이 캔버스 가운데(16)보다 오른쪽(약 18)에 있어 그쪽에 맞춘다. */
-const footprint = (look: Look) => (look.horse ? { x: 7, w: 22 } : { x: 9, w: 14 });
+const footprint = (look: Look) => (look.horse ? { x: 5, w: 24 } : { x: 8, w: 16 });
 
 type Shot = Extract<RunState['fx'][number], { kind: 'shot' }>;
 type Dir = 'E' | 'W' | 'N' | 'S';
@@ -503,9 +521,16 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const swinging = !!shot && sinceShot >= 0 && sinceShot < 0.22;
   const dir = swinging ? shotDir(shot) : null;
   const frame: Frame = dir ? DIR_FRAME[dir] : 'idle';
-  const flip = dir === 'W' || (dir !== 'E' && unit.face === -1);
+  // 그려 둔 시트가 있는 장수: 공격은 네 프레임(들어 올림·벰·내림·거둠), 서 있을 때는 숨 쉬는 네 프레임.
+  // 시트에는 옆으로 치는 동작만 있어 위·아래를 칠 때도 옆 공격을 쓰고, 네 프레임 내내 과녁이 있는 좌우를 본다.
+  const attacking = !!shot && sinceShot >= 0 && sinceShot < 0.32;
+  const sheet = attacking
+    ? sheetFrame(unit.id, unit.star, 'attack', Math.floor(sinceShot / 0.08))
+    : sheetFrame(unit.id, unit.star, 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
+  const toward = attacking && shot ? shot.tx - (shot.c + 0.5) : 0;
+  const flip = sheet && Math.abs(toward) > 0.05 ? toward < 0 : dir === 'W' || (dir !== 'E' && unit.face === -1);
   const img = sprite(unit.id, look, frame, { star: unit.star });
-  const bob = Math.floor(t * 1.6 + unit.uid * 0.37) % 2 === 0 ? 0 : -1;
+  const bob = sheet ? 0 : Math.floor(t * 1.6 + unit.uid * 0.37) % 2 === 0 ? 0 : -1;
   const x = Math.round(gx(v, c + 0.5) - SPRITE_W / 2), feet = gy(v, r + 1) - 3;
   const y = feet - FEET_Y + bob;
   const fp = footprint(look);
@@ -514,10 +539,14 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   factionRing(ctx, x + fx, fp.w, feet, FACTIONS[def.faction].color);
   if (awake) awakeAura(ctx, x + fx, fp.w, feet, t, unit.uid);
   if (unit.star >= MAX_STAR) starAura(ctx, x + fx, fp.w, feet, t, unit.uid);
-  if (flip) { ctx.save(); ctx.translate(x + SPRITE_W, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0); ctx.restore(); } else ctx.drawImage(img, x, y);
+  const put = () => (sheet ? blit(ctx, sheet, 0, 0, SPRITE_W, SPRITE_H) : ctx.drawImage(img, 0, 0));
+  ctx.save();
+  if (flip) { ctx.translate(x + SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+  put();
+  ctx.restore();
   const mirror = (px: number) => (flip ? x + SPRITE_W - px : x + px);
   if (!ov) return;
-  ov.stars.push({ x: mirror(17), y: y + (look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, n: unit.star });
+  ov.stars.push({ x: mirror(17), y: y + (sheet ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, n: unit.star });
 }
 
 /**
@@ -730,11 +759,13 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   const bt = s.time;
   const key = `${v.cols}x${v.rows}:${v.bx}:${v.by}`;
   if (mapCache?.key !== key) mapCache = { key, canvas: buildMap(v) };
-  if (!world || world.width !== v.cols * T || world.height !== v.rows * T) {
+  const res = resOf(s, Math.max(2, Math.floor(v.scale * screen.getTransform().a + 0.25)), drag?.id);
+  if (!world || world.width !== v.cols * T * res || world.height !== v.rows * T * res) {
     world = document.createElement('canvas');
-    world.width = v.cols * T; world.height = v.rows * T;
+    world.width = v.cols * T * res; world.height = v.rows * T * res;
   }
   const ctx = world.getContext('2d')!;
+  ctx.setTransform(res, 0, 0, res, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(mapCache.canvas, 0, 0);
@@ -819,10 +850,12 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   if (drag) {
     // 손가락에 가리지 않게 발이 누른 자리보다 조금 위에 오도록.
     const look = LOOKS[drag.id];
-    const img = sprite(drag.id, look, 'idle', { star: drag.star });
     const wx = Math.round((drag.x - v.offX) / v.scale - SPRITE_W / 2), wy = Math.round((drag.y - v.offY) / v.scale - FEET_Y + 4);
     ctx.globalAlpha = 0.85;
-    ctx.drawImage(img, wx, wy);
+    // 시트 장수는 끌려가는 동안 걷는다.
+    const walk = sheetFrame(drag.id, drag.star, 'walk' satisfies SheetAnim, Math.floor(t * 8) % 4);
+    if (walk) blit(ctx, walk, wx, wy, SPRITE_W, SPRITE_H);
+    else ctx.drawImage(sprite(drag.id, look, 'idle', { star: drag.star }), wx, wy);
     ctx.globalAlpha = 1;
   }
 
@@ -897,7 +930,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   screen.imageSmoothingEnabled = false;
   screen.fillStyle = '#1a2a14';
   screen.fillRect(0, 0, v.w, v.h);
-  screen.drawImage(world, Math.round(v.offX), Math.round(v.offY), world.width * v.scale, world.height * v.scale);
+  screen.drawImage(world, Math.round(v.offX), Math.round(v.offY), v.cols * T * v.scale, v.rows * T * v.scale);
 
   // 글자 덧쓰기
   screen.textAlign = 'center'; screen.textBaseline = 'middle';
@@ -971,7 +1004,7 @@ function skillPlates(screen: Ctx, v: View, s: RunState, bt: number, where: Map<n
   screen.globalAlpha = 1;
 }
 
-/** 초상: 도트 스프라이트를 그대로 키운다. full이면 온몸(깃발·말 포함), 아니면 머리와 가슴만. */
+/** 초상: 그려 둔 시트(없으면 코드 도트)를 그대로 키운다. full이면 온몸(말 포함), 아니면 머리와 가슴만. */
 export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: number; full?: boolean; t?: number } = {}) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const w = canvas.clientWidth || 48, h = canvas.clientHeight || w;
@@ -984,6 +1017,24 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
   const look = LOOKS[id];
   const def = UNIT_BY_ID[id];
   const banner = def ? FACTIONS[def.faction].color : '#c9433a';
+  const anim: SheetAnim = opts.full && opts.t !== undefined && Math.floor(opts.t * 0.8) % 4 === 3 ? 'attack' : 'idle';
+  const sheet = sheetFrame(id, opts.star ?? 1, anim, opts.full && opts.t !== undefined ? Math.floor(opts.t * (anim === 'attack' ? 5 : 4)) % 4 : 0);
+  // 시트를 아직 못 읽었으면 코드 도트로 먼저 그리고, 읽히면 같은 초상을 한 번 다시 그린다(그 사이 다른 장수로 바뀌었으면 두지 않는다).
+  const key = `${id}:${opts.star ?? 1}:${opts.full ? 1 : 0}`;
+  canvas.dataset.bust = key;
+  if (!sheet && hasSheet(id) && opts.t === undefined) whenSheet(id, canvas, () => { if (canvas.dataset.bust === key && sheetFrame(id, 1, 'idle', 0)) drawBust(canvas, id, opts); });
+  if (sheet && opts.full) {
+    const k = Math.max(1, Math.floor(Math.min(w / SPRITE_W, h / SPRITE_H)));
+    blit(ctx, sheet, Math.round((w - SPRITE_W * k) / 2), Math.round(h - SPRITE_H * k), SPRITE_W * k, SPRITE_H * k);
+    return;
+  }
+  if (sheet) {
+    // 시트 화소가 고르게 찍히도록 배율은 정수로 두고, 남는 자리는 자르는 틀을 넓히거나 좁혀 채운다.
+    const b = sheetBust(id), k = Math.max(1, Math.round(Math.min(w / b.w, h / b.h)));
+    const cw = w / k, ch = h / k, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    ctx.drawImage(sheet.img, sheet.sx + cx - cw / 2, sheet.sy + cy - ch / 2, cw, ch, 0, 0, w, h);
+    return;
+  }
   if (opts.full) {
     const frame: Frame = opts.t !== undefined && Math.floor(opts.t * 0.8) % 4 === 3 ? 'attack' : 'idle';
     const img = sprite(id, look, frame, { banner });

@@ -3,7 +3,7 @@
  * (R = 옷 바탕, r = 옷 그늘 …). 장수마다 자리에 들어갈 색만 바꿔 끼운다(sprites.ts의 palette).
  * '.'은 빈칸. 줄 길이는 달라도 된다(왼쪽부터 칠한다). 부품 안의 빈칸은 외곽선이 메워 경계선이 된다.
  *
- * 90년대 SRPG 전장 인물처럼 큰 머리의 2.5등신: 머리 12, 몸통 9, 다리 5줄. 체형(build)마다 몸통·다리·팔을 따로 찍어
+ * 조조전 같은 90년대 SRPG 전장 인물의 비율: 머리 12, 몸통 11, 다리 8줄(머리가 키의 4할 남짓). 체형(build)마다 몸통·다리·팔을 따로 찍어
  * 갑주 무장, 가벼운 궁수 차림, 발끝까지 덮는 도포, 웃통 벗은 장사, 치마가 실루엣부터 다르게 보이게 한다.
  * 빛은 장수가 바라보는 오른쪽 위에서 온다: 오른쪽·위가 밝고, 뒤(왼쪽)·아래가 어둡다.
  *
@@ -316,19 +316,22 @@ export const BEARDS: Record<Exclude<Beard, 'none'>, Part> = {
   mustache: { x: 8, y: 10, tpl: ['F.F'] },
 };
 
-// ───────────────────────── 몸통 (13폭 9줄, 머리 기준 한 칸 왼쪽에서) ─────────────────────────
-// 0줄은 옷깃, 왼쪽 두세 열은 먼 팔(뒤에 늘어진 팔). 가까운 팔은 동작마다 따로 찍는다.
+// ───────────────────────── 몸통 (13폭 11줄, 머리 기준 한 칸 왼쪽에서) ─────────────────────────
+// 0줄은 옷깃, 왼쪽 두세 열은 먼 팔(뒤에 늘어진 팔). 가까운 팔은 동작마다 따로 찍는다. 6줄이 허리띠.
+// sprites.ts가 6열을 두 칸 더 늘려 어깨를 머리보다 넓게 편다(조조전 전장 인물처럼 몸에 무게가 실리게).
 export const TORSOS: Record<Build, Tpl> = {
-  // 견갑 둘, 가슴판(밝은 면 두 점), 허리띠와 장식, 미늘 치마, 그 밑 전포 자락.
+  // 견갑 둘, 미늘 가슴판(밝은 면이 비늘처럼 엇갈린다), 허리띠와 장식, 미늘 치마 두 단, 그 밑 전포 자락.
   armor: [
     '....tTTTt....',
     '..iaAtTtAAI..',
     '.iaAAAtAAAIA.',
     'iaaAIAAtAAIAI',
+    'iaaAAIAtAIAAI',
     'iaa.AIAtAIAa.',
     'idd.nnnGNnn..',
     '.dd.aAaAaAaa.',
     '.dd.iaiaiaia.',
+    '.dd.aAaAaAaa.',
     '..d.rRRRRRRL.',
   ],
   // 가죽 조끼를 덧입은 궁수 차림.
@@ -337,9 +340,11 @@ export const TORSOS: Record<Build, Tpl> = {
     '..rRRtTtRRL..',
     '.rRRaAtAARRL.',
     'rrRaAAAtAAARL',
+    'rrRaAIAtAIARL',
     'rr.aAIAtAIA..',
     'rd.nnnnGNnn..',
     '.d.rRRRtRRR..',
+    '.d.rRRRtRRRL.',
     '.d.rRRRtRRRL.',
     '...dRRRtRRRR.',
   ],
@@ -349,9 +354,11 @@ export const TORSOS: Record<Build, Tpl> = {
     '..rRRtTtRRL..',
     '.rRRRRtTRRRL.',
     'rrRRRRRtTRRRL',
+    'rrRRRRRtTRRRL',
     'rr.RRRRRtRRR.',
     'rd.nnnnnGNn..',
     '.d.RRRRRtRRR.',
+    '.d.rRRRRtRRRL',
     '.d.rRRRRtRRRL',
     '..drRRRRtRRRR',
   ],
@@ -361,9 +368,11 @@ export const TORSOS: Record<Build, Tpl> = {
     '..sSSSSSSSS..',
     '.sSSSSSSSSSS.',
     'ssSSsSSSsSSSS',
-    'ss.SSSsSSSS..',
+    'ssSSSsSSSSSSS',
+    'ss.SSSsSsSS..',
     'sx.nnnnGNnn..',
     '.x.rRRRRRRR..',
+    '.x.rRRRRRRRL.',
     '.x.rRRRRRRRL.',
     '...rRRRRRRRR.',
   ],
@@ -373,9 +382,11 @@ export const TORSOS: Record<Build, Tpl> = {
     '...rRtTRRL...',
     '..rRRRtRRRL..',
     '.rrRRRRtRRR..',
+    '.rrRRRRtRRR..',
     '.rr.RRRtRR...',
     '.r..TTGTTT...',
     '..rRRRRtRRR..',
+    '..rRRRRtRRRL.',
     '..rRRRRtRRRL.',
     '.drRRRRtRRRR.',
   ],
@@ -383,27 +394,37 @@ export const TORSOS: Record<Build, Tpl> = {
 /** 웃통 벗은 장사의 조끼(감녕): 몸통 위에 덧찍는다. */
 export const VEST: Tpl = ['.............', '..iaA....AI..', '.iaA......A..', 'iaa........A.', 'ia...........'];
 
-// ───────────────────────── 다리·치맛자락 (5줄) ─────────────────────────
+// ───────────────────────── 다리·치맛자락 (8줄) ─────────────────────────
+// 다리를 길게 뽑아 머리가 키의 4할 남짓이 되게 한다. 바지 넉 줄, 장화 석 줄, 발 한 줄.
 const PANTS: Record<Pose, Tpl> = {
   idle: [
+    '....rRR..rRR.',
+    '....rR...rRR.',
     '....rR...rR..',
     '....rd...rR..',
-    '....kk...kK..',
-    '....kk...kK..',
+    '....kK...kK..',
+    '....kK...kK..',
+    '....kK...kK..',
     '...kkK..kkKK.',
   ],
   walk: [
+    '....rR...rR..',
     '...rd.....rR.',
-    '..rd......rR.',
-    '..kk.......kK',
-    '.kk........kK',
+    '...rd.....rR.',
+    '..rd.......rR',
+    '..kK.......kK',
+    '.kK........kK',
+    '.kK........kK',
     '.kkK......kkK',
   ],
   attack: [
+    '...rR....rR..',
     '...rd....rR..',
     '..rd......rR.',
-    '.kk........kK',
-    '.kk........kK',
+    '..rd......rR.',
+    '.kK........kK',
+    '.kK........kK',
+    'kK.........kK',
     'kkK.......kkKK',
   ],
 };
@@ -411,22 +432,31 @@ const PANTS: Record<Pose, Tpl> = {
 const ROBE_HEM: Record<Pose, Tpl> = {
   idle: [
     '..drRRRRtRRRR',
+    '..drRRRRtRRRR',
     '..drRRRRtRRRRL',
+    '.ddrRRRRtRRRRL',
+    '.ddrRRRRtRRRRR',
     '.ddrRRRRtRRRRR',
     '.dTTTTTTTTTTTT',
     '...kkK..kkK...',
   ],
   walk: [
     '..drRRRRtRRRR',
+    '..drRRRRtRRRRL',
     '.ddrRRRRtRRRRL',
     '.ddrRRRRtRRRRR',
+    '.ddrRRRRtRRRRR',
+    'ddrRRRRRtRRRRR',
     'dTTTTTTTTTTTTT',
     '.kkK.....kkK..',
   ],
   attack: [
     '..drRRRRtRRRRL',
+    '..drRRRRtRRRRL',
     '.ddrRRRRtRRRRR',
+    '.ddrRRRRtRRRRRL',
     'ddrRRRRRtRRRRRL',
+    'ddrRRRRRtRRRRRR',
     'dTTTTTTTTTTTTTT',
     'kkK.......kkKK.',
   ],
@@ -434,22 +464,31 @@ const ROBE_HEM: Record<Pose, Tpl> = {
 /** 치맛자락: 아래로 갈수록 벌어진다. */
 const DRESS_HEM: Record<Pose, Tpl> = {
   idle: [
+    '..rRRRRtRRRL.',
+    '.ddrRRRtRRRRL',
     '.ddrRRRRtRRRRL',
     '.ddrRRRRtRRRRR',
+    'ddrRRRRRtRRRRRR',
     'ddrRRRRRtRRRRRR',
     'dTTTTTTTTTTTTTT',
     '....kk..kK.....',
   ],
   walk: [
+    '..rRRRRtRRRL.',
     '.ddrRRRRtRRRRL',
     'ddrRRRRRtRRRRR',
+    'ddrRRRRRtRRRRR',
+    'ddrRRRRRtRRRRRR',
     'ddrRRRRRtRRRRRR',
     'TTTTTTTTTTTTTTT',
     '...kk.....kK...',
   ],
   attack: [
+    '..rRRRRtRRRL.',
     '.ddrRRRRtRRRRRL',
     'ddrRRRRRtRRRRRR',
+    'ddrRRRRRtRRRRRR',
+    'dTrRRRRRtRRRRRRL',
     'dTrRRRRRtRRRRRRL',
     'TTTTTTTTTTTTTTTT',
     '..kk.......kK...',
@@ -461,21 +500,21 @@ export const LOWER: Record<Build, Record<Pose, Tpl>> = { armor: PANTS, light: PA
 // hand는 주먹 왼쪽 위 자리: 무기 자루가 그 열을 지난다.
 export type Arm = Part & { hand: [number, number] };
 const ARM_FIT: Record<Pose | 'up' | 'down', Arm> = {
-  idle: { x: 9, y: 1, hand: [11, 7], tpl: ['.UU.', 'UPPU', 'QPPP', 'QPPP', '.QPP', '.QP.'] },
-  walk: { x: 9, y: 1, hand: [12, 7], tpl: ['.UU.', 'UPPU', 'QPPU', 'QPPP', '.QPP', '..QP'] },
+  idle: { x: 9, y: 1, hand: [11, 9], tpl: ['.UU.', 'UPPU', 'QPPP', 'QPPP', 'QPPP', '.QPP', '.QPP', '.QP.'] },
+  walk: { x: 9, y: 1, hand: [12, 9], tpl: ['.UU.', 'UPPU', 'QPPU', 'QPPP', 'QPPP', '.QPP', '..QP', '..QP'] },
   attack: { x: 9, y: 1, hand: [14, 3], tpl: ['.UUU..', 'UPPPPP', 'QQQQPP'] },
   // 위(북)를 칠 때: 팔을 머리 위로 뻗는다. 등을 보이는 자세와 함께 쓴다.
   up: { x: 10, y: -6, hand: [10, -8], tpl: ['UU', 'PU', 'PP', 'QP', 'QP', 'QP', 'QP', '.Q'] },
   // 아래(남)를 칠 때: 팔을 앞아래로 뻗어 날을 내리꽂는다.
-  down: { x: 9, y: 1, hand: [11, 8], tpl: ['.UU.', 'UPPU', 'QPPP', '.QPP', '..QP', '..QP', '..QP'] },
+  down: { x: 9, y: 1, hand: [11, 9], tpl: ['.UU.', 'UPPU', 'QPPP', 'QPPP', '.QPP', '..QP', '..QP', '..QP'] },
 };
 /** 넓은 소매(도포·치마): 소매 끝에 옷깃 색 단. */
 const ARM_SLEEVE: Record<Pose | 'up' | 'down', Arm> = {
-  idle: { x: 8, y: 1, hand: [11, 8], tpl: ['..UU.', '.UPPU', 'QPPPP', 'QPPPP', 'QQPPP', 'QQPPT', '.QTT.'] },
-  walk: { x: 8, y: 1, hand: [12, 8], tpl: ['..UU.', '.UPPU', 'QPPPU', 'QPPPP', 'QQPPP', '.QQPT', '..TT.'] },
+  idle: { x: 8, y: 1, hand: [11, 9], tpl: ['..UU.', '.UPPU', 'QPPPP', 'QPPPP', 'QPPPP', 'QQPPP', 'QQPPT', '.QTT.'] },
+  walk: { x: 8, y: 1, hand: [12, 9], tpl: ['..UU.', '.UPPU', 'QPPPU', 'QPPPP', 'QPPPP', 'QQPPP', '.QQPT', '..TT.'] },
   attack: { x: 9, y: 1, hand: [14, 3], tpl: ['.UUU..', 'UPPPPT', 'QQQPPT', '.QQQT.'] },
   up: { x: 10, y: -6, hand: [10, -8], tpl: ['TT.', 'PUU', 'PPU', 'QPP', 'QPP', 'QQP', 'QQP', '.QQ'] },
-  down: { x: 8, y: 1, hand: [11, 8], tpl: ['..UU.', '.UPPU', 'QPPPP', 'QQPPP', '.QQPP', '..QPT', '..QT.'] },
+  down: { x: 8, y: 1, hand: [11, 9], tpl: ['..UU.', '.UPPU', 'QPPPP', 'QPPPP', 'QQPPP', '.QQPP', '..QPT', '..QT.'] },
 };
 export const ARMS: Record<Build, Record<Pose | 'up' | 'down', Arm>> = { armor: ARM_FIT, light: ARM_FIT, bare: ARM_FIT, robe: ARM_SLEEVE, dress: ARM_SLEEVE };
 /** 팔 부품의 U·P·Q가 체형마다 들어갈 자리(밝은 면, 바탕, 그늘). */
@@ -487,12 +526,14 @@ export const PAULDRON: Tpl = ['.IAA.', 'IAAAa', 'aAAai', '.aai.'];
 export const PAULDRON_BIG: Tpl = ['.GGGY.', 'GIIAAG', 'gAAAAg', 'gaAAai', '.g.g.'];
 
 // ───────────────────────── 말 위 ─────────────────────────
-/** 앉은 다리(몸통 기준 7~9줄): 허벅지가 앞으로 나오고 발이 말 옆구리에 걸린다. */
+/** 앉은 다리(몸통 기준 7~12줄): 허벅지가 앞으로 나오고 발이 말 옆구리에 걸린다. */
 export const SEAT_LEG: Tpl = [
   '..dRRRRRRRL..',
   '......drRRRR.',
+  '.......drRR..',
   '.......dkkK..',
   '.......kkkK..',
+  '.......kkkKK.',
 ];
 
 // ───────────────────────── 소품 (몸통 기준) ─────────────────────────
@@ -512,7 +553,7 @@ export const SHIELD: Part = {
 };
 export const QUIVER: Part = { x: -2, y: -3, tpl: ['2.2.2', '9292.', '.WWu.', 'uWWu.', 'uWWu.', 'uWWu.', 'uWWu.', '.uu..'] };
 /** 허리 호리병(곽가): 술. */
-export const GOURD: Part = { x: 9, y: 4, tpl: ['.u.', 'GYG', 'gG.', 'GYGG', 'gGGg', '.gg.'] };
+export const GOURD: Part = { x: 9, y: 5, tpl: ['.u.', 'GYG', 'gG.', 'GYGG', 'gGGg', '.gg.'] };
 /** 피백(초선): 어깨에서 등 뒤로 흘러내리며 날리는 비단 띠. */
 export const SHAWL: Part = { x: -5, y: 0, tpl: ['....TTT', '..TTt..', '.Tt....', 'Tt.....', 'T......', 'Tt.....', '.TT....', '..Tt...', '...t...'] };
 /** 망토: 어깨에서 등 뒤(왼쪽)로 늘어져 아래로 갈수록 벌어진다. J 바탕, O 그늘, l 밝은 깃. */
@@ -534,44 +575,55 @@ export const CAPE: Tpl = [
 /** 말 위 망토: 짧게 말 엉덩이 위로 날린다. */
 export const CAPE_MOUNTED: Tpl = ['....lJ', '..lJJJ', '.lJJJO', 'lJJJO.', 'JJJO..', 'JJO...', 'JO....', 'O.....'];
 
-// ───────────────────────── 말 (26×18, 오른쪽을 본다) ─────────────────────────
-// 목을 세우고 머리를 든 전마. q = 갈기·꼬리, T/t = 안장 깔개(장수 옷깃 색), n = 굴레, o = 발굽, Z = 등의 밝은 면.
+// ───────────────────────── 말 (30×22, 오른쪽을 본다) ─────────────────────────
+// 조조전 전장의 기병처럼 말이 칸을 거의 다 차지하고 장수는 그 등에 작게 앉는다.
+// 목을 세우고 머리를 든 전마. q = 갈기·꼬리, T/t/G = 안장 깔개(장수 옷깃 색), n = 굴레, o = 발굽, Z = 등의 밝은 면.
 // 눈은 sprites.ts가 HORSE_EYE에 찍는다.
 const HORSE_BODY: Tpl = [
-  '.....................qq...',
-  '....................qZZq..',
-  '...................qXZZZZ.',
-  '..................qXXXXXZZ',
-  '.................qXXXXXXXZ',
-  '................qXXXnXXXXX',
-  '...............qXXXnyyXXXy',
-  '.qq...........qXXXXn...yy.',
-  'qqjq.ZZZZZZZZqXXXXXn......',
-  'qjq.ZXXTTTTTTXXXXXXZ......',
-  'qq..yXXXTGGTTTXXXXXZ......',
-  'q...yXXXXtttttXXXXXZ......',
-  '....yyXXXXXXXXXXXXXy......',
-  '.....yyyXXyyyyyyXXy.......',
+  '........................qq....',
+  '.......................qZZq...',
+  '......................qXZZZZ..',
+  '.....................qXXXZZZZ.',
+  '....................qXXXXXXXZZ',
+  '...................qXXXnXXXXXX',
+  '..................qXXXXnyXXXXy',
+  '.................qXXXXXnyyyXy.',
+  '..qq...ZZZZZZZZZqXXXXXn...yy..',
+  '.qqjq.ZXXXTTTTTTXXXXXXZ.......',
+  'qqjq.ZXXXXTGGGTTTXXXXXZ.......',
+  'qjq..yXXXXTTttttTXXXXXZ.......',
+  'qq...yXXXXXXXXXXXXXXXXZ.......',
+  'q....yyXXXXXXXXXXXXXXXy.......',
+  '......yyyXXyyyyyyyXXyy........',
 ];
 // 먼 쪽 다리는 그늘 색으로.
 const HORSE_LEGS: Record<Pose, Tpl> = {
   idle: [
-    '.....yXy.yyy...yXy.yyy....',
-    '.....yXy.yyy...yXy.yyy....',
-    '.....yXy.yyy...yXy.yyy....',
-    '.....ooo.ooo...ooo.ooo....',
+    '......yXy.yyy.....yXy.yyy.....',
+    '......yXy.yyy.....yXy.yyy.....',
+    '......yXy.yyy.....yXy.yyy.....',
+    '......yXy.yyy.....yXy.yyy.....',
+    '......yXy.yyy.....yXy.yyy.....',
+    '......yXy.yyy.....yXy.yyy.....',
+    '......ooo.ooo.....ooo.ooo.....',
   ],
   walk: [
-    '....yXy...yyy...yXy..yyy..',
-    '...yXy.....yyy...yXy..yyy.',
-    '..yXy.......yyy...yXy..yy.',
-    '..ooo.......ooo...ooo..oo.',
+    '......yXy..yyy....yXy..yyy....',
+    '.....yXy....yyy....yXy..yyy...',
+    '.....yXy.....yy....yXy...yyy..',
+    '....yXy......yyy....yXy...yy..',
+    '....yXy.......yy....yXy...yyy.',
+    '...yXy........yyy....yXy...yy.',
+    '...ooo........ooo....ooo...oo.',
   ],
   attack: [
-    '....yXy..yyy.....yXy.yyy..',
-    '...yXy...yyy......yXy.yyy.',
-    '..yXy....yyy.......yXy.yyy',
-    '..ooo....ooo.......ooo.ooo',
+    '......yXy.yyy.......yXy.yyy...',
+    '.....yXy..yyy........yXy.yyy..',
+    '.....yXy..yyy.........yXy.yyy.',
+    '....yXy...yyy..........yXy.yyy',
+    '....yXy...yyy..........yXy..yy',
+    '...yXy....yyy..........yXy..yy',
+    '...ooo....ooo..........ooo..oo',
   ],
 };
 export const HORSE: Record<Pose, Tpl> = {
@@ -579,6 +631,6 @@ export const HORSE: Record<Pose, Tpl> = {
   walk: [...HORSE_BODY, ...HORSE_LEGS.walk],
   attack: [...HORSE_BODY, ...HORSE_LEGS.attack],
 };
-export const HORSE_EYE: [number, number] = [22, 3];
+export const HORSE_EYE: [number, number] = [25, 3];
 /** 안장 가운데(말 기준). 탄 장수의 엉덩이가 여기 앉는다. */
-export const SADDLE: [number, number] = [10, 9];
+export const SADDLE: [number, number] = [12, 9];

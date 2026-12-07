@@ -1,6 +1,6 @@
 import {
-  ALL_FACTIONS, ANCIENTS, AWAKEN_ATK, BENCH, bossesOf, CASTLE_D, COLS, DIFFICULTIES, DRAFT_EACH, ENEMIES, EVENTS, FACTIONS, FORMATIONS, LAP, MAX_STAR, pathPoint, hpScale, REROLL_COST, REWARDS, ROLES, ROWS, SPAWN_LEAD,
-  SHOP, shopOdds, skillCd, skillOf, STAR_COPIES, STAR_MULT, STAR_SPEED, starOf, START_GOLD, SYNERGIES, THREE_KINGDOMS, ULTIMATES, UNIT_BY_ID, UNITS,
+  AWAKEN_ATK, BENCH, bossesOf, CASTLE_D, COLS, DIFFICULTIES, ENEMIES, EVENTS, FACTIONS, FORMATIONS, LAP, MAX_STAR, pathPoint, hpScale, REROLL_COST, REWARDS, ROLES, ROWS, SPAWN_LEAD,
+  SHOP, shopOdds, skillCd, skillOf, STAR_COPIES, STAR_MULT, STAR_SPEED, starOf, START_GOLD, SYNERGIES, ULTIMATES, UNIT_BY_ID, UNITS,
   type Buff, type Difficulty, type EnemyKind, type Faction, type RewardId, type Role, type SkillDef, type Spawn, type UnitDef,
 } from './data';
 
@@ -52,8 +52,6 @@ export interface RunState {
   waves: number;
   /** 평정한 뒤 추가 웨이브를 이어 가는 중인가. */
   endless?: boolean;
-  /** 이 판에 나오는 세력(삼국 둘 + 고금 둘). 상점·보상·조합은 이 세력의 장수만 낸다. */
-  factions: Faction[];
   /** 양부의 칼(배신)을 마지막으로 굴린 웨이브. 웨이브마다 한 번만 굴린다. */
   betrayWave?: number;
   phase: Phase;
@@ -117,24 +115,11 @@ export const unitValue = (unit: Unit) => {
   return UNIT_BY_ID[unit.id].cost * n - (n > 1 ? 1 : 0);
 };
 
-/** 판에 나올 세력을 뽑는다: 삼국 넷 가운데 둘, 고금 넷 가운데 둘(씨앗이 같으면 같은 넷). */
-export function draftFactions(seed: number): Faction[] {
-  const s = { seed } as RunState;
-  const take = (list: readonly Faction[]) => {
-    const pool = [...list];
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    return pool.slice(0, DRAFT_EACH);
-  };
-  const got = [...take(THREE_KINGDOMS), ...take(ANCIENTS)];
-  // 늘 같은 차례(위·촉·오·군웅·춘추전국·초한·서방·전설)로 둔다.
-  return ALL_FACTIONS.filter(f => got.includes(f));
-}
-
-/** 판을 새로 연다. factions를 주지 않으면 씨앗으로 뽑는다. */
-export function newRun(difficulty: Difficulty, seed: number, factions: readonly Faction[] = draftFactions(seed)): RunState {
+/** 판을 새로 연다. 56명 모두 상점·보상·조합에 나온다. */
+export function newRun(difficulty: Difficulty, seed: number): RunState {
   const d = DIFFICULTIES[difficulty];
   const s: RunState = {
-    seed, difficulty, waves: d.waves, factions: ALL_FACTIONS.filter(f => factions.includes(f)), phase: 'plan', wave: 1, planLeft: planTime(1), gold: START_GOLD, hp: d.castle, maxHp: d.castle,
+    seed, difficulty, waves: d.waves, phase: 'plan', wave: 1, planLeft: planTime(1), gold: START_GOLD, hp: d.castle, maxHp: d.castle,
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), shop: [], awakened: [], locked: [], drops: [],
     perks: {}, rewardChoices: [],
     time: 0, spawns: [], spawnIdx: 0, enemies: [], fireAt: 0, fx: [], boosts: [], notes: [],
@@ -149,8 +134,6 @@ export function ownedUnit(s: RunState, id: string): Unit | null {
   return s.grid.find(x => x?.id === id) ?? s.bench.find(x => x?.id === id) ?? null;
 }
 const maxed = (s: RunState, id: string) => (ownedUnit(s, id)?.star ?? 0) >= MAX_STAR;
-/** 이 판에 나오는 세력의 장수인가. */
-export const inRun = (s: RunState, id: string) => s.factions.includes(UNIT_BY_ID[id].faction);
 export const isLocked = (s: RunState, id: string) => s.locked.includes(id);
 
 /** 한 판에 잠글 수 있는 장수 수. 많이 잠그면 원하는 장수만 골라 나오게 되어 승급이 너무 쉬워진다. */
@@ -165,10 +148,16 @@ export function toggleLock(s: RunState, id: string): boolean {
   return true;
 }
 
-/** 상점에 올릴 장수 하나. 이 판의 세력에서, ★5를 채운 장수와 잠근 장수는 빼고 고른다(그 등급이 다 찼으면 다른 등급에서). */
+/**
+ * 장수가 56명이라 고르게 뽑으면 같은 장수를 다시 만나기 어렵다. 그래서 등급을 정한 뒤 이 몫만큼은
+ * 그 등급에서 이미 데리고 있는 장수 가운데서 고른다(★를 올릴 길). 나머지는 그 등급 전체에서.
+ */
+export const OWNED_BIAS = 0.4;
+
+/** 상점에 올릴 장수 하나. ★5를 채운 장수와 잠근 장수는 빼고 고른다(그 등급이 다 찼으면 다른 등급에서). */
 function rollUnit(s: RunState): string | null {
   const odds = shopOdds(s.wave, s.waves);
-  const pool = (tier: number) => UNITS.filter(def => def.cost === tier && inRun(s, def.id) && !maxed(s, def.id) && !isLocked(s, def.id));
+  const pool = (tier: number) => UNITS.filter(def => def.cost === tier && !maxed(s, def.id) && !isLocked(s, def.id));
   const weights = odds.map((w, i) => (pool(i + 1).length ? w : 0));
   const total = weights.reduce((a, b) => a + b, 0);
   if (total <= 0) return null;
@@ -176,7 +165,8 @@ function rollUnit(s: RunState): string | null {
   // 소수점 끝수로 끝까지 못 고르면 마지막으로 열린 등급.
   let tier = weights.reduce((last, w, i) => (w > 0 ? i + 1 : last), 1);
   for (const [i, w] of weights.entries()) { if (w > 0 && roll < w) { tier = i + 1; break; } roll -= w; }
-  return pick(s, pool(tier)).id;
+  const all = pool(tier), mine = all.filter(def => ownedUnit(s, def.id));
+  return pick(s, mine.length && rand(s) < OWNED_BIAS ? mine : all).id;
 }
 
 export function rollShop(s: RunState) {
@@ -263,14 +253,14 @@ export function sell(s: RunState, loc: Loc): boolean {
 /** 조합 재료의 ★과, 조합해서 나오는 ★. */
 export const COMBINE_FROM = 3, COMBINE_TO = 4;
 
+/** 조합으로 나올 수 있는 장수인가: 갖고 있지도 잠그지도 않았고, 재료도 아니다. */
+const combinable = (s: RunState, a: Unit, b: Unit) => (def: UnitDef) =>
+  def.id !== a.id && def.id !== b.id && !isLocked(s, def.id) && !ownedUnit(s, def.id);
+
 /**
- * 조합해서 나올 수 있는 장수: 이 판의 세력 가운데 아직 없는(재료 둘도 아닌) 장수, 잠그지 않은 장수.
+ * 조합해서 나올 수 있는 장수: 아직 없는(재료 둘도 아닌) 장수, 잠그지 않은 장수.
  * 재료 두 장수의 금 등급 사이(위로 한 등급까지)에서 고르고, 거기 아무도 없으면 아무 등급에서나.
  */
-/** 조합으로 나올 수 있는 장수인가: 이번 판 세력이고, 갖고 있지도 잠그지도 않았고, 재료도 아니다. */
-const combinable = (s: RunState, a: Unit, b: Unit) => (def: UnitDef) =>
-  def.id !== a.id && def.id !== b.id && inRun(s, def.id) && !isLocked(s, def.id) && !ownedUnit(s, def.id);
-
 function combinePool(s: RunState, a: Unit, b: Unit): string[] {
   const free = UNITS.filter(combinable(s, a, b));
   const lo = Math.min(UNIT_BY_ID[a.id].cost, UNIT_BY_ID[b.id].cost), hi = Math.max(UNIT_BY_ID[a.id].cost, UNIT_BY_ID[b.id].cost) + 1;
@@ -382,6 +372,12 @@ export function analyze(s: RunState): Analysis {
     if (active.includes('artofwar') && def.role === 'strategist') b.atk += 0.3;
     if (active.includes('rubicon') && ['caesar', 'cleopatra'].includes(unit.id)) { b.atk += 0.3; b.speed += 0.2; }
     if (active.includes('conquerors') && ['alexander', 'genghis'].includes(unit.id)) b.speed += 0.4;
+    if (active.includes('tigers') && ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'].includes(unit.id)) { b.atk += 0.3; b.speed += 0.2; }
+    if (active.includes('guards') && ['dianwei', 'xuchu'].includes(unit.id)) b.atk += 0.4;
+    if (active.includes('yiling') && unit.id === 'luxun') b.atk += 0.6;
+    if (active.includes('pillars') && ['lianpo', 'limu'].includes(unit.id)) { b.atk += 0.3; b.speed += 0.2; }
+    if (active.includes('troy') && ['achilles', 'odysseus'].includes(unit.id)) b.atk += 0.4;
+    if (active.includes('archers') && ['williamtell', 'robinhood'].includes(unit.id)) b.speed += 0.4;
     buffs.set(unit.uid, b);
   }
   const slowTier = tierOf('strategist');

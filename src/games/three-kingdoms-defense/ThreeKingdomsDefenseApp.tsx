@@ -19,11 +19,11 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  AWAKEN, AWAKEN_ATK, BENCH, bossesOf, COLS, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FORMATIONS, MAX_STAR, REROLL_COST, REWARDS, ROLES, ROWS, skillCd, skillOf, SYNERGIES, ULTIMATES, UNIT_BY_ID, UNITS, waveName,
-  type Buff, type Difficulty, type Faction, type RewardId,
+  AWAKEN, AWAKEN_ATK, BENCH, BIOS, bossesOf, COLS, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FORMATIONS, MAX_STAR, REROLL_COST, REWARDS, ROLES, ROWS, skillCd, skillOf, SYNERGIES, ULTIMATES, UNIT_BY_ID, waveName,
+  type Buff, type Difficulty, type RewardId,
 } from './data';
 import {
-  analyze, AWAKEN_MIN_STAR, buy, canCombine, canManage, chooseReward, clearedOf, combine, COMBINE_FROM, COMBINE_TO, continueEndless, draftFactions, extraOf, gridIndex, interestCap, isAwake, isLocked, LOCK_MAX, move, newRun, NO_BUFF, onGrid,
+  analyze, AWAKEN_MIN_STAR, buy, canCombine, canManage, chooseReward, clearedOf, combine, COMBINE_FROM, COMBINE_TO, continueEndless, extraOf, gridIndex, interestCap, isAwake, isLocked, LOCK_MAX, move, newRun, NO_BUFF, onGrid,
   ownedUnit, planTime, reroll, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleLock, toNextStar, unitAt, unitValue,
   type Analysis, type Loc, type RunState, type Unit,
 } from './engine';
@@ -59,7 +59,9 @@ const SEAL: Record<string, string> = {
   wei: '魏', shu: '蜀', wu: '吳', qun: '群', zhou: '戰', chu: '楚', west: '西', legend: '傳',
   spear: '槍', cavalry: '騎', archer: '弓', strategist: '策',
   peach: '義', cottage: '廬', redcliff: '火', chain: '環', emperor: '帝', betrayal: '叛',
+  tigers: '虎', guards: '衛', yiling: '夷',
   farewell: '別', hongmen: '宴', peerless: '霸', artofwar: '兵', rubicon: '渡', conquerors: '征',
+  pillars: '柱', troy: '馬', archers: '箭',
   fish: '魚', crane: '鶴', snake: '蛇',
 };
 const REWARD_SEAL: Record<RewardId, string> = { gold: '金', recruit: '才', tactics: '書', walls: '城', crossbow: '弩', saddle: '鐙', fire: '炎', pike: '矛', granary: '糧' };
@@ -82,10 +84,11 @@ const HELP_PAGES = [
     </ul>,
   },
   {
-    title: '고금의 장수 48명',
+    title: '고금의 장수 56명',
     body: <ul className="td-help">
       <li>삼국(위·촉·오·군웅)에 더해 춘추전국·초한·서방·전설의 장수가 나와요. 손무·백기, 항우·한신, 알렉산더·카이사르, 칭기즈 칸·잭 더 리퍼…</li>
-      <li>한 판에는 삼국 둘과 고금 둘, 네 세력만 나와요. 메뉴에서 이번 판 세력을 보고 다시 뽑을 수 있어요.</li>
+      <li>모든 판에 56명이 다 나와요. 이미 데리고 있는 장수는 모병 창에 더 자주 올라와 ★을 올리기 쉬워요.</li>
+      <li>장수에 마우스를 올리거나 장수를 누르면 어느 시대 누구인지 소개가 보여요.</li>
       <li>공격력은 장수의 무력(책사는 지력)에서 나와요. 같은 금 등급이라도 이름난 장수가 더 세요.</li>
       <li>새 세력 시너지: 춘추전국은 스킬 대기 감소, 초한은 우두머리 추가 피해, 서방은 공격력·속도, 전설은 체력이 적게 남은 적을 바로 쓰러뜨려요.</li>
     </ul>,
@@ -147,7 +150,7 @@ function Portrait({ id, star = 1, className = 'td-portrait' }: { id: string; sta
   return <canvas ref={ref} className={className} aria-hidden="true" />;
 }
 
-/** 메뉴의 군주 전신상. 깃발이 펄럭이도록 이 캔버스만 따로 움직인다. */
+/** 메뉴의 군주 전신상. 숨 쉬고 이따금 무기를 휘두르도록 이 캔버스만 따로 움직인다(움직임 줄이기면 한 장만). */
 function Hero({ id }: { id: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -156,7 +159,7 @@ function Hero({ id }: { id: string }) {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     const loop = (now: number) => {
-      drawBust(el, id, { full: true, t: calm ? 0 : now / 1000 });
+      drawBust(el, id, { full: true, t: calm ? undefined : now / 1000 });
       if (!calm) frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
@@ -218,6 +221,7 @@ function UnitTip({ tip, buff, awake, id }: { tip: Tip; buff?: Required<Buff>; aw
   return (
     <div ref={ref} id={id} role="tooltip" className="td-tip" style={{ '--td-faction': FACTIONS[def.faction].color, left: pos?.left ?? -9999, top: pos?.top ?? 0 } as CSSProperties}>
       <p className="td-tip-name"><b>{def.name}</b><span className="td-info-star" data-star={tip.star}>{starText(tip.star)}</span>{progress && <small className="td-tip-next">{progress}</small>}</p>
+      <p className="td-tip-bio"><b>{BIOS[tip.id][0]}</b> {BIOS[tip.id][1]}</p>
       <p className="td-tip-tags"><Seal k={def.faction} />{FACTIONS[def.faction].name}<Seal k={def.role} />{ROLES[def.role].name}<span className="td-tip-cost">금 {def.cost}</span></p>
       <p className="td-tip-attrs"><span data-key={def.role !== 'strategist' || undefined}>무력 <b>{def.might}</b></span><span data-key={def.role === 'strategist' || undefined}>지력 <b>{def.wit}</b></span></p>
       <dl className="td-tip-stats">
@@ -288,10 +292,9 @@ function reachOf(unit: Unit, a: Analysis, r: number, c: number, strong: boolean)
 
 /** 저장해 둔 판의 짧은 설명(메뉴의 「이어하기」 단추). */
 const savedText = (run: RunState) => runSummary(run, DIFFICULTIES[run.difficulty].name);
-/** 세력 넷을 「위·오·초한·전설」처럼. */
-const factionText = (list: readonly Faction[]) => list.map(f => FACTIONS[f].name).join('·');
+/** 판의 씨앗. */
 const newSeed = () => (Math.random() * 2 ** 31) | 0;
-/** 싸우는 중에는 이만큼(ms)마다 저장한다. 정비·보상·판이 바뀌는 때는 곧바로. */
+/** 같은 단계 안에서는 이만큼(ms)마다 저장한다. 단계가 바뀌는 때는 곧바로, 그 사이의 변화는 간격 끝에 한 번 더. */
 const SAVE_EVERY_MS = 1000;
 
 export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GameProps) {
@@ -301,8 +304,6 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 메뉴에서 이어 할 수 있는 판. */
   const [saved, setSaved] = useState(() => readSavedRun());
   const [difficulty, setDifficulty] = useState<Difficulty>(() => resumed?.run.difficulty ?? readDifficulty());
-  /** 다음 판에 나올 세력. 메뉴에서 보고 다시 뽑는다. 판을 열 때마다 다음 판 몫을 새로 뽑아 둔다. */
-  const [factions, setFactions] = useState<Faction[]>(() => draftFactions(newSeed()));
   const [screen, setScreen] = useState<'menu' | 'playing'>(resumed ? 'playing' : 'menu');
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion(v => v + 1), []);
@@ -338,6 +339,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const run = useRef<RunState | null>(resumed?.run ?? null);
   /** 이 판이 지난번 세션들에서 쓴 플레이 시간(이어 하면 기록의 걸린 시간에 더한다). */
   const playedBefore = useRef<PlayedTime>(resumed?.played ?? { ms: 0, reported: 0 });
+  /**
+   * 판이 끝나면 한 번만 기록한다(아래 효과). 평정한 판을 추가 웨이브로 이으면 끝날 때 추가 웨이브(endless) 기록을 한 번 더 남긴다.
+   * 저장해 둔 평정 판을 다시 열면 평정 기록은 이미 냈으므로 낸 것으로 친다.
+   */
+  const reported = useRef<{ run: RunState; endless: boolean } | null>(resumed?.run.phase === 'won' ? { run: resumed.run, endless: false } : null);
   const persistRef = useRef<(force?: boolean) => void>(() => undefined);
   const canvas = useRef<HTMLCanvasElement>(null);
   const s = run.current;
@@ -364,14 +370,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     play.reset();
     clearRun();
     playedBefore.current = { ms: 0, reported: 0 };
-    run.current = newRun(difficulty, newSeed(), factions);
-    setFactions(draftFactions(newSeed()));
+    run.current = newRun(difficulty, newSeed());
     safeSetItem(DIFF_KEY, difficulty);
     setSelected(null); setCombining(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
     refresh();
-  }, [difficulty, factions, play, refresh]);
+  }, [difficulty, play, refresh]);
 
   /** 메뉴의 「이어하기」: 저장해 둔 판으로 돌아간다. */
   const resume = useCallback(() => {
@@ -381,6 +386,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     play.reset();
     playedBefore.current = got.played;
     run.current = got.run;
+    if (got.run.phase === 'won') reported.current = { run: got.run, endless: false };
     setDifficulty(got.run.difficulty);
     setSelected(null); setCombining(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
     cam.current = NO_CAMERA; setZoom(1);
@@ -388,7 +394,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     refresh();
   }, [play, refresh]);
 
-  /** 메뉴로: 하던 판은 저장해 두고(끝난 판이면 지운다) 메뉴의 「이어하기」로 돌아올 수 있게 한다. 판을 버리는 것은 「새로 출진」. */
+  /** 메뉴로: 하던 판은 저장해 두고(성이 뚫린 판이면 지운다) 메뉴의 「이어하기」로 돌아올 수 있게 한다. 판을 버리는 것은 「새로 출진」. */
   const toMenu = useCallback(() => {
     play.flush();
     persistRef.current(true);
@@ -396,14 +402,22 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     run.current = null; setScreen('menu'); setPaused(false); setCombining(null);
   }, [play]);
 
-  // ── 저장: 판이 바뀔 때마다(싸우는 중에는 SAVE_EVERY_MS마다), 그리고 창을 숨기거나 닫을 때. 끝난 판은 지운다. ──
+  // ── 저장: 판이 바뀔 때마다(싸우는 중에는 SAVE_EVERY_MS마다), 그리고 창을 숨기거나 닫을 때. 성이 뚫린 판은 지운다. ──
   const savedAt = useRef({ at: 0, phase: '' });
+  const trailing = useRef<number | null>(null);
   const persist = useCallback((force = false) => {
     const cur = run.current;
     if (!cur || screen !== 'playing') return;
-    if (cur.phase === 'won' || cur.phase === 'lost') { clearRun(); return; }
+    if (cur.phase === 'lost') { clearRun(); return; }
+    // 평정 판은 평정 기록을 낸 뒤에만 둔다. 그 전에 창이 닫히면 앞서 둔 전투 저장본이 남아, 다시 열면 마지막 전투를 마치며 기록한다.
+    if (cur.phase === 'won' && reported.current?.run !== cur) return;
     const now = performance.now();
-    if (!force && cur.phase === savedAt.current.phase && now - savedAt.current.at < SAVE_EVERY_MS) return;
+    if (!force && cur.phase === savedAt.current.phase && now - savedAt.current.at < SAVE_EVERY_MS) {
+      // 간격 안의 변화(사기·팔기·옮기기)는 버리지 않고 간격이 끝날 때 한 번 더 저장한다. 다시 그리기만 할 때 매번 쓰지는 않는다.
+      if (trailing.current === null) trailing.current = window.setTimeout(() => { trailing.current = null; persistRef.current(true); }, SAVE_EVERY_MS - (now - savedAt.current.at));
+      return;
+    }
+    if (trailing.current !== null) { window.clearTimeout(trailing.current); trailing.current = null; }
     savedAt.current = { at: now, phase: cur.phase };
     saveRun(cur, { ms: playedBefore.current.ms + clock.elapsed(), reported: playedBefore.current.reported + play.reportedMs() });
   }, [screen, clock, play]);
@@ -415,7 +429,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const onLeave = () => persistRef.current(true);
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onLeave);
-    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onLeave); };
+    return () => {
+      document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onLeave);
+      if (trailing.current !== null) window.clearTimeout(trailing.current);
+    };
   }, []);
 
   // 정비 시간도 흐르므로 정비 중에도 다른 창으로 가면 멈춘다.
@@ -799,6 +816,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     playedBefore.current = { ms: playedBefore.current.ms, reported: playedBefore.current.ms };
     play.markReported();
     setRewards(null);
+    setPaused(false); // 저장해 둔 평정 판을 이어하기로 열면 멈춘 채로 시작하므로, 이어 싸울 때 푼다
     drainNotes();
     refresh();
   }, [refresh, drainNotes, play]);
@@ -854,9 +872,6 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     };
   }, [screen, paused, help, over, selected, combining, doBuy, doReroll, doBattle, doSell, doCombine, doReward, cycleSpeed, zoomBy, resetZoom]);
 
-  // 판이 끝나면 한 번만 기록한다.
-  // 평정한 판을 추가 웨이브로 이으면, 끝날 때 추가 웨이브(endless) 기록을 한 번 더 남긴다.
-  const reported = useRef<{ run: RunState; endless: boolean } | null>(null);
   useEffect(() => {
     const cur = run.current;
     const endless = !!cur?.endless;
@@ -872,6 +887,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         awakened: cur.awakened.length, bosses: cur.stats.bosses, extra: extraOf(cur),
       },
     }));
+    persistRef.current(true); // 이제 평정 판을 둔다(새로고침해도 추가 웨이브를 고를 수 있게)
   }, [over, records, clock, play]);
 
   if (screen === 'menu' || !s || !analysis) {
@@ -908,24 +924,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 );
               })}
             </fieldset>
-            <div className="td-draft" role="group" aria-label="이번 판에 나올 세력">
-              <p className="td-draft-head">이번 판 세력 <small>장수 {UNITS.filter(u => factions.includes(u.faction)).length}명</small></p>
-              <ul className="td-draft-list">
-                {factions.map(f => (
-                  <li key={f} style={{ '--td-faction': FACTIONS[f].color } as CSSProperties}>
-                    <span className="td-draft-seal" aria-hidden="true" lang="zh-Hant">{SEAL[f]}</span>
-                    <b>{FACTIONS[f].name}</b>
-                    <small>{UNITS.filter(u => u.faction === f && u.cost >= 3).map(u => u.name).join('·')}</small>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" className="td-secondary td-draft-again" onClick={() => setFactions(draftFactions(newSeed()))}>
-                <ArrowsClockwiseIcon size={14} weight="bold" aria-hidden="true" /> 세력 다시 뽑기
-              </button>
-            </div>
             {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>이어하기<small>{savedText(saved.run)}</small></button>}
             <button type="button" className="td-primary td-start" onClick={start}>{saved ? '새로 출진' : '출진'}</button>
-            <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.waves === 20 ? '20~30' : '35~45'}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>
+            <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>
           </section>
         </main>
         {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
@@ -974,12 +975,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <b>{s.hp}</b><small>/{s.maxHp}</small>
           <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
         </span>
-        <span className="td-chip"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>{manage && interest > 0 && <small className="td-gain">이자 +{interest}</small>}</span>
+        <span className="td-chip"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>{manage && interest > 0 && <small className="td-gain"><span className="td-gain-word">이자 </span>+{interest}</small>}</span>
         <span className="td-chip"><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label" data-show="">장수</span><b>{onGrid(s).length}</b></span>
         {s.awakened.length > 0 && <span className="td-chip"><span className="td-chip-label" data-show="">각성</span><b className="td-chip-gold">{s.awakened.length}</b></span>}
         {battling && <span className="td-chip td-chip-text"><span className="td-chip-label" data-show="">남은 적</span><b>{s.spawns.length - s.spawnIdx + s.enemies.length}</b></span>}
         {plan && (
-          <span className="td-chip td-clock" data-soon={planLeft <= 5 || undefined} aria-live="off">
+          <span className="td-chip td-clock" data-soon={planLeft <= 5 || undefined} data-wait={(planLeft === 0 && onGrid(s).length === 0) || undefined} aria-live="off">
             {planLeft === 0 && onGrid(s).length === 0
               ? <span className="td-chip-label" data-show="">장수를 세우면 바로 출진해요</span>
               : <><span className="td-chip-label" data-show="">출진까지</span><b>{planLeft}</b><small>초</small></>}
@@ -1002,9 +1003,6 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         </div>
 
         <aside className="td-side" aria-label="전황">
-          <p className="td-run-factions" aria-label={`이번 판 세력: ${factionText(s.factions)}`}>
-            {s.factions.map(f => <span key={f} className="td-run-faction"><Seal k={f} />{FACTIONS[f].name}</span>)}
-          </p>
           {analysis.events.length > 0 && (
             <section>
               <h2>연의 사건</h2>
@@ -1087,8 +1085,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             <div className="td-info" style={{ '--td-faction': FACTIONS[selDef.faction].color } as CSSProperties}>
               <Portrait id={selUnit.id} star={selUnit.star} className="td-info-face" />
               <div className="td-info-body">
-                <p className="td-info-name"><b>{selDef.name}</b> <span className="td-info-star" data-star={selUnit.star}>{starText(selUnit.star)}</span>{selUnit.star < MAX_STAR && <small className="td-info-next">{nextStarText(selUnit)}</small>}</p>
+                <p className="td-info-name"><b>{selDef.name}</b> <span className="td-info-seals" aria-hidden="true"><Seal k={selDef.faction} /><Seal k={selDef.role} /><small>{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</small></span><span className="td-info-star" data-star={selUnit.star}>{starText(selUnit.star)}</span>{selUnit.star < MAX_STAR && <small className="td-info-next">{nextStarText(selUnit)}</small>}</p>
                 <p className="td-info-tags"><Seal k={selDef.faction} /> {FACTIONS[selDef.faction].name} <Seal k={selDef.role} /> {ROLES[selDef.role].name}<span className="td-info-attr">{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span></p>
+                <p className="td-info-bio" title={BIOS[selUnit.id][1]}><b>{BIOS[selUnit.id][0]}</b> {BIOS[selUnit.id][1]}</p>
                 <dl className="td-info-stats">
                   <StatBar label="공격" value={Math.round(selStats!.dmg)} max={300} />
                   <StatBar label="속도" value={1 / selStats!.interval} max={2.5} text={`${selStats!.interval.toFixed(2)}초`} />
