@@ -97,7 +97,7 @@ const HELP_PAGES = [
     </ul>,
   },
   {
-    title: '고금의 장수 56명',
+    title: `고금의 장수 ${UNITS.length}명`,
     body: <ul className="td-help">
       <li>삼국(위·촉·오·군웅)에 더해 춘추전국·초한·서방·전설의 장수가 나와요. 손무·백기, 항우·한신, 알렉산더·카이사르, 칭기즈 칸·잭 더 리퍼…</li>
       <li>장수는 등급이 정해져 있어요: 희귀 {generalsOf(3).length}명, 전설 {generalsOf(4).length}명, 고대 {generalsOf(5).length}명. 같은 장수가 둘 나올 수도 있어요.</li>
@@ -169,9 +169,9 @@ const sameLoc = (a: Loc | null, b: Loc | null) => !!a && !!b && a.kind === b.kin
  * [id, 등급, 행, 열]. 학익진(V)은 왼쪽 성 쪽을, 어린진(△)은 오른쪽을 본다.
  */
 const MENU_ARMY: [string, Grade, number, number][] = [
-  ['guanyu', 4, 2, 3], ['liubei', 3, 3, 2], ['zhaoyun', 4, 4, 2], ['zhangfei', 3, 5, 3],
+  ['guanyu', 4, 2, 3], ['liubei', 3, 3, 2], ['zhaoyun', 4, 4, 2], ['zhangfei', 4, 5, 3],
   ['lubu', 5, 3, 6], ['zhugeliang', 5, 2, 5], ['sunshangxiang', 3, 4, 5],
-  ['huangzhong', 3, 0, 1], ['caocao', 4, 0, 6], ['xiangyu', 5, 7, 4], ['troop-archer', 2, 7, 1], ['troop-spear', 1, 1, 7], ['troop-cavalry', 2, 6, 7],
+  ['huangzhong', 3, 0, 1], ['caocao', 5, 0, 6], ['xiangyu', 5, 7, 4], ['troop-archer', 2, 7, 1], ['troop-spear', 1, 1, 7], ['troop-cavalry', 2, 6, 7],
 ];
 /** [종류, 순환로 위 출발 거리]. 진영에서 내려오는 우두머리(음수)와 안쪽 고리를 도는 무리. */
 const MENU_FOES: [EnemyKind, number][] = [

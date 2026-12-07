@@ -64,7 +64,7 @@ export const FACTIONS: Record<Faction, { name: string; color: string }> = {
   legend: { name: '전설', color: '#c23f86' },
 };
 
-/** 삼국 넷과 다른 시대 넷. 모든 판에 여덟 세력 56명이 다 나온다. */
+/** 삼국 넷과 다른 시대 넷. 모든 판에 여덟 세력 80명이 다 나온다. */
 export const THREE_KINGDOMS: readonly Faction[] = ['wei', 'shu', 'wu', 'qun'];
 export const ANCIENTS: readonly Faction[] = ['zhou', 'chu', 'west', 'legend'];
 export const ALL_FACTIONS: readonly Faction[] = [...THREE_KINGDOMS, ...ANCIENTS];
@@ -82,7 +82,7 @@ export const ROLES: Record<Role, { name: string; range: number; targets: number;
 
 /**
  * 등급. 뽑기와 합성으로 오른다. 일반·숙련·정예는 이름 없는 병사(병종만 있다), 희귀·전설·고대는 이름 있는 장수다.
- * 장수는 등급이 정해져 있다(희귀 36명, 전설 11명, 고대 9명). 병사는 같은 병종이 세 등급을 오간다.
+ * 장수는 등급이 정해져 있다: 세력마다 고대 1 · 전설 3 · 희귀 6명(모두 희귀 48, 전설 24, 고대 8). 그 세력에서 이름난 순서로 나눴다. 병사는 같은 병종이 세 등급을 오간다.
  */
 export type Grade = 0 | 1 | 2 | 3 | 4 | 5;
 export const GRADES: readonly { name: string; color: string }[] = [
@@ -143,67 +143,91 @@ export const UNITS: UnitDef[] = [
   // 위
   u('xuchu', '허저', 'wei', 'spear', 3, 1.0, 96, 36),
   u('xiahouyuan', '하후연', 'wei', 'archer', 3, 0.9, 90, 60),
-  u('xiahoudun', '하후돈', 'wei', 'cavalry', 3, 1.2, 92, 58),
+  u('xiahoudun', '하후돈', 'wei', 'cavalry', 4, 1.2, 92, 58),
   u('guojia', '곽가', 'wei', 'strategist', 3, 1.6, 15, 98),
   u('zhangliao', '장료', 'wei', 'cavalry', 4, 1.1, 93, 78),
   u('dianwei', '전위', 'wei', 'spear', 3, 1.1, 95, 35),
   u('caocao', '조조', 'wei', 'strategist', 5, 1.3, 72, 91),
+  u('simayi', '사마의', 'wei', 'strategist', 4, 1.4, 63, 99),
+  u('xuhuang', '서황', 'wei', 'cavalry', 3, 1.2, 90, 72),
+  u('zhanghe', '장합', 'wei', 'spear', 3, 1, 89, 75),
   // 촉
   u('liubei', '유비', 'shu', 'archer', 3, 1.0, 75, 76),
-  u('zhangfei', '장비', 'shu', 'spear', 3, 1.1, 98, 30),
+  u('zhangfei', '장비', 'shu', 'spear', 4, 1.1, 98, 30),
   u('huangzhong', '황충', 'shu', 'archer', 3, 1.0, 93, 60),
   u('guanyu', '관우', 'shu', 'cavalry', 4, 1.2, 97, 75),
   u('zhaoyun', '조운', 'shu', 'spear', 4, 0.8, 96, 76),
-  u('machao', '마초', 'shu', 'cavalry', 5, 1.0, 97, 50),
+  u('machao', '마초', 'shu', 'cavalry', 3, 1.0, 97, 50),
   u('zhugeliang', '제갈량', 'shu', 'strategist', 5, 1.2, 38, 100),
+  u('weiyan', '위연', 'shu', 'cavalry', 3, 1.1, 91, 55),
+  u('jiangwei', '강유', 'shu', 'spear', 3, 1, 89, 90),
+  u('pangtong', '방통', 'shu', 'strategist', 3, 1.5, 30, 97),
   // 오
   u('huanggai', '황개', 'wu', 'spear', 3, 1.0, 83, 68),
   u('taishici', '태사자', 'wu', 'archer', 3, 1.0, 93, 66),
   u('ganning', '감녕', 'wu', 'cavalry', 3, 1.1, 94, 70),
   u('sunshangxiang', '손상향', 'wu', 'archer', 3, 0.8, 84, 62),
-  u('zhouyu', '주유', 'wu', 'strategist', 4, 1.4, 70, 96),
+  u('zhouyu', '주유', 'wu', 'strategist', 5, 1.4, 70, 96),
   u('luxun', '육손', 'wu', 'strategist', 4, 1.4, 60, 96),
-  u('sunce', '손책', 'wu', 'cavalry', 5, 1.0, 92, 74),
+  u('sunce', '손책', 'wu', 'cavalry', 4, 1.0, 92, 74),
+  u('sunquan', '손권', 'wu', 'archer', 3, 1, 72, 82),
+  u('sunjian', '손견', 'wu', 'cavalry', 3, 1.1, 91, 70),
+  u('lvmeng', '여몽', 'wu', 'spear', 4, 1, 84, 90),
   // 군웅
   u('huaxiong', '화웅', 'qun', 'spear', 3, 1.1, 90, 40),
-  u('yuanshao', '원소', 'qun', 'archer', 3, 0.9, 69, 70),
-  u('dongzhuo', '동탁', 'qun', 'spear', 3, 1.3, 86, 65),
-  u('diaochan', '초선', 'qun', 'strategist', 3, 1.5, 26, 80),
-  u('yanliang', '안량', 'qun', 'cavalry', 4, 1.1, 93, 40),
+  u('yuanshao', '원소', 'qun', 'archer', 4, 0.9, 69, 70),
+  u('dongzhuo', '동탁', 'qun', 'spear', 4, 1.3, 86, 65),
+  u('diaochan', '초선', 'qun', 'strategist', 4, 1.5, 26, 80),
+  u('yanliang', '안량', 'qun', 'cavalry', 3, 1.1, 93, 40),
   u('gongsunzan', '공손찬', 'qun', 'archer', 3, 0.9, 82, 62),
   u('lubu', '여포', 'qun', 'cavalry', 5, 1.0, 100, 26),
+  u('chengong', '진궁', 'qun', 'strategist', 3, 1.5, 52, 91),
+  u('gaoshun', '고순', 'qun', 'spear', 3, 1, 87, 60),
+  u('wenchou', '문추', 'qun', 'cavalry', 3, 1.1, 93, 30),
   // 춘추전국
   u('lianpo', '염파', 'zhou', 'spear', 3, 1.1, 88, 70),
   u('yangyouji', '양유기', 'zhou', 'archer', 3, 1.0, 90, 50),
-  u('jingke', '형가', 'zhou', 'spear', 3, 0.9, 80, 62),
-  u('wuqi', '오기', 'zhou', 'cavalry', 3, 1.1, 85, 90),
+  u('jingke', '형가', 'zhou', 'spear', 4, 0.9, 80, 62),
+  u('wuqi', '오기', 'zhou', 'cavalry', 4, 1.1, 85, 90),
   u('baiqi', '백기', 'zhou', 'cavalry', 4, 1.1, 95, 88),
   u('limu', '이목', 'zhou', 'archer', 3, 1.0, 86, 88),
   u('sunwu', '손무', 'zhou', 'strategist', 5, 1.3, 60, 100),
+  u('sunbin', '손빈', 'zhou', 'strategist', 3, 1.4, 40, 97),
+  u('wangjian', '왕전', 'zhou', 'spear', 3, 1.1, 88, 90),
+  u('wuzixu', '오자서', 'zhou', 'cavalry', 3, 1.1, 86, 92),
   // 초한
   u('fankuai', '번쾌', 'chu', 'spear', 3, 1.1, 94, 40),
-  u('liubang', '유방', 'chu', 'archer', 3, 1.0, 70, 75),
+  u('liubang', '유방', 'chu', 'archer', 4, 1.0, 70, 75),
   u('yuji', '우희', 'chu', 'strategist', 3, 1.4, 40, 78),
   u('yingbu', '영포', 'chu', 'cavalry', 3, 1.1, 92, 55),
   u('hanxin', '한신', 'chu', 'strategist', 4, 1.3, 80, 99),
   u('fanzeng', '범증', 'chu', 'strategist', 3, 1.5, 30, 92),
   u('xiangyu', '항우', 'chu', 'cavalry', 5, 1.0, 100, 62),
+  u('zifang', '장자방', 'chu', 'strategist', 4, 1.4, 32, 99),
+  u('jibu', '계포', 'chu', 'spear', 3, 1, 86, 62),
+  u('pengyue', '팽월', 'chu', 'archer', 3, 0.9, 84, 70),
   // 서방
   u('leonidas', '레오니다스', 'west', 'spear', 3, 1.0, 93, 70),
   u('odysseus', '오디세우스', 'west', 'archer', 3, 1.0, 85, 96),
   u('cleopatra', '클레오파트라', 'west', 'strategist', 3, 1.5, 30, 94),
-  u('hannibal', '한니발', 'west', 'cavalry', 3, 1.2, 86, 97),
+  u('hannibal', '한니발', 'west', 'cavalry', 4, 1.2, 86, 97),
   u('caesar', '카이사르', 'west', 'strategist', 4, 1.3, 82, 97),
   u('achilles', '아킬레우스', 'west', 'spear', 4, 0.9, 99, 55),
   u('alexander', '알렉산더', 'west', 'cavalry', 5, 1.0, 95, 92),
+  u('hector', '헥토르', 'west', 'spear', 3, 1, 96, 72),
+  u('scipio', '스키피오', 'west', 'cavalry', 3, 1.1, 88, 95),
+  u('archimedes', '아르키메데스', 'west', 'strategist', 3, 1.5, 15, 100),
   // 전설
   u('robinhood', '로빈 후드', 'legend', 'archer', 3, 0.9, 88, 70),
   u('jack', '잭 더 리퍼', 'legend', 'spear', 3, 0.9, 78, 88),
-  u('joan', '잔 다르크', 'legend', 'strategist', 3, 1.4, 70, 82),
+  u('joan', '잔 다르크', 'legend', 'strategist', 4, 1.4, 70, 82),
   u('attila', '아틸라', 'legend', 'cavalry', 3, 1.0, 92, 72),
   u('arthur', '아서 왕', 'legend', 'spear', 4, 1.0, 94, 80),
   u('williamtell', '윌리엄 텔', 'legend', 'archer', 3, 1.1, 84, 70),
   u('genghis', '칭기즈 칸', 'legend', 'archer', 5, 0.7, 90, 92),
+  u('napoleon', '나폴레옹', 'legend', 'strategist', 4, 1.3, 75, 98),
+  u('saladin', '살라딘', 'legend', 'cavalry', 3, 1, 88, 88),
+  u('richard', '사자심왕 리처드', 'legend', 'spear', 3, 1, 95, 62),
 ];
 /** 장수와 병사 모두. */
 export const UNIT_BY_ID = Object.fromEntries([...UNITS, ...Object.values(TROOPS)].map(def => [def.id, def])) as Record<string, UnitDef>;
@@ -222,6 +246,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   zhangliao: ['삼국지 위나라 장수', '합비에서 팔백 기로 손권의 대군을 흔든 맹장. 그 이름에 우는 아이도 그쳤다'],
   dianwei: ['삼국지 위나라 장수', '여든 근 쇠극 두 자루를 휘두른 조조의 호위. 완성에서 문을 막고 선 채 숨을 거뒀다'],
   caocao: ['삼국지 위나라의 주인', '「치세의 능신, 난세의 간웅」. 북방을 평정한 난세의 패자'],
+  simayi: ['삼국지 위나라 책사', '제갈량의 북벌을 끝내 버텨 낸 맞수. 그 손자가 삼국을 하나로 묶었다'],
+  xuhuang: ['삼국지 위나라 장수', '큰 도끼를 든 명장. 번성 포위를 풀며 관우의 진 깊숙이 곧장 들어갔다'],
+  zhanghe: ['삼국지 위나라 장수', '형세에 따라 진을 바꾸는 데 능해 제갈량도 꺼린 오자양장의 하나'],
   liubei: ['삼국지 촉나라의 주인', '돗자리 장수에서 황제가 된 인덕의 군주. 도원에서 관우·장비와 형제를 맺었다'],
   zhangfei: ['삼국지 촉나라 장수', '장판교에서 홀로 호통쳐 조조의 대군을 멈춰 세운 맹장'],
   huangzhong: ['삼국지 촉나라 장수', '예순 넘어 정군산에서 하후연을 벤 백발의 명궁'],
@@ -229,6 +256,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   zhaoyun: ['삼국지 촉나라 장수', '장판파에서 아두를 품고 조조군 한가운데를 휘저은 상산의 조자룡'],
   machao: ['삼국지 촉나라 장수', '동관에서 조조가 수염을 자르고 전포를 버리고 달아나게 한 서량의 「금마초」'],
   zhugeliang: ['삼국지 촉나라 승상', '삼고초려 끝에 나선 와룡. 천하삼분지계와 적벽의 동남풍'],
+  weiyan: ['삼국지 촉나라 장수', '한중을 지킨 맹장. 자오곡으로 장안을 치자는 대담한 계책을 냈다'],
+  jiangwei: ['삼국지 촉나라 장수', '제갈량이 「기린아」라 부르며 뒤를 맡긴 장수. 아홉 번 북벌에 나섰다'],
+  pangtong: ['삼국지 촉나라 책사', '「와룡과 봉추 가운데 하나만 얻어도 천하를 얻는다」의 봉추'],
   huanggai: ['삼국지 오나라 장수', '고육지계로 매를 맞고 거짓 항복해 적벽에 불을 지른 노장'],
   taishici: ['삼국지 오나라 장수', '손책과 일대일로 맞붙었던 명궁. 신의로 이름난 장수'],
   ganning: ['삼국지 오나라 장수', '방울 소리로 이름난 강적 출신. 백 기로 조조의 진영을 밤에 휘저었다'],
@@ -236,6 +266,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   zhouyu: ['삼국지 오나라 도독', '적벽에서 화공으로 조조의 대군을 불태운 미주랑'],
   luxun: ['삼국지 오나라 도독', '백면서생이라 얕보였으나 이릉에서 칠백 리 진영을 불태워 유비를 꺾었다'],
   sunce: ['삼국지 오나라 장수', '스무 살 남짓에 강동을 평정한 「소패왕」'],
+  sunquan: ['삼국지 오나라의 주인', '푸른 눈에 붉은 수염의 군주. 조조가 「아들을 낳으려면 손권 같아야」라 했다'],
+  sunjian: ['삼국지 오나라의 기틀', '「강동의 범」. 낙양에 가장 먼저 들어가 전국옥새를 건졌다'],
+  lvmeng: ['삼국지 오나라 도독', '글을 몰라 놀림받다 공부해 「괄목상대」를 남겼다. 흰옷으로 강을 건너 형주를 빼앗았다'],
   huaxiong: ['삼국지 군웅 · 동탁의 장수', '연합군 장수들을 잇달아 벤 맹장. 관우가 데운 술이 식기 전에 베였다'],
   yuanshao: ['삼국지 군웅', '사대에 걸쳐 삼공을 낸 명문가의 맹주. 관도에서 조조에게 졌다'],
   dongzhuo: ['삼국지 군웅', '어린 황제를 끼고 낙양을 쥔 폭군. 양아들 여포의 손에 죽었다'],
@@ -243,6 +276,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   yanliang: ['삼국지 군웅 · 원소의 장수', '원소군 으뜸 맹장. 백마에서 관우의 일격에 쓰러졌다'],
   gongsunzan: ['삼국지 군웅', '흰 말 탄 활 기병 「백마의종」을 이끌고 북방 오환을 떨게 한 장수'],
   lubu: ['삼국지 군웅', '「사람 중엔 여포, 말 중엔 적토」. 방천화극의 천하무쌍'],
+  chengong: ['삼국지 군웅 · 여포의 책사', '조조를 버리고 여포를 도왔으나 계책이 쓰이지 않았다. 하비에서 죽음을 택했다'],
+  gaoshun: ['삼국지 군웅 · 여포의 장수', '칠백 정예 「함진영」으로 맞서는 진마다 무너뜨린 청렴한 장수'],
+  wenchou: ['삼국지 군웅 · 원소의 장수', '안량과 함께 하북의 두 기둥. 조운과 수십 합을 겨뤘다'],
   lianpo: ['전국시대 조나라 장수', '인상여에게 가시나무를 지고 사죄한 「문경지교」의 노장'],
   yangyouji: ['춘추시대 초나라 장수', '백 걸음 밖 버들잎을 맞힌 「백보천양」의 신궁'],
   jingke: ['전국시대 자객', '진왕을 찌르러 역수를 건넌 자객. "장사 한번 가면 돌아오지 않으리"'],
@@ -250,6 +286,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   baiqi: ['전국시대 진나라 장수', '장평에서 조나라 대군을 무너뜨려 「인도(사람 백정)」라 불린 장수'],
   limu: ['전국시대 조나라 장수', '북방에서 짐짓 약한 척하다 흉노 대군을 에워싸 무찌른 명장'],
   sunwu: ['춘추시대 오나라 병법가', '「지피지기면 백전불태」. 「손자병법」을 쓴 병법의 성인'],
+  sunbin: ['전국시대 제나라 병법가', '다리를 잘리고도 마릉에서 방연을 꺾은 병법가. 「손빈병법」을 남겼다'],
+  wangjian: ['전국시대 진나라 장수', '「초를 치려면 육십만」이라 버텨 끝내 초나라를 무너뜨린 노장'],
+  wuzixu: ['춘추시대 오나라 장수', '하룻밤에 머리가 세었다는 복수의 화신. 오나라를 강국으로 키웠다'],
   fankuai: ['초한전쟁 한나라 장수', '개 잡던 백정 출신 맹장. 홍문연에 뛰어들어 유방을 구했다'],
   liubang: ['초한전쟁 한나라 고조', '시골 정장에서 항우를 꺾고 한나라를 연 황제'],
   yuji: ['초한전쟁 항우의 연인', '해하의 사면초가 속에서 항우와 마지막 노래를 나눈 우미인'],
@@ -257,6 +296,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   hanxin: ['초한전쟁 한나라 대장군', '남의 가랑이 밑을 기었던 사내. 배수진으로 조나라를 꺾은 「국사무쌍」'],
   fanzeng: ['초한전쟁 항우의 책사', '항우가 「아부」라 받든 노책사. 홍문연에서 유방을 놓치자 옥두를 깨뜨렸다'],
   xiangyu: ['초한전쟁 서초패왕', '「힘은 산을 뽑고 기개는 세상을 덮는다」. 오추마를 탄 패왕'],
+  zifang: ['초한전쟁 한나라 책사', '장막 안에서 천 리 밖 승부를 정한 한초삼걸. 이름은 장량, 자는 자방'],
+  jibu: ['초한전쟁 초나라 장수', '「황금 백 근보다 계포의 한 번 승낙」. 약속을 목숨처럼 지킨 장수'],
+  pengyue: ['초한전쟁 장수', '거야 호수의 어부 출신 유격대장. 항우의 군량길을 거듭 끊었다'],
   leonidas: ['고대 그리스 스파르타의 왕', '테르모필레에서 삼백 명으로 페르시아 대군을 막아 선 왕'],
   odysseus: ['고대 그리스 이타카의 왕', '트로이 목마를 꾸며 십 년 전쟁을 끝낸 꾀 많은 영웅'],
   cleopatra: ['고대 이집트의 마지막 여왕', '카이사르와 안토니우스를 사로잡은 나일의 여왕'],
@@ -264,6 +306,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   caesar: ['고대 로마 장군', '「주사위는 던져졌다」. 루비콘을 건너 로마를 쥔 독재관'],
   achilles: ['고대 그리스 전설의 영웅', '트로이 성 앞에서 헥토르를 쓰러뜨린 발 빠른 용사. 약점은 발뒤꿈치 하나'],
   alexander: ['고대 마케도니아 왕', '서른 남짓에 그리스에서 인도 언저리까지 정복한 대왕'],
+  hector: ['고대 그리스 전설 트로이의 왕자', '트로이 성문 앞을 끝까지 지킨 「투구가 빛나는」 영웅'],
+  scipio: ['고대 로마 장군', '자마에서 한니발을 꺾고 「아프리카누스」라는 이름을 얻었다'],
+  archimedes: ['고대 그리스 시라쿠사의 학자', '기계와 거울로 로마 함대를 막아 냈다는 「유레카」의 학자'],
   robinhood: ['영국 전설의 의적', '셔우드 숲의 명궁. 부자에게 빼앗아 가난한 이에게 나눴다'],
   jack: ['19세기 런던의 살인마', '안개 낀 화이트채플 골목의 정체 모를 살인자. 끝내 잡히지 않았다'],
   joan: ['백년전쟁 프랑스의 성녀', '신의 목소리를 듣고 오를레앙 포위를 푼 시골 소녀'],
@@ -271,6 +316,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   arthur: ['브리튼 전설의 왕', '바위에서 엑스칼리버를 뽑은 원탁의 기사들의 왕'],
   williamtell: ['스위스 전설의 명사수', '아들 머리 위의 사과를 화살 하나로 꿰뚫고 폭정에 맞선 사냥꾼'],
   genghis: ['몽골 제국의 칸', '초원의 부족을 하나로 묶어 세계 최대의 제국을 연 칸'],
+  napoleon: ['19세기 프랑스의 황제', '포병 장교에서 황제가 된 전쟁의 천재. 아우스터리츠에서 연합군을 꺾었다'],
+  saladin: ['12세기 아이유브 왕조의 술탄', '하틴에서 십자군을 꺾고 예루살렘을 되찾은 너그러운 술탄'],
+  richard: ['12세기 잉글랜드의 왕', '「사자의 심장」이라 불린 십자군의 왕. 아르수프에서 살라딘과 맞섰다'],
 };
 
 /**
@@ -318,6 +366,9 @@ export const SKILLS: Record<string, SkillDef> = {
   zhangliao: { name: '위진소요진', hanja: '威震逍遙津', lore: '결사대 팔백으로 손권의 십만 대군을 흔들었다.', cd: 11, area: 'range', dmg: 2, stun: 1.2 },
   dianwei: { name: '완성 사수', hanja: '死守宛城', lore: '완성에서 홀로 문을 막아 조조가 달아날 시간을 벌었다.', cd: 10, area: 'near', radius: 2.2, dmg: 2, stun: 1 },
   caocao: { name: '망매지갈', hanja: '望梅止渴', lore: '앞에 매실 숲이 있다는 한마디로 목마른 군사를 일으켰다.', cd: 14, allies: { atk: 0.2, speed: 0.4, time: 5 } },
+  simayi: { name: '견수불출', hanja: '堅守不出', lore: '제갈량이 여인의 옷을 보내 조롱해도 진지를 지키며 나가지 않았다.', cd: 13, area: 'all', slow: { amount: 0.4, time: 4 }, allies: { atk: 0.15, time: 5 } },
+  xuhuang: { name: '장구직입', hanja: '長驅直入', lore: '번성 포위를 풀며 관우의 진 깊숙이 곧장 짓쳐 들어갔다.', cd: 10, area: 'range', pick: 'front', count: 1, splash: 2, dmg: 2.5, stun: 0.8 },
+  zhanghe: { name: '교변', hanja: '巧變', lore: '지형과 형세에 따라 진을 바꾸는 데 능했다.', cd: 10, self: { atk: 0.5, range: 0.5, time: 5 } },
   // 촉
   liubei: { name: '휴민도강', hanja: '攜民渡江', lore: '쫓기면서도 따르는 백성을 버리지 않고 함께 강을 건넜다.', cd: 15, heal: 1 },
   zhangfei: { name: '장판교 일갈', hanja: '長坂一喝', lore: '다리 위에서 한 번 호통쳐 조조의 대군을 물렸다.', cd: 10, area: 'near', radius: 2.2, push: 1.5, stun: 1 },
@@ -326,6 +377,9 @@ export const SKILLS: Record<string, SkillDef> = {
   zhaoyun: { name: '일신시담', hanja: '一身是膽', lore: '장판에서 홀로 아두를 품고 조조의 진을 뚫었다.', cd: 12, self: { speed: 1, range: 1, time: 5 } },
   machao: { name: '할수기포', hanja: '割鬚棄袍', lore: '쫓기던 조조가 수염을 자르고 전포를 버리고 달아났다.', cd: 11, area: 'range', pick: 'front', count: 2, dmg: 2.5, push: 1 },
   zhugeliang: { name: '팔진도', hanja: '八陣圖', lore: '돌을 쌓은 진법에 육손의 대군이 길을 잃었다.', cd: 15, area: 'all', dmg: 1, stun: 2 },
+  weiyan: { name: '자오곡', hanja: '子午谷', lore: '자오곡을 지나 장안을 기습하자는 대담한 계책을 냈다.', cd: 10, area: 'all', pick: 'random', count: 3, dmg: 2 },
+  jiangwei: { name: '구벌중원', hanja: '九伐中原', lore: '아홉 번이나 중원으로 북벌을 나섰다.', cd: 11, area: 'range', pick: 'front', count: 3, dmg: 1.8 },
+  pangtong: { name: '연환계', hanja: '連環計', lore: '조조의 배를 쇠사슬로 묶게 해 불길을 키웠다.', cd: 12, area: 'all', pick: 'front', count: 4, stun: 1.2 },
   // 오
   huanggai: { name: '고육계', hanja: '苦肉計', lore: '매를 맞고 거짓 항복해 불배를 조조 진에 들이밀었다.', cd: 10, area: 'near', radius: 2, burn: { dps: 1, time: 3 } },
   taishici: { name: '백발백중', hanja: '百發百中', lore: '성 위에서 적의 손을 쏘아 기둥에 꿰어 버렸다.', cd: 10, self: { crit: 1, time: 3 } },
@@ -334,6 +388,9 @@ export const SKILLS: Record<string, SkillDef> = {
   zhouyu: { name: '적벽 화공', hanja: '赤壁火攻', lore: '동남풍에 불배를 띄워 조조의 대군을 태웠다.', cd: 14, area: 'all', burn: { dps: 0.8, time: 4 } },
   luxun: { name: '이릉 화공', hanja: '夷陵火攻', lore: '이릉에서 줄지어 늘어선 유비의 진영에 차례로 불을 놓았다.', cd: 13, area: 'all', pick: 'front', count: 5, burn: { dps: 1.2, time: 4 } },
   sunce: { name: '소패왕', hanja: '小霸王', lore: '강동을 휩쓸어 항우에 견준 젊은 패왕.', cd: 12, self: { atk: 0.6, speed: 0.4, time: 6 } },
+  sunquan: { name: '사호', hanja: '射虎', lore: '말을 달리며 범을 쏘아 잡았다.', cd: 10, area: 'range', pick: 'strongest', count: 1, dmg: 4 },
+  sunjian: { name: '강동지호', hanja: '江東之虎', lore: '강동의 범이라 불리며 낙양에 가장 먼저 들어갔다.', cd: 10, area: 'near', radius: 2.2, dmg: 2.2, stun: 0.8 },
+  lvmeng: { name: '백의도강', hanja: '白衣渡江', lore: '흰옷 입은 장사치로 꾸며 강을 건너 형주를 빼앗았다.', cd: 11, area: 'all', pick: 'front', count: 2, dmg: 3, stun: 1 },
   // 군웅
   huaxiong: { name: '연참', hanja: '連斬', lore: '사수관에서 연합군 장수를 잇달아 베었다.', cd: 8, area: 'range', pick: 'front', count: 1, execute: 0.3, dmg: 2 },
   yuanshao: { name: '사세삼공', hanja: '四世三公', lore: '네 대에 걸쳐 삼공을 낸 명문가의 재력.', cd: 14, gold: 1 },
@@ -342,6 +399,9 @@ export const SKILLS: Record<string, SkillDef> = {
   yanliang: { name: '백마 선봉', hanja: '白馬先鋒', lore: '백마에서 원소군 선봉으로 조조의 장수 둘을 베었다.', cd: 10, area: 'range', pick: 'front', count: 1, splash: 1.5, dmg: 2.5 },
   gongsunzan: { name: '백마의종', hanja: '白馬義從', lore: '흰 말을 탄 활 기병이 오환을 쫓아냈다.', cd: 10, area: 'range', pick: 'front', count: 3, dmg: 1.6 },
   lubu: { name: '호뢰관 무쌍', hanja: '虎牢關無雙', lore: '유비·관우·장비 셋을 상대로 물러서지 않았다.', cd: 10, area: 'near', radius: 3, dmg: 3 },
+  chengong: { name: '복양 화공', hanja: '濮陽火攻', lore: '복양성에 조조를 끌어들여 불을 놓았다.', cd: 12, area: 'all', pick: 'front', count: 3, burn: { dps: 1, time: 4 } },
+  gaoshun: { name: '함진영', hanja: '陷陣營', lore: '칠백 정예로 맞서는 진마다 무너뜨렸다.', cd: 10, area: 'range', dmg: 1.8, stun: 0.8 },
+  wenchou: { name: '연진 돌격', hanja: '延津突擊', lore: '연진에서 기병을 이끌고 조조군을 들이쳤다.', cd: 10, area: 'range', pick: 'front', count: 2, dmg: 2.3, push: 1 },
   // 춘추전국
   lianpo: { name: '일반두미', hanja: '一飯斗米', lore: '늙어서도 한 끼에 쌀 한 말을 먹어 아직 싸울 수 있음을 보였다.', cd: 10, self: { atk: 0.8, speed: 0.3, time: 4 } },
   yangyouji: { name: '백보천양', hanja: '百步穿楊', lore: '백 걸음 밖에서 버들잎을 꿰뚫었다.', cd: 10, area: 'range', pick: 'strongest', count: 1, dmg: 4.5 },
@@ -350,6 +410,9 @@ export const SKILLS: Record<string, SkillDef> = {
   baiqi: { name: '이궐대첩', hanja: '伊闕大捷', lore: '이궐에서 한·위 연합군 이십사만을 무찔렀다.', cd: 11, area: 'range', dmg: 2, slow: { amount: 0.4, time: 3 } },
   limu: { name: '안문 매복', hanja: '雁門伏兵', lore: '안문에서 약한 척 물러나다 흉노 대군을 에워쌌다.', cd: 11, area: 'range', dmg: 1.8, stun: 1 },
   sunwu: { name: '풍림화산', hanja: '風林火山', lore: '빠르기는 바람, 고요하기는 숲, 치기는 불, 버티기는 산.', cd: 14, area: 'all', slow: { amount: 0.35, time: 4 }, allies: { speed: 0.3, time: 5 } },
+  sunbin: { name: '위위구조', hanja: '圍魏救趙', lore: '위나라 도읍을 쳐서 조나라를 구했다.', cd: 13, area: 'all', pick: 'strongest', count: 2, dmg: 2, slow: { amount: 0.4, time: 3 } },
+  wangjian: { name: '육십만', hanja: '六十萬', lore: '초나라를 치려면 육십만이 있어야 한다며 물러서지 않았다.', cd: 12, self: { atk: 0.7, speed: 0.3, time: 5 } },
+  wuzixu: { name: '굴묘편시', hanja: '掘墓鞭屍', lore: '원수의 무덤을 파헤쳐 시신에 채찍질했다.', cd: 10, area: 'range', pick: 'strongest', count: 1, execute: 0.3, dmg: 3 },
   // 초한
   fankuai: { name: '홍문 난입', hanja: '鴻門闖帳', lore: '칼과 방패를 들고 홍문의 잔치 자리에 뛰어들었다.', cd: 10, area: 'near', radius: 2, dmg: 1.5, stun: 0.8 },
   liubang: { name: '약법삼장', hanja: '約法三章', lore: '법을 세 조목으로 줄여 관중의 민심을 얻었다.', cd: 14, allies: { atk: 0.12, time: 5 } },
@@ -358,6 +421,9 @@ export const SKILLS: Record<string, SkillDef> = {
   hanxin: { name: '배수진', hanja: '背水陣', lore: '강을 등지고 진을 쳐 물러설 곳을 없앴다.', cd: 13, allies: { atk: 0.3, time: 5 } },
   fanzeng: { name: '옥두 파쇄', hanja: '碎玉斗', lore: '홍문에서 유방을 놓치자 옥두를 칼로 쳐 깨뜨렸다.', cd: 12, area: 'all', pick: 'strongest', count: 1, dmg: 3, slow: { amount: 0.4, time: 3 } },
   xiangyu: { name: '파부침주', hanja: '破釜沈舟', lore: '솥을 깨고 배를 가라앉혀 돌아갈 길을 끊었다.', cd: 12, self: { atk: 0.8, speed: 0.5, time: 6 } },
+  zifang: { name: '운주유악', hanja: '運籌帷幄', lore: '장막 안에서 계책을 세워 천 리 밖 승부를 정했다.', cd: 13, area: 'all', pick: 'front', count: 3, stun: 1.5 },
+  jibu: { name: '계포일낙', hanja: '季布一諾', lore: '황금 백 근보다 계포의 한 번 승낙이 낫다.', cd: 11, area: 'near', radius: 2.2, dmg: 1.8, stun: 1 },
+  pengyue: { name: '유격', hanja: '游擊', lore: '초나라 군량길을 끊고 사라지기를 거듭했다.', cd: 10, area: 'all', pick: 'random', count: 3, dmg: 1.8, slow: { amount: 0.3, time: 2 } },
   // 서방
   leonidas: { name: '테르모필레', hanja: '溫泉關', lore: '삼백 용사가 좁은 길목에서 페르시아 대군을 막았다.', cd: 10, area: 'near', radius: 2, dmg: 1, push: 1.2 },
   odysseus: { name: '트로이 목마', hanja: '木馬計', lore: '큰 목마 속에 병사를 숨겨 트로이를 함락했다.', cd: 12, area: 'all', pick: 'random', count: 3, dmg: 2, stun: 1 },
@@ -366,6 +432,9 @@ export const SKILLS: Record<string, SkillDef> = {
   caesar: { name: '루비콘', hanja: '渡河', lore: '「주사위는 던져졌다」 한마디와 함께 강을 건넜다.', cd: 13, area: 'all', pick: 'strongest', count: 1, dmg: 3, allies: { speed: 0.35, time: 5 } },
   achilles: { name: '헥토르와의 결투', hanja: '決鬪', lore: '트로이 성 앞에서 헥토르와 맞붙어 쓰러뜨렸다.', cd: 10, area: 'range', pick: 'strongest', count: 1, dmg: 4.5 },
   alexander: { name: '고르디우스의 매듭', hanja: '斷結', lore: '아무도 풀지 못한 매듭을 칼로 단번에 끊었다.', cd: 11, area: 'range', pick: 'strongest', count: 2, dmg: 4 },
+  hector: { name: '트로이의 방패', hanja: '城盾', lore: '트로이 성문 앞에서 그리스군을 막아 섰다.', cd: 10, area: 'near', radius: 2, dmg: 1.5, push: 1 },
+  scipio: { name: '자마 전투', hanja: '札馬', lore: '코끼리 돌격을 열어 둔 길로 흘려보내 한니발을 꺾었다.', cd: 11, area: 'range', pick: 'front', count: 2, dmg: 2.5, stun: 0.8 },
+  archimedes: { name: '거울 화공', hanja: '鏡火', lore: '거울로 햇빛을 모아 로마 함선을 불태웠다고 전한다.', cd: 12, area: 'all', pick: 'strongest', count: 2, burn: { dps: 1.5, time: 4 } },
   // 전설
   robinhood: { name: '셔우드의 의적', hanja: '綠林', lore: '셔우드 숲에 숨어 부자의 것을 털어 가난한 이에게 나눴다.', cd: 12, area: 'range', pick: 'front', count: 2, dmg: 1.5, gold: 1 },
   jack: { name: '안개 속 그림자', hanja: '霧影', lore: '안개 낀 런던 뒷골목에서 끝내 잡히지 않았다.', cd: 9, area: 'range', pick: 'front', count: 1, execute: 0.3, dmg: 2 },
@@ -374,6 +443,9 @@ export const SKILLS: Record<string, SkillDef> = {
   arthur: { name: '바위 속의 검', hanja: '石中劍', lore: '아무도 뽑지 못한 바위 속 검을 뽑아 왕이 되었다.', cd: 11, area: 'near', radius: 2.2, dmg: 2.5 },
   williamtell: { name: '사과 쏘기', hanja: '射果', lore: '아들 머리 위의 사과를 화살 하나로 꿰뚫었다.', cd: 10, area: 'range', pick: 'strongest', count: 1, dmg: 4 },
   genghis: { name: '기사', hanja: '騎射', lore: '달리는 말 위에서 몸을 돌려 쏘았다.', cd: 10, area: 'range', pick: 'front', count: 4, dmg: 2 },
+  napoleon: { name: '아우스터리츠의 태양', hanja: '日出', lore: '안개가 걷히며 떠오른 해와 함께 연합군을 꺾었다.', cd: 13, allies: { atk: 0.2, speed: 0.2, time: 5 } },
+  saladin: { name: '하틴의 뿔', hanja: '哈丁', lore: '목마른 십자군을 하틴 언덕에서 에워쌌다.', cd: 11, area: 'range', dmg: 1.8, slow: { amount: 0.4, time: 3 } },
+  richard: { name: '사자의 심장', hanja: '獅心', lore: '사자의 심장을 가졌다 불린 십자군의 왕.', cd: 10, self: { atk: 0.8, crit: 0.3, time: 5 } },
 };
 
 /** 각성했으면 각성 무기가 바꾼 스킬. */
@@ -393,6 +465,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   zhangliao: { name: '팔백파십만', hanja: '八百破十萬', lore: '팔백 결사대로 십만 대군의 본진까지 짓쳐 들어갔다.', cd: 22, area: 'all', pick: 'front', count: 8, dmg: 4, stun: 2 },
   dianwei: { name: '고지악래', hanja: '古之惡來', lore: '조조가 옛날의 장사 악래에 견주었다.', cd: 20, area: 'near', radius: 3, dmg: 5, self: { atk: 1, time: 6 } },
   caocao: { name: '협천자령제후', hanja: '挾天子令諸侯', lore: '천자를 끼고 제후를 호령했다.', cd: 24, allies: { atk: 0.6, speed: 0.6, crit: 0.2, time: 8 }, gold: 3 },
+  simayi: { name: '고평릉의 변', hanja: '高平陵之變', lore: '병을 핑계로 숨죽이다 하루아침에 조정을 손에 넣었다.', cd: 24, area: 'all', pick: 'strongest', count: 3, dmg: 6, stun: 2 },
+  xuhuang: { name: '주아부의 풍모', hanja: '周亞夫之風', lore: '조조가 옛 명장 주아부의 풍모가 있다고 칭찬했다.', cd: 20, area: 'all', pick: 'front', count: 6, splash: 1.5, dmg: 3.5 },
+  zhanghe: { name: '오자양장', hanja: '五子良將', lore: '위나라 다섯 명장 가운데 하나로 꼽혔다.', cd: 20, area: 'near', radius: 3, dmg: 4, stun: 1.5 },
   // 촉
   liubei: { name: '인덕', hanja: '仁德', lore: '덕으로 사람을 얻어 맨손에서 나라를 세웠다.', cd: 22, heal: 3, allies: { atk: 0.3, speed: 0.3, time: 6 } },
   zhangfei: { name: '만인지적', hanja: '萬人之敵', lore: '혼자서 만 사람을 당해 낸다는 용맹.', cd: 20, area: 'near', radius: 3.5, dmg: 3, push: 3, stun: 2 },
@@ -401,6 +476,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   zhaoyun: { name: '칠진칠출', hanja: '七進七出', lore: '조조의 대군 속을 일곱 번 들어갔다 일곱 번 나왔다.', cd: 22, area: 'all', pick: 'random', count: 7, dmg: 4, self: { speed: 1, range: 1, time: 6 } },
   machao: { name: '금마초', hanja: '錦馬超', lore: '비단처럼 빛나는 갑옷의 마초라 불렸다.', cd: 22, area: 'all', pick: 'front', count: 6, dmg: 4, self: { speed: 0.6, time: 6 } },
   zhugeliang: { name: '차동풍', hanja: '借東風', lore: '칠성단에서 제를 올려 동남풍을 빌렸다.', cd: 25, area: 'all', dmg: 2, stun: 3, burn: { dps: 1, time: 5 } },
+  weiyan: { name: '반골', hanja: '反骨', lore: '「누가 감히 나를 죽이랴」 세 번 외쳤다.', cd: 20, area: 'near', radius: 2.5, dmg: 3, self: { atk: 1.2, speed: 0.5, time: 6 } },
+  jiangwei: { name: '담대여란', hanja: '膽大如卵', lore: '죽고 나서 보니 쓸개가 달걀만 했다.', cd: 20, area: 'all', pick: 'front', count: 6, dmg: 4 },
+  pangtong: { name: '봉추', hanja: '鳳雛', lore: '와룡과 봉추 가운데 하나만 얻어도 천하를 얻는다.', cd: 24, area: 'all', dmg: 2, burn: { dps: 1.2, time: 5 } },
   // 오
   huanggai: { name: '화선돌격', hanja: '火船突擊', lore: '기름 먹인 배에 불을 붙여 조조의 선단에 들이받았다.', cd: 22, area: 'all', dmg: 1, burn: { dps: 2, time: 5 } },
   taishici: { name: '신정감전', hanja: '神亭酣戰', lore: '신정에서 손책과 해가 지도록 맞붙었다.', cd: 20, self: { atk: 1, speed: 0.6, crit: 1, time: 7 } },
@@ -409,6 +487,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   zhouyu: { name: '우선윤건', hanja: '羽扇綸巾', lore: '깃 부채와 비단 두건 차림으로 웃으며 적을 불태웠다.', cd: 24, area: 'all', dmg: 3, burn: { dps: 1.5, time: 6 } },
   luxun: { name: '연영칠백리', hanja: '連營七百里', lore: '칠백 리 이어진 진영이 하룻밤에 불탔다.', cd: 24, area: 'all', dmg: 2.5, burn: { dps: 1.5, time: 5 } },
   sunce: { name: '평정강동', hanja: '平定江東', lore: '몇 해 만에 강동을 모두 손에 넣었다.', cd: 20, area: 'near', radius: 3, dmg: 4, self: { atk: 1.5, speed: 0.8, time: 8 } },
+  sunquan: { name: '생자당여손중모', hanja: '生子當如孫仲謀', lore: '조조가 아들을 낳으려면 손권 같아야 한다고 탄식했다.', cd: 22, allies: { atk: 0.35, speed: 0.3, time: 7 }, gold: 2 },
+  sunjian: { name: '전국옥새', hanja: '傳國玉璽', lore: '불탄 낙양의 우물에서 전국옥새를 건졌다.', cd: 22, area: 'all', pick: 'front', count: 6, dmg: 3.5, gold: 2 },
+  lvmeng: { name: '괄목상대', hanja: '刮目相對', lore: '사흘 떨어져 있으면 눈을 비비고 다시 봐야 한다.', cd: 22, area: 'all', pick: 'strongest', count: 2, dmg: 6, self: { atk: 1.2, crit: 0.4, time: 7 } },
   // 군웅
   huaxiong: { name: '사수관', hanja: '汜水關', lore: '사수관 앞에서 연합군의 이름난 장수들을 잇달아 베었다.', cd: 20, area: 'range', pick: 'front', count: 3, execute: 0.5, dmg: 4 },
   yuanshao: { name: '하북패주', hanja: '河北霸主', lore: '하북 네 주를 거느린 천하 최대의 세력.', cd: 22, gold: 4, allies: { atk: 0.3, time: 6 } },
@@ -417,6 +498,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   yanliang: { name: '하북명장', hanja: '河北名將', lore: '하북 제일이라 불린 원소군의 선봉장.', cd: 20, area: 'range', pick: 'front', count: 3, splash: 2, dmg: 5 },
   gongsunzan: { name: '백마장사', hanja: '白馬長史', lore: '흰 말 탄 장사라 불리며 북방을 누볐다.', cd: 20, area: 'all', pick: 'random', count: 8, dmg: 3 },
   lubu: { name: '인중여포', hanja: '人中呂布', lore: '사람 가운데 여포, 말 가운데 적토.', cd: 20, area: 'near', radius: 4.5, dmg: 7, stun: 1 },
+  chengong: { name: '하비 사수', hanja: '下邳死守', lore: '하비성이 무너지자 조조의 회유를 뿌리치고 죽음을 택했다.', cd: 22, area: 'all', dmg: 2, slow: { amount: 0.6, time: 5 } },
+  gaoshun: { name: '청백유위', hanja: '淸白有威', lore: '술을 입에 대지 않고 뇌물을 받지 않아 위엄이 섰다.', cd: 20, area: 'near', radius: 3, dmg: 4, stun: 1.5, allies: { atk: 0.2, time: 6 } },
+  wenchou: { name: '하북쌍웅', hanja: '河北雙雄', lore: '안량과 함께 하북의 두 기둥이라 불렸다.', cd: 20, area: 'all', pick: 'front', count: 5, dmg: 4, push: 1.5 },
   // 춘추전국
   lianpo: { name: '부형청죄', hanja: '負荊請罪', lore: '가시나무를 지고 인상여를 찾아가 잘못을 빌었다.', cd: 20, area: 'near', radius: 2.5, dmg: 3, stun: 1.5, allies: { atk: 0.2, time: 6 } },
   yangyouji: { name: '신전수', hanja: '神箭手', lore: '갑옷 일곱 겹을 한 화살로 꿰뚫었다.', cd: 20, area: 'all', pick: 'strongest', count: 3, dmg: 8 },
@@ -425,6 +509,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   baiqi: { name: '장평지전', hanja: '長平之戰', lore: '장평에서 조나라 대군을 에워싸 무너뜨렸다.', cd: 22, area: 'all', dmg: 3.5, stun: 1.5 },
   limu: { name: '대파흉노', hanja: '大破匈奴', lore: '흉노 기병 십여만을 무찔러 십 년 넘게 변방을 넘보지 못하게 했다.', cd: 22, area: 'all', pick: 'front', count: 8, dmg: 4, stun: 1.5 },
   sunwu: { name: '부전굴병', hanja: '不戰屈兵', lore: '싸우지 않고 적을 굴복시키는 것이 으뜸이다.', cd: 25, area: 'all', pick: 'front', count: 8, dmg: 2, charm: 4 },
+  sunbin: { name: '마릉지전', hanja: '馬陵之戰', lore: '「방연이 이 나무 아래서 죽는다」 글씨에 불이 켜지자 쇠뇌 만 개가 쏟아졌다.', cd: 24, area: 'all', pick: 'strongest', count: 3, dmg: 7 },
+  wangjian: { name: '멸초', hanja: '滅楚', lore: '육십만 대군으로 초나라를 무너뜨렸다.', cd: 22, area: 'all', dmg: 3, slow: { amount: 0.4, time: 4 } },
+  wuzixu: { name: '일모도원', hanja: '日暮途遠', lore: '날은 저물고 갈 길은 멀다.', cd: 20, area: 'all', pick: 'front', count: 5, dmg: 4, slow: { amount: 0.4, time: 3 } },
   // 초한
   fankuai: { name: '생체견', hanja: '生彘肩', lore: '날돼지 다리를 방패 위에서 썰어 먹고 항우를 꾸짖었다.', cd: 20, area: 'near', radius: 2.5, dmg: 3, self: { atk: 1.5, speed: 0.5, time: 6 } },
   liubang: { name: '대풍가', hanja: '大風歌', lore: '큰 바람이 일어 구름이 날리네.', cd: 22, heal: 2, allies: { atk: 0.35, speed: 0.3, time: 7 } },
@@ -433,6 +520,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   hanxin: { name: '사면초가', hanja: '四面楚歌', lore: '사방에서 들려오는 초나라 노래에 초군이 흩어졌다.', cd: 25, area: 'all', dmg: 2.5, slow: { amount: 0.6, time: 6 } },
   fanzeng: { name: '아부', hanja: '亞父', lore: '항우가 아버지 다음으로 받든 책사.', cd: 22, area: 'all', dmg: 2, allies: { atk: 0.3, time: 6 } },
   xiangyu: { name: '역발산', hanja: '力拔山', lore: '힘은 산을 뽑고 기개는 세상을 덮었다.', cd: 20, area: 'near', radius: 4.5, dmg: 8, stun: 1.5 },
+  zifang: { name: '박랑사', hanja: '博浪沙', lore: '박랑사에서 철퇴로 진시황의 수레를 내리쳤다.', cd: 24, area: 'all', pick: 'strongest', count: 1, dmg: 12, stun: 2 },
+  jibu: { name: '주가 은신', hanja: '朱家隱身', lore: '현상금이 걸리자 머리를 깎고 노비가 되어 숨었다가 돌아왔다.', cd: 20, area: 'near', radius: 2.5, dmg: 3, self: { atk: 1.2, crit: 0.5, time: 6 } },
+  pengyue: { name: '절량도', hanja: '絶糧道', lore: '항우의 군량길을 끊어 초군을 굶주리게 했다.', cd: 20, area: 'all', dmg: 2, slow: { amount: 0.5, time: 5 } },
   // 서방
   leonidas: { name: '와서 가져가라', hanja: '來取之', lore: '무기를 내놓으라는 말에 와서 가져가라고 답했다.', cd: 20, area: 'near', radius: 3, dmg: 3, stun: 1.5, self: { atk: 1, time: 6 } },
   odysseus: { name: '열두 도끼', hanja: '穿十二斧', lore: '열두 도끼 자루의 구멍을 화살 하나로 꿰뚫었다.', cd: 20, area: 'all', pick: 'front', count: 6, dmg: 5 },
@@ -441,6 +531,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   caesar: { name: '왔노라 보았노라 이겼노라', hanja: '來見勝', lore: '닷새 만에 끝낸 전쟁을 세 마디로 알렸다.', cd: 24, area: 'all', dmg: 3, allies: { atk: 0.4, speed: 0.3, time: 7 } },
   achilles: { name: '불사의 몸', hanja: '不死身', lore: '스틱스 강물에 몸을 담가 발뒤꿈치 말고는 다치지 않았다.', cd: 20, self: { atk: 1.4, speed: 0.6, crit: 0.5, time: 7 } },
   alexander: { name: '동방 원정', hanja: '東征', lore: '그리스에서 인도까지 한 번도 지지 않았다.', cd: 22, area: 'all', pick: 'front', count: 8, dmg: 5, self: { speed: 0.6, time: 6 } },
+  hector: { name: '함선을 불태워라', hanja: '焚船', lore: '그리스군의 배까지 밀어붙여 불을 놓았다.', cd: 20, area: 'all', pick: 'front', count: 5, dmg: 3, burn: { dps: 1, time: 4 } },
+  scipio: { name: '아프리카누스', hanja: '征非', lore: '카르타고를 꺾고 아프리카를 정복한 자라는 이름을 얻었다.', cd: 22, area: 'all', pick: 'front', count: 7, dmg: 4 },
+  archimedes: { name: '지렛대', hanja: '槓桿', lore: '「설 곳만 주면 지구를 들어 올리겠다」.', cd: 24, area: 'all', pick: 'front', count: 6, dmg: 3, push: 2 },
   // 전설
   robinhood: { name: '화살 가르기', hanja: '劈箭', lore: '과녁에 박힌 화살을 다른 화살로 쪼갰다.', cd: 20, area: 'all', pick: 'strongest', count: 2, dmg: 7, gold: 2 },
   jack: { name: '미제 사건', hanja: '未解', lore: '백 년이 지나도록 누구인지 밝혀지지 않았다.', cd: 20, area: 'near', radius: 2.5, execute: 0.45, dmg: 3 },
@@ -449,6 +542,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   arthur: { name: '원탁의 기사', hanja: '圓卓', lore: '원탁에 둘러앉은 기사들이 함께 싸웠다.', cd: 22, area: 'near', radius: 3, dmg: 4, allies: { atk: 0.4, speed: 0.3, time: 7 } },
   williamtell: { name: '자유의 화살', hanja: '自由箭', lore: '그 화살 하나가 스위스 독립의 불씨가 되었다.', cd: 20, area: 'all', pick: 'strongest', count: 3, dmg: 6 },
   genghis: { name: '천하 정복', hanja: '征服', lore: '역사상 가장 넓은 땅을 차지한 제국을 세웠다.', cd: 22, area: 'all', pick: 'random', count: 12, dmg: 4, self: { speed: 0.6, time: 6 } },
+  napoleon: { name: '포병의 왕', hanja: '砲兵', lore: '포병 장교 출신답게 대포를 한곳에 모아 쏘았다.', cd: 24, area: 'all', pick: 'front', count: 8, splash: 1.5, dmg: 3 },
+  saladin: { name: '예루살렘 탈환', hanja: '收復', lore: '예루살렘을 되찾고도 포로를 너그러이 놓아주었다.', cd: 22, area: 'all', pick: 'front', count: 6, dmg: 3.5, heal: 1 },
+  richard: { name: '아르수프 돌격', hanja: '阿蘇夫', lore: '아르수프에서 기사들을 이끌고 살라딘의 군을 꺾었다.', cd: 20, area: 'near', radius: 3, dmg: 4.5, push: 1.5 },
 };
 
 /**
@@ -468,6 +564,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   zhangliao: { weapon: '요래극', hanja: '遼來戟', lore: '「장료가 온다」 한마디에 강동의 아이도 울음을 그쳤다.', skill: { dmg: 3, stun: 1.8 } },
   dianwei: { weapon: '쌍철극', hanja: '雙鐵戟', lore: '여든 근 무게의 쇠극 두 자루.', skill: { radius: 2.6, dmg: 2.8 } },
   caocao: { weapon: '의천검', hanja: '倚天劍', lore: '조조가 몸에 지닌 두 보검 가운데 하나.', skill: { allies: { atk: 0.35, speed: 0.5, time: 6 } } },
+  simayi: { weapon: '태부 인수', hanja: '太傅印綬', lore: '태부의 인끈을 쥐고 위나라를 움직였다.', skill: { slow: { amount: 0.55, time: 5 }, allies: { atk: 0.25, time: 6 } } },
+  xuhuang: { weapon: '개산대부', hanja: '開山大斧', lore: '산을 쪼갠다는 큰 도끼.', skill: { splash: 2.5, dmg: 3.5 } },
+  zhanghe: { weapon: '하간 철창', hanja: '河間鐵槍', lore: '하간 출신 명장의 쇠창.', skill: { self: { atk: 0.9, range: 1, time: 6 } } },
   // 촉
   liubei: { weapon: '자웅일대검', hanja: '雌雄一對劍', lore: '암수 한 쌍으로 벼린 두 자루 검.', skill: { cd: 12, heal: 2 } },
   zhangfei: { weapon: '장팔사모', hanja: '丈八蛇矛', lore: '한 길 여덟 자, 뱀처럼 굽은 날의 창.', skill: { radius: 3, push: 2.2, stun: 1.5 } },
@@ -476,6 +575,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   zhaoyun: { weapon: '청강검', hanja: '靑釭劍', lore: '장판에서 조조의 검객에게서 빼앗은 보검.', skill: { self: { atk: 0.5, speed: 1.4, range: 1.5, time: 6 } } },
   machao: { weapon: '호두 금창', hanja: '虎頭金槍', lore: '범 머리를 새긴 금빛 창.', skill: { count: 3, dmg: 3 } },
   zhugeliang: { weapon: '백우선', hanja: '白羽扇', lore: '흰 깃털 부채 하나로 삼군을 움직였다.', skill: { dmg: 1.5, stun: 3 } },
+  weiyan: { weapon: '한중 대도', hanja: '漢中大刀', lore: '한중 태수로 북쪽 관문을 지킨 칼.', skill: { count: 5, dmg: 2.2 } },
+  jiangwei: { weapon: '기린아 창', hanja: '麒麟兒槍', lore: '제갈량이 기린아라 부르며 아낀 장수의 창.', skill: { count: 4, dmg: 2.2 } },
+  pangtong: { weapon: '봉추선', hanja: '鳳雛扇', lore: '봉황 새끼라 불린 책사의 부채.', skill: { count: 6, stun: 1.5 } },
   // 오
   huanggai: { weapon: '쌍철편', hanja: '雙鐵鞭', lore: '쇠 채찍 두 자루를 휘두른 노장.', skill: { radius: 3, burn: { dps: 1.5, time: 4 } } },
   taishici: { weapon: '단극', hanja: '短戟', lore: '손책과 맞붙어 서로 투구와 단극을 빼앗았다.', skill: { self: { atk: 0.5, crit: 1, time: 5 } } },
@@ -484,6 +586,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   zhouyu: { weapon: '주랑 보검', hanja: '周郞寶劍', lore: '곡조가 틀리면 주랑이 돌아본다던 풍류 도독의 검.', skill: { burn: { dps: 1.3, time: 5 } } },
   luxun: { weapon: '서생검', hanja: '書生劍', lore: '백면서생이라 얕보이던 젊은 도독의 검.', skill: { count: 8, burn: { dps: 1.5, time: 4 } } },
   sunce: { weapon: '고정도', hanja: '古錠刀', lore: '아버지 손견에게서 물려받은 보도.', skill: { self: { atk: 1, speed: 0.6, time: 7 } } },
+  sunquan: { weapon: '오왕 보검', hanja: '吳王寶劍', lore: '책상 모서리를 베며 조조와 싸우기로 정한 칼.', skill: { dmg: 5.5 } },
+  sunjian: { weapon: '적책', hanja: '赤幘', lore: '쫓기자 붉은 두건을 벗어 부하에게 씌우고 빠져나왔다.', skill: { radius: 2.8, dmg: 3 } },
+  lvmeng: { weapon: '오하 철창', hanja: '吳下鐵槍', lore: '「오하의 아몽」이라 놀림받던 시절을 지운 창.', skill: { count: 3, dmg: 3.5 } },
   // 군웅
   huaxiong: { weapon: '관서 대도', hanja: '關西大刀', lore: '관서의 맹장이 연합군 장수를 잇달아 베던 칼.', skill: { execute: 0.45, dmg: 3 } },
   yuanshao: { weapon: '원씨 보검', hanja: '袁氏寶劍', lore: '동탁 앞에서 칼을 뽑아 들고 낙양을 떠났다.', skill: { cd: 11, gold: 2 } },
@@ -492,6 +597,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   yanliang: { weapon: '하북 대도', hanja: '河北大刀', lore: '하북 제일의 명장이라 불렸다.', skill: { splash: 2, dmg: 4 } },
   gongsunzan: { weapon: '백마 각궁', hanja: '白馬角弓', lore: '오환이 그 활을 보고 달아났다.', skill: { count: 5, dmg: 2 } },
   lubu: { weapon: '방천화극', hanja: '方天畫戟', lore: '사람 가운데 여포, 말 가운데 적토.', skill: { radius: 3.8, dmg: 4.5 } },
+  chengong: { weapon: '공대 죽간', hanja: '公臺竹簡', lore: '여포에게 올렸으나 쓰이지 못한 계책들.', skill: { count: 5, burn: { dps: 1.3, time: 4 } } },
+  gaoshun: { weapon: '함진 장창', hanja: '陷陣長槍', lore: '함진영 칠백이 들던 긴 창.', skill: { dmg: 2.6, stun: 1.2 } },
+  wenchou: { weapon: '하북 장창', hanja: '河北長槍', lore: '조운과 수십 합을 겨룬 창.', skill: { count: 3, dmg: 3 } },
   // 춘추전국
   lianpo: { weapon: '조국 대검', hanja: '趙國大劍', lore: '조나라를 끝까지 지킨 노장의 큰 칼.', skill: { self: { atk: 1.2, speed: 0.4, time: 5 } } },
   yangyouji: { weapon: '양씨 철궁', hanja: '養氏鐵弓', lore: '초나라 제일의 신궁이 당기던 쇠 활.', skill: { dmg: 6.5 } },
@@ -500,6 +608,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   baiqi: { weapon: '무안군 장검', hanja: '武安君劍', lore: '싸워서 진 적이 없다는 무안군의 칼.', skill: { dmg: 3, slow: { amount: 0.55, time: 4 } } },
   limu: { weapon: '변방 강궁', hanja: '邊塞強弓', lore: '북방 성벽 위에서 당기던 활.', skill: { dmg: 2.6, stun: 1.4 } },
   sunwu: { weapon: '손자병법 죽간', hanja: '孫子兵法', lore: '열세 편에 싸움의 모든 이치를 담았다.', skill: { slow: { amount: 0.5, time: 5 }, allies: { speed: 0.45, time: 6 } } },
+  sunbin: { weapon: '손빈병법 죽간', hanja: '孫臏兵法', lore: '다리를 잃고도 수레 위에서 군을 부린 병법가의 죽간.', skill: { count: 3, dmg: 2.6 } },
+  wangjian: { weapon: '왕씨 장창', hanja: '王氏長槍', lore: '진나라 통일을 이끈 노장의 창.', skill: { self: { atk: 1, speed: 0.4, time: 6 } } },
+  wuzixu: { weapon: '촉루검', hanja: '屬鏤劍', lore: '오왕이 자결하라며 내린 칼.', skill: { execute: 0.4, dmg: 3.5 } },
   // 초한
   fankuai: { weapon: '홍문 철순', hanja: '鴻門鐵盾', lore: '홍문에서 위병을 들이받아 쓰러뜨린 방패.', skill: { radius: 2.6, stun: 1.3 } },
   liubang: { weapon: '참사검', hanja: '斬蛇劍', lore: '길을 막은 흰 뱀을 베어 적제의 아들이라 불렸다.', skill: { cd: 12, allies: { atk: 0.2, time: 6 } } },
@@ -508,6 +619,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   hanxin: { weapon: '국사 병부', hanja: '國士兵符', lore: '나라에 둘도 없는 선비라 불린 대장군의 병부.', skill: { allies: { atk: 0.45, speed: 0.15, time: 6 } } },
   fanzeng: { weapon: '옥결', hanja: '玉玦', lore: '잔치 자리에서 세 번이나 들어 올린 옥고리.', skill: { dmg: 4.5, slow: { amount: 0.5, time: 4 } } },
   xiangyu: { weapon: '패왕극', hanja: '霸王戟', lore: '서초패왕이 오추마 위에서 휘두른 극.', skill: { self: { atk: 1.3, speed: 0.6, time: 7 } } },
+  zifang: { weapon: '태공병법', hanja: '太公兵法', lore: '다리 밑 노인 황석공에게 받은 병서.', skill: { count: 5, stun: 1.8 } },
+  jibu: { weapon: '천금 철창', hanja: '千金鐵槍', lore: '천금보다 무거운 약속을 지킨 장수의 창.', skill: { radius: 2.6, stun: 1.3 } },
+  pengyue: { weapon: '거야 어부궁', hanja: '鉅野漁弓', lore: '거야 호수에서 고기 잡던 시절의 활.', skill: { count: 5, dmg: 2.2 } },
   // 서방
   leonidas: { weapon: '스파르타 방패', hanja: '斯巴達盾', lore: '방패를 들고 돌아오거나, 방패에 실려 돌아오라.', skill: { dmg: 1.6, push: 1.8 } },
   odysseus: { weapon: '영웅의 활', hanja: '英雄弓', lore: '그 말고는 아무도 시위를 걸지 못한 활.', skill: { count: 5, dmg: 2.4 } },
@@ -516,6 +630,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   caesar: { weapon: '월계관', hanja: '月桂冠', lore: '개선장군에게 씌운 월계수 관.', skill: { dmg: 4, allies: { speed: 0.5, time: 6 } } },
   achilles: { weapon: '헤파이스토스 방패', hanja: '神盾', lore: '대장장이 신이 벼린 방패.', skill: { count: 2, dmg: 4 } },
   alexander: { weapon: '부케팔로스', hanja: '名馬', lore: '누구도 길들이지 못한 말을 소년 알렉산더가 탔다.', skill: { count: 3, dmg: 5 } },
+  hector: { weapon: '빛나는 투구', hanja: '閃盔', lore: '투구가 빛나는 헥토르라 불렸다.', skill: { dmg: 2.2, push: 1.5 } },
+  scipio: { weapon: '스페인 검', hanja: '西班牙劍', lore: '로마 군단이 들게 된 스페인식 칼.', skill: { count: 3, dmg: 3 } },
+  archimedes: { weapon: '쇠 발톱', hanja: '鐵爪', lore: '로마 배를 들어 올려 뒤집었다는 기계.', skill: { count: 3, burn: { dps: 2, time: 4 } } },
   // 전설
   robinhood: { weapon: '셔우드 장궁', hanja: '長弓', lore: '참나무 숲에서 깎은 긴 활.', skill: { count: 3, dmg: 2 } },
   jack: { weapon: '외과용 칼', hanja: '手術刀', lore: '의사였다는 소문만 남은 칼.', skill: { execute: 0.4, dmg: 2.6 } },
@@ -524,6 +641,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   arthur: { weapon: '엑스칼리버', hanja: '聖劍', lore: '호수의 여인이 건넨 성검.', skill: { radius: 2.8, dmg: 3.5 } },
   williamtell: { weapon: '텔의 석궁', hanja: '石弓', lore: '사과를 꿰뚫은 석궁.', skill: { dmg: 6 } },
   genghis: { weapon: '술데', hanja: '蘇勒德', lore: '흰 말총을 단 몽골의 수호 깃대.', skill: { count: 6, dmg: 2.5 } },
+  napoleon: { weapon: '이각모', hanja: '二角帽', lore: '뿔 두 개 달린 황제의 모자.', skill: { allies: { atk: 0.3, speed: 0.3, time: 6 } } },
+  saladin: { weapon: '다마스쿠스 검', hanja: '大馬士革劍', lore: '물결무늬가 흐르는 다마스쿠스 강철 검.', skill: { dmg: 2.6, slow: { amount: 0.55, time: 4 } } },
+  richard: { weapon: '사자심왕의 도끼', hanja: '戰斧', lore: '사자심왕이 휘둘렀다는 큰 도끼.', skill: { self: { atk: 1.2, crit: 0.5, time: 6 } } },
 };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
