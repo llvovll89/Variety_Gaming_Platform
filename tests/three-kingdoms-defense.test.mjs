@@ -123,13 +123,26 @@ test('selling pays back by grade', () => {
   assert.equal(s.grid[0], null);
 });
 
-test('there is no limit on how many generals stand on the grid', () => {
+test('like the reference game, nine bench slots and at most thirty-five units on the grid, whatever the wave', () => {
+  assert.equal(D.BENCH, 9);
+  assert.equal(D.FIELD_MAX, 35);
   const s = E.newRun('easy', 1);
-  const ids = ['xuchu', 'liubei', 'huanggai', 'taishici', 'yuanshao', 'huaxiong'];
-  ids.forEach((id, i) => { s.bench[i] = { uid: 10 + i, id, grade: D.UNIT_BY_ID[id].grade, cd: 0 }; });
-  for (let i = 0; i < D.BENCH; i++) assert.ok(E.move(s, bench(i), grid(0, i)), `general ${i + 1}`);
-  assert.equal(E.onGrid(s).length, D.BENCH);
-  assert.equal(E.capOf, undefined, 'the old command limit is gone');
+  assert.equal(s.bench.length, 9);
+  for (let k = 0; k < D.FIELD_MAX - 1; k++) s.grid[k] = { uid: 100 + k, id: 'troop-spear', grade: 0, cd: 0 };
+  s.bench[0] = { uid: 1, id: 'troop-archer', grade: 0, cd: 0 };
+  s.bench[1] = { uid: 2, id: 'troop-cavalry', grade: 0, cd: 0 };
+  assert.ok(E.move(s, bench(0), grid(7, 7)), 'the thirty-fifth unit');
+  assert.ok(E.fieldFull(s));
+  assert.equal(E.move(s, bench(1), grid(7, 6)), false, 'no thirty-sixth');
+  assert.equal(s.bench[1].uid, 2);
+  assert.ok(E.move(s, bench(1), grid(0, 0)), 'swapping still works on a full grid');
+  assert.equal(E.onGrid(s).length, D.FIELD_MAX);
+  assert.ok(E.move(s, grid(7, 7), grid(7, 6)), 'moving within the grid still works');
+  assert.equal(E.capOf, undefined, 'no per-wave command limit');
+  // 대기열이 6칸이던 저장본은 9칸으로 늘려 이어 한다.
+  const old = { ...E.newRun('easy', 2) };
+  old.bench = old.bench.slice(0, 6);
+  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: old })).run.bench.length, 9);
 });
 
 test('each grade hits about three times harder, and legendary and ancient generals cast sooner', () => {

@@ -22,12 +22,12 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FLAT_ALLOWANCE_WAVES, FORMATIONS,
+  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
   BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, skillOf, START_GOLD, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
   type Buff, type Difficulty, type EnemyClass, type Faction, type Grade, type Role,
 } from './data';
 import {
-  analyze, CALL_GOLD_EVERY, callGold, callNext, canCallNext, canDraw, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, gradedName, gridIndex, isAwake, merge, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
+  analyze, CALL_GOLD_EVERY, callGold, callNext, canCallNext, canDraw, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
   olderLeft, planTime, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, unitAt, unitName, unitValue, upgrade, upgradeCost, WAVE_GRACE, waveClass,
   type Analysis, type Dealt, type Loc, type RunState, type Unit,
 } from './engine';
@@ -76,7 +76,7 @@ const HELP_PAGES = [
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
       <li>황건적은 진지를 두 겹으로 감은 길을 돌아요. 안쪽 길을 한 바퀴, 바깥 길을 한 바퀴 돈 끝에 왼쪽 성문을 쳐서 성 HP를 깎고, 쓰러뜨릴 때까지 계속 돌아요.</li>
-      <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 누르고 빈 칸을 눌러도 돼요. 몇 명이든 세울 수 있어요.</li>
+      <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 누르고 빈 칸을 눌러도 돼요. 대기열은 {BENCH}칸, 격자에는 {FIELD_MAX}명까지 설 수 있어요.</li>
       <li>격자 위 유닛도 끌어서 자리를 옮기거나 맞바꿔요. 끄는 동안 닿는 길이 금빛으로 보여요.</li>
       <li>준비가 끝나면 「출진」. 첫 웨이브 앞 정비 시간 30초가 다 지나면 저절로 출진해요.</li>
       <li>싸움은 저절로 하고, 싸우는 동안에도 뽑고 합성하고 옮길 수 있어요(옮긴 유닛은 잠깐 쉬어요).</li>
@@ -728,13 +728,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     setTip(null);
     if (sameLoc(selected, loc)) { setSelected(null); return; }
     if (selected && canManage(cur) && unitAt(cur, selected)) {
-      move(cur, selected, loc);
+      if (!move(cur, selected, loc) && fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
       setSelected(null);
       refresh();
       return;
     }
     setSelected(unitAt(cur, loc) ? loc : null);
-  }, [selected, refresh]);
+  }, [selected, refresh, say]);
 
   // ── 끌어 옮기기: 격자↔격자, 대기열↔격자. 누르기만 하면(6화소 안) 예전처럼 고르기·옮기기. ──
   const beginDrag = (event: PointerEvent<HTMLElement>, from: Loc) => {
@@ -778,7 +778,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       const slot = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-bench]');
       if (slot) to = { kind: 'bench', i: Number(slot.dataset.bench) };
     }
-    if (to && !sameLoc(to, from)) move(cur, from, to);
+    if (to && !sameLoc(to, from) && !move(cur, from, to) && fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
     setSelected(null);
     refresh();
   };
@@ -1194,7 +1194,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
         </span>
         <span className="td-chip"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b></span>
-        <span className="td-chip td-chip-units"><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label" data-show="">유닛</span><b>{onGrid(s).length}</b></span>
+        <span className="td-chip td-chip-units"><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label" data-show="">유닛</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small></span>
         {s.daily && (
           <span className="td-chip td-chip-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={`${dailyName(s.daily)} 목표 · 판이 끝나야 기록돼요`}>
             <CalendarCheckIcon size={14} weight={clearedOf(s) >= s.daily.goal ? 'fill' : 'regular'} aria-hidden="true" />

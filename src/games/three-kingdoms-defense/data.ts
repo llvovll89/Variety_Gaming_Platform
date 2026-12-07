@@ -4,7 +4,10 @@ export type Role = 'spear' | 'cavalry' | 'archer' | 'strategist';
 
 export const ROWS = 8;
 export const COLS = 8;
-export const BENCH = 6;
+/** 대기열 칸. 참고작 병영과 같다. */
+export const BENCH = 9;
+/** 격자에 함께 설 수 있는 유닛 수. 참고작 필드(7×5)와 같은 35명. */
+export const FIELD_MAX = 35;
 /**
  * 순환로: 진지를 두 겹으로 감는 길. 안쪽 고리는 격자에 붙어(-0.5, COLS+0.5) 돌고, 바깥 고리는 그 한 칸 밖(-1.5, COLS+1.5)을 돈다.
  * 적은 왼쪽 위 갈림길(-0.5,-0.5)에서 출발해 안쪽 고리를 시계 방향으로 한 바퀴 돌고, 갈림길에서 위로 빠져
@@ -638,8 +641,8 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 5로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 25, hp: 2, growth: 0.35, quad: 0.02, cube: 0.0018, count: 1, score: 1, text: '60웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~30' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 15, hp: 2, growth: 0.35, quad: 0.02, cube: 0.00085, count: 1.25, score: 2, text: '100웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '40~50' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 25, hp: 2, growth: 0.35, quad: 0.02, cube: 0.0024, count: 1, score: 1, text: '60웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~30' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 15, hp: 2, growth: 0.35, quad: 0.02, cube: 0.0013, count: 1.25, score: 2, text: '100웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '40~50' },
 };
 
 /** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */

@@ -1,5 +1,5 @@
 import {
-  ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, COLS, EVENTS, FLAT_ALLOWANCE_WAVES,
+  ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   FORMATIONS, GENERAL_GRADE, generalsOf, GRADE_MULT, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SPAWN_LEAD, skillCd, skillOf,
   START_GOLD, SYNERGIES, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type SkillDef, type Spawn,
@@ -274,11 +274,15 @@ function warmUp(s: RunState, unit: Unit, part: number) {
 }
 
 /** 옮기거나(빈 자리) 맞바꾼다. 격자에 세울 수 있는 수에는 한도가 없다. */
+/** 격자가 꽉 찼는가(FIELD_MAX명). 꽉 차도 맞바꾸기는 된다. */
+export const fieldFull = (s: RunState) => onGrid(s).length >= FIELD_MAX;
+
 export function move(s: RunState, from: Loc, to: Loc): boolean {
   if (!canManage(s)) return false;
   const a = unitAt(s, from);
   if (!a) return false;
   const b = unitAt(s, to);
+  if (from.kind === 'bench' && to.kind === 'grid' && !b && fieldFull(s)) return false;
   setAt(s, from, b);
   setAt(s, to, a);
   if (s.phase === 'battle') {
