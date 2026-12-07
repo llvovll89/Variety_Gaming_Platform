@@ -109,4 +109,9 @@ export const LOOKS: Record<string, Look> = {
   arthur: { glyph: '瑟', build: 'armor', robe: '#2a3a8a', trim: '#e2b04a', armor: '#c8d0da', hat: 'kingcrown', hatColor: '#e2b04a', hair: '#8a6a3a', weapon: 'sword', gear: ['cape'], cape: '#2a3a8a', face: 'calm', beard: 'full', beardColor: '#8a6a3a' },
   genghis: { glyph: '成', build: 'light', robe: '#34588a', trim: '#d6a548', armor: '#7a5a3a', hat: 'furcap', hatColor: '#3a5a8a', weapon: 'bow', horse: '#c8b894', gear: ['quiver'], face: 'fierce', beard: 'goatee', beardColor: INK },
   williamtell: { glyph: '泰', build: 'light', robe: '#b8322a', trim: '#f2efe6', armor: '#6a5a3a', hat: 'furcap', hatColor: '#4a6a3a', hair: '#6a4a2a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'full', beardColor: '#6a4a2a' },
+  // 이름 없는 병사(일반·숙련·정예): 세력 빛깔 없이 흙빛·쇳빛. 등급은 ★1~3 차림(망토·금 허리띠)으로 읽는다.
+  'troop-spear': { glyph: '槍', build: 'armor', robe: '#7a5a3a', trim: '#b89a5a', armor: '#6e665c', hat: 'helmet', hatColor: '#5e5a52', weapon: 'spear', face: 'fierce', beard: 'none' },
+  'troop-cavalry': { glyph: '騎', build: 'light', robe: '#5a6470', trim: '#b89a5a', armor: '#7a6a58', hat: 'helmet', hatColor: '#4e5258', weapon: 'sword', horse: '#8a6a4a', face: 'fierce', beard: 'mustache', beardColor: INK },
+  'troop-archer': { glyph: '弓', build: 'light', robe: '#6a7448', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#5a4a3a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'none' },
+  'troop-strategist': { glyph: '謀', build: 'robe', robe: '#8a7a5a', trim: '#e2d6b0', hat: 'scholar', hatColor: '#3a3430', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
 };

@@ -1,6 +1,9 @@
 // 삼국 진형 디펜스 밸런스 측정: 테스트의 단순 봇(tests/three-kingdoms-defense-bot.mjs)을 여러 씨앗으로 돌려 평정 수를 센다.
 //   node scripts/three-kingdoms-defense-balance.mjs [쉬움 판 수=60] [어려움 판 수=24]
-//   ... --growth=1.485,1.44   쉬움·어려움 적 체력 증가(DIFFICULTIES.growth)를 잠깐 바꿔 재 본다(파일은 그대로)
+//   ... --growth=0.35,0.35    쉬움·어려움 적 체력 1차 증가(DIFFICULTIES.growth)를 잠깐 바꿔 재 본다(파일은 그대로)
+//   ... --quad=0.02,0.02      쉬움·어려움 적 체력 2차 증가(DIFFICULTIES.quad)
+//   ... --cube=0.0014,0.00035 쉬움·어려움 적 체력 3차 증가(DIFFICULTIES.cube)
+//   ... --hp=4.8,4            쉬움·어려움 적 체력 바탕(DIFFICULTIES.hp)을 잠깐 바꿔 재 본다
 //   ... --without=id,id       그 장수들을 빼고 잰다(장수 수가 승률에 주는 영향 보기)
 // 테스트의 밸런스 기준(씨앗 1~8 쉬움 1~5승, 1~6 어려움 2승 이하)은 표본이 작아 흔들리므로, 바꿀 땐 이걸로 60판 이상 본다.
 import { build } from 'esbuild';
@@ -20,6 +23,12 @@ const flag = name => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
 const [easyN = 60, hardN = 24] = args.filter(a => !a.startsWith('--')).map(Number);
 const growth = flag('growth')?.split(',').map(Number);
 if (growth) { D.DIFFICULTIES.easy.growth = growth[0]; D.DIFFICULTIES.hard.growth = growth[1] ?? D.DIFFICULTIES.hard.growth; }
+const quad = flag('quad')?.split(',').map(Number);
+if (quad) { D.DIFFICULTIES.easy.quad = quad[0]; D.DIFFICULTIES.hard.quad = quad[1] ?? D.DIFFICULTIES.hard.quad; }
+const cube = flag('cube')?.split(',').map(Number);
+if (cube) { D.DIFFICULTIES.easy.cube = cube[0]; D.DIFFICULTIES.hard.cube = cube[1] ?? D.DIFFICULTIES.hard.cube; }
+const hp = flag('hp')?.split(',').map(Number);
+if (hp) { D.DIFFICULTIES.easy.hp = hp[0]; D.DIFFICULTIES.hard.hp = hp[1] ?? D.DIFFICULTIES.hard.hp; }
 for (const id of flag('without')?.split(',') ?? []) {
   const i = D.UNITS.findIndex(u => u.id === id);
   if (i < 0) throw new Error(`모르는 장수: ${id}`);
@@ -36,5 +45,5 @@ for (const [diff, n] of [['easy', easyN], ['hard', hardN]]) {
     reached.push(s.phase === 'won' ? s.waves + 1 : s.wave);
   }
   reached.sort((a, b) => a - b);
-  console.log(`${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 증가 ${D.DIFFICULTIES[diff].growth}${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
+  console.log(`${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 바탕 ${D.DIFFICULTIES[diff].hp} · 증가 ${D.DIFFICULTIES[diff].growth}+${D.DIFFICULTIES[diff].quad}n²+${D.DIFFICULTIES[diff].cube}n³${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
 }

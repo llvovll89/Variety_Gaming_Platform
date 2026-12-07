@@ -1,7 +1,7 @@
 import { localDateKey } from '../../platform/meta/daily';
 import type { RunState } from './engine';
 
-/** 추가 웨이브에 들어섰나. 평정 직후 보상을 고르는 동안은 아직 마지막 웨이브에 있다. */
+/** 추가 웨이브에 들어섰나(평정한 판을 이어 싸우는 중). */
 export const inExtra = (run: Pick<RunState, 'endless' | 'wave' | 'waves'>) => !!run.endless && run.wave > run.waves;
 
 /**

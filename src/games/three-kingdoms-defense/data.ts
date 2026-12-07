@@ -5,7 +5,6 @@ export type Role = 'spear' | 'cavalry' | 'archer' | 'strategist';
 export const ROWS = 8;
 export const COLS = 8;
 export const BENCH = 6;
-export const SHOP = 5;
 /**
  * 순환로: 진지를 두 겹으로 감는 길. 안쪽 고리는 격자에 붙어(-0.5, COLS+0.5) 돌고, 바깥 고리는 그 한 칸 밖(-1.5, COLS+1.5)을 돈다.
  * 적은 왼쪽 위 갈림길(-0.5,-0.5)에서 출발해 안쪽 고리를 시계 방향으로 한 바퀴 돌고, 갈림길에서 위로 빠져
@@ -50,8 +49,6 @@ export const PATH_TILES: readonly { x: number; y: number }[] = (() => {
   }
   return [...seen.values()];
 })();
-export const REROLL_COST = 2;
-export const START_GOLD = 10;
 
 export const FACTIONS: Record<Faction, { name: string; color: string }> = {
   wei: { name: '위', color: '#3a6fc4' },
@@ -64,7 +61,7 @@ export const FACTIONS: Record<Faction, { name: string; color: string }> = {
   legend: { name: '전설', color: '#c23f86' },
 };
 
-/** 삼국 넷과 다른 시대 넷. 모든 판에 여덟 세력 56명이 다 나온다(같은 장수를 다시 만나는 길은 engine의 OWNED_BIAS). */
+/** 삼국 넷과 다른 시대 넷. 모든 판에 여덟 세력 56명이 다 나온다. */
 export const THREE_KINGDOMS: readonly Faction[] = ['wei', 'shu', 'wu', 'qun'];
 export const ANCIENTS: readonly Faction[] = ['zhou', 'chu', 'west', 'legend'];
 export const ALL_FACTIONS: readonly Faction[] = [...THREE_KINGDOMS, ...ANCIENTS];
@@ -81,93 +78,137 @@ export const ROLES: Record<Role, { name: string; range: number; targets: number;
 };
 
 /**
- * 무력(might)·지력(wit)은 정사·연의·전승에서 그 인물이 얼마나 이름났는지를 1~100으로 매긴 값이다(이 게임의 어림값).
- * 공격력은 이 값에서 나온다(atkOf): 창·기병·궁병은 무력, 책사는 지력. 금 등급(cost)과 병종이 바탕을 정하고,
- * 이름난 장수일수록 같은 등급에서도 세다. 공격 간격(interval)은 장수의 결(빠른 칼·무거운 극)을 따른다.
+ * 등급. 뽑기와 합성으로 오른다. 일반·숙련·정예는 이름 없는 병사(병종만 있다), 희귀·전설·고대는 이름 있는 장수다.
+ * 장수는 등급이 정해져 있다(희귀 36명, 전설 11명, 고대 9명). 병사는 같은 병종이 세 등급을 오간다.
  */
-export interface UnitDef { id: string; name: string; faction: Faction; role: Role; cost: 1 | 2 | 3 | 4; atk: number; interval: number; might: number; wit: number }
+export type Grade = 0 | 1 | 2 | 3 | 4 | 5;
+export const GRADES: readonly { name: string; color: string }[] = [
+  { name: '일반', color: '#c9c0ae' },
+  { name: '숙련', color: '#7fd06a' },
+  { name: '정예', color: '#62a8f0' },
+  { name: '희귀', color: '#b98af0' },
+  { name: '전설', color: '#f0a63a' },
+  { name: '고대', color: '#ff6a4a' },
+];
+export const MAX_GRADE = 5;
+/** 이 등급부터 이름 있는 장수(스킬·시너지 세력·사건·각성이 있다). */
+export const GENERAL_GRADE = 3;
+/**
+ * 등급마다 공격력 배수(일반 병사 = 1). 같은 등급 셋을 합치면 다음 등급 하나가 되므로 대개 세 배씩 오른다.
+ * 희귀는 스킬이 있어 조금 덜 오르고, 고대는 판을 바꾸는 장수라 조금 더 오른다.
+ */
+export const GRADE_MULT = [1, 3, 9, 21, 64, 216] as const;
+/** 등급에 따른 스킬 재사용 대기 배수(장수만). */
+export const GRADE_CD_MULT = [1, 1, 1, 1, 0.85, 0.7] as const;
+/** 등급을 그림의 ★ 차림으로: 병사는 ★1~3(망토·금 허리띠가 붙는다), 장수는 ★3~5(금 견갑·금빛 갑주). */
+export const lookStar = (grade: number) => (grade < GENERAL_GRADE ? grade + 1 : grade);
 
-/** 무력·지력 100인 1원 장수가 1초에 넣는 피해(병종 바탕). 책사는 셋을 함께 치고, 기병은 주변까지 벤다. */
+/**
+ * 무력(might)·지력(wit)은 정사·연의·전승에서 그 인물이 얼마나 이름났는지를 1~100으로 매긴 값이다(이 게임의 어림값).
+ * 공격력은 이 값에서 나온다(atkOf): 창·기병·궁병은 무력, 책사는 지력. 병종이 바탕을 정하고 등급이 배수를 곱하며,
+ * 이름난 장수일수록 같은 등급에서도 세다. 공격 간격(interval)은 장수의 결(빠른 칼·무거운 극)을 따른다.
+ * 병사는 세력이 없고(faction null) 등급이 유닛마다 다르다(grade는 바탕 0).
+ */
+export interface UnitDef { id: string; name: string; faction: Faction | null; role: Role; grade: Grade; atk: number; interval: number; might: number; wit: number }
+
+/** 무력·지력 100인 일반 병사가 1초에 넣는 피해(병종 바탕). 책사는 셋을 함께 치고, 기병은 주변까지 벤다. */
 export const ROLE_DPS: Record<Role, number> = { spear: 16, cavalry: 13.5, archer: 9, strategist: 4.6 };
-/** 금 등급에 따른 배수. 4원은 판을 바꾸는 장수라 한 단계 크게 뛴다. */
-export const COST_MULT = [0, 1, 1.35, 1.8, 2.8] as const;
 /** 무력·지력이 힘이 되는 비율: 100이면 1, 80이면 0.84, 60이면 0.71. 이름값이 세지만 등급을 뒤집지는 못한다. */
 export const statPower = (stat: number) => 0.55 + 0.45 * (stat / 100) ** 2;
 /** 병종이 쓰는 능력치(책사는 지력, 나머지는 무력). */
 export const keyStat = (def: Pick<UnitDef, 'role' | 'might' | 'wit'>) => (def.role === 'strategist' ? def.wit : def.might);
-export const atkOf = (role: Role, cost: UnitDef['cost'], stat: number, interval: number) =>
-  Math.round(ROLE_DPS[role] * COST_MULT[cost] * statPower(stat) * interval);
+/** 등급 배수를 곱하기 전 공격력(한 번 칠 때). */
+export const atkOf = (role: Role, stat: number, interval: number) => Math.round(ROLE_DPS[role] * statPower(stat) * interval * 10) / 10;
 
-const u = (id: string, name: string, faction: Faction, role: Role, cost: UnitDef['cost'], interval: number, might: number, wit: number): UnitDef =>
-  ({ id, name, faction, role, cost, interval, might, wit, atk: atkOf(role, cost, role === 'strategist' ? wit : might, interval) });
+const u = (id: string, name: string, faction: Faction, role: Role, grade: Grade, interval: number, might: number, wit: number): UnitDef =>
+  ({ id, name, faction, role, grade, interval, might, wit, atk: atkOf(role, role === 'strategist' ? wit : might, interval) });
+
+/** 병사의 능력치(무력·지력 60). */
+const TROOP_STAT = 60;
+const troop = (role: Role, name: string, interval: number): UnitDef =>
+  ({ id: `troop-${role}`, name, faction: null, role, grade: 0, interval, might: TROOP_STAT, wit: TROOP_STAT, atk: atkOf(role, TROOP_STAT, interval) });
+/** 이름 없는 병사(일반·숙련·정예). 병종마다 하나이고 등급은 유닛이 가진다. */
+export const TROOPS: Record<Role, UnitDef> = {
+  spear: troop('spear', '창병', 1.0),
+  cavalry: troop('cavalry', '기병', 1.1),
+  archer: troop('archer', '궁병', 1.0),
+  strategist: troop('strategist', '책사', 1.4),
+};
+export const isTroop = (id: string) => id.startsWith('troop-');
 
 export const UNITS: UnitDef[] = [
   // 위
-  u('xuchu', '허저', 'wei', 'spear', 1, 1.0, 96, 36),
-  u('xiahouyuan', '하후연', 'wei', 'archer', 1, 0.9, 90, 60),
-  u('xiahoudun', '하후돈', 'wei', 'cavalry', 2, 1.2, 92, 58),
-  u('guojia', '곽가', 'wei', 'strategist', 2, 1.6, 15, 98),
-  u('zhangliao', '장료', 'wei', 'cavalry', 3, 1.1, 93, 78),
-  u('dianwei', '전위', 'wei', 'spear', 2, 1.1, 95, 35),
-  u('caocao', '조조', 'wei', 'strategist', 4, 1.3, 72, 91),
+  u('xuchu', '허저', 'wei', 'spear', 3, 1.0, 96, 36),
+  u('xiahouyuan', '하후연', 'wei', 'archer', 3, 0.9, 90, 60),
+  u('xiahoudun', '하후돈', 'wei', 'cavalry', 3, 1.2, 92, 58),
+  u('guojia', '곽가', 'wei', 'strategist', 3, 1.6, 15, 98),
+  u('zhangliao', '장료', 'wei', 'cavalry', 4, 1.1, 93, 78),
+  u('dianwei', '전위', 'wei', 'spear', 3, 1.1, 95, 35),
+  u('caocao', '조조', 'wei', 'strategist', 5, 1.3, 72, 91),
   // 촉
-  u('liubei', '유비', 'shu', 'archer', 1, 1.0, 75, 76),
-  u('zhangfei', '장비', 'shu', 'spear', 1, 1.1, 98, 30),
-  u('huangzhong', '황충', 'shu', 'archer', 2, 1.0, 93, 60),
-  u('guanyu', '관우', 'shu', 'cavalry', 3, 1.2, 97, 75),
-  u('zhaoyun', '조운', 'shu', 'spear', 3, 0.8, 96, 76),
-  u('machao', '마초', 'shu', 'cavalry', 4, 1.0, 97, 50),
-  u('zhugeliang', '제갈량', 'shu', 'strategist', 4, 1.2, 38, 100),
+  u('liubei', '유비', 'shu', 'archer', 3, 1.0, 75, 76),
+  u('zhangfei', '장비', 'shu', 'spear', 3, 1.1, 98, 30),
+  u('huangzhong', '황충', 'shu', 'archer', 3, 1.0, 93, 60),
+  u('guanyu', '관우', 'shu', 'cavalry', 4, 1.2, 97, 75),
+  u('zhaoyun', '조운', 'shu', 'spear', 4, 0.8, 96, 76),
+  u('machao', '마초', 'shu', 'cavalry', 5, 1.0, 97, 50),
+  u('zhugeliang', '제갈량', 'shu', 'strategist', 5, 1.2, 38, 100),
   // 오
-  u('huanggai', '황개', 'wu', 'spear', 1, 1.0, 83, 68),
-  u('taishici', '태사자', 'wu', 'archer', 1, 1.0, 93, 66),
-  u('ganning', '감녕', 'wu', 'cavalry', 2, 1.1, 94, 70),
-  u('sunshangxiang', '손상향', 'wu', 'archer', 2, 0.8, 84, 62),
-  u('zhouyu', '주유', 'wu', 'strategist', 3, 1.4, 70, 96),
-  u('luxun', '육손', 'wu', 'strategist', 3, 1.4, 60, 96),
-  u('sunce', '손책', 'wu', 'cavalry', 4, 1.0, 92, 74),
+  u('huanggai', '황개', 'wu', 'spear', 3, 1.0, 83, 68),
+  u('taishici', '태사자', 'wu', 'archer', 3, 1.0, 93, 66),
+  u('ganning', '감녕', 'wu', 'cavalry', 3, 1.1, 94, 70),
+  u('sunshangxiang', '손상향', 'wu', 'archer', 3, 0.8, 84, 62),
+  u('zhouyu', '주유', 'wu', 'strategist', 4, 1.4, 70, 96),
+  u('luxun', '육손', 'wu', 'strategist', 4, 1.4, 60, 96),
+  u('sunce', '손책', 'wu', 'cavalry', 5, 1.0, 92, 74),
   // 군웅
-  u('huaxiong', '화웅', 'qun', 'spear', 1, 1.1, 90, 40),
-  u('yuanshao', '원소', 'qun', 'archer', 1, 0.9, 69, 70),
-  u('dongzhuo', '동탁', 'qun', 'spear', 2, 1.3, 86, 65),
-  u('diaochan', '초선', 'qun', 'strategist', 2, 1.5, 26, 80),
-  u('yanliang', '안량', 'qun', 'cavalry', 3, 1.1, 93, 40),
-  u('gongsunzan', '공손찬', 'qun', 'archer', 2, 0.9, 82, 62),
-  u('lubu', '여포', 'qun', 'cavalry', 4, 1.0, 100, 26),
+  u('huaxiong', '화웅', 'qun', 'spear', 3, 1.1, 90, 40),
+  u('yuanshao', '원소', 'qun', 'archer', 3, 0.9, 69, 70),
+  u('dongzhuo', '동탁', 'qun', 'spear', 3, 1.3, 86, 65),
+  u('diaochan', '초선', 'qun', 'strategist', 3, 1.5, 26, 80),
+  u('yanliang', '안량', 'qun', 'cavalry', 4, 1.1, 93, 40),
+  u('gongsunzan', '공손찬', 'qun', 'archer', 3, 0.9, 82, 62),
+  u('lubu', '여포', 'qun', 'cavalry', 5, 1.0, 100, 26),
   // 춘추전국
-  u('lianpo', '염파', 'zhou', 'spear', 1, 1.1, 88, 70),
-  u('yangyouji', '양유기', 'zhou', 'archer', 1, 1.0, 90, 50),
-  u('jingke', '형가', 'zhou', 'spear', 2, 0.9, 80, 62),
-  u('wuqi', '오기', 'zhou', 'cavalry', 2, 1.1, 85, 90),
-  u('baiqi', '백기', 'zhou', 'cavalry', 3, 1.1, 95, 88),
-  u('limu', '이목', 'zhou', 'archer', 2, 1.0, 86, 88),
-  u('sunwu', '손무', 'zhou', 'strategist', 4, 1.3, 60, 100),
+  u('lianpo', '염파', 'zhou', 'spear', 3, 1.1, 88, 70),
+  u('yangyouji', '양유기', 'zhou', 'archer', 3, 1.0, 90, 50),
+  u('jingke', '형가', 'zhou', 'spear', 3, 0.9, 80, 62),
+  u('wuqi', '오기', 'zhou', 'cavalry', 3, 1.1, 85, 90),
+  u('baiqi', '백기', 'zhou', 'cavalry', 4, 1.1, 95, 88),
+  u('limu', '이목', 'zhou', 'archer', 3, 1.0, 86, 88),
+  u('sunwu', '손무', 'zhou', 'strategist', 5, 1.3, 60, 100),
   // 초한
-  u('fankuai', '번쾌', 'chu', 'spear', 1, 1.1, 94, 40),
-  u('liubang', '유방', 'chu', 'archer', 1, 1.0, 70, 75),
-  u('yuji', '우희', 'chu', 'strategist', 2, 1.4, 40, 78),
-  u('yingbu', '영포', 'chu', 'cavalry', 2, 1.1, 92, 55),
-  u('hanxin', '한신', 'chu', 'strategist', 3, 1.3, 80, 99),
-  u('fanzeng', '범증', 'chu', 'strategist', 1, 1.5, 30, 92),
-  u('xiangyu', '항우', 'chu', 'cavalry', 4, 1.0, 100, 62),
+  u('fankuai', '번쾌', 'chu', 'spear', 3, 1.1, 94, 40),
+  u('liubang', '유방', 'chu', 'archer', 3, 1.0, 70, 75),
+  u('yuji', '우희', 'chu', 'strategist', 3, 1.4, 40, 78),
+  u('yingbu', '영포', 'chu', 'cavalry', 3, 1.1, 92, 55),
+  u('hanxin', '한신', 'chu', 'strategist', 4, 1.3, 80, 99),
+  u('fanzeng', '범증', 'chu', 'strategist', 3, 1.5, 30, 92),
+  u('xiangyu', '항우', 'chu', 'cavalry', 5, 1.0, 100, 62),
   // 서방
-  u('leonidas', '레오니다스', 'west', 'spear', 1, 1.0, 93, 70),
-  u('odysseus', '오디세우스', 'west', 'archer', 1, 1.0, 85, 96),
-  u('cleopatra', '클레오파트라', 'west', 'strategist', 2, 1.5, 30, 94),
-  u('hannibal', '한니발', 'west', 'cavalry', 2, 1.2, 86, 97),
-  u('caesar', '카이사르', 'west', 'strategist', 3, 1.3, 82, 97),
-  u('achilles', '아킬레우스', 'west', 'spear', 3, 0.9, 99, 55),
-  u('alexander', '알렉산더', 'west', 'cavalry', 4, 1.0, 95, 92),
+  u('leonidas', '레오니다스', 'west', 'spear', 3, 1.0, 93, 70),
+  u('odysseus', '오디세우스', 'west', 'archer', 3, 1.0, 85, 96),
+  u('cleopatra', '클레오파트라', 'west', 'strategist', 3, 1.5, 30, 94),
+  u('hannibal', '한니발', 'west', 'cavalry', 3, 1.2, 86, 97),
+  u('caesar', '카이사르', 'west', 'strategist', 4, 1.3, 82, 97),
+  u('achilles', '아킬레우스', 'west', 'spear', 4, 0.9, 99, 55),
+  u('alexander', '알렉산더', 'west', 'cavalry', 5, 1.0, 95, 92),
   // 전설
-  u('robinhood', '로빈 후드', 'legend', 'archer', 1, 0.9, 88, 70),
-  u('jack', '잭 더 리퍼', 'legend', 'spear', 1, 0.9, 78, 88),
-  u('joan', '잔 다르크', 'legend', 'strategist', 2, 1.4, 70, 82),
-  u('attila', '아틸라', 'legend', 'cavalry', 2, 1.0, 92, 72),
-  u('arthur', '아서 왕', 'legend', 'spear', 3, 1.0, 94, 80),
-  u('williamtell', '윌리엄 텔', 'legend', 'archer', 1, 1.1, 84, 70),
-  u('genghis', '칭기즈 칸', 'legend', 'archer', 4, 0.7, 90, 92),
+  u('robinhood', '로빈 후드', 'legend', 'archer', 3, 0.9, 88, 70),
+  u('jack', '잭 더 리퍼', 'legend', 'spear', 3, 0.9, 78, 88),
+  u('joan', '잔 다르크', 'legend', 'strategist', 3, 1.4, 70, 82),
+  u('attila', '아틸라', 'legend', 'cavalry', 3, 1.0, 92, 72),
+  u('arthur', '아서 왕', 'legend', 'spear', 4, 1.0, 94, 80),
+  u('williamtell', '윌리엄 텔', 'legend', 'archer', 3, 1.1, 84, 70),
+  u('genghis', '칭기즈 칸', 'legend', 'archer', 5, 0.7, 90, 92),
 ];
-export const UNIT_BY_ID = Object.fromEntries(UNITS.map(def => [def.id, def])) as Record<string, UnitDef>;
+/** 장수와 병사 모두. */
+export const UNIT_BY_ID = Object.fromEntries([...UNITS, ...Object.values(TROOPS)].map(def => [def.id, def])) as Record<string, UnitDef>;
+/** 등급별 장수(희귀·전설·고대). */
+export const generalsOf = (grade: number) => UNITS.filter(def => def.grade === grade);
+/** 병사는 세력이 없어 흙빛 테를 두른다. */
+export const TROOP_COLOR = '#a08a62';
+export const unitColor = (id: string) => { const f = UNIT_BY_ID[id].faction; return f ? FACTIONS[f].color : TROOP_COLOR; };
 
 /** 장수 소개: [어느 시대·나라의 누구, 그 사람을 떠올리게 하는 한 줄]. 툴팁과 장수 정보 창에 나온다. */
 export const BIOS: Record<string, readonly [string, string]> = {
@@ -239,7 +280,7 @@ export interface SkillDef {
   hanja: string;
   /** 일화 한 줄. */
   lore: string;
-  /** 재사용 대기(초). ★가 오를수록 짧아진다(SKILL_CD_MULT). */
+  /** 재사용 대기(초). 전설·고대 장수는 짧다(GRADE_CD_MULT). */
   cd: number;
   /** 누구를 노리나: 사거리 안 / 자기 주변 반경 / 전장 전체. */
   area?: 'range' | 'near' | 'all';
@@ -332,34 +373,14 @@ export const SKILLS: Record<string, SkillDef> = {
   genghis: { name: '기사', hanja: '騎射', lore: '달리는 말 위에서 몸을 돌려 쏘았다.', cd: 10, area: 'range', pick: 'front', count: 4, dmg: 2 },
 };
 
-/**
- * 장수 승급. 같은 장수는 진지와 대기열을 통틀어 한 명만 둘 수 있고, 또 사면 그 장수에게 더해져 ★가 오른다.
- * STAR_COPIES[n]은 ★n이 되는 데 필요한 누적 장수 수(★1 = 1명, ★5 = 15명).
- */
-export const MAX_STAR = 5;
-export const STAR_COPIES = [0, 1, 3, 6, 10, 15];
-export const starOf = (copies: number) => {
-  let star = 1;
-  while (star < MAX_STAR && copies >= STAR_COPIES[star + 1]) star++;
-  return star;
-};
-/**
- * ★가 오를 때 공격력 배수와 공격 속도. ★ 하나 차이가 판을 가를 만큼 벌어지게 했다: ★2는 ★1의 2배, ★3은 4배 넘게,
- * ★5는 15배 가까이 친다(공격력 × 속도). 들인 수(1·3·6·10·15)에 견주면 ★2·★3은 한 명당 조금 손해지만 칸을 아끼고,
- * ★4부터는 한 명당 값이 다시 올라 ★5는 ★1 열다섯 명에 맞먹는다.
- */
-export const STAR_MULT = [0, 1, 2, 3.6, 6, 10];
-export const STAR_SPEED = [0, 0, 0.08, 0.16, 0.28, 0.45];
-/** ★에 따른 스킬 재사용 대기 배수. */
-export const SKILL_CD_MULT = [1, 1, 0.9, 0.8, 0.7, 0.6];
 /** 각성했으면 각성 무기가 바꾼 스킬. */
 export const skillOf = (id: string, awake = false): SkillDef => (awake ? { ...SKILLS[id], ...AWAKEN[id].skill } : SKILLS[id]);
-export const skillCd = (id: string, star: number, awake = false) => skillOf(id, awake).cd * SKILL_CD_MULT[star];
+export const skillCd = (id: string, awake = false) => skillOf(id, awake).cd * GRADE_CD_MULT[UNIT_BY_ID[id].grade];
 
 /**
- * ★5 특급 스킬(장수의 가장 이름난 장면). ★5가 되면 고유 스킬과 따로 cd초마다 펼친다.
- * 각성과는 상관없고, ★가 더 오르지 않으므로 대기도 줄지 않는다.
+ * 특급 스킬(장수의 가장 이름난 장면). 전설·고대 장수, 그리고 각성한 희귀 장수가 고유 스킬과 따로 cd초마다 펼친다.
  */
+export const ULT_GRADE = 4;
 export const ULTIMATES: Record<string, SkillDef> = {
   // 위
   xuchu: { name: '거안호주', hanja: '擧鞍護主', lore: '말안장을 들어 쏟아지는 화살을 막고 조조를 지켰다.', cd: 20, area: 'near', radius: 2.5, dmg: 4, stun: 1.5, self: { atk: 1.5, time: 6 } },
@@ -532,17 +553,40 @@ export function describeSkill(sk: SkillDef): string {
 }
 
 /**
- * 웨이브가 지날수록 비싼 장수가 상점에 나온다. [1원, 2원, 3원, 4원] 가중치.
- * 판 길이가 난이도마다 달라서, 몇 번째 웨이브인지가 아니라 얼마나 왔는지(15웨이브 판으로 환산)로 정한다.
+ * 경제(참고작 「협동 삼국지 랜덤 디펜스」와 같은 값).
+ * 뽑기 한 번 DRAW_COST원에 등급을 DRAW_WEIGHTS로 추첨한다(일반~고대, 백분율). 정예 이하는 병종을 고루, 희귀 이상은 그 등급 장수를 고루.
+ * 같은 등급 셋을 합성하면 MERGE_STEP 확률로 한 단계·두 단계·세 단계 위가 된다.
  */
-export function shopOdds(wave: number, waves = 15): [number, number, number, number] {
-  wave = 1 + ((wave - 1) * 14) / Math.max(1, waves - 1);
-  if (wave <= 2) return [80, 20, 0, 0];
-  if (wave <= 4) return [60, 32, 8, 0];
-  if (wave <= 7) return [40, 38, 18, 4];
-  if (wave <= 10) return [28, 34, 28, 10];
-  return [18, 30, 32, 20];
-}
+export const START_GOLD = 25;
+export const DRAW_COST = 5;
+export const DRAW_WEIGHTS = [40, 30, 20, 8, 1.5, 0.5] as const;
+export const MERGE_COUNT = 3;
+export const MERGE_STEP = [90, 9, 1] as const;
+/** 팔면 돌려받는 금(등급별). */
+export const SELL_VALUE = [1, 2, 3, 8, 20, 50] as const;
+/**
+ * 웨이브마다 받는 금. 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브가 열릴 때 한꺼번에 받고,
+ * 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨릴 때 받는다.
+ */
+export const ALLOWANCE = 5;
+export const FLAT_ALLOWANCE_WAVES = 5;
+/** 우두머리를 쓰러뜨리면 받는 금. 전리품으로 유닛 하나(BOSS_LOOT 등급 확률)도 받는다. */
+export const BOSS_GOLD = 5;
+/** 우두머리 전리품 등급 확률(일반~고대). 30웨이브까지는 전설이 더 잘 나오고, 40웨이브부터는 고대도 나온다(참고작과 같다). */
+export const bossLoot = (wave: number): readonly number[] => (wave < 40 ? [0, 0, 60, 30, 10, 0] : [0, 0, 60, 30, 5, 5]);
+
+/**
+ * 강화(참고작과 같은 값): 등급 묶음(병사 일반~정예 / 희귀·전설 / 고대)마다 금을 내고 단계를 올린다.
+ * 한 단계에 그 묶음 유닛의 기본 공격력 +40%, 20단계까지. 값은 묶음마다 base + perLevel × 지금 단계.
+ */
+export const UPGRADE_GROUPS: readonly { name: string; grades: readonly Grade[]; base: number; perLevel: number }[] = [
+  { name: '병사', grades: [0, 1, 2], base: 5, perLevel: 2 },
+  { name: '희귀·전설', grades: [3, 4], base: 10, perLevel: 4 },
+  { name: '고대', grades: [5], base: 20, perLevel: 8 },
+];
+export const UPGRADE_ATK = 0.4;
+export const UPGRADE_MAX = 20;
+export const upgradeGroupOf = (grade: number) => UPGRADE_GROUPS.findIndex(g => g.grades.includes(grade as Grade));
 
 export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'sorcerer' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
 /**
@@ -569,55 +613,61 @@ export const COUNTER: Record<Role, Partial<Record<EnemyClass, number>>> = {
   archer: { mystic: 0.5, horse: -0.25 },
   strategist: { heavy: 0.5, foot: -0.25 },
 };
-export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; leak: number; gold: number; drop: number; boss?: boolean; cls?: EnemyClass }> = {
+export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; leak: number; boss?: boolean; cls?: EnemyClass }> = {
   // 순환로가 두 겹(한 순환 80칸)이라 걸음이 빠르다. 그래도 황건병이 처음 성에 닿기까지 30초쯤 걸린다.
   // hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).
-  // 쓰러뜨리면 drop 확률로 금 gold를 떨군다.
-  soldier: { name: '황건병', hp: 75, speed: 2.4, leak: 1, gold: 1, drop: 0.3, cls: 'foot' },
-  brute: { name: '황건 역사', hp: 240, speed: 1.6, leak: 2, gold: 1, drop: 0.6, cls: 'heavy' },
-  rider: { name: '황건 기병', hp: 100, speed: 3.8, leak: 1, gold: 1, drop: 0.3, cls: 'horse' },
-  sorcerer: { name: '황건 도사', hp: 130, speed: 2.1, leak: 1, gold: 1, drop: 0.4, cls: 'mystic' },
-  zhangbao: { name: '장보', hp: 640, speed: 1.2, leak: 5, gold: 10, drop: 1, boss: true },
-  zhangliang: { name: '장량', hp: 950, speed: 1.15, leak: 8, gold: 15, drop: 1, boss: true },
-  zhangjiao: { name: '장각', hp: 1250, speed: 1.1, leak: 20, gold: 0, drop: 1, boss: true },
+  soldier: { name: '황건병', hp: 75, speed: 2.4, leak: 1, cls: 'foot' },
+  brute: { name: '황건 역사', hp: 240, speed: 1.6, leak: 2, cls: 'heavy' },
+  rider: { name: '황건 기병', hp: 100, speed: 3.8, leak: 1, cls: 'horse' },
+  sorcerer: { name: '황건 도사', hp: 130, speed: 2.1, leak: 1, cls: 'mystic' },
+  zhangbao: { name: '장보', hp: 640, speed: 1.2, leak: 5, boss: true },
+  zhangliang: { name: '장량', hp: 950, speed: 1.15, leak: 8, boss: true },
+  zhangjiao: { name: '장각', hp: 1250, speed: 1.1, leak: 20, boss: true },
 };
 
-export interface Spawn { at: number; kind: EnemyKind }
+/** gold는 이 적이 들고 오는 웨이브 수입 몫(쓰러뜨리면 받는다). */
+export interface Spawn { at: number; kind: EnemyKind; gold?: number }
 
 /**
  * 난이도. 쉬움은 짧고 성이 튼튼하다. 어려움은 웨이브가 길고, 적이 더 많고 단단하며, 성이 약하다.
- * growth는 웨이브마다 적 체력이 붙는 배수, count는 적 수 배수.
+ * 적 체력 배수는 hp × (1 + growth·n + quad·n² + cube·n³)(n = 웨이브 - 1, hpScale). count는 적 수 배수.
+ * cube는 초반을 건드리지 않고 후반만 가파르게 한다(2차 항을 키우면 5~10웨이브부터 무너지는 판이 많았다).
  */
 export type Difficulty = 'easy' | 'hard';
-export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
+export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
-  // 격자 한도가 없어 장수 수가 판 크기(바깥 세 겹 60칸)까지 늘어나고, 두 겹 순환로가 길어 오래 맞으므로 적 체력도 가파르게 붙는다.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 20, castle: 25, hp: 1.45, growth: 1.415, count: 1, score: 1, text: '20웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~25' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 30, castle: 15, hp: 1.27, growth: 1.34, count: 1.25, score: 2, text: '30웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '35~40' },
+  // 참고작처럼 판이 길다. 수입이 웨이브마다 금 5로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
+  // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 25, hp: 2, growth: 0.35, quad: 0.02, cube: 0.0018, count: 1, score: 1, text: '60웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~30' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 15, hp: 2, growth: 0.35, quad: 0.02, cube: 0.00085, count: 1.25, score: 2, text: '100웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '40~50' },
 };
 
 /** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */
 export const counterOf = (role: Role, kind: EnemyKind) => { const cls = ENEMIES[kind].cls; return 1 + (cls ? COUNTER[role][cls] ?? 0 : 0); };
 
-/** 웨이브 n의 적 체력 배수. 장수 성장(★·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
-export const hpScale = (wave: number, diff: Difficulty = 'easy') => DIFFICULTIES[diff].hp * Math.pow(DIFFICULTIES[diff].growth, wave - 1);
+/** 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
+export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
+  const d = DIFFICULTIES[diff], n = wave - 1;
+  return d.hp * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n);
+};
 
 /**
- * 다섯 웨이브마다 우두머리가 나온다. 마지막 웨이브는 장각, 그 앞 우두머리 웨이브는 장보·장량 형제가 함께,
+ * 열 웨이브마다 우두머리가 나온다(참고작처럼). 마지막 웨이브는 장각, 그 앞 우두머리 웨이브는 장보·장량 형제가 함께,
  * 나머지는 장보와 장량이 번갈아.
- * 평정한 뒤 이어 싸우는 추가 웨이브(마지막 웨이브보다 뒤)는 다섯째마다 형제가 함께, 열째마다 장각까지 셋이 나온다.
+ * 평정한 뒤 이어 싸우는 추가 웨이브(마지막 웨이브보다 뒤)는 열째마다 형제가 함께, 스무째마다 장각까지 셋이 나온다.
  */
+export const BOSS_EVERY = 10;
 export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
   const waves = DIFFICULTIES[diff].waves;
   if (wave > waves) {
     const extra = wave - waves;
-    if (extra % 10 === 0) return ['zhangbao', 'zhangliang', 'zhangjiao'];
-    return extra % 5 === 0 ? ['zhangbao', 'zhangliang'] : [];
+    if (extra % (2 * BOSS_EVERY) === 0) return ['zhangbao', 'zhangliang', 'zhangjiao'];
+    return extra % BOSS_EVERY === 0 ? ['zhangbao', 'zhangliang'] : [];
   }
   if (wave === waves) return ['zhangjiao'];
-  if (wave % 5 !== 0) return [];
-  if (wave === waves - 5) return ['zhangbao', 'zhangliang'];
-  return (wave / 5) % 2 === 1 ? ['zhangbao'] : ['zhangliang'];
+  if (wave % BOSS_EVERY !== 0) return [];
+  if (wave === waves - BOSS_EVERY) return ['zhangbao', 'zhangliang'];
+  return (wave / BOSS_EVERY) % 2 === 1 ? ['zhangbao'] : ['zhangliang'];
 }
 
 export function waveName(wave: number, diff: Difficulty) {
@@ -687,15 +737,3 @@ export const EVENTS: StoryEvent[] = [
   { id: 'conquerors', name: '정복왕', members: ['alexander', 'genghis'], text: '두 정복자 공격 속도 +40%' },
 ];
 
-export type RewardId = 'gold' | 'recruit' | 'tactics' | 'walls' | 'crossbow' | 'saddle' | 'fire' | 'pike' | 'granary';
-export const REWARDS: Record<RewardId, { name: string; text: string }> = {
-  gold: { name: '군자금', text: '금 +8' },
-  recruit: { name: '인재 천거', text: '지금 상점 등급의 장수 1명을 대기열로' },
-  tactics: { name: '병법서', text: '모든 장수 공격력 +6%' },
-  walls: { name: '성벽 보수', text: '성 HP +5' },
-  crossbow: { name: '연노', text: '궁병 공격 속도 +12%' },
-  saddle: { name: '등자', text: '기병 공격력 +15%' },
-  fire: { name: '화공 비책', text: '책사 공격력 +20%' },
-  pike: { name: '장창', text: '창병 사거리 +0.5' },
-  granary: { name: '군량미', text: '이자 상한 +2' },
-};
