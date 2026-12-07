@@ -107,7 +107,7 @@ test('what can be merged: three of one grade, never a locked unit or an ancient 
   assert.deepEqual(E.mergePartners(s, grid(0, 0)), [grid(0, 1), grid(0, 3)], 'the same unit before another role');
   s.bench[0] = { uid: s.nextUid++, id: 'troop-spear', grade: 1, cd: 0 };
   assert.deepEqual(E.mergePartners(s, grid(0, 0)), [bench(0), grid(0, 1)], 'the bench before the grid');
-  place(s, 'caocao', 1, 0); place(s, 'machao', 1, 1); place(s, 'zhugeliang', 1, 2);
+  place(s, 'caocao', 1, 0); place(s, 'zhouyu', 1, 1); place(s, 'zhugeliang', 1, 2);
   assert.equal(E.canMerge(s, grid(1, 0)), false, 'ancient is the top grade');
   s.phase = 'won';
   assert.equal(E.merge(s, grid(0, 0)), null, 'not once the run is over');
@@ -807,9 +807,15 @@ test('the planning clock runs down and starts the wave by itself, but never with
   assert.equal(s.wave, 2);
   assert.equal(s.phase, 'battle', 'only the first wave has a planning clock; after that the waves keep coming');
 });
-test('56 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
-  assert.equal(D.UNITS.length, 56);
-  for (const f of D.ALL_FACTIONS) assert.equal(D.UNITS.filter(u => u.faction === f).length, 7, f);
+test('80 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
+  assert.equal(D.UNITS.length, 80);
+  // 세력마다 열 명: 고대 하나, 전설 셋, 희귀 여섯(이름난 정도로 나눴다).
+  for (const f of D.ALL_FACTIONS) {
+    const own = D.UNITS.filter(u => u.faction === f);
+    assert.deepEqual([3, 4, 5].map(g => own.filter(u => u.grade === g).length), [6, 3, 1], f);
+  }
+  const glyphs = D.UNITS.map(u => L.LOOKS[u.id].glyph);
+  assert.equal(new Set(glyphs).size, glyphs.length, 'every general has a glyph of its own');
   for (const def of D.UNITS) {
     assert.ok(def.might >= 1 && def.might <= 100 && def.wit >= 1 && def.wit <= 100, def.id);
     assert.equal(def.atk, D.atkOf(def.role, D.keyStat(def), def.interval), `${def.id}: attack comes from its stats`);
@@ -825,7 +831,7 @@ test('56 generals from eight factions, each with stats grounded in might or wit 
   assert.ok(dps('xiangyu') >= dps('lubu') - 0.5, 'two peerless warriors stand level');
 });
 
-test('every one of the 56 generals can come out of a draw', () => {
+test('every one of the 80 generals can come out of a draw', () => {
   const s = E.newRun('easy', 5);
   const seen = new Set();
   for (let i = 0; i < 60000 && seen.size < D.UNITS.length; i++) {
@@ -833,7 +839,7 @@ test('every one of the 56 generals can come out of a draw', () => {
     const u = E.draw(s);
     if (!D.isTroop(u.id)) seen.add(u.id);
   }
-  assert.equal(seen.size, 56, 'no general is left out');
+  assert.equal(seen.size, 80, 'no general is left out');
 });
 
 test('the new faction synergies: Warring States skills come sooner, Chu hits bosses harder, the West hits harder and faster, legends finish the weak', () => {
