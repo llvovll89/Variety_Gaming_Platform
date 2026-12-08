@@ -106,7 +106,7 @@ export const ROLES: Record<Role, RoleDef> = {
   archer: { name: '궁병', range: 3.8, cd: 1.0, coef: 1.0 * 1.4, melee: false },
   strategist: {
     name: '책사', range: 3.0, cd: 1.5, coef: 0.6 * 0.6, melee: false, splash: 0.9,
-    slow: { amt: 0.3, time: 1.5 }, vuln: { amt: [0, 0, 0.1, 0.15, 0.2, 0.25], time: 3 },
+    slow: { amt: 0.3, time: 1.5 }, vuln: { amt: [0, 0, 0.1, 0.15, 0.2, 0.25, 0.25], time: 3 },
   },
 };
 /** 병과 순서. 상성은 이 고리를 따라 돈다(검 → 창 → 기병 → 궁 → 책략 → 검). */
@@ -120,7 +120,7 @@ export const keyStatOf = (role: Role): 'might' | 'wit' => (role === 'strategist'
  * 등급. 뽑기와 합성으로 오른다. 일반·숙련·정예는 이름 없는 병사(병종만 있다), 희귀·전설·고대는 이름 있는 장수다.
  * 장수는 등급이 정해져 있다: 세력마다 고대 1 · 전설 3 · 희귀 6명(모두 희귀 48, 전설 24, 고대 8). 그 세력에서 이름난 순서로 나눴다. 병사는 같은 병종이 세 등급을 오간다.
  */
-export type Grade = 0 | 1 | 2 | 3 | 4 | 5;
+export type Grade = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const GRADES: readonly { name: string; color: string }[] = [
   { name: '일반', color: '#c9c0ae' },
   { name: '숙련', color: '#7fd06a' },
@@ -128,23 +128,32 @@ export const GRADES: readonly { name: string; color: string }[] = [
   { name: '희귀', color: '#b98af0' },
   { name: '전설', color: '#f0a63a' },
   { name: '고대', color: '#ff6a4a' },
+  { name: '신화', color: '#ff7ae0' },
 ];
+/** 합성으로 오를 수 있는 가장 높은 등급(고대). 신화는 합성이 아니라 같은 고대 장수 넷이 모여야 된다(MYTH_GRADE). */
 export const MAX_GRADE = 5;
+/**
+ * 신화(참고 게임과 같다, 4단계): 같은 고대 장수 MYTH_COUNT명이 모이면(잠근 유닛 빼고) 저절로 하나가 된다.
+ * 공격력은 고대 넷 몫, 사거리 ×MYTH_RANGE. 스킬은 그 장수의 스킬·특급 스킬을 그대로 쓴다(참고 게임의 따로 둔 신화 스킬은 없다).
+ */
+export const MYTH_GRADE = 6;
+export const MYTH_COUNT = 4;
+export const MYTH_RANGE = 1.3;
 /** 이 등급부터 이름 있는 장수(스킬·시너지 세력·사건·각성이 있다). */
 export const GENERAL_GRADE = 3;
 /**
  * 등급 공격력 사다리(참고 게임과 같다): 1000 · 3000 · 9000 · 27000 · 81000 · 324000을 일반 = 1로.
  * 한 대 피해에는 등급 속도 보정(GRADE_SPEED)도 곱하고, 일반~전설은 공격 속도가 1.14배(GRADE_HASTE)다.
  */
-export const GRADE_ATK = [1, 3, 9, 27, 81, 324] as const;
-export const GRADE_SPEED = [1.3, 1.3, 1.3, 1.04, 1.04, 0.88] as const;
-export const GRADE_HASTE = [1.14, 1.14, 1.14, 1.14, 1.14, 1] as const;
+export const GRADE_ATK = [1, 3, 9, 27, 81, 324, 1296] as const;
+export const GRADE_SPEED = [1.3, 1.3, 1.3, 1.04, 1.04, 0.88, 0.88] as const;
+export const GRADE_HASTE = [1.14, 1.14, 1.14, 1.14, 1.14, 1, 1] as const;
 /** 등급이 1초 피해에 곱하는 배수(일반 = 1). 위 셋을 곱한 값이라 대략 세 배씩 오른다: 1 · 3 · 9 · 21.6 · 64.8 · 192. */
 export const GRADE_MULT = GRADE_ATK.map((a, g) => (a * GRADE_SPEED[g] * GRADE_HASTE[g]) / (GRADE_SPEED[0] * GRADE_HASTE[0]));
 /** 등급에 따른 스킬 재사용 대기 배수(장수만). */
-export const GRADE_CD_MULT = [1, 1, 1, 1, 0.85, 0.7] as const;
+export const GRADE_CD_MULT = [1, 1, 1, 1, 0.85, 0.7, 0.7] as const;
 /** 등급을 그림의 ★ 차림으로: 병사는 ★1~3(망토·금 허리띠가 붙는다), 장수는 ★3~5(금 견갑·금빛 갑주). */
-export const lookStar = (grade: number) => (grade < GENERAL_GRADE ? grade + 1 : grade);
+export const lookStar = (grade: number) => (grade < GENERAL_GRADE ? grade + 1 : Math.min(grade, MAX_GRADE));
 
 /**
  * 무력(might)·지력(wit)은 정사·연의·전승에서 그 인물이 얼마나 이름났는지를 1~100으로 매긴 값이다(이 게임의 어림값).
@@ -391,6 +400,8 @@ export interface SkillDef {
   burn?: { dps: number; time: number };
   push?: number;
   charm?: number;
+  /** 맞은 적이 받는 피해를 amount만큼 늘린다(time초). */
+  vuln?: { amount: number; time: number };
   /** 체력이 이 비율 이하인 일반 적은 바로 쓰러진다. */
   execute?: number;
   self?: { atk?: number; speed?: number; crit?: number; range?: number; time: number };
@@ -495,6 +506,28 @@ export const skillOf = (id: string, awake = false): SkillDef => (awake ? { ...SK
 export const skillCd = (id: string, awake = false) => skillOf(id, awake).cd * GRADE_CD_MULT[UNIT_BY_ID[id].grade];
 
 /**
+ * 스킬이 터지는 방식(참고 게임처럼 셋, 2026-12-08 참고 게임 맞추기 4단계).
+ *  - 자기 강화만 하는 스킬: N번째 공격마다(every).
+ *  - 한 명을 노리는 일격(사거리 안 한 명, 둘레 없음): 맞힐 때 확률로(chance).
+ *  - 나머지: 재사용 대기(cd). 대기는 사거리 안에 적이 있을 때만 흐른다.
+ * N과 확률은 그 장수의 공격 간격으로 대기 시간을 나눠, 평균 빈도가 대기와 같게 맞춘다.
+ */
+export type SkillTrigger = { kind: 'cd'; cd: number } | { kind: 'every'; n: number } | { kind: 'chance'; p: number };
+export function skillTrigger(id: string, awake = false): SkillTrigger {
+  const sk = skillOf(id, awake), cd = skillCd(id, awake), def = UNIT_BY_ID[id];
+  const interval = ROLES[def.role].cd / GRADE_HASTE[def.grade];
+  if (sk.self && !sk.area && !sk.allies && !sk.heal && !sk.gold) return { kind: 'every', n: Math.max(2, Math.round(cd / interval)) };
+  if (sk.area === 'range' && sk.count === 1 && !sk.splash) return { kind: 'chance', p: Math.min(0.5, Math.round((interval / cd) * 1000) / 1000) };
+  return { kind: 'cd', cd };
+}
+/** 스킬이 터지는 방식을 글로. */
+export function describeTrigger(t: SkillTrigger): string {
+  if (t.kind === 'every') return `공격 ${t.n}번마다`;
+  if (t.kind === 'chance') return `맞힐 때 ${Math.round(t.p * 1000) / 10}% 확률`;
+  return `${Math.round(t.cd * 10) / 10}초마다(사거리 안에 적이 있을 때)`;
+}
+
+/**
  * 특급 스킬(장수의 가장 이름난 장면). 전설·고대 장수, 그리고 각성한 희귀 장수가 고유 스킬과 따로 cd초마다 펼친다.
  */
 export const ULT_GRADE = 4;
@@ -590,13 +623,15 @@ export const ULTIMATES: Record<string, SkillDef> = {
 };
 
 /**
- * 각성 무기: 장수마다 하나뿐인 병기. 전투 중 적을 쓰러뜨리면 드물게, 우두머리를 쓰러뜨리면 반드시
- * 격자에 선 장수 하나의 무기가 나온다. 얻으면 그 장수(같은 장수 모두)의 공격력이 오르고 스킬이 강해진다.
+ * 각성 무기: 장수마다 하나뿐인 병기. 장수가 적을 쓰러뜨릴 때 그 장수의 각성 확률(AWAKEN_CHANCE, 등급별)로 나온다(참고 게임과 같다, 4단계).
+ * 얻으면 그 장수(같은 장수 모두)의 공격력이 오르고 스킬이 강해진다. 예전에는 우두머리를 쓰러뜨리면 반드시, 아무 적이나 0.5%로 격자의 아무 장수에게 나왔다.
  * skill은 SKILLS 위에 덮어쓰는 값이다(describeSkill이 바뀐 수치로 다시 문장을 만든다).
  */
 export interface AwakenDef { weapon: string; hanja: string; lore: string; skill: Partial<SkillDef> }
-/** 각성하면 오르는 공격력. */
-export const AWAKEN_ATK = 0.3;
+/** 각성하면 오르는 공격력(등급별, 참고 게임: 희귀 +30%, 전설·고대 +25%). */
+export const AWAKEN_ATK: readonly number[] = [0, 0, 0, 0.3, 0.25, 0.25, 0.25];
+/** 장수가 적 하나를 쓰러뜨릴 때 각성할 확률(등급별, 참고 게임의 0.01~0.5% 안). 높은 등급일수록 드물다. */
+export const AWAKEN_CHANCE: readonly number[] = [0, 0, 0, 0.005, 0.0025, 0.001, 0.001];
 export const AWAKEN: Record<string, AwakenDef> = {
   // 위
   xuchu: { weapon: '호치 대도', hanja: '虎癡大刀', lore: '군중에서 호치라 불린 장사의 큰 칼.', skill: { self: { atk: 1.6, time: 5 } } },
@@ -705,6 +740,7 @@ export function describeSkill(sk: SkillDef): string {
   if (sk.stun) parts.push(`${sk.stun}초 기절`);
   if (sk.slow) parts.push(`${sk.slow.time}초 동안 이동 속도 -${pct(sk.slow.amount)}`);
   if (sk.charm) parts.push(`${sk.charm}초 동안 홀려 거꾸로 걷게 함`);
+  if (sk.vuln) parts.push(`${sk.vuln.time}초 동안 받는 피해 +${pct(sk.vuln.amount)}`);
   const out: string[] = [];
   if (parts.length) out.push(`${who}에게 ${parts.join(', ')}`);
   const buff = (b: { atk?: number; speed?: number; crit?: number; range?: number; time: number }) => [
@@ -728,7 +764,7 @@ export const DRAW_WEIGHTS = [40, 30, 20, 8, 1.5, 0.5] as const;
 export const MERGE_COUNT = 3;
 export const MERGE_STEP = [90, 9, 1] as const;
 /** 팔면 돌려받는 금(등급별). */
-export const SELL_VALUE = [1, 2, 3, 8, 20, 50] as const;
+export const SELL_VALUE = [1, 2, 3, 8, 20, 50, 200] as const;
 /**
  * 웨이브마다 받는 금. 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브가 열릴 때 한꺼번에 받고,
  * 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨릴 때 받는다.
@@ -756,7 +792,7 @@ export const bossLoot = (wave: number): readonly number[] => (wave < 40 ? [0, 0,
 export const UPGRADE_GROUPS: readonly { name: string; grades: readonly Grade[]; base: number; perLevel: number }[] = [
   { name: '병사', grades: [0, 1, 2], base: 5, perLevel: 2 },
   { name: '희귀·전설', grades: [3, 4], base: 10, perLevel: 4 },
-  { name: '고대', grades: [5], base: 20, perLevel: 8 },
+  { name: '고대', grades: [5, 6], base: 20, perLevel: 8 },
 ];
 export const UPGRADE_ATK = 0.4;
 export const UPGRADE_MAX = 20;
@@ -847,8 +883,9 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
 /**
  * 어려움의 적 체력 바탕과 곡선. 쉬움은 체력만 EASY_HP배(참고 게임과 같다). 봇 승률로 맞춘다.
  * 1.45: 7×5 진지·한 겹 길(3단계)에서 궁병·책사가 가운데서도 길에 닿아 1.3이면 봇 평정이 32%로 뛰었다. 1.45로 13%(60판).
+ * 0.85: 4단계에서 병과 시너지(병사도 한 명씩 세던 +45% 따위)와 사건 버프가 빠지고 스킬 대기가 사거리 안에서만 흘러 1.45면 봇 평정이 0%가 되었다. 0.85로 어려움 13%, 쉬움 31%(100판). 리뷰 뒤 스킬 강화가 겹치지 않게 고치자 어려움 6%로 떨어져 0.79로 내렸다: 어려움 13%, 쉬움 49%(100판).
  */
-const HARD_HP = 1.45;
+const HARD_HP = 0.79;
 const EASY_HP = 0.7;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
@@ -897,23 +934,47 @@ export function waveName(wave: number, diff: Difficulty) {
 /** atk·speed·range·crit 말고도 세력 시너지가 주는 것: 스킬 대기 감소(haste), 우두머리 추가 피해(boss), 처형 기준(execute). */
 export type Buff = { atk?: number; speed?: number; range?: number; crit?: number; haste?: number; boss?: number; execute?: number };
 
-/** 인원 단계별 시너지(진지에 선 서로 다른 장수 수). */
-export interface Synergy { key: Faction | Role; name: string; tiers: number[]; describe: (tier: number) => string }
+/**
+ * 세력 시너지(참고 게임 방식, 2026-12-08 참고 게임 맞추기 4단계): 같은 세력의 서로 다른 장수가 SYNERGY_MIN명 이상 서면
+ * 인원 × SYNERGY_PER를 격자의 모든 유닛(병사 포함)에 준다. 세력 장수 열 명 가운데 UNIFY_MIN명 이상이면 통일로 UNIFY_BONUS를 더한다.
+ * 세력마다 오르는 것이 하나다. 예전에는 그 세력 장수만 2명·4명 단계로 올랐고, 병과 시너지(검·창·기병·궁·책사)도 있었다.
+ */
+export const SYNERGY_MIN = 3;
+export const SYNERGY_PER = 0.02;
+export const UNIFY_MIN = 9;
+export const UNIFY_BONUS = 0.2;
+export type SynergyStat = 'atk' | 'speed' | 'crit' | 'gold' | 'haste' | 'boss' | 'range' | 'execute';
+export interface Synergy { key: Faction; name: string; stat: SynergyStat }
 export const SYNERGIES: Synergy[] = [
-  { key: 'wei', name: '위', tiers: [2, 4], describe: t => `위 장수 공격력 +${[15, 40][t]}%` },
-  { key: 'shu', name: '촉', tiers: [2, 4], describe: t => `촉 장수 공격 속도 +${[15, 40][t]}%` },
-  { key: 'wu', name: '오', tiers: [2, 4], describe: t => `오 장수 치명타 ${[15, 35][t]}% (2배)` },
-  { key: 'qun', name: '군웅', tiers: [2, 4], describe: t => `적 처치 시 ${[20, 45][t]}% 확률로 금 +1` },
-  { key: 'zhou', name: '춘추전국', tiers: [2, 4], describe: t => `춘추전국 장수 스킬 대기 -${[15, 35][t]}%` },
-  { key: 'chu', name: '초한', tiers: [2, 4], describe: t => `초한 장수가 우두머리에게 피해 +${[35, 80][t]}%` },
-  { key: 'west', name: '서방', tiers: [2, 4], describe: t => `서방 장수 공격력·공격 속도 +${[12, 25][t]}%` },
-  { key: 'legend', name: '전설', tiers: [2, 4], describe: t => `전설 장수가 체력 ${[15, 30][t]}% 이하 일반 적을 치면 바로 쓰러뜨림` },
-  { key: 'sword', name: '검병', tiers: [2, 4], describe: t => `검병 공격력 +${[20, 45][t]}%` },
-  { key: 'spear', name: '창병', tiers: [2, 4], describe: t => `창병 사거리 +${[0.5, 1][t]}` },
-  { key: 'cavalry', name: '기병', tiers: [2, 4], describe: t => `기병 공격 속도 +${[20, 45][t]}%` },
-  { key: 'archer', name: '궁병', tiers: [2, 4], describe: t => `궁병 공격력 +${[20, 45][t]}%` },
-  { key: 'strategist', name: '책사', tiers: [2, 3], describe: t => `모든 적 이동 속도 -${[12, 25][t]}%` },
+  { key: 'wei', name: '위', stat: 'atk' },
+  { key: 'shu', name: '촉', stat: 'speed' },
+  { key: 'wu', name: '오', stat: 'crit' },
+  { key: 'qun', name: '군웅', stat: 'gold' },
+  { key: 'zhou', name: '춘추전국', stat: 'haste' },
+  { key: 'chu', name: '초한', stat: 'boss' },
+  { key: 'west', name: '서방', stat: 'range' },
+  { key: 'legend', name: '전설', stat: 'execute' },
 ];
+/** 시너지가 올리는 것의 짧은 이름(도움말). */
+export const SYNERGY_LABEL: Record<SynergyStat, string> = {
+  atk: '공격력', speed: '공격 속도', crit: '치명타', gold: '처치 금 확률', haste: '스킬 대기 감소', boss: '우두머리 피해', range: '사거리', execute: '처형',
+};
+/** 서로 다른 장수 count명이 섰을 때 그 세력 시너지의 크기(0이면 꺼짐). */
+export const synergyAmount = (count: number) => (count < SYNERGY_MIN ? 0 : count * SYNERGY_PER + (count >= UNIFY_MIN ? UNIFY_BONUS : 0));
+/** 시너지 하나를 글로(amount는 synergyAmount 값). */
+export function describeSynergy(stat: SynergyStat, amount: number): string {
+  const p = `${Math.round(amount * 100)}%`;
+  switch (stat) {
+    case 'atk': return `모든 유닛 공격력 +${p}`;
+    case 'speed': return `모든 유닛 공격 속도 +${p}`;
+    case 'crit': return `모든 유닛 치명타 ${p} (2배)`;
+    case 'gold': return `적을 쓰러뜨리면 ${p} 확률로 금 +1`;
+    case 'haste': return `모든 장수 스킬 대기 -${p}`;
+    case 'boss': return `모든 유닛이 우두머리에게 피해 +${p}`;
+    case 'range': return `모든 유닛 사거리 +${p}`;
+    case 'execute': return `체력 ${p} 이하인 일반 적을 치면 바로 쓰러뜨림`;
+  }
+}
 /**
  * 진형: 격자 위 모양. (행, 열) 오프셋이고, 열이 클수록 적 쪽(앞)이다.
  * 같은 진형은 한 번만 친다. 장수 한 명이 여러 진형에 들어가도 된다.
@@ -926,29 +987,32 @@ export const FORMATIONS: Formation[] = [
 ];
 
 /**
- * 연의 사건: 특정 장수가 함께 서면 발동한다. risky는 이득과 함께 대가가 있는 조합이다.
- * 구체 효과는 engine이 id로 처리한다.
+ * 연의 사건(참고 게임의 조합): 정한 장수가 모두 서면(등급 무관) every초마다 기술(tech)을 저절로 펼친다(2026-12-08, 참고 게임 맞추기 4단계).
+ * 기술의 「공격력」은 함께 선 장수들 공격력의 합이다. 협천자는 기술 대신 웨이브마다 금을 준다.
+ * risky는 이득과 함께 대가가 있는 조합이다(양부의 칼). 예전에는 사건마다 그 장수들의 공격력·공격 속도를 올렸다.
  */
-export interface StoryEvent { id: string; name: string; members: string[]; text: string; risky?: boolean; blockedBy?: string }
+export interface StoryEvent { id: string; name: string; members: string[]; text: string; risky?: boolean; blockedBy?: string; tech?: SkillDef; every?: number }
+/** 사건 기술의 이름표 글자(SkillDef의 name·hanja·lore·cd는 기술에서 쓰지 않는다). */
+const tech = (t: Omit<SkillDef, 'name' | 'hanja' | 'lore' | 'cd'>): SkillDef => ({ name: '', hanja: '', lore: '', cd: 0, ...t });
 export const EVENTS: StoryEvent[] = [
-  { id: 'peach', name: '도원결의', members: ['liubei', 'guanyu', 'zhangfei'], text: '세 형제 공격력 +40%, 공격 속도 +20%' },
-  { id: 'cottage', name: '삼고초려', members: ['liubei', 'zhugeliang'], text: '제갈량 공격력 +60%' },
-  { id: 'redcliff', name: '적벽대전', members: ['zhouyu', 'huanggai', 'zhugeliang'], text: '10초마다 화공: 모든 적에게 세 장수 공격력 합의 3배 불 피해' },
-  { id: 'chain', name: '연환계', members: ['diaochan', 'lubu', 'dongzhuo'], text: '여포 공격력 +80%, 배신 걱정 없음' },
+  { id: 'peach', name: '도원결의', members: ['liubei', 'guanyu', 'zhangfei'], text: '12초마다 모든 적에게 공격력 합의 1.5배 피해', every: 12, tech: tech({ area: 'all', dmg: 1.5 }) },
+  { id: 'cottage', name: '삼고초려', members: ['liubei', 'zhugeliang'], text: '15초마다 모든 적 4초 동안 이동 속도 -40%', every: 15, tech: tech({ area: 'all', slow: { amount: 0.4, time: 4 } }) },
+  { id: 'redcliff', name: '적벽대전', members: ['zhouyu', 'huanggai', 'zhugeliang'], text: '10초마다 화공: 모든 적에게 공격력 합의 3배 불 피해', every: 10, tech: tech({ area: 'all', dmg: 3 }) },
+  { id: 'chain', name: '연환계', members: ['diaochan', 'lubu', 'dongzhuo'], text: '15초마다 성에 가장 가까운 적 5명 2초 기절. 양부의 칼(배신)을 막는다', every: 15, tech: tech({ area: 'all', pick: 'front', count: 5, stun: 2 }) },
   { id: 'emperor', name: '협천자', members: ['caocao', 'guojia'], text: '웨이브를 넘길 때마다 금 +3' },
-  { id: 'tigers', name: '오호대장군', members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'], text: '다섯 범 장수 공격력 +30%, 공격 속도 +20%' },
-  { id: 'guards', name: '조조의 호위', members: ['caocao', 'dianwei', 'xuchu'], text: '전위·허저 공격력 +40%' },
-  { id: 'yiling', name: '이릉대전', members: ['luxun', 'liubei'], text: '육손 공격력 +60%' },
-  { id: 'betrayal', name: '양부의 칼', members: ['lubu', 'dongzhuo'], text: '여포 공격력 +50%. 단, 웨이브마다 30% 확률로 여포가 동탁을 베고 그 재산(판 값)을 금으로 챙긴다', risky: true, blockedBy: 'chain' },
+  { id: 'tigers', name: '오호대장군', members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'], text: '12초마다 일제 사격: 전장의 적 10명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 10, dmg: 2 }) },
+  { id: 'guards', name: '조조의 호위', members: ['caocao', 'dianwei', 'xuchu'], text: '15초마다 모든 적 5초 동안 받는 피해 +20%', every: 15, tech: tech({ area: 'all', vuln: { amount: 0.2, time: 5 } }) },
+  { id: 'yiling', name: '이릉대전', members: ['luxun', 'liubei'], text: '15초마다 성에 가장 가까운 적 6명에게 4초 동안 불 피해(초당 공격력 합의 0.6배)', every: 15, tech: tech({ area: 'all', pick: 'front', count: 6, burn: { dps: 0.6, time: 4 } }) },
+  { id: 'betrayal', name: '양부의 칼', members: ['lubu', 'dongzhuo'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 6배 피해. 단, 웨이브마다 30% 확률로 여포가 동탁을 베고 그 재산(판 값)을 금으로 챙긴다', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 6 }), risky: true, blockedBy: 'chain' },
   // 고금의 장면: 시대를 넘어 함께 선 장수들.
-  { id: 'farewell', name: '패왕별희', members: ['xiangyu', 'yuji'], text: '항우 공격력 +60%' },
-  { id: 'hongmen', name: '홍문연', members: ['liubang', 'fankuai', 'xiangyu'], text: '유방·번쾌 공격 속도 +40%' },
-  { id: 'peerless', name: '고금무쌍', members: ['lubu', 'xiangyu'], text: '여포·항우 공격력 +40%' },
-  { id: 'artofwar', name: '병법가의 자리', members: ['sunwu', 'hanxin', 'zhugeliang'], text: '모든 책사 공격력 +30%' },
-  { id: 'rubicon', name: '루비콘을 건너', members: ['caesar', 'cleopatra'], text: '카이사르·클레오파트라 공격력 +30%, 공격 속도 +20%' },
-  { id: 'pillars', name: '조나라의 두 기둥', members: ['lianpo', 'limu'], text: '염파·이목 공격력 +30%, 공격 속도 +20%' },
-  { id: 'troy', name: '트로이 전쟁', members: ['achilles', 'odysseus'], text: '아킬레우스·오디세우스 공격력 +40%' },
-  { id: 'archers', name: '명궁의 내기', members: ['williamtell', 'robinhood'], text: '윌리엄 텔·로빈 후드 공격 속도 +40%' },
-  { id: 'conquerors', name: '정복왕', members: ['alexander', 'genghis'], text: '두 정복자 공격 속도 +40%' },
+  { id: 'farewell', name: '패왕별희', members: ['xiangyu', 'yuji'], text: '15초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 5배 피해', every: 15, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 5 }) },
+  { id: 'hongmen', name: '홍문연', members: ['liubang', 'fankuai', 'xiangyu'], text: '18초마다 모든 적 4초 동안 받는 피해 +25%', every: 18, tech: tech({ area: 'all', vuln: { amount: 0.25, time: 4 } }) },
+  { id: 'peerless', name: '고금무쌍', members: ['lubu', 'xiangyu'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 8배 피해', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 8 }) },
+  { id: 'artofwar', name: '병법가의 자리', members: ['sunwu', 'hanxin', 'zhugeliang'], text: '18초마다 모든 적 4초 동안 이동 속도 -30%, 받는 피해 +15%', every: 18, tech: tech({ area: 'all', slow: { amount: 0.3, time: 4 }, vuln: { amount: 0.15, time: 4 } }) },
+  { id: 'rubicon', name: '루비콘을 건너', members: ['caesar', 'cleopatra'], text: '14초마다 성에 가장 가까운 적 5명에게 공격력 합의 2배 피해', every: 14, tech: tech({ area: 'all', pick: 'front', count: 5, dmg: 2 }) },
+  { id: 'pillars', name: '조나라의 두 기둥', members: ['lianpo', 'limu'], text: '14초마다 성에 가장 가까운 적 4명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 4, stun: 1.5 }) },
+  { id: 'troy', name: '트로이 전쟁', members: ['achilles', 'odysseus'], text: '12초마다 전장의 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 6, dmg: 2 }) },
+  { id: 'archers', name: '명궁의 내기', members: ['williamtell', 'robinhood'], text: '10초마다 일제 사격: 전장의 적 8명에게 공격력 합의 1.2배 피해', every: 10, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 1.2 }) },
+  { id: 'conquerors', name: '정복왕', members: ['alexander', 'genghis'], text: '12초마다 성에 가장 가까운 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'front', count: 6, dmg: 2 }) },
 ];
 

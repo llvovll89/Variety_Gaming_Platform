@@ -25,8 +25,8 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, ROLE_CYCLE, skillOf, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
+  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
+  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
@@ -93,8 +93,8 @@ const HELP_PAGES = [
   {
     title: '뽑기와 합성',
     body: <ul className="td-help">
-      <li>등급은 여섯이에요: {GRADES.map(g => g.name).join(' · ')}. 일반·숙련·정예는 이름 없는 병사({Object.values(ROLES).map(r => r.name).join('·')}), 희귀부터는 이름 있는 장수예요.</li>
-      <li>뽑기 확률: {GRADES.map((g, i) => `${g.name} ${DRAW_WEIGHTS[i]}%`).join(' · ')}. 처음엔 병사가 대부분이고, 합성해 올라가면 장수가 나와요.</li>
+      <li>등급은 일곱이에요: {GRADES.map(g => g.name).join(' · ')}. 일반·숙련·정예는 이름 없는 병사({Object.values(ROLES).map(r => r.name).join('·')}), 희귀부터는 이름 있는 장수예요.</li>
+      <li>뽑기 확률: {DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(' · ')}. 처음엔 병사가 대부분이고, 합성해 올라가면 장수가 나와요.</li>
       <li>같은 등급 유닛 {MERGE_COUNT}명을 합성하면 위 등급 하나가 돼요({MERGE_STEP[0]}%는 한 단계, {MERGE_STEP[1]}%는 두 단계, {MERGE_STEP[2]}%는 세 단계 위). 병종은 셋 중 많은 쪽을 따르고, 장수 등급이면 그 등급 장수가 무작위로 나와요.</li>
       <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 바로 합쳐져요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
       <li>특정 유닛을 중심으로 합치려면 그 유닛을 고르고 「합성」(C)을 눌러요(같은 유닛, 같은 병종, 대기열 순으로 둘을 골라요).</li>
@@ -110,7 +110,7 @@ const HELP_PAGES = [
       <li>장수는 등급이 정해져 있어요: 희귀 {generalsOf(3).length}명, 전설 {generalsOf(4).length}명, 고대 {generalsOf(5).length}명. 같은 장수가 둘 나올 수도 있어요.</li>
       <li>장수에 마우스를 올리거나 장수를 누르면 어느 시대 누구인지 소개가 보여요.</li>
       <li>공격력은 장수의 무력(책사는 지력)에서 나와요. 같은 등급이라도 이름난 장수가 더 세요.</li>
-      <li>새 세력 시너지: 춘추전국은 스킬 대기 감소, 초한은 우두머리 추가 피해, 서방은 공격력·속도, 전설은 체력이 적게 남은 적을 바로 쓰러뜨려요.</li>
+      <li>세력 시너지: 같은 세력 장수가 {SYNERGY_MIN}명 이상 서면 한 명에 {Math.round(SYNERGY_PER * 100)}%씩 모든 유닛이 강해져요({SYNERGIES.map(x => `${x.name} ${SYNERGY_LABEL[x.stat]}`).join(' · ')}). 그 세력 장수 {UNIFY_MIN}명이 모이면 통일로 +{Math.round(UNIFY_BONUS * 100)}%.</li>
     </ul>,
   },
   {
@@ -120,7 +120,7 @@ const HELP_PAGES = [
       <li>검병·창병은 길에 붙은 가장자리 칸에만 설 수 있어요. 검병은 빠르고 세게 베고, 창병은 맞힌 적 뒤를 따라오는 {ROLES.spear.pierce}명을 더 꿰뚫어요.</li>
       <li>기병은 아주 빠르게 치고 어디에나 설 수 있어요. 궁병은 가장 멀리 닿아 진지 가운데에서도 위아래 길을 쳐요.</li>
       <li>책사는 한 대는 약하지만 과녁 둘레 {ROLES.strategist.splash}칸을 함께 치고, 맞은 적을 {Math.round((ROLES.strategist.slow?.amt ?? 0) * 100)}% 느리게 하며, 정예 등급부터 받는 피해를 늘려요(고대 +{Math.round((ROLES.strategist.vuln?.amt[5] ?? 0) * 100)}%).</li>
-      <li>장수마다 연의의 일화를 딴 스킬이 있어 전투 중 저절로 펼쳐요. 장수에 마우스를 올리면 스킬과 능력치가 보여요.</li>
+      <li>장수마다 연의의 일화를 딴 스킬이 있어 저절로 펼쳐요. 자기 강화는 공격 몇 번마다, 한 명을 노리는 일격은 맞힐 때 확률로, 나머지는 사거리 안에 적이 있을 때 대기가 흘러요. 장수에 마우스를 올리면 스킬과 능력치가 보여요.</li>
       <li>진지에 모양을 만들면 진형이 펼쳐져요: 어린진(오른쪽을 향한 삼각형), 학익진(V), 장사진(세로로 넷).</li>
     </ul>,
   },
@@ -147,7 +147,7 @@ const HELP_PAGES = [
   {
     title: '연의의 장면을 재현해요',
     body: <ul className="td-help">
-      <li>유비·관우·장비가 함께 서면 「도원결의」. 주유·황개·제갈량이면 「적벽대전」의 화공이 터져요.</li>
+      <li>정한 장수들이 함께 서면 연의 사건이 일어나 몇 초마다 기술을 펼쳐요. 유비·관우·장비면 「도원결의」, 주유·황개·제갈량이면 「적벽대전」의 화공. 기술의 힘은 함께 선 장수들 공격력의 합이에요.</li>
       <li>여포와 동탁은 강하지만 위험한 조합이에요. 웨이브마다 한 번, 둘이 함께 서는 순간 여포가 동탁을 벨 수 있어요(동탁 값은 금으로 돌려받아요). 초선이 있으면 걱정 없어요.</li>
       <li>고금의 장면도 있어요: 항우와 우희의 「패왕별희」, 여포와 항우의 「고금무쌍」, 알렉산더와 칭기즈 칸의 「정복왕」…</li>
     </ul>,
@@ -155,9 +155,9 @@ const HELP_PAGES = [
   {
     title: '우두머리와 각성 무기',
     body: <ul className="td-help">
-      <li>{BOSS_EVERY}웨이브마다 황건의 우두머리가 나와요. 쓰러뜨리면 전리품으로 금 {BOSS_GOLD}과 유닛 하나(정예 60% · 희귀 30% · 전설 10%, 40웨이브부터는 고대도)를 대기열에 받고, 각성 무기도 하나 나와요.</li>
+      <li>{BOSS_EVERY}웨이브마다 황건의 우두머리가 나와요. 쓰러뜨리면 전리품으로 금 {BOSS_GOLD}과 유닛 하나(정예 60% · 희귀 30% · 전설 10%, 40웨이브부터는 고대도)를 대기열에 받아요.</li>
       <li>장각을 쓰러뜨려 평정하면 「추가 웨이브」로 이어 싸울 수 있어요. 성이 뚫릴 때까지 적은 계속 단단해져요.</li>
-      <li>장수마다 하나뿐인 각성 무기(관우의 청룡언월도, 여포의 방천화극…)가 있어요. 적을 쓰러뜨리면 드물게, 우두머리를 쓰러뜨리면 반드시 격자에 선 장수 하나의 무기가 나와요.</li>
+      <li>장수마다 하나뿐인 각성 무기(관우의 청룡언월도, 여포의 방천화극…)가 있어요. 장수가 적을 쓰러뜨릴 때 드물게 그 장수의 무기가 나와요(희귀 {chancePct(AWAKEN_CHANCE[3])} · 전설 {chancePct(AWAKEN_CHANCE[4])} · 고대 {chancePct(AWAKEN_CHANCE[5])}).</li>
       <li>각성한 장수는 공격력이 오르고 스킬이 강해져요. 희귀 장수도 각성하면 특급 스킬을 써요. 발밑이 금빛으로 빛나요.</li>
     </ul>,
   },
@@ -291,6 +291,8 @@ const rolesAgainst = (cls: EnemyClass) => ({
   weak: ROLE_CYCLE.filter(r => COUNTER[r][cls] === Math.min(...ROLE_CYCLE.map(x => COUNTER[x][cls]))),
 });
 const pct = (x: number) => `${x > 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
+/** 작은 확률을 소수 둘째 자리까지(0.25%처럼). 각성 확률을 도움말과 장수 창이 같은 꼴로 보인다. */
+function chancePct(p: number) { return `${+(p * 100).toFixed(2)}%`; }
 /** 장수 병종의 상성 한 줄: 잘 잡는 적과 못 잡는 적. */
 function CounterLine({ role }: { role: Role }) {
   const e = (Object.entries(COUNTER[role]) as [EnemyClass, number][]).sort((p, q) => q[1] - p[1]);
@@ -325,7 +327,7 @@ function UnitTip({ tip, buff, awake, id }: { tip: Tip; buff?: Required<Buff>; aw
   const def = UNIT_BY_ID[tip.id];
   const troop = isTroop(tip.id);
   // 대기열 유닛은 격자 버프가 없지만, 각성은 그 장수 모두에게 붙는다.
-  const base = statsOf(tip), st = statsOf(tip, buff ?? (awake ? { ...NO_BUFF, atk: AWAKEN_ATK } : NO_BUFF));
+  const base = statsOf(tip), st = statsOf(tip, buff ?? (awake ? { ...NO_BUFF, atk: AWAKEN_ATK[tip.grade] } : NO_BUFF));
   const up = (a: number, b: number) => (Math.abs(a - b) > 1e-6 ? '' : undefined);
   return (
     <div ref={ref} id={id} role="tooltip" className="td-tip" style={{ '--td-faction': unitColor(tip.id), left: pos?.left ?? -9999, top: pos?.top ?? 0 } as CSSProperties}>
@@ -355,19 +357,19 @@ function GeneralSkills({ id, grade, awake }: { id: string; grade: number; awake:
   return (
     <>
       <div className="td-tip-skill">
-        <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{round1(skillCd(id, awake))}초마다</small></p>
+        <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{describeTrigger(skillTrigger(id, awake))}</small></p>
         <p className="td-tip-skill-text">{describeSkill(sk)}</p>
         <p className="td-tip-lore">「{sk.lore}」</p>
       </div>
       <div className="td-tip-skill td-tip-ult" data-on={ultOn || undefined}>
-        <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{ultOn ? `특급 · ${ult.cd}초마다` : '각성하면 특급 스킬'}</small></p>
+        <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{ultOn ? `특급 · ${describeTrigger({ kind: 'cd', cd: ult.cd })}` : '각성하면 특급 스킬'}</small></p>
         <p className="td-tip-skill-text">{describeSkill(ult)}</p>
       </div>
       <p className="td-tip-awaken" data-on={awake || undefined}>
         <span className="td-tip-awaken-seal" aria-hidden="true">覺</span>
         {awake
-          ? <span><b>{aw.weapon}</b> 각성 · 공격력 +{Math.round(AWAKEN_ATK * 100)}%, 스킬 강화</span>
-          : <span>각성 무기 <b>{aw.weapon}</b><small lang="zh-Hant">{aw.hanja}</small> · 격자에 서 있으면 얻을 수 있어요</span>}
+          ? <span><b>{aw.weapon}</b> 각성 · 공격력 +{Math.round(AWAKEN_ATK[grade] * 100)}%, 스킬 강화</span>
+          : <span>각성 무기 <b>{aw.weapon}</b><small lang="zh-Hant">{aw.hanja}</small> · 적을 쓰러뜨리면 {chancePct(AWAKEN_CHANCE[grade])} 확률로 얻어요</span>}
       </p>
     </>
   );
@@ -498,22 +500,22 @@ function Codex({ onClose }: { onClose: () => void }) {
               <div><dt>사거리</dt><dd>{rangeText(def.role, st.range)}</dd></div>
             </dl>
             <div className="td-tip-skill">
-              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{round1(skillCd(id))}초마다</small></p>
+              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{describeTrigger(skillTrigger(id))}</small></p>
               <p className="td-tip-skill-text">{describeSkill(sk)}</p>
               <p className="td-tip-lore">「{sk.lore}」</p>
             </div>
             <div className="td-tip-skill td-tip-ult" data-on={def.grade >= ULT_GRADE || undefined}>
-              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{def.grade >= ULT_GRADE ? '특급' : '각성하면 특급'} · {ult.cd}초마다</small></p>
+              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{def.grade >= ULT_GRADE ? '특급' : '각성하면 특급'} · {describeTrigger({ kind: 'cd', cd: ult.cd })}</small></p>
               <p className="td-tip-skill-text">{describeSkill(ult)}</p>
             </div>
             <div className="td-tip-skill td-codex-awaken">
               <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{aw.hanja}</span><b>{aw.weapon}</b><small>각성 무기</small></p>
-              <p className="td-tip-skill-text">공격력 +{Math.round(AWAKEN_ATK * 100)}%, 「{sk.name}」 강화: {describeSkill(skillOf(id, true))}</p>
+              <p className="td-tip-skill-text">공격력 +{Math.round(AWAKEN_ATK[def.grade] * 100)}%, 「{sk.name}」 강화: {describeSkill(skillOf(id, true))}</p>
               <p className="td-tip-lore">「{aw.lore}」</p>
             </div>
             <section className="td-codex-events">
               <h4>함께 일으키는 연의 사건</h4>
-              {events.length === 0 ? <p className="td-empty">이 장수가 끼는 사건은 없어요. 세력·병종 시너지로 힘을 받아요.</p> : (
+              {events.length === 0 ? <p className="td-empty">이 장수가 끼는 사건은 없어요. 세력 시너지로 힘을 받아요.</p> : (
                 <ul>{events.map(e => (
                   <li key={e.id} className="td-row td-event" data-risky={e.risky || undefined}>
                     <Seal k={e.risky ? 'risky' : 'event'} glyph={SEAL[e.id]} />
@@ -542,7 +544,7 @@ function AwakenBanner({ id }: { id: string }) {
       <div className="td-awaken-body">
         <p className="td-awaken-head"><span className="td-awaken-seal" aria-hidden="true">覺醒</span><b>{def.name} 각성!</b></p>
         <p className="td-awaken-weapon"><span lang="zh-Hant">{aw.hanja}</span>{aw.weapon}</p>
-        <p className="td-awaken-text">공격력 +{Math.round(AWAKEN_ATK * 100)}% · 「{skillOf(id).name}」 강화{def.grade < ULT_GRADE && ` · 특급 「${ULTIMATES[id].name}」`}</p>
+        <p className="td-awaken-text">공격력 +{Math.round(AWAKEN_ATK[def.grade] * 100)}% · 「{skillOf(id).name}」 강화{def.grade < ULT_GRADE && ` · 특급 「${ULTIMATES[id].name}」`}</p>
         <p className="td-awaken-lore">「{aw.lore}」</p>
       </div>
     </div>
@@ -1099,7 +1101,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (!cur || !selected) return;
     const unit = unitAt(cur, selected);
     if (!unit || !canManage(cur)) return;
-    if (unit.grade >= MAX_GRADE) { say('고대는 가장 높은 등급이에요.'); return; }
+    if (unit.grade >= MAX_GRADE) { say(unit.grade > MAX_GRADE ? '신화는 가장 높은 등급이에요.' : `고대는 합성하지 않아요. 같은 고대 ${MYTH_COUNT}명이 모이면 신화가 돼요.`); return; }
     if (unit.keep) { say('잠근 유닛은 합성할 수 없어요. 잠금을 풀어 주세요.'); return; }
     const at = mergeAt(selected);
     if (!at) say(`같은 ${GRADES[unit.grade].name} 등급 유닛이 ${MERGE_COUNT}명 있어야 해요(잠근 유닛은 빼고).`);
@@ -1129,7 +1131,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const doKeep = useCallback(() => {
     const cur = run.current;
     if (!cur || !selected || !toggleKeep(cur, selected)) return;
-    say(unitAt(cur, selected)!.keep ? '잠금 · 합성 재료로 쓰지 않아요' : '잠금 풀림');
+    // 잠금을 풀어 신화의 재료가 되었으면 그 자리는 비거나 신화가 선다.
+    const now = unitAt(cur, selected);
+    if (!now) setSelected(null);
+    say(now?.keep ? '잠금 · 합성 재료로 쓰지 않아요' : '잠금 풀림');
     refresh();
   }, [selected, refresh, say]);
 
@@ -1326,7 +1331,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   // 격자가 비어 있으면 다음에 할 일을 전장 아래에 띄우고, 대기열 유닛을 반짝인다.
   const fieldEmpty = onGrid(s).length === 0;
   const hint = !manage || !fieldEmpty ? null : s.bench.some(Boolean) ? '대기열의 유닛을 격자로 끌어다 놓으세요' : canDraw(s) ? '「뽑기」로 유닛을 뽑으세요' : null;
-  const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.tier - a.tier || b.count - a.count);
+  const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.amount - a.amount || b.count - a.count);
 
   // 현판 막대: 남은 적(아직 나오지 않은 적 + 살아 있는 적). 전체 길이는 이번 웨이브 적 수에 아직 남은 앞 웨이브 적을 더한 것이라,
   // 앞 웨이브 적이 남아 있어도 이번 웨이브 적을 쓰러뜨리면 막대가 줄어든다.
@@ -1467,7 +1472,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <aside className="td-side" aria-label="시너지와 전공">
           {nextChip('td-next-strip')}
           {analysis.events.length + analysis.formations.length + activeSyn.length === 0
-            ? <p className="td-empty">장수를 세우면 세력·병종 시너지가 보여요.</p>
+            ? <p className="td-empty">장수를 세우면 세력 시너지가 보여요.</p>
             : (
               <ul className="td-sigs">
                 {analysis.events.map(id => {
@@ -1476,14 +1481,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 })}
                 {analysis.formations.map(f => <li key={f.id} className="td-sig td-formation"><Seal k="formation" plain /><b>{f.name}</b><em>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</em></li>)}
                 {activeSyn.map(x => {
-                  const syn = SYNERGIES.find(y => y.key === x.key)!;
-                  const goal = x.next ?? syn.tiers[syn.tiers.length - 1];
+                  const goal = x.next ?? Math.max(UNIFY_MIN, x.count);
+                  const on = x.amount > 0;
                   return (
-                    <li key={x.key} className="td-sig td-syn" data-on={x.tier >= 0 || undefined}>
-                      <Seal k={x.key} on={x.tier >= 0} plain />
-                      <b>{x.name}</b>
+                    <li key={x.key} className="td-sig td-syn" data-on={on || undefined}>
+                      <Seal k={x.key} on={on} plain />
+                      <b>{x.name}{x.unified ? ' 통일' : ''}</b>
                       <span className="td-pips" aria-label={`${x.count}/${goal}명`}>{Array.from({ length: goal }, (_, i) => <i key={i} data-on={i < x.count || undefined} />)}</span>
-                      <em>{x.tier >= 0 ? syn.describe(x.tier) : `${x.next}명이면 ${syn.describe(0)}`}</em>
+                      <em>{on ? describeSynergy(x.stat, x.amount) : `${x.next}명이면 ${describeSynergy(x.stat, synergyAmount(x.next!))}`}</em>
                     </li>
                   );
                 })}
@@ -1583,7 +1588,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </div>
 
           <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw}
-            title={`등급 확률: ${GRADES.map((g, i) => `${g.name} ${DRAW_WEIGHTS[i]}%`).join(', ')}`}
+            title={`등급 확률: ${DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(', ')}`}
             aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
             <b className="td-draw-seal" aria-hidden="true">뽑기</b>
             <span className="td-draw-text" aria-hidden="true"><i className="td-ico td-ico-coin td-ico-sm" />{DRAW_COST}</span>
@@ -1598,7 +1603,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <div ref={popRef} className="td-pop" role="group" aria-label={`${gradedName(selUnit)} 명령`} style={{ left: -9999, top: 0 }}>
           <button type="button" className="td-pop-merge" onClick={doMerge} disabled={!selMerge}
             aria-label={selMerge ? `합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로` : undefined}
-            title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade >= MAX_GRADE ? '가장 높은 등급' : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
+            title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade > MAX_GRADE ? '가장 높은 등급' : selUnit.grade === MAX_GRADE ? `같은 고대 ${MYTH_COUNT}명이 모이면 신화가 돼요` : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
             <ArrowsMergeIcon size={18} weight="bold" aria-hidden="true" />합성<kbd className="td-key">C</kbd>
           </button>
           <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>

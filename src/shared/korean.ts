@@ -5,3 +5,10 @@ export function toParticle(word: string): string {
   const final = code % 28;
   return final === 0 || final === 8 ? '로' : '으로';
 }
+
+/** 주격 조사 '이'인가 '가'인가: 받침이 있으면 '이', 없으면 '가'다 ('관우가', '항우가', '조운이'). */
+export function subjectParticle(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return '이(가)';
+  return code % 28 === 0 ? '가' : '이';
+}

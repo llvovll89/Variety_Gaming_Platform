@@ -152,7 +152,7 @@ test('merge buttons: one per grade with three free units, merging onto the grid 
 });
 
 test('selling pays back by grade', () => {
-  assert.deepEqual([...D.SELL_VALUE], [1, 2, 3, 8, 20, 50]);
+  assert.deepEqual([...D.SELL_VALUE], [1, 2, 3, 8, 20, 50, 200]);
   const s = E.newRun('easy', 1);
   place(s, 'guanyu', 0, 0);
   const gold = s.gold;
@@ -179,7 +179,7 @@ test('like the reference game, nine bench slots and at most thirty-five units on
   // 대기열이 6칸이던 저장본은 9칸으로 늘려 이어 한다.
   const old = { ...E.newRun('easy', 2) };
   old.bench = old.bench.slice(0, 6);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: old })).run.bench.length, 9);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: old })).run.bench.length, 9);
 });
 
 test('each grade hits about three times harder, and legendary and ancient generals cast sooner', () => {
@@ -256,7 +256,7 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   assert.ok(Math.abs(D.DIFFICULTIES.easy.hp / D.DIFFICULTIES.hard.hp - 0.7) < 1e-9, 'easy enemies have 70% of the hp');
   assert.equal(hard.maxHp, easy.maxHp, 'the castle is the same; difficulty comes from the waves');
   // 성이 15이던 때 저장한 판은 남은 비율을 지켜 100으로 늘린다.
-  const saved = S.loadRun(JSON.stringify({ v: 5, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;
+  const saved = S.loadRun(JSON.stringify({ v: 6, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;
   assert.equal(saved.maxHp, 100);
   assert.equal(saved.hp, 40);
   assert.equal(E.makeWave(hard, 12).length, E.makeWave(easy, 12).length, 'the same number of enemies');
@@ -308,9 +308,9 @@ test('upgrades raise a grade group by 40% a level for gold that climbs each leve
   poor.gold = 4;
   assert.equal(E.upgrade(poor, 0), false, 'not enough gold');
   // 저장본에 강화 단계가 남는다.
-  assert.deepEqual(S.loadRun(JSON.stringify({ v: 5, run: s })).run.upgrades, s.upgrades);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, upgrades: [0, 0] } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, upgrades: [0, 0, 99] } })), null);
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 6, run: s })).run.upgrades, s.upgrades);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, upgrades: [0, 0] } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, upgrades: [0, 0, 99] } })), null);
 });
 
 test('formations are found by shape anywhere on the grid', () => {
@@ -337,12 +337,19 @@ test('a formation strengthens only the generals standing in it', () => {
   assert.equal(a.buffs.get(outside.uid).atk, 0);
 });
 
-test('synergies count distinct generals, not copies', () => {
+test('synergies count distinct generals, not copies, and lift every unit on the grid', () => {
   const s = E.newRun('easy', 1);
-  place(s, 'zhangfei', 0, 4); place(s, 'zhangfei', 1, 4);
-  assert.equal(E.analyze(s).synergies.find(x => x.key === 'shu').tier, -1);
-  place(s, 'liubei', 2, 2);
-  assert.equal(E.analyze(s).synergies.find(x => x.key === 'shu').tier, 0);
+  place(s, 'zhangfei', 0, 4); place(s, 'zhangfei', 1, 6); place(s, 'liubei', 0, 2);
+  const troop = place(s, 'troop-archer', 2, 2, 0);
+  const shu = () => E.analyze(s).synergies.find(x => x.key === 'shu');
+  assert.equal(shu().count, 2);
+  assert.equal(shu().amount, 0, 'two Shu generals are not enough');
+  place(s, 'guanyu', 4, 1);
+  assert.equal(shu().count, 3);
+  assert.ok(Math.abs(shu().amount - 3 * D.SYNERGY_PER) < 1e-9, 'three Shu generals: 2% each');
+  assert.ok(Math.abs(E.analyze(s).buffs.get(troop.uid).speed - 3 * D.SYNERGY_PER) < 1e-9, 'even a troop strikes faster');
+  assert.equal(D.synergyAmount(D.UNIFY_MIN), D.UNIFY_MIN * D.SYNERGY_PER + D.UNIFY_BONUS, 'nine of a faction unify it');
+  assert.equal(D.SYNERGIES.length, 8, 'one synergy per faction, none per role');
 });
 
 test('story events: the oath, and the chain stratagem calming the betrayal', () => {
@@ -357,34 +364,29 @@ test('story events: the oath, and the chain stratagem calming the betrayal', () 
   assert.deepEqual(E.analyze(t).events, ['chain'], 'with Diaochan the betrayal never fires');
 });
 
-test('the events of the newer generals fire and lift exactly the generals they name', async () => {
-  // [바꿔 넣을 장수, 효과를 볼 장수, 늘어나는 몫]. 자리는 그대로 두고 한 명만 다른 장수로 바꿔 사건만 꺼 본다.
-  const cases = {
-    tigers: ['huangzhong', 'guanyu', { atk: 0.3, speed: 0.2 }],
-    guards: ['caocao', 'dianwei', { atk: 0.4, speed: 0 }],
-    yiling: ['liubei', 'luxun', { atk: 0.6, speed: 0 }],
-    pillars: ['lianpo', 'limu', { atk: 0.3, speed: 0.2 }],
-    troy: ['achilles', 'odysseus', { atk: 0.4, speed: 0 }],
-    archers: ['robinhood', 'williamtell', { atk: 0, speed: 0.4 }],
+test('every story event but the emperor\'s favour casts a technique on its own clock while all its generals stand', async () => {
+  const touched = e => e.hp < e.maxHp || e.stunUntil > 0 || e.slowUntil > 0 || (e.vulnUntil ?? 0) > 0 || e.burnUntil > 0;
+  const fire = members => {
+    const s = E.newRun('easy', 1);
+    s.betrayWave = s.wave; // 양부의 칼: 여포가 동탁을 베는 추첨은 이 웨이브에 이미 했다고 두어 동탁이 남게 한다
+    members.forEach((m, i) => place(s, m, i < 7 ? 0 : D.ROWS - 1, i % 7));
+    E.startBattle(s);
+    s.spawns = []; s.waveLeft = undefined;
+    s.enemies = Array.from({ length: 12 }, (_, i) => ({ ...enemyAt('soldier', dAt(-0.5, 2.5) - i * 0.2, FAR), stunUntil: 0 }));
+    for (let t = 0; t < 40; t++) {
+      for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; u.ult = 99; } // 평타·스킬은 쉬고 기술만
+      E.step(s, 0.5);
+      if (s.enemies.some(touched)) return true;
+    }
+    return false;
   };
-  const inEvents = new Set(D.EVENTS.flatMap(e => e.members));
-  for (const [id, [swap, check, gain]] of Object.entries(cases)) {
-    const members = D.EVENTS.find(e => e.id === id).members;
-    const sw = D.UNIT_BY_ID[swap];
-    // 세력·병종이 같은 장수가 없으면(촉 궁병은 모두 오호대장군) 병종만 같은 장수로. 시너지 단계가 그대로인지는 아래 수치가 가린다.
-    const free = D.UNITS.filter(u => u.role === sw.role && !inEvents.has(u.id));
-    const sub = free.find(u => u.faction === sw.faction) ?? free[0];
-    assert.ok(sub, `${id}: a stand-in for ${swap}`);
-    const buffOf = list => {
-      const s = E.newRun('easy', 1);
-      list.forEach((m, i) => place(s, m, (i % 3) * 2, Math.floor(i / 3) * 3));
-      const a = E.analyze(s);
-      return { events: a.events, buff: a.buffs.get(s.grid.find(u => u?.id === check).uid) };
-    };
-    const on = buffOf(members), off = buffOf(members.map(m => (m === swap ? sub.id : m)));
-    assert.deepEqual(off.events, on.events.filter(e => e !== id), `${id}: only this event goes out`);
-    assert.ok(Math.abs(on.buff.atk - off.buff.atk - gain.atk) < 1e-9, `${id}: attack`);
-    assert.ok(Math.abs(on.buff.speed - off.buff.speed - gain.speed) < 1e-9, `${id}: speed`);
+  for (const ev of D.EVENTS) {
+    if (ev.id === 'emperor') { assert.equal(ev.tech, undefined); continue; }
+    assert.ok(ev.tech && ev.every >= 10 && ev.every <= 20, `${ev.id}: a technique every 10–20 s`);
+    assert.ok(fire(ev.members), `${ev.id}: the technique fires`);
+    // 연환계에서 초선을 빼면 양부의 칼이 켜지므로 다른 구성원을 뺀다.
+    const fewer = ev.id === 'chain' ? ev.members.filter(m => m !== 'lubu') : ev.members.slice(1);
+    assert.ok(!fire(fewer), `${ev.id}: not without all its generals`);
   }
   // 사건마다 인장 글자가 있다(없으면 사건 목록에 빈 인장이 뜬다).
   const { readFileSync } = await import('node:fs');
@@ -402,6 +404,31 @@ test('the betrayal sometimes costs Dong Zhuo at the start of a battle', () => {
     if (!s.grid.some(x => x?.id === 'dongzhuo')) lost++;
   }
   assert.ok(lost > 6 && lost < 35, `${lost}/60 battles`);
+});
+
+test('the betrayal is rolled once a wave, even when the two first stand together mid-battle, and Dong Zhuo\'s worth comes back as gold', () => {
+  let cut = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const s = E.newRun('easy', seed);
+    place(s, 'lubu', 0, 4);
+    s.bench[0] = { uid: s.nextUid++, id: 'dongzhuo', grade: D.UNIT_BY_ID.dongzhuo.grade, cd: 0 };
+    E.startBattle(s);
+    const gold = s.gold;
+    E.move(s, bench(0), grid(0, 5));
+    E.step(s, 0.1);
+    assert.equal(s.betrayWave, s.wave, 'rolled when they first stand together');
+    if (!s.grid.some(x => x?.id === 'dongzhuo')) {
+      cut++;
+      assert.ok(s.gold - gold >= D.SELL_VALUE[D.UNIT_BY_ID.dongzhuo.grade], 'Dong Zhuo\'s worth is refunded');
+      continue;
+    }
+    // 같은 웨이브에 빼고 다시 넣어도 다시 굴리지 않는다.
+    E.move(s, grid(0, 5), bench(0));
+    E.move(s, bench(0), grid(0, 5));
+    E.step(s, 0.1);
+    assert.ok(s.grid.some(x => x?.id === 'dongzhuo'), 'no second roll in the same wave');
+  }
+  assert.ok(cut > 10 && cut < 45, `${cut}/80`);
 });
 
 test('a spear deep inside the grid never reaches the ring; on the outer edge it does', () => {
@@ -639,10 +666,16 @@ test('Liu Bei mends the castle only when it is hurt', () => {
 });
 
 test('Taishici\'s skill makes every shot a critical hit for a while', () => {
-  const { s, cast } = skillBench('taishici', 1, 3, ['brute', 'brute', 'brute']);
+  const { s, unit } = skillBench('taishici', 1, 3, ['brute', 'brute', 'brute']);
+  const trig = D.skillTrigger('taishici');
+  assert.equal(trig.kind, 'every', 'a self buff comes every N shots');
   E.step(s, 3);
   for (const e of s.enemies) { e.hp = 1e6; e.maxHp = 1e6; e.stunUntil = 99; } // 적이 사거리 안에 남아 있게
-  assert.equal(cast(), 1);
+  unit.hits = trig.n - 1;
+  s.fx = [];
+  for (let i = 0; i < 60 && !s.fx.some(f => f.kind === 'skill'); i++) E.step(s, 1 / 30);
+  assert.ok(s.fx.some(f => f.kind === 'skill'), 'the Nth shot sets it off');
+  assert.equal(unit.hits, 0);
   s.fx = [];
   E.step(s, 2.5);
   const shots = s.fx.filter(f => f.kind === 'shot');
@@ -659,7 +692,7 @@ test('Zhou Yu\'s fire keeps burning every enemy after the blast', () => {
   s.enemies.forEach((e, i) => assert.ok(e.hp < hp[i], 'burning'));
 });
 
-test('a boss drops gold, a unit for the bench and an awakening weapon for a general on the grid', () => {
+test('a boss drops gold and a unit for the bench, but no awakening weapon', () => {
   const s = E.newRun('easy', 4);
   place(s, 'troop-spear', 0, 4, 2);
   place(s, 'guanyu', 0, 3);
@@ -671,8 +704,7 @@ test('a boss drops gold, a unit for the bench and an awakening weapon for a gene
   const gold = s.gold;
   for (let i = 0; i < 120 && s.stats.bosses === 0; i++) E.step(s, 0.1);
   assert.equal(s.stats.bosses, 1);
-  assert.deepEqual(s.awakened, ['guanyu'], 'troops get no weapon');
-  assert.deepEqual(s.drops, ['guanyu'], 'the UI is told to announce it');
+  assert.ok(!s.awakened.includes('guanyu') || s.stats.kills > 1, 'the boss itself brings no weapon');
   assert.ok(s.gold >= gold + D.BOSS_GOLD);
   const loot = s.bench.filter(Boolean);
   assert.equal(loot.length, 1, 'a unit joins the bench');
@@ -722,7 +754,7 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   place(s, 'troop-archer', 3, 3, 2).keep = true;
   E.startBattle(s);
   E.step(s, 6);
-  const raw = JSON.stringify({ v: 5, run: s, played: { ms: 1234, reported: 1000 } });
+  const raw = JSON.stringify({ v: 6, run: s, played: { ms: 1234, reported: 1000 } });
   const got = S.loadRun(raw);
   assert.ok(got);
   assert.deepEqual(got.played, { ms: 1234, reported: 1000 });
@@ -736,19 +768,19 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   assert.equal(S.loadRun(null), null);
   assert.equal(S.loadRun('{oops'), null);
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: s })), null, 'a save from the shop days is dropped');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, phase: 'lost' } })), null, 'a finished run is not resumed');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, grid: s.grid.slice(1) } })), null, 'a broken grid');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, bench: [{ uid: 1, id: 'nobody', grade: 0, cd: 0 }, ...s.bench.slice(1)] } })), null, 'an unknown general');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, enemies: [{ id: 1, kind: 'brute', hp: 5, tier: 7 }] } })), null, 'an enemy tier the game does not know');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, spawns: [{ at: 0, kind: 'brute', tier: 1.5 }] } })), null, 'a broken tier on a spawn');
-  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: s })), null, 'runs saved on the old 8×8 field are dropped');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, awakened: undefined } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, bench: [{ uid: 1, id: 'troop-spear', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'troops stop at elite');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, bench: [{ uid: 1, id: 'guanyu', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'a general only at its own grade');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, awakened: ['troop-spear'] } })), null, 'troops cannot awaken');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, awakened: ['toString'] } })), null, 'nor generals');
-  assert.deepEqual(S.loadRun(JSON.stringify({ v: 5, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, phase: 'lost' } })), null, 'a finished run is not resumed');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, grid: s.grid.slice(1) } })), null, 'a broken grid');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, bench: [{ uid: 1, id: 'nobody', grade: 0, cd: 0 }, ...s.bench.slice(1)] } })), null, 'an unknown general');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, enemies: [{ id: 1, kind: 'brute', hp: 5, tier: 7 }] } })), null, 'an enemy tier the game does not know');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, spawns: [{ at: 0, kind: 'brute', tier: 1.5 }] } })), null, 'a broken tier on a spawn');
+  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: s })), null, 'runs saved before the phase-4 rules (events as techniques, kill awakening, myths) are dropped');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, awakened: undefined } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, bench: [{ uid: 1, id: 'troop-spear', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'troops stop at elite');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, bench: [{ uid: 1, id: 'guanyu', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'a general only at its own grade');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, awakened: ['troop-spear'] } })), null, 'troops cannot awaken');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, awakened: ['toString'] } })), null, 'nor generals');
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 6, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
 });
 
 test('a cleared run stays saved so a reload can still go on to the extra waves', async () => {
@@ -756,11 +788,11 @@ test('a cleared run stays saved so a reload can still go on to the extra waves',
   const s = E.newRun('easy', 4);
   s.wave = s.waves;
   s.phase = 'won';
-  const got = S.loadRun(JSON.stringify({ v: 5, run: s }));
+  const got = S.loadRun(JSON.stringify({ v: 6, run: s }));
   assert.ok(got, 'a cleared run comes back');
   assert.equal(got.run.phase, 'won');
   assert.ok(E.continueEndless(got.run), 'and can still go on');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
   assert.match(R.runSummary(s, '쉬움'), /평정/);
 });
 
@@ -777,7 +809,8 @@ test('every general has a unique awakening weapon that strengthens attack and sk
   place(s, 'lubu', 0, 3);
   const plain = E.analyze(s).buffs.get(s.grid[E.gridIndex(0, 3)].uid).atk;
   s.awakened.push('lubu');
-  assert.equal(E.analyze(s).buffs.get(s.grid[E.gridIndex(0, 3)].uid).atk, plain + D.AWAKEN_ATK);
+  assert.equal(E.analyze(s).buffs.get(s.grid[E.gridIndex(0, 3)].uid).atk, plain + D.AWAKEN_ATK[5]);
+  assert.deepEqual([...D.AWAKEN_ATK].slice(3), [0.3, 0.25, 0.25, 0.25], 'rare +30%, legend, ancient and myth +25%');
 });
 
 test('a general turns to face the side it last struck', () => {
@@ -925,113 +958,79 @@ test('every one of the 80 generals can come out of a draw', () => {
   assert.equal(seen.size, 80, 'no general is left out');
 });
 
-test('the new faction synergies: Warring States skills come sooner, Chu hits bosses harder, the West hits harder and faster, legends finish the weak', () => {
+test('the faction synergies: Warring States skills come sooner, Chu hits bosses harder, the West reaches farther, legends finish the weak — for every unit', () => {
   const s = E.newRun('easy', 1);
-  place(s, 'sunwu', 0, 0); place(s, 'baiqi', 0, 1);
-  place(s, 'xiangyu', 0, 2); place(s, 'hanxin', 0, 3);
-  place(s, 'alexander', 0, 4); place(s, 'caesar', 0, 5);
-  place(s, 'jack', 0, 6); place(s, 'arthur', 0, 7);
+  ['sunwu', 'baiqi', 'limu', 'xiangyu', 'hanxin', 'fanzeng'].forEach((id, c) => place(s, id, 0, c));
+  ['alexander', 'caesar', 'cleopatra', 'jack', 'arthur', 'richard'].forEach((id, c) => place(s, id, D.ROWS - 1, c));
   const a = E.analyze(s);
   const buffOf = id => a.buffs.get(s.grid.find(u => u?.id === id).uid);
-  assert.equal(buffOf('sunwu').haste, 0.15);
-  assert.equal(buffOf('xiangyu').boss, 0.35);
-  assert.ok(Math.abs(buffOf('alexander').atk - 0.12) < 1e-9, 'west 12%');
-  assert.ok(Math.abs(buffOf('alexander').speed - (0.12 + 0.2)) < 1e-9, 'west 12% on top of the cavalry three (Bai Qi, Xiang Yu, Alexander)');
-  assert.ok(Math.abs(buffOf('jack').atk - 0.2) < 1e-9, 'two swords (Jack, Arthur) hit harder');
-  assert.equal(buffOf('jack').execute, 0.15);
-  assert.equal(buffOf('caesar').execute, 0, 'only legends execute');
+  const x = 3 * D.SYNERGY_PER;
+  for (const id of ['sunwu', 'xiangyu', 'alexander', 'jack']) {
+    const b = buffOf(id);
+    assert.ok(Math.abs(b.haste - x) < 1e-9, `${id}: Warring States haste`);
+    assert.ok(Math.abs(b.boss - x) < 1e-9, `${id}: Chu boss damage`);
+    assert.ok(Math.abs(b.range - D.ROLES[D.UNIT_BY_ID[id].role].range * x) < 1e-9, `${id}: West reach`);
+    assert.ok(Math.abs(b.execute - x) < 1e-9, `${id}: legend execute`);
+  }
 
-  // 처형: 체력 15% 아래로 떨어질 일반 적은 한 번에 쓰러진다. 우두머리는 그러지 않는다.
+  // 처형: 체력 6% 아래로 떨어질 일반 적은 한 번에 쓰러진다. 우두머리는 그러지 않는다.
   E.startBattle(s);
   s.spawns = [];
   const jack = s.grid.find(u => u?.id === 'jack');
-  for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; }
+  for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; u.ult = 99; }
   jack.cd = 0;
-  // 잭(0행 6열) 바로 위 안쪽 고리의 한 점.
-  const near = Array.from({ length: 160 }, (_, i) => i / 4).find(x => { const p = D.pathPoint(x); return Math.hypot(p.x - 6.5, p.y - 0.5) <= 1.5; });
-  assert.ok(near !== undefined, 'a spot on the ring next to Jack');
-  // 멀리 진영 쪽에 하나를 더 두어 웨이브가 끝나지 않게 한다.
+  // 잭(아래 줄 3열) 바로 아래 길.
+  const near = dAt(3.5, D.ROWS + 0.5);
   const far = enemyAt('soldier', -1.9, D.CASTLE_D);
-  s.enemies = [{ ...enemyAt('soldier', near, D.CASTLE_D), hp: 1e5, maxHp: 1e6 }, far];
+  s.enemies = [{ ...enemyAt('soldier', near, D.CASTLE_D), hp: 5e4, maxHp: 1e6 }, far];
   E.step(s, 1 / 30);
-  assert.deepEqual(s.enemies, [far], 'a soldier at 10% falls to one cut');
+  assert.deepEqual(s.enemies, [far], 'a soldier at 5% falls to one cut');
   jack.cd = 0;
-  s.enemies = [{ ...enemyAt('zhangbao', near, D.CASTLE_D), hp: 1e5, maxHp: 1e6 }, far];
+  s.enemies = [{ ...enemyAt('zhangbao', near, D.CASTLE_D), hp: 5e4, maxHp: 1e6 }, far];
   E.step(s, 1 / 30);
   assert.equal(s.enemies.length, 2, 'a boss is not executed');
-  assert.ok(s.enemies[0].hp < 1e5);
+  assert.ok(s.enemies[0].hp < 5e4);
 });
 
-test('a Warring States general recasts sooner, and a Chu general hits a boss harder', () => {
-  const cast = factions => {
-    const s = E.newRun('easy', 1);
-    place(s, 'lianpo', 0, 3);
-    for (const [i, id] of factions.entries()) place(s, id, D.ROWS - 1, i);
-    E.startBattle(s);
-    s.spawns = [];
-    const lianpo = s.grid[E.gridIndex(0, 3)];
-    const near = Array.from({ length: 160 }, (_, i) => i / 4).find(x => { const p = D.pathPoint(x); return Math.hypot(p.x - 3.5, p.y - 0.5) <= 1.2; });
-    s.enemies = [enemyAt('brute', near, D.CASTLE_D + 999)];
-    lianpo.sk = 0;
-    E.step(s, 1 / 30);
-    return lianpo.sk;
-  };
-  assert.ok(cast(['yangyouji']) < cast(['zhangfei']) - 1, 'two Warring States generals shorten the next wait');
-
-  const hit = id => {
-    const s = E.newRun('easy', 1);
-    place(s, id, 0, 3);
-    place(s, id === 'fankuai' ? 'liubang' : 'zhangfei', D.ROWS - 1, 0);
-    E.startBattle(s);
-    s.spawns = [];
-    const u = s.grid[E.gridIndex(0, 3)];
-    u.sk = 99;
-    const near = Array.from({ length: 160 }, (_, i) => i / 4).find(x => { const p = D.pathPoint(x); return Math.hypot(p.x - 3.5, p.y - 0.5) <= 1.2; });
-    s.enemies = [enemyAt('zhangbao', near, D.CASTLE_D + 999)];
-    u.cd = 0;
-    E.step(s, 1 / 30);
-    return (1e6 - s.enemies[0].hp) / E.statsOf(u).dmg;
-  };
-  assert.ok(Math.abs(hit('fankuai') - 1.35) < 1e-6, 'Chu pair: +35% on a boss');
-  assert.ok(Math.abs(hit('huanggai') - 1) < 1e-6);
-});
-
-test('the new story events across the ages', () => {
+test('four of the same ancient general become one myth on their own; locked ones stay out', () => {
   const s = E.newRun('easy', 1);
-  place(s, 'xiangyu', 0, 1); place(s, 'yuji', 3, 3);
-  assert.ok(E.analyze(s).events.includes('farewell'));
-  place(s, 'lubu', 0, 2);
-  const a = E.analyze(s);
-  assert.ok(a.events.includes('peerless'));
-  const xiangyu = a.buffs.get(s.grid[E.gridIndex(0, 1)].uid);
-  assert.ok(Math.abs(xiangyu.atk - 1.0) < 1e-9, 'farewell 60% + peerless 40%');
-  place(s, 'alexander', 1, 0); place(s, 'genghis', 2, 0);
-  assert.ok(E.analyze(s).events.includes('conquerors'));
+  const ancient = D.generalsOf(5)[0];
+  place(s, ancient.id, 0, 3);
+  for (const i of [0, 1]) s.bench[i] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0 };
+  s.bench[2] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0, keep: true };
+  assert.deepEqual(E.formMyths(s), [], 'three free and one locked are not enough');
+  s.bench[3] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0 };
+  const [myth] = E.formMyths(s);
+  assert.ok(myth, 'the fourth makes a myth');
+  assert.equal(myth.grade, D.MYTH_GRADE);
+  assert.equal(s.grid[E.gridIndex(0, 3)], myth, 'it stands where the one on the grid stood');
+  assert.equal(s.bench.filter(Boolean).length, 1, 'only the locked one is left on the bench');
+  assert.ok(s.notes.some(n => n.includes('신화')), 'announced');
+  const st = E.statsOf(myth), old = E.statsOf({ id: ancient.id, grade: 5 });
+  assert.ok(Math.abs(st.range - old.range * D.MYTH_RANGE) < 1e-9, 'reach ×1.3');
+  assert.ok(Math.abs(st.dmg - old.dmg * 4) < 1e-6, 'hits like four ancients');
+  assert.equal(D.SELL_VALUE[D.MYTH_GRADE], 200);
+  assert.equal(E.mergePartners(s, grid(0, 3)), null, 'a myth merges no further');
+  assert.ok(S.loadRun(JSON.stringify({ v: 6, run: s })), 'a myth saves and loads');
 });
 
-test('the betrayal is rolled once a wave, even when the two first stand together mid-battle, and Dong Zhuo\'s worth comes back as gold', () => {
-  let cut = 0;
-  for (let seed = 1; seed <= 80; seed++) {
+test('a general that kills may awaken by its own chance; troops never do', () => {
+  const spear = D.UNITS.find(u => u.role === 'spear' && u.grade === 3);
+  let woke = 0;
+  for (let seed = 1; seed <= 12; seed++) {
     const s = E.newRun('easy', seed);
-    place(s, 'lubu', 0, 4);
-    s.bench[0] = { uid: s.nextUid++, id: 'dongzhuo', grade: D.UNIT_BY_ID.dongzhuo.grade, cd: 0 };
+    place(s, spear.id, 0, 3);
+    place(s, 'troop-spear', 0, 5, 2);
     E.startBattle(s);
-    const gold = s.gold;
-    E.move(s, bench(0), grid(0, 5));
-    E.step(s, 0.1);
-    assert.equal(s.betrayWave, s.wave, 'rolled when they first stand together');
-    if (!s.grid.some(x => x?.id === 'dongzhuo')) {
-      cut++;
-      assert.ok(s.gold - gold >= D.SELL_VALUE[D.UNIT_BY_ID.dongzhuo.grade], 'Dong Zhuo\'s worth is refunded');
-      continue;
-    }
-    // 같은 웨이브에 빼고 다시 넣어도 다시 굴리지 않는다.
-    E.move(s, grid(0, 5), bench(0));
-    E.move(s, bench(0), grid(0, 5));
-    E.step(s, 0.1);
-    assert.ok(s.grid.some(x => x?.id === 'dongzhuo'), 'no second roll in the same wave');
+    s.spawns = []; s.waveLeft = undefined;
+    s.enemies = Array.from({ length: 300 }, () => ({ ...enemyAt('soldier', dAt(3.5, -0.5), FAR), hp: 1, maxHp: 1, stunUntil: 1e9 }));
+    for (let i = 0; i < 200 && s.enemies.length; i++) E.step(s, 1);
+    assert.equal(s.enemies.length, 0, 'all down');
+    assert.ok(s.awakened.every(id => id === spear.id), 'only the general that kills');
+    if (s.awakened.length) woke++;
   }
-  assert.ok(cut > 10 && cut < 45, `${cut}/80`);
+  // 300번 쓰러뜨려 각성할 확률 1 - 0.995^300 ≈ 78%.
+  assert.ok(woke >= 5 && woke <= 12, `${woke}/12`);
 });
 
 test('after the last boss the run can go on into extra waves that keep growing until the gate falls', () => {
@@ -1062,14 +1061,13 @@ test('after the last boss the run can go on into extra waves that keep growing u
   s.enemies[0].hp = 1;
   for (let i = 0; i < 200 && s.stats.bosses === 0; i++) E.step(s, 0.1);
   assert.ok(s.notes.some(n => n.includes('전리품')), 'spoils in extra waves');
-  assert.equal(s.awakened.length, 1, 'and an awakening weapon');
   // 한 번 이으면 다시 평정하지 않는다: 웨이브를 넘기면 다음 웨이브, 성이 뚫리면 끝.
   assert.equal(s.phase, 'battle');
   assert.equal(s.wave, s.waves + 11);
   assert.equal(E.continueEndless(s), false, 'only a won run continues');
   // 추가 웨이브 중에도 저장하고 이어 한다.
-  assert.ok(S.loadRun(JSON.stringify({ v: 5, run: s })), 'an extra wave past the last is a valid save');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, endless: false } })), null, 'but not without the flag');
+  assert.ok(S.loadRun(JSON.stringify({ v: 6, run: s })), 'an extra wave past the last is a valid save');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, endless: false } })), null, 'but not without the flag');
   s.spawns = []; s.enemies = [enemyAt('soldier', D.CASTLE_D - 0.01, D.CASTLE_D)];
   s.hp = 1;
   E.step(s, 0.1);
@@ -1079,19 +1077,19 @@ test('after the last boss the run can go on into extra waves that keep growing u
 
 test('a save from the faction-draft days still loads, with every general back in play', () => {
   const s = E.newRun('easy', 4);
-  const got = S.loadRun(JSON.stringify({ v: 5, run: { ...s, factions: ['wei', 'chu'] } }));
+  const got = S.loadRun(JSON.stringify({ v: 6, run: { ...s, factions: ['wei', 'chu'] } }));
   assert.ok(got);
   assert.equal('factions' in got.run, false);
 });
 
 test('a save whose battle records are broken is refused instead of crashing mid-battle', () => {
   const s = E.newRun('easy', 4);
-  assert.ok(S.loadRun(JSON.stringify({ v: 5, run: s })));
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, stats: {} } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, stats: { ...s.stats, bestGrade: 'lots' } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, waveLeft: 'soon' } })), null);
+  assert.ok(S.loadRun(JSON.stringify({ v: 6, run: s })));
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, stats: {} } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, stats: { ...s.stats, bestGrade: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, waveLeft: 'soon' } })), null);
 });
 
 // ── 전공(데미지 미터)·오늘의 출진 ──
@@ -1113,11 +1111,11 @@ const lost = s => s.enemies.reduce((t, e) => t + (e.maxHp - e.hp), 0);
 const sumDealt = s => Object.values(s.dealt).reduce((t, d) => t + d.total, 0);
 
 test('the damage meter credits each general with exactly the hp it took off, this wave and for the run', () => {
-  const s = meterBench([['guanyu', 0, 3], ['zhugeliang', 3, 3]]);
+  const s = meterBench([['guanyu', 0, 3], ['zhugeliang', 1, 3]]);
   E.step(s, 6);
   assert.ok(lost(s) > 0);
   assert.ok(Math.abs(sumDealt(s) - lost(s)) < 1e-6 * lost(s), 'every point of damage has an owner');
-  assert.ok(s.dealt.zhugeliang.total > 0, 'the strategist reaches from anywhere');
+  assert.ok(s.dealt.zhugeliang.total > 0, 'the strategist reaches the road from one cell in');
   for (const [id, d] of Object.entries(s.dealt)) {
     assert.ok(['guanyu', 'zhugeliang'].includes(id), id);
     assert.equal(d.wave, d.total, 'one wave so far');
@@ -1161,8 +1159,9 @@ test('the fire attack of Red Cliffs is shared equally by its three generals', ()
   const s = meterBench([['zhouyu', 0, 2], ['huanggai', 0, 4], ['zhugeliang', 3, 3]]);
   assert.ok(E.analyze(s).events.includes('redcliff'));
   for (const u of E.onGrid(s)) { u.cd = 999; u.sk = 999; u.ult = 999; }
-  s.fireAt = s.time;
+  s.techAt.redcliff = s.time;
   E.step(s, 1 / 30);
+  assert.ok(s.fx.some(f => f.kind === 'fire'), 'the fire attack is drawn');
   const [a, b, c] = ['zhouyu', 'huanggai', 'zhugeliang'].map(id => s.dealt[id]?.total ?? 0);
   assert.ok(a > 0 && Math.abs(a - b) < 1e-9 && Math.abs(a - c) < 1e-9, `${a} ${b} ${c}`);
   assert.ok(Math.abs(sumDealt(s) - lost(s)) < 1e-6 * lost(s));
@@ -1171,25 +1170,25 @@ test('the fire attack of Red Cliffs is shared equally by its three generals', ()
 test('a saved run keeps its damage meter and its daily challenge; unknown generals in the meter are cleared, not fatal', () => {
   const s = E.newDailyRun({ id: '2026-12-07:three-kingdoms-defense:easy-waves', seed: 42, goal: 12, difficulty: 'easy' });
   s.dealt = { guanyu: { wave: 10, total: 30 } };
-  const got = S.loadRun(JSON.stringify({ v: 5, run: s }));
+  const got = S.loadRun(JSON.stringify({ v: 6, run: s }));
   assert.ok(got);
   assert.deepEqual(got.run.dealt, s.dealt);
   assert.deepEqual(got.run.daily, s.daily);
   const old = { ...s };
   delete old.dealt; delete old.daily;
-  assert.ok(S.loadRun(JSON.stringify({ v: 5, run: old })), 'saves from before the meter still load');
-  const stray = S.loadRun(JSON.stringify({ v: 5, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
+  assert.ok(S.loadRun(JSON.stringify({ v: 6, run: old })), 'saves from before the meter still load');
+  const stray = S.loadRun(JSON.stringify({ v: 6, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
   assert.deepEqual(stray.run.dealt, s.dealt, 'a general the game no longer knows is dropped from the meter, the run lives on');
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'brute' }];
   E.step(s, 0.5);
   s.enemies[0].burnBy = 'nobody'; s.enemies[0].burnUntil = 99; s.enemies[0].burnDps = 5;
-  const burnt = S.loadRun(JSON.stringify({ v: 5, run: s }));
+  const burnt = S.loadRun(JSON.stringify({ v: 6, run: s }));
   assert.equal(burnt.run.enemies[0].burnBy, undefined);
   E.step(burnt.run, 1);
   assert.ok(!('nobody' in burnt.run.dealt), 'an unknown fire-starter is never credited');
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 5, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
 });
 
 test('the daily challenge: same day, same run for everyone, on its own difficulty with a reachable goal', async () => {
@@ -1416,7 +1415,7 @@ test('five roles, each with troops and generals, and every enemy class has one r
   assert.equal(D.keyStatOf('strategist'), 'wit');
   assert.equal(D.keyStatOf('archer'), 'might');
   // 등급 사다리: 1·3·9·27·81·324에 속도 보정을 곱한다.
-  assert.deepEqual([...D.GRADE_ATK], [1, 3, 9, 27, 81, 324]);
+  assert.deepEqual([...D.GRADE_ATK], [1, 3, 9, 27, 81, 324, 1296]);
   const t = { id: 'troop-sword', grade: 0 }, g = { id: 'troop-sword', grade: 2 };
   assert.ok(Math.abs(E.statsOf(g).dmg / E.statsOf(t).dmg - 9) < 1e-9);
   assert.ok(Math.abs(E.statsOf(t).interval - D.ROLES.sword.cd / 1.14) < 1e-9, 'common to legend attack 1.14x faster');
@@ -1486,4 +1485,73 @@ test('a unit moved to another cell forgets which way it last struck', () => {
   assert.ok(E.move(s, grid(0, 4), grid(4, 4)));
   assert.equal(u.face, undefined);
   assert.equal(u.faceUp, undefined);
+});
+
+test('a skill fired every N attacks refreshes its own boost instead of stacking it, and counts no hits while the boost lasts', () => {
+  // 조운: 공격 10번마다 5초 동안 공격 속도 +100%. 빨라진 공격이 다음 10번을 금방 채워, 예전에는 강화가 겹겹이 쌓였다.
+  const id = 'zhaoyun';
+  assert.deepEqual(D.skillTrigger(id, false), { kind: 'every', n: 10 });
+  const s = E.newRun('easy', 4);
+  const role = D.UNIT_BY_ID[id].role;
+  place(s, id, 0, 3);
+  E.startBattle(s);
+  s.spawns = []; s.waveLeft = undefined;
+  s.enemies = Array.from({ length: 6 }, (_, i) => enemyAt('soldier', dAt(3.5, -0.5) - i * 0.1, FAR));
+  const uid = s.grid[E.gridIndex(0, 3)].uid;
+  let most = 0;
+  const cast = new Set(); // 강화가 걸린 시각(until)이 바뀐 횟수 = 펼친 횟수
+  for (let i = 0; i < 800; i++) {
+    E.step(s, 0.05);
+    for (const e of s.enemies) { e.hp = e.maxHp; e.stunUntil = 1e9; } // 제자리에서 끝없이 맞는다
+    const own = s.boosts.filter(b => b.uid === uid && b.src === `${uid}:s`); // 고유 스킬이 건 것만(특급 스킬의 강화는 따로 걸린다)
+    most = Math.max(most, own.length);
+    for (const b of own) cast.add(b.until);
+  }
+  assert.equal(most, 1, `${id} (${role}) boosts itself but never holds two of its own boosts`);
+  assert.ok(cast.size >= 2, `${id} cast ${cast.size} times`);
+});
+
+test("an event technique ignores the caster's counter and its flash names the event", () => {
+  const run = cls => {
+    const s = E.newRun('easy', 1);
+    s.betrayWave = s.wave;
+    for (const [i, m] of ['liubei', 'guanyu', 'zhangfei'].entries()) place(s, m, 0, i);
+    E.startBattle(s);
+    s.spawns = []; s.waveLeft = undefined;
+    s.enemies = [{ ...enemyAt('soldier', dAt(-0.5, 2.5), FAR), cls }];
+    for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; u.ult = 99; }
+    s.techAt = { peach: 0 };
+    E.step(s, 0.02);
+    return s;
+  };
+  const lost = D.CLASS_ORDER.map(cls => { const s = run(cls); return s.enemies[0].maxHp - s.enemies[0].hp; });
+  assert.ok(lost[0] > 0, 'the oath hits');
+  for (const x of lost) assert.ok(Math.abs(x - lost[0]) < 1e-6, `same damage to every class: ${lost.join(', ')}`);
+  const fx = run(D.CLASS_ORDER[0]).fx.filter(f => f.kind === 'skill');
+  assert.ok(fx.length > 0 && fx.every(f => f.ev === 'peach'), 'the flash is tagged with the event');
+});
+
+test('a switched-off event forgets its clock', () => {
+  const s = E.newRun('easy', 1);
+  for (const [i, m] of ['liubei', 'guanyu', 'zhangfei'].entries()) place(s, m, 0, i);
+  E.startBattle(s);
+  s.spawns = []; s.waveLeft = undefined;
+  E.step(s, 0.1);
+  assert.ok('peach' in s.techAt);
+  E.move(s, grid(0, 2), bench(0));
+  E.step(s, 0.1);
+  assert.ok(!('peach' in s.techAt));
+});
+
+test("a myth's strategist keeps the ancient grade's vulnerability, and a draw or unlock that forms a myth hands it back", () => {
+  assert.equal(D.ROLES.strategist.vuln.amt.length, D.GRADES.length, 'one vulnerability per grade');
+  const s = E.newRun('easy', 1);
+  s.gold = 999;
+  const anc = D.UNITS.find(u => u.grade === D.MAX_GRADE).id;
+  for (let i = 0; i < 3; i++) s.bench[i] = { uid: s.nextUid++, id: anc, grade: D.MAX_GRADE, cd: 0 };
+  s.bench[3] = { uid: s.nextUid++, id: anc, grade: D.MAX_GRADE, cd: 0, keep: true };
+  assert.ok(E.toggleKeep(s, bench(3)));
+  const myth = E.onGrid(s).concat(s.bench.filter(Boolean)).find(u => u.grade === D.MYTH_GRADE);
+  assert.ok(myth, 'unlocking the fourth makes a myth');
+  assert.equal(s.bench.filter(u => u?.grade === D.MAX_GRADE).length, 0);
 });

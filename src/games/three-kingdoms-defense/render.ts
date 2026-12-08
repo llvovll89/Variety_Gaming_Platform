@@ -1,4 +1,4 @@
-import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
 import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
@@ -866,7 +866,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     const k = (bt - f.at) / 0.35, rr = 6 + k * 10, ox = gx(v, at.c + 0.5), oy = gy(v, at.r + 0.6);
     ctx.globalAlpha = 1 - k;
     const ring = f.ult ? 24 : 16, sz = f.ult ? 3 : 2;
-    for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2; rect(ctx, ox + Math.cos(a) * rr * (f.ult ? 1.5 : 1) - 1, oy + Math.sin(a) * rr * (f.ult ? 1.05 : 0.7) - 1, sz, sz, f.ult ? '#ffd76a' : skillTone(SKILLS[f.id])); }
+    for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2; rect(ctx, ox + Math.cos(a) * rr * (f.ult ? 1.5 : 1) - 1, oy + Math.sin(a) * rr * (f.ult ? 1.05 : 0.7) - 1, sz, sz, f.ult ? '#ffd76a' : skillTone(fxSkill(f))); }
     ctx.globalAlpha = 1;
   }
 
@@ -957,7 +957,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
         }
       }
     } else if (f.kind === 'burst' && age < 0.6) {
-      const tone = skillTone(f.ult ? ULTIMATES[f.id] : SKILLS[f.id]);
+      const tone = skillTone(fxSkill(f));
       if (f.radius >= ANYWHERE) {
         // 전장 전체: 판이 그 색으로 한 번 물들었다 빠진다. 특급 스킬은 더 짙게.
         ctx.globalAlpha = (f.ult ? 0.45 : 0.32) * (1 - age / 0.6);
@@ -1037,6 +1037,13 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   screen.restore();
 }
 
+/** 스킬 효과가 어느 스킬의 것인가. 사건 기술이면 그 사건(이름표에는 사건 이름), 아니면 장수의 특급·고유 스킬. */
+function fxSkill(f: { id: string; ult?: boolean; ev?: string }): SkillDef {
+  const ev = f.ev ? EVENTS.find(e => e.id === f.ev) : undefined;
+  if (ev?.tech) return { ...ev.tech, name: ev.name };
+  return f.ult ? ULTIMATES[f.id] : SKILLS[f.id];
+}
+
 /**
  * 스킬 이름표: UI 창과 같은 옻칠 바탕에 바랜 금 테두리의 작은 띠가 장수 머리 위로 떠올랐다 사라진다.
  * 같은 장수가 연달아 펼치면 마지막 것만 보인다.
@@ -1051,7 +1058,7 @@ function skillPlates(screen: Ctx, v: View, s: RunState, bt: number, where: Map<n
   screen.textAlign = 'center'; screen.textBaseline = 'middle';
   for (const f of latest.values()) {
     const age = bt - f.at;
-    const sk = f.ult ? ULTIMATES[f.id] : SKILLS[f.id];
+    const sk = fxSkill(f);
     const lift = Math.min(1, age / 0.25);
     const at = where.get(f.uid)!;
     const x = sx(v, gx(v, at.c + 0.5)), y = sy(v, gy(v, at.r) - 8 - lift * 4);
