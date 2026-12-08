@@ -1,6 +1,6 @@
 // 3세대 리그의 말: 해부 타원체(통·배·가슴·기갑·엉덩이·어깨와 넓적다리 근육), 굵기가 줄어드는 다리, 휜 목과 머리.
 // 좌표는 말 기준(땅 y=0, 앞이 +x). ★3 금 굴레·안장, ★4 마갑(가슴판·목 갑옷·얼굴 가리개).
-import { add, basisX, dotAt, ell, folds, lamellar, lerp, limb, mul, nrm, place, R2D, rotZ, stroke, sub } from './r3core.mjs';
+import { add, basisX, dotAt, ell, folds, lamellar, lerp, limb, mul, nrm, place, pleats, R2D, rotZ, stroke, sub } from './r3core.mjs';
 
 export const M_GOLD_HI = '#ffe6a0';
 /** 다리 하나: 위 관절 J에서 [허벅지·앞팔, 정강이, 발목] 세 마디. 각도는 수직 아래에서 앞으로 +. */
@@ -12,13 +12,13 @@ function horseLeg(J, a1, a2, a3, L1, L2, far, front) {
   const mid = lerp(J, K, 0.55);
   return [
     // 앞팔·정강이 근육은 위가 굵고 무릎 쪽으로 가늘어진다.
-    limb(J, mid, front ? 3.3 : 3.5, { ...o, rz: 2.8, part }),
-    limb(mid, K, front ? 2.3 : 2.4, { ...o, rz: 2, part }),
-    ell(K, front ? [2.2, 2.3, 2] : [2.6, 2.4, 2], { ...o, part }),
-    limb(K, F, 1.45, { ...o, rz: 1.35, part }),
-    ell(F, [1.9, 1.8, 1.7], { ...o, part }),
-    limb(F, P, 1.3, { ...o, part }),
-    ell(add(P, [0.7, -0.4, 0]), [2.3, 1.5, 2], { mat: 'hoof', far, part }),
+    limb(J, mid, front ? 3.8 : 4.1, { ...o, rz: 3.2, part }),
+    limb(mid, K, front ? 2.6 : 2.8, { ...o, rz: 2.3, part }),
+    ell(K, front ? [2.6, 2.7, 2.4] : [3, 2.8, 2.4], { ...o, part }),
+    limb(K, F, 1.7, { ...o, rz: 1.55, part }),
+    ell(F, [2.3, 2.2, 2], { ...o, part }),
+    limb(F, P, 1.65, { ...o, part }),
+    ell(add(P, [0.7, -0.4, 0]), [2.8, 1.8, 2.4], { mat: 'hoof', far, part }),
   ];
 }
 export function horse(look, pose, star) {
@@ -29,11 +29,11 @@ export function horse(look, pose, star) {
   const P = [];
   const o = { mat: 'horse' };
   // 몸: 등선(기갑 솟음 → 허리 오목 → 엉덩이), 배선(가슴 아래 → 배 → 옆구리로 올라감)
-  P.push(ell([-1, 35.6, 0], [16, 10.4, 9.8], { ...o, part: 'barrel' }));
-  P.push(ell([-1.5, 30.5, 0], [12.5, 6.2, 8.8], { ...o, part: 'barrel' }));
-  P.push(ell([14, 35, 0], [9.4, 11.2, 8], { ...o, part: 'chest' }));
+  P.push(ell([-1, 35.4, 0], [16.4, 10.8, 10.2], { ...o, part: 'barrel' }));
+  P.push(ell([-1.5, 30, 0], [13, 6.8, 9.2], { ...o, part: 'barrel' }));
+  P.push(ell([14, 34.4, 0], [10.2, 12, 9], { ...o, part: 'chest' }));
   P.push(ell([10, 42.6, 0], [7.4, 4.8, 5], { ...o, part: 'chest' }));
-  P.push(ell([-15, 38.6, 0], [10.4, 9.4, 9.4], { ...o, part: 'rump' }));
+  P.push(ell([-15, 38.2, 0], [11.2, 10.2, 10.4], { ...o, part: 'rump' }));
   for (const z of [1, -1]) {
     const far = z < 0;
     P.push(ell([13.4, 33.6, 4.2 * z], [5.4, 9.6, 4.6], { ...o, far, part: 'chest', ax: basisX([1, 0, 0], nrm([0.35, 1, 0])) }));
@@ -43,7 +43,7 @@ export function horse(look, pose, star) {
   // 목은 밑동이 두껍고 머리 쪽으로 가늘다. 목덜미(갈기 자리)는 둥글게 솟는다.
   const head = [
     ell([18.6, 44, 0], [7.6, 8.4, 5.6], { ...o, part: 'neck', ax: basisX(nrm([0.55, 0.84, 0])) }),
-    limb([20.5, 47, 0], [27.4, 57.6, 0], 5.4, { ...o, rz: 4.2, part: 'neck' }),
+    limb([20.5, 47, 0], [27.4, 57.6, 0], 6.2, { ...o, rz: 4.8, part: 'neck' }),
     ell([21.6, 53.4, 0], [7, 3.2, 3.6], { ...o, part: 'neck', ax: basisX(nrm([0.6, 0.8, 0])) }),
     ell([28.6, 59.6, 0], [4.6, 4.2, 3.9], { ...o, part: 'hhead' }),
     ell([27.8, 57, 0], [3.8, 4.2, 3.7], { ...o, part: 'hhead' }),
@@ -55,6 +55,9 @@ export function horse(look, pose, star) {
   if (star >= 4) {
     // 마갑: 가슴판(비늘)·목 갑옷(갑편)·얼굴 가리개(금).
     P.push(...place([ell([14.2, 35.2, 0], [10, 11.9, 9.2], { mat: 'barding', part: 'peytral', clip: [[[-1, 0, 0], -2], [[0, -1, 0], 9.5]], trim: { mat: 'gold', w: 1.3 }, pat: lamellar(3.2, 4.2, 'red') })], T));
+    // 마의(캐퍼리슨): 몸통 전체를 덮어 무릎 위까지 드리운다. 앞쪽(가슴)은 갑편, 뒤는 주름진 천에 금 테.
+    const front = lamellar(3.2, 4.2, 'red'), drape = pleats(26);
+    P.push(...place([ell([-1, 33, 0], [27.5, 15, 11.4], { mat: 'caparison', part: 'caparison', clip: [[[0, -1, 0], 12.5], [[0, 1, 0], 8.5]], trim: { mat: 'gold', w: 1.6 }, pat: (p, pr) => (p[0] > 12 ? { ...(front(p, pr) ?? {}), mat: (front(p, pr)?.mat) ?? 'barding' } : drape(p, pr)) })], T));
     head.push(ell([19, 45, 0], [8.4, 9.2, 6.4], { mat: 'barding', part: 'crinet', ax: basisX(nrm([0.55, 0.84, 0])), clip: [[[-1, 0, 0], 6.5], [[0, -1, 0], 1]], trim: { mat: 'gold', w: 1.2 }, pat: lamellar(3.2, 4, 'red') }));
     head.push(limb([28.8, 60, 0], [34.6, 52.6, 0], 3.7, { mat: 'gold', rz: 3.3, part: 'chanfron', clip: [[[0, -1, 0], -1]], pat: p => (Math.abs(p[2]) < 0.8 && Math.abs(p[0]) < 1.4 ? { mat: 'red', dt: 1 } : null) }));
   }

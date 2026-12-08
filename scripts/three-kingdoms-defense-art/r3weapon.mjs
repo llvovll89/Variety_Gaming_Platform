@@ -13,7 +13,7 @@ function shaft(buf, at, from, to, star, mat = 'shaft', w = 2) {
 }
 /** 술(창·극 목에 다는 붉은 술): 아래로 늘어지며 뒤로 날린다. */
 function tassel(buf, base, sw) {
-  stroke(buf, [base, add(base, [-1.5 - sw, -2.5, 0.5]), add(base, [-2.5 - sw * 1.5, -6.5, 0.8])], [3, 3, 1.5], (s, k) => ['red', k < 0 ? 4 : 2], 'tassel', 1.5);
+  stroke(buf, [base, add(base, [-1.5 - sw, -2.5, 0.5]), add(base, [-2.5 - sw * 1.5, -6.5, 0.8])], [3, 3, 1.5], (s, k) => ['tassel', k < 0 ? 4 : 2], 'tassel', 1.5);
 }
 /** 날의 바탕: u(길이)·w(화면 안 옆)·nb(두께). w는 앞(+x)을 향하게 고른다. */
 function frameOf(u) {

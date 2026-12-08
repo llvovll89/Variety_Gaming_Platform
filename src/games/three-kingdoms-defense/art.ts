@@ -22,12 +22,12 @@ const ROWS_PER_STAR = 5;
 const SHEET_DENSITY = 3;
 export const sheetDensity = (_id: string) => SHEET_DENSITY;
 /** 머리 꼭대기(장수 칸 좌표, ★ 높이): 기병은 말 위라 높다. */
-export const sheetHeadTop = (id: string) => (lookOf(id)?.horse ? 5 : 12);
+export const sheetHeadTop = (id: string) => (lookOf(id)?.horse ? 5 : 10);
 /**
  * 초상으로 잘라 쓸 머리·가슴 칸(시트 화소): 머리 가운데가 위에서 1/3쯤 오게.
- * 머리 가운데는 리그 시점 계산으로 보병 (46,48), 기병 (48,28).
+ * 머리 가운데는 리그 시점 계산으로 보병 (46,43), 기병 (48,28). 보병은 2026-12-08에 1.4배로 키워 머리가 5화소 올라갔다.
  */
-export const sheetBust = (id: string) => (lookOf(id)?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 35, w: 36, h: 36 });
+export const sheetBust = (id: string) => (lookOf(id)?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 30, w: 36, h: 36 });
 
 const images = new Map<string, HTMLImageElement | 'failed'>();
 /**
