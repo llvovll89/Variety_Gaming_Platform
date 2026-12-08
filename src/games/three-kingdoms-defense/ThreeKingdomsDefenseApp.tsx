@@ -1477,7 +1477,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
                   <b>{g.name}</b>
                   {lv > 0 && <em>+{now}%</em>}
-                  <small>{cost === null ? '최고 단계' : <>Lv.{lv} <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
+                  <small>{cost === null ? '최고 단계' : <><span className="td-up-lv">Lv.{lv}</span> <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
                   <kbd className="td-key">{i + 1}</kbd>
                 </button>
               );
