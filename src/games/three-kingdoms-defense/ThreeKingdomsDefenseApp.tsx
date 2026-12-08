@@ -28,7 +28,7 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, waveName,
+  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
@@ -84,7 +84,8 @@ const HELP_PAGES = [
   {
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
-      <li>황건적은 진지를 감은 길을 돌아요. 첫 바퀴에는 왼쪽 성문을 지나치고, 두 바퀴째 성문으로 들어가 성 HP를 깎고 사라져요.</li>
+      <li>황건적은 오른쪽 진영에서 들어와 진지를 감은 길을 한 바퀴 반 돌고, 왼쪽 성문으로 들어가 성 HP를 깎고 사라져요.</li>
+      <li>{HOLD_WAVE}웨이브와 마지막 웨이브는 시간 제한이 없어요. 적을 모두 쓰러뜨려야 넘어가요. {CLEAR_WAVE}웨이브를 넘기면 클리어로 기록돼요.</li>
       <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 누르고 빈 칸을 눌러도 돼요. 대기열은 {BENCH}칸, 격자에는 {FIELD_MAX}명까지 설 수 있어요.</li>
       <li>격자 위 유닛도 끌어서 자리를 옮기거나 맞바꿔요. 끄는 동안 닿는 길이 금빛으로 보여요.</li>
       <li>준비가 끝나면 「출진」. 첫 웨이브 앞 정비 시간 5초가 다 지나면 저절로 출진해요.</li>
@@ -121,7 +122,7 @@ const HELP_PAGES = [
     title: '어디에 세우느냐',
     body: <ul className="td-help">
       <li>병과는 다섯이에요: {Object.values(ROLES).map(r => `${r.name} ${r.range}칸`).join(' · ')}.</li>
-      <li>검병·창병은 길에 붙은 가장자리 칸에만 설 수 있어요. 검병은 빠르고 세게 베고, 창병은 맞힌 적 뒤를 따라오는 {ROLES.spear.pierce}명을 더 꿰뚫어요.</li>
+      <li>검병·창병은 길에 붙은 가장자리 칸에만 설 수 있어요. 검병은 빠르고 세게 베고, 창병은 맞힌 적 곁의 가장 가까운 적 {ROLES.spear.pierce! - 1}명을 함께 꿰뚫어요.</li>
       <li>기병은 아주 빠르게 치고 어디에나 설 수 있어요. 궁병은 가장 멀리 닿아 진지 가운데에서도 위아래 길을 쳐요.</li>
       <li>책사는 한 대는 약하지만 과녁 둘레 {ROLES.strategist.splash}칸을 함께 치고, 맞은 적을 {Math.round((ROLES.strategist.slow?.amt ?? 0) * 100)}% 느리게 하며, 정예 등급부터 받는 피해를 늘려요(고대 +{Math.round((ROLES.strategist.vuln?.amt[5] ?? 0) * 100)}%).</li>
       <li>장수마다 연의의 일화를 딴 스킬이 있어 저절로 펼쳐요. 자기 강화는 공격 몇 번마다, 한 명을 노리는 일격은 맞힐 때 확률로, 나머지는 사거리 안에 적이 있을 때 대기가 흘러요. 장수에 마우스를 올리면 스킬과 능력치가 보여요.</li>
@@ -193,7 +194,7 @@ const MENU_ARMY: [string, Grade, number, number][] = [
   ['lubu', 5, 2, 6], ['zhugeliang', 5, 1, 5], ['sunshangxiang', 3, 3, 5],
   ['huangzhong', 3, 0, 3], ['caocao', 5, 2, 3], ['xiangyu', 5, 4, 4], ['troop-archer', 2, 2, 2], ['troop-spear', 1, 0, 5], ['troop-cavalry', 2, 4, 6],
 ];
-/** [종류, 순환로 위 출발 거리]. 진영에서 내려오는 우두머리(음수)와 고리(한 바퀴 LAP 28칸)에 고루 퍼진 무리. */
+/** [종류, 순환로 위 출발 거리]. 진영에서 들어오는 우두머리(음수)와 고리(한 바퀴 LAP 28칸)에 고루 퍼진 무리. */
 const MENU_FOES: [EnemyKind, number][] = [
   ['zhangjiao', -3.2], ['soldier', 1], ['soldier', 3], ['brute', 5.5], ['rider', 8], ['sorcerer', 10.5],
   ['soldier', 13], ['brute', 15.5], ['soldier', 18], ['rider', 20.5], ['sorcerer', 23], ['soldier', 25.5],
@@ -284,7 +285,7 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 function GradeTag({ grade }: { grade: number }) {
   return <span className="td-grade" style={{ '--td-grade': GRADES[grade].color } as CSSProperties}>{GRADES[grade].name}</span>;
 }
-/** 사거리 글: 책사는 과녁 둘레를 함께 치고, 창병은 뒤로 꿰뚫는다. */
+/** 사거리 글: 책사는 과녁 둘레를 함께 치고, 창병은 곁의 적을 함께 꿰뚫는다(관통 수는 과녁 포함). */
 const rangeText = (role: Role, range: number) => {
   const r = ROLES[role];
   return `${round1(range)}칸${r.splash ? ` · 범위 ${r.splash}` : ''}${r.pierce ? ` · 관통 ${r.pierce}` : ''}`;
@@ -1281,8 +1282,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       mode: endless ? 'endless' : daily ? 'daily' : 'campaign', difficulty: cur.difficulty, dailyId: daily?.id,
       score: scoreOf(cur),
       durationMs: playedBefore.current.ms + clock.elapsed(), reportedMs: playedBefore.current.reported + play.reportedMs(),
-      // 이긴 판은 장각을 쓰러뜨린 판뿐이다(업적 「황건 평정」이 wins로 센다). 90웨이브 클리어는 stats.cleared로 따로 남긴다.
-      outcome: cur.phase === 'won' ? 'win' : 'lose',
+      // 90웨이브를 넘긴 판은 그 뒤 져도 클리어(이긴 판)다(참고 게임과 같다). 추가 웨이브는 이미 평정을 보고한 판이라 진 판으로 둔다.
+      outcome: !endless && (cur.phase === 'won' || cur.cleared) ? 'win' : 'lose',
       stats: {
         waves: clearedOf(cur), kills: cur.stats.kills, grade: cur.stats.bestGrade, events: cur.stats.events.length, formations: cur.stats.formations.length,
         awakened: cur.awakened.length, bosses: cur.stats.bosses, extra: extraOf(cur), cleared: cur.cleared ? 1 : 0,
@@ -1456,6 +1457,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <p className="td-timer" data-soon={(timed && !advancing && !lastWave && waveLeft <= 5) || undefined} aria-live="off">
             {!battling ? null
               : lastWave ? '마지막 웨이브예요. 남은 적을 모두 쓰러뜨리면 평정'
+              : s.wave === HOLD_WAVE && !timed ? '시간 제한 없음. 적을 모두 쓰러뜨려야 넘어가요'
               : !timed ? null
               : advancing ? <span>모두 물리쳤어요! <b>{waveLeft}</b>초 뒤 다음 웨이브</span>
               : <span>다음 웨이브까지 <b>{waveLeft}</b>초</span>}
@@ -1550,7 +1552,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {!plan && <Meter s={s} />}
         </aside>
 
-        {/* 오른쪽 위: 다음 웨이브 예고와 합성 단추. 황건 진영(판 위 가운데)은 가리지 않는다. */}
+        {/* 오른쪽 위: 다음 웨이브 예고와 합성 단추. */}
         <aside className="td-intel" aria-label="예고와 합성">
           {nextChip('td-next-side')}
           {bosses.length > 0 && <p className="td-boss" data-now={bossWave === s.wave || undefined}>{bossWave === s.wave ? '이번 웨이브' : `${bossWave - s.wave}웨이브 뒤(${bossWave})`} 우두머리 <b>{bosses.map(k => ENEMIES[k].name).join('·')}</b></p>}
