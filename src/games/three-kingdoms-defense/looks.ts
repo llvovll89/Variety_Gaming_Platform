@@ -12,7 +12,7 @@ export type Hat =
   | 'hairpin' | 'ponytail' | 'topknot' | 'bandana' | 'headband' | 'wild' | 'bald'
   // 고금의 장수: 말총 볏 투구(그리스), 월계관, 실크해트, 줄무늬 두건(이집트), 왕관, 털모자(초원), 단발.
   | 'crested' | 'laurel' | 'tophat' | 'nemes' | 'kingcrown' | 'furcap' | 'bob';
-/** crossbow는 쇠뇌(노병), catapult·cannon은 앞에 놓고 쏘는 투석기·대포(공성병). */
+/** crossbow는 쇠뇌, catapult·cannon은 앞에 놓고 쏘는 투석기·대포(아르키메데스·나폴레옹). */
 export type Weapon = 'glaive' | 'snake' | 'twin' | 'spear' | 'bow' | 'fan' | 'sword' | 'halberd' | 'axe' | 'whip' | 'staff' | 'club' | 'hoe' | 'mallet' | 'dagger' | 'scroll' | 'banner' | 'crossbow' | 'catapult' | 'cannon';
 export type Beard = 'long' | 'full' | 'wild' | 'goatee' | 'mustache' | 'none';
 /** 얼굴: 무장은 짙은 눈썹, bold는 부릅뜬 둥근 눈(장비), old는 흰 눈썹과 주름, calm은 가는 눈, female은 큰 눈과 홍조. */
@@ -50,7 +50,7 @@ export interface Look {
   tassel?: string;
   /** ★4부터 말에 입히는 마갑 천 색. 정하면 ★5에도 이 색을 쓴다(장수 표지). 없으면 옷 색, ★5는 붉은색. */
   caparison?: string;
-  /** 호표기: ★1부터 말에 마갑을 입힌다(★2까지는 쇠 테, ★3부터 금 테). */
+  /** 마갑: ★1부터 말에 마갑을 입힌다(★2까지는 쇠 테, ★3부터 금 테). */
   barded?: boolean;
 }
 
@@ -147,13 +147,10 @@ export const LOOKS: Record<string, Look> = {
   richard: { glyph: '獅', build: 'armor', robe: '#c4342c', trim: '#e2b04a', armor: '#c8d0da', hat: 'helmet', hatColor: '#c8d0da', hair: '#c87a3a', weapon: 'axe', gear: ['shield'], face: 'fierce', beard: 'full', beardColor: '#c87a3a', mail: 'plate' },
   williamtell: { glyph: '泰', build: 'light', robe: '#b8322a', trim: '#f2efe6', armor: '#6a5a3a', hat: 'furcap', hatColor: '#4a6a3a', hair: '#6a4a2a', weapon: 'crossbow', gear: ['quiver'], face: 'calm', beard: 'full', beardColor: '#6a4a2a', mail: 'leather' },
   // 이름 없는 병사(일반·숙련·정예): 세력 빛깔 없이 흙빛·쇳빛. 등급은 ★1~3 차림(망토·금 허리띠)으로 읽는다.
+  'troop-sword': { glyph: '劍', build: 'armor', robe: '#6a4a3a', trim: '#b89a5a', armor: '#6a6258', hat: 'helmet', hatColor: '#5a564e', weapon: 'sword', gear: ['shield'], face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'lamellar' },
   'troop-spear': { glyph: '槍', build: 'armor', robe: '#7a5a3a', trim: '#b89a5a', armor: '#6e665c', hat: 'helmet', hatColor: '#5e5a52', weapon: 'spear', face: 'fierce', beard: 'none' },
   'troop-cavalry': { glyph: '騎', build: 'light', robe: '#5a6470', trim: '#b89a5a', armor: '#7a6a58', hat: 'helmet', hatColor: '#4e5258', weapon: 'sword', horse: '#8a6a4a', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
   'troop-archer': { glyph: '弓', build: 'light', robe: '#6a7448', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#5a4a3a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'none', mail: 'leather' },
-  'troop-horsearcher': { glyph: '射', build: 'light', robe: '#7a5a3a', trim: '#b89a5a', armor: '#6a5a44', hat: 'furcap', hatColor: '#5a4632', weapon: 'bow', horse: '#a07a50', gear: ['quiver'], face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
-  'troop-heavycav': { glyph: '豹', build: 'armor', robe: '#3a3a44', trim: '#b89a5a', armor: '#5a606a', hat: 'plume', hatColor: '#4a5058', weapon: 'glaive', horse: '#3a2e28', face: 'fierce', beard: 'full', beardColor: INK, mail: 'plate', barded: true },
-  'troop-siege': { glyph: '砲', build: 'light', robe: '#6a5a44', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#8a3a2a', weapon: 'catapult', face: 'bold', beard: 'full', beardColor: INK, mail: 'leather' },
-  'troop-crossbow': { glyph: '弩', build: 'armor', robe: '#5a5a40', trim: '#b89a5a', armor: '#6a645a', hat: 'helmet', hatColor: '#585650', weapon: 'crossbow', gear: ['quiver'], face: 'calm', beard: 'none', mail: 'lamellar' },
   'troop-strategist': { glyph: '謀', build: 'robe', robe: '#8a7a5a', trim: '#e2d6b0', hat: 'scholar', hatColor: '#3a3430', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
 };
 
@@ -163,10 +160,11 @@ export const LOOKS: Record<string, Look> = {
  */
 export const ENEMY_LOOKS: Record<string, Look> = {
   'enemy-soldier': { glyph: '', build: 'light', robe: '#8a6a44', trim: '#5a4630', armor: '#6a5136', hat: 'bandana', hatColor: '#efc21a', weapon: 'spear', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
-  'enemy-soldier-club': { glyph: '', build: 'light', robe: '#7a5e3e', trim: '#4a3a28', armor: '#5e4a34', hat: 'bandana', hatColor: '#e6b818', weapon: 'club', face: 'bold', beard: 'none', mail: 'leather' },
-  'enemy-brute': { glyph: '', build: 'bare', robe: '#6a5136', trim: '#3a2c1c', skin: '#e0ae80', hat: 'bandana', hatColor: '#efc21a', weapon: 'mallet', bulk: 1.35, gear: ['belly'], face: 'bold', beard: 'full', beardColor: '#3a2c1c' },
+  'enemy-brute': { glyph: '', build: 'bare', robe: '#6a5136', trim: '#3a2c1c', skin: '#e0ae80', hat: 'bandana', hatColor: '#efc21a', weapon: 'sword', bulk: 1.35, gear: ['belly'], face: 'bold', beard: 'full', beardColor: '#3a2c1c' },
   'enemy-rider': { glyph: '', build: 'light', robe: '#7a5a3a', trim: '#efc21a', armor: '#5a4630', hat: 'bandana', hatColor: '#efc21a', weapon: 'spear', horse: '#8a6a44', face: 'fierce', beard: 'goatee', beardColor: INK, mail: 'leather' },
-  // 태평도 도사: 누런 도포에 부적 두루마리. 보병과 실루엣(긴 도포·수염)이 달라 웨이브 예고와 맞춰 보기 쉽다.
+  // 황건 궁수: 누런 두건에 활과 화살통. 가벼운 누더기라 창병과 실루엣은 비슷하지만 활로 갈린다.
+  'enemy-bowman': { glyph: '', build: 'light', robe: '#7e6440', trim: '#4a3a28', armor: '#5e4a34', hat: 'bandana', hatColor: '#efc21a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'goatee', beardColor: INK, mail: 'leather' },
+  // 태평도 도사: 누런 도포에 부적 두루마리. 창병·궁수와 실루엣(긴 도포·수염)이 달라 웨이브 예고와 맞춰 보기 쉽다.
   'enemy-sorcerer': { glyph: '', build: 'robe', robe: '#c9a227', trim: '#6a3a1a', hat: 'bandana', hatColor: '#f2d04a', weapon: 'scroll', gear: ['gourd'], face: 'old', beard: 'goatee', beardColor: '#5a4630' },
   'enemy-zhangbao': { glyph: '', build: 'robe', robe: '#5a3a7a', trim: '#efc21a', hat: 'scholar', hatColor: '#c9a21a', weapon: 'sword', gear: ['cape'], cape: '#c9a227', face: 'fierce', beard: 'goatee', beardColor: INK },
   'enemy-zhangliang': { glyph: '', build: 'armor', robe: '#2f3a5a', trim: '#efc21a', armor: '#8a7a50', hat: 'scholar', hatColor: '#c9a21a', weapon: 'staff', face: 'fierce', beard: 'full', beardColor: INK, bulk: 1.2, mail: 'plate' },

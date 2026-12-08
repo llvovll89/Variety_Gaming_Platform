@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, GENERAL_GRADE, isTroop, MAX_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
+import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MAX_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -12,7 +12,8 @@ import { RUN_KEY } from './resume';
 
 // 2: 상점·★ 승급·보상 3택1을 뽑기·등급 합성·강화로 바꿨다(2026-12-07).
 // 3: 참고 게임 맞추기 1단계(2026-12-08). 두 난이도 110웨이브, 금 흐름·적 체력·성 피해가 바뀌어 예전 판은 마지막 우두머리부터 어긋난다.
-const VERSION = 3;
+// 4: 참고 게임 맞추기 2단계(2026-12-08). 병종 여덟을 병과 다섯으로 합치고 피해 공식·적 병과를 바꿨다.
+const VERSION = 4;
 
 /** 판과 함께 두는 플레이 시간: 지금까지 잰 시간(ms), 그중 이미 보고한 시간. 기록의 걸린 시간을 이어 세려고 둔다. */
 export interface PlayedTime { ms: number; reported: number }
@@ -45,9 +46,13 @@ const validDealt = (x: unknown) => x === undefined || (x !== null && typeof x ==
   && Object.values(x).every(d => d !== null && typeof d === 'object' && num((d as { wave?: unknown }).wave) && num((d as { total?: unknown }).total)));
 /** 오늘의 출진 표시. 없으면 보통 판. */
 const validDaily = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && num((x as { goal?: unknown }).goal));
-/** 적 등급(없으면 보통). 엔진과 그림이 ENEMY_TIERS[tier]를 바로 읽으므로 범위 밖이면 판을 버린다. */
-const validTier = (x: unknown) => x === null || typeof x !== 'object' || (x as { tier?: unknown }).tier === undefined
-  || (Number.isInteger((x as { tier?: unknown }).tier) && ((x as { tier: number }).tier) >= 0 && ((x as { tier: number }).tier) < ENEMY_TIERS.length);
+/** 적 등급(없으면 보통)과 우두머리 병과. 엔진과 그림이 ENEMY_TIERS[tier]를 바로 읽으므로 범위 밖이면 판을 버린다. */
+const validTier = (x: unknown) => {
+  if (x === null || typeof x !== 'object') return true;
+  const { tier, cls } = x as { tier?: unknown; cls?: unknown };
+  return (tier === undefined || (Number.isInteger(tier) && (tier as number) >= 0 && (tier as number) < ENEMY_TIERS.length))
+    && (cls === undefined || (typeof cls === 'string' && has(ROLES, cls)));
+};
 const slots = (x: unknown, length: number) => Array.isArray(x) && x.length === length && x.every(u => u === null || validUnit(u));
 
 /** 저장본을 읽는다. 없거나 깨졌거나 성이 뚫린 판이면 null. */

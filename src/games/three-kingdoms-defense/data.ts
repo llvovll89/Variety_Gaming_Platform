@@ -1,6 +1,6 @@
 /** 삼국 넷(위·촉·오·군웅)과 고금의 넷(춘추전국·초한·서방·전설). */
 export type Faction = 'wei' | 'shu' | 'wu' | 'qun' | 'zhou' | 'chu' | 'west' | 'legend';
-export type Role = 'spear' | 'cavalry' | 'archer' | 'strategist' | 'horsearcher' | 'heavycav' | 'siege' | 'crossbow';
+export type Role = 'sword' | 'spear' | 'cavalry' | 'archer' | 'strategist';
 
 export const ROWS = 8;
 export const COLS = 8;
@@ -70,47 +70,48 @@ export const ANCIENTS: readonly Faction[] = ['zhou', 'chu', 'west', 'legend'];
 export const ALL_FACTIONS: readonly Faction[] = [...THREE_KINGDOMS, ...ANCIENTS];
 
 /**
- * 병종은 사거리를 정한다(칸 중심에서 잰 칸 수). 창은 순환로에 붙은 바깥 칸에 둬야 닿고,
- * 궁은 두 칸 안쪽까지 닿는다. 책사는 사거리 안에서 가장 앞선 적 여럿을 동시에 친다.
- * 책사 사거리 4.6은 셋째 겹까지 바깥 고리에 닿고, 가운데 네 칸은 안쪽 고리에만 닿는다.
- * 예전에는 어디서든 쳐서(사거리 99) 자리를 가리지 않고 전체 피해의 1/3을 냈다(2026-12-08, 사용자: 「전범위가 밸런스상 맞나」).
- *
- * 2026-12-08에 넷을 더했다(사용자: 「원거리기병 / 호표기 / 공성병 등등 밸런스 맞추어서」). 저마다 자리와 쓰임이 갈린다.
- *  - 궁기병: 말 위에서 쏘아 맞은 적의 발을 잠깐 묶는다(slow).
- *  - 호표기: 무거운 돌격. 주변까지 거의 같은 힘으로 치고(splashMul), 일반 적을 길 뒤로 밀어낸다(push칸).
- *  - 공성병: 가장 멀리 닿지만 가까이 붙은 적(minRange 안)은 못 쏘고, 느리게 넓게 터진다. 가운데 칸이 제자리다.
- *  - 노병: 쇠뇌 화살이 맞은 적을 뚫고 그 뒤로 pierce명까지 더 맞힌다(줄지어 도는 길과 나란할수록 많이).
+ * 병과 다섯(2026-12-08, 참고 게임 맞추기 2단계). 참고 게임과 같은 쿨다운·사거리·피해 계수·특수다.
+ * 사거리는 칸 가운데에서 적까지 잰 칸 수. 검·창은 근접이라 길에 붙은 가장자리 칸에 둬야 닿는다(3단계에서 가장자리에만 서게 묶는다).
+ *  - 검: 짧고 빠르게 세게 벤다. 한 대 피해가 가장 크다.
+ *  - 창: 느리지만 맞은 적 뒤로 둘을 더 꿰뚫는다(pierce).
+ *  - 기병: 아주 빠르게 여러 번 치고, 바깥 고리까지 닿는다.
+ *  - 궁: 가장 멀리 닿는다.
+ *  - 책략: 한 대는 약하지만 과녁 둘레(splash)를 함께 치고, 맞은 적을 느리게 하며(slow), 받는 피해를 늘린다(vuln, 등급별).
+ * 예전 여덟 병종(창병·기병·궁병·책사·궁기병·호표기·공성병·노병)은 이 다섯으로 합쳤다.
  */
 export interface RoleDef {
-  name: string; range: number; targets: number; splash: number;
-  /** 튄 피해 배율(splash가 있을 때). 없으면 0.6. */
-  splashMul?: number;
-  /** 이보다 가까운 적은 못 친다. */
-  minRange?: number;
-  /** 맞은 적을 이 비율만큼 time초 동안 느리게. */
-  slow?: { amt: number; time: number };
-  /** 맞은 일반 적(우두머리 아님)을 길 뒤로 미는 칸 수. */
-  push?: number;
-  /** 맞은 적 뒤로 더 뚫는 적 수(피해는 pierceMul배). */
+  name: string; range: number;
+  /** 공격 쿨다운(초). 장수마다 따로 두지 않고 병과가 정한다. */
+  cd: number;
+  /** 피해 계수(1초에 넣는 피해의 비율, 참고 게임의 계수 × 보정). 한 대 피해 = 공격력 × coef × cd. */
+  coef: number;
+  /** 길에 붙어야 닿는 근접 병과. 3단계(7×5 맵)에서 가장자리 칸에만 서게 묶을 때 쓴다. */
+  melee: boolean;
+  /** 과녁 둘레 이 칸 안의 적도 같은 피해로 친다. */
+  splash?: number;
+  /** 맞은 적 뒤로 더 꿰뚫는 적 수(같은 피해). */
   pierce?: number;
-  pierceMul?: number;
+  /** 맞은 적을 이 비율만큼 time초 동안 느리게(우두머리는 BOSS_CC만큼만). */
+  slow?: { amt: number; time: number };
+  /** 맞은 적이 time초 동안 받는 피해 +amt[등급]. */
+  vuln?: { amt: readonly number[]; time: number };
 }
 export const ROLES: Record<Role, RoleDef> = {
-  spear: { name: '창병', range: 1.6, targets: 1, splash: 0 },
-  cavalry: { name: '기병', range: 2.3, targets: 1, splash: 1.1 },
-  archer: { name: '궁병', range: 3.6, targets: 1, splash: 0 },
-  strategist: { name: '책사', range: 4.6, targets: 3, splash: 0 },
-  horsearcher: { name: '궁기병', range: 3.0, targets: 1, splash: 0, slow: { amt: 0.25, time: 1.2 } },
-  heavycav: { name: '호표기', range: 1.9, targets: 1, splash: 1.0, splashMul: 0.8, push: 0.35 },
-  siege: { name: '공성병', range: 5.6, targets: 1, splash: 1.4, splashMul: 0.7, minRange: 2 },
-  crossbow: { name: '노병', range: 3.2, targets: 1, splash: 0, pierce: 2, pierceMul: 0.7 },
+  sword: { name: '검병', range: 1.5, cd: 0.6, coef: 1.5 * 1.9, melee: true },
+  spear: { name: '창병', range: 1.8, cd: 1.2, coef: 1.35 * 0.8, melee: true, pierce: 2 },
+  cavalry: { name: '기병', range: 2.5, cd: 0.4, coef: 1.2 * 0.72, melee: false },
+  archer: { name: '궁병', range: 3.8, cd: 1.0, coef: 1.0 * 1.4, melee: false },
+  strategist: {
+    name: '책사', range: 3.0, cd: 1.5, coef: 0.6 * 0.6, melee: false, splash: 0.9,
+    slow: { amt: 0.3, time: 1.5 }, vuln: { amt: [0, 0, 0.1, 0.15, 0.2, 0.25], time: 3 },
+  },
 };
-/**
- * 공격력이 따르는 능력치. 책사·공성병은 지력, 노병은 무력·지력 가운데 높은 쪽(쇠뇌는 팔힘이 아니라 틀로 당겨,
- * 마릉에서 쇠뇌 만 대를 숨긴 손빈 같은 지장도 쏠 수 있다), 나머지는 무력.
- */
-export const keyStatOf = (role: Role, might: number, wit: number): 'might' | 'wit' =>
-  role === 'strategist' || role === 'siege' || (role === 'crossbow' && wit > might) ? 'wit' : 'might';
+/** 병과 순서. 상성은 이 고리를 따라 돈다(검 → 창 → 기병 → 궁 → 책략 → 검). */
+export const ROLE_CYCLE: readonly Role[] = ['sword', 'spear', 'cavalry', 'archer', 'strategist'];
+/** 우두머리에게 감속·기절이 통하는 비율(참고 게임과 같다). */
+export const BOSS_CC = 0.3;
+/** 공격력이 따르는 능력치. 책사는 지력, 나머지는 무력. */
+export const keyStatOf = (role: Role): 'might' | 'wit' => (role === 'strategist' ? 'wit' : 'might');
 
 /**
  * 등급. 뽑기와 합성으로 오른다. 일반·숙련·정예는 이름 없는 병사(병종만 있다), 희귀·전설·고대는 이름 있는 장수다.
@@ -129,10 +130,14 @@ export const MAX_GRADE = 5;
 /** 이 등급부터 이름 있는 장수(스킬·시너지 세력·사건·각성이 있다). */
 export const GENERAL_GRADE = 3;
 /**
- * 등급마다 공격력 배수(일반 병사 = 1). 같은 등급 셋을 합치면 다음 등급 하나가 되므로 대개 세 배씩 오른다.
- * 희귀는 스킬이 있어 조금 덜 오르고, 고대는 판을 바꾸는 장수라 조금 더 오른다.
+ * 등급 공격력 사다리(참고 게임과 같다): 1000 · 3000 · 9000 · 27000 · 81000 · 324000을 일반 = 1로.
+ * 한 대 피해에는 등급 속도 보정(GRADE_SPEED)도 곱하고, 일반~전설은 공격 속도가 1.14배(GRADE_HASTE)다.
  */
-export const GRADE_MULT = [1, 3, 9, 21, 64, 216] as const;
+export const GRADE_ATK = [1, 3, 9, 27, 81, 324] as const;
+export const GRADE_SPEED = [1.3, 1.3, 1.3, 1.04, 1.04, 0.88] as const;
+export const GRADE_HASTE = [1.14, 1.14, 1.14, 1.14, 1.14, 1] as const;
+/** 등급이 1초 피해에 곱하는 배수(일반 = 1). 위 셋을 곱한 값이라 대략 세 배씩 오른다: 1 · 3 · 9 · 21.6 · 64.8 · 192. */
+export const GRADE_MULT = GRADE_ATK.map((a, g) => (a * GRADE_SPEED[g] * GRADE_HASTE[g]) / (GRADE_SPEED[0] * GRADE_HASTE[0]));
 /** 등급에 따른 스킬 재사용 대기 배수(장수만). */
 export const GRADE_CD_MULT = [1, 1, 1, 1, 0.85, 0.7] as const;
 /** 등급을 그림의 ★ 차림으로: 병사는 ★1~3(망토·금 허리띠가 붙는다), 장수는 ★3~5(금 견갑·금빛 갑주). */
@@ -140,154 +145,129 @@ export const lookStar = (grade: number) => (grade < GENERAL_GRADE ? grade + 1 : 
 
 /**
  * 무력(might)·지력(wit)은 정사·연의·전승에서 그 인물이 얼마나 이름났는지를 1~100으로 매긴 값이다(이 게임의 어림값).
- * 공격력은 이 값에서 나온다(atkOf, 어느 쪽인지는 keyStatOf). 병종이 바탕을 정하고 등급이 배수를 곱하며,
- * 이름난 장수일수록 같은 등급에서도 세다. 공격 간격(interval)은 장수의 결(빠른 칼·무거운 극)을 따른다.
- * 병사는 세력이 없고(faction null) 등급이 유닛마다 다르다(grade는 바탕 0).
+ * 병과가 쓰는 능력치(keyStatOf)가 그 장수의 배율이 된다(statPower). 병사는 세력이 없고(faction null) 등급이 유닛마다 다르다(grade는 바탕 0).
+ * atk는 등급을 곱하기 전 한 대 피해, interval은 병과 쿨다운이다.
  */
 export interface UnitDef { id: string; name: string; faction: Faction | null; role: Role; grade: Grade; atk: number; interval: number; might: number; wit: number }
 
-/**
- * 무력·지력 100인 일반 병사가 1초에 넣는 피해(병종 바탕). 책사는 셋을 함께 치고, 기병·호표기·공성병은 주변까지,
- * 노병은 뒤로 뚫고 나간다. 그만큼 한 대의 피해는 낮다.
- * 새 병종 넷은 통제 실험으로 맞췄다(2026-12-08): 정예 병사 하나를 제 겹(호표기 가장자리, 궁기병·노병 한 칸 안, 공성병 가운데)에
- * 세우고 기병 여덟과 함께 6분 싸운 피해가 궁병의 궁기병 0.97 · 호표기 1.1 · 노병 1.16 · 공성병 1.25배(창병 1.02, 책사 1.44).
- * 궁기병은 사거리가 짧은 대신 발을 묶고, 호표기는 밀어내는 몫만큼 조금 낮게 두었다.
- */
-export const ROLE_DPS: Record<Role, number> = { spear: 16, cavalry: 13.5, archer: 9, strategist: 4.6, horsearcher: 12, heavycav: 13, siege: 5.3, crossbow: 9.7 };
+/** 공격력 바탕(일반 등급·배율 1인 공격력). 적 체력과 함께 봇 승률로 맞춘다. */
+export const ATK_UNIT = 5;
+/** 스킬 피해의 바탕은 병과 계수 없이 공격력이다(「공격력 N배」). 예전 한 대 피해와 비슷한 크기로 맞춘 배수. */
+export const SKILL_UNIT = 2.4;
 /** 무력·지력이 힘이 되는 비율: 100이면 1, 80이면 0.84, 60이면 0.71. 이름값이 세지만 등급을 뒤집지는 못한다. */
 export const statPower = (stat: number) => 0.55 + 0.45 * (stat / 100) ** 2;
 /** 병종이 쓰는 능력치의 값(keyStatOf). */
-export const keyStat = (def: Pick<UnitDef, 'role' | 'might' | 'wit'>) => def[keyStatOf(def.role, def.might, def.wit)];
-/** 등급 배수를 곱하기 전 공격력(한 번 칠 때). */
-export const atkOf = (role: Role, stat: number, interval: number) => Math.round(ROLE_DPS[role] * statPower(stat) * interval * 10) / 10;
+export const keyStat = (def: Pick<UnitDef, 'role' | 'might' | 'wit'>) => def[keyStatOf(def.role)];
+/** 등급 배수를 곱하기 전 한 대 피해. */
+export const atkOf = (role: Role, stat: number) => Math.round(ATK_UNIT * ROLES[role].coef * ROLES[role].cd * statPower(stat) * 100) / 100;
 
-const u = (id: string, name: string, faction: Faction, role: Role, grade: Grade, interval: number, might: number, wit: number): UnitDef =>
-  ({ id, name, faction, role, grade, interval, might, wit, atk: atkOf(role, keyStat({ role, might, wit }), interval) });
+const u = (id: string, name: string, faction: Faction, role: Role, grade: Grade, might: number, wit: number): UnitDef =>
+  ({ id, name, faction, role, grade, interval: ROLES[role].cd, might, wit, atk: atkOf(role, keyStat({ role, might, wit })) });
 
 /** 병사의 능력치(무력·지력 60). */
 const TROOP_STAT = 60;
-const troop = (role: Role, name: string, interval: number): UnitDef =>
-  ({ id: `troop-${role}`, name, faction: null, role, grade: 0, interval, might: TROOP_STAT, wit: TROOP_STAT, atk: atkOf(role, TROOP_STAT, interval) });
-/** 이름 없는 병사(일반·숙련·정예). 병종마다 하나이고 등급은 유닛이 가진다. */
+const troop = (role: Role, name: string): UnitDef =>
+  ({ id: `troop-${role}`, name, faction: null, role, grade: 0, interval: ROLES[role].cd, might: TROOP_STAT, wit: TROOP_STAT, atk: atkOf(role, TROOP_STAT) });
+/** 이름 없는 병사(일반·숙련·정예). 병과마다 하나이고 등급은 유닛이 가진다. */
 export const TROOPS: Record<Role, UnitDef> = {
-  spear: troop('spear', '창병', 1.0),
-  cavalry: troop('cavalry', '기병', 1.1),
-  archer: troop('archer', '궁병', 1.0),
-  strategist: troop('strategist', '책사', 1.4),
-  horsearcher: troop('horsearcher', '궁기병', 0.8),
-  heavycav: troop('heavycav', '호표기', 1.5),
-  siege: troop('siege', '공성병', 2.6),
-  crossbow: troop('crossbow', '노병', 1.3),
+  sword: troop('sword', '검병'),
+  spear: troop('spear', '창병'),
+  cavalry: troop('cavalry', '기병'),
+  archer: troop('archer', '궁병'),
+  strategist: troop('strategist', '책사'),
 };
 export const isTroop = (id: string) => id.startsWith('troop-');
 
 export const UNITS: UnitDef[] = [
   // 위
-  u('xuchu', '허저', 'wei', 'spear', 3, 1.0, 96, 36),
-  u('xiahouyuan', '하후연', 'wei', 'archer', 3, 0.9, 90, 60),
-  u('xiahoudun', '하후돈', 'wei', 'heavycav', 4, 1.2, 92, 58),
-  u('guojia', '곽가', 'wei', 'strategist', 3, 1.6, 15, 98),
-  u('zhangliao', '장료', 'wei', 'cavalry', 4, 1.1, 93, 78),
-  u('dianwei', '전위', 'wei', 'spear', 3, 1.1, 95, 35),
-  u('caocao', '조조', 'wei', 'strategist', 5, 1.3, 72, 91),
-  u('simayi', '사마의', 'wei', 'strategist', 4, 1.4, 63, 99),
-  u('xuhuang', '서황', 'wei', 'cavalry', 3, 1.2, 90, 72),
-  u('zhanghe', '장합', 'wei', 'spear', 3, 1, 89, 75),
+  u('xuchu', '허저', 'wei', 'sword', 3, 96, 36),
+  u('xiahouyuan', '하후연', 'wei', 'archer', 3, 90, 60),
+  u('xiahoudun', '하후돈', 'wei', 'cavalry', 4, 92, 58),
+  u('guojia', '곽가', 'wei', 'strategist', 3, 15, 98),
+  u('zhangliao', '장료', 'wei', 'cavalry', 4, 93, 78),
+  u('dianwei', '전위', 'wei', 'sword', 3, 95, 35),
+  u('caocao', '조조', 'wei', 'strategist', 5, 72, 91),
+  u('simayi', '사마의', 'wei', 'strategist', 4, 63, 99),
+  u('xuhuang', '서황', 'wei', 'cavalry', 3, 90, 72),
+  u('zhanghe', '장합', 'wei', 'spear', 3, 89, 75),
   // 촉
-  u('liubei', '유비', 'shu', 'archer', 3, 1.0, 75, 76),
-  u('zhangfei', '장비', 'shu', 'spear', 4, 1.1, 98, 30),
-  u('huangzhong', '황충', 'shu', 'archer', 3, 1.0, 93, 60),
-  u('guanyu', '관우', 'shu', 'cavalry', 4, 1.2, 97, 75),
-  u('zhaoyun', '조운', 'shu', 'spear', 4, 0.8, 96, 76),
-  u('machao', '마초', 'shu', 'cavalry', 3, 1.0, 97, 50),
-  u('zhugeliang', '제갈량', 'shu', 'strategist', 5, 1.2, 38, 100),
-  u('weiyan', '위연', 'shu', 'cavalry', 3, 1.1, 91, 55),
-  u('jiangwei', '강유', 'shu', 'spear', 3, 1, 89, 90),
-  u('pangtong', '방통', 'shu', 'strategist', 3, 1.5, 30, 97),
+  u('liubei', '유비', 'shu', 'sword', 3, 75, 76),
+  u('zhangfei', '장비', 'shu', 'spear', 4, 98, 30),
+  u('huangzhong', '황충', 'shu', 'archer', 3, 93, 60),
+  u('guanyu', '관우', 'shu', 'cavalry', 4, 97, 75),
+  u('zhaoyun', '조운', 'shu', 'spear', 4, 96, 76),
+  u('machao', '마초', 'shu', 'spear', 3, 97, 50),
+  u('zhugeliang', '제갈량', 'shu', 'strategist', 5, 38, 100),
+  u('weiyan', '위연', 'shu', 'cavalry', 3, 91, 55),
+  u('jiangwei', '강유', 'shu', 'spear', 3, 89, 90),
+  u('pangtong', '방통', 'shu', 'strategist', 3, 30, 97),
   // 오
-  u('huanggai', '황개', 'wu', 'spear', 3, 1.0, 83, 68),
-  u('taishici', '태사자', 'wu', 'archer', 3, 1.0, 93, 66),
-  u('ganning', '감녕', 'wu', 'cavalry', 3, 1.1, 94, 70),
-  u('sunshangxiang', '손상향', 'wu', 'archer', 3, 0.8, 84, 62),
-  u('zhouyu', '주유', 'wu', 'strategist', 5, 1.4, 70, 96),
-  u('luxun', '육손', 'wu', 'strategist', 4, 1.4, 60, 96),
-  u('sunce', '손책', 'wu', 'cavalry', 4, 1.0, 92, 74),
-  u('sunquan', '손권', 'wu', 'archer', 3, 1, 72, 82),
-  u('sunjian', '손견', 'wu', 'cavalry', 3, 1.1, 91, 70),
-  u('lvmeng', '여몽', 'wu', 'spear', 4, 1, 84, 90),
+  u('huanggai', '황개', 'wu', 'sword', 3, 83, 68),
+  u('taishici', '태사자', 'wu', 'archer', 3, 93, 66),
+  u('ganning', '감녕', 'wu', 'cavalry', 3, 94, 70),
+  u('sunshangxiang', '손상향', 'wu', 'archer', 3, 84, 62),
+  u('zhouyu', '주유', 'wu', 'strategist', 5, 70, 96),
+  u('luxun', '육손', 'wu', 'strategist', 4, 60, 96),
+  u('sunce', '손책', 'wu', 'spear', 4, 92, 74),
+  u('sunquan', '손권', 'wu', 'archer', 3, 72, 82),
+  u('sunjian', '손견', 'wu', 'sword', 3, 91, 70),
+  u('lvmeng', '여몽', 'wu', 'spear', 4, 84, 90),
   // 군웅
-  u('huaxiong', '화웅', 'qun', 'spear', 3, 1.1, 90, 40),
-  u('yuanshao', '원소', 'qun', 'archer', 4, 0.9, 69, 70),
-  u('dongzhuo', '동탁', 'qun', 'spear', 4, 1.3, 86, 65),
-  u('diaochan', '초선', 'qun', 'strategist', 4, 1.5, 26, 80),
-  u('yanliang', '안량', 'qun', 'cavalry', 3, 1.1, 93, 40),
-  u('gongsunzan', '공손찬', 'qun', 'horsearcher', 3, 0.9, 82, 62),
-  u('lubu', '여포', 'qun', 'cavalry', 5, 1.0, 100, 26),
-  u('chengong', '진궁', 'qun', 'strategist', 3, 1.5, 52, 91),
-  u('gaoshun', '고순', 'qun', 'spear', 3, 1, 87, 60),
-  u('wenchou', '문추', 'qun', 'cavalry', 3, 1.1, 93, 30),
+  u('huaxiong', '화웅', 'qun', 'sword', 3, 90, 40),
+  u('yuanshao', '원소', 'qun', 'archer', 4, 69, 70),
+  u('dongzhuo', '동탁', 'qun', 'sword', 4, 86, 65),
+  u('diaochan', '초선', 'qun', 'strategist', 4, 26, 80),
+  u('yanliang', '안량', 'qun', 'cavalry', 3, 93, 40),
+  u('gongsunzan', '공손찬', 'qun', 'cavalry', 3, 82, 62),
+  u('lubu', '여포', 'qun', 'cavalry', 5, 100, 26),
+  u('chengong', '진궁', 'qun', 'strategist', 3, 52, 91),
+  u('gaoshun', '고순', 'qun', 'spear', 3, 87, 60),
+  u('wenchou', '문추', 'qun', 'spear', 3, 93, 30),
   // 춘추전국
-  u('lianpo', '염파', 'zhou', 'spear', 3, 1.1, 88, 70),
-  u('yangyouji', '양유기', 'zhou', 'archer', 3, 1.0, 90, 50),
-  u('jingke', '형가', 'zhou', 'spear', 4, 0.9, 80, 62),
-  u('wuqi', '오기', 'zhou', 'cavalry', 4, 1.1, 85, 90),
-  u('baiqi', '백기', 'zhou', 'cavalry', 4, 1.1, 95, 88),
-  u('limu', '이목', 'zhou', 'archer', 3, 1.0, 86, 88),
-  u('sunwu', '손무', 'zhou', 'strategist', 5, 1.3, 60, 100),
-  u('sunbin', '손빈', 'zhou', 'crossbow', 3, 1.3, 40, 97),
-  u('wangjian', '왕전', 'zhou', 'spear', 3, 1.1, 88, 90),
-  u('wuzixu', '오자서', 'zhou', 'cavalry', 3, 1.1, 86, 92),
+  u('lianpo', '염파', 'zhou', 'spear', 3, 88, 70),
+  u('yangyouji', '양유기', 'zhou', 'archer', 3, 90, 50),
+  u('jingke', '형가', 'zhou', 'sword', 4, 80, 62),
+  u('wuqi', '오기', 'zhou', 'cavalry', 4, 85, 90),
+  u('baiqi', '백기', 'zhou', 'cavalry', 4, 95, 88),
+  u('limu', '이목', 'zhou', 'archer', 3, 86, 88),
+  u('sunwu', '손무', 'zhou', 'strategist', 5, 60, 100),
+  u('sunbin', '손빈', 'zhou', 'strategist', 3, 40, 97),
+  u('wangjian', '왕전', 'zhou', 'spear', 3, 88, 90),
+  u('wuzixu', '오자서', 'zhou', 'sword', 3, 86, 92),
   // 초한
-  u('fankuai', '번쾌', 'chu', 'spear', 3, 1.1, 94, 40),
-  u('liubang', '유방', 'chu', 'archer', 4, 1.0, 70, 75),
-  u('yuji', '우희', 'chu', 'strategist', 3, 1.4, 40, 78),
-  u('yingbu', '영포', 'chu', 'cavalry', 3, 1.1, 92, 55),
-  u('hanxin', '한신', 'chu', 'strategist', 4, 1.3, 80, 99),
-  u('fanzeng', '범증', 'chu', 'strategist', 3, 1.5, 30, 92),
-  u('xiangyu', '항우', 'chu', 'heavycav', 5, 1.0, 100, 62),
-  u('zifang', '장자방', 'chu', 'strategist', 4, 1.4, 32, 99),
-  u('jibu', '계포', 'chu', 'spear', 3, 1, 86, 62),
-  u('pengyue', '팽월', 'chu', 'archer', 3, 0.9, 84, 70),
+  u('fankuai', '번쾌', 'chu', 'sword', 3, 94, 40),
+  u('liubang', '유방', 'chu', 'archer', 4, 70, 75),
+  u('yuji', '우희', 'chu', 'sword', 3, 40, 78),
+  u('yingbu', '영포', 'chu', 'cavalry', 3, 92, 55),
+  u('hanxin', '한신', 'chu', 'strategist', 4, 80, 99),
+  u('fanzeng', '범증', 'chu', 'strategist', 3, 30, 92),
+  u('xiangyu', '항우', 'chu', 'cavalry', 5, 100, 62),
+  u('zifang', '장자방', 'chu', 'strategist', 4, 32, 99),
+  u('jibu', '계포', 'chu', 'spear', 3, 86, 62),
+  u('pengyue', '팽월', 'chu', 'archer', 3, 84, 70),
   // 서방
-  u('leonidas', '레오니다스', 'west', 'spear', 3, 1.0, 93, 70),
-  u('odysseus', '오디세우스', 'west', 'archer', 3, 1.0, 85, 96),
-  u('cleopatra', '클레오파트라', 'west', 'strategist', 3, 1.5, 30, 94),
-  u('hannibal', '한니발', 'west', 'cavalry', 4, 1.2, 86, 97),
-  u('caesar', '카이사르', 'west', 'strategist', 4, 1.3, 82, 97),
-  u('achilles', '아킬레우스', 'west', 'spear', 4, 0.9, 99, 55),
-  u('alexander', '알렉산더', 'west', 'heavycav', 5, 1.0, 95, 92),
-  u('hector', '헥토르', 'west', 'spear', 3, 1, 96, 72),
-  u('scipio', '스키피오', 'west', 'cavalry', 3, 1.1, 88, 95),
-  u('archimedes', '아르키메데스', 'west', 'siege', 3, 2.6, 15, 100),
+  u('leonidas', '레오니다스', 'west', 'spear', 3, 93, 70),
+  u('odysseus', '오디세우스', 'west', 'archer', 3, 85, 96),
+  u('cleopatra', '클레오파트라', 'west', 'strategist', 3, 30, 94),
+  u('hannibal', '한니발', 'west', 'spear', 4, 86, 97),
+  u('caesar', '카이사르', 'west', 'strategist', 4, 82, 97),
+  u('achilles', '아킬레우스', 'west', 'spear', 4, 99, 55),
+  u('alexander', '알렉산더', 'west', 'cavalry', 5, 95, 92),
+  u('hector', '헥토르', 'west', 'spear', 3, 96, 72),
+  u('scipio', '스키피오', 'west', 'sword', 3, 88, 95),
+  u('archimedes', '아르키메데스', 'west', 'strategist', 3, 15, 100),
   // 전설
-  u('robinhood', '로빈 후드', 'legend', 'archer', 3, 0.9, 88, 70),
-  u('jack', '잭 더 리퍼', 'legend', 'spear', 3, 0.9, 78, 88),
-  u('joan', '잔 다르크', 'legend', 'strategist', 4, 1.4, 70, 82),
-  u('attila', '아틸라', 'legend', 'horsearcher', 3, 0.8, 92, 72),
-  u('arthur', '아서 왕', 'legend', 'spear', 4, 1.0, 94, 80),
-  u('williamtell', '윌리엄 텔', 'legend', 'crossbow', 3, 1.3, 84, 70),
-  u('genghis', '칭기즈 칸', 'legend', 'horsearcher', 5, 0.7, 90, 92),
-  u('napoleon', '나폴레옹', 'legend', 'siege', 4, 2.4, 75, 98),
-  u('saladin', '살라딘', 'legend', 'cavalry', 3, 1, 88, 88),
-  u('richard', '사자심왕 리처드', 'legend', 'spear', 3, 1, 95, 62),
+  u('robinhood', '로빈 후드', 'legend', 'archer', 3, 88, 70),
+  u('jack', '잭 더 리퍼', 'legend', 'sword', 3, 78, 88),
+  u('joan', '잔 다르크', 'legend', 'strategist', 4, 70, 82),
+  u('attila', '아틸라', 'legend', 'cavalry', 3, 92, 72),
+  u('arthur', '아서 왕', 'legend', 'sword', 4, 94, 80),
+  u('williamtell', '윌리엄 텔', 'legend', 'archer', 3, 84, 70),
+  u('genghis', '칭기즈 칸', 'legend', 'cavalry', 5, 90, 92),
+  u('napoleon', '나폴레옹', 'legend', 'strategist', 4, 75, 98),
+  u('saladin', '살라딘', 'legend', 'sword', 3, 88, 88),
+  u('richard', '사자심왕 리처드', 'legend', 'sword', 3, 95, 62),
 ];
-/**
- * 2026-12-08에 새 병종으로 옮긴 장수의 예전 병종과 공격 간격. 스킬 피해는 한 대 공격력(st.dmg)에 비례하는데,
- * 병종을 옮기면 한 대 공격력이 바뀌어(손빈·아르키메데스·나폴레옹은 셋을 치는 책사에서 한 방이 센 병종으로 가 약 2배) 스킬 세기까지 따라 바뀐다.
- * 스킬은 일화에 맞춰 장수마다 따로 정한 세기라, 옮기기 전 한 대 공격력에 맞춰 그대로 지킨다(skillScale).
- */
-const FORMER: Record<string, readonly [Role, number]> = {
-  xiahoudun: ['cavalry', 1.2], xiangyu: ['cavalry', 1.0], alexander: ['cavalry', 1.0],
-  gongsunzan: ['archer', 0.9], genghis: ['archer', 0.7], attila: ['cavalry', 1.0],
-  archimedes: ['strategist', 1.5], napoleon: ['strategist', 1.3], williamtell: ['archer', 1.1], sunbin: ['strategist', 1.4],
-};
-/** 스킬 피해에 곱하는 배율: 옮기기 전 한 대 공격력 ÷ 지금 한 대 공격력(옮기지 않은 장수는 1). */
-export const SKILL_SCALE: Readonly<Record<string, number>> = Object.fromEntries(Object.entries(FORMER).map(([id, [role, interval]]) => {
-  const def = UNITS.find(u => u.id === id)!;
-  return [id, atkOf(role, keyStat({ role, might: def.might, wit: def.wit }), interval) / def.atk];
-}));
-export const skillScale = (id: string) => SKILL_SCALE[id] ?? 1;
-
 /** 장수와 병사 모두. */
 export const UNIT_BY_ID = Object.fromEntries([...UNITS, ...Object.values(TROOPS)].map(def => [def.id, def])) as Record<string, UnitDef>;
 /** 등급별 장수(희귀·전설·고대). */
@@ -707,9 +687,8 @@ export const AWAKEN: Record<string, AwakenDef> = {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** 스킬 수치를 한 문장으로. */
-/** 스킬 설명. scale은 그 장수의 스킬 피해 배율(skillScale)로, 「공격력 N배」를 실제 세기로 적는다. */
-export function describeSkill(sk: SkillDef, scale = 1): string {
-  const x = (k: number) => Math.round(k * scale * 10) / 10;
+export function describeSkill(sk: SkillDef): string {
+  const x = (k: number) => Math.round(k * 10) / 10;
   const who = sk.area === 'all'
     ? sk.pick === 'random' ? `전장의 적 ${sk.count}명` : sk.pick === 'front' ? `성에 가장 가까운 적 ${sk.count}명`
       : sk.pick === 'strongest' ? `전장에서 체력이 가장 많은 적 ${sk.count}명` : '모든 적'
@@ -780,48 +759,50 @@ export const UPGRADE_ATK = 0.4;
 export const UPGRADE_MAX = 20;
 export const upgradeGroupOf = (grade: number) => UPGRADE_GROUPS.findIndex(g => g.grades.includes(grade as Grade));
 
-export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'sorcerer' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
+export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
 /**
- * 적 병종. 웨이브마다 한 병종이 많이 나오고(예고된다), 우리 병종마다 잘 잡는 적과 못 잡는 적이 있다(COUNTER).
- * 우두머리는 병종이 없어 상성을 타지 않는다.
+ * 적 병과. 우리와 같은 다섯 병과로 나온다(참고 게임과 같다). 웨이브마다 한 병과가 많이 나오고(예고된다), 상성 고리(ROLE_CYCLE)를 탄다.
+ * 우두머리는 그 웨이브의 병과를 따른다(Spawn.cls).
  */
-export type EnemyClass = 'foot' | 'horse' | 'heavy' | 'mystic';
+export type EnemyClass = Role;
 export const ENEMY_CLASSES: Record<EnemyClass, { name: string; kind: EnemyKind; text: string }> = {
-  foot: { name: '보병', kind: 'soldier', text: '흩어져 몰려오는 황건병' },
-  horse: { name: '기병', kind: 'rider', text: '빠르게 길을 도는 기마' },
-  heavy: { name: '역사', kind: 'brute', text: '느리지만 단단한 장사' },
-  mystic: { name: '도사', kind: 'sorcerer', text: '부적과 요술을 쓰는 태평도 도사' },
+  sword: { name: '검병', kind: 'brute', text: '큰 칼을 휘두르는 황건 장사' },
+  spear: { name: '창병', kind: 'soldier', text: '죽창을 든 황건병' },
+  cavalry: { name: '기병', kind: 'rider', text: '빠르게 길을 도는 기마' },
+  archer: { name: '궁병', kind: 'bowman', text: '활을 멘 황건 궁수' },
+  strategist: { name: '책사', kind: 'sorcerer', text: '부적과 요술을 쓰는 태평도 도사' },
 };
-/** 나오는 웨이브 순서(앞의 것부터 열린다). */
-export const CLASS_ORDER: readonly EnemyClass[] = ['foot', 'heavy', 'horse', 'mystic'];
+/** 나오는 웨이브 순서(앞의 것부터 열린다): 1~2웨이브는 창병만, 3웨이브부터 하나씩 더해 6웨이브에 다섯이 다 나온다. */
+export const CLASS_ORDER: readonly EnemyClass[] = ['spear', 'sword', 'cavalry', 'archer', 'strategist'];
 /**
- * 상성: 우리 병종이 적 병종에 주는 피해 배수(+0.5는 1.5배). 병종마다 잘 잡는 적 하나, 못 잡는 적 하나.
- * 창은 말을 막지만 역사의 갑옷엔 박히지 않고, 기병은 보병을 짓밟지만 도사의 요술에 말이 놀란다.
- * 궁병은 멀리서 도사를 쏘지만 빠른 기마는 놓치고, 책사는 우직한 역사를 꾀지만 흩어진 보병엔 계략이 듣지 않는다.
- * 궁기병은 달리며 도사를 쏘지만 역사의 갑옷엔 화살이 튕기고, 호표기는 적 기마를 정면으로 부수지만 요술엔 말이 놀란다.
- * 공성병의 돌은 몰려오는 보병을 덮치지만 빠른 기마는 맞히지 못하고, 쇠뇌는 역사의 갑옷을 뚫지만 흩어진 보병엔 아깝다.
- * 그래서 적 병종마다 잘 잡는 병종 둘, 못 잡는 병종 둘이다.
+ * 상성(참고 게임과 같다): 고리(검 → 창 → 기병 → 궁 → 책략 → 검)에서 바로 다음 병과에 +60%, 그다음에 +25%,
+ * 거꾸로 두 칸 앞 병과에 −20%, 바로 앞 병과에 −40%. 우두머리에게는 두 배로 세게(+120% · +50% · −40% · −80%, 아래로 0.1배까지).
  */
-export const COUNTER: Record<Role, Partial<Record<EnemyClass, number>>> = {
-  spear: { horse: 0.5, heavy: -0.25 },
-  cavalry: { foot: 0.5, mystic: -0.25 },
-  archer: { mystic: 0.5, horse: -0.25 },
-  strategist: { heavy: 0.5, foot: -0.25 },
-  horsearcher: { mystic: 0.5, heavy: -0.25 },
-  heavycav: { horse: 0.5, mystic: -0.25 },
-  siege: { foot: 0.5, horse: -0.25 },
-  crossbow: { heavy: 0.5, foot: -0.25 },
+const COUNTER_STEP = [0, 0.6, 0.25, -0.2, -0.4] as const;
+const BOSS_COUNTER_STEP = [0, 1.2, 0.5, -0.4, -0.8] as const;
+/** 우리 병과 → 적 병과의 피해 가감(+0.6은 1.6배). 화면에 쓰는 표. */
+export const COUNTER: Record<Role, Record<EnemyClass, number>> = Object.fromEntries(ROLE_CYCLE.map((r, i) =>
+  [r, Object.fromEntries(ROLE_CYCLE.map((c, j) => [c, COUNTER_STEP[(j - i + 5) % 5]]))])) as Record<Role, Record<EnemyClass, number>>;
+/** 우리 병과가 이 병과 적에게 주는 피해 배수. 병과가 없으면 1. */
+export const counterOf = (role: Role, cls: EnemyClass | undefined, boss = false) => {
+  if (!cls) return 1;
+  const k = (ROLE_CYCLE.indexOf(cls) - ROLE_CYCLE.indexOf(role) + 5) % 5;
+  return Math.max(0.1, 1 + (boss ? BOSS_COUNTER_STEP : COUNTER_STEP)[k]);
 };
+/** 적 걸음 바탕(칸/초, 참고 게임 2칸/초를 두 겹 길에 맞춰 늘린 값). 기병은 1.1배, 우두머리는 0.65배. */
+const WALK = 2.4;
 export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; boss?: boolean; cls?: EnemyClass }> = {
-  // 순환로가 두 겹(한 순환 80칸)이라 걸음이 빠르다. 그래도 황건병이 처음 성에 닿기까지 30초쯤 걸린다.
-  // hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도). 성에 닿으면 깎는 양은 등급으로 정한다(ENEMY_TIERS, BOSS_LEAK).
-  soldier: { name: '황건병', hp: 75, speed: 2.4, cls: 'foot' },
-  brute: { name: '황건 역사', hp: 240, speed: 1.6, cls: 'heavy' },
-  rider: { name: '황건 기병', hp: 100, speed: 3.8, cls: 'horse' },
-  sorcerer: { name: '황건 도사', hp: 130, speed: 2.1, cls: 'mystic' },
-  zhangbao: { name: '장보', hp: 640, speed: 1.2, boss: true },
-  zhangliang: { name: '장량', hp: 950, speed: 1.15, boss: true },
-  zhangjiao: { name: '장각', hp: 1250, speed: 1.1, boss: true },
+  // 참고 게임처럼 병과가 달라도 체력·걸음이 같다(기병만 조금 빠르다). hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).
+  // 성에 닿으면 깎는 양은 등급으로 정한다(ENEMY_TIERS, BOSS_LEAK).
+  soldier: { name: '황건 창병', hp: 100, speed: WALK, cls: 'spear' },
+  brute: { name: '황건 장사', hp: 100, speed: WALK, cls: 'sword' },
+  rider: { name: '황건 기병', hp: 100, speed: WALK * 1.1, cls: 'cavalry' },
+  bowman: { name: '황건 궁수', hp: 100, speed: WALK, cls: 'archer' },
+  sorcerer: { name: '황건 도사', hp: 100, speed: WALK, cls: 'strategist' },
+  // 우두머리는 일반 적의 약 23배(참고 게임: 등급 배율 11 × 혼자 하는 판 2배).
+  zhangbao: { name: '장보', hp: 2000, speed: WALK * 0.65, boss: true },
+  zhangliang: { name: '장량', hp: 2300, speed: WALK * 0.65, boss: true },
+  zhangjiao: { name: '장각', hp: 2600, speed: WALK * 0.65, boss: true },
 };
 
 /**
@@ -848,7 +829,7 @@ export const BOSS_LEAK = 60;
  * 나올 적 하나. wave는 몇 웨이브 적인지(「다음 웨이브」로 앞당기면 앞 웨이브의 남은 적과 한 줄에 선다. 없으면 지금 웨이브).
  * gold는 이 적이 들고 오는 웨이브 수입 몫(쓰러뜨리면 받는다), tier는 적 등급(ENEMY_TIERS, 없으면 일반).
  */
-export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number; tier?: number }
+export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number; tier?: number; /** 우두머리의 병과(그 웨이브 병과). */ cls?: EnemyClass }
 
 /**
  * 난이도(참고 게임처럼 둘 다 110웨이브, 쉬움은 적 체력 70%). 어려움의 수치를 맞추고 쉬움은 hp만 0.7배.
@@ -858,19 +839,16 @@ export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: numb
 export type Difficulty = 'easy' | 'hard';
 export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
 /** 어려움의 적 체력 바탕과 곡선. 쉬움은 체력만 EASY_HP배(참고 게임과 같다). 봇 승률로 맞춘다. */
-const HARD_HP = 1.8;
+const HARD_HP = 1.3;
 const EASY_HP = 0.7;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: HARD_HP * EASY_HP, ...CURVE, count: 1, score: 1, text: '110웨이브 · 적 체력 70%. 처음이라면 여기서.', minutes: '40~70' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, count: 1, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: HARD_HP * EASY_HP, ...CURVE, count: 2, score: 1, text: '110웨이브 · 적 체력 70%. 처음이라면 여기서.', minutes: '40~70' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
 };
-
-/** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */
-export const counterOf = (role: Role, kind: EnemyKind) => { const cls = ENEMIES[kind].cls; return 1 + (cls ? COUNTER[role][cls] ?? 0 : 0); };
 
 /** 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
 export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
@@ -921,14 +899,11 @@ export const SYNERGIES: Synergy[] = [
   { key: 'chu', name: '초한', tiers: [2, 4], describe: t => `초한 장수가 우두머리에게 피해 +${[35, 80][t]}%` },
   { key: 'west', name: '서방', tiers: [2, 4], describe: t => `서방 장수 공격력·공격 속도 +${[12, 25][t]}%` },
   { key: 'legend', name: '전설', tiers: [2, 4], describe: t => `전설 장수가 체력 ${[15, 30][t]}% 이하 일반 적을 치면 바로 쓰러뜨림` },
+  { key: 'sword', name: '검병', tiers: [2, 4], describe: t => `검병 공격력 +${[20, 45][t]}%` },
   { key: 'spear', name: '창병', tiers: [2, 4], describe: t => `창병 사거리 +${[0.5, 1][t]}` },
   { key: 'cavalry', name: '기병', tiers: [2, 4], describe: t => `기병 공격 속도 +${[20, 45][t]}%` },
   { key: 'archer', name: '궁병', tiers: [2, 4], describe: t => `궁병 공격력 +${[20, 45][t]}%` },
   { key: 'strategist', name: '책사', tiers: [2, 3], describe: t => `모든 적 이동 속도 -${[12, 25][t]}%` },
-  { key: 'horsearcher', name: '궁기병', tiers: [2, 4], describe: t => `궁기병 사거리 +${[0.5, 1][t]}` },
-  { key: 'heavycav', name: '호표기', tiers: [2, 4], describe: t => `호표기 공격력 +${[20, 45][t]}%` },
-  { key: 'siege', name: '공성병', tiers: [2, 3], describe: t => `공성병 공격력 +${[25, 50][t]}%` },
-  { key: 'crossbow', name: '노병', tiers: [2, 4], describe: t => `노병 공격 속도 +${[20, 45][t]}%` },
 ];
 /**
  * 진형: 격자 위 모양. (행, 열) 오프셋이고, 열이 클수록 적 쪽(앞)이다.

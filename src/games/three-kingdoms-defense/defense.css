@@ -424,7 +424,7 @@
 .td-bar i { display: block; height: 100%; background: var(--td-gold); }
 .td-info-hint { color: var(--td-muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 좁은 화면에서 막대 대신 쓰는 능력치 한 줄. */
-.td-info-brief { display: none; gap: 10px; font-size: 11px; color: var(--td-muted); white-space: nowrap; }
+.td-info-brief { display: none; gap: 10px; font-size: 11px; color: var(--td-muted); white-space: nowrap; flex-wrap: wrap; row-gap: 2px; }
 .td-info-brief b { font-weight: 400; color: var(--td-text); margin-left: 3px; }
 /* 스킬 한 줄(두 줄까지): 한자 휘호와 이름은 금색, 설명은 흐리게. */
 .td-info-skill { font-size: 11px; line-height: 1.35; color: var(--td-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

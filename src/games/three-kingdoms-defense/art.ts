@@ -25,9 +25,11 @@ const backRows = (id: string): BackAnim[] => (id in ENEMY_LOOKS ? ['walkBack'] :
 const rowsPerStar = (id: string) => 5 + backRows(id).length;
 /**
  * 시트 배치 판. 줄 구성(rowsPerStar)이 바뀌면 올린다. 주소가 바뀌어야 서비스 워커·브라우저 캐시의 옛 시트를 쓰지 않는다.
+ * 시트 그림이 바뀌어도(같은 id의 겉모습을 고쳐도) 올린다.
  * 2: 뒷모습 줄을 더함(2026-12-08).
+ * 3: 황건 장사(enemy-brute)의 철퇴를 큰 칼로(2026-12-08, 병과 다섯).
  */
-const SHEET_VERSION = 2;
+const SHEET_VERSION = 3;
 /** 시트가 장수 칸보다 몇 배 촘촘한가. 프레임 = 장수 칸 × 3 = 96×120 시트 화소. */
 const SHEET_DENSITY = 3;
 export const sheetDensity = (_id: string) => SHEET_DENSITY;
