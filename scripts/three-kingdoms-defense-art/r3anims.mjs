@@ -1,4 +1,4 @@
-// 3세대 리그의 동작: 무기 갈래(휘두름·찌름·베기·내려찍기·활·부채·두루마리·지팡이·깃발)마다 대기·걷기·공격·맞음·쓰러짐.
+// 3세대 리그의 동작: 무기 갈래(휘두름·찌름·베기·내려찍기·활·쇠뇌·공성·부채·두루마리·지팡이·깃발)마다 대기·걷기·공격·맞음·쓰러짐.
 // 손 위치는 사람 공간(엉덩이 [-1, 50, 0], 가까운 어깨 [0.4, 67, 6.8]), 무기 방향 u는 기울기 전 사람 공간.
 // 효과(fx)는 화면 좌표가 아니라 무기 끝(tip) 기준으로 frame이 그린다.
 const n = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
@@ -6,6 +6,7 @@ export const CLASS = {
   glaive: 'swing', halberd: 'swing', spear: 'thrust', snake: 'thrust', hoe: 'thrust',
   sword: 'slash', twin: 'slash', dagger: 'slash', whip: 'slash', axe: 'chop', mallet: 'chop', club: 'chop',
   bow: 'bow', fan: 'fan', scroll: 'scroll', staff: 'staff', banner: 'banner',
+  crossbow: 'xbow', catapult: 'siege', cannon: 'siege',
 };
 const STAND = { n: [4, 0], f: [-6, -2] };
 const STEP = [{ n: [22, -2], f: [-18, 6] }, { n: [4, 2], f: [16, -18] }, { n: [-18, 6], f: [22, -2] }, { n: [16, -18], f: [4, 2] }];
@@ -28,6 +29,9 @@ function holdFoot(cls, kind) {
     case 'scroll': return { handR: [8, 59.5, 4.6], handL: [8, 59.5, -3.6], u: [1, 0, 0] };
     case 'staff': return { handR: [11.6, 57, 6.6], handL: REST_L, u: n([0.08, 1, 0]), up: 26, down: 34 };
     case 'banner': return { handR: [11.6, 58, 6.6], handL: REST_L, u: n([0.05, 1, 0]), up: 40, down: 33 };
+    // 쇠뇌는 어깨에 메고 걷는다. 공성 병기는 앞에 놓고 손에 방아끈을 쥔다(투석기 팔은 당겨 걸어 둔 채).
+    case 'xbow': return { handR: [9, 58, 7.6], handL: REST_L, u: n([0.45, 1, 0.05]) };
+    case 'siege': return { handR: [9.5, 55, 8.6], handL: REST_L, u: n([0.3, 1, 0]), arm: 225 };
     default: return { handR: [9.5, 56, 8.6], handL: REST_L, u: n([0.3, 1, 0]) };
   }
 }
@@ -79,13 +83,61 @@ function attackFoot(cls, kind, H) {
       { ...H, handR: [14, 62, 8.6], u: n([0.75, 1, 0]), body: { lean: -5, dx: 1 }, legs: { n: [14, 0], f: [-10, -2] }, sway: 4, fx: 'glow2' },
       { ...H, sway: 2 },
     ];
+    case 'xbow': {
+      // 겨눔 → 쏨(시위가 풀리고 몸이 튄다) → 풀린 채 → 쇠뇌를 내려 다시 건다.
+      const aim = { ...H, ...XBOW_AIM };
+      return [
+        { ...aim, body: { lean: -3, dy: -0.7 }, legs: GUARD, sway: 1 },
+        { ...aim, u: n([1, 0.2, 0]), loaded: false, body: { lean: 3, dx: -1 }, legs: GUARD, sway: 2, fx: 'arrow' },
+        { ...aim, u: n([1, 0.12, 0]), loaded: false, body: { lean: 1, dx: -0.5 }, legs: GUARD, sway: 2 },
+        { ...H, u: n([0.35, -1, 0]), handR: [9, 57, 7], handL: [10, 51, 3], loaded: false, body: { lean: -7, dy: -1 }, legs: { n: [14, -6], f: [-8, 2] }, sway: 1 },
+      ];
+    }
+    case 'siege': {
+      // 투석기: 방아끈을 당기면 팔이 튀어 올라 가로대에 부딪히고 돌이 날아간다. 대포: 뒤로 밀리며 불을 뿜는다.
+      const pull = { ...H, handR: [2.5, 60, 8], body: { lean: 5, dx: -1 }, legs: { n: [8, 0], f: [-13, -2] }, sway: 1 };
+      if (kind === 'cannon') return [
+        pull,
+        { ...pull, handR: [0, 58, 8], recoil: 2.6, body: { lean: 7, dx: -1.6 }, sway: 3, fx: 'boom' },
+        { ...pull, handR: [1, 57, 8], recoil: 1.6, body: { lean: 4, dx: -1 }, sway: 2, fx: 'boom2' },
+        { ...H, recoil: 0.5, body: { lean: -2 }, sway: 1 },
+      ];
+      return [
+        pull,
+        { ...pull, handR: [0.5, 58, 8], arm: 105, loaded: false, body: { lean: 6, dx: -1.4 }, sway: 3, fx: 'stone' },
+        { ...pull, handR: [1.5, 57, 8], arm: 62, loaded: false, body: { lean: 2, dx: -0.6 }, sway: 2, fx: 'stone2' },
+        { ...H, arm: 160, loaded: false, body: { lean: -3 }, sway: 1 },
+      ];
+    }
     default: return [H, H, H, H];
+  }
+}
+/** 쇠뇌를 어깨에 대고 앞으로 겨눈 손(오른손 방아쇠, 왼손은 개머리 아래). */
+const XBOW_AIM = { handR: [6, 65.5, 6], handL: [12.5, 64.5, 1.5], u: n([1, 0.05, 0]) };
+/**
+ * 대기는 전투 준비 자세: 발을 벌리고 몸을 조금 앞으로 숙여 무기를 겨눈다(갈래마다). 네 프레임 동안 숨에 맞춰 몸과 무기 끝이 오르내린다.
+ * 창은 앞으로 낮춰 두 손으로, 극·언월도는 비스듬히 앞으로, 칼은 앞으로 세워 든다. 활·부채·두루마리·지팡이·깃발은 들던 대로.
+ */
+const GUARD = { n: [13, -3], f: [-13, 3] };
+const along = (p, u, k) => [p[0] + u[0] * k, p[1] + u[1] * k, p[2] + u[2] * k];
+function guardFoot(cls, kind, H) {
+  const base = { ...H, legs: GUARD, body: { dy: -0.7, lean: -4 } };
+  switch (cls) {
+    case 'thrust': { const u = n([1, 0.5, 0.02]), handR = [6.5, 56, 6.6]; return { ...base, handR, handL: [...along(handR, u, 8).slice(0, 2), 2.4], u, up: 26, down: 22 }; }
+    case 'swing': { const u = n([0.62, 1, 0.02]), handR = [9.5, 55, 6.6]; return { ...base, handR, handL: [...along(handR, u, 9).slice(0, 2), 2.4], u, up: 26, down: 22 }; }
+    case 'slash': return kind === 'twin' ? { ...base, u: n([0.85, 0.8, 0.05]), uL: n([1, 0.35, -0.1]), handR: [10, 59, 7.6], handL: [8.5, 55, -5] } : { ...base, u: n([0.85, 1, 0.05]), handR: [10.5, 59, 7.6] };
+    case 'chop': return kind === 'mallet' || kind === 'club' ? { ...base, body: { dy: -0.7, lean: -2 } } : { ...base, u: n([0.6, 1, 0.05]), handR: [10, 57, 8.6] };
+    case 'xbow': return { ...base, ...XBOW_AIM, body: { dy: -0.7, lean: -3 } };
+    case 'siege': return { ...base, handR: [8, 56, 8.6], body: { dy: -0.4, lean: -2 } };
+    default: return { ...H, legs: { n: [8, -1], f: [-9, 1] } };
   }
 }
 function footAnims(look) {
   const kind = look.weapon, cls = CLASS[kind] ?? 'swing';
   const H = { ...holdFoot(cls, kind), legs: STAND };
-  const idle = [0, 1, 2, 3].map(i => ({ ...H, breathe: [0, 0.4, 0.6, 0.4][i], sway: [0, 0.6, 1.2, 0.6][i], skirt: [0, 0.3, 0.6, 0.3][i] }));
+  const G = guardFoot(cls, kind, H), tilt = u => (u ? i => n([u[0], u[1] + [0, 0.05, 0.09, 0.05][i], u[2]]) : () => undefined);
+  const tu = tilt(G.u);
+  const idle = [0, 1, 2, 3].map(i => ({ ...G, ...(G.u ? { u: tu(i) } : {}), body: { ...(G.body ?? {}), dy: (G.body?.dy ?? 0) + [0, 0.3, 0.5, 0.3][i] }, breathe: [0, 0.5, 0.8, 0.5][i], sway: [0, 0.8, 1.6, 0.8][i], skirt: [0, 0.4, 0.8, 0.4][i] }));
   const walk = STEP.map((legs, i) => ({ ...H, legs, body: { dy: i % 2 ? 0 : -0.9 }, handL: H.handL === REST_L ? [REST_L[0] + [2.6, 0, -2.6, 0][i], REST_L[1], REST_L[2]] : H.handL, sway: 1.5 + (i % 2), skirt: [1.2, 0, -1.2, 0][i] }));
   const attack = attackFoot(cls, kind, H);
   const hit = [
@@ -142,9 +194,16 @@ function attackMounted(cls, kind, H) {
     ];
   }
 }
+/** 기병 대기: 창·극은 앞으로 낮춰 겨누고, 말은 고개를 흔들며 앞발을 한 번 구른다. */
+function guardMounted(cls, H) {
+  if (cls === 'thrust') return { ...H, u: n([1, 0.42, 0.03]), handR: [10, 58, 9.4], up: 30, down: 26, body: { lean: -4 } };
+  if (cls === 'swing') return { ...H, u: n([0.75, 1, 0.04]), handR: [12, 58, 9.4], body: { lean: -3 } };
+  return { ...H, body: { lean: -2 } };
+}
 function mountedAnims(look) {
   const kind = look.weapon, cls = CLASS[kind] ?? 'swing', H = holdMounted(cls);
-  const idle = [0, 1, 2, 3].map(i => ({ ...H, sway: [0, 0.6, 1.2, 0.6][i], horse: { neck: [0, -1.5, -2.5, -1.5][i], tail: [0, 0.6, 1.2, 0.6][i] }, breathe: [0, 0.4, 0.6, 0.4][i] }));
+  const G = guardMounted(cls, H);
+  const idle = [0, 1, 2, 3].map(i => ({ ...G, sway: [0, 0.8, 1.6, 0.8][i], horse: { neck: [0, -3, -5, -1.5][i], tail: [0, 1, 2, 1][i], legs: i === 2 ? { fn: [14, 40] } : {} }, breathe: [0, 0.5, 0.8, 0.5][i] }));
   const walk = GAIT.map((legs, i) => ({ ...H, sway: 1.5 + (i % 2), horse: { legs, dy: i % 2 ? 0.8 : 0, neck: i % 2 ? -3 : 0, tail: 1.5 + (i % 2) }, breathe: i % 2 ? 0.6 : 0 }));
   const attack = attackMounted(cls, kind, H);
   const hit = [

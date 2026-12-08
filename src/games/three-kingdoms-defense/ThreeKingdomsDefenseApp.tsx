@@ -23,7 +23,7 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, skillOf, START_GOLD, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
+  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, skillOf, skillScale, START_GOLD, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
@@ -59,10 +59,18 @@ const KIT_THEME = {
   '--kit-backdrop': '#0b0605c8',
 } as CSSProperties;
 
+/** 도움말 상성 줄: 병종마다 sign(1 = 강함, -1 = 약함) 쪽 적 병종을 「창병→기병」처럼. */
+function counterPairs(sign: 1 | -1) {
+  return (Object.keys(COUNTER) as Role[]).map(r => {
+    const cls = (Object.keys(COUNTER[r]) as EnemyClass[]).find(c => Math.sign(COUNTER[r][c] ?? 0) === sign);
+    return cls ? `${ROLES[r].name}→${ENEMY_CLASSES[cls].name}` : '';
+  }).filter(Boolean).join(' · ');
+}
+
 /** 시너지·사건·보상을 한 글자 인장으로. 같은 뜻은 늘 같은 글자다. */
 const SEAL: Record<string, string> = {
   wei: '魏', shu: '蜀', wu: '吳', qun: '群', zhou: '戰', chu: '楚', west: '西', legend: '傳',
-  spear: '槍', cavalry: '騎', archer: '弓', strategist: '策',
+  spear: '槍', cavalry: '騎', archer: '弓', strategist: '策', horsearcher: '射', heavycav: '豹', siege: '砲', crossbow: '弩',
   peach: '義', cottage: '廬', redcliff: '火', chain: '環', emperor: '帝', betrayal: '叛',
   tigers: '虎', guards: '衛', yiling: '夷',
   farewell: '別', hongmen: '宴', peerless: '霸', artofwar: '兵', rubicon: '渡', conquerors: '征',
@@ -87,7 +95,7 @@ const HELP_PAGES = [
   {
     title: '뽑기와 합성',
     body: <ul className="td-help">
-      <li>등급은 여섯이에요: {GRADES.map(g => g.name).join(' · ')}. 일반·숙련·정예는 이름 없는 병사(창병·기병·궁병·책사), 희귀부터는 이름 있는 장수예요.</li>
+      <li>등급은 여섯이에요: {GRADES.map(g => g.name).join(' · ')}. 일반·숙련·정예는 이름 없는 병사({Object.values(ROLES).map(r => r.name).join('·')}), 희귀부터는 이름 있는 장수예요.</li>
       <li>뽑기 확률: {GRADES.map((g, i) => `${g.name} ${DRAW_WEIGHTS[i]}%`).join(' · ')}. 처음엔 병사가 대부분이고, 합성해 올라가면 장수가 나와요.</li>
       <li>같은 등급 유닛 {MERGE_COUNT}명을 합성하면 위 등급 하나가 돼요({MERGE_STEP[0]}%는 한 단계, {MERGE_STEP[1]}%는 두 단계, {MERGE_STEP[2]}%는 세 단계 위). 병종은 셋 중 많은 쪽을 따르고, 장수 등급이면 그 등급 장수가 무작위로 나와요.</li>
       <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 바로 합쳐져요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
@@ -103,7 +111,7 @@ const HELP_PAGES = [
       <li>삼국(위·촉·오·군웅)에 더해 춘추전국·초한·서방·전설의 장수가 나와요. 손무·백기, 항우·한신, 알렉산더·카이사르, 칭기즈 칸·잭 더 리퍼…</li>
       <li>장수는 등급이 정해져 있어요: 희귀 {generalsOf(3).length}명, 전설 {generalsOf(4).length}명, 고대 {generalsOf(5).length}명. 같은 장수가 둘 나올 수도 있어요.</li>
       <li>장수에 마우스를 올리거나 장수를 누르면 어느 시대 누구인지 소개가 보여요.</li>
-      <li>공격력은 장수의 무력(책사는 지력)에서 나와요. 같은 등급이라도 이름난 장수가 더 세요.</li>
+      <li>공격력은 장수의 무력(책사·공성병은 지력, 노병은 둘 중 높은 쪽)에서 나와요. 같은 등급이라도 이름난 장수가 더 세요.</li>
       <li>새 세력 시너지: 춘추전국은 스킬 대기 감소, 초한은 우두머리 추가 피해, 서방은 공격력·속도, 전설은 체력이 적게 남은 적을 바로 쓰러뜨려요.</li>
     </ul>,
   },
@@ -112,6 +120,8 @@ const HELP_PAGES = [
     body: <ul className="td-help">
       <li>창병은 사거리가 짧아 길에 붙은 가장자리 칸에 둬야 안쪽 길에 닿아요. 바깥 길은 기병·궁병·책사의 몫이에요. 기병은 주변 적까지 함께 베어요.</li>
       <li>궁병은 두 칸 안쪽에서도 닿아요. 책사는 사거리({ROLES.strategist.range}칸) 안에서 성에 가장 가까운 적 {ROLES.strategist.targets}명을 동시에 쳐요. 가운데 칸에서는 바깥 고리까지 닿지 않아요.</li>
+      <li>궁기병은 맞힌 적의 발을 잠깐 묶고, 호표기는 주변까지 거의 같은 힘으로 치며 일반 적을 길 뒤로 밀어내요.</li>
+      <li>공성병은 {ROLES.siege.range}칸까지 닿지만 {ROLES.siege.minRange}칸 안으로 붙은 적은 못 쏴요. 가운데 칸이 제자리예요. 노병의 쇠뇌는 맞힌 적 뒤로 {ROLES.crossbow.pierce}명을 더 뚫어요.</li>
       <li>장수마다 연의의 일화를 딴 스킬이 있어 전투 중 저절로 펼쳐요. 장수에 마우스를 올리면 스킬과 능력치가 보여요.</li>
       <li>진지에 모양을 만들면 진형이 펼쳐져요: 어린진(오른쪽을 향한 삼각형), 학익진(V), 장사진(세로로 넷).</li>
     </ul>,
@@ -131,8 +141,8 @@ const HELP_PAGES = [
     title: '적 병종과 상성',
     body: <ul className="td-help">
       <li>웨이브마다 보병·역사·기병·도사 가운데 한 병종이 많이 나와요. 전장 오른쪽 위(좁은 화면은 전장 아래)에 다음 웨이브의 병종과, 그 적을 잘 잡는 병종(▲)이 미리 보여요.</li>
-      <li>창병은 기병에, 기병은 보병에, 궁병은 도사에, 책사는 역사에 1.5배 피해를 줘요.</li>
-      <li>반대로 창병은 역사에, 기병은 도사에, 궁병은 기병에, 책사는 보병에 0.75배만 줘요. 우두머리는 상성을 타지 않아요.</li>
+      <li>1.5배 피해: {counterPairs(1)}.</li>
+      <li>0.75배만: {counterPairs(-1)}. 우두머리는 상성을 타지 않아요.</li>
       <li>역사가 많은 웨이브는 마릿수가 적고, 보병이 많은 웨이브는 마릿수가 많아요.</li>
     </ul>,
   },
@@ -264,8 +274,11 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 function GradeTag({ grade }: { grade: number }) {
   return <span className="td-grade" style={{ '--td-grade': GRADES[grade].color } as CSSProperties}>{GRADES[grade].name}</span>;
 }
-/** 사거리 글: 책사는 사거리 안의 적 셋을 함께 친다. */
-const rangeText = (role: string, range: number) => (role === 'strategist' ? `${round1(range)}칸 · 3명` : `${round1(range)}칸`);
+/** 사거리 글: 책사는 사거리 안의 적 여럿을 함께 치고, 공성병은 가까운 적을 못 쏜다. */
+const rangeText = (role: Role, range: number) => {
+  const r = ROLES[role];
+  return `${r.minRange ? `${r.minRange}~` : ''}${round1(range)}칸${r.targets > 1 ? ` · ${r.targets}명` : ''}${r.pierce ? ` · 관통 ${r.pierce}` : ''}`;
+};
 const ROLE_LIST = Object.keys(COUNTER) as Role[];
 /** 이 적 병종을 잘 잡는(▲)·못 잡는(▼) 우리 병종. */
 const rolesAgainst = (cls: EnemyClass) => ({
@@ -316,7 +329,7 @@ function UnitTip({ tip, buff, awake, id }: { tip: Tip; buff?: Required<Buff>; aw
         ? <p className="td-tip-bio">이름 없는 병사예요. 같은 등급 셋을 합성하면 위 등급이 되고, 희귀부터는 장수가 나와요.</p>
         : <p className="td-tip-bio"><b>{BIOS[tip.id][0]}</b> {BIOS[tip.id][1]}</p>}
       <p className="td-tip-tags">{def.faction && <><Seal k={def.faction} />{FACTIONS[def.faction].name}</>}<Seal k={def.role} />{ROLES[def.role].name}</p>
-      {!troop && <p className="td-tip-attrs"><span data-key={def.role !== 'strategist' || undefined}>무력 <b>{def.might}</b></span><span data-key={def.role === 'strategist' || undefined}>지력 <b>{def.wit}</b></span></p>}
+      {!troop && <p className="td-tip-attrs"><span data-key={keyStatOf(def.role, def.might, def.wit) === 'might' || undefined}>무력 <b>{def.might}</b></span><span data-key={keyStatOf(def.role, def.might, def.wit) === 'wit' || undefined}>지력 <b>{def.wit}</b></span></p>}
       <CounterLine role={def.role} />
       <dl className="td-tip-stats">
         <div><dt>공격력</dt><dd data-up={up(st.dmg, base.dmg)}>{Math.round(st.dmg)}</dd></div>
@@ -337,12 +350,12 @@ function GeneralSkills({ id, grade, awake }: { id: string; grade: number; awake:
     <>
       <div className="td-tip-skill">
         <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{round1(skillCd(id, awake))}초마다</small></p>
-        <p className="td-tip-skill-text">{describeSkill(sk)}</p>
+        <p className="td-tip-skill-text">{describeSkill(sk, skillScale(id))}</p>
         <p className="td-tip-lore">「{sk.lore}」</p>
       </div>
       <div className="td-tip-skill td-tip-ult" data-on={ultOn || undefined}>
         <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{ultOn ? `특급 · ${ult.cd}초마다` : '각성하면 특급 스킬'}</small></p>
-        <p className="td-tip-skill-text">{describeSkill(ult)}</p>
+        <p className="td-tip-skill-text">{describeSkill(ult, skillScale(id))}</p>
       </div>
       <p className="td-tip-awaken" data-on={awake || undefined}>
         <span className="td-tip-awaken-seal" aria-hidden="true">覺</span>
@@ -470,7 +483,7 @@ function Codex({ onClose }: { onClose: () => void }) {
             <h3 id={`${titleId}-name`} className="td-codex-name">{def.name}<GradeTag grade={def.grade} /></h3>
             <p className="td-tip-bio"><b>{BIOS[id][0]}</b> {BIOS[id][1]}</p>
             <p className="td-tip-tags"><Seal k={faction0} />{FACTIONS[faction0].name}<Seal k={def.role} />{ROLES[def.role].name}</p>
-            <p className="td-tip-attrs"><span data-key={def.role !== 'strategist' || undefined}>무력 <b>{def.might}</b></span><span data-key={def.role === 'strategist' || undefined}>지력 <b>{def.wit}</b></span></p>
+            <p className="td-tip-attrs"><span data-key={keyStatOf(def.role, def.might, def.wit) === 'might' || undefined}>무력 <b>{def.might}</b></span><span data-key={keyStatOf(def.role, def.might, def.wit) === 'wit' || undefined}>지력 <b>{def.wit}</b></span></p>
             <CounterLine role={def.role} />
             <dl className="td-tip-stats">
               <div><dt>공격력</dt><dd>{Math.round(st.dmg)}</dd></div>
@@ -479,16 +492,16 @@ function Codex({ onClose }: { onClose: () => void }) {
             </dl>
             <div className="td-tip-skill">
               <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{round1(skillCd(id))}초마다</small></p>
-              <p className="td-tip-skill-text">{describeSkill(sk)}</p>
+              <p className="td-tip-skill-text">{describeSkill(sk, skillScale(id))}</p>
               <p className="td-tip-lore">「{sk.lore}」</p>
             </div>
             <div className="td-tip-skill td-tip-ult" data-on={def.grade >= ULT_GRADE || undefined}>
               <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{def.grade >= ULT_GRADE ? '특급' : '각성하면 특급'} · {ult.cd}초마다</small></p>
-              <p className="td-tip-skill-text">{describeSkill(ult)}</p>
+              <p className="td-tip-skill-text">{describeSkill(ult, skillScale(id))}</p>
             </div>
             <div className="td-tip-skill td-codex-awaken">
               <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{aw.hanja}</span><b>{aw.weapon}</b><small>각성 무기</small></p>
-              <p className="td-tip-skill-text">공격력 +{Math.round(AWAKEN_ATK * 100)}%, 「{sk.name}」 강화: {describeSkill(skillOf(id, true))}</p>
+              <p className="td-tip-skill-text">공격력 +{Math.round(AWAKEN_ATK * 100)}%, 「{sk.name}」 강화: {describeSkill(skillOf(id, true), skillScale(id))}</p>
               <p className="td-tip-lore">「{aw.lore}」</p>
             </div>
             <section className="td-codex-events">
@@ -1307,7 +1320,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       <header className="td-top td-top-play">
         <div className="td-top-left" role="status">
           <button type="button" className="td-icon td-back" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
-          <span className="td-res td-res-hp" data-low={s.hp <= 5 || undefined}>
+          <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined}>
             <span className="td-res-seal" lang="zh-Hant" aria-hidden="true">城</span><span className="td-chip-label">성</span>
             <b>{s.hp}</b><small>/{s.maxHp}</small>
             <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
@@ -1387,13 +1400,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   <b>{selDef.name}</b>{' '}
                   <span className="td-info-seals" aria-hidden="true">
                     {selDef.faction && <Seal k={selDef.faction} />}<Seal k={selDef.role} />
-                    {!selTroop && <small>{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</small>}
+                    {!selTroop && <small>{keyStatOf(selDef.role, selDef.might, selDef.wit) === 'wit' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</small>}
                   </span>
                   <GradeTag grade={selUnit.grade} />
                 </p>
                 <p className="td-info-tags">
                   {selDef.faction && <><Seal k={selDef.faction} /> {FACTIONS[selDef.faction].name} </>}<Seal k={selDef.role} /> {ROLES[selDef.role].name}
-                  {!selTroop && <span className="td-info-attr">{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span>}
+                  {!selTroop && <span className="td-info-attr">{keyStatOf(selDef.role, selDef.might, selDef.wit) === 'wit' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span>}
                 </p>
                 {selTroop
                   ? <p className="td-info-bio">이름 없는 병사예요. 같은 등급 {MERGE_COUNT}명을 합성하면 위 등급, 희귀부터는 장수가 나와요.</p>
@@ -1401,11 +1414,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <dl className="td-info-stats">
                   <StatBar label="공격" value={Math.round(selStats!.dmg)} max={2000} />
                   <StatBar label="속도" value={1 / selStats!.interval} max={2.5} text={`${selStats!.interval.toFixed(2)}초`} />
-                  <StatBar label="사거리" value={selStats!.range} max={5} text={rangeText(selDef.role, selStats!.range)} />
+                  <StatBar label="사거리" value={selStats!.range} max={6} text={rangeText(selDef.role, selStats!.range)} />
                 </dl>
                 <p className="td-info-brief"><span>공격<b>{Math.round(selStats!.dmg)}</b></span><span>간격<b>{selStats!.interval.toFixed(2)}초</b></span><span>사거리<b>{rangeText(selDef.role, selStats!.range)}</b></span></p>
-                {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b><span lang="zh-Hant">{selAwake ? '覺 ' : ''}{selSkill.hanja}</span> {selSkill.name}</b> {describeSkill(selSkill)}</p>}
-                {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b><span lang="zh-Hant">{ULTIMATES[selUnit.id].hanja}</span> {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
+                {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b><span lang="zh-Hant">{selAwake ? '覺 ' : ''}{selSkill.hanja}</span> {selSkill.name}</b> {describeSkill(selSkill, skillScale(selUnit.id))}</p>}
+                {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b><span lang="zh-Hant">{ULTIMATES[selUnit.id].hanja}</span> {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id], skillScale(selUnit.id))}</p>}
                 <p className="td-info-hint">
                   {selAwake ? `${AWAKEN[selUnit.id].weapon} 각성. ` : ''}{battling ? '싸우는 중에 옮기면 잠깐 쉬어요.' : '끌거나, 빈 칸이나 다른 유닛을 눌러 옮기고 맞바꿔요.'}
                 </p>

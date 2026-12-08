@@ -8,8 +8,10 @@ import { Canvas, INK, mix } from './paint.mjs';
 export const FW = 96, FH = 120;
 const R2D = Math.PI / 180;
 export { R2D };
-const YAW = 30 * R2D, PITCH = 20 * R2D;
-const cY = Math.cos(YAW), sY = Math.sin(YAW), cP = Math.cos(PITCH), sP = Math.sin(PITCH);
+const PITCH = 20 * R2D, cP = Math.cos(PITCH), sP = Math.sin(PITCH);
+// yaw: 앞모습은 30°(몸이 오른쪽을 보며 관객 쪽으로 돈다), 뒷모습은 -30°(오른쪽 위 안쪽을 보며 등이 보인다).
+// 두 시점 모두 오른쪽 몸(+z)이 관객 쪽이라 먼 쪽 팔다리를 어둡게 칠하는 규칙이 그대로 맞는다.
+let cY = 1, sY = 0;
 
 // ── 벡터 ──
 export const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -34,9 +36,15 @@ function fromView(v) { const w = mul(v, 1 / SCALE), vy = w[1] * cP + w[2] * sP, 
 const nView = n => { const vx = n[0] * cY - n[2] * sY, vz = n[0] * sY + n[2] * cY; return [vx, n[1] * cP - vz * sP, n[1] * sP + vz * cP]; };
 /** 모형 좌표 → [화면 x, 화면 y, 깊이(클수록 앞)]. */
 export const proj = p => { const v = toView(p); return [X0 + v[0], Y0 - v[1], v[2]]; };
-const RAY = nrm(fromView([0, 0, -1]));
+let RAY;
 /** 관객 쪽 방향(모형 좌표). */
-export const TOWARD = nrm(fromView([0, 0, 1]));
+export let TOWARD;
+/** 시점 yaw(도). frame이 그리기 전에 정한다. */
+export function setYaw(deg) {
+  cY = Math.cos(deg * R2D); sY = Math.sin(deg * R2D);
+  RAY = nrm(fromView([0, 0, -1])); TOWARD = nrm(fromView([0, 0, 1]));
+}
+setYaw(30);
 
 // ── 색 ──
 export function toHsl(hex) {

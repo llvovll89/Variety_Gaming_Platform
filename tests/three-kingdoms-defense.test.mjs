@@ -119,9 +119,17 @@ test('every enemy kind has a generated sheet with as many stars as it is drawn i
     for (const id of kind === 'soldier' ? ['enemy-soldier', 'enemy-soldier-club'] : [`enemy-${kind}`]) {
       assert.ok(L.ENEMY_LOOKS[id], `${id} has a look`);
       const png = readFileSync(`public/art/three-kingdoms-defense/${id}.png`);
-      // PNG 머리의 높이(IHDR): 성급 하나에 동작 다섯 줄 × 120.
-      assert.equal(png.readUInt32BE(20), L.enemyStar(id) * 5 * 120, `${id} sheet height`);
+      // PNG 머리의 높이(IHDR): 성급 하나에 앞모습 다섯 줄 + 걷기 뒷모습 한 줄, 줄마다 120.
+      assert.equal(png.readUInt32BE(20), L.enemyStar(id) * 6 * 120, `${id} sheet height`);
     }
+  }
+});
+
+test('every general sheet has five stars of front rows plus idle and attack seen from behind', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const id of Object.keys(L.LOOKS)) {
+    const png = readFileSync(`public/art/three-kingdoms-defense/${id}.png`);
+    assert.equal(png.readUInt32BE(20), 5 * 7 * 120, `${id} sheet height`);
   }
 });
 
@@ -246,7 +254,11 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   const easy = E.newRun('easy', 1), hard = E.newRun('hard', 1);
   assert.equal(easy.waves, 60, 'long runs, like the reference game');
   assert.equal(hard.waves, 100);
-  assert.ok(hard.maxHp < easy.maxHp);
+  assert.equal(hard.maxHp, easy.maxHp, 'the castle is the same; difficulty comes from the waves');
+  // 성이 15이던 때 저장한 판은 남은 비율을 지켜 100으로 늘린다.
+  const saved = S.loadRun(JSON.stringify({ v: 2, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;
+  assert.equal(saved.maxHp, 100);
+  assert.equal(saved.hp, 40);
   assert.ok(E.makeWave(hard, 12).length > E.makeWave(easy, 12).length, 'more enemies on hard');
   // 우두머리: 열 웨이브마다, 마지막은 장각.
   for (const diff of ['easy', 'hard']) {
@@ -562,7 +574,7 @@ test('Liu Bei mends the castle only when it is hurt', () => {
   assert.ok(unit.sk <= 0, 'the skill stays ready');
   s.hp = 15;
   assert.equal(cast(), 1);
-  assert.equal(s.hp, 16);
+  assert.equal(s.hp, 19);
 });
 
 test('Taishici\'s skill makes every shot a critical hit for a while', () => {
@@ -830,7 +842,8 @@ test('80 generals from eight factions, each with stats grounded in might or wit 
   const dps = id => D.UNIT_BY_ID[id].atk / D.UNIT_BY_ID[id].interval;
   assert.ok(dps('lubu') > dps('sunce'));
   assert.ok(dps('zhugeliang') > dps('caocao'));
-  assert.ok(dps('xiangyu') >= dps('lubu') - 0.5, 'two peerless warriors stand level');
+  // 항우는 호표기, 여포는 기병이라 병종 바탕이 다르다. 같은 호표기 안에서는 항우(무력 100)가 알렉산더(95)보다 세다.
+  assert.ok(dps('xiangyu') > dps('alexander'), 'the hegemon leads the heavy horse');
 });
 
 test('every one of the 80 generals can come out of a draw', () => {
@@ -854,8 +867,8 @@ test('the new faction synergies: Warring States skills come sooner, Chu hits bos
   const buffOf = id => a.buffs.get(s.grid.find(u => u?.id === id).uid);
   assert.equal(buffOf('sunwu').haste, 0.15);
   assert.equal(buffOf('xiangyu').boss, 0.35);
-  assert.equal(buffOf('alexander').atk, 0.12);
-  assert.ok(Math.abs(buffOf('alexander').speed - (0.12 + 0.2)) < 1e-9, 'west 12% on top of the cavalry pair');
+  assert.ok(Math.abs(buffOf('alexander').atk - (0.12 + 0.2)) < 1e-9, 'west 12% on top of the heavy-horse pair (with Xiang Yu)');
+  assert.equal(buffOf('alexander').speed, 0.12);
   assert.equal(buffOf('jack').execute, 0.15);
   assert.equal(buffOf('caesar').execute, 0, 'only legends execute');
 
@@ -1272,4 +1285,100 @@ test('a wave of heavy brutes brings fewer enemies than a wave of foot soldiers',
   assert.ok(heavy && foot);
   const n = s => E.makeWave(s, 10).filter(sp => D.ENEMIES[sp.kind].cls).length;
   assert.ok(n(heavy) < n(foot), `${n(heavy)} < ${n(foot)}`);
+});
+
+/** 순환로 위 (x, y)에 서는 길 거리 d(첫 바퀴). */
+const dAt = (x, y) => { for (let d = 0; d < D.LAP; d += 0.005) { const p = D.pathPoint(d); if (Math.hypot(p.x - x, p.y - y) < 0.01) return d; } throw new Error(`not on the path: ${x},${y}`); };
+/** 이 병사 하나만 세우고 적을 둔 채 한 틱 싸운다. */
+function oneShot(id, r, c, enemies) {
+  const s = E.newRun('easy', 1);
+  place(s, id, r, c, 2);
+  E.startBattle(s);
+  s.spawns = [];
+  s.enemies = enemies;
+  s.fx = [];
+  E.onGrid(s)[0].cd = 0;
+  E.step(s, 1 / 30);
+  return s;
+}
+const FAR = D.CASTLE_D + 3 * D.LAP;
+
+test('eight roles: the four new ones each have troops, a counter of their own, and every enemy class has two roles it fears and two it shrugs off', () => {
+  assert.equal(Object.keys(D.ROLES).length, 8);
+  for (const role of ['horsearcher', 'heavycav', 'siege', 'crossbow']) {
+    assert.ok(D.UNIT_BY_ID[`troop-${role}`], `${role} troops`);
+    assert.ok(D.UNITS.some(u => u.role === role), `${role} has generals`);
+  }
+  for (const cls of D.CLASS_ORDER) {
+    const roles = Object.keys(D.COUNTER);
+    assert.equal(roles.filter(r => (D.COUNTER[r][cls] ?? 0) > 0).length, 2, `${cls}: two strong roles`);
+    assert.equal(roles.filter(r => (D.COUNTER[r][cls] ?? 0) < 0).length, 2, `${cls}: two weak roles`);
+  }
+  // 손빈은 무력이 낮아도 쇠뇌를 지력으로 쏜다. 공성병은 지력.
+  assert.equal(D.keyStatOf('crossbow', 40, 97), 'wit');
+  assert.equal(D.keyStatOf('crossbow', 84, 70), 'might');
+  assert.equal(D.keyStatOf('siege', 90, 10), 'wit');
+});
+
+test('siege engines cannot shoot an enemy standing too close, and their stone bursts on its neighbours', () => {
+  const near = enemyAt('soldier', dAt(4.5, -0.5), FAR);
+  let s = oneShot('troop-siege', 0, 4, [near]);
+  assert.ok(!s.fx.some(f => f.kind === 'shot'), `an enemy ${D.ROLES.siege.minRange} cells away is too close`);
+  const far = enemyAt('soldier', dAt(4.5, -1.5), D.CASTLE_D + D.LAP), beside = enemyAt('soldier', dAt(5.5, -1.5), FAR);
+  s = oneShot('troop-siege', 0, 4, [far, beside]);
+  assert.ok(far.hp < 1e6 && beside.hp < 1e6, 'the stone hits the target and splashes its neighbour');
+  assert.ok(1e6 - beside.hp < 1e6 - far.hp, 'the splash is weaker than the hit');
+});
+
+test('horse archers pin their target in place for a moment', () => {
+  const e = enemyAt('soldier', dAt(4.5, -0.5), FAR);
+  const s = oneShot('troop-horsearcher', 1, 4, [e]);
+  assert.ok(e.hp < 1e6);
+  assert.equal(e.slowAmt, D.ROLES.horsearcher.slow.amt);
+  assert.ok(e.slowUntil > s.time);
+});
+
+test('heavy cavalry throws plain enemies back down the road, but not a boss', () => {
+  const d0 = dAt(4.5, -0.5);
+  const e = enemyAt('soldier', d0, FAR);
+  oneShot('troop-heavycav', 0, 4, [e]);
+  assert.ok(e.d < d0 - D.ROLES.heavycav.push / 2, 'pushed back');
+  const bossKind = Object.keys(D.ENEMIES).find(k => D.ENEMIES[k].boss);
+  const b = enemyAt(bossKind, d0, FAR);
+  oneShot('troop-heavycav', 0, 4, [b]);
+  assert.ok(b.hp < 1e6 && b.d > d0, 'a boss takes the hit but keeps walking');
+});
+
+test('a crossbow bolt pierces the enemies in line behind its target, not those off to the side', () => {
+  const target = enemyAt('soldier', dAt(4.5, -0.5), D.CASTLE_D + D.LAP);
+  const behind = enemyAt('soldier', dAt(4.5, -1.5), FAR);
+  const aside = enemyAt('soldier', dAt(6.5, -0.5), FAR);
+  oneShot('troop-crossbow', 1, 4, [target, behind, aside]);
+  assert.ok(target.hp < 1e6, 'the target is hit');
+  assert.ok(behind.hp < 1e6 && 1e6 - behind.hp < 1e6 - target.hp, 'the bolt goes on, weaker, into the one behind');
+  assert.equal(aside.hp, 1e6, 'one off the line is spared');
+});
+
+test('a horse archer does not stretch a stronger slow that a skill already put on', () => {
+  const e = enemyAt('soldier', dAt(4.5, -0.5), FAR);
+  e.slowAmt = 0.6; e.slowUntil = 0.5;
+  const s = oneShot('troop-horsearcher', 1, 4, [e]);
+  assert.ok(e.hp < 1e6);
+  assert.equal(e.slowAmt, 0.6, 'the stronger slow stays');
+  assert.equal(e.slowUntil, 0.5, 'and runs out on time');
+  assert.ok(s.time < 0.5);
+});
+
+test('the castle holds 100 on every difficulty', () => {
+  assert.equal(E.newRun('easy', 1).maxHp, 100);
+  assert.equal(E.newRun('hard', 1).maxHp, 100);
+});
+
+test('a unit moved to another cell forgets which way it last struck', () => {
+  const s = E.newRun('easy', 1);
+  const u = place(s, 'troop-spear', 0, 4, 0);
+  u.face = -1; u.faceUp = true;
+  assert.ok(E.move(s, grid(0, 4), grid(7, 4)));
+  assert.equal(u.face, undefined);
+  assert.equal(u.faceUp, undefined);
 });

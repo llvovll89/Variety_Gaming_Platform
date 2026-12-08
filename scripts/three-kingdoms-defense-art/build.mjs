@@ -2,7 +2,9 @@
 //   node scripts/three-kingdoms-defense-art/build.mjs              → public/art/three-kingdoms-defense/<id>.png (looks.ts의 장수 전원과 황건적 enemy-*)
 //   ... --only=guanyu,lubu                                          → 그 장수만
 //   ... --preview=<폴더>                                            → 검토용 풀밭 미리보기 <id>.preview.png를 그 폴더에(저장소 밖)
-// 시트 한 장 = ★1~5 다섯 묶음 × 동작 다섯 줄(대기·걷기·공격·맞음·쓰러짐) × 프레임 넷. 프레임은 96×120(rig3), 땅은 117줄 언저리.
+// 시트 한 장 = ★1~5 다섯 묶음 × 동작 줄 × 프레임 넷. 프레임은 96×120(rig3), 땅은 117줄 언저리.
+// 동작 줄: 앞모습 다섯(대기·걷기·공격·맞음·쓰러짐) 뒤에 뒷모습(등을 보이며 오른쪽 위를 본다)을 붙인다.
+// 장수는 대기·공격 뒷모습(위쪽 적을 칠 때), 황건적은 걷기 뒷모습(길을 따라 위로 갈 때).
 // 겉모습은 게임의 looks.ts(LOOKS)를 그대로 읽는다. 시트 순서는 art.ts의 SHEET_ANIMS와 같아야 한다.
 import { buildSync } from 'esbuild';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,8 @@ import { anims, FH, frame, FW } from './rig3.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'public', 'art', 'three-kingdoms-defense');
 export const ORDER = ['idle', 'walk', 'attack', 'hit', 'death'];
+/** 뒷모습 줄(art.ts의 backRows와 같아야 한다). */
+export const BACK = { general: ['idleBack', 'attackBack'], enemy: ['walkBack'] };
 
 /** looks.ts를 묶어 읽는다(타입만 지운 ESM). */
 async function loadModule() {
@@ -27,11 +31,12 @@ export async function loadLooks() {
 }
 
 /** 한 명의 시트(RGBA). stars: 담을 성급 수(장수 5, 황건적은 looks.ts enemyStar까지). */
-export function buildSheet(look, stars = 5) {
+export function buildSheet(look, stars = 5, enemy = false) {
   const draw = frame;
   const A = anims(look), rows = [];
-  for (let star = 1; star <= stars; star++) for (const k of ORDER) {
-    const frames = A[k].map(p => draw(look, p, star).rgba());
+  for (let star = 1; star <= stars; star++) for (const k of [...ORDER, ...BACK[enemy ? 'enemy' : 'general']]) {
+    const back = k.endsWith('Back'), base = back ? k.slice(0, -4) : k;
+    const frames = A[base].map(p => draw(look, p, star, back).rgba());
     // 쓰러짐의 마지막 프레임: 누운 모습이 흐려지며 사라진다.
     if (k === 'death') frames.push(draw(look, A.death.at(-1), star).rgba(0.45));
     rows.push(frames);
@@ -47,7 +52,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   mkdirSync(OUT, { recursive: true });
   for (const [id, look] of Object.entries(LOOKS)) {
     if (only && !only.includes(id)) continue;
-    const sh = buildSheet(look, id in m.ENEMY_LOOKS ? m.enemyStar(id) : 5);
+    const enemy = id in m.ENEMY_LOOKS, sh = buildSheet(look, enemy ? m.enemyStar(id) : 5, enemy);
     writeFileSync(join(OUT, `${id}.png`), png(sh.W, sh.H, sh.data));
     if (prev) writeFileSync(join(prev, `${id}.preview.png`), preview(sh, 2, undefined, undefined, [FW, FH]));
     console.log(`${id}.png ${sh.W}×${sh.H}`);

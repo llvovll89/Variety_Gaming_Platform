@@ -1,4 +1,4 @@
-import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, UNIT_BY_ID, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
 import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
@@ -487,7 +487,7 @@ function buildMap(v: View): HTMLCanvasElement {
 /** 황건적 시트 id: 황건병은 둘 중 하나가 몽둥이를 든다. */
 const enemyId = (e: Enemy) => `enemy-${e.kind}${e.kind === 'soldier' && e.eid % 2 ? '-club' : ''}`;
 
-interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number }[]; names: { x: number; y: number; text: string }[] }
+interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number; keep?: boolean }[]; names: { x: number; y: number; text: string }[] }
 
 /** 발 그림자 자리: 말은 길고, 말 몸통이 캔버스 가운데(16)보다 오른쪽(약 18)에 있어 그쪽에 맞춘다. */
 const footprint = (look: Look) => (look.horse ? { x: 5, w: 24 } : { x: 8, w: 16 });
@@ -505,8 +505,25 @@ const DIR_FRAME: Record<Dir, Frame> = { E: 'attack', W: 'attack', N: 'attackUp',
 const SHOT_FROM: Record<Dir, [number, number]> = { E: [0.8, 0.3], W: [0.2, 0.3], N: [0.55, -0.35], S: [0.6, 0.8] };
 
 /**
- * 장수 하나. shot은 방금 친 공격(없으면 서 있다): 그 방향으로 찌르는 동작을 고르고,
- * 왼쪽(서)을 치거나 마지막으로 왼쪽을 쳤으면 좌우로 뒤집어 그쪽을 본다.
+ * 바라보는 쪽: 오른쪽·왼쪽(flip)과 앞·뒤(back, 등을 보이며 위쪽을 본다). 시트는 오른쪽 앞모습과 오른쪽 뒷모습을 그려 두고 좌우로 뒤집어 네 방향을 낸다.
+ * 치는 중이면 과녁 쪽, 아니면 마지막으로 친 쪽(Unit.face·faceUp), 아직 치지 않았으면 진지 바깥쪽(가까운 길)을 본다.
+ */
+function facing(unit: Unit, r: number, c: number, shot: Shot | null) {
+  const ox = c + 0.5 - COLS / 2, oy = r + 0.5 - ROWS / 2;
+  let flip = unit.face !== undefined ? unit.face === -1 : ox < 0;
+  let back = unit.faceUp ?? (Math.abs(oy) > Math.abs(ox) && oy < 0);
+  if (shot) {
+    const dx = shot.tx - (shot.c + 0.5), dy = shot.ty - (shot.r + 0.5);
+    if (Math.abs(dx) > 0.05) flip = dx < 0;
+    back = Math.abs(dy) > 0.25 && dy < 0;
+  }
+  return { flip, back };
+}
+/** 공격 때 과녁 쪽으로 몸을 내미는 거리(장수 칸 화소): 휘두르는 동안 나갔다가 돌아온다. */
+const LUNGE_PX = 2.5;
+
+/**
+ * 장수 하나. shot은 방금 친 공격(없으면 서 있다): 공격 동작을 고르고 과녁 쪽(좌우·앞뒤)을 본다(facing).
  */
 function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: number, shot: Shot | null, sinceShot: number, awake: boolean, ov: Overlay | null) {
   const look = LOOKS[unit.id];
@@ -517,13 +534,20 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   // 그려 둔 시트가 있는 장수: 공격은 네 프레임(들어 올림·벰·내림·거둠), 서 있을 때는 숨 쉬는 네 프레임.
   // 시트에는 옆으로 치는 동작만 있어 위·아래를 칠 때도 옆 공격을 쓰고, 네 프레임 내내 과녁이 있는 좌우를 본다.
   const attacking = !!shot && sinceShot >= 0 && sinceShot < 0.32;
+  const face = facing(unit, r, c, attacking ? shot : null);
   const sheet = attacking
-    ? sheetFrame(unit.id, star, 'attack', Math.floor(sinceShot / 0.08))
-    : sheetFrame(unit.id, star, 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
+    ? sheetFrame(unit.id, star, face.back ? 'attackBack' : 'attack', Math.floor(sinceShot / 0.08))
+    : sheetFrame(unit.id, star, face.back ? 'idleBack' : 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
   // 시트를 읽는 중이면 몸만 코드 도트로 바꿔 그리지 않고 잠깐 비워 둔다(작은 그림이 보였다가 바뀌지 않게). 발밑 테·등급표는 그린다.
   const hold = !sheet && sheetLoading(unit.id);
-  const toward = attacking && shot ? shot.tx - (shot.c + 0.5) : 0;
-  const flip = sheet && Math.abs(toward) > 0.05 ? toward < 0 : dir === 'W' || (dir !== 'E' && unit.face === -1);
+  const flip = sheet ? face.flip : dir === 'W' || (dir !== 'E' && unit.face === -1);
+  // 몸 내밀기: 과녁 쪽으로 반 사인 곡선만큼 나갔다 돌아온다(시트 장수만, 발밑 테는 그대로).
+  let lx = 0, ly = 0;
+  // 공성병은 땅에 놓인 병기를 쏘므로 내딛지 않는다(대포는 시트에서 뒤로 밀린다).
+  if (sheet && attacking && shot && !ROLES[UNIT_BY_ID[unit.id].role].minRange) {
+    const dx = shot.tx - (shot.c + 0.5), dy = shot.ty - (shot.r + 0.5), l = Math.hypot(dx, dy) || 1, k = Math.sin(Math.PI * Math.min(1, sinceShot / 0.32)) * LUNGE_PX;
+    lx = Math.round((dx / l) * k); ly = Math.round((dy / l) * k * 0.6);
+  }
   const img = sprite(unit.id, look, frame, { star });
   const bob = sheet ? 0 : Math.floor(t * 1.6 + unit.uid * 0.37) % 2 === 0 ? 0 : -1;
   const x = Math.round(gx(v, c + 0.5) - SPRITE_W / 2), feet = gy(v, r + 1) - 3;
@@ -537,13 +561,13 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const put = () => (sheet ? blit(ctx, sheet, 0, 0, SPRITE_W, SPRITE_H) : ctx.drawImage(img, 0, 0));
   if (!hold) {
     ctx.save();
-    if (flip) { ctx.translate(x + SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+    if (flip) { ctx.translate(x + lx + SPRITE_W, y + ly); ctx.scale(-1, 1); } else ctx.translate(x + lx, y + ly);
     put();
     ctx.restore();
   }
   const mirror = (px: number) => (flip ? x + SPRITE_W - px : x + px);
   if (!ov) return;
-  ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade });
+  ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade, keep: unit.keep });
 }
 
 /**
@@ -623,14 +647,15 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const id = enemyId(e), look = ENEMY_LOOKS[id];
   // 시트: 걷는 네 프레임(기절하면 선 채로). 못 읽었으면 예전 코드 도트로.
   const stunned = e.stunUntil > bt;
-  const sheet = sheetFrame(id, enemyStar(id), stunned ? 'idle' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
+  // 길을 따라 위로 가면 등을 보인다(걷기 뒷모습).
+  const p = enemyPos(e), ahead = pathPoint(e.d + 0.3);
+  const up = ahead.y < p.y - 0.01;
+  const sheet = sheetFrame(id, enemyStar(id), stunned ? 'idle' : up ? 'walkBack' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
   // 시트를 읽는 중이면 몸만 비워 두고 그림자·체력·상태·이름은 그린다(작은 코드 도트가 보였다가 바뀌지 않게).
   const hold = !sheet && sheetLoading(id);
   const frame: Frame = Math.floor(t * 5 + e.eid) % 2 ? 'walk' : 'idle';
   const img = sheet || hold ? null : sprite(id, look, frame, { banner: info.boss ? '#efc21a' : undefined, enemy: true });
-  const p = enemyPos(e);
   // 진행 방향을 바라본다: 위 변은 오른쪽, 아래 변은 왼쪽, 세로 변은 직전 방향 유지.
-  const ahead = pathPoint(e.d + 0.3);
   const faceLeft = ahead.x < p.x - 0.01 || (Math.abs(ahead.x - p.x) < 0.01 && p.x < 0);
   const k = info.boss ? 1.4 : 1;
   const cx = gx(v, p.x), feet = gy(v, p.y) + 8;
@@ -749,7 +774,9 @@ export interface DrawInput {
 }
 
 let world: HTMLCanvasElement | null = null;
-const SHOT: Record<Role, string> = { spear: '#fbf6ea', cavalry: '#ffe1a0', archer: '#efe3c2', strategist: '#c8b0ff' };
+const SHOT: Record<Role, string> = {
+  spear: '#fbf6ea', cavalry: '#ffe1a0', archer: '#efe3c2', strategist: '#c8b0ff', horsearcher: '#efe3c2', heavycav: '#ffc870', siege: '#c8b89a', crossbow: '#dfe6ee',
+};
 const TEXT_TONE = { gold: '#ffd760', leak: '#ff5a4a', crit: '#ff9a6a', heal: '#8af07a' } as const;
 /** 스킬 색: 가장 눈에 띄는 효과를 따른다. */
 const skillTone = (sk: SkillDef) =>
@@ -870,19 +897,34 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       const fx0 = gx(v, f.c + ox), fy0 = gy(v, f.r + oy);
       const tx = gx(v, f.tx), ty = gy(v, f.ty) - 4;
       const k = Math.min(1, age / 0.14);
-      if (f.role === 'archer' && k < 1) {
-        const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k - Math.sin(k * Math.PI) * 10;
-        const ang = Math.atan2(ty - fy0, tx - fx0);
-        line(ctx, x - Math.cos(ang) * 6, y - Math.sin(ang) * 6, x, y, '#6a4a2a'); dot(ctx, x + Math.cos(ang), y + Math.sin(ang), '#e6eaef');
+      if ((f.role === 'archer' || f.role === 'horsearcher' || f.role === 'crossbow') && k < 1) {
+        // 활은 포물선, 말 위의 활은 낮게, 쇠뇌는 곧게 빠르다(짧고 굵은 화살).
+        const bolt = f.role === 'crossbow', kk = bolt ? Math.min(1, k * 1.6) : k;
+        const x = fx0 + (tx - fx0) * kk, y = fy0 + (ty - fy0) * kk - Math.sin(kk * Math.PI) * (bolt ? 0 : f.role === 'horsearcher' ? 5 : 10);
+        const ang = Math.atan2(ty - fy0, tx - fx0), len = bolt ? 4 : 6;
+        line(ctx, x - Math.cos(ang) * len, y - Math.sin(ang) * len, x, y, bolt ? '#3a2a1e' : '#6a4a2a'); dot(ctx, x + Math.cos(ang), y + Math.sin(ang), SHOT[f.role] === '#efe3c2' ? '#e6eaef' : SHOT[f.role]);
+        if (bolt) line(ctx, x - Math.cos(ang) * len, y - Math.sin(ang) * len + 1, x, y + 1, '#3a2a1e');
+      } else if (f.role === 'siege') {
+        // 돌: 높이 날아가 떨어지고, 떨어진 자리에 흙먼지 고리가 퍼진다(튀는 피해 범위).
+        if (k < 1) {
+          const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k - Math.sin(k * Math.PI) * 26;
+          rect(ctx, x - 2, y - 2, 4, 4, '#6a625a'); rect(ctx, x - 1, y - 2, 2, 1, '#a89e90');
+        } else {
+          const r = Math.round((ROLES.siege.splash * T) * Math.min(1, (age - 0.14) / 0.08));
+          ctx.globalAlpha = Math.max(0, 1 - (age - 0.14) / 0.11);
+          for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; rect(ctx, tx + Math.cos(a) * r - 1, ty + Math.sin(a) * r - 1, 3, 2, f.crit ? '#ff9a6a' : SHOT.siege); }
+          ctx.globalAlpha = 1;
+        }
       } else if (f.role === 'strategist') {
         const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k;
         ctx.globalAlpha = k < 1 ? 1 : Math.max(0, 1 - (age - 0.14) / 0.11);
         rect(ctx, x - 3, y - 3, 6, 6, f.crit ? '#ff9a6a88' : '#9a7aff88'); rect(ctx, x - 1, y - 1, 3, 3, '#ffffff');
         ctx.globalAlpha = 1;
-      } else if (f.role === 'spear' || f.role === 'cavalry') {
+      } else if (f.role === 'spear' || f.role === 'cavalry' || f.role === 'heavycav') {
         const col = f.crit ? '#ff8a5a' : SHOT[f.role];
         if (Math.floor(age / 0.06) % 2 === 0) {
           if (f.role === 'cavalry') for (let i = -5; i <= 5; i++) dot(ctx, tx + Math.round(Math.sqrt(36 - i * i)) - 3, ty + i, col);
+          else if (f.role === 'heavycav') for (const rr of [6, 8]) for (let i = -rr; i <= rr; i++) dot(ctx, tx + Math.round(Math.sqrt(rr * rr - i * i)) - rr / 2, ty + i, col);
           else { line(ctx, tx - 8, ty + 2, tx + 3, ty - 2, col); line(ctx, tx - 8, ty + 3, tx + 3, ty - 1, col); }
         }
       }
@@ -954,6 +996,15 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.fillStyle = INK; screen.fillRect(Math.round(x - w / 2) - 1, Math.round(y - h / 2) - 1, w + 2, h + 2);
     screen.fillStyle = g.color; screen.fillRect(Math.round(x - w / 2), Math.round(y - h / 2), w, h);
     screen.fillStyle = '#120806'; screen.fillText(label, x, y + 1);
+    // 잠금(합성 재료로 쓰지 않는 유닛): 이름표 오른쪽에 자물쇠.
+    if (st.keep) {
+      const u = Math.max(1, Math.round(h / 7)), lx = Math.round(x + w / 2) + 2, ly = Math.round(y - h / 2);
+      screen.fillStyle = INK; screen.fillRect(lx - 1, ly - 1, 6 * u + 2, h + 2);
+      screen.fillStyle = '#e8eef4';
+      screen.fillRect(lx + u, ly, 4 * u, u); screen.fillRect(lx + u, ly, u, 3 * u); screen.fillRect(lx + 4 * u, ly, u, 3 * u);
+      screen.fillStyle = '#ffd76a'; screen.fillRect(lx, ly + 3 * u, 6 * u, h - 3 * u);
+      screen.fillStyle = INK; screen.fillRect(lx + Math.floor(2.5 * u), ly + 4 * u, u, Math.max(u, h - 6 * u));
+    }
   }
   screen.font = `${Math.max(11, Math.round(v.scale * 5.5))}px ${PIXEL}`;
   for (const f of analysis.formations) {

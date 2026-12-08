@@ -222,6 +222,10 @@ const WEAPONS: Record<Look['weapon'], WeaponDef> = {
   // 깃발(잔 다르크): 긴 깃대 끝의 흰 깃폭과 금 백합.
   banner: { col: 1, shaft: 'W', tip: ['.Y....', '.WMMMM', '.WMMGm', '.WMGMm', '.WMMMm', '.Wmm..'] },
   bow: { col: 0, tip: [] },
+  // 쇠뇌: 개머리 끝에 가로로 걸친 활. 투석기·대포는 대체 그림에서 망치처럼 든 방아틀로 줄여 그린다.
+  crossbow: { col: 2, grip: 4, tip: ['MWWWM', '.vWv.', '..W..', '..W..', '..u..'] },
+  catapult: { col: 2, grip: 6, tip: ['.uuu.', 'uWWWu', '.uuu.', '..W..', '..W..', '..W..', '..u..'] },
+  cannon: { col: 1, grip: 5, tip: ['.v.', 'vmv', 'vmv', 'vmv', 'GYG', '.u.'] },
 };
 
 function weapon(px: Px, look: Look, hand: [number, number], aim: Aim, top: number, pal: Palette) {

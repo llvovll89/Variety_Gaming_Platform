@@ -12,7 +12,8 @@ export type Hat =
   | 'hairpin' | 'ponytail' | 'topknot' | 'bandana' | 'headband' | 'wild' | 'bald'
   // 고금의 장수: 말총 볏 투구(그리스), 월계관, 실크해트, 줄무늬 두건(이집트), 왕관, 털모자(초원), 단발.
   | 'crested' | 'laurel' | 'tophat' | 'nemes' | 'kingcrown' | 'furcap' | 'bob';
-export type Weapon = 'glaive' | 'snake' | 'twin' | 'spear' | 'bow' | 'fan' | 'sword' | 'halberd' | 'axe' | 'whip' | 'staff' | 'club' | 'hoe' | 'mallet' | 'dagger' | 'scroll' | 'banner';
+/** crossbow는 쇠뇌(노병), catapult·cannon은 앞에 놓고 쏘는 투석기·대포(공성병). */
+export type Weapon = 'glaive' | 'snake' | 'twin' | 'spear' | 'bow' | 'fan' | 'sword' | 'halberd' | 'axe' | 'whip' | 'staff' | 'club' | 'hoe' | 'mallet' | 'dagger' | 'scroll' | 'banner' | 'crossbow' | 'catapult' | 'cannon';
 export type Beard = 'long' | 'full' | 'wild' | 'goatee' | 'mustache' | 'none';
 /** 얼굴: 무장은 짙은 눈썹, bold는 부릅뜬 둥근 눈(장비), old는 흰 눈썹과 주름, calm은 가는 눈, female은 큰 눈과 홍조. */
 export type Face = 'fierce' | 'bold' | 'calm' | 'old' | 'female';
@@ -49,6 +50,8 @@ export interface Look {
   tassel?: string;
   /** ★4부터 말에 입히는 마갑 천 색. 정하면 ★5에도 이 색을 쓴다(장수 표지). 없으면 옷 색, ★5는 붉은색. */
   caparison?: string;
+  /** 호표기: ★1부터 말에 마갑을 입힌다(★2까지는 쇠 테, ★3부터 금 테). */
+  barded?: boolean;
 }
 
 const INK = '#1b1512';
@@ -58,7 +61,7 @@ export const LOOKS: Record<string, Look> = {
   // 위: 푸른 쪽, 검은 쪽
   xuchu: { glyph: '許', build: 'bare', robe: '#6a4a2c', trim: '#3c5f9e', skin: '#e9b98a', hat: 'topknot', hatColor: INK, weapon: 'mallet', bulk: 1.45, gear: ['belly'], face: 'fierce', beard: 'mustache', beardColor: INK },
   xiahouyuan: { glyph: '淵', build: 'light', robe: '#3a6ab0', trim: '#e2b04a', armor: '#8a6a44', hat: 'helmet', hatColor: '#5c6878', weapon: 'bow', gear: ['quiver'], face: 'fierce', beard: 'goatee', beardColor: INK },
-  xiahoudun: { glyph: '惇', build: 'armor', robe: '#2a2f3a', trim: '#3a6fc4', armor: '#4e5562', hat: 'plume', hatColor: '#3e4756', weapon: 'spear', horse: '#2e2420', face: 'fierce', beard: 'full', beardColor: INK, eye: 'patch', mail: 'plate', plume: '#3a6fc4', tassel: '#2a2f3a', caparison: '#2a2f3a' },
+  xiahoudun: { glyph: '惇', build: 'armor', robe: '#2a2f3a', trim: '#3a6fc4', armor: '#4e5562', hat: 'plume', hatColor: '#3e4756', weapon: 'spear', horse: '#2e2420', face: 'fierce', beard: 'full', beardColor: INK, eye: 'patch', mail: 'plate', plume: '#3a6fc4', tassel: '#2a2f3a', caparison: '#2a2f3a', barded: true },
   guojia: { glyph: '郭', build: 'robe', robe: '#8fb0dc', trim: '#f2efe6', hat: 'crown', hatColor: '#2a2f3d', weapon: 'fan', gear: ['gourd'], face: 'calm', beard: 'none' },
   zhangliao: { glyph: '遼', build: 'armor', robe: '#28508f', trim: '#c9a64a', armor: '#9aa4b0', hat: 'winged', hatColor: '#3a4556', weapon: 'halberd', horse: '#e2ddd0', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'scale', caparison: '#28508f' },
   caocao: { glyph: '曹', build: 'robe', robe: '#1f3a6e', trim: '#d6a548', hat: 'lordcap', hatColor: '#1b1e26', weapon: 'sword', gear: ['cape'], cape: '#2a2230', face: 'calm', beard: 'goatee', beardColor: INK },
@@ -106,7 +109,7 @@ export const LOOKS: Record<string, Look> = {
   wuqi: { glyph: '起', build: 'armor', robe: '#24605e', trim: '#e2b04a', armor: '#8a8478', hat: 'helmet', hatColor: '#4a5a58', weapon: 'halberd', horse: '#5a4030', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
   baiqi: { glyph: '白', build: 'armor', robe: '#1e2a2e', trim: '#2a9a96', armor: '#3a3a44', hat: 'plume', hatColor: '#2a2a32', weapon: 'glaive', horse: '#e8e4d8', gear: ['cape'], cape: '#5a1e1e', face: 'fierce', beard: 'full', beardColor: INK, mail: 'plate', plume: '#8a1e1e', tassel: '#5a1e1e', caparison: '#1e2a2e' },
   sunwu: { glyph: '武', build: 'robe', robe: '#d6cca8', trim: '#1f6a68', hat: 'scholar', hatColor: '#24403e', weapon: 'scroll', face: 'old', beard: 'long', beardColor: '#e8e4da' },
-  sunbin: { glyph: '臏', build: 'robe', robe: '#2a5a58', trim: '#e2d6b0', hat: 'scholar', hatColor: '#1f3a38', weapon: 'staff', face: 'old', beard: 'goatee', beardColor: '#e8e4da' },
+  sunbin: { glyph: '臏', build: 'robe', robe: '#2a5a58', trim: '#e2d6b0', hat: 'scholar', hatColor: '#1f3a38', weapon: 'crossbow', face: 'old', beard: 'goatee', beardColor: '#e8e4da' },
   wangjian: { glyph: '翦', build: 'armor', robe: '#1e2a2e', trim: '#2a9a96', armor: '#5a5a62', hat: 'helmet', hatColor: '#3a3a42', weapon: 'spear', gear: ['cape'], cape: '#3a2020', face: 'old', beard: 'full', beardColor: '#dcd8cf', mail: 'leather' },
   wuzixu: { glyph: '胥', build: 'armor', robe: '#2a6a66', trim: '#f0d58a', armor: '#7a6a58', hat: 'topknot', hatColor: '#eeece6', hair: '#eeece6', weapon: 'sword', horse: '#e8e4d8', face: 'fierce', beard: 'long', beardColor: '#eeece6', mail: 'scale' },
   limu: { glyph: '牧', build: 'armor', robe: '#2a6a66', trim: '#e2b04a', armor: '#6a6a5a', hat: 'helmet', hatColor: '#4a5450', weapon: 'bow', gear: ['quiver', 'cape'], cape: '#3a4a48', face: 'calm', beard: 'full', beardColor: INK, mail: 'leather' },
@@ -116,7 +119,7 @@ export const LOOKS: Record<string, Look> = {
   yuji: { glyph: '虞', build: 'dress', robe: '#9e2a3a', trim: '#f2c94e', hat: 'hairpin', hatColor: INK, weapon: 'twin', gear: ['shawl'], face: 'female', beard: 'none' },
   yingbu: { glyph: '黥', build: 'armor', robe: '#5a3020', trim: '#d9822b', armor: '#6a5a4a', hat: 'helmet', hatColor: '#4a4038', weapon: 'glaive', horse: '#3a2a20', face: 'fierce', beard: 'full', beardColor: INK, mail: 'leather' },
   hanxin: { glyph: '韓', build: 'armor', robe: '#c86a2a', trim: '#f0d58a', armor: '#9aa4b0', hat: 'lordcap', hatColor: '#2a2a30', weapon: 'sword', gear: ['cape'], cape: '#5a2a1a', face: 'calm', beard: 'mustache', beardColor: INK, mail: 'scale' },
-  xiangyu: { glyph: '項', build: 'armor', robe: '#2a1a14', trim: '#d9822b', armor: '#3a3236', hat: 'plume', hatColor: '#2a2428', weapon: 'halberd', horse: '#1e1a1c', bulk: 1.3, gear: ['cape'], cape: '#8a1e1e', face: 'bold', beard: 'mustache', beardColor: INK, mail: 'plate', plume: '#8a1e1e', tassel: '#8a1e1e', caparison: '#2a1a14' },
+  xiangyu: { glyph: '項', build: 'armor', robe: '#2a1a14', trim: '#d9822b', armor: '#3a3236', hat: 'plume', hatColor: '#2a2428', weapon: 'halberd', horse: '#1e1a1c', bulk: 1.3, gear: ['cape'], cape: '#8a1e1e', face: 'bold', beard: 'mustache', beardColor: INK, mail: 'plate', plume: '#8a1e1e', tassel: '#8a1e1e', caparison: '#2a1a14', barded: true },
   zifang: { glyph: '房', build: 'robe', robe: '#e8e0c8', trim: '#c86a2a', hat: 'crown', hatColor: '#3a2a24', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
   jibu: { glyph: '季', build: 'armor', robe: '#4a2a1e', trim: '#d9822b', armor: '#5a4a3a', hat: 'bald', hatColor: '#e9c49a', weapon: 'spear', face: 'fierce', beard: 'full', beardColor: INK, mail: 'leather' },
   pengyue: { glyph: '越', build: 'light', robe: '#6a4a2a', trim: '#d9822b', armor: '#5a4030', hat: 'headband', hatColor: '#c9682a', weapon: 'bow', gear: ['quiver'], face: 'fierce', beard: 'goatee', beardColor: INK, mail: 'leather' },
@@ -127,26 +130,30 @@ export const LOOKS: Record<string, Look> = {
   cleopatra: { glyph: '克', build: 'dress', robe: '#f2ecd8', trim: '#2a8a9a', skin: '#d9a878', hat: 'nemes', hatColor: '#2a5a9a', hair: INK, weapon: 'staff', gear: ['shawl'], face: 'female', beard: 'none' },
   hannibal: { glyph: '尼', build: 'armor', robe: '#6a3a1e', trim: '#e2b04a', armor: '#a08050', skin: '#c99a6a', hat: 'helmet', hatColor: '#8a7040', weapon: 'spear', horse: '#9aa0a8', face: 'fierce', eye: 'patch', beard: 'full', beardColor: INK, mail: 'scale', caparison: '#6a3a1e' },
   caesar: { glyph: '凱', build: 'robe', robe: '#f2efe6', trim: '#7a2a6e', hat: 'laurel', hatColor: '#c9a64a', hair: '#5a4a3a', weapon: 'sword', gear: ['cape'], cape: '#7a2a6e', face: 'calm', beard: 'none' },
-  alexander: { glyph: '亞', build: 'armor', robe: '#e8e4da', trim: '#2a5aa0', armor: '#d6a548', hat: 'crested', hatColor: '#cfd5de', hair: '#c9a060', weapon: 'spear', horse: '#1e1a1c', gear: ['cape'], cape: '#7a1e2a', face: 'fierce', beard: 'none', mail: 'muscle', plume: '#f2efe6' },
+  alexander: { glyph: '亞', build: 'armor', robe: '#e8e4da', trim: '#2a5aa0', armor: '#d6a548', hat: 'crested', hatColor: '#cfd5de', hair: '#c9a060', weapon: 'spear', horse: '#1e1a1c', gear: ['cape'], cape: '#7a1e2a', face: 'fierce', beard: 'none', mail: 'muscle', plume: '#f2efe6', barded: true },
   hector: { glyph: '赫', build: 'armor', robe: '#7a2a2a', trim: '#e2b04a', armor: '#b08040', skin: '#e8b890', hat: 'crested', hatColor: '#c8a050', weapon: 'spear', gear: ['shield'], face: 'calm', beard: 'full', beardColor: '#3a2618', mail: 'muscle', plume: '#3a2618' },
   scipio: { glyph: '庇', build: 'armor', robe: '#e8e4da', trim: '#a8282a', armor: '#b8a080', hat: 'helmet', hatColor: '#a08850', hair: '#5a4a3a', weapon: 'sword', horse: '#8a6a4a', gear: ['cape'], cape: '#a8282a', face: 'calm', beard: 'none', mail: 'plate', plume: '#a8282a' },
-  archimedes: { glyph: '基', build: 'robe', robe: '#e8e4d8', trim: '#3a5a8a', skin: '#e8b890', hat: 'bald', hatColor: '#e8b890', weapon: 'staff', face: 'old', beard: 'long', beardColor: '#e8e6df' },
+  archimedes: { glyph: '基', build: 'robe', robe: '#e8e4d8', trim: '#3a5a8a', skin: '#e8b890', hat: 'bald', hatColor: '#e8b890', weapon: 'catapult', face: 'old', beard: 'long', beardColor: '#e8e6df' },
   achilles: { glyph: '希', build: 'armor', robe: '#e8e0c8', trim: '#2a4a8a', armor: '#c9a64a', skin: '#e8b890', hat: 'headband', hatColor: '#2a4a8a', hair: '#d8b060', weapon: 'spear', gear: ['shield'], face: 'fierce', beard: 'none', mail: 'muscle' },
   // 전설: 저마다 다른 땅의 빛깔.
   robinhood: { glyph: '羅', build: 'light', robe: '#4a7a3a', trim: '#a08050', armor: '#6a5a3a', hat: 'hood', hatColor: '#3f6a32', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'goatee', beardColor: '#6a4a2a', mail: 'leather' },
   jack: { glyph: '傑', build: 'robe', robe: '#2a2a32', trim: '#8a1e2a', skin: '#ead6c0', hat: 'tophat', hatColor: '#1e1e24', weapon: 'dagger', gear: ['cape'], cape: '#16161c', face: 'calm', beard: 'mustache', beardColor: INK },
   joan: { glyph: '貞', build: 'armor', robe: '#2a4aa0', trim: '#e2d68a', armor: '#cdd5de', hat: 'bob', hatColor: '#8a5a2a', hair: '#8a5a2a', weapon: 'banner', face: 'female', beard: 'none', mail: 'plate' },
-  attila: { glyph: '阿', build: 'light', robe: '#6a4a2a', trim: '#c9a64a', armor: '#5a4a3a', hat: 'furcap', hatColor: '#7a2a2a', weapon: 'sword', horse: '#6a4a30', face: 'fierce', beard: 'goatee', beardColor: INK, mail: 'leather' },
+  attila: { glyph: '阿', build: 'light', robe: '#6a4a2a', trim: '#c9a64a', armor: '#5a4a3a', hat: 'furcap', hatColor: '#7a2a2a', weapon: 'bow', gear: ['quiver'], horse: '#6a4a30', face: 'fierce', beard: 'goatee', beardColor: INK, mail: 'leather' },
   arthur: { glyph: '瑟', build: 'armor', robe: '#2a3a8a', trim: '#e2b04a', armor: '#c8d0da', hat: 'kingcrown', hatColor: '#e2b04a', hair: '#8a6a3a', weapon: 'sword', gear: ['cape'], cape: '#2a3a8a', face: 'calm', beard: 'full', beardColor: '#8a6a3a', mail: 'plate', caparison: '#2a3a8a' },
   genghis: { glyph: '成', build: 'light', robe: '#34588a', trim: '#d6a548', armor: '#7a5a3a', hat: 'furcap', hatColor: '#3a5a8a', weapon: 'bow', horse: '#c8b894', gear: ['quiver'], face: 'fierce', beard: 'goatee', beardColor: INK, mail: 'leather', caparison: '#34588a' },
-  napoleon: { glyph: '拿', build: 'light', robe: '#2a3a6a', trim: '#e2b04a', armor: '#2a3a6a', hat: 'tophat', hatColor: '#1e1e24', hair: '#3a2a1a', weapon: 'sword', gear: ['cape'], cape: '#8a1e2a', face: 'calm', beard: 'none' },
+  napoleon: { glyph: '拿', build: 'light', robe: '#2a3a6a', trim: '#e2b04a', armor: '#2a3a6a', hat: 'tophat', hatColor: '#1e1e24', hair: '#3a2a1a', weapon: 'cannon', gear: ['cape'], cape: '#8a1e2a', face: 'calm', beard: 'none' },
   saladin: { glyph: '撒', build: 'light', robe: '#e8e4da', trim: '#2a7a4a', armor: '#b8a070', hat: 'hood', hatColor: '#e8e4da', weapon: 'sword', horse: '#e8e0d0', gear: ['cape'], cape: '#2a7a4a', face: 'calm', beard: 'full', beardColor: INK, mail: 'scale' },
   richard: { glyph: '獅', build: 'armor', robe: '#c4342c', trim: '#e2b04a', armor: '#c8d0da', hat: 'helmet', hatColor: '#c8d0da', hair: '#c87a3a', weapon: 'axe', gear: ['shield'], face: 'fierce', beard: 'full', beardColor: '#c87a3a', mail: 'plate' },
-  williamtell: { glyph: '泰', build: 'light', robe: '#b8322a', trim: '#f2efe6', armor: '#6a5a3a', hat: 'furcap', hatColor: '#4a6a3a', hair: '#6a4a2a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'full', beardColor: '#6a4a2a', mail: 'leather' },
+  williamtell: { glyph: '泰', build: 'light', robe: '#b8322a', trim: '#f2efe6', armor: '#6a5a3a', hat: 'furcap', hatColor: '#4a6a3a', hair: '#6a4a2a', weapon: 'crossbow', gear: ['quiver'], face: 'calm', beard: 'full', beardColor: '#6a4a2a', mail: 'leather' },
   // 이름 없는 병사(일반·숙련·정예): 세력 빛깔 없이 흙빛·쇳빛. 등급은 ★1~3 차림(망토·금 허리띠)으로 읽는다.
   'troop-spear': { glyph: '槍', build: 'armor', robe: '#7a5a3a', trim: '#b89a5a', armor: '#6e665c', hat: 'helmet', hatColor: '#5e5a52', weapon: 'spear', face: 'fierce', beard: 'none' },
   'troop-cavalry': { glyph: '騎', build: 'light', robe: '#5a6470', trim: '#b89a5a', armor: '#7a6a58', hat: 'helmet', hatColor: '#4e5258', weapon: 'sword', horse: '#8a6a4a', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
   'troop-archer': { glyph: '弓', build: 'light', robe: '#6a7448', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#5a4a3a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'none', mail: 'leather' },
+  'troop-horsearcher': { glyph: '射', build: 'light', robe: '#7a5a3a', trim: '#b89a5a', armor: '#6a5a44', hat: 'furcap', hatColor: '#5a4632', weapon: 'bow', horse: '#a07a50', gear: ['quiver'], face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
+  'troop-heavycav': { glyph: '豹', build: 'armor', robe: '#3a3a44', trim: '#b89a5a', armor: '#5a606a', hat: 'plume', hatColor: '#4a5058', weapon: 'glaive', horse: '#3a2e28', face: 'fierce', beard: 'full', beardColor: INK, mail: 'plate', barded: true },
+  'troop-siege': { glyph: '砲', build: 'light', robe: '#6a5a44', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#8a3a2a', weapon: 'catapult', face: 'bold', beard: 'full', beardColor: INK, mail: 'leather' },
+  'troop-crossbow': { glyph: '弩', build: 'armor', robe: '#5a5a40', trim: '#b89a5a', armor: '#6a645a', hat: 'helmet', hatColor: '#585650', weapon: 'crossbow', gear: ['quiver'], face: 'calm', beard: 'none', mail: 'lamellar' },
   'troop-strategist': { glyph: '謀', build: 'robe', robe: '#8a7a5a', trim: '#e2d6b0', hat: 'scholar', hatColor: '#3a3430', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
 };
 

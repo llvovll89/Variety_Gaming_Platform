@@ -19,7 +19,9 @@ for (let i = 0; i < list.length; i += per) {
   const row = [];
   for (const id of list.slice(i, i + per)) {
     const A = anims(LOOKS[id]);
-    for (const s of S) row.push(frame(LOOKS[id], A[anim][Math.min(+fi, A[anim].length - 1)], s).rgba());
+    // 뒷모습(idleBack 등)은 앞 동작의 포즈를 시점만 돌려 그린다.
+    const back = anim.endsWith('Back'), poses = A[back ? anim.slice(0, -4) : anim];
+    for (const s of S) row.push(frame(LOOKS[id], poses[Math.min(+fi, poses.length - 1)], s, back).rgba());
   }
   while (row.length < per * S.length) row.push(new Uint8ClampedArray(FW * FH * 4));
   rows.push(row);
