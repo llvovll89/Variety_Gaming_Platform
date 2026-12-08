@@ -2,36 +2,39 @@
 export type Faction = 'wei' | 'shu' | 'wu' | 'qun' | 'zhou' | 'chu' | 'west' | 'legend';
 export type Role = 'sword' | 'spear' | 'cavalry' | 'archer' | 'strategist';
 
-export const ROWS = 8;
-export const COLS = 8;
+/** 진지(필드) 7×5. 참고 게임과 같다(2026-12-08, 참고 게임 맞추기 3단계. 예전 8×8). */
+export const ROWS = 5;
+export const COLS = 7;
 /** 대기열 칸. 참고작 병영과 같다. */
 export const BENCH = 9;
-/** 격자에 함께 설 수 있는 유닛 수. 참고작 필드(7×5)와 같은 35명. */
-export const FIELD_MAX = 35;
+/** 격자에 함께 설 수 있는 유닛 수. 진지 칸 수와 같은 35명. */
+export const FIELD_MAX = ROWS * COLS;
+/** 길에 붙은 가장자리 칸(20칸). 근접 병과(검·창)는 여기에만 선다. */
+export const isEdge = (r: number, c: number) => r === 0 || c === 0 || r === ROWS - 1 || c === COLS - 1;
 /**
- * 순환로: 진지를 두 겹으로 감는 길. 안쪽 고리는 격자에 붙어(-0.5, COLS+0.5) 돌고, 바깥 고리는 그 한 칸 밖(-1.5, COLS+1.5)을 돈다.
- * 적은 왼쪽 위 갈림길(-0.5,-0.5)에서 출발해 안쪽 고리를 시계 방향으로 한 바퀴 돌고, 갈림길에서 위로 빠져
- * 바깥 고리를 시계 방향으로 한 바퀴 돈 뒤 갈림길로 돌아온다(두 흐름이 갈림길에서 엇갈린다).
- * 성은 바깥 고리 왼쪽 변 가운데에 붙어 있어, 한 순환(LAP칸)에 한 번, 두 고리를 다 돈 끝에 성을 친다. 죽을 때까지 계속 돈다.
- * 창병(사거리 1.6)은 안쪽 고리에만 닿고, 바깥 고리는 기병·궁병·책사의 몫이다.
+ * 순환로: 진지를 한 겹으로 감는 길(9×7 타일 고리, 격자에서 반 칸 밖 -0.5·COLS+0.5 위를 지난다). 참고 게임과 같다.
+ * 적은 왼쪽 위 모퉁이(-0.5,-0.5)로 내려와 시계 방향으로 돈다. 성은 왼쪽 변 가운데에 붙어 있어,
+ * 처음 지날 때는 그냥 지나고 두 바퀴째 성문에 닿으면 성 HP를 깎고 사라진다(CASTLE_D, 약 두 바퀴).
+ * 마지막 웨이브의 장각만은 사라지지 않고 한 바퀴(LAP)마다 다시 성을 친다.
+ * 예전에는 8×8 진지를 두 겹 고리(한 순환 80칸)가 감쌌다.
  */
 const WAYPOINTS: readonly (readonly [number, number])[] = [
-  [-0.5, -0.5], [COLS + 0.5, -0.5], [COLS + 0.5, ROWS + 0.5], [-0.5, ROWS + 0.5], [-0.5, -1.5],
-  [COLS + 1.5, -1.5], [COLS + 1.5, ROWS + 1.5], [-1.5, ROWS + 1.5], [-1.5, -0.5], [-0.5, -0.5],
+  [-0.5, -0.5], [COLS + 0.5, -0.5], [COLS + 0.5, ROWS + 0.5], [-0.5, ROWS + 0.5], [-0.5, -0.5],
 ];
 const SEGMENTS = WAYPOINTS.slice(1).map((to, i) => {
   const from = WAYPOINTS[i];
   return { from, to, len: Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) };
 });
+/** 고리 한 바퀴(28칸). */
 export const LAP = SEGMENTS.reduce((sum, seg) => sum + seg.len, 0);
 /** 성문 높이(격자 좌표 y). */
 const CASTLE_Y = ROWS / 2;
-/** 성문 앞: 바깥 고리 왼쪽 변(밑에서 올라가는 변)에서 CASTLE_Y가 되는 거리. */
-export const CASTLE_D = LAP - SEGMENTS[SEGMENTS.length - 1].len - (CASTLE_Y - WAYPOINTS[WAYPOINTS.length - 2][1]);
-/** 적은 갈림길 위쪽 황건 진영에서 이만큼 걸어 내려와 순환로에 들어선다(거리 -SPAWN_LEAD에서 태어난다). */
+/** 성문 앞: 두 바퀴째 왼쪽 변(밑에서 올라가는 변)에서 CASTLE_Y가 되는 거리(53칸). */
+export const CASTLE_D = 2 * LAP - (CASTLE_Y - WAYPOINTS[0][1]);
+/** 적은 왼쪽 위 모퉁이 위쪽 황건 진영에서 이만큼 걸어 내려와 순환로에 들어선다(거리 -SPAWN_LEAD에서 태어난다). */
 export const SPAWN_LEAD = 2;
 
-/** 순환로 위 거리 d의 좌표(칸 단위, 격자 왼쪽 위가 0,0). 음수 d는 진영에서 갈림길로 내려오는 길. */
+/** 순환로 위 거리 d의 좌표(칸 단위, 격자 왼쪽 위가 0,0). 음수 d는 진영에서 왼쪽 위 모퉁이로 내려오는 길. */
 export function pathPoint(d: number): { x: number; y: number } {
   const [x0, y0] = WAYPOINTS[0];
   if (d < 0) return { x: x0, y: y0 + d };
@@ -71,10 +74,10 @@ export const ALL_FACTIONS: readonly Faction[] = [...THREE_KINGDOMS, ...ANCIENTS]
 
 /**
  * 병과 다섯(2026-12-08, 참고 게임 맞추기 2단계). 참고 게임과 같은 쿨다운·사거리·피해 계수·특수다.
- * 사거리는 칸 가운데에서 적까지 잰 칸 수. 검·창은 근접이라 길에 붙은 가장자리 칸에 둬야 닿는다(3단계에서 가장자리에만 서게 묶는다).
+ * 사거리는 칸 가운데에서 적까지 잰 칸 수. 검·창은 근접이라 길에 붙은 가장자리 칸에만 선다(3단계, engine `canStand`).
  *  - 검: 짧고 빠르게 세게 벤다. 한 대 피해가 가장 크다.
- *  - 창: 느리지만 맞은 적 뒤로 둘을 더 꿰뚫는다(pierce).
- *  - 기병: 아주 빠르게 여러 번 치고, 바깥 고리까지 닿는다.
+ *  - 창: 느리지만 맞은 적 뒤를 줄지어 따라오는 둘을 더 꿰뚫는다(pierce).
+ *  - 기병: 아주 빠르게 여러 번 치고, 가장자리에서 길을 따라 두 칸 옆까지 닿는다.
  *  - 궁: 가장 멀리 닿는다.
  *  - 책략: 한 대는 약하지만 과녁 둘레(splash)를 함께 치고, 맞은 적을 느리게 하며(slow), 받는 피해를 늘린다(vuln, 등급별).
  * 예전 여덟 병종(창병·기병·궁병·책사·궁기병·호표기·공성병·노병)은 이 다섯으로 합쳤다.
@@ -85,7 +88,7 @@ export interface RoleDef {
   cd: number;
   /** 피해 계수(1초에 넣는 피해의 비율, 참고 게임의 계수 × 보정). 한 대 피해 = 공격력 × coef × cd. */
   coef: number;
-  /** 길에 붙어야 닿는 근접 병과. 3단계(7×5 맵)에서 가장자리 칸에만 서게 묶을 때 쓴다. */
+  /** 근접 병과. 길에 붙은 가장자리 칸에만 선다(engine `canStand`). */
   melee: boolean;
   /** 과녁 둘레 이 칸 안의 적도 같은 피해로 친다. */
   splash?: number;
@@ -789,8 +792,11 @@ export const counterOf = (role: Role, cls: EnemyClass | undefined, boss = false)
   const k = (ROLE_CYCLE.indexOf(cls) - ROLE_CYCLE.indexOf(role) + 5) % 5;
   return Math.max(0.1, 1 + (boss ? BOSS_COUNTER_STEP : COUNTER_STEP)[k]);
 };
-/** 적 걸음 바탕(칸/초, 참고 게임 2칸/초를 두 겹 길에 맞춰 늘린 값). 기병은 1.1배, 우두머리는 0.65배. */
-const WALK = 2.4;
+/**
+ * 적 걸음 바탕(칸/초). 기병은 1.1배, 우두머리는 0.65배. 참고 게임은 2칸/초로 약 61.5칸을 31초에 걷는다.
+ * 우리 길은 진영에서 성까지 SPAWN_LEAD + CASTLE_D = 55칸이라 같은 31초가 되게 1.8로 둔다.
+ */
+const WALK = 1.8;
 export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; boss?: boolean; cls?: EnemyClass }> = {
   // 참고 게임처럼 병과가 달라도 체력·걸음이 같다(기병만 조금 빠르다). hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).
   // 성에 닿으면 깎는 양은 등급으로 정한다(ENEMY_TIERS, BOSS_LEAK).
@@ -838,8 +844,11 @@ export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: numb
  */
 export type Difficulty = 'easy' | 'hard';
 export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
-/** 어려움의 적 체력 바탕과 곡선. 쉬움은 체력만 EASY_HP배(참고 게임과 같다). 봇 승률로 맞춘다. */
-const HARD_HP = 1.3;
+/**
+ * 어려움의 적 체력 바탕과 곡선. 쉬움은 체력만 EASY_HP배(참고 게임과 같다). 봇 승률로 맞춘다.
+ * 1.45: 7×5 진지·한 겹 길(3단계)에서 궁병·책사가 가운데서도 길에 닿아 1.3이면 봇 평정이 32%로 뛰었다. 1.45로 13%(60판).
+ */
+const HARD_HP = 1.45;
 const EASY_HP = 0.7;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {

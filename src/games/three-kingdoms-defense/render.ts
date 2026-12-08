@@ -5,12 +5,12 @@ import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheet
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 
 /**
- * 24×24 도트 타일 전장. 가운데 8×8 진지, 그 둘레를 두 겹으로 감는 흙길(안쪽·바깥 고리, 사이에 목책), 왼쪽에 성.
+ * 24×24 도트 타일 전장. 가운데 7×5 진지, 그 둘레를 한 겹으로 감는 흙길(바깥쪽에 목책), 왼쪽에 성.
  * 90년대 SRPG 전장 지도의 결을 따른다: 빛은 왼쪽 위에서 오고, 풀·흙은 4×4 체크 디더로 짙고 옅은 얼룩을 섞고,
  * 숲은 둥근 활엽수를 무리 지어 겹쳐 심고, 성은 비스듬히 내려다본 성벽(윗면과 앞면)과 기와 문루로 짓는다.
  * 원작 지도를 베끼지 않고 장르의 시점·명암만 따른다.
  * 세계를 작은 캔버스에 그리고 화면에서 키운다(번짐 없이). 글자(깃발 한자, 등급표, 이름, 숫자)만 화면 해상도로 덧쓴다.
- * 좌표: "격자 좌표"는 진지 왼쪽 위가 (0,0)인 칸 단위. 안쪽 고리는 -0.5와 COLS+0.5, 바깥 고리는 -1.5와 COLS+1.5 위를 지난다.
+ * 좌표: "격자 좌표"는 진지 왼쪽 위가 (0,0)인 칸 단위. 길은 -0.5와 COLS+0.5(ROWS+0.5) 위를 지난다.
  */
 const T = 24;
 /**
@@ -33,15 +33,17 @@ function blit(ctx: Ctx, f: NonNullable<ReturnType<typeof sheetFrame>>, dx: numbe
 const INK = '#1b1512';
 const SERIF = "'Nanum Myeongjo', Batang, serif";
 const PIXEL = "Galmuri11, 'Nanum Myeongjo', sans-serif";
-/** 길 두 겹을 포함한 판의 칸 수. */
-const BOARD = COLS + 4;
+/** 진지 둘레의 길 폭(칸). 판 = 진지 + 사방 PAD칸. */
+const PAD = 1;
+const BOARD_W = COLS + PAD * 2;
+const BOARD_H = ROWS + PAD * 2;
 /** 성의 너비(칸). 넓은 화면은 성을 CASTLE_SHOW칸까지 보여 준다. */
 const CASTLE_W = 4;
 const CASTLE_SHOW = 3;
 
 export interface View {
   w: number; h: number; scale: number; cols: number; rows: number;
-  /** 바깥 고리 왼쪽 위 타일(세계 타일 좌표). */
+  /** 길 고리 왼쪽 위 타일(세계 타일 좌표). */
   bx: number; by: number;
   offX: number; offY: number;
   /** 실제로 적용된 끌어 옮김(화면 화소). 세계 밖이 보이지 않게 줄인 뒤의 값이다. */
@@ -56,7 +58,7 @@ export const ZOOM_MAX = 2.5;
 
 /** 배율: 3배 이상은 정수, 2~3배는 1/4 단위. 그보다 작으면(휴대폰) 판이 화면 폭에 꽉 차도록 끊지 않는다. */
 const fitScale = (w: number, h: number, show: number) => {
-  const s = Math.min(w / ((BOARD + show + 0.3) * T), h / ((BOARD + 1) * T));
+  const s = Math.min(w / ((BOARD_W + show + 0.3) * T), h / ((BOARD_H + 1) * T));
   return s >= 3 ? Math.floor(s) : s >= 2 ? Math.floor(s * 4) / 4 : Math.max(0.6, s);
 };
 /** 확대한 배율은 2배 이상이면 1/4 단위로 맞춰 도트가 고르게 커지게 한다. */
@@ -72,11 +74,11 @@ export function viewOf(w: number, h: number, cam: Camera = NO_CAMERA): View {
   const least = fit * ZOOM_MIN;
   let cols = Math.ceil(w / (T * least)) + 3, rows = Math.ceil(h / (T * least)) + 3;
   // 성 왼쪽과 판 위(황건 진영)에 늘 땅이 있도록 판을 오른쪽·아래로 민다. 세계가 화면보다 커도 된다.
-  const bx = Math.max(CASTLE_W + 2, Math.round(cols / 2 - BOARD / 2 + show / 2));
-  const by = Math.max(3, Math.round(rows / 2 - BOARD / 2));
-  cols = Math.max(cols, bx + BOARD + 3); rows = Math.max(rows, by + BOARD + 3);
+  const bx = Math.max(CASTLE_W + 2, Math.round(cols / 2 - BOARD_W / 2 + show / 2));
+  const by = Math.max(3, Math.round(rows / 2 - BOARD_H / 2));
+  cols = Math.max(cols, bx + BOARD_W + 3); rows = Math.max(rows, by + BOARD_H + 3);
   // 보일 부분(판 + 성의 show칸)이 화면 가운데에 오도록 세계를 민 뒤 끌어 옮긴 만큼 더 민다. 세계 끝이 화면 안으로 들어오지 않게 막는다.
-  const baseX = Math.round(w / 2 - (bx + BOARD / 2 - show / 2) * T * scale), baseY = Math.round(h / 2 - (by + BOARD / 2) * T * scale);
+  const baseX = Math.round(w / 2 - (bx + BOARD_W / 2 - show / 2) * T * scale), baseY = Math.round(h / 2 - (by + BOARD_H / 2) * T * scale);
   const clamp = (off: number, screen: number, world: number) => (world <= screen ? Math.round((screen - world) / 2) : Math.min(0, Math.max(screen - world, off)));
   const offX = clamp(baseX + Math.round(cam.panX), w, cols * T * scale), offY = clamp(baseY + Math.round(cam.panY), h, rows * T * scale);
   return { w, h, scale, cols, rows, bx, by, offX, offY, panX: offX - baseX, panY: offY - baseY };
@@ -101,8 +103,8 @@ export function panBy(w: number, h: number, cam: Camera, dx: number, dy: number)
 }
 
 /** 격자 좌표 → 세계 화소. */
-const gx = (v: View, x: number) => (v.bx + 2 + x) * T;
-const gy = (v: View, y: number) => (v.by + 2 + y) * T;
+const gx = (v: View, x: number) => (v.bx + PAD + x) * T;
+const gy = (v: View, y: number) => (v.by + PAD + y) * T;
 const sx = (v: View, x: number) => v.offX + x * v.scale;
 const sy = (v: View, y: number) => v.offY + y * v.scale;
 
@@ -112,8 +114,8 @@ export function cellBox(v: View, r: number, c: number) {
 }
 
 export function cellAt(v: View, x: number, y: number): { r: number; c: number } | null {
-  const c = Math.floor((x - v.offX) / v.scale / T) - v.bx - 2;
-  const r = Math.floor((y - v.offY) / v.scale / T) - v.by - 2;
+  const c = Math.floor((x - v.offX) / v.scale / T) - v.bx - PAD;
+  const r = Math.floor((y - v.offY) / v.scale / T) - v.by - PAD;
   return r >= 0 && r < ROWS && c >= 0 && c < COLS ? { r, c } : null;
 }
 
@@ -170,14 +172,14 @@ const CAMP = ['#5a4430', '#664e36', '#72583c', '#7e6244'].map(rgb);
 const WATER = ['#29507e', '#33608f', '#3f71a1', '#5a8cbc', '#8ab4dc'].map(rgb);
 type Ground = 'grass' | 'road' | 'camp' | 'water';
 
-/** 바깥 고리 바깥쪽에 서는 목책의 틈: 갈림길에서 두 흐름이 엇갈리는 자리(왼쪽 위 칸의 위·왼쪽 변). */
+/** 세계 타일의 땅: 진지, 길(고리와 황건 진영에서 내려오는 길), 아래쪽 물, 나머지 풀. */
 function groundOf(v: View, road: Set<string>, tx: number, ty: number): Ground {
   if (tx < 0 || ty < 0 || tx >= v.cols || ty >= v.rows) return 'grass';
-  const i = tx - v.bx - 2, j = ty - v.by - 2;
+  const i = tx - v.bx - PAD, j = ty - v.by - PAD;
   if (i >= 0 && i < COLS && j >= 0 && j < ROWS) return 'camp';
-  // 황건 진영에서 갈림길로 내려오는 길(세계 맨 위까지).
-  if (road.has(`${i},${j}`) || (i === -1 && j < -2)) return 'road';
-  if (ty >= v.rows - 2 && (i < -3 || i > COLS + 2 || ty >= v.rows - 1)) return 'water';
+  // 황건 진영에서 왼쪽 위 모퉁이로 내려오는 길(세계 맨 위까지).
+  if (road.has(`${i},${j}`) || (i === -1 && j < -1)) return 'road';
+  if (ty >= v.rows - 2 && (i < -2 || i > COLS + 1 || ty >= v.rows - 1)) return 'water';
   return 'grass';
 }
 
@@ -265,7 +267,7 @@ function chevrons(ctx: Ctx, v: View) {
 }
 
 /**
- * 목책: 안쪽 고리와 바깥 고리 사이에 박은 말뚝 울타리. 갈림길(왼쪽 위 칸의 위·왼쪽 변)만 트여 있다.
+ * 목책: 길 바깥쪽에 박은 말뚝 울타리. 위·오른쪽·아래를 두르고, 적이 내려오는 왼쪽 위 모퉁이만 트여 있다. 왼쪽은 성벽이 막는다.
  * 가로 목책은 말뚝 앞면이, 세로 목책은 말뚝 머리가 줄지어 보인다.
  */
 function palisade(ctx: Ctx, v: View) {
@@ -284,11 +286,10 @@ function palisade(ctx: Ctx, v: View) {
   };
   hRun(gy(v, -1), gx(v, 0), gx(v, COLS + 1));
   hRun(gy(v, ROWS + 1), gx(v, -1), gx(v, COLS + 1) + 1);
-  vRun(gx(v, -1), gy(v, 0), gy(v, ROWS + 1));
   vRun(gx(v, COLS + 1), gy(v, -1), gy(v, ROWS + 1));
 }
 
-/** 진지 둘레의 낮은 흙둑(진지와 안쪽 고리 사이). */
+/** 진지 둘레의 낮은 흙둑(진지와 길 사이). */
 function campBank(ctx: Ctx, v: View) {
   const x0 = gx(v, 0), y0 = gy(v, 0), w = COLS * T, h = ROWS * T;
   rect(ctx, x0 - 2, y0 - 2, w + 4, 1, '#c4a676'); rect(ctx, x0 - 2, y0 - 1, w + 4, 1, '#6a5232');
@@ -337,7 +338,7 @@ function yellowFlag(ctx: Ctx, x: number, y: number) {
 
 // ───────────────────────── 성 ─────────────────────────
 
-/** 성의 화소 테두리: 오른쪽 성벽은 바깥 고리에 붙고, 위아래로 진지를 감쌀 만큼 길다. */
+/** 성의 화소 테두리: 오른쪽 성벽은 길 왼쪽 변에 붙고, 위아래로 진지를 감쌀 만큼 길다. */
 function castleBox(v: View) {
   const right = v.bx * T - 2;
   return { left: right - CASTLE_W * T, right, top: gy(v, -0.7), bottom: gy(v, ROWS + 0.7), doorY: gy(v, pathPoint(CASTLE_D).y) };
@@ -386,7 +387,7 @@ function hall(ctx: Ctx, cx: number, base: number, w: number) {
   roof(ctx, cx, base - 10 - Math.round(w * 0.32), w + 10, Math.round(w * 0.32) + 1);
 }
 
-/** 성: 사방 성벽(윗면 + 남쪽 앞면), 안뜰의 전각, 오른쪽 성벽 가운데 문루와 성문. 성문은 바깥 고리를 향한다. */
+/** 성: 사방 성벽(윗면 + 남쪽 앞면), 안뜰의 전각, 오른쪽 성벽 가운데 문루와 성문. 성문은 길 왼쪽 변을 향한다. */
 function castle(ctx: Ctx, v: View) {
   const { left, right, top, bottom, doorY } = castleBox(v);
   const wt = 10, face = 14;
@@ -442,10 +443,10 @@ function buildMap(v: View): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   const kindAt = paintGround(ctx, v);
   const cb = castleBox(v);
-  const entryX = v.bx + 1;
+  const entryX = v.bx + PAD - 1;
   /** 나무를 심지 않는 곳: 판과 그 둘레 한 칸, 성과 그 둘레, 황건 진영과 내려오는 길. */
   const clear = (tx: number, ty: number) =>
-    (tx >= v.bx - 1 && tx <= v.bx + BOARD && ty >= v.by - 1 && ty <= v.by + BOARD)
+    (tx >= v.bx - 1 && tx <= v.bx + BOARD_W && ty >= v.by - 1 && ty <= v.by + BOARD_H)
     || (tx * T + T > cb.left - T && tx * T < cb.right + T && ty * T + T > cb.top - T * 2.2 && ty * T < cb.bottom + T * 1.2)
     || (tx >= entryX - 3 && tx <= entryX + 3 && ty < v.by);
   for (let ty = 0; ty < v.rows; ty++) for (let tx = 0; tx < v.cols; tx++) if (kindAt(tx, ty) === 'grass') grassTufts(ctx, tx * T, ty * T);
@@ -774,7 +775,8 @@ export interface DrawInput {
   analysis: Analysis;
   t: number;
   selected: { r: number; c: number } | null;
-  holding: boolean;
+  /** 유닛을 들고(고르거나 끌고) 있으면 그 유닛을 놓을 수 있는 칸인지. 들고 있지 않으면 null. */
+  holding: ((r: number, c: number) => boolean) | null;
   /** 사거리를 보여 줄 장수(고른 장수, 마우스가 올라간 장수, 끌고 있는 장수의 놓일 칸). */
   reach: Reach | null;
   drag: DragView | null;
@@ -824,6 +826,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
 
   if (holding) {
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      if (!holding(r, c)) continue;
       const x = gx(v, c), y = gy(v, r);
       for (let i = 2; i < T - 2; i += 3) { dot(ctx, x + i, y + 1, '#ffd76a'); dot(ctx, x + i, y + T - 2, '#ffd76a'); dot(ctx, x + 1, y + i, '#ffd76a'); dot(ctx, x + T - 2, y + i, '#ffd76a'); }
     }
@@ -958,7 +961,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       if (f.radius >= ANYWHERE) {
         // 전장 전체: 판이 그 색으로 한 번 물들었다 빠진다. 특급 스킬은 더 짙게.
         ctx.globalAlpha = (f.ult ? 0.45 : 0.32) * (1 - age / 0.6);
-        rect(ctx, v.bx * T, v.by * T, BOARD * T, BOARD * T, tone);
+        rect(ctx, v.bx * T, v.by * T, BOARD_W * T, BOARD_H * T, tone);
         ctx.globalAlpha = 1;
       } else {
         const k = Math.min(1, age / 0.4), R = Math.max(5, f.radius * T) * (0.35 + 0.65 * k);
