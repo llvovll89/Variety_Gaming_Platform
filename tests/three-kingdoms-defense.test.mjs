@@ -1555,3 +1555,75 @@ test("a myth's strategist keeps the ancient grade's vulnerability, and a draw or
   assert.ok(myth, 'unlocking the fourth makes a myth');
   assert.equal(s.bench.filter(u => u?.grade === D.MAX_GRADE).length, 0);
 });
+
+test('undoing an upgrade drops one level and refunds 80% (rounded down) of what that level cost', () => {
+  const s = E.newRun('easy', 1);
+  s.gold = 1000;
+  assert.equal(E.upgradeRefund(s, 1), null, 'nothing to undo at level 0');
+  assert.equal(E.undoUpgrade(s, 1), false);
+  for (let i = 0; i < 3; i++) assert.ok(E.upgrade(s, 1));
+  const g = D.UPGRADE_GROUPS[1];
+  const paid = g.base + g.perLevel * 2; // 셋째 단계 값
+  assert.equal(E.upgradeRefund(s, 1), Math.floor(paid * D.UPGRADE_REFUND));
+  const gold = s.gold;
+  assert.ok(E.undoUpgrade(s, 1));
+  assert.equal(s.upgrades[1], 2);
+  assert.equal(s.gold, gold + Math.floor(paid * 0.8));
+  // 다시 올리면 같은 값이다(되돌리기로 값이 싸지지 않는다).
+  assert.equal(E.upgradeCost(s, 1), paid);
+});
+
+test('merging a grade all at once merges every trio of it but not the units it just made', () => {
+  const s = E.newRun('easy', 5);
+  for (let i = 0; i < 7; i++) s.bench[i] = { uid: s.nextUid++, id: 'troop-sword', grade: 0, cd: 0 };
+  const made = E.mergeAll(s, 0);
+  assert.equal(made.length, 2, 'seven commons make two merges');
+  assert.equal(s.bench.filter(u => u?.grade === 0).length, 1, 'one common is left');
+  assert.ok(made.every(u => u.grade >= 1));
+  assert.deepEqual(E.mergeAll(s, 0), [], 'nothing more to merge');
+});
+
+test("passing wave 90 records a clear once, and the run goes on to the last boss", () => {
+  const s = E.newRun('easy', 1);
+  place(s, 'guanyu', 0, 3);
+  s.wave = D.CLEAR_WAVE;
+  E.startBattle(s);
+  s.spawns = []; s.enemies = []; s.waveLeft = 0.01;
+  s.notes = [];
+  E.step(s, 0.1);
+  assert.equal(s.wave, D.CLEAR_WAVE + 1);
+  assert.equal(E.clearedOf(s), D.CLEAR_WAVE);
+  assert.equal(s.cleared, true);
+  assert.equal(s.phase, 'battle', 'the run goes on');
+  assert.equal(s.notes.filter(n => n.includes('클리어')).length, 1);
+  s.notes = [];
+  E.step(s, 0.1);
+  assert.equal(s.notes.filter(n => n.includes('클리어')).length, 0, 'said only once');
+  const back = S.loadRun(JSON.stringify({ v: 6, run: s, played: { ms: 0, reported: 0 } }));
+  assert.equal(back.run.cleared, true, 'the clear survives a reload');
+});
+
+test('the merge-all preview names exactly the units a bulk merge uses up, without touching the run', () => {
+  const s = E.newRun('easy', 5);
+  for (let i = 0; i < 7; i++) s.bench[i] = { uid: s.nextUid++, id: 'troop-sword', grade: 0, cd: 0 };
+  s.bench[7] = { uid: s.nextUid++, id: 'troop-spear', grade: 0, cd: 0, keep: true };
+  const before = JSON.stringify(s);
+  const uses = E.mergeAllUses(s, 0);
+  assert.equal(JSON.stringify(s), before, 'the preview does not change the run');
+  assert.equal(uses.length, 6);
+  const used = new Set(uses.map(l => E.unitAt(s, l).uid));
+  E.mergeAll(s, 0);
+  for (const uid of used) assert.ok(!s.bench.some(u => u?.uid === uid), 'every previewed unit was used');
+  assert.ok(s.bench.some(u => u?.keep), 'the locked unit stays');
+});
+
+test('an old won run carried into extra waves marks the clear without telling the player to go on to Zhang Jiao', () => {
+  const s = E.newRun('easy', 1);
+  place(s, 'guanyu', 0, 3);
+  s.wave = s.waves; s.phase = 'won';
+  assert.ok(E.continueEndless(s));
+  s.notes = [];
+  E.step(s, 0.1);
+  assert.equal(s.cleared, true);
+  assert.equal(s.notes.filter(n => n.includes('클리어')).length, 0);
+});

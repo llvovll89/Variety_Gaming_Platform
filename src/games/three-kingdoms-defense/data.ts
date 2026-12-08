@@ -796,6 +796,10 @@ export const UPGRADE_GROUPS: readonly { name: string; grades: readonly Grade[]; 
 ];
 export const UPGRADE_ATK = 0.4;
 export const UPGRADE_MAX = 20;
+/** 강화를 한 단계 되돌리면 그 단계에 낸 금의 이만큼(내림)을 돌려받는다(참고 게임과 같다). */
+export const UPGRADE_REFUND = 0.8;
+/** 이 웨이브를 넘기면 클리어로 기록한다(참고 게임과 같다). 판은 마지막 웨이브의 장각까지 이어진다. */
+export const CLEAR_WAVE = 90;
 export const upgradeGroupOf = (grade: number) => UPGRADE_GROUPS.findIndex(g => g.grades.includes(grade as Grade));
 
 export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer' | 'zhangbao' | 'zhangliang' | 'zhangjiao';

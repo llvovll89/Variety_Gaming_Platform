@@ -1,7 +1,7 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, FORMATIONS, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
-  START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf, waveIncome,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
@@ -107,6 +107,8 @@ export interface RunState {
   boosts: Boost[];
   /** 화면에 띄울 알림. UI가 읽고 비운다. */
   notes: string[];
+  /** CLEAR_WAVE를 넘겼다(클리어 기록). 그 뒤 성이 뚫려도 이긴 판으로 기록한다. */
+  cleared?: boolean;
   nextUid: number;
   nextEid: number;
   /** bestGrade: 이 판에서 얻은 가장 높은 등급(업적). */
@@ -326,6 +328,41 @@ export function upgrade(s: RunState, group: number): boolean {
   s.gold -= upgradeCost(s, group)!;
   s.upgrades[group]++;
   return true;
+}
+
+/** 강화를 한 단계 되돌리면 돌려받는 금(그 단계에 낸 값의 UPGRADE_REFUND, 내림). 되돌릴 단계가 없으면 null. */
+export const upgradeRefund = (s: RunState, group: number) =>
+  (s.upgrades[group] <= 0 ? null : Math.floor((UPGRADE_GROUPS[group].base + UPGRADE_GROUPS[group].perLevel * (s.upgrades[group] - 1)) * UPGRADE_REFUND));
+
+/** 강화 되돌리기: 한 단계 내리고 upgradeRefund만큼 돌려받는다. 되돌렸으면 true. */
+export function undoUpgrade(s: RunState, group: number): boolean {
+  const back = canManage(s) ? upgradeRefund(s, group) : null;
+  if (back === null) return false;
+  s.upgrades[group]--;
+  s.gold += back;
+  return true;
+}
+
+/**
+ * 등급 일괄 합성: 이 등급을 합칠 수 있는 만큼 합친다(mergeOptions의 자리 고르기 그대로).
+ * 합쳐서 생긴 위 등급 유닛은 이번에 다시 합치지 않는다. 만든 유닛들(신화가 되었으면 그 신화)을 돌려준다.
+ */
+export function mergeAll(s: RunState, grade: Grade): Unit[] {
+  const made: Unit[] = [];
+  for (;;) {
+    const o = mergeOptions(s).find(x => x.grade === grade);
+    const unit = o ? merge(s, o.loc) : null;
+    if (!unit) return made;
+    made.push(unit);
+  }
+}
+
+/** 등급 일괄 합성이 써 버릴 유닛의 자리(합성 단추 미리 보기). 판을 복사해 실제로 해 보고, 사라진 그 등급 유닛을 고른다. */
+export function mergeAllUses(s: RunState, grade: Grade): Loc[] {
+  const trial = structuredClone(s);
+  mergeAll(trial, grade);
+  const kept = new Set(allLocs().map(l => unitAt(trial, l)?.uid));
+  return allLocs().filter(l => { const u = unitAt(s, l); return !!u && u.grade === grade && !kept.has(u.uid); });
 }
 
 /** 잠그거나 푼다(잠근 유닛은 합성 재료로 쓰이지 않는다). */
@@ -897,6 +934,7 @@ export function step(s: RunState, dt: number) {
     tick(s, Math.min(STEP, left), a, team, a.goldChance);
     if (s.nextUid !== made) { made = s.nextUid; a = analyze(s); team = attackers(s, a); }
   }
+  markClear(s);
 }
 
 function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance: number) {
@@ -1034,6 +1072,16 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
 
 /** 협천자(조조·곽가)가 서 있으면 웨이브를 넘길 때마다 받는 금. */
 export const EMPEROR_GOLD = 3;
+
+/**
+ * CLEAR_WAVE를 처음 넘기면 클리어로 적고 알린다.
+ * 추가 웨이브(평정 뒤)에서는 알리지 않는다: 이 칸이 없던 옛 저장본의 평정 판을 이어도 장각까지 싸우라는 말이 뜨지 않게.
+ */
+function markClear(s: RunState) {
+  if (s.cleared || s.waves < CLEAR_WAVE || clearedOf(s) < CLEAR_WAVE) return;
+  s.cleared = true;
+  if (!s.endless) s.notes.push(`${CLEAR_WAVE}웨이브 돌파! 클리어로 기록돼요. ${s.waves}웨이브 장각까지 이어서 싸워요`);
+}
 
 /** 웨이브를 마친다. 마지막 웨이브를 다 쓰러뜨렸으면 평정, 아니면 곧바로 다음 웨이브(남은 적은 그대로 겹친다). */
 function endWave(s: RunState, a: Analysis) {
