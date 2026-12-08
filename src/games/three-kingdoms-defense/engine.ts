@@ -459,23 +459,55 @@ const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
 function openWave(s: RunState) {
   if (s.wave <= FLAT_ALLOWANCE_WAVES) { s.gold += ALLOWANCE; s.notes.push(`${s.wave}웨이브 군자금 +${ALLOWANCE}`); }
   const spawns = makeWave(s, s.wave);
-  s.spawns = spawns.map(sp => ({ ...sp, at: s.time + sp.at }));
+  // 앞 웨이브를 다 나오기 전에 불렀으면 그 남은 적도 제 웨이브 표를 달고 함께 나온다.
+  const rest = s.spawns.slice(s.spawnIdx).map(sp => ({ ...sp, wave: sp.wave ?? s.wave - 1 }));
+  s.spawns = [...rest, ...spawns.map(sp => ({ ...sp, at: s.time + sp.at, wave: s.wave }))].sort((a, b) => a.at - b.at);
   s.spawnIdx = 0;
   for (const d of Object.values(s.dealt ??= {})) d.wave = 0;
   s.waveLeft = finalWave(s) ? undefined : spawns[spawns.length - 1].at + WAVE_GRACE;
 }
 
 /**
- * 앞 웨이브(이번 웨이브보다 먼저 나온) 적이 아직 있나. 있으면 다음 웨이브는 오지 않고 기다린다.
- * 전장에 겹치는 웨이브는 둘까지라, 밀리기 시작해도 끝없이 쌓이지는 않는다.
+ * 앞 웨이브(이번 웨이브보다 먼저 나온) 적이 아직 있나(아직 나오지 않은 적도 센다). 있으면 시계가 다 돼도 다음 웨이브는 저절로 오지 않고 기다린다.
+ * 그래서 저절로는 겹치는 웨이브가 둘까지라, 밀리기 시작해도 끝없이 쌓이지는 않는다. 「다음 웨이브」로 부르는 것은 막지 않는다.
  */
-export const olderLeft = (s: RunState) => s.enemies.some(e => e.hp > 0 && (e.wave ?? s.wave) < s.wave);
-/** 지금 「다음 웨이브」를 부를 수 있나: 싸우는 중, 이번 웨이브 적이 다 나왔고, 앞 웨이브 적이 없고, 마지막 웨이브가 아님. */
-export const canCallNext = (s: RunState) => s.phase === 'battle' && s.waveLeft !== undefined && s.spawnIdx >= s.spawns.length && !olderLeft(s);
-/** 앞당겨 부를 때 받을 금. */
-export const callGold = (s: RunState) => (s.waveLeft === undefined ? 0 : Math.floor(Math.max(0, s.waveLeft) / CALL_GOLD_EVERY));
+export const olderLeft = (s: RunState) => s.enemies.some(e => e.hp > 0 && (e.wave ?? s.wave) < s.wave) || lowestPending(s) < s.wave;
+/** 아직 나오지 않은 적 가운데 가장 앞 웨이브. 없으면 Infinity. */
+function lowestPending(s: RunState) {
+  let low = Infinity;
+  for (let i = s.spawnIdx; i < s.spawns.length; i++) low = Math.min(low, s.spawns[i].wave ?? s.wave);
+  return low;
+}
 /**
- * 「다음 웨이브」: 남은 적을 둔 채 이번 웨이브를 끝내고 다음 웨이브를 부른다. 남은 시간만큼 금을 더 받는다.
+ * 지금 「다음 웨이브」를 부를 수 있나: 싸우는 중이고 마지막 웨이브가 아니면, 이번 웨이브가 아직 나오는 중이어도 부를 수 있다.
+ * 다만 앞서 부른 웨이브(앞 웨이브)가 아직 나오는 중이면 그게 다 나올 때까지 한 번 기다린다.
+ * 연달아 눌러 웨이브 수입·넘긴 웨이브를 순식간에 쓸어 담거나, 잘못 눌러 대여섯 웨이브가 한꺼번에 쏟아지지 않게.
+ * 앞 웨이브 적이 전장에 남아 있는 것은 막지 않는다(겹쳐 싸우는 위험은 부른 사람 몫).
+ */
+export const canCallNext = (s: RunState) => s.phase === 'battle' && s.waveLeft !== undefined && lowestPending(s) >= s.wave && waveAge(s) >= CALL_LOCK;
+/**
+ * 웨이브가 열리고 이만큼(초)은 부르지 못한다. 출진 단추가 같은 자리에서 「다음 웨이브」로 바뀌어,
+ * 두 번 눌리거나 저절로 출진할 때 Space를 누르면 열자마자 다음 웨이브를 부르게 된다.
+ */
+export const CALL_LOCK = 1;
+/** 이번 웨이브가 열린 뒤 흐른 초(이번 웨이브 첫 적이 나올 시각부터). */
+function waveAge(s: RunState) {
+  let opened = Infinity;
+  for (const sp of s.spawns) if ((sp.wave ?? s.wave) === s.wave) opened = Math.min(opened, sp.at);
+  return opened === Infinity ? Infinity : s.time - opened;
+}
+/** 이번 웨이브 적이 아직 다 나오지 않았나. */
+export function waveSpawning(s: RunState) {
+  for (let i = s.spawnIdx; i < s.spawns.length; i++) if ((s.spawns[i].wave ?? s.wave) === s.wave) return true;
+  return false;
+}
+/**
+ * 앞당겨 부를 때 받을 금: 남은 시간 CALL_GOLD_EVERY초마다 1. 이번 웨이브 적이 다 나온 뒤에만 준다
+ * (나오는 중에 연달아 눌러 금을 쓸어 담지 못하게).
+ */
+export const callGold = (s: RunState) => (s.waveLeft === undefined || waveSpawning(s) ? 0 : Math.floor(Math.max(0, s.waveLeft) / CALL_GOLD_EVERY));
+/**
+ * 「다음 웨이브」: 남은 적(아직 나오지 않은 적도)을 둔 채 이번 웨이브를 끝내고 다음 웨이브를 부른다. 남은 시간만큼 금을 더 받는다.
  * 부를 수 없으면 false.
  */
 export function callNext(s: RunState): boolean {
@@ -612,9 +644,11 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flas
     s.stats.bosses++;
     // 우두머리 전리품: 금, 유닛 하나, 각성 무기 하나(받을 장수가 있으면).
     // 마지막 웨이브의 장각은 쓰러뜨리면 판이 끝나므로 전리품이 없다(추가 웨이브의 우두머리는 준다).
-    if (s.wave < s.waves || s.endless) {
+    // 지금 웨이브가 아니라 그 우두머리의 웨이브로 본다: 앞당겨 불러 마지막 웨이브가 열린 뒤에 앞 웨이브 우두머리를 쓰러뜨릴 수 있다.
+    const wave = enemy.wave ?? s.wave;
+    if (wave < s.waves || s.endless) {
       gold += BOSS_GOLD;
-      s.notes.push(`${info.name} 격파! 전리품 ${loot(s)} · 금 +${gold}`);
+      s.notes.push(`${info.name} 격파! 전리품 ${loot(s, wave)} · 금 +${gold}`);
       awaken(s);
     }
   } else if (rand(s) < AWAKEN_CHANCE) awaken(s);
@@ -624,10 +658,10 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flas
 
 /**
  * 우두머리 전리품 유닛(bossLoot 등급 확률)을 대기열에 둔다. 대기열이 꽉 찼으면 그 유닛을 판 값만큼 금으로 준다.
- * 무엇을 받았는지 글로 돌려준다.
+ * 무엇을 받았는지 글로 돌려준다. wave는 쓰러뜨린 우두머리의 웨이브(확률표가 웨이브에 따라 바뀐다).
  */
-function loot(s: RunState): string {
-  const unit = makeUnit(s, rollGrade(s, bossLoot(s.wave)));
+function loot(s: RunState, wave: number): string {
+  const unit = makeUnit(s, rollGrade(s, bossLoot(wave)));
   const name = gradedName(unit);
   const free = s.bench.indexOf(null);
   if (free >= 0) { s.bench[free] = unit; return name; }
@@ -771,13 +805,13 @@ export function step(s: RunState, dt: number) {
 
 function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: number) {
   s.time += dt;
-  const scale = hpScale(s.wave, s.difficulty);
   while (s.spawnIdx < s.spawns.length && s.spawns[s.spawnIdx].at <= s.time) {
     const sp = s.spawns[s.spawnIdx++];
-    const hp = ENEMIES[sp.kind].hp * scale;
+    const wave = sp.wave ?? s.wave;
+    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty);
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
-      stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave: s.wave, gold: sp.gold,
+      stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave, gold: sp.gold,
     });
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
@@ -888,7 +922,11 @@ export function continueEndless(s: RunState): boolean {
   return true;
 }
 
-export const clearedOf = (s: RunState) => (s.phase === 'won' ? s.waves : s.wave - 1);
+/**
+ * 넘긴 웨이브: 끝난 웨이브 가운데 적이 다 나온 것까지. 앞당겨 불러 끝냈어도 아직 다 나오지 않은 웨이브는 세지 않는다
+ * (웨이브를 불러 놓기만 하고 넘긴 것으로 치지 않게).
+ */
+export const clearedOf = (s: RunState) => (s.phase === 'won' ? s.waves : Math.min(s.wave, lowestPending(s)) - 1);
 /** 평정한 뒤 넘긴 추가 웨이브 수. */
 export const extraOf = (s: RunState) => Math.max(0, clearedOf(s) - s.waves);
 

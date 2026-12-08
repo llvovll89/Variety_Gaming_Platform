@@ -71,13 +71,15 @@ export const ALL_FACTIONS: readonly Faction[] = [...THREE_KINGDOMS, ...ANCIENTS]
 
 /**
  * 병종은 사거리를 정한다(칸 중심에서 잰 칸 수). 창은 순환로에 붙은 바깥 칸에 둬야 닿고,
- * 궁은 두 칸 안쪽까지 닿는다. 책사는 거리와 상관없이 가장 앞선 적 여럿을 동시에 친다.
+ * 궁은 두 칸 안쪽까지 닿는다. 책사는 사거리 안에서 가장 앞선 적 여럿을 동시에 친다.
+ * 책사 사거리 4.6은 셋째 겹까지 바깥 고리에 닿고, 가운데 네 칸은 안쪽 고리에만 닿는다.
+ * 예전에는 어디서든 쳐서(사거리 99) 자리를 가리지 않고 전체 피해의 1/3을 냈다(2026-12-08, 사용자: 「전범위가 밸런스상 맞나」).
  */
 export const ROLES: Record<Role, { name: string; range: number; targets: number; splash: number }> = {
   spear: { name: '창병', range: 1.6, targets: 1, splash: 0 },
   cavalry: { name: '기병', range: 2.3, targets: 1, splash: 1.1 },
   archer: { name: '궁병', range: 3.6, targets: 1, splash: 0 },
-  strategist: { name: '책사', range: 99, targets: 3, splash: 0 },
+  strategist: { name: '책사', range: 4.6, targets: 3, splash: 0 },
 };
 
 /**
@@ -749,7 +751,8 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
 };
 
 /** gold는 이 적이 들고 오는 웨이브 수입 몫(쓰러뜨리면 받는다). */
-export interface Spawn { at: number; kind: EnemyKind; gold?: number }
+/** 나올 적 하나. wave는 몇 웨이브 적인지(「다음 웨이브」로 앞당기면 앞 웨이브의 남은 적과 한 줄에 선다. 없으면 지금 웨이브). */
+export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number }
 
 /**
  * 난이도. 쉬움은 짧고 성이 튼튼하다. 어려움은 웨이브가 길고, 적이 더 많고 단단하며, 성이 약하다.
@@ -761,8 +764,8 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 5로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 25, hp: 2, growth: 0.35, quad: 0.02, cube: 0.0024, count: 1, score: 1, text: '60웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~30' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 15, hp: 2, growth: 0.35, quad: 0.02, cube: 0.0013, count: 1.25, score: 2, text: '100웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '40~50' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 25, hp: 2, growth: 0.32, quad: 0.018, cube: 0.0016, count: 1, score: 1, text: '60웨이브 · 성 HP 25. 처음이라면 여기서.', minutes: '20~30' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 15, hp: 2, growth: 0.32, quad: 0.018, cube: 0.0009, count: 1.25, score: 2, text: '100웨이브 · 성 HP 15. 적이 더 많고 단단해요.', minutes: '40~50' },
 };
 
 /** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */
