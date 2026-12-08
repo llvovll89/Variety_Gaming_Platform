@@ -33,6 +33,7 @@ import {
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
+import { allSheetIds, preloadSheets } from './art';
 import { cellAt, cellBox, draw, drawBust, NO_CAMERA, panBy, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach } from './render';
 import './defense.css';
 
@@ -556,6 +557,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [resumed] = useState(() => (launchIntent === 'resume' ? readSavedRun() : null));
   /** 메뉴에서 이어 할 수 있는 판. */
   const [saved, setSaved] = useState(() => readSavedRun());
+  // 장수·황건적 시트를 들어오자마자 미리 읽는다: 이어 할 판에 선 장수 → 황건적 → 나머지 장수 순.
+  // 전장에 처음 설 때 읽기 시작하면 그동안 비어 보이거나 코드 도트로 보인다.
+  useEffect(() => {
+    const cur = resumed?.run ?? saved?.run;
+    const onRun = cur ? [...cur.grid, ...cur.bench].flatMap(u => (u ? [u.id] : [])) : [];
+    preloadSheets([...onRun, ...allSheetIds()]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 들어올 때 한 번만
   const [difficulty, setDifficulty] = useState<Difficulty>(() => (resumed && !resumed.run.daily ? resumed.run.difficulty : readDifficulty()));
   const [screen, setScreen] = useState<'menu' | 'playing'>(resumed ? 'playing' : 'menu');
   const [, setVersion] = useState(0);
