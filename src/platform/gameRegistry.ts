@@ -200,7 +200,7 @@ export const GAMES: GameDefinition[] = [
     accentColor: "#e2b04a",
     genres: ["전략"],
     tags: ["삼국지", "디펜스", "랜덤", "합성", "진형"],
-    play: { duration: '20~40분 / 한 판', minutes: 30, controls: '터치 · 마우스 · 키보드', experience: '장수 승급 · 진형 퍼즐', save: '하던 판 자동 저장' },
+    play: { duration: '40~70분 / 한 판', minutes: 55, controls: '터치 · 마우스 · 키보드', experience: '장수 승급 · 진형 퍼즐', save: '하던 판 자동 저장' },
     resume: { key: 'arcade:three-kingdoms-defense:run', label: () => import('../games/three-kingdoms-defense/resume').then(m => m.resumeLabel()) },
     Component: ThreeKingdomsDefenseApp,
   },

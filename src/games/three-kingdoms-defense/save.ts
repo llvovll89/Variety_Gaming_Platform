@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BENCH, COLS, DIFFICULTIES, GENERAL_GRADE, isTroop, MAX_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
+import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, GENERAL_GRADE, isTroop, MAX_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -11,7 +11,8 @@ import { RUN_KEY } from './resume';
  */
 
 // 2: 상점·★ 승급·보상 3택1을 뽑기·등급 합성·강화로 바꿨다(2026-12-07).
-const VERSION = 2;
+// 3: 참고 게임 맞추기 1단계(2026-12-08). 두 난이도 110웨이브, 금 흐름·적 체력·성 피해가 바뀌어 예전 판은 마지막 우두머리부터 어긋난다.
+const VERSION = 3;
 
 /** 판과 함께 두는 플레이 시간: 지금까지 잰 시간(ms), 그중 이미 보고한 시간. 기록의 걸린 시간을 이어 세려고 둔다. */
 export interface PlayedTime { ms: number; reported: number }
@@ -44,6 +45,9 @@ const validDealt = (x: unknown) => x === undefined || (x !== null && typeof x ==
   && Object.values(x).every(d => d !== null && typeof d === 'object' && num((d as { wave?: unknown }).wave) && num((d as { total?: unknown }).total)));
 /** 오늘의 출진 표시. 없으면 보통 판. */
 const validDaily = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && num((x as { goal?: unknown }).goal));
+/** 적 등급(없으면 보통). 엔진과 그림이 ENEMY_TIERS[tier]를 바로 읽으므로 범위 밖이면 판을 버린다. */
+const validTier = (x: unknown) => x === null || typeof x !== 'object' || (x as { tier?: unknown }).tier === undefined
+  || (Number.isInteger((x as { tier?: unknown }).tier) && ((x as { tier: number }).tier) >= 0 && ((x as { tier: number }).tier) < ENEMY_TIERS.length);
 const slots = (x: unknown, length: number) => Array.isArray(x) && x.length === length && x.every(u => u === null || validUnit(u));
 
 /** 저장본을 읽는다. 없거나 깨졌거나 성이 뚫린 판이면 null. */
@@ -64,7 +68,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && slots(run.grid, ROWS * COLS) && slots(run.bench, BENCH)
     && ids(run.awakened) && ids(run.drops)
     && Array.isArray(run.upgrades) && run.upgrades.length === UPGRADE_GROUPS.length && run.upgrades.every(n => num(n) && Number.isInteger(n) && n >= 0 && n <= UPGRADE_MAX)
-    && Array.isArray(run.spawns) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object') && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
+    && Array.isArray(run.spawns) && run.spawns.every(validTier) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object' && validTier(e)) && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
     && num(run.spawnIdx) && num(run.fireAt) && num(run.nextUid) && num(run.nextEid)
     && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))
     && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily);

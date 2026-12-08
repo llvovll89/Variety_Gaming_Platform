@@ -1,4 +1,4 @@
-import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, UNIT_BY_ID, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, UNIT_BY_ID, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
 import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
@@ -657,11 +657,14 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const img = sheet || hold ? null : sprite(id, look, frame, { banner: info.boss ? '#efc21a' : undefined, enemy: true });
   // 진행 방향을 바라본다: 위 변은 오른쪽, 아래 변은 왼쪽, 세로 변은 직전 방향 유지.
   const faceLeft = ahead.x < p.x - 0.01 || (Math.abs(ahead.x - p.x) < 0.01 && p.x < 0);
-  const k = info.boss ? 1.4 : 1;
+  // 등급 있는 적(희귀·정예·전설)은 조금 크고 발밑에 등급 빛 고리를 두른다.
+  const tier = ENEMY_TIERS[e.tier ?? 0];
+  const k = info.boss ? 1.4 : 1 + (e.tier ?? 0) * 0.07;
   const cx = gx(v, p.x), feet = gy(v, p.y) + 8;
   const w = SPRITE_W * k, h = SPRITE_H * k;
   const x = Math.round(cx - w / 2), y = Math.round(feet - FEET_Y * k);
   footShadow(ctx, Math.round(cx - 7 * k), Math.round(14 * k), feet);
+  if (tier.color) tierRing(ctx, cx, feet, k, tier.color, t);
   if (img || sheet) {
     ctx.save();
     if (faceLeft) { ctx.translate(x + w, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
@@ -679,8 +682,17 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
     const bw = info.boss ? 24 : 12, by = top - 4;
     rect(ctx, cx - bw / 2 - 1, by - 1, bw + 2, 4, INK);
     rect(ctx, cx - bw / 2, by, bw, 2, '#4a1a14');
-    rect(ctx, cx - bw / 2, by, Math.max(0, bw * e.hp / e.maxHp), 2, info.boss ? '#e0483d' : '#f0c64a');
+    rect(ctx, cx - bw / 2, by, Math.max(0, bw * e.hp / e.maxHp), 2, info.boss ? '#e0483d' : tier.color || '#f0c64a');
     if (info.boss) ov.names.push({ x: cx, y: by - 3, text: info.name });
+  }
+}
+
+/** 적 등급 고리: 발밑 타원을 도트로 두르고, 한 점이 돌며 반짝인다. */
+function tierRing(ctx: Ctx, cx: number, feet: number, k: number, color: string, t: number) {
+  const rx = 8 * k, ry = 3 * k, n = 18, lit = Math.floor(t * 8) % n;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    rect(ctx, Math.round(cx + Math.cos(a) * rx), Math.round(feet - 1 + Math.sin(a) * ry), 1, 1, i === lit ? '#ffffff' : color);
   }
 }
 

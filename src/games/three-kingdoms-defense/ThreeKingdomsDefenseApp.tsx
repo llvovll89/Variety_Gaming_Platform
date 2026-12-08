@@ -25,13 +25,13 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, skillOf, skillScale, START_GOLD, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
+  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
+  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, ROLES, SELL_VALUE, skillCd, skillOf, skillScale, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
-  analyze, CALL_GOLD_EVERY, callGold, callNext, canCallNext, canDraw, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
-  olderLeft, planTime, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, unitAt, unitName, unitValue, upgrade, upgradeCost, WAVE_GRACE, waveClass,
+  analyze, callNext, canCallNext, canDraw, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
+  ADVANCE_DELAY, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, unitAt, unitName, unitValue, upgrade, upgradeCost, waveClass,
   type Analysis, type Dealt, type Loc, type RunState, type Unit,
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
@@ -89,10 +89,10 @@ const HELP_PAGES = [
   {
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
-      <li>황건적은 진지를 두 겹으로 감은 길을 돌아요. 안쪽 길을 한 바퀴, 바깥 길을 한 바퀴 돈 끝에 왼쪽 성문을 쳐서 성 HP를 깎고, 쓰러뜨릴 때까지 계속 돌아요.</li>
+      <li>황건적은 진지를 두 겹으로 감은 길을 돌아요. 안쪽 길을 한 바퀴, 바깥 길을 한 바퀴 돈 끝에 왼쪽 성문으로 들어가 성 HP를 깎고 사라져요.</li>
       <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 누르고 빈 칸을 눌러도 돼요. 대기열은 {BENCH}칸, 격자에는 {FIELD_MAX}명까지 설 수 있어요.</li>
       <li>격자 위 유닛도 끌어서 자리를 옮기거나 맞바꿔요. 끄는 동안 닿는 길이 금빛으로 보여요.</li>
-      <li>준비가 끝나면 「출진」. 첫 웨이브 앞 정비 시간 30초가 다 지나면 저절로 출진해요.</li>
+      <li>준비가 끝나면 「출진」. 첫 웨이브 앞 정비 시간 5초가 다 지나면 저절로 출진해요.</li>
       <li>싸움은 저절로 하고, 싸우는 동안에도 뽑고 합성하고 옮길 수 있어요(옮긴 유닛은 잠깐 쉬어요).</li>
       <li>하던 판은 저절로 저장돼요. 새로고침하거나 창을 닫았다 와도, 「저장하고 나가기」로 나갔다 와도 그 자리에서 이어 해요. 「새로 출진」하면 저장한 판은 사라져요.</li>
     </ul>,
@@ -135,11 +135,12 @@ const HELP_PAGES = [
     title: '웨이브는 쉬지 않고 와요',
     body: <ul className="td-help">
       <li>정비 시간은 첫 웨이브 앞에만 있어요. 그 뒤로는 웨이브가 쉬지 않고 이어지고, 유닛은 싸우면서 뽑고 옮겨요.</li>
-      <li>처음 금은 {START_GOLD}. 웨이브마다 군자금 {ALLOWANCE}을 받아요. {FLAT_ALLOWANCE_WAVES}웨이브까지는 웨이브가 열릴 때 바로, 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨려야 받아요.</li>
-      <li>웨이브의 적이 다 나오고 {WAVE_GRACE}초가 지나면, 남은 적이 있어도 다음 웨이브가 겹쳐 와요. 그 전에 다 쓰러뜨리면 바로 넘어가요.</li>
-      <li>시계로는 웨이브가 둘까지만 겹쳐요. 앞 웨이브 적이 남아 있으면 다음 웨이브는 기다려요.</li>
-      <li>「다음 웨이브」는 웨이브가 나오는 중에도 눌러 바로 부를 수 있어요. 앞서 부른 웨이브가 다 나오면 또 부를 수 있어요. 이번 웨이브 적이 다 나온 뒤에 부르면 남은 {CALL_GOLD_EVERY}초마다 금 1을 더 받아요.</li>
-      <li>마지막 웨이브는 남은 적까지 모두 쓰러뜨려야 평정이에요.</li>
+      <li>처음 {OPENING_GOLD.length}웨이브는 열릴 때 시작 금 {OPENING_GOLD.join('·')}을 나눠 받아요. 웨이브마다 군자금 {ALLOWANCE}도 받는데, {FLAT_ALLOWANCE_WAVES}웨이브까지는 열릴 때 바로, 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨려야 받아요.</li>
+      <li>적에게는 등급이 있어요: {ENEMY_TIERS.slice(1).map(t => `${t.name}(체력 ×${t.hp}, 금 +${t.gold})`).join(' · ')}. 웨이브가 갈수록 자주 나와요.</li>
+      <li>성에 닿은 적은 성 HP를 일반 {ENEMY_TIERS[0].leak} · {ENEMY_TIERS.slice(1).map(t => `${t.name} ${t.leak}`).join(' · ')} · 우두머리 {BOSS_LEAK}만큼 깎고 사라져요.</li>
+      <li>웨이브마다 {ROUND_TIME}초예요. 다 되면 남은 적이 있어도 다음 웨이브가 겹쳐 와요. 그 전에 다 쓰러뜨리면 {ADVANCE_DELAY}초 뒤에 넘어가요.</li>
+      <li>「다음 웨이브」로 바로 부를 수도 있어요(금은 더 주지 않아요). 아직 나오지 않은 적은 이어서 나와요.</li>
+      <li>마지막 웨이브의 장각은 쓰러뜨려야 평정이에요. 성에 닿아도 사라지지 않고 계속 돌아요.</li>
     </ul>,
   },
   {
@@ -1289,12 +1290,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const lastWave = s.wave >= s.waves && !s.endless;
   const timed = battling && s.waveLeft !== undefined;
   const waveLeft = Math.ceil(s.waveLeft ?? 0);
-  const waiting = timed && s.waveLeft! <= 0 && olderLeft(s);
-  // 시계 막대의 전체 길이: 이번 웨이브 적이 나오는 시간 + 기다림. 앞당겨 불러 앞 웨이브 적이 같은 줄에 섞여 있으면 빼고 잰다.
-  const ownSpawns = s.spawns.filter(sp => (sp.wave ?? s.wave) === s.wave);
-  const waveSpan = ownSpawns.length ? ownSpawns[ownSpawns.length - 1].at - ownSpawns[0].at + WAVE_GRACE : WAVE_GRACE;
+  // 적을 다 쓰러뜨려 넘어가기를 기다리는 중(ADVANCE_DELAY초).
+  const advancing = timed && s.spawnIdx >= s.spawns.length && s.enemies.length === 0;
   const callable = canCallNext(s);
-  const bonus = callable ? callGold(s) : 0;
   const nextWave = plan ? s.wave : s.wave + 1;
   const nextCls = plan || !lastWave ? waveClass(s, nextWave) : null;
   const against = nextCls ? rolesAgainst(nextCls) : null;
@@ -1323,7 +1321,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   for (let i = s.spawnIdx; i < s.spawns.length; i++) {
     if ((s.spawns[i].wave ?? s.wave) === s.wave) ownLeft++; else olderPending = true;
   }
-  const remainingOf = Math.max(1, remaining, ownSpawns.length + remaining - ownLeft);
+  const ownSpawns = s.spawns.filter(sp => (sp.wave ?? s.wave) === s.wave).length;
+  const remainingOf = Math.max(1, remaining, ownSpawns + remaining - ownLeft);
   // 정비 중에는 다음 우두머리가 오는 웨이브를 오른쪽에 알린다.
   let bossWave = s.wave;
   while (plan && bossWave < s.waves && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
@@ -1363,7 +1362,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {inExtra(s)
             ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty)}</span></h1>
             : <h1><b>{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span></h1>}
-          {/* 판이 길어(60·100웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
+          {/* 판이 길어(110웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
           <ol className="td-scroll" aria-hidden="true">
             {Array.from({ length: BOSS_EVERY }, (_, i) => (inExtra(s) ? s.wave - ((s.wave - s.waves - 1) % BOSS_EVERY) : s.wave - ((s.wave - 1) % BOSS_EVERY)) + i).map(w => (
               <li key={w} data-done={w < s.wave || undefined} data-now={w === s.wave || undefined} data-boss={bossesOf(w, s.difficulty).length > 0 || undefined} />
@@ -1371,7 +1370,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </ol>
           {plan && (
             <p className="td-gauge td-gauge-plan" data-soon={planLeft <= 5 || undefined} aria-live="off">
-              <i style={{ width: `${(s.planLeft / planTime(s.wave)) * 100}%` }} />
+              <i style={{ width: `${(s.planLeft / PREP_TIME) * 100}%` }} />
               <span>{planLeft === 0 && fieldEmpty ? '장수를 세우면 바로 출진해요' : <>출진까지 <b>{planLeft}</b>초</>}</span>
             </p>
           )}
@@ -1382,13 +1381,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             </p>
           )}
           {/* 빈 줄이어도 늘 둔다. 출진할 때 현판 높이가 바뀌면 전장이 줄며 판이 다시 맞춰져 흔들린다. */}
-          <p className="td-timer" data-soon={(timed && !waiting && !lastWave && waveLeft <= 5) || undefined} data-wait={waiting || undefined} aria-live="off">
+          <p className="td-timer" data-soon={(timed && !advancing && !lastWave && waveLeft <= 5) || undefined} aria-live="off">
             {!battling ? null
               : lastWave ? '마지막 웨이브예요. 남은 적을 모두 쓰러뜨리면 평정'
               : !timed ? null
-              : waiting ? <><span className="td-wait-long">앞 웨이브 적을 물리치면 다음 웨이브</span><span className="td-wait-short">앞 적이 남았어요</span></>
+              : advancing ? <span>모두 물리쳤어요! <b>{waveLeft}</b>초 뒤 다음 웨이브</span>
               : <span>다음 웨이브까지 <b>{waveLeft}</b>초</span>}
-            {battling && timed && !lastWave && <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${Math.min(1, (s.waveLeft ?? 0) / waveSpan) * 100}%` }} /></span>}
+            {battling && timed && !lastWave && <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${Math.min(1, (s.waveLeft ?? 0) / ROUND_TIME) * 100}%` }} /></span>}
           </p>
         </div>
 
@@ -1563,9 +1562,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 {plan && <kbd className="td-key">Space</kbd>}
               </button>
               : <button type="button" className="td-go" data-call="" disabled={!callable} onClick={doCall}
-                aria-label={callable ? `다음 웨이브 지금 부르기${bonus ? `, 금 +${bonus}` : ''}` : lastWave ? '마지막 웨이브' : olderPending ? '앞 웨이브 적이 다 나오면 또 부를 수 있어요' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
+                aria-label={callable ? '다음 웨이브 지금 부르기' : lastWave ? '마지막 웨이브' : olderPending ? '앞 웨이브 적이 다 나오면 또 부를 수 있어요' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
                 <b>{lastWave ? '마지막' : '다음 웨이브'}</b>
-                {callable && bonus > 0 && <small aria-hidden="true">+{bonus}금</small>}
                 {callable && <kbd className="td-key">Space</kbd>}
               </button>}
           </div>

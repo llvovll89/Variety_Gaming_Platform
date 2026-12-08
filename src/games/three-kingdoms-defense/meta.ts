@@ -4,7 +4,7 @@ import type { GameMeta } from '../../platform/meta/types';
  * Records and achievements for this game. Data only, loaded with the registry.
  *
  * 오늘의 도전(오늘의 출진): 그날은 모두 같은 씨앗으로 시작한다(같은 순서로 뽑으면 같은 유닛이 나온다).
- * 한 판이 20~50분이라 평정이 아니라 웨이브 몇 개 넘기기를 목표로 둔다. 기록은 'daily' 모드로 따로 남는다.
+ * 한 판이 40~70분이라 평정이 아니라 웨이브 몇 개 넘기기를 목표로 둔다. 기록은 'daily' 모드로 따로 남는다.
  */
 export const meta: GameMeta = {
   reportsRuns: true,

@@ -741,7 +741,6 @@ export function describeSkill(sk: SkillDef, scale = 1): string {
  * 뽑기 한 번 DRAW_COST원에 등급을 DRAW_WEIGHTS로 추첨한다(일반~고대, 백분율). 정예 이하는 병종을 고루, 희귀 이상은 그 등급 장수를 고루.
  * 같은 등급 셋을 합성하면 MERGE_STEP 확률로 한 단계·두 단계·세 단계 위가 된다.
  */
-export const START_GOLD = 25;
 export const DRAW_COST = 5;
 export const DRAW_WEIGHTS = [40, 30, 20, 8, 1.5, 0.5] as const;
 export const MERGE_COUNT = 3;
@@ -752,9 +751,17 @@ export const SELL_VALUE = [1, 2, 3, 8, 20, 50] as const;
  * 웨이브마다 받는 금. 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브가 열릴 때 한꺼번에 받고,
  * 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨릴 때 받는다.
  */
-/** 2026-12-08 5 → 10(사용자: 「금이 너무 안 벌리네」). 6웨이브부터는 적 열 명이 1씩 들고 온다. 적 체력 바탕도 함께 올렸다. */
-export const ALLOWANCE = 10;
+export const ALLOWANCE = 5;
 export const FLAT_ALLOWANCE_WAVES = 5;
+/**
+ * 혼자 하는 판의 시작 금(참고 게임과 같다, 모두 100): 1~6웨이브가 열릴 때 나눠 받는다. 1웨이브 몫은 판을 열 때 받아 정비 시간에 뽑는다.
+ * 2026-12-08 「참고 게임과 최대한 비슷하게」로 바꿨다. 예전에는 처음 25에 웨이브 수당 10이었다.
+ */
+export const OPENING_GOLD = [40, 20, 10, 10, 10, 10] as const;
+/** 웨이브가 열릴 때 받는 금: 시작 금 몫 + 첫 FLAT_ALLOWANCE_WAVES 웨이브의 수당. */
+export const waveIncome = (wave: number) => (OPENING_GOLD[wave - 1] ?? 0) + (wave <= FLAT_ALLOWANCE_WAVES ? ALLOWANCE : 0);
+/** 판을 열 때 가진 금(1웨이브 몫). */
+export const START_GOLD = waveIncome(1);
 /** 우두머리를 쓰러뜨리면 받는 금. 전리품으로 유닛 하나(BOSS_LOOT 등급 확률)도 받는다. */
 export const BOSS_GOLD = 5;
 /** 우두머리 전리품 등급 확률(일반~고대). 30웨이브까지는 전설이 더 잘 나오고, 40웨이브부터는 고대도 나온다(참고작과 같다). */
@@ -805,35 +812,61 @@ export const COUNTER: Record<Role, Partial<Record<EnemyClass, number>>> = {
   siege: { foot: 0.5, horse: -0.25 },
   crossbow: { heavy: 0.5, foot: -0.25 },
 };
-export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; leak: number; boss?: boolean; cls?: EnemyClass }> = {
+export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; boss?: boolean; cls?: EnemyClass }> = {
   // 순환로가 두 겹(한 순환 80칸)이라 걸음이 빠르다. 그래도 황건병이 처음 성에 닿기까지 30초쯤 걸린다.
-  // hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).
-  soldier: { name: '황건병', hp: 75, speed: 2.4, leak: 1, cls: 'foot' },
-  brute: { name: '황건 역사', hp: 240, speed: 1.6, leak: 2, cls: 'heavy' },
-  rider: { name: '황건 기병', hp: 100, speed: 3.8, leak: 1, cls: 'horse' },
-  sorcerer: { name: '황건 도사', hp: 130, speed: 2.1, leak: 1, cls: 'mystic' },
-  zhangbao: { name: '장보', hp: 640, speed: 1.2, leak: 5, boss: true },
-  zhangliang: { name: '장량', hp: 950, speed: 1.15, leak: 8, boss: true },
-  zhangjiao: { name: '장각', hp: 1250, speed: 1.1, leak: 20, boss: true },
+  // hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도). 성에 닿으면 깎는 양은 등급으로 정한다(ENEMY_TIERS, BOSS_LEAK).
+  soldier: { name: '황건병', hp: 75, speed: 2.4, cls: 'foot' },
+  brute: { name: '황건 역사', hp: 240, speed: 1.6, cls: 'heavy' },
+  rider: { name: '황건 기병', hp: 100, speed: 3.8, cls: 'horse' },
+  sorcerer: { name: '황건 도사', hp: 130, speed: 2.1, cls: 'mystic' },
+  zhangbao: { name: '장보', hp: 640, speed: 1.2, boss: true },
+  zhangliang: { name: '장량', hp: 950, speed: 1.15, boss: true },
+  zhangjiao: { name: '장각', hp: 1250, speed: 1.1, boss: true },
 };
 
-/** gold는 이 적이 들고 오는 웨이브 수입 몫(쓰러뜨리면 받는다). */
-/** 나올 적 하나. wave는 몇 웨이브 적인지(「다음 웨이브」로 앞당기면 앞 웨이브의 남은 적과 한 줄에 선다. 없으면 지금 웨이브). */
-export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number }
+/**
+ * 적 등급(참고 게임과 같다). 우두머리가 아닌 적은 나올 때 등급을 굴린다: 전설 → 정예 → 희귀 순으로,
+ * from 웨이브부터 base + per × (웨이브 − from) 확률. 체력·처치 금·성에 닿았을 때 깎는 양·걸음이 등급을 따른다.
+ * 적의 등급 사다리는 유닛과 달리 희귀 < 정예 < 전설이다(참고 게임 그대로).
+ */
+export interface EnemyTier { name: string; hp: number; gold: number; leak: number; speed: number; color: string; from: number; base: number; per: number }
+export const ENEMY_TIERS: readonly EnemyTier[] = [
+  { name: '', hp: 1, gold: 0, leak: 2, speed: 1, color: '', from: 0, base: 0, per: 0 },
+  { name: '희귀', hp: 3, gold: 1, leak: 4, speed: 0.95, color: '#b06cff', from: 3, base: 0.03, per: 0.006 },
+  { name: '정예', hp: 7, gold: 1, leak: 4, speed: 0.9, color: '#4aa8ff', from: 12, base: 0.02, per: 0.005 },
+  { name: '전설', hp: 16, gold: 2, leak: 8, speed: 0.85, color: '#ffcf3a', from: 25, base: 0.01, per: 0.003 },
+];
+/** 그 웨이브에 적이 이 등급(1~3)으로 나올 확률. */
+export const tierChance = (tier: number, wave: number) => {
+  const t = ENEMY_TIERS[tier];
+  return wave < t.from ? 0 : Math.min(1, t.base + t.per * (wave - t.from));
+};
+/** 우두머리가 성에 닿으면 깎는 성 HP(참고 게임과 같다). */
+export const BOSS_LEAK = 60;
 
 /**
- * 난이도. 쉬움은 짧고 성이 튼튼하다. 어려움은 웨이브가 길고, 적이 더 많고 단단하며, 성이 약하다.
+ * 나올 적 하나. wave는 몇 웨이브 적인지(「다음 웨이브」로 앞당기면 앞 웨이브의 남은 적과 한 줄에 선다. 없으면 지금 웨이브).
+ * gold는 이 적이 들고 오는 웨이브 수입 몫(쓰러뜨리면 받는다), tier는 적 등급(ENEMY_TIERS, 없으면 일반).
+ */
+export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number; tier?: number }
+
+/**
+ * 난이도(참고 게임처럼 둘 다 110웨이브, 쉬움은 적 체력 70%). 어려움의 수치를 맞추고 쉬움은 hp만 0.7배.
  * 적 체력 배수는 hp × (1 + growth·n + quad·n² + cube·n³)(n = 웨이브 - 1, hpScale). count는 적 수 배수.
  * cube는 초반을 건드리지 않고 후반만 가파르게 한다(2차 항을 키우면 5~10웨이브부터 무너지는 판이 많았다).
  */
 export type Difficulty = 'easy' | 'hard';
 export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
+/** 어려움의 적 체력 바탕과 곡선. 쉬움은 체력만 EASY_HP배(참고 게임과 같다). 봇 승률로 맞춘다. */
+const HARD_HP = 1.8;
+const EASY_HP = 0.7;
+const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 100, hp: 8.5, growth: 0.32, quad: 0.018, cube: 0.0016, count: 1, score: 1, text: '60웨이브 · 성 HP 100. 처음이라면 여기서.', minutes: '20~30' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 100, hp: 7.7, growth: 0.32, quad: 0.018, cube: 0.0009, count: 1.25, score: 2, text: '100웨이브 · 성 HP 100. 적이 더 많고 단단해요.', minutes: '40~50' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: HARD_HP * EASY_HP, ...CURVE, count: 1, score: 1, text: '110웨이브 · 적 체력 70%. 처음이라면 여기서.', minutes: '40~70' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, count: 1, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
 };
 
 /** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */
