@@ -1,7 +1,7 @@
 import { CASTLE_D, COLS, ENEMIES, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
-import { hasSheet, sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetReady, whenSheet, type SheetAnim } from './art';
+import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 
 /**
@@ -520,6 +520,8 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const sheet = attacking
     ? sheetFrame(unit.id, star, 'attack', Math.floor(sinceShot / 0.08))
     : sheetFrame(unit.id, star, 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
+  // 시트를 읽는 중이면 몸만 코드 도트로 바꿔 그리지 않고 잠깐 비워 둔다(작은 그림이 보였다가 바뀌지 않게). 발밑 테·★은 그린다.
+  const hold = !sheet && sheetLoading(unit.id);
   const toward = attacking && shot ? shot.tx - (shot.c + 0.5) : 0;
   const flip = sheet && Math.abs(toward) > 0.05 ? toward < 0 : dir === 'W' || (dir !== 'E' && unit.face === -1);
   const img = sprite(unit.id, look, frame, { star });
@@ -533,13 +535,15 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   if (awake) awakeAura(ctx, x + fx, fp.w, feet, t, unit.uid);
   if (unit.grade >= MAX_GRADE) starAura(ctx, x + fx, fp.w, feet, t, unit.uid);
   const put = () => (sheet ? blit(ctx, sheet, 0, 0, SPRITE_W, SPRITE_H) : ctx.drawImage(img, 0, 0));
-  ctx.save();
-  if (flip) { ctx.translate(x + SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
-  put();
-  ctx.restore();
+  if (!hold) {
+    ctx.save();
+    if (flip) { ctx.translate(x + SPRITE_W, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+    put();
+    ctx.restore();
+  }
   const mirror = (px: number) => (flip ? x + SPRITE_W - px : x + px);
   if (!ov) return;
-  ov.stars.push({ x: mirror(17), y: y + (sheet ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade });
+  ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade });
 }
 
 /**
@@ -620,8 +624,10 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   // 시트: 걷는 네 프레임(기절하면 선 채로). 못 읽었으면 예전 코드 도트로.
   const stunned = e.stunUntil > bt;
   const sheet = sheetFrame(id, enemyStar(id), stunned ? 'idle' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
+  // 시트를 읽는 중이면 몸만 비워 두고 그림자·체력·상태·이름은 그린다(작은 코드 도트가 보였다가 바뀌지 않게).
+  const hold = !sheet && sheetLoading(id);
   const frame: Frame = Math.floor(t * 5 + e.eid) % 2 ? 'walk' : 'idle';
-  const img = sheet ? null : sprite(id, look, frame, { banner: info.boss ? '#efc21a' : undefined, enemy: true });
+  const img = sheet || hold ? null : sprite(id, look, frame, { banner: info.boss ? '#efc21a' : undefined, enemy: true });
   const p = enemyPos(e);
   // 진행 방향을 바라본다: 위 변은 오른쪽, 아래 변은 왼쪽, 세로 변은 직전 방향 유지.
   const ahead = pathPoint(e.d + 0.3);
@@ -631,16 +637,18 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const w = SPRITE_W * k, h = SPRITE_H * k;
   const x = Math.round(cx - w / 2), y = Math.round(feet - FEET_Y * k);
   footShadow(ctx, Math.round(cx - 7 * k), Math.round(14 * k), feet);
-  ctx.save();
-  if (faceLeft) { ctx.translate(x + w, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
-  const put = () => (sheet ? blit(ctx, sheet, 0, 0, w, h) : ctx.drawImage(img!, 0, 0, w, h));
-  put();
-  // 맞은 순간 하얗게 번쩍인다(hitAt은 전투 시각).
-  if (bt - e.hitAt < 0.08) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; put(); }
-  ctx.restore();
+  if (img || sheet) {
+    ctx.save();
+    if (faceLeft) { ctx.translate(x + w, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+    const put = () => (sheet ? blit(ctx, sheet, 0, 0, w, h) : ctx.drawImage(img!, 0, 0, w, h));
+    put();
+    // 맞은 순간 하얗게 번쩍인다(hitAt은 전투 시각).
+    if (bt - e.hitAt < 0.08) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.6; put(); }
+    ctx.restore();
+  }
   // 코드 도트 우두머리는 등에 天 깃발을 진다. 시트 우두머리는 깃발 없이 이름표로 읽는다.
-  if (info.boss && !sheet) { const fx = faceLeft ? x + w - FLAG_GLYPH.x * k : x + FLAG_GLYPH.x * k; ov.glyphs.push({ x: fx, y: y + FLAG_GLYPH.y * k, text: '天', size: 8 }); }
-  const top = y + (sheet ? sheetHeadTop(id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * k;
+  if (info.boss && img) { const fx = faceLeft ? x + w - FLAG_GLYPH.x * k : x + FLAG_GLYPH.x * k; ov.glyphs.push({ x: fx, y: y + FLAG_GLYPH.y * k, text: '天', size: 8 }); }
+  const top = y + (sheet || hold ? sheetHeadTop(id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * k;
   statusMarks(ctx, e, cx, top - (e.hp < e.maxHp || info.boss ? 4 : 0), feet, bt, t);
   if (e.hp < e.maxHp || info.boss) {
     const bw = info.boss ? 24 : 12, by = top - 4;
@@ -852,7 +860,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     // 시트 장수는 끌려가는 동안 걷는다.
     const walk = sheetFrame(drag.id, lookStar(drag.grade), 'walk' satisfies SheetAnim, Math.floor(t * 8) % 4);
     if (walk) blit(ctx, walk, wx, wy, SPRITE_W, SPRITE_H);
-    else ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy);
+    else if (!sheetLoading(drag.id)) ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy);
     ctx.globalAlpha = 1;
   }
 
@@ -1016,10 +1024,17 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
   const banner = unitColor(id);
   const anim: SheetAnim = opts.full && opts.t !== undefined && Math.floor(opts.t * 0.8) % 4 === 3 ? 'attack' : 'idle';
   const sheet = sheetFrame(id, opts.star ?? 1, anim, opts.full && opts.t !== undefined ? Math.floor(opts.t * (anim === 'attack' ? 5 : 4)) % 4 : 0);
-  // 시트를 아직 못 읽었으면 코드 도트로 먼저 그리고, 읽히면 같은 초상을 한 번 다시 그린다(그 사이 다른 장수로 바뀌었으면 두지 않는다).
+  // 시트를 읽는 중이면 잠깐 비워 두고, 읽히면(또는 못 읽으면) 같은 초상을 한 번 다시 그린다(그 사이 다른 장수로 바뀌었으면 두지 않는다).
+  // 기다림(HOLD_MS)이 끝나도 아직이면 그때 코드 도트로 그렸다가 읽히면 바꾼다. 움직이는 초상(t)은 매 프레임 다시 그리므로 부탁하지 않는다.
   const key = `${id}:${opts.star ?? 1}:${opts.full ? 1 : 0}`;
   canvas.dataset.bust = key;
-  if (!sheet && hasSheet(id) && opts.t === undefined) whenSheet(id, canvas, () => { if (canvas.dataset.bust === key && sheetFrame(id, 1, 'idle', 0)) drawBust(canvas, id, opts); });
+  const again = () => { if (canvas.dataset.bust === key) drawBust(canvas, id, opts); };
+  if (!sheet && opts.t === undefined && sheetPending(id)) whenSheet(id, canvas, again);
+  const hold = sheet ? 0 : sheetHoldLeft(id);
+  if (hold > 0) {
+    if (opts.t === undefined) setTimeout(again, hold + 16);
+    return;
+  }
   if (sheet && opts.full) {
     const k = Math.max(1, Math.floor(Math.min(w / SPRITE_W, h / SPRITE_H)));
     blit(ctx, sheet, Math.round((w - SPRITE_W * k) / 2), Math.round(h - SPRITE_H * k), SPRITE_W * k, SPRITE_H * k);

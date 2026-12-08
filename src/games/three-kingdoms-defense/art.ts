@@ -3,6 +3,7 @@
  * 시트는 scripts/three-kingdoms-defense-art/build.mjs가 만든다: ★1~5 다섯 묶음 × 동작 다섯 줄 × 프레임 넷.
  * 프레임은 96×120으로 장수 칸(32×40)의 세 배 촘촘한 고밀도 3/4 시점 도트다. 전장 캔버스를 화면 배율에 맞춰 키워 그린다.
  * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌려 코드 도트(sprites.ts)로 그리게 한다.
+ * 다만 읽는 중(sheetLoading)에는 잠깐 비워 두어 작은 코드 도트가 보였다가 바뀌는 일이 없게 하고, 메뉴에서 미리 읽는다(preloadSheets).
  */
 import { ENEMY_LOOKS, LOOKS } from './looks';
 import { SPRITE_H, SPRITE_W } from './sprites';
@@ -29,6 +30,13 @@ export const sheetHeadTop = (id: string) => (lookOf(id)?.horse ? 5 : 12);
 export const sheetBust = (id: string) => (lookOf(id)?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 35, w: 36, h: 36 });
 
 const images = new Map<string, HTMLImageElement | 'failed'>();
+/**
+ * 그 장수를 처음 그리려 한 시각(performance.now). 미리 읽기 시작한 때가 아니라 처음 그릴 때부터 잰다.
+ * 다시 읽기(실패 뒤 10초)에도 지우지 않아, 한 번 기다린 장수는 다시 비워 두지 않는다.
+ */
+const started = new Map<string, number>();
+/** 읽는 동안 비워 두는 최대 시간(ms). 이보다 늦으면 코드 도트로 그렸다가 읽히면 바꾼다. */
+const HOLD_MS = 2000;
 /** 읽히기를 기다리는 다시 그리기: 장수마다, 그리는 곳(캔버스 등)마다 하나만 둔다. */
 const waiting = new Map<string, Map<object, () => void>>();
 
@@ -50,6 +58,29 @@ function image(id: string): HTMLImageElement | null {
 export const hasSheet = (id: string) => Object.hasOwn(LOOKS, id) || Object.hasOwn(ENEMY_LOOKS, id);
 /** 시트를 다 읽어 지금 그릴 수 있는가(읽기 시작도 이걸로 한다). */
 export const sheetReady = (id: string) => image(id) !== null;
+
+/** 시트가 있는데 아직 읽는 중인가(다 읽지도, 못 읽지도 않았다). */
+export const sheetPending = (id: string) => hasSheet(id) && typeof Image !== 'undefined' && !image(id) && images.get(id) !== 'failed';
+
+/**
+ * 읽는 중인 시트를 앞으로 몇 ms 더 기다릴까(0이면 기다리지 않는다). 이때 코드 도트로 그리면 작은 그림이 보였다가
+ * 시트로 바뀌어 튀므로, 그리는 쪽은 처음 그리려 한 때부터 HOLD_MS 동안 몸을 비워 두고 기다린다.
+ */
+export function sheetHoldLeft(id: string) {
+  if (!sheetPending(id)) return 0;
+  const now = performance.now();
+  if (!started.has(id)) started.set(id, now);
+  return Math.max(0, started.get(id)! + HOLD_MS - now);
+}
+export const sheetLoading = (id: string) => sheetHoldLeft(id) > 0;
+
+/** 시트들을 미리 읽어 둔다(앞에 둔 것부터 요청한다). 전장에 처음 설 때 읽기 시작하면 한동안 비어 보인다. */
+export function preloadSheets(ids: Iterable<string>) {
+  for (const id of ids) image(id);
+}
+
+/** 시트가 있는 모든 id. 판마다 나오는 황건적을 먼저, 그다음 장수. */
+export const allSheetIds = () => [...Object.keys(ENEMY_LOOKS), ...Object.keys(LOOKS)];
 
 /**
  * 시트를 읽으면(또는 못 읽으면) 한 번 부른다. 이미 읽었으면 바로. 초상처럼 한 번만 그리는 곳이 다시 그릴 때 쓴다.
