@@ -1,16 +1,23 @@
 import {
   ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  FORMATIONS, GENERAL_GRADE, generalsOf, GRADE_MULT, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SPAWN_LEAD, skillCd, skillOf,
+  FORMATIONS, GENERAL_GRADE, generalsOf, GRADE_MULT, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SPAWN_LEAD, skillCd, skillOf, skillScale,
   START_GOLD, SYNERGIES, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf,
-  type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type SkillDef, type Spawn,
+  type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
+
+/**
+ * 평정했을 때 성이 온전하면 더하는 점수. 남은 성 HP 비율만큼 받는다.
+ * 예전에는 성 HP 1당 25점(쉬움 성 25 → 625점)이었다. 성 HP를 100으로 올리며(2026-12-08) 비율로 바꿔 점수 크기를 지켰다.
+ */
+const CASTLE_SCORE = 625;
 
 /**
  * 진지·대기열의 유닛 하나. 병사(troop-*)와 장수가 있고, grade는 등급(일반 0 ~ 고대 5). 같은 장수가 여럿일 수도 있다.
  * cd = 다음 공격까지, sk = 다음 스킬까지, ult = 다음 특급 스킬까지(초). sk·ult는 출진할 때 채운다.
- * face는 마지막으로 친 쪽(1 = 오른쪽, -1 = 왼쪽). 그리기만 쓴다. keep이면 합성 재료로 쓰지 않는다(잠금).
+ * face는 마지막으로 친 쪽(1 = 오른쪽, -1 = 왼쪽), faceUp은 그 과녁이 위쪽이었는지(등을 보인다). 그리기만 쓴다.
+ * 둘 다 없으면(아직 치지 않았으면) 진지 바깥쪽을 본다. keep이면 합성 재료로 쓰지 않는다(잠금).
  */
-export interface Unit { uid: number; id: string; grade: Grade; cd: number; sk?: number; ult?: number; face?: 1 | -1; keep?: boolean }
+export interface Unit { uid: number; id: string; grade: Grade; cd: number; sk?: number; ult?: number; face?: 1 | -1; faceUp?: boolean; keep?: boolean }
 /** 유닛 이름: 병사는 「숙련 창병」, 장수는 이름만. */
 export const unitName = (unit: Pick<Unit, 'id' | 'grade'>) => (isTroop(unit.id) ? `${GRADES[unit.grade].name} ${UNIT_BY_ID[unit.id].name}` : UNIT_BY_ID[unit.id].name);
 /** 등급을 붙인 이름: 「숙련 창병」, 「희귀 관우」. */
@@ -22,6 +29,8 @@ export const gradedName = (unit: Pick<Unit, 'id' | 'grade'>) => (isTroop(unit.id
 export interface Enemy {
   eid: number; kind: EnemyKind; d: number; nextHit: number; hp: number; maxHp: number; hitAt: number;
   stunUntil: number; slowUntil: number; slowAmt: number; charmUntil: number; burnUntil: number; burnDps: number;
+  /** 호표기에게 마지막으로 밀린 때(PUSH_GAP 안에는 다시 밀리지 않는다). */
+  pushedAt?: number;
   /** 지금 타는 불을 놓은 장수(id). 화상 피해를 그 장수의 전공으로 센다. */
   burnBy?: string;
   /** 이 적이 나온 웨이브. 앞 웨이브 적이 남아 있으면 다음 웨이브가 기다린다. 예전 저장본에는 없다. */
@@ -300,6 +309,8 @@ export function move(s: RunState, from: Loc, to: Loc): boolean {
   if (from.kind === 'bench' && to.kind === 'grid' && !b && fieldFull(s)) return false;
   setAt(s, from, b);
   setAt(s, to, a);
+  // 옮긴 자리에서는 다시 진지 바깥을 보고 선다(옛 자리에서 친 쪽을 계속 보지 않게).
+  for (const u of [a, b]) if (u) { delete u.face; delete u.faceUp; }
   if (s.phase === 'battle') {
     for (const u of [a, b]) if (u) u.cd = Math.max(u.cd, MOVE_DELAY);
     // 대기열에서 막 들어온 장수는 지난 전투의 스킬 대기가 남아 있을 수 있다(음수면 바로 터진다). 출진 때처럼 반쯤에서 시작.
@@ -372,6 +383,10 @@ export function analyze(s: RunState): Analysis {
     if (def.role === 'spear' && t('spear') >= 0) b.range += [0.5, 1][t('spear')];
     if (def.role === 'cavalry' && t('cavalry') >= 0) b.speed += [0.2, 0.45][t('cavalry')];
     if (def.role === 'archer' && t('archer') >= 0) b.atk += [0.2, 0.45][t('archer')];
+    if (def.role === 'horsearcher' && t('horsearcher') >= 0) b.range += [0.5, 1][t('horsearcher')];
+    if (def.role === 'heavycav' && t('heavycav') >= 0) b.atk += [0.2, 0.45][t('heavycav')];
+    if (def.role === 'siege' && t('siege') >= 0) b.atk += [0.25, 0.5][t('siege')];
+    if (def.role === 'crossbow' && t('crossbow') >= 0) b.speed += [0.2, 0.45][t('crossbow')];
     for (const f of formations) {
       if (!f.cells.some(([rr, cc]) => rr === r && cc === c)) continue;
       const buff = FORMATIONS.find(x => x.id === f.id)!.buff;
@@ -788,6 +803,28 @@ function hitFor(e: Enemy, base: number, st: Stats, role: Role) {
   return st.execute > 0 && e.hp - dmg <= e.maxHp * st.execute ? Math.max(dmg, e.hp) : dmg;
 }
 
+/** 쇠뇌가 과녁 뒤로 뚫고 나가는 거리와 화살 줄의 너비(칸). */
+const PIERCE_LEN = 2.5, PIERCE_WIDTH = 0.45;
+/** 호표기에게 밀린 적이 다시 밀릴 수 있기까지(초). */
+const PUSH_GAP = 1;
+
+/** 평타 한 대: 피해를 주고, 병종에 따라 발을 묶거나(궁기병) 길 뒤로 민다(호표기, 우두머리는 밀리지 않는다). */
+function strike(s: RunState, e: Enemy, amount: number, role: RoleDef, qunTier: number, by: string, pos: Pos) {
+  damage(s, e, amount, qunTier, true, by);
+  if (e.hp <= 0) return;
+  // 더 센 감속(스킬)이 걸려 있으면 건드리지 않는다. 자꾸 맞혀 센 감속의 시간을 늘리지 않게.
+  if (role.slow && (!(e.slowUntil > s.time) || role.slow.amt >= e.slowAmt)) {
+    e.slowAmt = role.slow.amt;
+    e.slowUntil = Math.max(e.slowUntil, s.time + role.slow.time);
+  }
+  // 여럿이 같은 무리를 쉬지 않고 밀어 길 위에 묶어 두지 않게, 한 적은 PUSH_GAP초에 한 번만 밀린다.
+  if (role.push && !ENEMIES[e.kind].boss && !(s.time - (e.pushedAt ?? -Infinity) < PUSH_GAP)) {
+    e.pushedAt = s.time;
+    e.d = Math.max(-SPAWN_LEAD, e.d - role.push);
+    pos.set(e, pathPoint(e.d));
+  }
+}
+
 const STEP = 1 / 30;
 
 /** 전투를 dt초만큼 진행한다. 큰 dt는 잘게 나눠 같은 결과가 나오게 한다. */
@@ -828,25 +865,27 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   for (const at of team) {
     const st = statsOf(at.unit, at.buff, boosted?.get(at.unit.uid));
     const awake = isAwake(s, at.unit.id);
+    // 스킬 피해는 병종을 옮기기 전 세기를 지킨다(data.ts skillScale).
+    const sc = skillScale(at.unit.id), skillSt = sc === 1 ? st : { ...st, dmg: st.dmg * sc };
     // 병사는 스킬이 없다. 춘추전국 시너지(haste)는 스킬과 특급 스킬의 대기를 함께 줄인다.
     if (!isTroop(at.unit.id)) {
       at.unit.sk ??= skillCd(at.unit.id, awake) * 0.5;
       at.unit.sk -= dt;
-      if (at.unit.sk <= 0 && castSkill(s, at, st, team, pos, qunTier, skillOf(at.unit.id, awake))) at.unit.sk = skillCd(at.unit.id, awake) * (1 - st.haste);
+      if (at.unit.sk <= 0 && castSkill(s, at, skillSt, team, pos, qunTier, skillOf(at.unit.id, awake))) at.unit.sk = skillCd(at.unit.id, awake) * (1 - st.haste);
     }
     if (hasUlt(s, at.unit)) {
       const ult = ULTIMATES[at.unit.id];
       at.unit.ult ??= ult.cd * 0.5;
       at.unit.ult -= dt;
-      if (at.unit.ult <= 0 && castSkill(s, at, st, team, pos, qunTier, ult, true)) at.unit.ult = ult.cd * (1 - st.haste);
+      if (at.unit.ult <= 0 && castSkill(s, at, skillSt, team, pos, qunTier, ult, true)) at.unit.ult = ult.cd * (1 - st.haste);
     }
 
     at.unit.cd -= dt;
     if (at.unit.cd > 0) continue;
     const def = UNIT_BY_ID[at.unit.id];
     const role = ROLES[def.role];
-    const cx = at.c + 0.5, cy = at.r + 0.5;
-    const reach = (e: Enemy) => { const p = pos.get(e)!; return e.hp > 0 && Math.hypot(p.x - cx, p.y - cy) <= st.range; };
+    const cx = at.c + 0.5, cy = at.r + 0.5, near = role.minRange ?? 0;
+    const reach = (e: Enemy) => { const p = pos.get(e)!, d = Math.hypot(p.x - cx, p.y - cy); return e.hp > 0 && d <= st.range && d >= near; };
     const inRange = s.enemies.filter(reach);
     if (inRange.length === 0) continue;
     at.unit.cd = st.interval;
@@ -857,11 +896,22 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
     for (const target of targets) {
       const tp = pos.get(target)!;
       if (Math.abs(tp.x - cx) > 0.25) at.unit.face = tp.x < cx ? -1 : 1;
+      at.unit.faceUp = Math.abs(tp.y - cy) > 0.25 && tp.y < cy;
       s.fx.push({ kind: 'shot', uid: at.unit.uid, role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit });
       if (role.splash > 0) {
-        for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) damage(s, e, hitFor(e, dmg * 0.6, st, def.role), qunTier, true, at.unit.id); }
+        const mul = role.splashMul ?? 0.6;
+        for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) strike(s, e, hitFor(e, dmg * mul, st, def.role), role, qunTier, at.unit.id, pos); }
       }
-      damage(s, target, hitFor(target, dmg, st, def.role), qunTier, true, at.unit.id);
+      if (role.pierce) {
+        // 쇠뇌: 쏜 방향으로 과녁 뒤 PIERCE_LEN칸 안, 화살 줄에서 PIERCE_WIDTH 안의 적을 가까운 순으로 뚫는다.
+        const l = Math.hypot(tp.x - cx, tp.y - cy) || 1, ux = (tp.x - cx) / l, uy = (tp.y - cy) / l;
+        const behind = s.enemies
+          .map(e => { const p = pos.get(e)!, ax = (p.x - tp.x) * ux + (p.y - tp.y) * uy; return { e, ax, off: Math.abs((p.x - tp.x) * uy - (p.y - tp.y) * ux) }; })
+          .filter(x => x.e !== target && x.e.hp > 0 && x.ax > 0 && x.ax <= PIERCE_LEN && x.off <= PIERCE_WIDTH)
+          .sort((p, q) => p.ax - q.ax).slice(0, role.pierce);
+        for (const { e } of behind) strike(s, e, hitFor(e, dmg * (role.pierceMul ?? 0.6), st, def.role), role, qunTier, at.unit.id, pos);
+      }
+      strike(s, target, hitFor(target, dmg, st, def.role), role, qunTier, at.unit.id, pos);
     }
   }
 
@@ -932,6 +982,6 @@ export const extraOf = (s: RunState) => Math.max(0, clearedOf(s) - s.waves);
 
 /** 기록에 남기는 점수: 넘긴 웨이브가 기본, 평정하면 남은 성 HP를 더한다. 어려움은 배로 쳐 준다. */
 export function scoreOf(s: RunState) {
-  const base = clearedOf(s) * 100 + s.stats.kills + (s.phase === 'won' ? s.hp * 25 : 0);
+  const base = clearedOf(s) * 100 + s.stats.kills + (s.phase === 'won' ? Math.round((s.hp / s.maxHp) * CASTLE_SCORE) : 0);
   return Math.round(base * DIFFICULTIES[s.difficulty].score);
 }

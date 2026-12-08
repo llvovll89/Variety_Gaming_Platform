@@ -69,6 +69,9 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))
     && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily);
   if (!ok) return null;
+  // 성 HP가 25·15이던 때(2026-12-08 이전) 저장한 판은 남은 비율을 지켜 지금 성 크기로 늘린다. 적 체력은 그 뒤로 올랐다.
+  const castle = DIFFICULTIES[run.difficulty as keyof typeof DIFFICULTIES].castle;
+  if (run.maxHp !== castle) { run.hp = Math.max(1, Math.round(((run.hp as number) / (run.maxHp as number)) * castle)); run.maxHp = castle; }
   // 전공은 기록일 뿐이라, 모르는 장수(이름이 바뀐 장수 등)의 칸과 불 붙인 장수 표시는 지우고 판은 살린다.
   for (const id of Object.keys(run.dealt ?? {})) if (!has(UNIT_BY_ID, id)) delete run.dealt![id];
   for (const e of run.enemies as { burnBy?: unknown }[]) if (e.burnBy !== undefined && !(typeof e.burnBy === 'string' && has(UNIT_BY_ID, e.burnBy))) delete e.burnBy;

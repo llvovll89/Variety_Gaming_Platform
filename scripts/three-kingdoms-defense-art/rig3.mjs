@@ -8,7 +8,7 @@
 //  - ★ 표시 같은 UI는 그리지 않는다. 성급은 차림으로: ★2 망토(망토 차림은 금테), ★3 금 테·장식,
 //    ★4 큰 금 견갑과 등 깃발(보병)·마갑(기병), ★5 금빛 갑주·붉은 망토.
 import { mix } from './paint.mjs';
-import { finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, scaleAt, setView, slash, stroke, then, toHsl } from './r3core.mjs';
+import { finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, scaleAt, setView, setYaw, slash, stroke, then, toHsl } from './r3core.mjs';
 import { horse, horseLines } from './r3horse.mjs';
 import { GROUND, person } from './r3person.mjs';
 import { weapon } from './r3weapon.mjs';
@@ -75,6 +75,10 @@ function materials(look, star) {
   def('fan', look.face === 'female' ? mix(look.robe, '#ffffff', 0.55) : '#eeeae0', 'cloth');
   def('paper', '#e8dcc0', 'cloth');
   def('ink', '#2a2224', 'cloth');
+  // 공성 병기
+  def('stone', '#8a8278', 'cloth');
+  def('rope', '#b8a070', 'cloth');
+  def('bronze', '#a8743a', 'gold');
   // 말
   def('horse', mix(look.horse ?? '#8a5a3a', '#5a3428', 0.22), 'coat');
   def('mane', mix(look.horse ?? '#8a5a3a', '#140808', 0.62), 'hair');
@@ -109,16 +113,27 @@ function effects(cv, fx, P, W, mounted) {
     const R = fx === 'glow' ? 3 : 5;
     for (let k = -R; k <= R; k++) { put(t[0] + k, t[1], Math.abs(k) < 2 ? '#ffffff' : '#ffe9a0'); put(t[0], t[1] + k, Math.abs(k) < 2 ? '#ffffff' : '#ffe9a0'); }
     for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) put(t[0] + a * (R - 1), t[1] + b * (R - 1), '#fff4c8');
+  } else if (fx === 'stone' || fx === 'stone2') {
+    // 날아가는 돌: 바구니에서 앞 위로, 뒤에 흙먼지 꼬리.
+    const k = fx === 'stone' ? 6 : 16, sx = t[0] + k, sy = t[1] - k * 0.9;
+    for (let a = 1; a <= 7; a++) put(sx - a * 1.4, sy + a * 1.3, a < 3 ? '#e8dcc0' : '#b8a88a');
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (dx * dx + dy * dy <= 5) put(sx + dx, sy + dy, dx + dy < -1 ? '#c8c0b4' : dx + dy > 1 ? '#4a443e' : '#7a726a');
+  } else if (fx === 'boom' || fx === 'boom2') {
+    // 포구의 불꽃과 연기.
+    const big = fx === 'boom2';
+    if (!big) for (const [ax, ay] of [[1, 0], [0.8, -0.5], [0.8, 0.5]]) for (let k = 1; k <= 7; k++) put(t[0] + ax * k, t[1] + ay * k, k < 3 ? '#ffffff' : k < 5 ? '#ffe070' : '#ff8a2a');
+    for (const [cx, cy, r] of big ? [[6, -2, 4], [11, -5, 3], [3, -6, 3]] : [[3, -3, 2.5], [6, 2, 2]]) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (dx * dx + dy * dy <= r * r) put(t[0] + cx + dx, t[1] + cy + dy, dx + dy < 0 ? '#e8e4dc' : '#b8b2a8');
   } else if (fx === 'impact') {
     for (const [ax, ay] of [[1, 0], [0.7, -0.7], [-0.7, -0.7], [-1, 0], [0, -1]]) for (let k = 2; k <= 6; k++) put(t[0] + ax * k, t[1] + ay * k, k < 4 ? '#ffffff' : '#e8d8b0');
   }
 }
 
-/** 한 프레임. pose는 anims()가 만든다. */
-export function frame(look, pose, star = 1) {
+/** 한 프레임. pose는 anims()가 만든다. back이면 등을 보이는 뒷모습(오른쪽 위를 본다). */
+export function frame(look, pose, star = 1, back = false) {
   const mounted = !!look.horse;
   // 기병: 말은 조금 줄이고(1.12) 사람은 안장 둘레로 1.15배 키워, 말에 묻히지 않고 탄 사람이 먼저 읽히게 한다.
   if (mounted) setView(1.12, 46, 112); else setView(1.4, 44, 114.5);
+  setYaw(back ? -30 : 30);
   const M = materials(look, star);
   const buf = newBuf();
   let H = null, G;
@@ -131,10 +146,13 @@ export function frame(look, pose, star = 1) {
   const kind = look.weapon, cls = CLASS[kind];
   const u = P.U.v(pose.u ?? [0.3, 1, 0]);
   const grip = cls === 'bow' ? P.gripL : kind === 'scroll' && !pose.open ? lerp(P.grip, P.gripL, 0.5) : P.grip;
+  // 공성 병기는 땅에 놓인다: 사람이 쓰러져도(fall) 병기는 그대로.
+  const ground = mounted ? H.T : move([0, -GROUND, 0]);
   const W = weapon(buf, kind, {
     grip, u, up: pose.up, down: pose.down, star, sway: pose.sway,
     gripL: kind === 'twin' || kind === 'scroll' ? P.gripL : undefined, uL: pose.uL ? P.U.v(pose.uL) : undefined,
     aim: P.U.v(pose.aim ?? [1, 0, 0]), nock: pose.nockR ? P.grip : undefined, arrow: pose.arrow, open: pose.open,
+    ground, arm: pose.arm, loaded: pose.loaded, recoil: pose.recoil,
   });
   raycast(buf, [...(H ? H.prims : []), ...P.prims, ...W.prims], M);
   W.lines();

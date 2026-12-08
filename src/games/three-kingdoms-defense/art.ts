@@ -1,6 +1,6 @@
 /**
  * 그려 둔 스프라이트 시트(투명 PNG)로 그리는 장수와 황건적. 장수 80명과 적 병사·우두머리 모두 시트가 있다(looks.ts의 겉모습으로 생성).
- * 시트는 scripts/three-kingdoms-defense-art/build.mjs가 만든다: ★1~5 다섯 묶음 × 동작 다섯 줄 × 프레임 넷.
+ * 시트는 scripts/three-kingdoms-defense-art/build.mjs가 만든다: ★1~5 다섯 묶음 × 동작 줄(앞모습 다섯 + 뒷모습) × 프레임 넷.
  * 프레임은 96×120으로 장수 칸(32×40)의 세 배 촘촘한 고밀도 3/4 시점 도트다. 전장 캔버스를 화면 배율에 맞춰 키워 그린다.
  * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌려 코드 도트(sprites.ts)로 그리게 한다.
  * 다만 읽는 중(sheetLoading)에는 잠깐 비워 두어 작은 코드 도트가 보였다가 바뀌는 일이 없게 하고, 메뉴에서 미리 읽는다(preloadSheets).
@@ -12,12 +12,22 @@ import { SPRITE_H, SPRITE_W } from './sprites';
 /** 장수 또는 황건적(enemy-) 겉모습. */
 const lookOf = (id: string) => LOOKS[id] ?? ENEMY_LOOKS[id];
 
-export type SheetAnim = 'idle' | 'walk' | 'attack' | 'hit' | 'death';
-/** 시트 안 동작 줄 순서와 프레임 수(build.mjs의 ORDER와 같다). */
-export const SHEET_ANIMS: Record<SheetAnim, { row: number; frames: number }> = {
+type FrontAnim = 'idle' | 'walk' | 'attack' | 'hit' | 'death';
+/** 뒷모습(등을 보이며 오른쪽 위를 본다). 장수는 대기·공격, 황건적은 걷기만 있다. */
+type BackAnim = 'idleBack' | 'attackBack' | 'walkBack';
+export type SheetAnim = FrontAnim | BackAnim;
+/** 시트 안 앞모습 동작 줄 순서와 프레임 수(build.mjs의 ORDER와 같다). */
+export const SHEET_ANIMS: Record<FrontAnim, { row: number; frames: number }> = {
   idle: { row: 0, frames: 4 }, walk: { row: 1, frames: 4 }, attack: { row: 2, frames: 4 }, hit: { row: 3, frames: 2 }, death: { row: 4, frames: 4 },
 };
-const ROWS_PER_STAR = 5;
+/** 앞모습 다섯 줄 뒤에 붙는 뒷모습 줄(build.mjs의 BACK과 같다). */
+const backRows = (id: string): BackAnim[] => (id in ENEMY_LOOKS ? ['walkBack'] : ['idleBack', 'attackBack']);
+const rowsPerStar = (id: string) => 5 + backRows(id).length;
+/**
+ * 시트 배치 판. 줄 구성(rowsPerStar)이 바뀌면 올린다. 주소가 바뀌어야 서비스 워커·브라우저 캐시의 옛 시트를 쓰지 않는다.
+ * 2: 뒷모습 줄을 더함(2026-12-08).
+ */
+const SHEET_VERSION = 2;
 /** 시트가 장수 칸보다 몇 배 촘촘한가. 프레임 = 장수 칸 × 3 = 96×120 시트 화소. */
 const SHEET_DENSITY = 3;
 export const sheetDensity = (_id: string) => SHEET_DENSITY;
@@ -48,7 +58,7 @@ function image(id: string): HTMLImageElement | null {
     const settle = () => { const cbs = waiting.get(id); waiting.delete(id); for (const cb of cbs?.values() ?? []) cb(); };
     el.onload = settle;
     el.onerror = () => { images.set(id, 'failed'); settle(); setTimeout(() => images.delete(id), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
-    el.src = `/art/three-kingdoms-defense/${id}.png`;
+    el.src = `/art/three-kingdoms-defense/${id}.png?v=${SHEET_VERSION}`;
     images.set(id, el);
     img = el;
   }
@@ -99,8 +109,10 @@ export function whenSheet(id: string, owner: object, cb: () => void) {
 export function sheetFrame(id: string, star: number, anim: SheetAnim, index: number) {
   const img = image(id);
   if (!img) return null;
-  const a = SHEET_ANIMS[anim];
-  const row = (Math.max(1, Math.min(5, star)) - 1) * ROWS_PER_STAR + a.row;
+  // 뒷모습이 없는 동작이면 앞모습으로 그린다.
+  const front = (anim.endsWith('Back') ? anim.slice(0, -4) : anim) as FrontAnim, bi = backRows(id).indexOf(anim as BackAnim);
+  const a = bi >= 0 ? { row: 5 + bi, frames: SHEET_ANIMS[front].frames } : SHEET_ANIMS[front];
+  const row = (Math.max(1, Math.min(5, star)) - 1) * rowsPerStar(id) + a.row;
   const i = Math.max(0, Math.min(a.frames - 1, index));
   const k = sheetDensity(id), sw = SPRITE_W * k, sh = SPRITE_H * k;
   return { img, sx: i * sw, sy: row * sh, sw, sh, density: k };
