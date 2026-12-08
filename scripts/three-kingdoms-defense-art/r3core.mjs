@@ -93,7 +93,7 @@ export function basisY(y, side = [1, 0, 0]) {
   return [x, y, cross(x, y)];
 }
 /** o: mat 재질, part 부위 이름(겹침 선 기준), clip [[법선, d]](n·p ≤ d만 남김, 지역 좌표), holes 뚫을 타원체, pat 무늬, trim 잘린 가장자리 테, far 먼 쪽. */
-function prim(kind, c, r, o = {}) { return { kind, c, r, ax: o.ax ?? ID, mat: o.mat, part: o.part ?? o.mat, clip: o.clip ?? [], holes: o.holes ?? [], pat: o.pat, trim: o.trim, far: !!o.far }; }
+function prim(kind, c, r, o = {}) { return { kind, c, r, s: 1, ax: o.ax ?? ID, mat: o.mat, part: o.part ?? o.mat, clip: o.clip ?? [], holes: o.holes ?? [], pat: o.pat, trim: o.trim, far: !!o.far }; }
 export const ell = (c, r, o) => prim('ell', c, r, o);
 export const box = (c, r, o) => prim('box', c, r, o);
 /** 원기둥: 지역 y축이 길이 방향(반높이 r[1]), 단면 반지름 r[0]·r[2]. */
@@ -102,10 +102,10 @@ export const cyl = (c, r, o) => prim('cyl', c, r, o);
 export function limb(a, b, r0, o = {}) { const L = len(sub(b, a)); return ell(mul(add(a, b), 0.5), [L / 2 + r0 * 0.35, r0, o.rz ?? r0], { ...o, ax: basisX(sub(b, a), o.up) }); }
 /** a→b 원기둥. */
 export function rod(a, b, r0, o = {}) { const L = len(sub(b, a)); return cyl(mul(add(a, b), 0.5), [r0, L / 2, o.rz ?? r0], { ...o, ax: basisY(sub(b, a), o.side) }); }
-const toLocal = (pr, p) => { const q = sub(p, pr.c); return [dot(pr.ax[0], q), dot(pr.ax[1], q), dot(pr.ax[2], q)]; };
-const dirLocal = (pr, d) => [dot(pr.ax[0], d), dot(pr.ax[1], d), dot(pr.ax[2], d)];
+const toLocal = (pr, p) => { const q = sub(p, pr.c); return [dot(pr.ax[0], q) / pr.s, dot(pr.ax[1], q) / pr.s, dot(pr.ax[2], q) / pr.s]; };
+const dirLocal = (pr, d) => [dot(pr.ax[0], d) / pr.s, dot(pr.ax[1], d) / pr.s, dot(pr.ax[2], d) / pr.s];
 const toModelDir = (pr, n) => add(add(mul(pr.ax[0], n[0]), mul(pr.ax[1], n[1])), mul(pr.ax[2], n[2]));
-export const localToModel = (pr, l) => add(pr.c, toModelDir(pr, l));
+export const localToModel = (pr, l) => add(pr.c, mul(toModelDir(pr, l), pr.s));
 /** 지역 점을 타원체 겉면으로 민다. */
 export const onSurface = (pr, l) => { const k = Math.sqrt((l[0] / pr.r[0]) ** 2 + (l[1] / pr.r[1]) ** 2 + (l[2] / pr.r[2]) ** 2) || 1; return mul(l, 1 / k); };
 function span(pr, o, d) {
@@ -168,15 +168,19 @@ function hit(pr, O, D) {
 }
 /** 변환: p는 점, v는 방향. */
 export const IDT = { p: q => q, v: q => q };
-export const then = (A, B) => ({ p: q => B.p(A.p(q)), v: q => B.v(A.v(q)) });
+/** k: 크기 배율(scaleAt). 점은 p가 옮기고, 도형은 place가 배율(s)을 얹어 키운다. */
+export const then = (A, B) => ({ p: q => B.p(A.p(q)), v: q => B.v(A.v(q)), k: (A.k ?? 1) * (B.k ?? 1) });
+export const scaleAt = (c, k) => ({ p: q => add(c, mul(sub(q, c), k)), v: q => q, k });
 export const move = d => ({ p: q => add(q, d), v: q => q });
 export const pivotZ = (pivot, deg, after = IDT) => then({ p: q => add(pivot, rotZ(sub(q, pivot), deg)), v: q => rotZ(q, deg) }, after);
 export const pivotX = (pivot, deg, after = IDT) => then({ p: q => add(pivot, rotX(sub(q, pivot), deg)), v: q => rotX(q, deg) }, after);
 /** 무리 전체를 옮기고 돌린다. */
 export function place(prims, T) {
   for (const pr of prims) {
-    pr.c = T.p(pr.c); pr.ax = pr.ax.map(T.v);
-    pr.holes = pr.holes.map(h => ({ ...h, c: T.p(h.c), ax: h.ax.map(T.v) }));
+    // 배율은 지역 좌표로 바꿀 때만 쓴다(s): 반지름·자르는 면·테 두께·무늬가 모두 함께 커진다.
+    const k = T.k ?? 1;
+    pr.c = T.p(pr.c); pr.ax = pr.ax.map(T.v); pr.s *= k;
+    pr.holes = pr.holes.map(h => ({ ...h, c: T.p(h.c), ax: h.ax.map(T.v), s: h.s * k }));
   }
   return prims;
 }
@@ -190,6 +194,38 @@ export const lamellar = (rowH = 3, colW = 3.4, lace) => (p, pr) => {
   if (fu < 0.16) return lace ? { mat: lace, dt: 0 } : { dt: -1 };
   if (fv < 0.3) return { dt: 1 };
   return null;
+};
+/** 둘레 방향 좌표(칸 폭 w 단위). */
+const around = (p, pr, w) => (Math.atan2(p[2] / pr.r[2], p[0] / pr.r[0]) * (pr.r[0] + pr.r[2])) / 2 / w;
+/** 어린갑(물고기 비늘): 줄마다 엇갈린 둥근 비늘. 비늘 끝은 그늘(lace를 주면 그 재질의 끈), 윗머리는 밝다. */
+export const scales = (rowH = 2.4, colW = 2.8, lace) => (p, pr) => {
+  const v = (pr.r[1] - p[1]) / rowH, row = Math.floor(v), fv = v - row;
+  const u = around(p, pr, colW) + (row & 1) * 0.5, x = 2 * (u - Math.floor(u)) - 1;
+  const edge = 0.3 + 0.62 * Math.sqrt(Math.max(0, 1 - x * x));
+  if (fv > edge) return { dt: 1 };
+  if (fv > edge - 0.24) return lace ? { mat: lace, dt: 0 } : { dt: -2 };
+  if (fv < 0.28 && Math.abs(x) < 0.45) return { dt: 1 };
+  return null;
+};
+/** 판갑: 가로로 겹친 넓은 판. 판 아래는 그늘, 위는 밝은 한 줄, 판 끝마다 징(rivet). */
+export const plates = (rowH = 4, rivet, colW = 3.6) => (p, pr) => {
+  const v = (pr.r[1] - p[1]) / rowH, fv = v - Math.floor(v);
+  if (fv > 0.8) return { dt: -2 };
+  if (fv < 0.2) return { dt: 1 };
+  if (rivet && fv > 0.34 && fv < 0.56) { const u = around(p, pr, colW); if (u - Math.floor(u) < 0.16) return { mat: rivet, dt: 1 }; }
+  return null;
+};
+/** 가죽 누빔: 마름모로 누빈 줄과 가운데 징. */
+export const quilt = (cell = 2.6, stud) => (p, pr) => {
+  const v = (pr.r[1] - p[1]) / cell, u = around(p, pr, cell), a = u + v - Math.floor(u + v), b = u - v - Math.floor(u - v);
+  if (a < 0.14 || b < 0.14) return { dt: -1 };
+  if (stud && Math.abs(a - 0.57) < 0.1 && Math.abs(b - 0.57) < 0.1) return { mat: stud, dt: 1 };
+  return null;
+};
+/** 가죽 띠 치마(그리스·로마 프테뤼게스): 세로로 늘어진 띠. */
+export const strips = (colW = 1.9, mat = 'leather') => (p, pr) => {
+  const u = around(p, pr, colW), fu = u - Math.floor(u);
+  return { mat, dt: fu < 0.2 ? -2 : fu > 0.7 ? 1 : 0 };
 };
 /** 천 주름: 옆으로 물결. */
 export const folds = (k = 1.1, ph = 0) => p => (Math.sin(p[2] * k + p[0] * 0.5 + ph) > 0.5 ? { dt: -1 } : null);

@@ -3,12 +3,12 @@
 //
 // 공통 규칙(모든 장수가 같은 밀도·같은 빛으로 보이게):
 //  - 프레임 96×120(장수 칸 32×40의 3배). 땅은 117줄 언저리.
-//  - 기병은 1단위 = 1.18화소(말 폭 약 78, 키 약 108화소), 보병은 1.3화소(사람 키 약 75화소, 약 6등신)로 칸을 채운다.
+//  - 기병은 1단위 = 1.12화소에 사람만 안장 둘레로 1.15배(말에 묻히지 않게), 보병은 1.4화소(사람 키 약 81화소, 약 6등신)로 칸을 채운다.
 //  - 먼 쪽(왼쪽) 팔다리는 한 단 어둡게. 흩뿌린 점 무늬는 쓰지 않는다(갑편·주름·띠처럼 구조가 있는 무늬만).
 //  - ★ 표시 같은 UI는 그리지 않는다. 성급은 차림으로: ★2 망토(망토 차림은 금테), ★3 금 테·장식,
 //    ★4 큰 금 견갑과 등 깃발(보병)·마갑(기병), ★5 금빛 갑주·붉은 망토.
 import { mix } from './paint.mjs';
-import { finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, setView, slash, stroke, then, toHsl } from './r3core.mjs';
+import { finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, scaleAt, setView, slash, stroke, then, toHsl } from './r3core.mjs';
 import { horse, horseLines } from './r3horse.mjs';
 import { GROUND, person } from './r3person.mjs';
 import { weapon } from './r3weapon.mjs';
@@ -50,7 +50,8 @@ function materials(look, star) {
   const hk = METAL_HATS.has(look.hat) ? metalKind(look.hatColor) : look.hat === 'kingcrown' || look.hat === 'laurel' ? 'gold' : 'cloth';
   def('hat', look.hatColor, hk);
   def('hatDark', mix(look.hatColor, '#1a1020', 0.35), hk);
-  def('plume', luma(look.hatColor) > 0.6 ? '#eeeae2' : '#c0302a', 'hair');
+  def('plume', look.plume ?? (luma(look.hatColor) > 0.6 ? '#eeeae2' : '#c0302a'), 'hair');
+  def('tassel', look.tassel ?? CRIMSON, 'cloth');
   def('horn', '#e8dcc0', 'cloth');
   def('fur', '#9a7a58', 'hair');
   def('gem', '#3a7ad0', 'metal');
@@ -80,9 +81,12 @@ function materials(look, star) {
   def('hoof', '#3a2c26', 'leather');
   def('blanket', gold5 ? CRIMSON : look.robe, 'cloth');
   def('barding', mix(armor, '#3a2a2c', gold5 ? 0.42 : 0.5), metalKind(armor));
+  def('caparison', look.caparison ?? (gold5 ? CRIMSON : look.robe), 'cloth');
   def('fx', '#ffffff', 'cloth');
   return m;
 }
+
+const RIDER = 1.15, RIDER_AT = [-1, 48, 0];
 
 // ── 효과(바깥선 뒤에 얹는다) ──
 function effects(cv, fx, P, W, mounted) {
@@ -113,11 +117,12 @@ function effects(cv, fx, P, W, mounted) {
 /** 한 프레임. pose는 anims()가 만든다. */
 export function frame(look, pose, star = 1) {
   const mounted = !!look.horse;
-  if (mounted) setView(1.18, 46, 112); else setView(1.3, 44, 114.5);
+  // 기병: 말은 조금 줄이고(1.12) 사람은 안장 둘레로 1.15배 키워, 말에 묻히지 않고 탄 사람이 먼저 읽히게 한다.
+  if (mounted) setView(1.12, 46, 112); else setView(1.4, 44, 114.5);
   const M = materials(look, star);
   const buf = newBuf();
   let H = null, G;
-  if (mounted) { H = horse(look, pose, star); G = H.T; }
+  if (mounted) { H = horse(look, pose, star); G = then(scaleAt(RIDER_AT, RIDER), H.T); }
   else {
     const f = pose.fall;
     G = then(move([0, -GROUND, 0]), f ? pivotZ([f.px, 0, 0], f.deg, move([f.dx, f.dy, 0])) : IDT);

@@ -3,12 +3,13 @@
 // 앞이 +x, 위가 +y, 관객 쪽(오른쪽 몸)이 +z. 오른손(가까운 손)이 무기를 든다.
 import {
   add, band, basisX, basisY, bezier, box, cyl, dotAt, ell, folds, lamellar, lerp, limb, localToModel, merge, move, mul, nrm, onSurface,
-  pivotZ, place, pleats, R2D, rod, stroke, sub, then, len, dot,
+  pivotZ, place, plates, pleats, quilt, R2D, rod, scales, strips, stroke, sub, then, len, dot,
 } from './r3core.mjs';
 
 /** 똑바로 선 발바닥 높이(사람 공간 y). */
 export const GROUND = 21.9;
 export const HIP = [-1, 50, 0];
+const HEFT = { armor: 1.12, light: 1.06, bare: 1.05 };
 const METAL_HATS = new Set(['helmet', 'plume', 'winged', 'horned', 'crested']);
 const HAIR_NONE = new Set(['helmet', 'plume', 'winged', 'horned', 'crested', 'hood', 'nemes']);
 
@@ -21,6 +22,35 @@ function armIK(S, G, L1, L2, pole) {
   const pv = nrm(sub(pole, mul(u, dot(pole, u))));
   return { E: add(add(S, mul(u, a)), mul(pv, hh)), G };
 }
+/**
+ * 갑옷 결(look.mail): 장수마다 갑옷이 달라 보이게 한다. 같은 자리(몸통·치마·팔다리·견갑)에 다른 무늬를 쓴다.
+ *  lamellar 찰갑(기본), scale 어린갑(물고기 비늘), plate 판갑(넓은 판과 징), muscle 청동 흉갑(근육 본뜬 판, 가죽 띠 치마), leather 가죽 누빔.
+ */
+const MAIL_CACHE = new Map();
+function mailPats(look, star) {
+  const key = `${look.mail ?? 'lamellar'}|${star >= 3}`;
+  if (!MAIL_CACHE.has(key)) MAIL_CACHE.set(key, makeMailPats(look.mail ?? 'lamellar', star >= 3));
+  return MAIL_CACHE.get(key);
+}
+/** 경장 조끼는 ★3부터 금 장식이 들어간다(찰갑은 금 끈, 어린갑은 비늘 사이 금 끈, 흉갑은 가슴 선, 판갑·가죽은 금 징). */
+function makeMailPats(mail, gold3) {
+  const rivet = gold3 ? 'gold' : 'steelDark', accent = gold3 ? 'gold' : undefined;
+  switch (mail) {
+    case 'scale': return { cuirass: scales(2.4, 2.8), skirt: scales(2.4, 2.8), limb: scales(2, 2.6), pad: scales(2, 2.6), vest: scales(2.2, 2.6, accent), mirror: true };
+    case 'plate': return { cuirass: plates(5.2, rivet), skirt: plates(3.2, rivet), limb: plates(3), pad: plates(2.2), vest: plates(4.4, rivet), mirror: false };
+    case 'muscle': return { cuirass: muscle(), skirt: strips(1.9), limb: plates(6), pad: plates(2.6), vest: muscle(accent), mirror: false };
+    case 'leather': return { cuirass: quilt(2.6, rivet), skirt: quilt(2.6), limb: quilt(2.4), pad: quilt(2.4), vest: quilt(2.4, rivet), mirror: false };
+    default: return { cuirass: lamellar(3, 3.4, 'lace'), skirt: lamellar(2.8, 3.4, 'lace'), limb: lamellar(2.2, 4), pad: lamellar(2.4, 3), vest: lamellar(2.5, 3, accent), mirror: true };
+  }
+}
+/** 청동 흉갑: 가슴 아래 선(line을 주면 그 재질), 가운데 골, 배 두 줄, 가슴 윗면 빛. */
+const muscle = line => p => {
+  if (p[0] > 2.6 && Math.abs(p[1] + 1.4) < 0.45 && Math.abs(p[2]) > 0.6) return line ? { mat: line, dt: 0 } : { dt: -2 };
+  if (Math.abs(p[2]) < 0.35 && p[0] > 3 && p[1] < 1.6) return { dt: -1 };
+  if (p[0] > 3 && p[1] < -2.6 && (Math.abs(p[1] + 3.6) < 0.3 || Math.abs(p[1] + 5.2) < 0.3)) return { dt: -1 };
+  if (p[0] > 3 && p[1] > -0.8 && p[1] < 1.8 && p[2] > 1 && p[2] < 3.6) return { dt: 1 };
+  return null;
+};
 /** 팔다리 끝 쪽 띠(소매 끝동·손목 띠). */
 const cuff = (w, mat, dt = 0) => (p, pr) => (p[0] > pr.r[0] - w ? { mat, dt } : null);
 const dir2 = a => [Math.sin(a * R2D), -Math.cos(a * R2D), 0];
@@ -39,7 +69,7 @@ function standLegs(look, pose, star, gw) {
     const shinMat = armored ? 'boot' : b === 'robe' || b === 'dress' ? 'robeDark' : 'wrap';
     P.push(limb(K, A, 2.3, { ...o, mat: shinMat, part: `shin${z}`, pat: shinMat === 'wrap' ? (p => ((Math.floor(p[0] * 0.9 + p[1] * 0.5) & 1) ? { dt: -1 } : null)) : undefined }));
     if (armored) {
-      P.push(limb(add(K, mul(d2, 1.4)), add(A, mul(d2, -3.4)), 2.6, { ...o, mat: 'armor', part: `greave${z}`, clip: [[[0, 0, -z], -0.4]], pat: lamellar(2.6, 6), trim: star >= 3 ? { mat: 'gold', w: 0.9 } : undefined }));
+      P.push(limb(add(K, mul(d2, 1.4)), add(A, mul(d2, -3.4)), 2.6, { ...o, mat: 'armor', part: `greave${z}`, clip: [[[0, 0, -z], -0.4]], pat: mailPats(look, star).limb, trim: star >= 3 ? { mat: 'gold', w: 0.9 } : undefined }));
       P.push(ell(K, [2.5, 2.4, 2.5], { ...o, mat: 'armor', part: `knee${z}` }));
     } else if (b === 'light' || b === 'bare') P.push(limb(add(A, mul(d2, -3.6)), heel, 2.45, { ...o, mat: 'boot', part: `shin${z}` }));
     P.push(limb(heel, toe, 1.5, { ...o, rz: 1.75, mat: b === 'dress' ? 'trim' : 'boot', part: `foot${z}` }));
@@ -53,7 +83,7 @@ function seatedLegs(look, star) {
     const Hj = [-0.6, 49.4, 4.2 * z], K = [7.6, 44.6, 11.2 * z], A = [6.6, 34.4, 11.6 * z], Ft = [10, 33.6, 11.4 * z];
     P.push(limb(Hj, K, 3, { ...o, mat: b === 'bare' ? 'robe' : 'robeDark', part: `thigh${z}` }));
     P.push(limb(K, A, 2.3, { ...o, mat: b === 'armor' ? 'boot' : 'wrap', part: `shin${z}`, pat: b === 'armor' ? undefined : p => ((Math.floor(p[0] * 0.9 + p[1] * 0.5) & 1) ? { dt: -1 } : null) }));
-    if (b === 'armor') P.push(limb(add(K, [0.4, -1.2, 0.3 * z]), add(A, [0.6, 3.4, 0.3 * z]), 2.6, { ...o, mat: 'armor', part: `greave${z}`, clip: [[[0, 0, -z], -0.4]], pat: lamellar(2.6, 6), trim: star >= 3 ? { mat: 'gold', w: 0.9 } : undefined }));
+    if (b === 'armor') P.push(limb(add(K, [0.4, -1.2, 0.3 * z]), add(A, [0.6, 3.4, 0.3 * z]), 2.6, { ...o, mat: 'armor', part: `greave${z}`, clip: [[[0, 0, -z], -0.4]], pat: mailPats(look, star).limb, trim: star >= 3 ? { mat: 'gold', w: 0.9 } : undefined }));
     else P.push(limb(add(A, [0.2, 3.6, 0]), A, 2.45, { ...o, mat: 'boot', part: `shin${z}` }));
     P.push(limb(A, Ft, 1.7, { ...o, mat: 'boot', part: `foot${z}` }));
   }
@@ -75,23 +105,23 @@ function torso(look, pose, star, gw, mounted, br) {
   P.push(ell([-0.4, 56, 0], R(4.3, 4.7, 5.4), { mat: main, part: skinBody ? 'torso' : 'belly', pat: skinBody && !belly ? abs : undefined }));
   P.push(ell(chestC, R(5.1, 5.9, 6.7), { mat: main, part: skinBody ? 'torso' : 'chest', pat: skinBody ? pecs : b === 'robe' || b === 'dress' ? crossCollar : undefined }));
   if (belly) P.push(ell([1.6, 55, 0], R(5.6, 5.8, 6.1), { mat: main, part: skinBody ? 'torso' : 'belly', pat: skinBody ? (p => (Math.abs(p[2]) < 0.3 && Math.abs(p[1]) < 0.4 && p[0] > 3 ? { dt: -2 } : null)) : undefined }));
-  const beltY = 52.9;
+  const beltY = 52.9, mp = mailPats(look, star);
   if (b === 'armor') {
     const mirror = p => {
       const dy = p[1] - 0.2, dz = p[2] * 1.05;
       if (p[0] > 0 && dy * dy + dz * dz < 6.6) return { mat: 'gold', dt: dy * dy + dz * dz > 3.6 ? -1 : dy > 0.4 && dz > 0 ? 1 : 0 };
       return null;
     };
-    P.push(ell(chestC, R(6, 6.6, 7.5), { mat: 'armor', part: 'cuirass', clip: [[[0, 1, 0], 4.2], [[0, -1, 0], 6]], pat: merge(mirror, lamellar(3, 3.4, 'lace')), trim: { mat: edge, w: 1 } }));
-    P.push(ell([-0.4, 55.6, 0], R(belly ? 6.6 : 5.2, 4.8, belly ? 7 : 6.2), { mat: 'lame', part: 'tasset', clip: [[[0, 1, 0], 2.6]], pat: lamellar(2.6, 3.2, 'lace') }));
-    if (mounted) P.push(ell([-1.4, 49.6, 0], R(6.6, 6.2, 8), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 1.6], [[0, -1, 0], 5.6]], pat: lamellar(2.8, 3.4, 'lace'), trim: { mat: edge, w: 1 } }));
+    P.push(ell(chestC, R(6, 6.6, 7.5), { mat: 'armor', part: 'cuirass', clip: [[[0, 1, 0], 4.2], [[0, -1, 0], 6]], pat: mp.mirror ? merge(mirror, mp.cuirass) : mp.cuirass, trim: { mat: edge, w: 1 } }));
+    P.push(ell([-0.4, 55.6, 0], R(belly ? 6.6 : 5.2, 4.8, belly ? 7 : 6.2), { mat: 'lame', part: 'tasset', clip: [[[0, 1, 0], 2.6]], pat: mp.skirt }));
+    if (mounted) P.push(ell([-1.4, 49.6, 0], R(6.6, 6.2, 8), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 1.6], [[0, -1, 0], 5.6]], pat: mp.skirt, trim: { mat: edge, w: 1 } }));
     else {
       const sw = pose.skirt ?? 0;
       P.push(ell([-1.2 + sw * 0.3, 36, 0], R(6.8, 16, 8), { mat: 'robe', part: 'cloth', clip: [[[0, 1, 0], 13.5], [[0, -1, 0], 1]], pat: pleats(10, sw) }));
-      P.push(ell([-1.3 + sw * 0.2, 40.6, 0], R(7.3, 12.4, 8.6), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 10.8], [[0, -1, 0], -0.8]], pat: lamellar(2.8, 3.4, 'lace'), trim: { mat: edge, w: 1 } }));
+      P.push(ell([-1.3 + sw * 0.2, 40.6, 0], R(7.3, 12.4, 8.6), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 10.8], [[0, -1, 0], -0.8]], pat: mp.skirt, trim: { mat: edge, w: 1 } }));
     }
   } else if (b === 'light') {
-    P.push(ell([0.2, 60.4 + br, 0], R(5.7, 9.4, 7.2), { mat: 'armor', part: 'vest', clip: [[[0, 1, 0], 6.6], [[0, -1, 0], 6.8]], pat: lamellar(2.5, 3, gold3 ? 'gold' : undefined), trim: { mat: gold3 ? 'gold' : 'leather', w: 0.9 } }));
+    P.push(ell([0.2, 60.4 + br, 0], R(5.7, 9.4, 7.2), { mat: 'armor', part: 'vest', clip: [[[0, 1, 0], 6.6], [[0, -1, 0], 6.8]], pat: mp.vest, trim: { mat: gold3 ? 'gold' : 'leather', w: 0.9 } }));
     if (!mounted) {
       const sw = pose.skirt ?? 0;
       P.push(ell([-1.2 + sw * 0.3, 36.4, 0], R(6.6, 16, 7.8), { mat: 'robe', part: 'cloth', clip: [[[0, 1, 0], 14.5], [[0, -1, 0], 0.6]], pat: merge(p => (p[1] < 0.6 ? { mat: gold3 ? 'gold' : 'trim', dt: 0 } : null), pleats(9, sw)) }));
@@ -146,12 +176,13 @@ function arms(look, pose, star, gw, br, grips) {
       P.push(ell(a.G, [1.9, 1.9, 1.9], { ...o, mat: 'skin', part: `hand${z}` }));
     } else {
       P.push(limb(S, a.E, 2.4 * gs, { ...o, mat: 'robe', part: `ua${z}` }));
-      P.push(limb(a.E, a.G, 2.2 * gs, { ...o, mat: b === 'armor' ? 'armor' : 'leather', part: `fa${z}`, pat: b === 'armor' ? lamellar(2.2, 4) : (p => (Math.abs(p[0]) < 0.4 ? { dt: -1 } : null)) }));
+      P.push(limb(a.E, a.G, 2.2 * gs, { ...o, mat: b === 'armor' ? 'armor' : 'leather', part: `fa${z}`, pat: b === 'armor' ? mailPats(look, star).limb : (p => (Math.abs(p[0]) < 0.4 ? { dt: -1 } : null)) }));
       P.push(ell(a.G, [1.9, 1.9, 1.9], { ...o, mat: b === 'armor' ? 'leather' : 'skin', part: `hand${z}` }));
     }
     // 어깨: 갑주는 두 겹 갑편, 경장은 한 겹, 웃통은 ★4부터. ★4는 크고 금 장식.
-    const big = star >= 4, k = big ? 1.18 : 1, ax = basisX([1, 0, 0], nrm([0, 1, 0.35 * z]));
-    const pad = { mat: 'armor', far, ax, pat: lamellar(2.4, 3), trim: { mat: star >= 3 ? 'gold' : 'lame', w: 1 } };
+    // 견갑은 ★1부터 몸집에 견줘 크게(멀리서도 어깨가 넓어 보이게), ★4는 더 크고 금 장식.
+    const big = star >= 4, k = big ? 1.3 : 1.12, ax = basisX([1, 0, 0], nrm([0, 1, 0.35 * z]));
+    const pad = { mat: 'armor', far, ax, pat: mailPats(look, star).pad, trim: { mat: star >= 3 ? 'gold' : 'lame', w: 1 } };
     if (b === 'armor' || (big && b !== 'robe' && b !== 'dress')) {
       P.push(ell(add(S, [-0.3, 0.3, 0.9 * z]), [4.4 * k, 3 * k, 3.8 * k], { ...pad, part: `pa${z}`, clip: [[[0, -1, 0], 1.6]] }));
       P.push(ell(add(S, [-0.2, -1.9, 1.4 * z]), [4 * k, 2.7 * k, 3.4 * k], { ...pad, part: `pb${z}`, clip: [[[0, -1, 0], 1.4]] }));
@@ -423,7 +454,8 @@ function backFlags(look, pose, star, gw) {
  * pose: body {dx, dy, lean}, legs {n, f}, handR, handL, sway, skirt, eyes, shieldAt.
  */
 export function person(look, pose, star, M, G, mounted) {
-  const br = pose.breathe ?? 0, gw = 1 + ((look.bulk ?? 1) - 1) * 0.75;
+  // 체형마다 기본 몸집: 갑주·경장·웃통은 어깨와 팔다리를 넓혀 묵직하게, 도포·치마는 그대로 두어 실루엣이 갈린다.
+  const br = pose.breathe ?? 0, gw = (1 + ((look.bulk ?? 1) - 1) * 0.75) * (HEFT[look.build] ?? 1);
   const body = { dx: 0, dy: 0, lean: 0, ...pose.body };
   const B = then(move([body.dx, body.dy, 0]), G);
   const U = pivotZ(HIP, body.lean, B);
