@@ -34,7 +34,7 @@ import {
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
 import { allSheetIds, preloadSheets } from './art';
-import { cellAt, cellBox, draw, drawBust, NO_CAMERA, panBy, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach } from './render';
+import { cellAt, cellBox, draw, drawBust, NO_CAMERA, panBy, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
 import './defense.css';
 
 const GAME_ID = 'three-kingdoms-defense';
@@ -111,7 +111,7 @@ const HELP_PAGES = [
     title: '어디에 세우느냐',
     body: <ul className="td-help">
       <li>창병은 사거리가 짧아 길에 붙은 가장자리 칸에 둬야 안쪽 길에 닿아요. 바깥 길은 기병·궁병·책사의 몫이에요. 기병은 주변 적까지 함께 베어요.</li>
-      <li>궁병은 두 칸 안쪽에서도 닿고, 책사는 어디서든 성에 가장 가까운 적 셋을 동시에 쳐요.</li>
+      <li>궁병은 두 칸 안쪽에서도 닿아요. 책사는 사거리({ROLES.strategist.range}칸) 안에서 성에 가장 가까운 적 {ROLES.strategist.targets}명을 동시에 쳐요. 가운데 칸에서는 바깥 고리까지 닿지 않아요.</li>
       <li>장수마다 연의의 일화를 딴 스킬이 있어 전투 중 저절로 펼쳐요. 장수에 마우스를 올리면 스킬과 능력치가 보여요.</li>
       <li>진지에 모양을 만들면 진형이 펼쳐져요: 어린진(오른쪽을 향한 삼각형), 학익진(V), 장사진(세로로 넷).</li>
     </ul>,
@@ -122,15 +122,15 @@ const HELP_PAGES = [
       <li>정비 시간은 첫 웨이브 앞에만 있어요. 그 뒤로는 웨이브가 쉬지 않고 이어지고, 유닛은 싸우면서 뽑고 옮겨요.</li>
       <li>처음 금은 {START_GOLD}. 웨이브마다 군자금 {ALLOWANCE}을 받아요. {FLAT_ALLOWANCE_WAVES}웨이브까지는 웨이브가 열릴 때 바로, 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨려야 받아요.</li>
       <li>웨이브의 적이 다 나오고 {WAVE_GRACE}초가 지나면, 남은 적이 있어도 다음 웨이브가 겹쳐 와요. 그 전에 다 쓰러뜨리면 바로 넘어가요.</li>
-      <li>전장에 겹치는 웨이브는 둘까지예요. 앞 웨이브 적이 남아 있으면 다음 웨이브는 기다려요.</li>
-      <li>「다음 웨이브」로 앞당겨 부를 수도 있어요. 남은 {CALL_GOLD_EVERY}초마다 금 1을 더 받아요.</li>
+      <li>시계로는 웨이브가 둘까지만 겹쳐요. 앞 웨이브 적이 남아 있으면 다음 웨이브는 기다려요.</li>
+      <li>「다음 웨이브」는 웨이브가 나오는 중에도 눌러 바로 부를 수 있어요. 앞서 부른 웨이브가 다 나오면 또 부를 수 있어요. 이번 웨이브 적이 다 나온 뒤에 부르면 남은 {CALL_GOLD_EVERY}초마다 금 1을 더 받아요.</li>
       <li>마지막 웨이브는 남은 적까지 모두 쓰러뜨려야 평정이에요.</li>
     </ul>,
   },
   {
     title: '적 병종과 상성',
     body: <ul className="td-help">
-      <li>웨이브마다 보병·역사·기병·도사 가운데 한 병종이 많이 나와요. 상태 줄에 다음 웨이브의 병종과, 그 적을 잘 잡는 병종(▲)이 미리 보여요.</li>
+      <li>웨이브마다 보병·역사·기병·도사 가운데 한 병종이 많이 나와요. 전장 오른쪽 위(좁은 화면은 전장 아래)에 다음 웨이브의 병종과, 그 적을 잘 잡는 병종(▲)이 미리 보여요.</li>
       <li>창병은 기병에, 기병은 보병에, 궁병은 도사에, 책사는 역사에 1.5배 피해를 줘요.</li>
       <li>반대로 창병은 역사에, 기병은 도사에, 궁병은 기병에, 책사는 보병에 0.75배만 줘요. 우두머리는 상성을 타지 않아요.</li>
       <li>역사가 많은 웨이브는 마릿수가 적고, 보병이 많은 웨이브는 마릿수가 많아요.</li>
@@ -264,8 +264,8 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
 function GradeTag({ grade }: { grade: number }) {
   return <span className="td-grade" style={{ '--td-grade': GRADES[grade].color } as CSSProperties}>{GRADES[grade].name}</span>;
 }
-/** 사거리 글: 책사는 거리와 상관없다. */
-const rangeText = (role: string, range: number) => (role === 'strategist' ? '어디든 3명' : `${round1(range)}칸`);
+/** 사거리 글: 책사는 사거리 안의 적 셋을 함께 친다. */
+const rangeText = (role: string, range: number) => (role === 'strategist' ? `${round1(range)}칸 · 3명` : `${round1(range)}칸`);
 const ROLE_LIST = Object.keys(COUNTER) as Role[];
 /** 이 적 병종을 잘 잡는(▲)·못 잡는(▼) 우리 병종. */
 const rolesAgainst = (cls: EnemyClass) => ({
@@ -366,23 +366,30 @@ function topDealtText(s: RunState) {
  * 전공(데미지 미터): 장수마다 실제로 깎은 적 체력. 이번 웨이브와 판 전체를 바꿔 본다.
  * 막대 길이는 1위 대비, 색은 세력 색(병사는 흙빛). 같은 장수 여럿, 같은 병종 병사들은 한 줄로 모인다.
  */
-/** 정비 중 오른쪽 창: 이번 웨이브에 오는 적, 잘 잡는·못 잡는 병종, 다음 우두머리. 전공은 싸움이 시작돼야 쌓이므로 그 자리를 쓴다. */
-function WavePreview({ s, cls }: { s: RunState; cls: EnemyClass }) {
-  const against = rolesAgainst(cls);
-  let bossWave = s.wave;
-  while (bossWave < s.waves && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
-  const bosses = bossesOf(bossWave, s.difficulty);
-  return (
-    <section className="td-preview">
-      <h2>이번 웨이브</h2>
-      <p className="td-preview-cls"><b>{ENEMY_CLASSES[cls].name}</b><em>{ENEMY_CLASSES[cls].text}</em></p>
-      <ul>
-        {against.strong.map(r => <li key={r} className="td-row td-preview-up"><Seal k={r} /><span><b>{ROLES[r].name}</b><em>이 적에게 피해 1.5배</em></span></li>)}
-        {against.weak.map(r => <li key={r} className="td-row td-preview-down"><Seal k={r} /><span><b>{ROLES[r].name}</b><em>이 적에게 피해 0.75배</em></span></li>)}
-      </ul>
-      {bosses.length > 0 && <p className="td-empty">{bossWave}웨이브에 우두머리 {bosses.map(k => ENEMIES[k].name).join('·')}</p>}
-    </section>
-  );
+/**
+ * 고른 유닛 곁 명령 창을 그 유닛 위에 둔다(위에 자리가 없으면 아래). 좌우는 화면 안으로 줄이고, 꼬리는 유닛을 가리킨다.
+ * 판을 옮겨 유닛이 전장 밖으로 나가면 감춘다.
+ */
+function placePop(pop: HTMLElement, sel: Loc | null, v: View, box: DOMRect) {
+  let x: number, top: number, bottom: number, ceil: number;
+  if (sel?.kind === 'grid') {
+    const cb = cellBox(v, sel.r, sel.c);
+    x = box.left + cb.x + cb.size / 2; top = box.top + cb.y - cb.size * 0.5; bottom = box.top + cb.y + cb.size;
+    ceil = box.top;
+    if (x < box.left || x > box.right || bottom < box.top || top > box.bottom) { pop.style.visibility = 'hidden'; return; }
+  } else if (sel?.kind === 'bench') {
+    const r = document.querySelector(`[data-bench="${sel.i}"]`)?.getBoundingClientRect();
+    if (!r) { pop.style.visibility = 'hidden'; return; }
+    x = r.left + r.width / 2; top = r.top; bottom = r.bottom; ceil = 0;
+  } else { pop.style.visibility = 'hidden'; return; }
+  const w = pop.offsetWidth, h = pop.offsetHeight, gap = 8;
+  const left = Math.round(Math.max(gap, Math.min(window.innerWidth - w - gap, x - w / 2)));
+  const below = top - h - gap < ceil + 4;
+  pop.style.left = `${left}px`;
+  pop.style.top = `${Math.round(below ? bottom + gap : top - h - gap)}px`;
+  pop.style.setProperty('--td-tail', `${Math.round(Math.max(10, Math.min(w - 10, x - left)))}px`);
+  pop.toggleAttribute('data-below', below);
+  pop.style.visibility = '';
 }
 
 function Meter({ s }: { s: RunState }) {
@@ -608,6 +615,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const reported = useRef<{ run: RunState; endless: boolean } | null>(resumed?.run.phase === 'won' ? { run: resumed.run, endless: false } : null);
   const persistRef = useRef<(force?: boolean) => void>(() => undefined);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const s = run.current;
   const over = s?.phase === 'won' || s?.phase === 'lost';
   const battling = s?.phase === 'battle';
@@ -803,6 +811,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         selected: sel?.kind === 'grid' ? { r: sel.r, c: sel.c } : null,
         holding: (!!sel || !!dragView) && canManage(cur), reach, drag: dragView, calm, dpr, marks,
       });
+      // 명령 창은 판을 끌거나 확대해도 고른 유닛을 따라가야 해서 그릴 때마다 옮긴다.
+      if (popRef.current) placePop(popRef.current, sel, v, box);
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
@@ -1244,7 +1254,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const timed = battling && s.waveLeft !== undefined;
   const waveLeft = Math.ceil(s.waveLeft ?? 0);
   const waiting = timed && s.waveLeft! <= 0 && olderLeft(s);
-  const waveSpan = s.spawns.length ? s.spawns[s.spawns.length - 1].at - s.spawns[0].at + WAVE_GRACE : WAVE_GRACE;
+  // 시계 막대의 전체 길이: 이번 웨이브 적이 나오는 시간 + 기다림. 앞당겨 불러 앞 웨이브 적이 같은 줄에 섞여 있으면 빼고 잰다.
+  const ownSpawns = s.spawns.filter(sp => (sp.wave ?? s.wave) === s.wave);
+  const waveSpan = ownSpawns.length ? ownSpawns[ownSpawns.length - 1].at - ownSpawns[0].at + WAVE_GRACE : WAVE_GRACE;
   const callable = canCallNext(s);
   const bonus = callable ? callGold(s) : 0;
   const nextWave = plan ? s.wave : s.wave + 1;
@@ -1268,72 +1280,90 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const hint = !manage || !fieldEmpty ? null : s.bench.some(Boolean) ? '대기열의 유닛을 격자로 끌어다 놓으세요' : canDraw(s) ? '「뽑기」로 유닛을 뽑으세요' : null;
   const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.tier - a.tier || b.count - a.count);
 
+  // 현판 막대: 남은 적(아직 나오지 않은 적 + 살아 있는 적). 전체 길이는 이번 웨이브 적 수에 아직 남은 앞 웨이브 적을 더한 것이라,
+  // 앞 웨이브 적이 남아 있어도 이번 웨이브 적을 쓰러뜨리면 막대가 줄어든다.
+  const remaining = s.spawns.length - s.spawnIdx + s.enemies.length;
+  let ownLeft = s.enemies.filter(e => (e.wave ?? s.wave) === s.wave).length, olderPending = false;
+  for (let i = s.spawnIdx; i < s.spawns.length; i++) {
+    if ((s.spawns[i].wave ?? s.wave) === s.wave) ownLeft++; else olderPending = true;
+  }
+  const remainingOf = Math.max(1, remaining, ownSpawns.length + remaining - ownLeft);
+  // 정비 중에는 다음 우두머리가 오는 웨이브를 오른쪽에 알린다.
+  let bossWave = s.wave;
+  while (plan && bossWave < s.waves && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
+  const bosses = plan ? bossesOf(bossWave, s.difficulty) : [];
+  const nextChip = (cls: string) => nextCls && against && (
+    <p className={`td-next ${cls}`} data-cls={nextCls} title={`${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join('·')}이 1.5배, ${against.weak.map(r => ROLES[r].name).join('·')}은 0.75배`}>
+      <span className="td-next-label">{plan ? '이번' : '다음'} 웨이브</span>
+      <b>{ENEMY_CLASSES[nextCls].name}</b>
+      <small className="td-next-up">{against.strong.map(r => ROLES[r].name).join('·')}▲</small>
+      <small className="td-next-down">{against.weak.map(r => ROLES[r].name).join('·')}▼</small>
+    </p>
+  );
+
   return (
     <div className="td-root" style={KIT_THEME}>
+      {/* 위: 왼쪽 자원 판, 가운데 웨이브 현판, 오른쪽 빠르기·도움말·멈춤. */}
       <header className="td-top td-top-play">
-        <button type="button" className="td-icon" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
+        <div className="td-top-left" role="status">
+          <button type="button" className="td-icon td-back" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
+          <span className="td-res td-res-hp" data-low={s.hp <= 5 || undefined}>
+            <span className="td-res-seal" lang="zh-Hant" aria-hidden="true">城</span><span className="td-chip-label">성</span>
+            <b>{s.hp}</b><small>/{s.maxHp}</small>
+            <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
+          </span>
+          <span className="td-res"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b></span>
+          <span className="td-res td-res-units" title={`격자에 ${FIELD_MAX}명까지`}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">격자의 유닛</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small></span>
+          {s.daily && (
+            <span className="td-res td-res-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={`${dailyName(s.daily)} 목표. 판이 끝나야 기록돼요`}>
+              <CalendarCheckIcon size={14} weight={clearedOf(s) >= s.daily.goal ? 'fill' : 'regular'} aria-hidden="true" />
+              <span className="td-chip-label">목표</span><b>{clearedOf(s)}</b><small>/{s.daily.goal}</small>
+            </span>
+          )}
+          {s.awakened.length > 0 && <span className="td-res td-res-awake" title="각성한 장수"><span className="td-res-seal" lang="zh-Hant" aria-hidden="true">覺</span><span className="td-chip-label">각성</span><b>{s.awakened.length}</b></span>}
+        </div>
+
         <div className="td-wave">
           {inExtra(s)
             ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty)}</span></h1>
-            : <h1><b>{s.wave}</b><small>/{s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span></h1>}
+            : <h1><b>{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span></h1>}
           {/* 판이 길어(60·100웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
           <ol className="td-scroll" aria-hidden="true">
             {Array.from({ length: BOSS_EVERY }, (_, i) => (inExtra(s) ? s.wave - ((s.wave - s.waves - 1) % BOSS_EVERY) : s.wave - ((s.wave - 1) % BOSS_EVERY)) + i).map(w => (
               <li key={w} data-done={w < s.wave || undefined} data-now={w === s.wave || undefined} data-boss={bossesOf(w, s.difficulty).length > 0 || undefined} />
             ))}
           </ol>
+          {plan && (
+            <p className="td-gauge td-gauge-plan" data-soon={planLeft <= 5 || undefined} aria-live="off">
+              <i style={{ width: `${(s.planLeft / planTime(s.wave)) * 100}%` }} />
+              <span>{planLeft === 0 && fieldEmpty ? '장수를 세우면 바로 출진해요' : <>출진까지 <b>{planLeft}</b>초</>}</span>
+            </p>
+          )}
+          {battling && (
+            <p className="td-gauge" aria-live="off">
+              <i style={{ width: `${(remaining / remainingOf) * 100}%` }} />
+              <span>남은 적 <b>{remaining}</b></span>
+            </p>
+          )}
+          {/* 빈 줄이어도 늘 둔다. 출진할 때 현판 높이가 바뀌면 전장이 줄며 판이 다시 맞춰져 흔들린다. */}
+          <p className="td-timer" data-soon={(timed && !waiting && !lastWave && waveLeft <= 5) || undefined} data-wait={waiting || undefined} aria-live="off">
+            {!battling ? null
+              : lastWave ? '마지막 웨이브예요. 남은 적을 모두 쓰러뜨리면 평정'
+              : !timed ? null
+              : waiting ? <><span className="td-wait-long">앞 웨이브 적을 물리치면 다음 웨이브</span><span className="td-wait-short">앞 적이 남았어요</span></>
+              : <span>다음 웨이브까지 <b>{waveLeft}</b>초</span>}
+            {battling && timed && !lastWave && <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${Math.min(1, (s.waveLeft ?? 0) / waveSpan) * 100}%` }} /></span>}
+          </p>
         </div>
+
         <div className="td-top-right">
           <button type="button" className="td-icon td-speed" aria-pressed={speed > 1} onClick={cycleSpeed} aria-label={`빠르기 ×${speed}, 눌러서 바꾸기`} title="빠르기 (F)">
             <FastForwardIcon size={16} weight={speed > 1 ? 'fill' : 'regular'} /><small>×{speed}</small>
           </button>
-          <button type="button" className="td-icon" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
+          <button type="button" className="td-icon td-help-btn" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
           <button type="button" className="td-icon" onClick={() => setPaused(true)} aria-label="잠시 멈추기" title="잠시 멈추기 (P)"><PauseIcon size={20} weight="fill" /></button>
         </div>
       </header>
-
-      <div className="td-hud" role="status">
-        <span className="td-chip td-chip-hp" data-low={s.hp <= 5 || undefined}>
-          <i className="td-ico td-ico-castle" aria-hidden="true" /><span className="td-chip-label">성</span>
-          <b>{s.hp}</b><small>/{s.maxHp}</small>
-          <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
-        </span>
-        <span className="td-chip"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b></span>
-        <span className="td-chip td-chip-units"><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label" data-show="">유닛</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small></span>
-        {s.daily && (
-          <span className="td-chip td-chip-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={`${dailyName(s.daily)} 목표 · 판이 끝나야 기록돼요`}>
-            <CalendarCheckIcon size={14} weight={clearedOf(s) >= s.daily.goal ? 'fill' : 'regular'} aria-hidden="true" />
-            <span className="td-chip-label" data-show="">목표</span><b>{clearedOf(s)}</b><small>/{s.daily.goal}</small>
-          </span>
-        )}
-        {s.awakened.length > 0 && <span className="td-chip"><span className="td-chip-label" data-show="">각성</span><b className="td-chip-gold">{s.awakened.length}</b></span>}
-        {battling && <span className="td-chip td-chip-text"><span className="td-chip-label" data-show="">남은 적</span><b>{s.spawns.length - s.spawnIdx + s.enemies.length}</b></span>}
-        {plan && (
-          <span className="td-chip td-clock" data-soon={planLeft <= 5 || undefined} data-wait={(planLeft === 0 && onGrid(s).length === 0) || undefined} aria-live="off">
-            {planLeft === 0 && onGrid(s).length === 0
-              ? <><span className="td-chip-label td-wait-long" data-show="">장수를 세우면 바로 출진해요</span><span className="td-wait-short" aria-hidden="true">배치 대기</span></>
-              : <><span className="td-chip-label" data-show="">출진까지</span><b>{planLeft}</b><small>초</small></>}
-            <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${(s.planLeft / planTime(s.wave)) * 100}%` }} /></span>
-          </span>
-        )}
-        {timed && (
-          <span className="td-chip td-clock" data-battle="" data-soon={(!waiting && waveLeft <= 5) || undefined} data-wait={waiting || undefined} aria-live="off">
-            {waiting
-              ? <><span className="td-chip-label td-wait-long" data-show="">앞 웨이브 적을 물리치면 다음 웨이브</span><span className="td-wait-short" aria-hidden="true">앞 적 남음</span></>
-              : <><span className="td-chip-label" data-show="">다음 웨이브까지</span><b>{waveLeft}</b><small>초</small></>}
-            <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${Math.min(1, (s.waveLeft ?? 0) / waveSpan) * 100}%` }} /></span>
-          </span>
-        )}
-        {battling && lastWave && <span className="td-chip td-chip-text td-last"><span className="td-chip-label" data-show="">마지막 웨이브 · 남은 적을 모두 쓰러뜨리면 평정</span></span>}
-        {nextCls && against && (
-          <span className="td-chip td-next" data-cls={nextCls} title={`${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join('·')}이 1.5배, ${against.weak.map(r => ROLES[r].name).join('·')}은 0.75배`}>
-            <span className="td-chip-label" data-show="">{plan ? '이번' : '다음'}</span>
-            <b>{ENEMY_CLASSES[nextCls].name}</b>
-            <small className="td-next-up">{against.strong.map(r => ROLES[r].name).join('·')}▲</small>
-            <small className="td-next-down">{against.weak.map(r => ROLES[r].name).join('·')}▼</small>
-          </span>
-        )}
-      </div>
 
       <main className="td-play">
         <div className="td-arena">
@@ -1344,6 +1374,79 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label="축소" title="축소 (−)">−</button>
             <button type="button" className="td-zoom-fit" onClick={resetZoom} disabled={zoom === 1 && cam.current.panX === 0 && cam.current.panY === 0} aria-label="판에 맞추기" title="판에 맞추기 (0)">{Math.round(zoom * 100)}%</button>
           </div>
+          {toast && <p key={toast.key} className="td-toast" role="status">{toast.text}</p>}
+          {hint && !dragging && <p className="td-hint">{hint}</p>}
+          {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
+
+          {/* 고른 유닛의 상태: 전장 왼쪽 아래(넓은 화면은 성 위, 좁은 화면은 판 아래 풀밭). 명령은 유닛 곁 창에 있다. */}
+          {selUnit && selDef && !dragging && (
+            <div className="td-info" style={{ '--td-faction': unitColor(selUnit.id), '--td-grade': GRADES[selUnit.grade].color } as CSSProperties}>
+              <Portrait id={selUnit.id} star={lookStar(selUnit.grade)} className="td-info-face" />
+              <div className="td-info-body">
+                <p className="td-info-name">
+                  <b>{selDef.name}</b>{' '}
+                  <span className="td-info-seals" aria-hidden="true">
+                    {selDef.faction && <Seal k={selDef.faction} />}<Seal k={selDef.role} />
+                    {!selTroop && <small>{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</small>}
+                  </span>
+                  <GradeTag grade={selUnit.grade} />
+                </p>
+                <p className="td-info-tags">
+                  {selDef.faction && <><Seal k={selDef.faction} /> {FACTIONS[selDef.faction].name} </>}<Seal k={selDef.role} /> {ROLES[selDef.role].name}
+                  {!selTroop && <span className="td-info-attr">{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span>}
+                </p>
+                {selTroop
+                  ? <p className="td-info-bio">이름 없는 병사예요. 같은 등급 {MERGE_COUNT}명을 합성하면 위 등급, 희귀부터는 장수가 나와요.</p>
+                  : <p className="td-info-bio" title={BIOS[selUnit.id][1]}><b>{BIOS[selUnit.id][0]}</b> {BIOS[selUnit.id][1]}</p>}
+                <dl className="td-info-stats">
+                  <StatBar label="공격" value={Math.round(selStats!.dmg)} max={2000} />
+                  <StatBar label="속도" value={1 / selStats!.interval} max={2.5} text={`${selStats!.interval.toFixed(2)}초`} />
+                  <StatBar label="사거리" value={selStats!.range} max={5} text={rangeText(selDef.role, selStats!.range)} />
+                </dl>
+                <p className="td-info-brief"><span>공격<b>{Math.round(selStats!.dmg)}</b></span><span>간격<b>{selStats!.interval.toFixed(2)}초</b></span><span>사거리<b>{rangeText(selDef.role, selStats!.range)}</b></span></p>
+                {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b><span lang="zh-Hant">{selAwake ? '覺 ' : ''}{selSkill.hanja}</span> {selSkill.name}</b> {describeSkill(selSkill)}</p>}
+                {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b><span lang="zh-Hant">{ULTIMATES[selUnit.id].hanja}</span> {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
+                <p className="td-info-hint">
+                  {selAwake ? `${AWAKEN[selUnit.id].weapon} 각성. ` : ''}{battling ? '싸우는 중에 옮기면 잠깐 쉬어요.' : '끌거나, 빈 칸이나 다른 유닛을 눌러 옮기고 맞바꿔요.'}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 왼쪽: 시너지·진형·사건 인장 줄과 전공. 넓은 화면은 성 위에 띄우고, 좁은 화면은 전장 아래 한 줄로 민다. */}
+        <aside className="td-side" aria-label="시너지와 전공">
+          {nextChip('td-next-strip')}
+          {analysis.events.length + analysis.formations.length + activeSyn.length === 0
+            ? <p className="td-empty">장수를 세우면 세력·병종 시너지가 보여요.</p>
+            : (
+              <ul className="td-sigs">
+                {analysis.events.map(id => {
+                  const e = EVENTS.find(x => x.id === id)!;
+                  return <li key={id} className="td-sig td-event" data-risky={e.risky || undefined}><Seal k={e.risky ? 'risky' : 'event'} glyph={SEAL[id]} /><b>{e.name}</b><em>{e.text}</em></li>;
+                })}
+                {analysis.formations.map(f => <li key={f.id} className="td-sig td-formation"><Seal k="formation" glyph={SEAL[f.id]} /><b>{f.name}</b><em>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</em></li>)}
+                {activeSyn.map(x => {
+                  const syn = SYNERGIES.find(y => y.key === x.key)!;
+                  const goal = x.next ?? syn.tiers[syn.tiers.length - 1];
+                  return (
+                    <li key={x.key} className="td-sig td-syn" data-on={x.tier >= 0 || undefined}>
+                      <Seal k={x.key} on={x.tier >= 0} />
+                      <b>{x.name}</b>
+                      <span className="td-pips" aria-label={`${x.count}/${goal}명`}>{Array.from({ length: goal }, (_, i) => <i key={i} data-on={i < x.count || undefined} />)}</span>
+                      <em>{x.tier >= 0 ? syn.describe(x.tier) : `${x.next}명이면 ${syn.describe(0)}`}</em>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          {!plan && <Meter s={s} />}
+        </aside>
+
+        {/* 오른쪽 위: 다음 웨이브 예고와 합성 단추. 황건 진영(판 위 가운데)은 가리지 않는다. */}
+        <aside className="td-intel" aria-label="예고와 합성">
+          {nextChip('td-next-side')}
+          {bosses.length > 0 && <p className="td-boss">{bossWave === s.wave ? '이번' : `${bossWave}`}웨이브 우두머리 <b>{bosses.map(k => ENEMIES[k].name).join('·')}</b></p>}
           {mergeOpts.length > 0 && !dragging && (
             <div className="td-mergebar" role="group" aria-label="합성할 수 있어요">
               {mergeOpts.map(o => (
@@ -1355,55 +1458,32 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   aria-label={`${GRADES[o.grade].name} ${MERGE_COUNT}명을 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.times > 1 ? `, ${o.times}번 할 수 있어요` : ''}`}>
                   <span className="td-mergeopt-seal" lang="zh-Hant" aria-hidden="true">合</span>
                   <span className="td-mergeopt-text"><b className="td-mergeopt-from">{GRADES[o.grade].name}</b><small>×{MERGE_COUNT}</small><i aria-hidden="true">→</i><b className="td-mergeopt-to">{GRADES[o.grade + 1].name}</b></span>
-                  {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">{o.times}</small>}
+                  {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">{o.times}번</small>}
                 </button>
               ))}
               <kbd className="td-key td-mergebar-key">C</kbd>
             </div>
           )}
-          {toast && <p key={toast.key} className="td-toast" role="status">{toast.text}</p>}
-          {hint && !dragging && <p className="td-hint">{hint}</p>}
-          {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
-        </div>
-
-        <aside className="td-side" aria-label="전황">
-          {plan && nextCls ? <WavePreview s={s} cls={nextCls} /> : <Meter s={s} />}
-          {analysis.events.length > 0 && (
-            <section>
-              <h2>연의 사건</h2>
-              <ul>{analysis.events.map(id => {
-                const e = EVENTS.find(x => x.id === id)!;
-                return <li key={id} className="td-row td-event" data-risky={e.risky || undefined}><Seal k={e.risky ? 'risky' : 'event'} glyph={SEAL[id]} /><span><b>{e.name}</b><em>{e.text}</em></span></li>;
-              })}</ul>
-            </section>
-          )}
-          {analysis.formations.length > 0 && (
-            <section>
-              <h2>진형</h2>
-              <ul>{analysis.formations.map(f => <li key={f.id} className="td-row td-formation"><Seal k="formation" glyph={SEAL[f.id]} /><span><b>{f.name}</b><em>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</em></span></li>)}</ul>
-            </section>
-          )}
-          <section>
-            <h2>시너지</h2>
-            {activeSyn.length === 0 ? <p className="td-empty">장수를 세우면 세력·병종 시너지가 보여요.</p> : (
-              <ul>{activeSyn.map(x => {
-                const syn = SYNERGIES.find(y => y.key === x.key)!;
-                const goal = x.next ?? syn.tiers[syn.tiers.length - 1];
-                return (
-                  <li key={x.key} className="td-row td-syn" data-on={x.tier >= 0 || undefined}>
-                    <Seal k={x.key} on={x.tier >= 0} />
-                    <span>
-                      <b>{x.name}<span className="td-pips" aria-label={`${x.count}/${goal}명`}>{Array.from({ length: goal }, (_, i) => <i key={i} data-on={i < x.count || undefined} />)}</span></b>
-                      <em>{x.tier >= 0 ? syn.describe(x.tier) : `${x.next}명이면 ${syn.describe(0)}`}</em>
-                    </span>
-                  </li>
-                );
-              })}</ul>
-            )}
-          </section>
         </aside>
 
+        {/* 아래 군막: 강화 | 대기열 | 다음 웨이브 | 募 인장. 화면에서 가장 큰 강조는 뽑기 인장 하나. */}
         <section className="td-dock" aria-label="정비">
+          <div className="td-ups" role="group" aria-label="강화">
+            {UPGRADE_GROUPS.map((g, i) => {
+              const cost = upgradeCost(s, i), lv = s.upgrades[i], now = Math.round(UPGRADE_ATK * lv * 100), step = Math.round(UPGRADE_ATK * 100);
+              return (
+                <button key={g.name} type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
+                  title={cost === null ? `${g.name} 공격력 +${now}% (끝까지 올림)` : `${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
+                  aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
+                  <b>{g.name}</b>
+                  {lv > 0 && <em>+{now}%</em>}
+                  <small>{cost === null ? '최고 단계' : <>Lv.{lv} <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
+                  <kbd className="td-key">{i + 1}</kbd>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="td-bench" role="group" aria-label="대기열">
             {Array.from({ length: BENCH }, (_, i) => {
               const unit = s.bench[i];
@@ -1431,104 +1511,56 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   {unit && <>
                     <Portrait id={unit.id} star={lookStar(unit.grade)} />
                     <span className="td-slot-grade">{GRADES[unit.grade].name}</span>
-                    {unit.keep && <LockSimpleIcon className="td-slot-keep" size={10} weight="fill" aria-hidden="true" />}
+                    {unit.keep && <LockSimpleIcon className="td-slot-keep" size={11} weight="fill" aria-hidden="true" />}
                     {!unit.keep && mergeOpts.some(o => o.grade === unit.grade) && <span className="td-slot-ready" lang="zh-Hant" aria-hidden="true">合</span>}
-                    <span className="td-slot-name">{UNIT_BY_ID[unit.id].name}</span>
                   </>}
                 </button>
               );
             })}
           </div>
 
-          {/* 정보 창은 뽑기 창 위에 겹친다. 창 높이가 바뀌면 전장 캔버스가 줄어 판이 다시 배치되고, 누르려던 칸이 손가락 밑에서 달아난다. */}
-          <div className="td-trade">
-          {selUnit && selDef && (
-            <div className="td-info" style={{ '--td-faction': unitColor(selUnit.id) } as CSSProperties}>
-              <Portrait id={selUnit.id} star={lookStar(selUnit.grade)} className="td-info-face" />
-              <div className="td-info-body">
-                <p className="td-info-name">
-                  <b>{selDef.name}</b>{' '}
-                  <span className="td-info-seals" aria-hidden="true">
-                    {selDef.faction && <Seal k={selDef.faction} />}<Seal k={selDef.role} />
-                    {!selTroop && <small>{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</small>}
-                  </span>
-                  <GradeTag grade={selUnit.grade} />
-                </p>
-                <p className="td-info-tags">
-                  {selDef.faction && <><Seal k={selDef.faction} /> {FACTIONS[selDef.faction].name} </>}<Seal k={selDef.role} /> {ROLES[selDef.role].name}
-                  {!selTroop && <span className="td-info-attr">{selDef.role === 'strategist' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span>}
-                </p>
-                {selTroop
-                  ? <p className="td-info-bio">이름 없는 병사 · 같은 등급 {MERGE_COUNT}명을 합성하면 위 등급, 희귀부터는 장수가 나와요.</p>
-                  : <p className="td-info-bio" title={BIOS[selUnit.id][1]}><b>{BIOS[selUnit.id][0]}</b> {BIOS[selUnit.id][1]}</p>}
-                <dl className="td-info-stats">
-                  <StatBar label="공격" value={Math.round(selStats!.dmg)} max={2000} />
-                  <StatBar label="속도" value={1 / selStats!.interval} max={2.5} text={`${selStats!.interval.toFixed(2)}초`} />
-                  <StatBar label="사거리" value={selDef.role === 'strategist' ? 5 : selStats!.range} max={5} text={rangeText(selDef.role, selStats!.range)} />
-                </dl>
-                <p className="td-info-brief"><span>공격<b>{Math.round(selStats!.dmg)}</b></span><span>간격<b>{selStats!.interval.toFixed(2)}초</b></span><span>사거리<b>{rangeText(selDef.role, selStats!.range)}</b></span></p>
-                {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b><span lang="zh-Hant">{selAwake ? '覺 ' : ''}{selSkill.hanja}</span> {selSkill.name}</b> {describeSkill(selSkill)}</p>}
-                {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b><span lang="zh-Hant">{ULTIMATES[selUnit.id].hanja}</span> {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
-                <p className="td-info-hint">
-                  {selAwake ? `${AWAKEN[selUnit.id].weapon} 각성 · ` : ''}{battling ? '싸우는 중에 옮기면 잠깐 쉬어요.' : '끌거나, 빈 칸·다른 유닛을 눌러 옮기고 맞바꿔요.'}
-                </p>
-              </div>
-              {manage && (
-                <div className="td-info-acts">
-                  <button type="button" className="td-secondary td-merge" onClick={doMerge} disabled={!selMerge}
-                    title={selMerge ? '같은 등급 둘과 합쳐 위 등급 하나로' : selUnit.grade >= MAX_GRADE ? '가장 높은 등급' : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
-                    합성<small>{selUnit.grade >= MAX_GRADE ? '최고 등급' : `${GRADES[selUnit.grade].name}×${MERGE_COUNT}→${GRADES[selUnit.grade + 1].name}`}</small><kbd className="td-key">C</kbd>
-                  </button>
-                  <div className="td-info-row">
-                    <button type="button" className="td-secondary td-keep" aria-pressed={!!selUnit.keep} onClick={doKeep}
-                      aria-label={selUnit.keep ? '잠금 풀기' : '잠그기 (합성 재료로 쓰지 않게)'} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>
-                      <LockSimpleIcon size={14} weight={selUnit.keep ? 'fill' : 'bold'} /><kbd className="td-key">L</kbd>
-                    </button>
-                    <button type="button" className="td-secondary td-sell" onClick={doSell}>판매<small>+{unitValue(selUnit)}</small><kbd className="td-key">X</kbd></button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-            <div className="td-draw" inert={!!selUnit}>
-              <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw}
-                aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
-                <span className="td-draw-seal" aria-hidden="true" lang="zh-Hant">募</span>
-                <span className="td-draw-text"><b>뽑기</b><small data-short={(!benchFull && s.gold < DRAW_COST) || undefined}>{benchFull ? '대기열이 꽉 찼어요' : s.gold < DRAW_COST ? `금 ${DRAW_COST - s.gold} 모자라요` : '유닛 하나를 대기열로'}</small></span>
-                <span className="td-draw-cost"><i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{DRAW_COST}</span>
-                <kbd className="td-key td-draw-key">D</kbd>
-              </button>
-              <ol className="td-odds" aria-label="뽑기 등급 확률">
-                {GRADES.map((g, i) => <li key={g.name} style={{ '--td-grade': g.color } as CSSProperties}><b>{g.name}</b>{DRAW_WEIGHTS[i]}%</li>)}
-              </ol>
-              <div className="td-ups" role="group" aria-label="강화">
-                {UPGRADE_GROUPS.map((g, i) => {
-                  const cost = upgradeCost(s, i), lv = s.upgrades[i], now = Math.round(UPGRADE_ATK * lv * 100), step = Math.round(UPGRADE_ATK * 100);
-                  return (
-                    <button key={g.name} type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
-                      title={cost === null ? `${g.name} 공격력 +${now}% (끝까지 올림)` : `${g.name} 공격력 +${now}% → +${now + step}%${s.gold < cost ? ` · 금 ${cost - s.gold} 모자라요` : ''}`}
-                      aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
-                      <b>{g.name}{lv > 0 && <em>+{now}%</em>}</b><small>{cost === null ? '최고 단계' : <>Lv.{lv} · <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
-                      <kbd className="td-key">{i + 1}</kbd>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
           <div className="td-actions">
             {plan || !battling
-              ? <button type="button" className="td-primary td-go" disabled={!plan} onClick={doBattle} aria-label={plan ? '지금 출진 (정비 시간이 끝나면 저절로 출진)' : undefined}>출진{plan && <span className="td-go-time" aria-hidden="true">{planLeft}</span>}{plan && <kbd className="td-key">Space</kbd>}</button>
-              : <button type="button" className="td-primary td-go" data-call="" disabled={!callable} onClick={doCall}
-                aria-label={callable ? `다음 웨이브 지금 부르기${bonus ? `, 금 +${bonus}` : ''}` : lastWave ? '마지막 웨이브' : olderLeft(s) ? '앞 웨이브 적을 물리치면 부를 수 있어요' : '이번 웨이브 적이 다 나오면 부를 수 있어요'}>
-                {lastWave ? '마지막' : '다음 웨이브'}
-                {callable && bonus > 0 && <span className="td-go-time" aria-hidden="true">+{bonus}금</span>}
+              ? <button type="button" className="td-go" disabled={!plan} onClick={doBattle} aria-label={plan ? '지금 출진 (정비 시간이 끝나면 저절로 출진)' : undefined}>
+                <b>출진</b>
+                {plan && <small aria-hidden="true">{planLeft}초<span className="td-go-long"> 뒤 저절로</span></small>}
+                {plan && <kbd className="td-key">Space</kbd>}
+              </button>
+              : <button type="button" className="td-go" data-call="" disabled={!callable} onClick={doCall}
+                aria-label={callable ? `다음 웨이브 지금 부르기${bonus ? `, 금 +${bonus}` : ''}` : lastWave ? '마지막 웨이브' : olderPending ? '앞 웨이브 적이 다 나오면 또 부를 수 있어요' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
+                <b>{lastWave ? '마지막' : '다음 웨이브'}</b>
+                {callable && bonus > 0 && <small aria-hidden="true">+{bonus}금</small>}
                 {callable && <kbd className="td-key">Space</kbd>}
               </button>}
           </div>
+
+          <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw}
+            title={`등급 확률: ${GRADES.map((g, i) => `${g.name} ${DRAW_WEIGHTS[i]}%`).join(', ')}`}
+            aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
+            <span className="td-draw-seal" aria-hidden="true" lang="zh-Hant">募</span>
+            <span className="td-draw-text" aria-hidden="true"><b>뽑기</b><i className="td-ico td-ico-coin td-ico-sm" />{DRAW_COST}</span>
+            {(benchFull || s.gold < DRAW_COST) && <small className="td-draw-why" aria-hidden="true">{benchFull ? '대기열 꽉 참' : `${DRAW_COST - s.gold}금 모자라요`}</small>}
+            <kbd className="td-key td-draw-key">D</kbd>
+          </button>
         </section>
       </main>
+
+      {/* 고른 유닛 곁 명령 창. 자리는 그리기 고리가 판·대기열 칸을 따라 맞춘다. */}
+      {selUnit && manage && !dragging && (
+        <div ref={popRef} className="td-pop" role="group" aria-label={`${gradedName(selUnit)} 명령`} style={{ left: -9999, top: 0 }}>
+          <button type="button" className="td-pop-merge" onClick={doMerge} disabled={!selMerge}
+            aria-label={selMerge ? `합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로` : undefined}
+            title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade >= MAX_GRADE ? '가장 높은 등급' : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
+            <span lang="zh-Hant" aria-hidden="true">合</span>합성<kbd className="td-key">C</kbd>
+          </button>
+          <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>
+            <span lang="zh-Hant" aria-hidden="true">鎖</span>{selUnit.keep ? '잠금 풀기' : '잠금'}<kbd className="td-key">L</kbd>
+          </button>
+          <button type="button" onClick={doSell} aria-label={`판매, 금 +${unitValue(selUnit)}`}>
+            <span lang="zh-Hant" aria-hidden="true">賣</span>판매 +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
+          </button>
+        </div>
+      )}
 
       {tip && !dragging && !paused && !help && <UnitTip id={tipId} tip={tip} awake={isAwake(s, tip.id)} buff={tip.uid !== undefined ? analysis.buffs.get(tip.uid) : undefined} />}
 

@@ -9,7 +9,7 @@ import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_
  * 90년대 SRPG 전장 지도의 결을 따른다: 빛은 왼쪽 위에서 오고, 풀·흙은 4×4 체크 디더로 짙고 옅은 얼룩을 섞고,
  * 숲은 둥근 활엽수를 무리 지어 겹쳐 심고, 성은 비스듬히 내려다본 성벽(윗면과 앞면)과 기와 문루로 짓는다.
  * 원작 지도를 베끼지 않고 장르의 시점·명암만 따른다.
- * 세계를 작은 캔버스에 그리고 화면에서 키운다(번짐 없이). 글자(깃발 한자, ★, 이름, 숫자)만 화면 해상도로 덧쓴다.
+ * 세계를 작은 캔버스에 그리고 화면에서 키운다(번짐 없이). 글자(깃발 한자, 등급표, 이름, 숫자)만 화면 해상도로 덧쓴다.
  * 좌표: "격자 좌표"는 진지 왼쪽 위가 (0,0)인 칸 단위. 안쪽 고리는 -0.5와 COLS+0.5, 바깥 고리는 -1.5와 COLS+1.5 위를 지난다.
  */
 const T = 24;
@@ -520,7 +520,7 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const sheet = attacking
     ? sheetFrame(unit.id, star, 'attack', Math.floor(sinceShot / 0.08))
     : sheetFrame(unit.id, star, 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
-  // 시트를 읽는 중이면 몸만 코드 도트로 바꿔 그리지 않고 잠깐 비워 둔다(작은 그림이 보였다가 바뀌지 않게). 발밑 테·★은 그린다.
+  // 시트를 읽는 중이면 몸만 코드 도트로 바꿔 그리지 않고 잠깐 비워 둔다(작은 그림이 보였다가 바뀌지 않게). 발밑 테·등급표는 그린다.
   const hold = !sheet && sheetLoading(unit.id);
   const toward = attacking && shot ? shot.tx - (shot.c + 0.5) : 0;
   const flip = sheet && Math.abs(toward) > 0.05 ? toward < 0 : dir === 'W' || (dir !== 'E' && unit.face === -1);
@@ -698,20 +698,19 @@ const REACH_TILES = (() => {
   for (let d = -SPAWN_LEAD; d < 0; d += 0.5) { const p = pathPoint(d), x = Math.floor(p.x), y = Math.floor(p.y); tiles.set(`${x},${y}`, { x, y }); }
   return [...tiles.values()];
 })();
-/** 사거리가 이보다 길면 "전장 어디든"(책사)으로 본다. */
+/** 스킬 반경이 이보다 길면 "전장 어디든"으로 본다. */
 const ANYWHERE = 50;
 
 /**
  * 장수가 닿는 순환로 칸을 칠하고, 사거리 원을 점선으로 두른다. 적은 길 칸 한가운데를 걸으니
- * 칸 중심까지의 거리로 닿는지 가린다(엔진과 같은 잣대). 책사는 길 전체가 보랏빛으로 물든다.
+ * 칸 중심까지의 거리로 닿는지 가린다(엔진과 같은 잣대).
  */
 function reachOverlay(ctx: Ctx, v: View, reach: Reach, t: number) {
   const cx = reach.c + 0.5, cy = reach.r + 0.5;
-  const all = reach.range >= ANYWHERE;
-  const fill = all ? '#b89aff' : '#ffd76a';
-  const edge = all ? '#e6dcff' : Math.floor(t * 3) % 2 ? '#fff2b0' : '#ffd76a';
+  const fill = '#ffd76a';
+  const edge = Math.floor(t * 3) % 2 ? '#fff2b0' : '#ffd76a';
   for (const { x: tx, y: ty } of REACH_TILES) {
-    if (!all && Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) > reach.range) continue;
+    if (Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) > reach.range) continue;
     const x = gx(v, tx), y = gy(v, ty);
     ctx.globalAlpha = reach.strong ? 0.34 : 0.2;
     rect(ctx, x + 1, y + 1, T - 2, T - 2, fill);
@@ -720,7 +719,6 @@ function reachOverlay(ctx: Ctx, v: View, reach: Reach, t: number) {
       dot(ctx, x + ax, y + ay, edge); dot(ctx, x + ax + dx, y + ay, edge); dot(ctx, x + ax, y + ay + dy, edge);
     }
   }
-  if (all) return;
   const ox = gx(v, cx), oy = gy(v, cy), R = reach.range * T;
   ctx.globalAlpha = reach.strong ? 0.13 : 0.08;
   ctx.fillStyle = '#ffd76a';
@@ -943,13 +941,19 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.font = `800 ${Math.max(8, Math.round(v.scale * g.size))}px ${SERIF}`;
     screen.fillStyle = '#fbf2dc'; screen.fillText(g.text, sx(v, g.x), sy(v, g.y) + 1);
   }
-  screen.font = `900 ${Math.max(9, Math.round(v.scale * 5))}px sans-serif`;
-  // 등급: 병사·장수 각각 ★1~3, 색이 등급(일반 회색 … 고대 붉은빛)을 가른다.
+  // 등급: 대기열·정보 창과 같은 등급 이름표(등급 빛깔 바탕에 「희귀」처럼 이름).
+  // 예전에는 병사·장수 각각 ★1~3이라 정예(★★★)가 희귀(★)보다 높아 보였다.
+  // 칸이 좁게 보이면(축소) 두 글자 이름표가 이웃과 겹치므로 첫 글자(희·전·고)만.
+  const gfs = Math.max(9, Math.round(v.scale * 4.2));
+  const short = v.scale * T < 44;
+  screen.font = `${gfs}px ${PIXEL}`;
   for (const st of ov.stars) {
-    const text = '★'.repeat((st.grade % 3) + 1);
-    screen.lineWidth = 3; screen.strokeStyle = INK; screen.strokeText(text, sx(v, st.x), sy(v, st.y));
-    screen.fillStyle = GRADES[st.grade].color;
-    screen.fillText(text, sx(v, st.x), sy(v, st.y));
+    const g = GRADES[st.grade], x = sx(v, st.x), y = sy(v, st.y);
+    const label = short ? g.name[0] : g.name;
+    const w = Math.ceil(screen.measureText(label).width) + 6, h = gfs + 3;
+    screen.fillStyle = INK; screen.fillRect(Math.round(x - w / 2) - 1, Math.round(y - h / 2) - 1, w + 2, h + 2);
+    screen.fillStyle = g.color; screen.fillRect(Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+    screen.fillStyle = '#120806'; screen.fillText(label, x, y + 1);
   }
   screen.font = `${Math.max(11, Math.round(v.scale * 5.5))}px ${PIXEL}`;
   for (const f of analysis.formations) {

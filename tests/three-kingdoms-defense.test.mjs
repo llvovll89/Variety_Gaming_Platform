@@ -725,7 +725,8 @@ const enemyAt = (kind, d, nextHit) => ({ eid: Math.floor(d * 100), kind, d, next
 
 test('attacks go for the enemy closest to the castle, not the one that has walked the farthest', () => {
   const s = E.newRun('easy', 3);
-  place(s, 'zhugeliang', 3, 3);
+  place(s, 'zhugeliang', 2, 0); // 두 적 모두 책사 사거리(4.6) 안에 드는 칸
+  assert.ok([D.pathPoint(D.LAP + 1), D.pathPoint(D.CASTLE_D - 1)].every(p => Math.hypot(p.x - 0.5, p.y - 2.5) <= D.ROLES.strategist.range));
   E.startBattle(s);
   s.spawns = [];
   // 한 바퀴 돌아 성에서 먼 적(걸은 거리는 더 길다)과 성문 바로 앞 적.
@@ -777,12 +778,13 @@ test('balance: a plain bot that knows no formations clears easy now and then and
     reached.sort((a, b) => a - b);
     return { wins, median: reached[Math.floor(reached.length / 2)] };
   };
-  const easy = play('easy', 8);
+  // 평정률이 쉬움 10%대라 씨앗 여덟으로는 0승이 흔해 표본을 늘렸다(책사 사거리 제한 뒤, 2026-12-08).
+  const easy = play('easy', 16);
   assert.ok(easy.median >= 12, `easy median wave ${easy.median}`);
-  assert.ok(easy.wins >= 1 && easy.wins <= 5, `easy: ${easy.wins}/8 wins`);
-  const hard = play('hard', 6);
+  assert.ok(easy.wins >= 1 && easy.wins <= 8, `easy: ${easy.wins}/16 wins`);
+  const hard = play('hard', 10);
   assert.ok(hard.median >= 18, `hard median wave ${hard.median}`);
-  assert.ok(hard.wins <= 2, `hard: ${hard.wins}/6 wins`);
+  assert.ok(hard.wins <= 3, `hard: ${hard.wins}/10 wins`);
 });
 
 test('the planning clock runs down and starts the wave by itself, but never with an empty camp', () => {
@@ -1067,7 +1069,7 @@ test('fire keeps crediting the general who lit it, after the blast', () => {
   unit.cd = 999;
   assert.equal(cast(), 1);
   assert.ok(s.enemies.every(e => e.burnBy === 'zhouyu'));
-  const before = s.dealt.zhouyu.total;
+  const before = s.dealt.zhouyu?.total ?? 0; // 가운데 칸 책사의 평타는 막 나온 적에게 닿지 않는다
   unit.cd = 999; unit.sk = 999;
   E.step(s, 2);
   assert.ok(s.dealt.zhouyu.total > before, 'the burn after the blast is Zhou Yu\'s too');
@@ -1168,8 +1170,6 @@ test('the next wave waits while enemies of an earlier wave remain, so at most tw
   assert.equal(s.phase, 'battle', 'wave 2 is overdue but wave 1 enemies are still there');
   assert.equal(s.wave, 2);
   assert.ok(E.olderLeft(s));
-  assert.equal(E.canCallNext(s), false, 'and it cannot be called early either');
-  assert.equal(E.callNext(s), false);
   assert.ok(new Set(s.enemies.map(e => e.wave)).size <= 2);
   // 앞 웨이브 적이 사라지면 바로 넘어간다.
   s.enemies = s.enemies.filter(e => e.wave === 2);
@@ -1177,13 +1177,49 @@ test('the next wave waits while enemies of an earlier wave remain, so at most tw
   assert.equal(s.wave, 3);
 });
 
+test('the next wave can be called any time in battle: the unspawned enemies of the current wave still come, as their own wave', () => {
+  const s = E.newRun('easy', 4);
+  place(s, 'xuchu', 2, 2);
+  s.hp = s.maxHp = 9999;
+  E.startBattle(s);
+  E.step(s, 0.1);
+  assert.equal(E.canCallNext(s), false, 'not in the first second, so a double click on 출진 does not call wave 2');
+  E.step(s, E.CALL_LOCK);
+  const pending = s.spawns.length - s.spawnIdx;
+  assert.ok(pending > 0, 'wave 1 is still coming out');
+  assert.equal(E.canCallNext(s), true);
+  assert.equal(E.callGold(s), 0, 'no bonus while the wave is still coming out');
+  const gold = s.gold;
+  assert.equal(E.callNext(s), true);
+  assert.equal(s.wave, 2);
+  assert.equal(s.gold, gold + D.ALLOWANCE, 'only the wave income, no early-call bonus');
+  assert.equal(s.spawns.filter(sp => sp.wave === 1).length, pending, 'the rest of wave 1 still comes');
+  assert.ok(s.spawns.some(sp => sp.wave === 2));
+  assert.ok(E.olderLeft(s), 'unspawned wave 1 enemies count as an earlier wave');
+  assert.equal(E.clearedOf(s), 0, 'a called wave whose enemies have not all come out is not counted as passed');
+  // 앞 웨이브가 다 나올 때까지는 한 번 더 부를 수 없다(연달아 눌러 쏟아지지 않게).
+  assert.equal(E.canCallNext(s), false);
+  assert.equal(E.callNext(s), false);
+  for (let i = 0; i < 400 && s.spawns.slice(s.spawnIdx).some(sp => sp.wave === 1); i++) E.step(s, 0.1);
+  assert.equal(E.clearedOf(s), 1);
+  assert.equal(E.canCallNext(s), true, 'once wave 1 is all out, wave 3 can be called while wave 2 is still coming');
+  assert.equal(E.callNext(s), true);
+  assert.equal(s.wave, 3);
+  for (let i = 0; i < 300; i++) E.step(s, 0.1);
+  const waves = new Set(s.enemies.map(e => e.wave));
+  assert.ok(waves.has(1) && waves.has(2) && waves.has(3), `called waves stack on the field (${[...waves]})`);
+  // 웨이브마다 제 체력 배수로 나온다(같은 병종끼리 견준다).
+  const hp = w => Math.max(...s.enemies.filter(e => e.wave === w).map(e => e.maxHp / D.ENEMIES[e.kind].hp));
+  assert.ok(hp(3) > hp(1), 'a later wave is tougher');
+});
+
 test('calling the next wave early pays a gold for every 3 seconds left, but only once all its enemies are out', () => {
   const s = E.newRun('easy', 4);
   place(s, 'xuchu', 0, 4);
   E.startBattle(s);
-  E.step(s, 0.1);
+  E.step(s, E.CALL_LOCK + 0.1);
   assert.ok(s.spawnIdx < s.spawns.length);
-  assert.equal(E.canCallNext(s), false, 'not before every enemy of this wave has come out');
+  assert.equal(E.callGold(s), 0, 'no bonus before every enemy of this wave has come out');
   s.spawnIdx = s.spawns.length;
   s.waveLeft = 10;
   assert.equal(E.callGold(s), 3);
