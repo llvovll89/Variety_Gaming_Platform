@@ -752,7 +752,8 @@ export const SELL_VALUE = [1, 2, 3, 8, 20, 50] as const;
  * 웨이브마다 받는 금. 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브가 열릴 때 한꺼번에 받고,
  * 그 뒤로는 그 웨이브 적들이 나눠 들고 와서 쓰러뜨릴 때 받는다.
  */
-export const ALLOWANCE = 5;
+/** 2026-12-08 5 → 10(사용자: 「금이 너무 안 벌리네」). 6웨이브부터는 적 열 명이 1씩 들고 온다. 적 체력 바탕도 함께 올렸다. */
+export const ALLOWANCE = 10;
 export const FLAT_ALLOWANCE_WAVES = 5;
 /** 우두머리를 쓰러뜨리면 받는 금. 전리품으로 유닛 하나(BOSS_LOOT 등급 확률)도 받는다. */
 export const BOSS_GOLD = 5;
@@ -828,11 +829,11 @@ export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: numb
 export type Difficulty = 'easy' | 'hard';
 export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
-  // 참고작처럼 판이 길다. 수입이 웨이브마다 금 5로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
+  // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 100, hp: 3.2, growth: 0.32, quad: 0.018, cube: 0.0016, count: 1, score: 1, text: '60웨이브 · 성 HP 100. 처음이라면 여기서.', minutes: '20~30' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 100, hp: 3, growth: 0.32, quad: 0.018, cube: 0.0009, count: 1.25, score: 2, text: '100웨이브 · 성 HP 100. 적이 더 많고 단단해요.', minutes: '40~50' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 60, castle: 100, hp: 8.5, growth: 0.32, quad: 0.018, cube: 0.0016, count: 1, score: 1, text: '60웨이브 · 성 HP 100. 처음이라면 여기서.', minutes: '20~30' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 100, castle: 100, hp: 7.7, growth: 0.32, quad: 0.018, cube: 0.0009, count: 1.25, score: 2, text: '100웨이브 · 성 HP 100. 적이 더 많고 단단해요.', minutes: '40~50' },
 };
 
 /** 우리 병종이 이 적에게 주는 피해 배수(상성). 우두머리는 1. */

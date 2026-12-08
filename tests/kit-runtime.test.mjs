@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBundle } from './bundle.mjs';
 
-const { scheduleRecipe, shouldPauseForKey, createGameSound, haptic, settingsStore, audienceOf, kitOutput, isGameMuted } = await loadBundle(`
+const { scheduleRecipe, shouldPauseForKey, awayLeft, createGameSound, haptic, settingsStore, audienceOf, kitOutput, isGameMuted } = await loadBundle(`
   export {audienceOf} from './src/platform/types.ts';
   export {scheduleRecipe, createGameSound, kitOutput, isGameMuted} from './src/shared/kit/sound.ts';
-  export {shouldPauseForKey} from './src/shared/kit/useAutoPause.ts';
+  export {shouldPauseForKey, awayLeft} from './src/shared/kit/useAutoPause.ts';
   export {haptic} from './src/shared/kit/haptics.ts';
   export {settingsStore} from './src/shared/kit/settings.ts';
 `);
@@ -17,6 +17,14 @@ test('a recipe becomes voices at the right times, pitch and level', () => {
   assert.equal(voices[1].start, 10.05);
   assert.equal(voices[1].from, 1500);
   assert.ok(voices[1].end > voices[1].start);
+});
+
+test('looking away pauses only after the grace time, even if the timer was frozen meanwhile', () => {
+  assert.equal(awayLeft(null, 5000, 20000), null, 'here: nothing to wait for');
+  assert.equal(awayLeft(1000, 6000, 20000), 15000, 'five seconds away: fifteen to go');
+  assert.equal(awayLeft(1000, 21000, 20000), 0, 'exactly at the deadline');
+  assert.ok(awayLeft(0, 300000, 20000) < 0, 'back after five minutes (phone froze the timer): overdue');
+  assert.equal(awayLeft(1000, 1000, 0), 0, 'no grace: pause at once');
 });
 
 test('Escape and P pause, but not while typing, holding a key, using shortcuts or inside a dialog', () => {

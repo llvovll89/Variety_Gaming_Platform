@@ -121,7 +121,7 @@
 /* ── 플레이 ──
    전장이 화면을 다 쓰고, 둘레 판은 군막 재료로 조용히 받친다.
    판: 옻칠 바탕, 청동 테 한 줄, 딱딱한 2px 그림자. 빛 번짐·그라데이션 칠은 쓰지 않는다.
-   강조는 뽑기 인장(募) 하나. 나머지 붉은빛은 합성·보스·위험에만. */
+   강조는 붉은 뽑기 단추 하나. 나머지 붉은빛은 합성·보스·위험에만. */
 .td-root {
   --td-lacquer: #2a1610;
   --td-lacquer-dk: #1b0e0a;
@@ -144,13 +144,14 @@
 .td-res { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; box-sizing: border-box; color: var(--td-muted); font-size: 12px; }
 .td-res b { font: 18px var(--td-pixel-big); color: var(--td-text); font-variant-numeric: tabular-nums; }
 .td-res small { font-size: 12px; margin-left: -4px; }
-.td-res-seal { font: 800 15px var(--td-serif); color: #f09080; }
 .td-res-hp[data-low] b { color: #ff7a6a; }
-.td-res-awake .td-res-seal { color: var(--td-gold-hi); }
 .td-res-awake b { color: var(--td-gold-hi); }
 .td-res-daily svg { color: var(--td-gold-hi); }
 .td-res-daily[data-done] b { color: var(--td-gold-hi); }
-.td-chip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* 자원 이름(성·금·배치…)은 한자 인장 대신 한글로 보인다. */
+.td-chip-label { font: 12px var(--td-pixel); color: var(--td-muted); white-space: nowrap; }
+.td-res-hp .td-chip-label { color: #f09080; }
+.td-res-awake .td-chip-label { color: var(--td-gold-hi); }
 .td-hpbar { width: 64px; height: 6px; background: #3a120e; box-shadow: 0 0 0 1px var(--td-ink); }
 .td-hpbar i { display: block; height: 100%; background: #d8473a; }
 
@@ -270,6 +271,10 @@
   box-shadow: inset 0 0 0 2px var(--td-seal), inset 0 0 0 3px #f6e6cc66;
 }
 .td-seal-mini[data-off] { filter: grayscale(0.7) brightness(0.55); }
+/* 이름이 바로 옆에 붙는 자리(전장 시너지 줄, 상태창, 툴팁)는 글자 없이 색 표식만. */
+.td-seal-mini[data-plain], .td-side .td-seal-mini[data-plain], .td-tip-tags .td-seal-mini[data-plain], .td-info-tags .td-seal-mini[data-plain], .td-info-seals .td-seal-mini[data-plain] {
+  width: 10px; height: 10px; box-shadow: inset 0 0 0 1px #f6e6cc66, 0 0 0 1px var(--td-ink);
+}
 
 /* 상태창(전장 왼쪽 아래)과 겹치지 않게, 유닛을 고른 동안 전공 판은 접는다. */
 @media (min-width: 761px) { .td-play:has(.td-info) .td-side .td-meter { display: none; } }
@@ -278,6 +283,7 @@
 .td-intel { grid-area: arena; z-index: 2; align-self: start; justify-self: end; margin: 10px; display: grid; gap: 6px; justify-items: end; max-width: calc(50% - 10px); }
 .td-next { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 6px 10px; font: 12px var(--td-pixel); color: var(--td-muted); white-space: nowrap; }
 .td-next b { font: 14px var(--td-pixel); color: var(--td-gold); }
+.td-next small { font-size: 12px; }
 .td-next-up { color: #8fe07a; }
 .td-next-down { color: #ff8a7a; }
 .td-next-strip { display: none; }
@@ -305,7 +311,7 @@
 .td-mergebar-key { margin: 0; }
 @keyframes td-merge-in { 0% { opacity: 0; transform: translateY(-6px); } 100% { opacity: 1; transform: none; } }
 
-/* ── 아래 군막: [강화] [대기열] [다음 웨이브] [募] ── */
+/* ── 아래 군막: [강화] [대기열] [다음 웨이브] [뽑기] ── */
 .td-dock { grid-area: dock; display: grid; grid-template-columns: auto minmax(0, max-content) auto auto; justify-content: center; align-items: end; gap: 10px; }
 .td-ups { display: grid; gap: 4px; }
 /* 강화: 두 줄. 위는 묶음 이름과 오른 공격력, 아래는 단계와 값. 단축키는 왼쪽 안에. */
@@ -319,7 +325,7 @@
 .td-up small { grid-column: 2 / 4; grid-row: 2; display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: #d9c9a6; white-space: nowrap; }
 .td-up small .td-ico-sm { margin-right: 0; }
 .td-up:hover:not(:disabled), .td-up:focus-visible { border-color: var(--td-gold-hi); }
-.td-up:disabled { cursor: default; opacity: 0.55; }
+.td-up:disabled { cursor: default; opacity: 0.7; }
 
 .td-bench { display: grid; grid-template-columns: repeat(9, 62px); gap: 5px; padding: 6px; background: var(--td-lacquer); border: 1px solid var(--td-win-edge); border-radius: 2px; box-shadow: inset 0 1px 0 #ffffff12, 0 2px 0 #000b; }
 /* 카드: 위 등급 띠, 아래 등급 이름표. 빛 번짐 없이 색으로만. */
@@ -333,10 +339,10 @@
 .td-slot-grade { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; font: 10px/18px var(--td-pixel); text-align: center; color: var(--td-ink); background: var(--td-grade); }
 .td-slot[aria-pressed='true'] { outline: 2px solid var(--td-gold-hi); outline-offset: 1px; }
 .td-slot-keep { position: absolute; top: 3px; left: 3px; color: #e0584c; filter: drop-shadow(1px 1px 0 #000); }
-/* 같은 등급 셋이 모여 합성할 수 있는 유닛: 오른쪽 위 작은 合(합성 단추와 짝). */
+/* 같은 등급 셋이 모여 합성할 수 있는 유닛: 오른쪽 위 작은 「합성」 표(합성 단추와 짝). */
 .td-slot-ready {
-  position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; border-radius: 2px;
-  font: 800 10px/15px var(--td-serif); text-align: center; color: var(--td-ink); background: var(--td-gold);
+  position: absolute; top: 2px; right: 2px; height: 15px; border-radius: 2px;
+  padding: 0 3px; font: 10px/15px var(--td-pixel); text-align: center; color: var(--td-ink); background: var(--td-gold);
 }
 /* 고른 유닛과 함께 합성될 재료. */
 .td-slot[data-merge] { animation: td-merge 0.66s steps(2) infinite; }
@@ -369,9 +375,8 @@
   border: 0; border-radius: 3px; background: var(--td-red); color: var(--td-paper); text-align: center;
   box-shadow: inset 0 0 0 4px var(--td-red), inset 0 0 0 6px #f6e6cc99, inset 0 0 0 8px var(--td-red), 0 0 0 2px var(--td-cinnabar-dk), 0 4px 0 #000b;
 }
-.td-draw-seal { font: 800 44px/1 var(--td-serif); }
-.td-draw-text { display: flex; align-items: center; gap: 5px; font: 12px var(--td-pixel); }
-.td-draw-text b { font-weight: 400; margin-right: 2px; }
+.td-draw-seal { font: 28px/1 var(--td-pixel-big); font-weight: 400; letter-spacing: 0.04em; }
+.td-draw-text { display: flex; align-items: center; gap: 5px; font: 14px var(--td-pixel); }
 .td-draw-why { font: 10px var(--td-pixel); color: #ffd9c8; }
 .td-draw-key { position: absolute; top: 10px; right: 10px; color: var(--td-paper); border-color: #f6e6cc88; }
 .td-draw-btn:hover:not(:disabled) { background: #c83a30; box-shadow: inset 0 0 0 4px #c83a30, inset 0 0 0 6px #f6e6cccc, inset 0 0 0 8px #c83a30, 0 0 0 2px var(--td-cinnabar-dk), 0 4px 0 #000b; }
@@ -389,11 +394,11 @@
   position: relative; display: grid; justify-items: center; gap: 1px; min-width: 54px; min-height: 44px; padding: 4px 8px; cursor: pointer;
   border: 0; border-radius: 2px; background: var(--td-lacquer-dk); box-shadow: inset 0 0 0 1px var(--td-bronze-dk); font: 11px var(--td-pixel); white-space: nowrap;
 }
-.td-pop button span { font: 800 16px var(--td-serif); color: var(--td-gold); }
+.td-pop button svg { color: var(--td-gold); }
 .td-pop button:hover:not(:disabled), .td-pop button:focus-visible { box-shadow: inset 0 0 0 1px var(--td-gold-hi); }
 .td-pop .td-pop-merge:not(:disabled) { background: var(--td-red); box-shadow: inset 0 0 0 1px #f6e6cc55; }
-.td-pop .td-pop-merge:not(:disabled) span { color: var(--td-paper); }
-.td-pop button[aria-pressed='true'] span { color: #ff8a7a; }
+.td-pop .td-pop-merge:not(:disabled) svg { color: var(--td-paper); }
+.td-pop button[aria-pressed='true'] svg { color: #ff8a7a; }
 .td-pop button:disabled { cursor: default; opacity: 0.45; }
 .td-pop .td-key { position: absolute; top: 2px; right: 2px; min-width: 12px; height: 12px; font-size: 8px; padding: 0 2px; }
 
@@ -426,7 +431,6 @@
 /* 스킬 한 줄(두 줄까지): 한자 휘호와 이름은 금색, 설명은 흐리게. */
 .td-info-skill { font-size: 11px; line-height: 1.35; color: var(--td-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .td-info-skill b { font-weight: 400; color: var(--td-gold-hi); }
-.td-info-skill b span { font: 800 12px var(--td-serif); }
 
 /* ── 장수 툴팁: 작은 SRPG 상태창. 왼쪽 세력색 띠, 아래 칸에 스킬 휘호. ── */
 .td-tip {
@@ -604,7 +608,7 @@
   .td-title { margin: 4px 0 8px; grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 12px; }
   .td-title span:first-child { font-size: clamp(44px, 12vw, 60px); }
 }
-/* 1000 이하: 한 줄 군막이 들어가지 않는다. 대기열을 위 한 줄로 펴고, 그 아래에 강화 | 다음 웨이브 | 募. */
+/* 1000 이하: 한 줄 군막이 들어가지 않는다. 대기열을 위 한 줄로 펴고, 그 아래에 강화 | 다음 웨이브 | 뽑기. */
 @media (max-width: 1000px) {
   .td-res-awake, .td-hpbar { display: none; }
   .td-dock { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'bench bench bench' 'ups go draw'; align-items: stretch; gap: 6px; }
@@ -615,8 +619,8 @@
   .td-up { width: auto; }
   .td-actions { grid-area: go; }
   .td-go { width: 104px; height: auto; min-height: 64px; }
-  .td-draw-btn { grid-area: draw; width: 84px; height: 84px; }
-  .td-draw-seal { font-size: 34px; }
+  .td-draw-btn { grid-area: draw; width: 84px; height: 84px; padding-top: 12px; }
+  .td-draw-seal { font-size: 22px; }
   /* 전장이 좁아 합성 단추가 판을 덮지 않게 줄인다. */
   .td-mergeopt { min-height: 30px; gap: 6px; padding-right: 8px; }
   .td-mergeopt-seal { width: 22px; height: 22px; font-size: 14px; }
@@ -624,7 +628,7 @@
   .td-mergeopt-text small { display: none; }
 }
 /* 좁은 화면: 전장을 최대한 키운다. 자원은 왼쪽에 두 칸으로 쌓고, 시너지·전공은 전장 아래 한 줄,
-   아래 군막은 대기열 다섯 칸 두 줄 + [강화 | 다음 웨이브 | 募]. */
+   아래 군막은 대기열 다섯 칸 두 줄 + [강화 | 다음 웨이브 | 뽑기]. */
 @media (max-width: 760px) {
   .td-top-play { gap: 6px; padding: 6px 6px 4px; }
   .td-top-left { flex: none; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
@@ -681,7 +685,7 @@
   .td-go:not([data-call]):not(:disabled) b { font-size: 17px; }
   .td-go-long { display: none; }
   .td-draw-btn { grid-area: draw; width: 84px; height: 84px; }
-  .td-draw-seal { font-size: 34px; }
+  .td-draw-seal { font-size: 22px; }
 
   /* 상태창: 전장 아래쪽을 가로로 다 쓴다. 막대 대신 능력치 한 줄. */
   /* 오른쪽 끝은 확대·축소 단추 자리. */
@@ -720,7 +724,7 @@
   .td-go { height: 62px; }
   .td-go .td-key { display: none; }
   .td-draw-btn { width: 84px; height: 84px; }
-  .td-draw-seal { font-size: 34px; }
+  .td-draw-seal { font-size: 22px; }
   .td-info-face { width: 52px; height: 52px; }
   .td-info-skill, .td-info-hint { display: none; }
 }
@@ -760,10 +764,10 @@
   .td-slot-grade { height: 14px; line-height: 14px; font-size: 9px; }
   .td-go { height: 70px; }
   .td-draw-btn { width: 70px; height: 70px; }
-  .td-draw-seal { font-size: 28px; }
+  .td-draw-seal { font-size: 20px; }
   .td-draw-why { display: none; }
 }
-/* 가로로 눕힌 휴대폰처럼 낮은 창: 아래에 군막을 둘 높이가 없다. 전장 오른쪽에 세로 군막(대기열 3×3, 강화, 다음 웨이브·募)을 세운다. */
+/* 가로로 눕힌 휴대폰처럼 낮은 창: 아래에 군막을 둘 높이가 없다. 전장 오른쪽에 세로 군막(대기열 3×3, 강화, 다음 웨이브·뽑기)을 세운다. */
 @media (max-height: 500px) and (min-width: 561px) {
   .td-top-play { padding: 4px 6px; gap: 6px; }
   .td-icon, .td-res { height: 30px; }
@@ -783,7 +787,7 @@
   .td-slot { width: 46px; height: 50px; }
   .td-slot .td-portrait { left: 5px; width: 36px; height: 36px; }
   .td-slot-grade { height: 13px; line-height: 13px; font-size: 9px; }
-  .td-slot-ready { width: 12px; height: 12px; font-size: 8px; line-height: 12px; }
+  .td-slot-ready { height: 12px; padding: 0 2px; font-size: 9px; line-height: 12px; }
   .td-ups { grid-template-columns: minmax(0, 1fr); gap: 3px; }
   .td-up { width: auto; padding: 2px 6px; grid-template-rows: auto; }
   .td-up small { grid-column: 3; grid-row: 1; }
@@ -792,9 +796,9 @@
   .td-go b { font-size: 12px; }
   .td-go .td-key, .td-go-long { display: none; }
   .td-draw-btn { width: 58px; height: 58px; box-shadow: inset 0 0 0 3px var(--td-red), inset 0 0 0 4px #f6e6cc99, 0 0 0 2px var(--td-cinnabar-dk), 0 3px 0 #000b; }
-  .td-draw-seal { font-size: 24px; }
+  .td-draw-seal { font-size: 18px; }
   .td-draw-text { font-size: 10px; }
-  .td-draw-text b, .td-draw-why, .td-draw-key { display: none; }
+  .td-draw-why, .td-draw-key { display: none; }
   .td-meter { display: none; }
   .td-info { width: min(22rem, calc(100% - 56px)); padding: 5px 8px; }
   .td-info-face { width: 44px; height: 44px; }
