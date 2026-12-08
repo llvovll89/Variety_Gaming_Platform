@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MAX_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
+import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MAX_GRADE, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -14,7 +14,8 @@ import { RUN_KEY } from './resume';
 // 3: 참고 게임 맞추기 1단계(2026-12-08). 두 난이도 110웨이브, 금 흐름·적 체력·성 피해가 바뀌어 예전 판은 마지막 우두머리부터 어긋난다.
 // 4: 참고 게임 맞추기 2단계(2026-12-08). 병종 여덟을 병과 다섯으로 합치고 피해 공식·적 병과를 바꿨다.
 // 5: 참고 게임 맞추기 3단계(2026-12-08). 진지를 8×8에서 7×5로 줄이고 길을 한 겹 고리로 바꿨다.
-const VERSION = 5;
+// 6: 참고 게임 맞추기 4단계(2026-12-08). 사건이 주기 기술(techAt)이 되고, 세력 시너지·각성·스킬 발동이 바뀌었다.
+const VERSION = 6;
 
 /** 판과 함께 두는 플레이 시간: 지금까지 잰 시간(ms), 그중 이미 보고한 시간. 기록의 걸린 시간을 이어 세려고 둔다. */
 export interface PlayedTime { ms: number; reported: number }
@@ -30,9 +31,9 @@ const ids = (x: unknown): x is string[] => Array.isArray(x) && x.every(id => has
 function validUnit(x: unknown): x is Unit {
   if (x === null || typeof x !== 'object') return false;
   const u = x as Partial<Unit>;
-  if (!(num(u.uid) && has(UNIT_BY_ID, u.id) && num(u.grade) && Number.isInteger(u.grade) && u.grade >= 0 && u.grade <= MAX_GRADE && num(u.cd))) return false;
+  if (!(num(u.uid) && has(UNIT_BY_ID, u.id) && num(u.grade) && Number.isInteger(u.grade) && u.grade >= 0 && u.grade <= MYTH_GRADE && num(u.cd))) return false;
   // 병사는 정예까지, 장수는 제 등급으로만 있다.
-  return (isTroop(u.id) ? u.grade < GENERAL_GRADE : u.grade === UNIT_BY_ID[u.id].grade) && (u.keep === undefined || typeof u.keep === 'boolean');
+  return (isTroop(u.id) ? u.grade < GENERAL_GRADE : u.grade === UNIT_BY_ID[u.id].grade || (u.grade === MYTH_GRADE && UNIT_BY_ID[u.id].grade === MAX_GRADE)) && (u.keep === undefined || typeof u.keep === 'boolean');
 }
 /** 기록용 셈. 전투가 매 순간 쓰므로(사건·진형 목록, 처치 수) 모양까지 본다. */
 function validStats(x: unknown): boolean {
@@ -75,7 +76,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && ids(run.awakened) && ids(run.drops)
     && Array.isArray(run.upgrades) && run.upgrades.length === UPGRADE_GROUPS.length && run.upgrades.every(n => num(n) && Number.isInteger(n) && n >= 0 && n <= UPGRADE_MAX)
     && Array.isArray(run.spawns) && run.spawns.every(validTier) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object' && validTier(e)) && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
-    && num(run.spawnIdx) && num(run.fireAt) && num(run.nextUid) && num(run.nextEid)
+    && num(run.spawnIdx) && run.techAt !== null && typeof run.techAt === 'object' && Object.values(run.techAt).every(num) && num(run.nextUid) && num(run.nextEid)
     && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))
     && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily);
   if (!ok) return null;
@@ -84,7 +85,8 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   if (run.maxHp !== castle) { run.hp = Math.max(1, Math.round(((run.hp as number) / (run.maxHp as number)) * castle)); run.maxHp = castle; }
   // 전공은 기록일 뿐이라, 모르는 장수(이름이 바뀐 장수 등)의 칸과 불 붙인 장수 표시는 지우고 판은 살린다.
   for (const id of Object.keys(run.dealt ?? {})) if (!has(UNIT_BY_ID, id)) delete run.dealt![id];
-  for (const e of run.enemies as { burnBy?: unknown }[]) if (e.burnBy !== undefined && !(typeof e.burnBy === 'string' && has(UNIT_BY_ID, e.burnBy))) delete e.burnBy;
+  const known = (id: unknown) => typeof id === 'string' && has(UNIT_BY_ID, id);
+  for (const e of run.enemies as { burnBy?: unknown }[]) if (e.burnBy !== undefined && !(known(e.burnBy) || (Array.isArray(e.burnBy) && e.burnBy.length > 0 && e.burnBy.every(known)))) delete e.burnBy;
   const played = data.played && num(data.played.ms) && num(data.played.reported) ? data.played : { ms: 0, reported: 0 };
   return { run: run as RunState, played };
 }
