@@ -5,8 +5,8 @@
  * 이 봇이 쉬움에서 넷 중 하나쯤 평정하고 어려움은 거의 못 깨면, 진형·사건을 쓰는 사람에게 알맞게 빡빡하다.
  */
 export function makeBot(E, D) {
-  // 창·기병·호표기는 순환로에 붙은 바깥 칸, 궁병·궁기병·노병은 한 칸 안쪽, 책사는 가운데, 공성병은 가장 안쪽(가까운 적은 못 쏜다).
-  const LAYER = { spear: [0], cavalry: [0, 1], archer: [1, 0], strategist: [2, 1, 0], horsearcher: [1, 0], heavycav: [0, 1], siege: [3, 2, 1], crossbow: [1, 0] };
+  // 검·창은 순환로에 붙은 바깥 칸, 기병은 바깥이나 한 칸 안, 궁병은 한 칸 안쪽, 책사는 두 칸 안쪽부터.
+  const LAYER = { sword: [0], spear: [0], cavalry: [0, 1], archer: [1, 0, 2], strategist: [2, 1, 0] };
   const layerOf = (r, c) => Math.min(r, c, D.ROWS - 1 - r, D.COLS - 1 - c);
   const gridLocs = () => Array.from({ length: D.ROWS * D.COLS }, (_, k) => ({ kind: 'grid', r: Math.floor(k / D.COLS), c: k % D.COLS }));
   const benchLocs = () => Array.from({ length: D.BENCH }, (_, i) => ({ kind: 'bench', i }));

@@ -1,4 +1,4 @@
-import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, UNIT_BY_ID, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
 import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
@@ -485,7 +485,7 @@ function buildMap(v: View): HTMLCanvasElement {
 // ───────────────────────── 인물 ─────────────────────────
 
 /** 황건적 시트 id: 황건병은 둘 중 하나가 몽둥이를 든다. */
-const enemyId = (e: Enemy) => `enemy-${e.kind}${e.kind === 'soldier' && e.eid % 2 ? '-club' : ''}`;
+const enemyId = (e: Enemy) => `enemy-${e.kind}`;
 
 interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number; keep?: boolean }[]; names: { x: number; y: number; text: string }[] }
 
@@ -543,8 +543,7 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const flip = sheet ? face.flip : dir === 'W' || (dir !== 'E' && unit.face === -1);
   // 몸 내밀기: 과녁 쪽으로 반 사인 곡선만큼 나갔다 돌아온다(시트 장수만, 발밑 테는 그대로).
   let lx = 0, ly = 0;
-  // 공성병은 땅에 놓인 병기를 쏘므로 내딛지 않는다(대포는 시트에서 뒤로 밀린다).
-  if (sheet && attacking && shot && !ROLES[UNIT_BY_ID[unit.id].role].minRange) {
+  if (sheet && attacking && shot) {
     const dx = shot.tx - (shot.c + 0.5), dy = shot.ty - (shot.r + 0.5), l = Math.hypot(dx, dy) || 1, k = Math.sin(Math.PI * Math.min(1, sinceShot / 0.32)) * LUNGE_PX;
     lx = Math.round((dx / l) * k); ly = Math.round((dy / l) * k * 0.6);
   }
@@ -787,7 +786,7 @@ export interface DrawInput {
 
 let world: HTMLCanvasElement | null = null;
 const SHOT: Record<Role, string> = {
-  spear: '#fbf6ea', cavalry: '#ffe1a0', archer: '#efe3c2', strategist: '#c8b0ff', horsearcher: '#efe3c2', heavycav: '#ffc870', siege: '#c8b89a', crossbow: '#dfe6ee',
+  sword: '#f4f8ff', spear: '#fbf6ea', cavalry: '#ffe1a0', archer: '#efe3c2', strategist: '#c8b0ff',
 };
 const TEXT_TONE = { gold: '#ffd760', leak: '#ff5a4a', crit: '#ff9a6a', heal: '#8af07a' } as const;
 /** 스킬 색: 가장 눈에 띄는 효과를 따른다. */
@@ -909,34 +908,27 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       const fx0 = gx(v, f.c + ox), fy0 = gy(v, f.r + oy);
       const tx = gx(v, f.tx), ty = gy(v, f.ty) - 4;
       const k = Math.min(1, age / 0.14);
-      if ((f.role === 'archer' || f.role === 'horsearcher' || f.role === 'crossbow') && k < 1) {
-        // 활은 포물선, 말 위의 활은 낮게, 쇠뇌는 곧게 빠르다(짧고 굵은 화살).
-        const bolt = f.role === 'crossbow', kk = bolt ? Math.min(1, k * 1.6) : k;
-        const x = fx0 + (tx - fx0) * kk, y = fy0 + (ty - fy0) * kk - Math.sin(kk * Math.PI) * (bolt ? 0 : f.role === 'horsearcher' ? 5 : 10);
-        const ang = Math.atan2(ty - fy0, tx - fx0), len = bolt ? 4 : 6;
-        line(ctx, x - Math.cos(ang) * len, y - Math.sin(ang) * len, x, y, bolt ? '#3a2a1e' : '#6a4a2a'); dot(ctx, x + Math.cos(ang), y + Math.sin(ang), SHOT[f.role] === '#efe3c2' ? '#e6eaef' : SHOT[f.role]);
-        if (bolt) line(ctx, x - Math.cos(ang) * len, y - Math.sin(ang) * len + 1, x, y + 1, '#3a2a1e');
-      } else if (f.role === 'siege') {
-        // 돌: 높이 날아가 떨어지고, 떨어진 자리에 흙먼지 고리가 퍼진다(튀는 피해 범위).
+      if (f.role === 'archer' && k < 1) {
+        // 활은 포물선을 그린다.
+        const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k - Math.sin(k * Math.PI) * 10;
+        const ang = Math.atan2(ty - fy0, tx - fx0), len = 6;
+        line(ctx, x - Math.cos(ang) * len, y - Math.sin(ang) * len, x, y, '#6a4a2a'); dot(ctx, x + Math.cos(ang), y + Math.sin(ang), '#e6eaef');
+      } else if (f.role === 'strategist') {
+        // 부적이 날아가 터지고, 터진 자리에 보랏빛 고리가 퍼진다(함께 맞는 범위).
         if (k < 1) {
-          const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k - Math.sin(k * Math.PI) * 26;
-          rect(ctx, x - 2, y - 2, 4, 4, '#6a625a'); rect(ctx, x - 1, y - 2, 2, 1, '#a89e90');
+          const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k;
+          rect(ctx, x - 3, y - 3, 6, 6, f.crit ? '#ff9a6a88' : '#9a7aff88'); rect(ctx, x - 1, y - 1, 3, 3, '#ffffff');
         } else {
-          const r = Math.round((ROLES.siege.splash * T) * Math.min(1, (age - 0.14) / 0.08));
+          const r = Math.round(((ROLES.strategist.splash ?? 0) * T) * Math.min(1, (age - 0.14) / 0.06));
           ctx.globalAlpha = Math.max(0, 1 - (age - 0.14) / 0.11);
-          for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; rect(ctx, tx + Math.cos(a) * r - 1, ty + Math.sin(a) * r - 1, 3, 2, f.crit ? '#ff9a6a' : SHOT.siege); }
+          for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; rect(ctx, tx + Math.cos(an) * r - 1, ty + Math.sin(an) * r * 0.6 - 1, 2, 2, f.crit ? '#ff9a6a' : SHOT.strategist); }
           ctx.globalAlpha = 1;
         }
-      } else if (f.role === 'strategist') {
-        const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k;
-        ctx.globalAlpha = k < 1 ? 1 : Math.max(0, 1 - (age - 0.14) / 0.11);
-        rect(ctx, x - 3, y - 3, 6, 6, f.crit ? '#ff9a6a88' : '#9a7aff88'); rect(ctx, x - 1, y - 1, 3, 3, '#ffffff');
-        ctx.globalAlpha = 1;
-      } else if (f.role === 'spear' || f.role === 'cavalry' || f.role === 'heavycav') {
+      } else if (f.role === 'sword' || f.role === 'spear' || f.role === 'cavalry') {
         const col = f.crit ? '#ff8a5a' : SHOT[f.role];
         if (Math.floor(age / 0.06) % 2 === 0) {
           if (f.role === 'cavalry') for (let i = -5; i <= 5; i++) dot(ctx, tx + Math.round(Math.sqrt(36 - i * i)) - 3, ty + i, col);
-          else if (f.role === 'heavycav') for (const rr of [6, 8]) for (let i = -rr; i <= rr; i++) dot(ctx, tx + Math.round(Math.sqrt(rr * rr - i * i)) - rr / 2, ty + i, col);
+          else if (f.role === 'sword') { line(ctx, tx - 5, ty - 5, tx + 5, ty + 5, col); line(ctx, tx + 5, ty - 5, tx - 5, ty + 5, col); }
           else { line(ctx, tx - 8, ty + 2, tx + 3, ty - 2, col); line(ctx, tx - 8, ty + 3, tx + 3, ty - 1, col); }
         }
       }

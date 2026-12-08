@@ -116,7 +116,7 @@ test('what can be merged: three of one grade, never a locked unit or an ancient 
 test('every enemy kind has a generated sheet with as many stars as it is drawn in', async () => {
   const { readFileSync } = await import('node:fs');
   for (const kind of Object.keys(D.ENEMIES)) {
-    for (const id of kind === 'soldier' ? ['enemy-soldier', 'enemy-soldier-club'] : [`enemy-${kind}`]) {
+    for (const id of [`enemy-${kind}`]) {
       assert.ok(L.ENEMY_LOOKS[id], `${id} has a look`);
       const png = readFileSync(`public/art/three-kingdoms-defense/${id}.png`);
       // PNG 머리의 높이(IHDR): 성급 하나에 앞모습 다섯 줄 + 걷기 뒷모습 한 줄, 줄마다 120.
@@ -180,7 +180,7 @@ test('like the reference game, nine bench slots and at most thirty-five units on
   // 대기열이 6칸이던 저장본은 9칸으로 늘려 이어 한다.
   const old = { ...E.newRun('easy', 2) };
   old.bench = old.bench.slice(0, 6);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: old })).run.bench.length, 9);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: old })).run.bench.length, 9);
 });
 
 test('each grade hits about three times harder, and legendary and ancient generals cast sooner', () => {
@@ -257,7 +257,7 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   assert.ok(Math.abs(D.DIFFICULTIES.easy.hp / D.DIFFICULTIES.hard.hp - 0.7) < 1e-9, 'easy enemies have 70% of the hp');
   assert.equal(hard.maxHp, easy.maxHp, 'the castle is the same; difficulty comes from the waves');
   // 성이 15이던 때 저장한 판은 남은 비율을 지켜 100으로 늘린다.
-  const saved = S.loadRun(JSON.stringify({ v: 3, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;
+  const saved = S.loadRun(JSON.stringify({ v: 4, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;
   assert.equal(saved.maxHp, 100);
   assert.equal(saved.hp, 40);
   assert.equal(E.makeWave(hard, 12).length, E.makeWave(easy, 12).length, 'the same number of enemies');
@@ -277,12 +277,11 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   }
 });
 
-test('a wave brings ten enemies and one more every four waves, a boss wave half as many', () => {
+test('a wave brings ten enemies sent twice (a solo run) and two more every four waves, a boss wave half as many', () => {
   const s = E.newRun('easy', 3);
-  // 병종에 따라 마릿수가 바뀌므로(단단하면 적게) 1웨이브 적 체력(적 하나 평균 100)의 합으로 잰다.
-  const budget = w => E.makeWave(s, w).filter(sp => !D.ENEMIES[sp.kind].boss).reduce((t, sp) => t + D.ENEMIES[sp.kind].hp, 0);
-  for (const [w, n] of [[1, 10], [5, 11], [41, 20]]) assert.ok(budget(w) >= n * 100 && budget(w) < n * 100 + 240, `wave ${w}: ${budget(w)}`);
-  assert.ok(budget(40) < budget(41) * 0.6, 'a boss wave brings about half as many');
+  const plain = w => E.makeWave(s, w).filter(sp => !D.ENEMIES[sp.kind].boss).length;
+  for (const [w, n] of [[1, 20], [5, 22], [41, 40]]) assert.equal(plain(w), n, `wave ${w}`);
+  assert.equal(plain(40), 19, 'a boss wave brings about half as many');
 });
 
 test('upgrades raise a grade group by 40% a level for gold that climbs each level, twenty levels at most', () => {
@@ -310,9 +309,9 @@ test('upgrades raise a grade group by 40% a level for gold that climbs each leve
   poor.gold = 4;
   assert.equal(E.upgrade(poor, 0), false, 'not enough gold');
   // 저장본에 강화 단계가 남는다.
-  assert.deepEqual(S.loadRun(JSON.stringify({ v: 3, run: s })).run.upgrades, s.upgrades);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, upgrades: [0, 0] } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, upgrades: [0, 0, 99] } })), null);
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 4, run: s })).run.upgrades, s.upgrades);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, upgrades: [0, 0] } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, upgrades: [0, 0, 99] } })), null);
 });
 
 test('formations are found by shape anywhere on the grid', () => {
@@ -483,18 +482,28 @@ test('a spear on the edge reaches only the inner ring; an archer reaches the out
   assert.ok(reach('huangzhong', 1, 3, outer), 'archer reaches the outer ring from the second row');
 });
 
-test('a strategist hits several of the most advanced enemies at once', () => {
-  const s = E.newRun('easy', 3);
-  place(s, 'zhugeliang', 2, 2, 3);
-  E.startBattle(s);
-  s.spawns = [0, 1, 2, 3].map(i => ({ at: i * 0.6, kind: 'brute' }));
-  for (const u of E.onGrid(s)) u.cd = 99; // hold fire until all four are on the road
-  E.step(s, 2.5);
-  for (const u of E.onGrid(s)) u.cd = 0;
-  s.fx = [];
-  E.step(s, 0.05);
-  const shots = s.fx.filter(f => f.kind === 'shot');
-  assert.equal(shots.length, D.ROLES.strategist.targets);
+test('a strategist\'s blast hits the enemies around its target, slows them, and from elite grade makes them take more damage', () => {
+  const target = enemyAt('soldier', dAt(4.5, -0.5), D.CASTLE_D + D.LAP);
+  const beside = enemyAt('soldier', dAt(5, -0.5), FAR);
+  const away = enemyAt('soldier', dAt(6.5, -0.5), FAR);
+  const s = oneShot('troop-strategist', 1, 4, [target, beside, away]);
+  assert.equal(s.fx.filter(f => f.kind === 'shot').length, 1, 'one shot');
+  assert.ok(target.hp < 1e6 && beside.hp < 1e6, `the blast covers ${D.ROLES.strategist.splash} cells around the target`);
+  assert.equal(away.hp, 1e6, 'one farther off is spared');
+  for (const e of [target, beside]) {
+    assert.equal(e.slowAmt, D.ROLES.strategist.slow.amt);
+    assert.equal(e.vulnAmt, D.ROLES.strategist.vuln.amt[2], 'an elite strategist opens them up');
+    assert.ok(e.vulnUntil > s.time);
+  }
+  // 받는 피해 증가: 같은 한 대가 더 아프다.
+  const hurt = enemyAt('soldier', dAt(4.5, -0.5), D.CASTLE_D + D.LAP), plain = enemyAt('soldier', dAt(4.5, -0.5), D.CASTLE_D + D.LAP);
+  hurt.vulnAmt = 0.25; hurt.vulnUntil = 99;
+  oneShot('troop-archer', 1, 4, [hurt]); oneShot('troop-archer', 1, 4, [plain]);
+  assert.ok(Math.abs((1e6 - hurt.hp) / (1e6 - plain.hp) - 1.25) < 1e-9);
+  // 우두머리에게 감속은 BOSS_CC만큼만.
+  const boss = enemyAt('zhangbao', dAt(4.5, -0.5), FAR);
+  oneShot('troop-strategist', 1, 4, [boss]);
+  assert.ok(Math.abs(boss.slowAmt - D.ROLES.strategist.slow.amt * D.BOSS_CC) < 1e-9);
 });
 
 test('the opening gold comes over the first six waves, the first five pay their income as they open, later ones carry it on their enemies', () => {
@@ -599,6 +608,7 @@ test('Liu Bei mends the castle only when it is hurt', () => {
 test('Taishici\'s skill makes every shot a critical hit for a while', () => {
   const { s, cast } = skillBench('taishici', 1, 3, ['brute', 'brute', 'brute']);
   E.step(s, 3);
+  for (const e of s.enemies) { e.hp = 1e6; e.maxHp = 1e6; e.stunUntil = 99; } // 적이 사거리 안에 남아 있게
   assert.equal(cast(), 1);
   s.fx = [];
   E.step(s, 2.5);
@@ -679,7 +689,7 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   place(s, 'troop-archer', 3, 3, 2).keep = true;
   E.startBattle(s);
   E.step(s, 6);
-  const raw = JSON.stringify({ v: 3, run: s, played: { ms: 1234, reported: 1000 } });
+  const raw = JSON.stringify({ v: 4, run: s, played: { ms: 1234, reported: 1000 } });
   const got = S.loadRun(raw);
   assert.ok(got);
   assert.deepEqual(got.played, { ms: 1234, reported: 1000 });
@@ -693,19 +703,19 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   assert.equal(S.loadRun(null), null);
   assert.equal(S.loadRun('{oops'), null);
   assert.equal(S.loadRun(JSON.stringify({ v: 1, run: s })), null, 'a save from the shop days is dropped');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, phase: 'lost' } })), null, 'a finished run is not resumed');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, grid: s.grid.slice(1) } })), null, 'a broken grid');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, bench: [{ uid: 1, id: 'nobody', grade: 0, cd: 0 }, ...s.bench.slice(1)] } })), null, 'an unknown general');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, enemies: [{ id: 1, kind: 'brute', hp: 5, tier: 7 }] } })), null, 'an enemy tier the game does not know');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, spawns: [{ at: 0, kind: 'brute', tier: 1.5 }] } })), null, 'a broken tier on a spawn');
-  assert.equal(S.loadRun(JSON.stringify({ v: 2, run: s })), null, 'runs saved before the 110-wave economy are dropped');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, awakened: undefined } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, bench: [{ uid: 1, id: 'troop-spear', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'troops stop at elite');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, bench: [{ uid: 1, id: 'guanyu', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'a general only at its own grade');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, awakened: ['troop-spear'] } })), null, 'troops cannot awaken');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, awakened: ['toString'] } })), null, 'nor generals');
-  assert.deepEqual(S.loadRun(JSON.stringify({ v: 3, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, phase: 'lost' } })), null, 'a finished run is not resumed');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, grid: s.grid.slice(1) } })), null, 'a broken grid');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, bench: [{ uid: 1, id: 'nobody', grade: 0, cd: 0 }, ...s.bench.slice(1)] } })), null, 'an unknown general');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, enemies: [{ id: 1, kind: 'brute', hp: 5, tier: 7 }] } })), null, 'an enemy tier the game does not know');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, spawns: [{ at: 0, kind: 'brute', tier: 1.5 }] } })), null, 'a broken tier on a spawn');
+  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: s })), null, 'runs saved before the five roles are dropped');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, awakened: undefined } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, bench: [{ uid: 1, id: 'troop-spear', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'troops stop at elite');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, bench: [{ uid: 1, id: 'guanyu', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'a general only at its own grade');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, awakened: ['troop-spear'] } })), null, 'troops cannot awaken');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, awakened: ['toString'] } })), null, 'nor generals');
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 4, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
 });
 
 test('a cleared run stays saved so a reload can still go on to the extra waves', async () => {
@@ -713,11 +723,11 @@ test('a cleared run stays saved so a reload can still go on to the extra waves',
   const s = E.newRun('easy', 4);
   s.wave = s.waves;
   s.phase = 'won';
-  const got = S.loadRun(JSON.stringify({ v: 3, run: s }));
+  const got = S.loadRun(JSON.stringify({ v: 4, run: s }));
   assert.ok(got, 'a cleared run comes back');
   assert.equal(got.run.phase, 'won');
   assert.ok(E.continueEndless(got.run), 'and can still go on');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, endless: true } })), null, 'a cleared run never carries the extra-wave flag');
   assert.match(R.runSummary(s, '쉬움'), /평정/);
 });
 
@@ -759,8 +769,8 @@ const enemyAt = (kind, d, nextHit) => ({ eid: Math.floor(d * 100), kind, d, next
 
 test('attacks go for the enemy closest to the castle, not the one that has walked the farthest', () => {
   const s = E.newRun('easy', 3);
-  place(s, 'zhugeliang', 2, 0); // 두 적 모두 책사 사거리(4.6) 안에 드는 칸
-  assert.ok([D.pathPoint(D.LAP + 1), D.pathPoint(D.CASTLE_D - 1)].every(p => Math.hypot(p.x - 0.5, p.y - 2.5) <= D.ROLES.strategist.range));
+  place(s, 'huangzhong', 2, 0); // 두 적 모두 궁병 사거리 안에 드는 칸
+  assert.ok([D.pathPoint(D.LAP + 1), D.pathPoint(D.CASTLE_D - 1)].every(p => Math.hypot(p.x - 0.5, p.y - 2.5) <= D.ROLES.archer.range));
   E.startBattle(s);
   s.spawns = [];
   // 한 바퀴 돌아 성에서 먼 적(걸은 거리는 더 길다)과 성문 바로 앞 적.
@@ -855,18 +865,20 @@ test('80 generals from eight factions, each with stats grounded in might or wit 
   assert.equal(new Set(glyphs).size, glyphs.length, 'every general has a glyph of its own');
   for (const def of D.UNITS) {
     assert.ok(def.might >= 1 && def.might <= 100 && def.wit >= 1 && def.wit <= 100, def.id);
-    assert.equal(def.atk, D.atkOf(def.role, D.keyStat(def), def.interval), `${def.id}: attack comes from its stats`);
+    assert.equal(def.atk, D.atkOf(def.role, D.keyStat(def)), `${def.id}: attack comes from its stats`);
+    assert.equal(def.interval, D.ROLES[def.role].cd, `${def.id}: the role sets the cooldown`);
     assert.ok(L.LOOKS[def.id], `${def.id} has a look`);
     assert.ok(D.SKILLS[def.id] && D.ULTIMATES[def.id] && D.AWAKEN[def.id], `${def.id} has its skills`);
     const bio = D.BIOS[def.id];
     assert.ok(bio && bio[0].length > 3 && bio[1].length > 8, `${def.id} has a bio`);
   }
-  // 같은 등급·병종이면 이름난 장수가 더 세다: 여포(무력 100)가 손책(92)보다, 제갈량(지력 100)이 조조(91)보다.
+  // 같은 병과면 이름난 장수가 더 세다: 여포(무력 100)가 장료보다, 제갈량(지력 100)이 조조(91)보다, 항우가 알렉산더보다.
   const dps = id => D.UNIT_BY_ID[id].atk / D.UNIT_BY_ID[id].interval;
-  assert.ok(dps('lubu') > dps('sunce'));
+  assert.ok(dps('lubu') > dps('zhangliao'));
   assert.ok(dps('zhugeliang') > dps('caocao'));
-  // 항우는 호표기, 여포는 기병이라 병종 바탕이 다르다. 같은 호표기 안에서는 항우(무력 100)가 알렉산더(95)보다 세다.
-  assert.ok(dps('xiangyu') > dps('alexander'), 'the hegemon leads the heavy horse');
+  assert.ok(dps('xiangyu') > dps('alexander'), 'the hegemon leads the horse');
+  // 다섯 병과 모두 장수가 넉넉하다(합성으로 그 병과 장수를 고를 수 있게).
+  for (const role of D.ROLE_CYCLE) assert.ok(D.UNITS.filter(u => u.role === role).length >= 13, role);
 });
 
 test('every one of the 80 generals can come out of a draw', () => {
@@ -890,8 +902,9 @@ test('the new faction synergies: Warring States skills come sooner, Chu hits bos
   const buffOf = id => a.buffs.get(s.grid.find(u => u?.id === id).uid);
   assert.equal(buffOf('sunwu').haste, 0.15);
   assert.equal(buffOf('xiangyu').boss, 0.35);
-  assert.ok(Math.abs(buffOf('alexander').atk - (0.12 + 0.2)) < 1e-9, 'west 12% on top of the heavy-horse pair (with Xiang Yu)');
-  assert.equal(buffOf('alexander').speed, 0.12);
+  assert.ok(Math.abs(buffOf('alexander').atk - 0.12) < 1e-9, 'west 12%');
+  assert.ok(Math.abs(buffOf('alexander').speed - (0.12 + 0.2)) < 1e-9, 'west 12% on top of the cavalry three (Bai Qi, Xiang Yu, Alexander)');
+  assert.ok(Math.abs(buffOf('jack').atk - 0.2) < 1e-9, 'two swords (Jack, Arthur) hit harder');
   assert.equal(buffOf('jack').execute, 0.15);
   assert.equal(buffOf('caesar').execute, 0, 'only legends execute');
 
@@ -1022,8 +1035,8 @@ test('after the last boss the run can go on into extra waves that keep growing u
   assert.equal(s.wave, s.waves + 11);
   assert.equal(E.continueEndless(s), false, 'only a won run continues');
   // 추가 웨이브 중에도 저장하고 이어 한다.
-  assert.ok(S.loadRun(JSON.stringify({ v: 3, run: s })), 'an extra wave past the last is a valid save');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, endless: false } })), null, 'but not without the flag');
+  assert.ok(S.loadRun(JSON.stringify({ v: 4, run: s })), 'an extra wave past the last is a valid save');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, endless: false } })), null, 'but not without the flag');
   s.spawns = []; s.enemies = [enemyAt('soldier', D.CASTLE_D - 0.01, D.CASTLE_D)];
   s.hp = 1;
   E.step(s, 0.1);
@@ -1033,19 +1046,19 @@ test('after the last boss the run can go on into extra waves that keep growing u
 
 test('a save from the faction-draft days still loads, with every general back in play', () => {
   const s = E.newRun('easy', 4);
-  const got = S.loadRun(JSON.stringify({ v: 3, run: { ...s, factions: ['wei', 'chu'] } }));
+  const got = S.loadRun(JSON.stringify({ v: 4, run: { ...s, factions: ['wei', 'chu'] } }));
   assert.ok(got);
   assert.equal('factions' in got.run, false);
 });
 
 test('a save whose battle records are broken is refused instead of crashing mid-battle', () => {
   const s = E.newRun('easy', 4);
-  assert.ok(S.loadRun(JSON.stringify({ v: 3, run: s })));
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, stats: {} } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, stats: { ...s.stats, bestGrade: 'lots' } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, waveLeft: 'soon' } })), null);
+  assert.ok(S.loadRun(JSON.stringify({ v: 4, run: s })));
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, stats: {} } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, stats: { ...s.stats, events: 'peach' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, stats: { ...s.stats, bestGrade: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, enemies: [null] } })), null, 'a broken enemy is refused, not read');
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, waveLeft: 'soon' } })), null);
 });
 
 // ── 전공(데미지 미터)·오늘의 출진 ──
@@ -1090,7 +1103,7 @@ test('the damage meter credits each general with exactly the hp it took off, thi
 });
 
 test('overkill does not count: a killing blow is worth only the hp the enemy had left', () => {
-  const s = meterBench([['zhugeliang', 3, 3]], ['brute', 'brute']);
+  const s = meterBench([['zhugeliang', 1, 3]], ['brute', 'brute']);
   assert.equal(s.enemies.length, 2);
   for (const e of s.enemies) { e.hp = 1; e.maxHp = 1; }
   // 둘을 쓰러뜨리면 다음 웨이브가 오므로 거기서 멈춘다.
@@ -1125,25 +1138,25 @@ test('the fire attack of Red Cliffs is shared equally by its three generals', ()
 test('a saved run keeps its damage meter and its daily challenge; unknown generals in the meter are cleared, not fatal', () => {
   const s = E.newDailyRun({ id: '2026-12-07:three-kingdoms-defense:easy-waves', seed: 42, goal: 12, difficulty: 'easy' });
   s.dealt = { guanyu: { wave: 10, total: 30 } };
-  const got = S.loadRun(JSON.stringify({ v: 3, run: s }));
+  const got = S.loadRun(JSON.stringify({ v: 4, run: s }));
   assert.ok(got);
   assert.deepEqual(got.run.dealt, s.dealt);
   assert.deepEqual(got.run.daily, s.daily);
   const old = { ...s };
   delete old.dealt; delete old.daily;
-  assert.ok(S.loadRun(JSON.stringify({ v: 3, run: old })), 'saves from before the meter still load');
-  const stray = S.loadRun(JSON.stringify({ v: 3, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
+  assert.ok(S.loadRun(JSON.stringify({ v: 4, run: old })), 'saves from before the meter still load');
+  const stray = S.loadRun(JSON.stringify({ v: 4, run: { ...s, dealt: { ...s.dealt, nobody: { wave: 1, total: 1 } } } }));
   assert.deepEqual(stray.run.dealt, s.dealt, 'a general the game no longer knows is dropped from the meter, the run lives on');
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'brute' }];
   E.step(s, 0.5);
   s.enemies[0].burnBy = 'nobody'; s.enemies[0].burnUntil = 99; s.enemies[0].burnDps = 5;
-  const burnt = S.loadRun(JSON.stringify({ v: 3, run: s }));
+  const burnt = S.loadRun(JSON.stringify({ v: 4, run: s }));
   assert.equal(burnt.run.enemies[0].burnBy, undefined);
   E.step(burnt.run, 1);
   assert.ok(!('nobody' in burnt.run.dealt), 'an unknown fire-starter is never credited');
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 3, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, dealt: { guanyu: { wave: 'x', total: 1 } } } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 4, run: { ...s, daily: { id: 'x', goal: 'lots' } } })), null);
 });
 
 test('the daily challenge: same day, same run for everyone, on its own difficulty with a reachable goal', async () => {
@@ -1188,10 +1201,10 @@ test('waves run on a 40-second clock: the next wave comes while the last one is 
   E.startBattle(s);
   assert.equal(s.waveLeft, E.ROUND_TIME);
   assert.equal(E.ROUND_TIME, 40);
-  // 역사는 걸음이 느려 40초 안에 성에 닿지 않는다.
-  assert.ok((D.CASTLE_D + D.SPAWN_LEAD) / D.ENEMIES.brute.speed > E.ROUND_TIME);
   s.spawns = [{ at: 0, kind: 'brute', wave: 1 }];
   s.spawnIdx = 0;
+  E.step(s, 0.1);
+  s.enemies[0].stunUntil = 999; // 성에 닿아 사라지지 않게 세워 둔다
   for (let i = 0; i < 2000 && s.wave === 1; i++) E.step(s, 0.1);
   assert.equal(s.phase, 'battle');
   assert.equal(s.wave, 2);
@@ -1206,6 +1219,8 @@ test('the clock does not wait for older enemies, and a cleared field brings the 
   E.startBattle(s);
   s.spawns = [{ at: 0, kind: 'brute', wave: 1 }];
   s.spawnIdx = 0;
+  E.step(s, 0.1);
+  s.enemies[0].stunUntil = 999;
   for (let i = 0; i < 2000 && s.wave < 3; i++) E.step(s, 0.1);
   assert.equal(s.wave, 3, 'wave 3 comes on time even with wave 1 and 2 enemies about');
   assert.ok(Math.abs(s.time - 2 * E.ROUND_TIME) < 0.3);
@@ -1296,20 +1311,30 @@ test('the last wave has no clock and cannot be called early', () => {
   assert.equal(E.canCallNext(s), false);
 });
 
-test('enemy classes and counters: each kind of general hits one class 1.5x and another 0.75x; bosses take plain damage', () => {
-  assert.equal(D.counterOf('spear', 'rider'), 1.5);
-  assert.equal(D.counterOf('spear', 'brute'), 0.75);
-  assert.equal(D.counterOf('spear', 'soldier'), 1);
-  for (const boss of ['zhangbao', 'zhangliang', 'zhangjiao']) for (const role of Object.keys(D.COUNTER)) assert.equal(D.counterOf(role, boss), 1, `${role} vs ${boss}`);
-  const strong = new Map(), weak = new Map();
-  for (const [role, table] of Object.entries(D.COUNTER)) for (const [cls, v] of Object.entries(table)) (v > 0 ? strong : weak).set(cls, role);
-  assert.equal(strong.size, D.CLASS_ORDER.length, 'every class has exactly one kind of general strong against it');
-  assert.equal(weak.size, D.CLASS_ORDER.length, 'and one weak against it');
+test('counters run round a cycle of five: sword, spear, cavalry, archer, strategist, and bosses feel them twice as hard', () => {
+  assert.deepEqual(D.ROLE_CYCLE, ['sword', 'spear', 'cavalry', 'archer', 'strategist']);
+  assert.equal(D.counterOf('sword', 'spear'), 1.6);
+  assert.equal(D.counterOf('sword', 'cavalry'), 1.25);
+  assert.equal(D.counterOf('sword', 'archer'), 0.8);
+  assert.equal(D.counterOf('sword', 'strategist'), 0.6);
+  assert.equal(D.counterOf('sword', 'sword'), 1);
+  assert.equal(D.counterOf('strategist', 'sword'), 1.6, 'the cycle closes');
+  assert.equal(D.counterOf('sword', undefined), 1);
+  assert.equal(D.counterOf('sword', 'spear', true), 2.2);
+  assert.ok(Math.abs(D.counterOf('sword', 'strategist', true) - 0.2) < 1e-9);
+  for (const role of D.ROLE_CYCLE) for (const cls of D.ROLE_CYCLE) {
+    assert.equal(D.counterOf(role, cls), 1 + D.COUNTER[role][cls], 'the table on screen matches the rule');
+    assert.ok(D.counterOf(role, cls, true) >= 0.1);
+  }
+  // 우두머리는 그 웨이브의 병과를 따른다.
+  const s = E.newRun('easy', 2);
+  const boss = E.makeWave(s, 10).find(sp => D.ENEMIES[sp.kind].boss);
+  assert.equal(boss.cls, E.waveClass(s, 10));
 });
 
 test('the next wave\'s class is known in advance, and that class makes up most of the wave', () => {
   const a = E.newRun('easy', 11), b = E.newRun('easy', 11);
-  for (let w = 1; w <= 2; w++) assert.equal(E.waveClass(a, w), 'foot', 'the first two waves are foot soldiers only');
+  for (let w = 1; w <= 2; w++) assert.equal(E.waveClass(a, w), 'spear', 'the first two waves are spearmen only');
   let main = 0, all = 0;
   for (let w = 1; w <= 20; w++) {
     assert.equal(E.waveClass(a, w), E.waveClass(b, w));
@@ -1318,15 +1343,15 @@ test('the next wave\'s class is known in advance, and that class makes up most o
     main += kinds.filter(k => D.ENEMIES[k].cls === cls).length;
     all += kinds.length;
   }
-  assert.ok(main / all >= 0.6, `main class share ${(main / all).toFixed(2)}`);
+  assert.ok(main / all >= 0.7, `main class share ${(main / all).toFixed(2)}`);
 });
 
-test('a wave of heavy brutes brings fewer enemies than a wave of foot soldiers', () => {
-  const find = cls => { for (let seed = 1; seed < 200; seed++) { const s = E.newRun('easy', seed); if (E.waveClass(s, 10) === cls) return s; } };
-  const heavy = find('heavy'), foot = find('foot');
-  assert.ok(heavy && foot);
-  const n = s => E.makeWave(s, 10).filter(sp => D.ENEMIES[sp.kind].cls).length;
-  assert.ok(n(heavy) < n(foot), `${n(heavy)} < ${n(foot)}`);
+test('every enemy class is as tough as the next; only cavalry walks a little faster', () => {
+  const plain = Object.values(D.ENEMIES).filter(e => !e.boss);
+  assert.deepEqual(new Set(plain.map(e => e.cls)), new Set(D.ROLE_CYCLE), 'the five classes, one kind each');
+  for (const e of plain) assert.equal(e.hp, plain[0].hp, e.name);
+  assert.ok(D.ENEMIES.rider.speed > D.ENEMIES.soldier.speed);
+  for (const cls of D.ROLE_CYCLE) assert.equal(D.ENEMIES[D.ENEMY_CLASSES[cls].kind].cls, cls);
 });
 
 /** 순환로 위 (x, y)에 서는 길 거리 d(첫 바퀴). */
@@ -1345,66 +1370,63 @@ function oneShot(id, r, c, enemies) {
 }
 const FAR = D.CASTLE_D + 3 * D.LAP;
 
-test('eight roles: the four new ones each have troops, a counter of their own, and every enemy class has two roles it fears and two it shrugs off', () => {
-  assert.equal(Object.keys(D.ROLES).length, 8);
-  for (const role of ['horsearcher', 'heavycav', 'siege', 'crossbow']) {
+test('five roles, each with troops and generals, and every enemy class has one role it fears most and one it shrugs off', () => {
+  assert.deepEqual(Object.keys(D.ROLES).sort(), [...D.ROLE_CYCLE].sort());
+  for (const role of D.ROLE_CYCLE) {
     assert.ok(D.UNIT_BY_ID[`troop-${role}`], `${role} troops`);
     assert.ok(D.UNITS.some(u => u.role === role), `${role} has generals`);
   }
   for (const cls of D.CLASS_ORDER) {
-    const roles = Object.keys(D.COUNTER);
-    assert.equal(roles.filter(r => (D.COUNTER[r][cls] ?? 0) > 0).length, 2, `${cls}: two strong roles`);
-    assert.equal(roles.filter(r => (D.COUNTER[r][cls] ?? 0) < 0).length, 2, `${cls}: two weak roles`);
+    assert.equal(D.ROLE_CYCLE.filter(r => D.COUNTER[r][cls] === 0.6).length, 1, `${cls}: one role hits it 1.6x`);
+    assert.equal(D.ROLE_CYCLE.filter(r => D.COUNTER[r][cls] === -0.4).length, 1, `${cls}: one role hits it 0.6x`);
   }
-  // 손빈은 무력이 낮아도 쇠뇌를 지력으로 쏜다. 공성병은 지력.
-  assert.equal(D.keyStatOf('crossbow', 40, 97), 'wit');
-  assert.equal(D.keyStatOf('crossbow', 84, 70), 'might');
-  assert.equal(D.keyStatOf('siege', 90, 10), 'wit');
+  assert.equal(D.keyStatOf('strategist'), 'wit');
+  assert.equal(D.keyStatOf('archer'), 'might');
+  // 등급 사다리: 1·3·9·27·81·324에 속도 보정을 곱한다.
+  assert.deepEqual([...D.GRADE_ATK], [1, 3, 9, 27, 81, 324]);
+  const t = { id: 'troop-sword', grade: 0 }, g = { id: 'troop-sword', grade: 2 };
+  assert.ok(Math.abs(E.statsOf(g).dmg / E.statsOf(t).dmg - 9) < 1e-9);
+  assert.ok(Math.abs(E.statsOf(t).interval - D.ROLES.sword.cd / 1.14) < 1e-9, 'common to legend attack 1.14x faster');
 });
 
-test('siege engines cannot shoot an enemy standing too close, and their stone bursts on its neighbours', () => {
-  const near = enemyAt('soldier', dAt(4.5, -0.5), FAR);
-  let s = oneShot('troop-siege', 0, 4, [near]);
-  assert.ok(!s.fx.some(f => f.kind === 'shot'), `an enemy ${D.ROLES.siege.minRange} cells away is too close`);
-  const far = enemyAt('soldier', dAt(4.5, -1.5), D.CASTLE_D + D.LAP), beside = enemyAt('soldier', dAt(5.5, -1.5), FAR);
-  s = oneShot('troop-siege', 0, 4, [far, beside]);
-  assert.ok(far.hp < 1e6 && beside.hp < 1e6, 'the stone hits the target and splashes its neighbour');
-  assert.ok(1e6 - beside.hp < 1e6 - far.hp, 'the splash is weaker than the hit');
-});
-
-test('horse archers pin their target in place for a moment', () => {
-  const e = enemyAt('soldier', dAt(4.5, -0.5), FAR);
-  const s = oneShot('troop-horsearcher', 1, 4, [e]);
-  assert.ok(e.hp < 1e6);
-  assert.equal(e.slowAmt, D.ROLES.horsearcher.slow.amt);
-  assert.ok(e.slowUntil > s.time);
-});
-
-test('heavy cavalry throws plain enemies back down the road, but not a boss', () => {
-  const d0 = dAt(4.5, -0.5);
-  const e = enemyAt('soldier', d0, FAR);
-  oneShot('troop-heavycav', 0, 4, [e]);
-  assert.ok(e.d < d0 - D.ROLES.heavycav.push / 2, 'pushed back');
-  const bossKind = Object.keys(D.ENEMIES).find(k => D.ENEMIES[k].boss);
-  const b = enemyAt(bossKind, d0, FAR);
-  oneShot('troop-heavycav', 0, 4, [b]);
-  assert.ok(b.hp < 1e6 && b.d > d0, 'a boss takes the hit but keeps walking');
-});
-
-test('a crossbow bolt pierces the enemies in line behind its target, not those off to the side', () => {
+test('a spear runs through the enemies in line behind its target, not those off to the side', () => {
   const target = enemyAt('soldier', dAt(4.5, -0.5), D.CASTLE_D + D.LAP);
   const behind = enemyAt('soldier', dAt(4.5, -1.5), FAR);
   const aside = enemyAt('soldier', dAt(6.5, -0.5), FAR);
-  oneShot('troop-crossbow', 1, 4, [target, behind, aside]);
+  oneShot('troop-spear', 0, 4, [target, behind, aside]);
   assert.ok(target.hp < 1e6, 'the target is hit');
-  assert.ok(behind.hp < 1e6 && 1e6 - behind.hp < 1e6 - target.hp, 'the bolt goes on, weaker, into the one behind');
+  assert.equal(behind.hp, target.hp, 'the one behind takes the same thrust');
   assert.equal(aside.hp, 1e6, 'one off the line is spared');
 });
 
-test('a horse archer does not stretch a stronger slow that a skill already put on', () => {
+test('a sword cuts hardest of all, but only the ring next to it', () => {
+  const near = enemyAt('soldier', dAt(4.5, -0.5), FAR), far = enemyAt('soldier', dAt(4.5, -1.5), FAR);
+  oneShot('troop-sword', 0, 4, [far]);
+  assert.equal(far.hp, 1e6, `the outer ring is beyond ${D.ROLES.sword.range} cells`);
+  oneShot('troop-sword', 0, 4, [near]);
+  const per = role => D.ROLES[role].coef * D.ROLES[role].cd;
+  assert.ok(D.ROLE_CYCLE.every(r => per('sword') >= per(r)), 'the heaviest single blow');
+  assert.ok(near.hp < 1e6);
+});
+
+test('cavalry reaches the outer ring from an edge cell and strikes fast', () => {
+  const far = enemyAt('soldier', dAt(4.5, -1.5), FAR);
+  oneShot('troop-cavalry', 0, 4, [far]);
+  assert.ok(far.hp < 1e6);
+  assert.ok(D.ROLE_CYCLE.every(r => D.ROLES.cavalry.cd <= D.ROLES[r].cd), 'the shortest cooldown');
+});
+
+test('an archer reaches the farthest', () => {
+  assert.ok(D.ROLE_CYCLE.every(r => D.ROLES.archer.range >= D.ROLES[r].range));
+  const far = enemyAt('soldier', dAt(4.5, -1.5), FAR);
+  oneShot('troop-archer', 1, 4, [far]);
+  assert.ok(far.hp < 1e6, 'from one cell in, still the outer ring');
+});
+
+test('a strategist does not stretch a stronger slow that a skill already put on', () => {
   const e = enemyAt('soldier', dAt(4.5, -0.5), FAR);
   e.slowAmt = 0.6; e.slowUntil = 0.5;
-  const s = oneShot('troop-horsearcher', 1, 4, [e]);
+  const s = oneShot('troop-strategist', 1, 4, [e]);
   assert.ok(e.hp < 1e6);
   assert.equal(e.slowAmt, 0.6, 'the stronger slow stays');
   assert.equal(e.slowUntil, 0.5, 'and runs out on time');
