@@ -30,7 +30,7 @@ import {
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
-  analyze, callNext, canCallNext, canDraw, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
+  analyze, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
   ADVANCE_DELAY, MAIN_SHARE, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, unitAt, unitName, unitValue, upgrade, upgradeCost, waveClass,
   type Analysis, type Dealt, type Loc, type RunState, type Unit,
 } from './engine';
@@ -82,7 +82,7 @@ const HELP_PAGES = [
   {
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
-      <li>황건적은 진지를 두 겹으로 감은 길을 돌아요. 안쪽 길을 한 바퀴, 바깥 길을 한 바퀴 돈 끝에 왼쪽 성문으로 들어가 성 HP를 깎고 사라져요.</li>
+      <li>황건적은 진지를 감은 길을 돌아요. 첫 바퀴에는 왼쪽 성문을 지나치고, 두 바퀴째 성문으로 들어가 성 HP를 깎고 사라져요.</li>
       <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 누르고 빈 칸을 눌러도 돼요. 대기열은 {BENCH}칸, 격자에는 {FIELD_MAX}명까지 설 수 있어요.</li>
       <li>격자 위 유닛도 끌어서 자리를 옮기거나 맞바꿔요. 끄는 동안 닿는 길이 금빛으로 보여요.</li>
       <li>준비가 끝나면 「출진」. 첫 웨이브 앞 정비 시간 5초가 다 지나면 저절로 출진해요.</li>
@@ -117,8 +117,8 @@ const HELP_PAGES = [
     title: '어디에 세우느냐',
     body: <ul className="td-help">
       <li>병과는 다섯이에요: {Object.values(ROLES).map(r => `${r.name} ${r.range}칸`).join(' · ')}.</li>
-      <li>검병·창병은 사거리가 짧아 길에 붙은 가장자리 칸에 둬야 닿아요. 검병은 빠르고 세게 베고, 창병은 맞힌 적 뒤로 {ROLES.spear.pierce}명을 더 꿰뚫어요.</li>
-      <li>기병은 아주 빠르게 치고 바깥 길까지 닿아요. 궁병은 가장 멀리 닿아요.</li>
+      <li>검병·창병은 길에 붙은 가장자리 칸에만 설 수 있어요. 검병은 빠르고 세게 베고, 창병은 맞힌 적 뒤를 따라오는 {ROLES.spear.pierce}명을 더 꿰뚫어요.</li>
+      <li>기병은 아주 빠르게 치고 어디에나 설 수 있어요. 궁병은 가장 멀리 닿아 진지 가운데에서도 위아래 길을 쳐요.</li>
       <li>책사는 한 대는 약하지만 과녁 둘레 {ROLES.strategist.splash}칸을 함께 치고, 맞은 적을 {Math.round((ROLES.strategist.slow?.amt ?? 0) * 100)}% 느리게 하며, 정예 등급부터 받는 피해를 늘려요(고대 +{Math.round((ROLES.strategist.vuln?.amt[5] ?? 0) * 100)}%).</li>
       <li>장수마다 연의의 일화를 딴 스킬이 있어 전투 중 저절로 펼쳐요. 장수에 마우스를 올리면 스킬과 능력치가 보여요.</li>
       <li>진지에 모양을 만들면 진형이 펼쳐져요: 어린진(오른쪽을 향한 삼각형), 학익진(V), 장사진(세로로 넷).</li>
@@ -171,6 +171,12 @@ const HELP_PAGES = [
   },
 ];
 
+/** 이 자리로 옮기면 근접 병과가 안쪽 칸에 서게 되는가(맞바꾸는 상대 포함). */
+const meleeBlocked = (s: RunState, from: Loc, to: Loc) => {
+  const a = unitAt(s, from), b = unitAt(s, to);
+  return (!!a && !canStand(a.id, to)) || (!!b && !canStand(b.id, from));
+};
+const MELEE_ONLY_EDGE = '검병·창병은 길에 닿는 가장자리 칸에만 설 수 있어요.';
 const sameLoc = (a: Loc | null, b: Loc | null) => !!a && !!b && a.kind === b.kind && (a.kind === 'grid' ? b.kind === 'grid' && a.r === b.r && a.c === b.c : b.kind === 'bench' && a.i === b.i);
 
 /**
@@ -178,14 +184,15 @@ const sameLoc = (a: Loc | null, b: Loc | null) => !!a && !!b && a.kind === b.kin
  * [id, 등급, 행, 열]. 학익진(V)은 왼쪽 성 쪽을, 어린진(△)은 오른쪽을 본다.
  */
 const MENU_ARMY: [string, Grade, number, number][] = [
-  ['guanyu', 4, 2, 3], ['liubei', 3, 3, 2], ['zhaoyun', 4, 4, 2], ['zhangfei', 4, 5, 3],
-  ['lubu', 5, 3, 6], ['zhugeliang', 5, 2, 5], ['sunshangxiang', 3, 4, 5],
-  ['huangzhong', 3, 0, 1], ['caocao', 5, 0, 6], ['xiangyu', 5, 7, 4], ['troop-archer', 2, 7, 1], ['troop-spear', 1, 1, 7], ['troop-cavalry', 2, 6, 7],
+  // 학익진: 검·창(유비·조운·장비)은 가장자리 칸에 선다.
+  ['zhangfei', 4, 4, 1], ['zhaoyun', 4, 3, 0], ['liubei', 3, 2, 0], ['guanyu', 4, 1, 1],
+  ['lubu', 5, 2, 6], ['zhugeliang', 5, 1, 5], ['sunshangxiang', 3, 3, 5],
+  ['huangzhong', 3, 0, 3], ['caocao', 5, 2, 3], ['xiangyu', 5, 4, 4], ['troop-archer', 2, 2, 2], ['troop-spear', 1, 0, 5], ['troop-cavalry', 2, 4, 6],
 ];
-/** [종류, 순환로 위 출발 거리]. 진영에서 내려오는 우두머리(음수)와 안쪽 고리를 도는 무리. */
+/** [종류, 순환로 위 출발 거리]. 진영에서 내려오는 우두머리(음수)와 고리(한 바퀴 LAP 28칸)에 고루 퍼진 무리. */
 const MENU_FOES: [EnemyKind, number][] = [
-  ['zhangjiao', -3.2], ['soldier', 1], ['soldier', 3], ['brute', 6.5], ['rider', 11], ['sorcerer', 14],
-  ['soldier', 18], ['brute', 24], ['soldier', 31], ['rider', 38], ['soldier', 46], ['sorcerer', 53], ['soldier', 61], ['brute', 69], ['soldier', 75],
+  ['zhangjiao', -3.2], ['soldier', 1], ['soldier', 3], ['brute', 5.5], ['rider', 8], ['sorcerer', 10.5],
+  ['soldier', 13], ['brute', 15.5], ['soldier', 18], ['rider', 20.5], ['sorcerer', 23], ['soldier', 25.5],
 ];
 function menuRun() {
   const s = newRun('easy', 7);
@@ -218,7 +225,7 @@ function MenuScene() {
       s.enemies.forEach((e, i) => { e.d = ENEMIES[e.kind].boss ? start[i] : start[i] + t * ENEMIES[e.kind].speed * 0.5; });
       const wide = box.width > 900;
       const v = viewOf(box.width, box.height, wide ? { zoom: 0.92, panX: -Math.min(230, box.width * 0.18), panY: 0 } : NO_CAMERA);
-      draw(ctx, v, { state: s, analysis: a, t, selected: null, holding: false, reach: null, drag: null, calm, dpr });
+      draw(ctx, v, { state: s, analysis: a, t, selected: null, holding: null, reach: null, drag: null, calm, dpr });
     };
     const loop = (now: number) => { paint(now); frame = requestAnimationFrame(loop); };
     // 움직임 줄이기: 한 장만 그리되, 시트가 늦게 읽혀도 채워지도록 잠깐 다시 그린다.
@@ -824,7 +831,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       if (d && held) {
         const x = d.x - box.left, y = d.y - box.top;
         const cell = x >= 0 && y >= 0 && x < box.width && y < box.height ? cellAt(v, x, y) : null;
-        dragView = { id: d.id, grade: d.grade, from: d.from.kind === 'grid' ? { r: d.from.r, c: d.from.c } : null, x, y, cell, ok: canManage(cur) };
+        dragView = { id: d.id, grade: d.grade, from: d.from.kind === 'grid' ? { r: d.from.r, c: d.from.c } : null, x, y, cell, ok: canManage(cur) && !(cell && meleeBlocked(cur, d.from, { kind: 'grid', ...cell })) };
         if (cell) reach = reachOf(held, analyze(afterDrop(cur, d.from, cell)), cell.r, cell.c, true);
       } else if (sel?.kind === 'grid' && unitAt(cur, sel)) reach = reachOf(unitAt(cur, sel)!, a, sel.r, sel.c, true);
       else if (hoverCell.current) {
@@ -839,7 +846,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       draw(ctx, v, {
         state: cur, analysis: a, t: now / 1000,
         selected: sel?.kind === 'grid' ? { r: sel.r, c: sel.c } : null,
-        holding: (!!sel || !!dragView) && canManage(cur), reach, drag: dragView, calm, dpr, marks,
+        // 놓을 수 있는 칸: 검·창을 들면 안쪽 칸은 빠진다(맞바꿀 상대가 근접이면 그 반대도).
+        holding: (held || sel) && canManage(cur) ? (r: number, c: number) => !meleeBlocked(cur, d?.active && held ? d.from : sel!, { kind: 'grid', r, c }) : null, reach, drag: dragView, calm, dpr, marks,
       });
       // 명령 창은 판을 끌거나 확대해도 고른 유닛을 따라가야 해서 그릴 때마다 옮긴다.
       if (popRef.current) placePop(popRef.current, sel, v, box);
@@ -855,7 +863,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     setTip(null);
     if (sameLoc(selected, loc)) { setSelected(null); return; }
     if (selected && canManage(cur) && unitAt(cur, selected)) {
-      if (!move(cur, selected, loc) && fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
+      if (!move(cur, selected, loc)) {
+        if (meleeBlocked(cur, selected, loc)) say(MELEE_ONLY_EDGE);
+        else if (fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
+      }
       setSelected(null);
       refresh();
       return;
@@ -905,7 +916,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       const slot = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-bench]');
       if (slot) to = { kind: 'bench', i: Number(slot.dataset.bench) };
     }
-    if (to && !sameLoc(to, from) && !move(cur, from, to) && fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
+    if (to && !sameLoc(to, from) && !move(cur, from, to)) {
+      if (meleeBlocked(cur, from, to)) say(MELEE_ONLY_EDGE);
+      else if (fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
+    }
     setSelected(null);
     refresh();
   };
@@ -1063,20 +1077,23 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     refresh();
   }, [selected, refresh, say]);
 
-  /** loc 유닛과 같은 등급 둘을 합성하고 알린다. 새 유닛은 loc에 선다. 합쳤으면 true. */
+  /** loc 유닛과 같은 등급 둘을 합성하고 알린다. 새 유닛은 loc에 선다(근접 병과는 가장자리나 대기열일 수 있다). 새 유닛이 선 자리, 못 합쳤으면 null. */
   const mergeAt = useCallback((loc: Loc) => {
     const cur = run.current;
     const unit = cur ? unitAt(cur, loc) : null;
     const made = cur && unit ? merge(cur, loc) : null;
-    if (!made || !unit) return false;
+    if (!made || !unit) return null;
     const jump = made.grade - unit.grade;
-    say(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}`);
+    // 근접 병과가 안쪽 칸에서 나오면 엔진이 가까운 가장자리(없으면 대기열)로 보낸다.
+    const at = locOf(cur!, made) ?? loc;
+    const moved = sameLoc(at, loc) ? '' : at.kind === 'bench' ? ' · 가장자리가 꽉 차 대기열로 갔어요' : ' · 근접 병과라 가까운 가장자리 칸으로 갔어요';
+    say(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${moved}`);
     setTip(null);
     refresh();
-    return true;
+    return at;
   }, [refresh, say]);
 
-  /** 고른 유닛과 같은 등급 둘을 합성한다. 새 유닛은 고른 자리에 서고, 그대로 고른 채로 둔다. */
+  /** 고른 유닛과 같은 등급 둘을 합성한다. 새 유닛을 고른 채로 둔다(근접 병과라 자리를 옮기면 고르기도 따라간다). */
   const doMerge = useCallback(() => {
     const cur = run.current;
     if (!cur || !selected) return;
@@ -1084,7 +1101,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (!unit || !canManage(cur)) return;
     if (unit.grade >= MAX_GRADE) { say('고대는 가장 높은 등급이에요.'); return; }
     if (unit.keep) { say('잠근 유닛은 합성할 수 없어요. 잠금을 풀어 주세요.'); return; }
-    if (!mergeAt(selected)) say(`같은 ${GRADES[unit.grade].name} 등급 유닛이 ${MERGE_COUNT}명 있어야 해요(잠근 유닛은 빼고).`);
+    const at = mergeAt(selected);
+    if (!at) say(`같은 ${GRADES[unit.grade].name} 등급 유닛이 ${MERGE_COUNT}명 있어야 해요(잠근 유닛은 빼고).`);
+    else if (!sameLoc(at, selected)) setSelected(at);
   }, [selected, mergeAt, say]);
 
   /** 전장 위 합성 단추: 그 등급의 합성 자리에서 합친다. 고른 유닛이 재료로 쓰였으면 고르기를 푼다. */

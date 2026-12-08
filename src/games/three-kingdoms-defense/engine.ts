@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, FORMATIONS, GENERAL_GRADE, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, statPower, keyStat,
+  BOSS_CC, FORMATIONS, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, statPower, keyStat,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -256,6 +256,7 @@ export function mergeOptions(s: RunState): { grade: Grade; loc: Loc; times: numb
 /**
  * 합성: 이 자리 유닛과 같은 등급 둘(mergePartners)을 합쳐 위 등급 하나를 만든다. MERGE_STEP 확률로 한·두·세 단계 위(고대까지).
  * 병종은 셋 중 가장 많은 병종(모두 다르면 이 자리 유닛의 병종)을 따르고, 새 유닛은 이 자리에 선다. 재료 자리는 빈다.
+ * 단, 근접 병과가 안쪽 칸에서 나오면 가장 가까운 빈 가장자리 칸(없으면 대기열)으로 간다.
  */
 export function merge(s: RunState, loc: Loc): Unit | null {
   const partners = canManage(s) ? mergePartners(s, loc) : null;
@@ -266,9 +267,15 @@ export function merge(s: RunState, loc: Loc): Unit | null {
   const grade = Math.min(MAX_GRADE, base.grade + 1 + rollGrade(s, MERGE_STEP)) as Grade;
   const unit = makeUnit(s, grade, role);
   for (const l of partners) setAt(s, l, null);
-  setAt(s, loc, unit);
+  // 근접 병과가 안쪽 칸에서 나오면 가장 가까운 빈 가장자리 칸, 없으면 빈 대기열로 보낸다(둘 다 없으면 그 자리에 두고, 옮기기를 기다린다).
+  setAt(s, loc, null);
+  const free = allLocs().filter(l => !unitAt(s, l) && canStand(unit.id, l));
+  const gap = (l: Loc) => (l.kind === 'grid' && loc.kind === 'grid' ? Math.abs(l.r - loc.r) + Math.abs(l.c - loc.c) : 99);
+  const near = free.filter(l => l.kind === 'grid').sort((p, q) => gap(p) - gap(q))[0];
+  const at = canStand(unit.id, loc) ? loc : near ?? free.find(l => l.kind === 'bench') ?? loc;
+  setAt(s, at, unit);
   // 싸우는 중에 격자에 바로 서면, 막 옮겨 온 장수처럼 잠깐 쉬고 스킬은 반쯤에서 시작한다.
-  if (s.phase === 'battle' && loc.kind === 'grid') warmUp(s, unit, 0.5);
+  if (s.phase === 'battle' && at.kind === 'grid') warmUp(s, unit, 0.5);
   return unit;
 }
 
@@ -304,16 +311,27 @@ function warmUp(s: RunState, unit: Unit, part: number) {
   if (hasUlt(s, unit)) unit.ult = Math.max(unit.ult ?? 0, ULTIMATES[unit.id].cd * part);
 }
 
-/** 옮기거나(빈 자리) 맞바꾼다. 격자에 세울 수 있는 수에는 한도가 없다. */
+/** 유닛이 선 자리(격자나 대기열). 없으면 null. */
+export function locOf(s: RunState, unit: Unit): Loc | null {
+  const k = s.grid.indexOf(unit);
+  if (k >= 0) return { kind: 'grid', r: Math.floor(k / COLS), c: k % COLS };
+  const i = s.bench.indexOf(unit);
+  return i >= 0 ? { kind: 'bench', i } : null;
+}
+
+/** 이 유닛이 이 자리에 설 수 있는가: 근접 병과(검·창)는 길에 붙은 가장자리 칸에만 선다(참고 게임과 같다). 대기열은 늘 된다. */
+export const canStand = (id: string, loc: Loc) => loc.kind === 'bench' || !ROLES[UNIT_BY_ID[id].role].melee || isEdge(loc.r, loc.c);
 /** 격자가 꽉 찼는가(FIELD_MAX명). 꽉 차도 맞바꾸기는 된다. */
 export const fieldFull = (s: RunState) => onGrid(s).length >= FIELD_MAX;
 
+/** 옮기거나(빈 자리) 맞바꾼다. 근접 병과는 가장자리 칸으로만(canStand), 맞바꾸면 상대도 그 자리에 설 수 있어야 한다. */
 export function move(s: RunState, from: Loc, to: Loc): boolean {
   if (!canManage(s)) return false;
   const a = unitAt(s, from);
   if (!a) return false;
   const b = unitAt(s, to);
   if (from.kind === 'bench' && to.kind === 'grid' && !b && fieldFull(s)) return false;
+  if (!canStand(a.id, to) || (b && !canStand(b.id, from))) return false;
   setAt(s, from, b);
   setAt(s, to, a);
   // 옮긴 자리에서는 다시 진지 바깥을 보고 선다(옛 자리에서 친 쪽을 계속 보지 않게).
@@ -813,8 +831,8 @@ function hitFor(e: Enemy, base: number, st: Stats, role: Role) {
   return st.execute > 0 && e.hp - dmg <= e.maxHp * st.execute ? Math.max(dmg, e.hp) : dmg;
 }
 
-/** 창이 과녁 뒤로 꿰뚫는 거리와 창끝 줄의 너비(칸). */
-const PIERCE_LEN = 2.5, PIERCE_WIDTH = 0.45;
+/** 창이 과녁 뒤로 꿰뚫는 거리(길 위 칸). */
+const PIERCE_LEN = 2.5;
 
 /** 평타 한 대: 피해를 주고, 책사는 맞은 적을 느리게 하고 받는 피해를 늘린다(우두머리에게 감속은 BOSS_CC만큼만). */
 function strike(s: RunState, e: Enemy, amount: number, role: RoleDef, grade: Grade, qunTier: number, by: string) {
@@ -908,12 +926,13 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
     // 책사: 과녁 둘레의 적도 같은 피해로.
     if (role.splash) for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) hits.push(e); }
     if (role.pierce) {
-      // 창: 찌른 방향으로 과녁 뒤 PIERCE_LEN칸 안, 창끝 줄에서 PIERCE_WIDTH 안의 적을 가까운 순으로 꿰뚫는다.
-      const l = Math.hypot(tp.x - cx, tp.y - cy) || 1, ux = (tp.x - cx) / l, uy = (tp.y - cy) / l;
+      // 창: 과녁 뒤를 줄지어 따라오는 적(성까지 과녁보다 멀고, 과녁에서 PIERCE_LEN칸 안)을 가까운 순으로 꿰뚫는다.
+      // 길이 한 겹이라 창이 찌르는 방향(길 바깥)에는 적이 없다. 그래서 줄의 앞뒤로 꿴다(2026-12-08, 참고 게임 맞추기 3단계).
+      // 뒤처짐은 길 위 거리(성까지 남은 길의 차)로 잰다. 바퀴가 다른 적이나 진영에서 내려오는 적은 곁에 있어도 꿰지 않는다.
       const behind = s.enemies
-        .map(e => { const p = pos.get(e)!, ax = (p.x - tp.x) * ux + (p.y - tp.y) * uy; return { e, ax, off: Math.abs((p.x - tp.x) * uy - (p.y - tp.y) * ux) }; })
-        .filter(x => x.e !== target && x.e.hp > 0 && x.ax > 0 && x.ax <= PIERCE_LEN && x.off <= PIERCE_WIDTH)
-        .sort((p, q) => p.ax - q.ax).slice(0, role.pierce);
+        .map(e => ({ e, gap: nearestCastle(e, target) }))
+        .filter(x => x.e !== target && x.e.hp > 0 && x.gap >= 0 && x.gap <= PIERCE_LEN)
+        .sort((p, q) => p.gap - q.gap).slice(0, role.pierce);
       for (const { e } of behind) hits.push(e);
     }
     for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, at.unit.grade, qunTier, at.unit.id);
@@ -930,7 +949,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   }
 
   for (const e of s.enemies) {
-    // 두 고리를 다 돈 적은 성으로 들어가 성 HP를 깎고 사라진다(참고 게임과 같다, 들고 온 금도 사라진다).
+    // 두 바퀴째 성문에 닿은 적은 성으로 들어가 성 HP를 깎고 사라진다(참고 게임과 같다, 들고 온 금도 사라진다).
     // 마지막 웨이브의 장각만은 쓰러뜨려야 평정이라 사라지지 않고 계속 돌며 바퀴마다 친다.
     if (e.hp > 0 && e.d >= e.nextHit) {
       const boss = !!ENEMIES[e.kind].boss;
