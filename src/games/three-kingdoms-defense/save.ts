@@ -70,7 +70,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   if (Array.isArray(run.bench) && run.bench.length < BENCH) run.bench = [...run.bench, ...Array(BENCH - run.bench.length).fill(null)];
   const ok = has(DIFFICULTIES, run.difficulty) && typeof run.phase === 'string' && PHASES.has(run.phase)
     && num(run.seed) && num(run.wave) && num(run.waves) && run.wave >= 1 && (run.wave <= run.waves || run.endless === true)
-    && (run.endless === undefined || typeof run.endless === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))
+    && (run.endless === undefined || typeof run.endless === 'boolean') && (run.cleared === undefined || typeof run.cleared === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))
     && num(run.gold) && num(run.hp) && num(run.maxHp) && run.hp > 0 && num(run.planLeft) && num(run.time)
     && slots(run.grid, ROWS * COLS) && slots(run.bench, BENCH)
     && ids(run.awakened) && ids(run.drops)

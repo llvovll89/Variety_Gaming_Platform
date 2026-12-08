@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/icons/ArrowLeft';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/icons/ArrowCounterClockwise';
+import { TentIcon } from '@phosphor-icons/react/dist/icons/Tent';
 import { QuestionIcon } from '@phosphor-icons/react/dist/icons/Question';
 import { FastForwardIcon } from '@phosphor-icons/react/dist/icons/FastForward';
 import { LockSimpleIcon } from '@phosphor-icons/react/dist/icons/LockSimple';
@@ -26,12 +28,12 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, waveName,
+  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
-  analyze, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
-  ADVANCE_DELAY, MAIN_SHARE, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, unitAt, unitName, unitValue, upgrade, upgradeCost, waveClass,
+  analyze, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
+  ADVANCE_DELAY, MAIN_SHARE, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, undoUpgrade, unitAt, unitName, unitValue, upgrade, upgradeCost, upgradeRefund, waveClass,
   type Analysis, type Dealt, type Loc, type RunState, type Unit,
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
@@ -96,11 +98,13 @@ const HELP_PAGES = [
       <li>등급은 일곱이에요: {GRADES.map(g => g.name).join(' · ')}. 일반·숙련·정예는 이름 없는 병사({Object.values(ROLES).map(r => r.name).join('·')}), 희귀부터는 이름 있는 장수예요.</li>
       <li>뽑기 확률: {DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(' · ')}. 처음엔 병사가 대부분이고, 합성해 올라가면 장수가 나와요.</li>
       <li>같은 등급 유닛 {MERGE_COUNT}명을 합성하면 위 등급 하나가 돼요({MERGE_STEP[0]}%는 한 단계, {MERGE_STEP[1]}%는 두 단계, {MERGE_STEP[2]}%는 세 단계 위). 병종은 셋 중 많은 쪽을 따르고, 장수 등급이면 그 등급 장수가 무작위로 나와요.</li>
-      <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 바로 합쳐져요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
+      <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 그 등급을 합칠 수 있는 만큼 한꺼번에 합쳐요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
       <li>특정 유닛을 중심으로 합치려면 그 유닛을 고르고 「합성」(C)을 눌러요(같은 유닛, 같은 병종, 대기열 순으로 둘을 골라요).</li>
-      <li>「잠금」(L)한 유닛은 합성 재료로 쓰이지 않아요. 「판매」(X)하면 등급에 따라 {SELL_VALUE.join('·')}금을 돌려받아요.</li>
+      <li>「잠금」(L)한 유닛은 합성 재료로 쓰이지 않아요. 「판매」(X)하면 등급에 따라 {SELL_VALUE.join('·')}금을 돌려받아요. 장수(희귀 이상)는 실수로 팔지 않게 한 번 더 눌러야 팔려요.</li>
+      <li>격자의 유닛을 고르고 「병영으로」(B)를 누르면 대기열 빈칸으로 내려요.</li>
       <li>등급이 하나 오를 때마다 공격력이 세 배쯤 뛰어요. 전설·고대 장수는 특급 스킬을 함께 써요(관우의 「과오관참육장」, 항우의 「역발산」…).</li>
       <li>「강화」(1·2·3)는 금으로 등급 묶음({UPGRADE_GROUPS.map(g => g.name).join(' / ')})의 공격력을 한 단계에 {Math.round(UPGRADE_ATK * 100)}%씩, {UPGRADE_MAX}단계까지 올려요. 값은 단계마다 올라가요. 강한 유닛이 많이 선 묶음일수록 뽑기보다 이득이에요.</li>
+      <li>강화 칸의 되돌리기(↶, Shift+1·2·3)는 한 단계를 내리고 그 단계에 낸 금의 {Math.round(UPGRADE_REFUND * 100)}%(내림)를 돌려줘요.</li>
     </ul>,
   },
   {
@@ -164,7 +168,7 @@ const HELP_PAGES = [
   {
     title: '단축키',
     body: <ul className="td-help">
-      <li>D 뽑기 · 1·2·3 강화 · C 합성(고른 유닛, 없으면 가장 낮은 등급) · L 잠금 · X 판매</li>
+      <li>D 뽑기 · 1·2·3 강화(Shift를 함께 누르면 되돌리기) · C 합성(고른 유닛, 없으면 가장 낮은 등급을 모두) · L 잠금 · X 판매 · B 병영으로</li>
       <li>마우스 휠·+/− 단추로 전장 확대·축소 · 확대한 판은 빈 곳을 끌어 옮기기 · 0 원래 크기</li>
       <li>Space·Enter 출진·다음 웨이브 · F 빠르기(×1·×2·×3) · P 잠시 멈추기 · Esc 고르기 풀기</li>
     </ul>,
@@ -291,6 +295,9 @@ const rolesAgainst = (cls: EnemyClass) => ({
   weak: ROLE_CYCLE.filter(r => COUNTER[r][cls] === Math.min(...ROLE_CYCLE.map(x => COUNTER[x][cls]))),
 });
 const pct = (x: number) => `${x > 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
+/** 우두머리를 몇 웨이브 앞서 알리나(참고 게임과 같다). */
+const BOSS_AHEAD = 3;
+
 /** 작은 확률을 소수 둘째 자리까지(0.25%처럼). 각성 확률을 도움말과 장수 창이 같은 꼴로 보인다. */
 function chancePct(p: number) { return `${+(p * 100).toFixed(2)}%`; }
 /** 장수 병종의 상성 한 줄: 잘 잡는 적과 못 잡는 적. */
@@ -598,6 +605,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion(v => v + 1), []);
   const [selected, setSelected] = useState<Loc | null>(null);
+  /**
+   * 한 번 더 누르면 팔리는 장수. 희귀 이상은 판매를 두 번 눌러야 한다.
+   * 그때의 고르기(selected 객체)와 함께 둬서, 다른 유닛을 고르거나 다시 고르면 저절로 풀린다.
+   */
+  const [sellArmed, setSellArmed] = useState<{ uid: number; at: Loc } | null>(null);
   const [paused, setPaused] = useState(!!resumed);
   const [help, setHelp] = useState(false);
   const [codex, setCodex] = useState(false);
@@ -609,8 +621,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [rewards, setRewards] = useState<RunRewards | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const [dragging, setDragging] = useState(false);
-  /** 마우스·포커스가 올라간 전장 위 합성 단추의 합성 자리: 함께 합쳐질 재료를 미리 깜빡인다. */
-  const [mergeHover, setMergeHover] = useState<Loc | null>(null);
+  /** 마우스·포커스가 올라간 전장 위 합성 단추가 써 버릴 유닛 자리(일괄 합성 재료): 미리 깜빡인다. */
+  const [mergeHover, setMergeHover] = useState<Loc[] | null>(null);
   const resultTitle = useId();
   const tipId = useId();
   const drag = useRef<Drag | null>(null);
@@ -840,10 +852,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         const h = hoverCell.current, unit = unitAt(cur, { kind: 'grid', ...h });
         if (unit) reach = reachOf(unit, a, h.r, h.c, false);
       }
-      // 고른 유닛(또는 합성 단추가 가리키는 자리)과 함께 합성될 격자 위 재료 칸을 표시한다.
+      // 고른 유닛과 함께 합성될(또는 합성 단추가 한꺼번에 써 버릴) 격자 위 재료 칸을 표시한다.
       const mh = mergeHoverRef.current;
-      const hoverPartners = mh && mergePartners(cur, mh);
-      const mergeLocs = dragView ? [] : hoverPartners ? [mh, ...hoverPartners] : sel ? mergePartners(cur, sel) ?? [] : [];
+      const mergeLocs = dragView ? [] : mh ?? (sel ? mergePartners(cur, sel) ?? [] : []);
       const marks = mergeLocs.flatMap(l => (l.kind === 'grid' ? [{ r: l.r, c: l.c }] : []));
       draw(ctx, v, {
         state: cur, analysis: a, t: now / 1000,
@@ -1074,8 +1085,26 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur || !selected) return;
     const unit = unitAt(cur, selected);
+    if (unit && unit.grade >= GENERAL_GRADE && !(sellArmed?.uid === unit.uid && sellArmed.at === selected) && canManage(cur)) {
+      setSellArmed({ uid: unit.uid, at: selected });
+      say(`${gradedName(unit)} · 한 번 더 누르면 팔아요`);
+      return;
+    }
     if (unit && sell(cur, selected)) { say(`${unitName(unit)} 판매 · 금 +${unitValue(unit)}`); setTip(null); }
     setSelected(null);
+    refresh();
+  }, [selected, sellArmed, refresh, say]);
+
+  /** 고른 격자 유닛을 대기열 빈칸(병영)으로 내린다. */
+  const doToBench = useCallback(() => {
+    const cur = run.current;
+    if (!cur || !selected || selected.kind !== 'grid' || !canManage(cur)) return;
+    const free = cur.bench.indexOf(null);
+    if (free < 0) { say('대기열이 꽉 찼어요.'); return; }
+    const unit = unitAt(cur, selected);
+    if (!unit || !move(cur, selected, { kind: 'bench', i: free })) return;
+    say(`${unitName(unit)} 병영으로`);
+    setSelected({ kind: 'bench', i: free });
     refresh();
   }, [selected, refresh, say]);
 
@@ -1108,13 +1137,21 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     else if (!sameLoc(at, selected)) setSelected(at);
   }, [selected, mergeAt, say]);
 
-  /** 전장 위 합성 단추: 그 등급의 합성 자리에서 합친다. 고른 유닛이 재료로 쓰였으면 고르기를 푼다. */
-  const doMergeOption = useCallback((loc: Loc) => {
+  /** 전장 위 합성 단추: 그 등급을 합칠 수 있는 만큼 한꺼번에 합친다(참고 게임의 등급별 일괄 합성). 고른 유닛이 재료로 쓰였으면 고르기를 푼다. */
+  const doMergeOption = useCallback((grade: Grade) => {
     const cur = run.current;
-    if (!cur || !mergeAt(loc)) return;
+    const made = cur && canManage(cur) ? mergeAll(cur, grade) : [];
+    if (!cur || made.length === 0) return;
+    const best = made.reduce((p, q) => (q.grade > p.grade ? q : p));
+    const jump = best.grade - grade;
+    // 근접 병과가 가장자리 칸을 못 찾아 대기열로 갔을 수 있다. 대기열에 선 결과를 알린다.
+    const benched = made.filter(u => locOf(cur, u)?.kind === 'bench').length;
+    say(`${made.length === 1 ? '합성!' : `합성 ${made.length}번!`} ${made.length === 1 ? '' : '가장 높은 것은 '}${gradedName(best)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${benched ? ` · ${benched}명은 대기열에` : ''}`);
     setMergeHover(null);
+    setTip(null);
     if (selected && !unitAt(cur, selected)) setSelected(null);
-  }, [selected, mergeAt]);
+    refresh();
+  }, [selected, refresh, say]);
 
   /** 등급 묶음 하나를 강화한다. */
   const doUpgrade = useCallback((group: number) => {
@@ -1124,6 +1161,16 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (cost === null) { say(`${UPGRADE_GROUPS[group].name} 강화는 끝까지 올렸어요.`); return; }
     if (!upgrade(cur, group)) { say('금이 모자라요.'); return; }
     say(`${UPGRADE_GROUPS[group].name} 강화 ${cur.upgrades[group]}단계 · 공격력 +${Math.round(UPGRADE_ATK * cur.upgrades[group] * 100)}%`);
+    refresh();
+  }, [refresh, say]);
+
+  /** 강화 한 단계를 되돌리고 그 단계 값의 80%를 돌려받는다. */
+  const doUndoUpgrade = useCallback((group: number) => {
+    const cur = run.current;
+    if (!cur || !canManage(cur)) return;
+    const back = upgradeRefund(cur, group);
+    if (back === null || !undoUpgrade(cur, group)) return;
+    say(`${UPGRADE_GROUPS[group].name} 강화 되돌림 · ${cur.upgrades[group]}단계 · 금 +${back}`);
     refresh();
   }, [refresh, say]);
 
@@ -1190,8 +1237,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       if (canManage(cur) && key === 'd') doDraw();
       else if (canManage(cur) && key === 'x' && selected) doSell();
       else if (canManage(cur) && key === 'c' && selected) doMerge();
-      else if (key === 'c') { const o = mergeOptions(cur)[0]; if (o) doMergeOption(o.loc); }
+      else if (key === 'c') { const o = mergeOptions(cur)[0]; if (o) doMergeOption(o.grade); }
+      else if (canManage(cur) && key === 'b' && selected) doToBench();
       else if (canManage(cur) && key === 'l' && selected) doKeep();
+      // Shift+1·2·3은 되돌리기. 숫자를 Shift로 치는 자판(AZERTY 등)에서는 key가 숫자라 강화로 둔다(되돌리기는 단추로).
+      else if (canManage(cur) && event.shiftKey && /^(Digit|Numpad)[123]$/.test(event.code) && !(key >= '1' && key <= '3')) doUndoUpgrade(Number(event.code.slice(-1)) - 1);
       else if (canManage(cur) && key >= '1' && key <= '3') doUpgrade(Number(key) - 1);
       else if ((key === 'Enter' || key === ' ') && !onButton) {
         // 마우스로 누른 단추에 남은 포커스가 Enter·Space로 다시 눌리지 않게, 전투 중에도 삼킨다.
@@ -1218,7 +1268,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     return () => {
       window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('pointerdown', onPointer, true);
     };
-  }, [screen, paused, help, over, selected, doDraw, doBattle, doCall, doSell, doMerge, doMergeOption, doKeep, doUpgrade, cycleSpeed, zoomBy, resetZoom]);
+  }, [screen, paused, help, over, selected, doDraw, doBattle, doCall, doSell, doToBench, doMerge, doMergeOption, doKeep, doUpgrade, doUndoUpgrade, cycleSpeed, zoomBy, resetZoom]);
 
   useEffect(() => {
     const cur = run.current;
@@ -1231,10 +1281,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       mode: endless ? 'endless' : daily ? 'daily' : 'campaign', difficulty: cur.difficulty, dailyId: daily?.id,
       score: scoreOf(cur),
       durationMs: playedBefore.current.ms + clock.elapsed(), reportedMs: playedBefore.current.reported + play.reportedMs(),
+      // 이긴 판은 장각을 쓰러뜨린 판뿐이다(업적 「황건 평정」이 wins로 센다). 90웨이브 클리어는 stats.cleared로 따로 남긴다.
       outcome: cur.phase === 'won' ? 'win' : 'lose',
       stats: {
         waves: clearedOf(cur), kills: cur.stats.kills, grade: cur.stats.bestGrade, events: cur.stats.events.length, formations: cur.stats.formations.length,
-        awakened: cur.awakened.length, bosses: cur.stats.bosses, extra: extraOf(cur),
+        awakened: cur.awakened.length, bosses: cur.stats.bosses, extra: extraOf(cur), cleared: cur.cleared ? 1 : 0,
       },
     }));
     persistRef.current(true); // 이제 평정 판을 둔다(새로고침해도 추가 웨이브를 고를 수 있게)
@@ -1326,6 +1377,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const selAwake = selUnit ? isAwake(s, selUnit.id) : false;
   const selSkill = selUnit && !selTroop ? skillOf(selUnit.id, selAwake) : null;
   const selMerge = selected && selUnit ? canMerge(s, selected) : false;
+  const selArmed = !!selUnit && sellArmed?.uid === selUnit.uid && sellArmed.at === selected;
   const mergeOpts = mergeOptions(s);
   const benchFull = !s.bench.includes(null);
   // 격자가 비어 있으면 다음에 할 일을 전장 아래에 띄우고, 대기열 유닛을 반짝인다.
@@ -1342,10 +1394,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   }
   const ownSpawns = s.spawns.filter(sp => (sp.wave ?? s.wave) === s.wave).length;
   const remainingOf = Math.max(1, remaining, ownSpawns + remaining - ownLeft);
-  // 정비 중에는 다음 우두머리가 오는 웨이브를 오른쪽에 알린다.
-  let bossWave = s.wave;
-  while (plan && bossWave < s.waves && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
-  const bosses = plan ? bossesOf(bossWave, s.difficulty) : [];
+  // 우두머리가 지금 웨이브에서 BOSS_AHEAD웨이브 뒤까지 오면 오른쪽에 미리 알린다(참고 게임과 같다).
+  // 정비 중이면 곧 열릴 이번 웨이브도 보고, 싸우는 중이면 이번 웨이브 우두머리는 이미 전장에 있어 다음 웨이브부터 본다.
+  let bossWave = plan ? s.wave : s.wave + 1;
+  while (bossWave < s.wave + BOSS_AHEAD && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
+  const bosses = bossWave <= s.waves || s.endless ? bossesOf(bossWave, s.difficulty) : [];
   const nextChip = (cls: string) => nextCls && against && (
     <p className={`td-next ${cls}`} data-cls={nextCls} title={`${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join('·')}이 ${nextBoss ? '우두머리에게 2.2배' : '1.6배'}, ${against.weak.map(r => ROLES[r].name).join('·')}은 ${nextBoss ? '0.2배' : '0.6배'}`}>
       <span className="td-next-label">{plan ? '이번' : '다음'} 웨이브</span>
@@ -1500,19 +1553,19 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         {/* 오른쪽 위: 다음 웨이브 예고와 합성 단추. 황건 진영(판 위 가운데)은 가리지 않는다. */}
         <aside className="td-intel" aria-label="예고와 합성">
           {nextChip('td-next-side')}
-          {bosses.length > 0 && <p className="td-boss">{bossWave === s.wave ? '이번' : `${bossWave}`}웨이브 우두머리 <b>{bosses.map(k => ENEMIES[k].name).join('·')}</b></p>}
+          {bosses.length > 0 && <p className="td-boss" data-now={bossWave === s.wave || undefined}>{bossWave === s.wave ? '이번 웨이브' : `${bossWave - s.wave}웨이브 뒤(${bossWave})`} 우두머리 <b>{bosses.map(k => ENEMIES[k].name).join('·')}</b></p>}
           {mergeOpts.length > 0 && !dragging && (
             <div className="td-mergebar" role="group" aria-label="합성할 수 있어요">
               {mergeOpts.map(o => (
                 <button key={o.grade} type="button" className="td-mergeopt"
                   style={{ '--td-grade': GRADES[o.grade].color, '--td-next': GRADES[o.grade + 1].color } as CSSProperties}
-                  onClick={() => doMergeOption(o.loc)}
-                  onPointerEnter={event => { if (event.pointerType === 'mouse') setMergeHover(o.loc); }} onPointerLeave={() => setMergeHover(null)}
-                  onFocus={event => { if (event.target.matches(':focus-visible')) setMergeHover(o.loc); }} onBlur={() => setMergeHover(null)}
-                  aria-label={`${GRADES[o.grade].name} ${MERGE_COUNT}명을 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.times > 1 ? `, ${o.times}번 할 수 있어요` : ''}`}>
+                  onClick={() => doMergeOption(o.grade)}
+                  onPointerEnter={event => { if (event.pointerType === 'mouse') setMergeHover(mergeAllUses(s, o.grade)); }} onPointerLeave={() => setMergeHover(null)}
+                  onFocus={event => { if (event.target.matches(':focus-visible')) setMergeHover(mergeAllUses(s, o.grade)); }} onBlur={() => setMergeHover(null)}
+                  aria-label={`${GRADES[o.grade].name} ${MERGE_COUNT}명씩 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.times > 1 ? `, 한꺼번에 ${o.times}번` : ''}`}>
                   <span className="td-mergeopt-seal" aria-hidden="true"><ArrowsMergeIcon size={16} weight="bold" /></span>
                   <span className="td-mergeopt-text"><b className="td-mergeopt-from">{GRADES[o.grade].name}</b><small>×{MERGE_COUNT}</small><i aria-hidden="true">→</i><b className="td-mergeopt-to">{GRADES[o.grade + 1].name}</b></span>
-                  {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">{o.times}번</small>}
+                  {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">×{o.times}</small>}
                 </button>
               ))}
               <kbd className="td-key td-mergebar-key">C</kbd>
@@ -1525,8 +1578,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <div className="td-ups" role="group" aria-label="강화">
             {UPGRADE_GROUPS.map((g, i) => {
               const cost = upgradeCost(s, i), lv = s.upgrades[i], now = Math.round(UPGRADE_ATK * lv * 100), step = Math.round(UPGRADE_ATK * 100);
+              const back = upgradeRefund(s, i);
               return (
-                <button key={g.name} type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
+                <div key={g.name} className="td-upwrap">
+                <button type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
                   title={cost === null ? `${g.name} 공격력 +${now}% (끝까지 올림)` : `${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
                   aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
                   <b>{g.name}</b>
@@ -1534,6 +1589,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   <small>{cost === null ? '최고 단계' : <><span className="td-up-lv">Lv.{lv}</span> <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
                   <kbd className="td-key">{i + 1}</kbd>
                 </button>
+                {back !== null && (
+                  <button type="button" className="td-up-undo" disabled={!manage} onClick={() => doUndoUpgrade(i)}
+                    aria-label={`${g.name} 강화 되돌리기, 금 +${back}`} title={`한 단계 되돌리고 금 +${back} (Shift+${i + 1})`}>
+                    <ArrowCounterClockwiseIcon size={12} weight="bold" aria-hidden="true" />
+                  </button>
+                )}
+                </div>
               );
             })}
           </div>
@@ -1546,7 +1608,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <button key={i} type="button" className="td-slot" aria-pressed={sameLoc(selected, loc)} data-bench={i} data-keep={unit?.keep || undefined}
                   data-hint={(unit && hint && !selected) || undefined}
                   data-merge={(mergeHover
-                    ? sameLoc(mergeHover, loc) || mergePartners(s, mergeHover)?.some(l => sameLoc(l, loc))
+                    ? mergeHover.some(l => sameLoc(l, loc))
                     : selected && !sameLoc(selected, loc) && mergePartners(s, selected)?.some(l => sameLoc(l, loc))) || undefined}
                   onClick={event => {
                     // 끌어 놓은 뒤 따라온 포인터 click만 삼킨다. 키보드 click(detail 0)은 늘 통과.
@@ -1609,8 +1671,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>
             {selUnit.keep ? <LockSimpleOpenIcon size={18} weight="bold" aria-hidden="true" /> : <LockSimpleIcon size={18} weight="bold" aria-hidden="true" />}{selUnit.keep ? '잠금 풀기' : '잠금'}<kbd className="td-key">L</kbd>
           </button>
-          <button type="button" onClick={doSell} aria-label={`판매, 금 +${unitValue(selUnit)}`}>
-            <CoinsIcon size={18} weight="bold" aria-hidden="true" />판매 +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
+          {selected?.kind === 'grid' && (
+            <button type="button" onClick={doToBench} disabled={benchFull} title={benchFull ? '대기열이 꽉 찼어요' : '대기열 빈칸으로 내리기'}>
+              <TentIcon size={18} weight="bold" aria-hidden="true" />병영으로<kbd className="td-key">B</kbd>
+            </button>
+          )}
+          <button type="button" className="td-pop-sell" data-armed={selArmed || undefined} onClick={doSell}
+            aria-label={selArmed ? `정말 판매, 금 +${unitValue(selUnit)}` : `판매, 금 +${unitValue(selUnit)}${selUnit.grade >= GENERAL_GRADE ? ', 한 번 더 눌러야 팔려요' : ''}`}>
+            <CoinsIcon size={18} weight="bold" aria-hidden="true" />{selArmed ? '정말 판매' : '판매'} +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
           </button>
         </div>
       )}
@@ -1630,7 +1698,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             titleId={resultTitle}
             eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제1장 황건적의 난`}
             headline={s.phase === 'won' ? '장각을 쓰러뜨렸습니다. 황건 평정!'
-              : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
+              : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
+              : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
             score={{ value: scoreOf(s), unit: '점' }}
             stats={[
               { label: '넘긴 웨이브', value: s.endless ? `${s.waves} + 추가 ${extraOf(s)}` : `${clearedOf(s)}/${s.waves}` },
