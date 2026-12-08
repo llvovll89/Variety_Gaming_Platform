@@ -40,6 +40,10 @@ const BOARD_H = ROWS + PAD * 2;
 /** 성의 너비(칸). 넓은 화면은 성을 CASTLE_SHOW칸까지 보여 준다. */
 const CASTLE_W = 4;
 const CASTLE_SHOW = 3;
+/** 판 오른쪽 황건 진영(막사와 들어오는 길)에 두는 땅의 너비(칸). */
+const CAMP_W = 5;
+/** 진영에서 들어오는 길이 지나는 줄(진지 격자 y). 순환로 들어서는 자리(pathPoint(0))와 같다. */
+const ENTRY_ROW = Math.floor(pathPoint(0).y);
 
 export interface View {
   w: number; h: number; scale: number; cols: number; rows: number;
@@ -73,10 +77,10 @@ export function viewOf(w: number, h: number, cam: Camera = NO_CAMERA): View {
   // 세계는 가장 멀리 물러난 배율에 맞춰 넉넉히 짓는다(확대·축소할 때 지도를 다시 짓지 않고, 끌어 옮길 여유도 생긴다).
   const least = fit * ZOOM_MIN;
   let cols = Math.ceil(w / (T * least)) + 3, rows = Math.ceil(h / (T * least)) + 3;
-  // 성 왼쪽과 판 위(황건 진영)에 늘 땅이 있도록 판을 오른쪽·아래로 민다. 세계가 화면보다 커도 된다.
+  // 성 왼쪽과 판 오른쪽(황건 진영)에 늘 땅이 있도록 판을 민다. 세계가 화면보다 커도 된다.
   const bx = Math.max(CASTLE_W + 2, Math.round(cols / 2 - BOARD_W / 2 + show / 2));
   const by = Math.max(3, Math.round(rows / 2 - BOARD_H / 2));
-  cols = Math.max(cols, bx + BOARD_W + 3); rows = Math.max(rows, by + BOARD_H + 3);
+  cols = Math.max(cols, bx + BOARD_W + CAMP_W); rows = Math.max(rows, by + BOARD_H + 3);
   // 보일 부분(판 + 성의 show칸)이 화면 가운데에 오도록 세계를 민 뒤 끌어 옮긴 만큼 더 민다. 세계 끝이 화면 안으로 들어오지 않게 막는다.
   const baseX = Math.round(w / 2 - (bx + BOARD_W / 2 - show / 2) * T * scale), baseY = Math.round(h / 2 - (by + BOARD_H / 2) * T * scale);
   const clamp = (off: number, screen: number, world: number) => (world <= screen ? Math.round((screen - world) / 2) : Math.min(0, Math.max(screen - world, off)));
@@ -172,13 +176,13 @@ const CAMP = ['#5a4430', '#664e36', '#72583c', '#7e6244'].map(rgb);
 const WATER = ['#29507e', '#33608f', '#3f71a1', '#5a8cbc', '#8ab4dc'].map(rgb);
 type Ground = 'grass' | 'road' | 'camp' | 'water';
 
-/** 세계 타일의 땅: 진지, 길(고리와 황건 진영에서 내려오는 길), 아래쪽 물, 나머지 풀. */
+/** 세계 타일의 땅: 진지, 길(고리와 오른쪽 황건 진영에서 들어오는 길), 아래쪽 물, 나머지 풀. */
 function groundOf(v: View, road: Set<string>, tx: number, ty: number): Ground {
   if (tx < 0 || ty < 0 || tx >= v.cols || ty >= v.rows) return 'grass';
   const i = tx - v.bx - PAD, j = ty - v.by - PAD;
   if (i >= 0 && i < COLS && j >= 0 && j < ROWS) return 'camp';
-  // 황건 진영에서 왼쪽 위 모퉁이로 내려오는 길(세계 맨 위까지).
-  if (road.has(`${i},${j}`) || (i === -1 && j < -1)) return 'road';
+  // 오른쪽 황건 진영에서 고리 오른쪽 가운데로 들어오는 길(세계 오른쪽 끝까지).
+  if (road.has(`${i},${j}`) || (j === ENTRY_ROW && i > COLS)) return 'road';
   if (ty >= v.rows - 2 && (i < -2 || i > COLS + 1 || ty >= v.rows - 1)) return 'water';
   return 'grass';
 }
@@ -267,7 +271,7 @@ function chevrons(ctx: Ctx, v: View) {
 }
 
 /**
- * 목책: 길 바깥쪽에 박은 말뚝 울타리. 위·오른쪽·아래를 두르고, 적이 내려오는 왼쪽 위 모퉁이만 트여 있다. 왼쪽은 성벽이 막는다.
+ * 목책: 길 바깥쪽에 박은 말뚝 울타리. 위·오른쪽·아래를 두르고, 적이 들어오는 오른쪽 가운데만 트여 있다. 왼쪽은 성벽이 막는다.
  * 가로 목책은 말뚝 앞면이, 세로 목책은 말뚝 머리가 줄지어 보인다.
  */
 function palisade(ctx: Ctx, v: View) {
@@ -284,9 +288,10 @@ function palisade(ctx: Ctx, v: View) {
     rect(ctx, x - 2, y0, 4, y1 - y0, '#3a2412');
     for (let y = y0; y < y1; y += 3) { rect(ctx, x - 1, y, 2, 2, '#9a6a38'); dot(ctx, x - 1, y, '#d8aa66'); }
   };
-  hRun(gy(v, -1), gx(v, 0), gx(v, COLS + 1));
+  hRun(gy(v, -1), gx(v, -1), gx(v, COLS + 1) + 1);
   hRun(gy(v, ROWS + 1), gx(v, -1), gx(v, COLS + 1) + 1);
-  vRun(gx(v, COLS + 1), gy(v, -1), gy(v, ROWS + 1));
+  vRun(gx(v, COLS + 1), gy(v, -1), gy(v, ENTRY_ROW));
+  vRun(gx(v, COLS + 1), gy(v, ENTRY_ROW + 1), gy(v, ROWS + 1));
 }
 
 /** 진지 둘레의 낮은 흙둑(진지와 길 사이). */
@@ -443,12 +448,12 @@ function buildMap(v: View): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')!;
   const kindAt = paintGround(ctx, v);
   const cb = castleBox(v);
-  const entryX = v.bx + PAD - 1;
-  /** 나무를 심지 않는 곳: 판과 그 둘레 한 칸, 성과 그 둘레, 황건 진영과 내려오는 길. */
+  const entryY = v.by + PAD + ENTRY_ROW;
+  /** 나무를 심지 않는 곳: 판과 그 둘레 한 칸, 성과 그 둘레, 황건 진영과 들어오는 길. */
   const clear = (tx: number, ty: number) =>
     (tx >= v.bx - 1 && tx <= v.bx + BOARD_W && ty >= v.by - 1 && ty <= v.by + BOARD_H)
     || (tx * T + T > cb.left - T && tx * T < cb.right + T && ty * T + T > cb.top - T * 2.2 && ty * T < cb.bottom + T * 1.2)
-    || (tx >= entryX - 3 && tx <= entryX + 3 && ty < v.by);
+    || (tx >= v.bx + BOARD_W && ty >= entryY - 3 && ty <= entryY + 3);
   for (let ty = 0; ty < v.rows; ty++) for (let tx = 0; tx < v.cols; tx++) if (kindAt(tx, ty) === 'grass') grassTufts(ctx, tx * T, ty * T);
   chevrons(ctx, v);
   campBank(ctx, v);
@@ -474,11 +479,11 @@ function buildMap(v: View): HTMLCanvasElement {
   for (const t of trees) shade(ctx, t.x - t.r + 3, t.y - 2, t.r * 2 + 2, 4, 0.28);
   for (const t of trees) if (t.pine) pine(ctx, t.x - 8, t.y - 15); else roundTree(ctx, t.x, t.y, t.r, t.seed);
 
-  // 황건 진영: 내려오는 길 양옆의 누런 막사와 깃발.
-  const ex = entryX * T, ey = v.by * T;
-  tent(ctx, ex - 30, ey - 26, '#e2c050', '#8a5a1a'); tent(ctx, ex + 28, ey - 30, '#e2c050', '#8a5a1a');
-  if (v.by >= 3) { tent(ctx, ex - 40, ey - 52, '#d8b448', '#8a5a1a'); tent(ctx, ex + 34, ey - 58, '#e2c050', '#8a5a1a'); }
-  yellowFlag(ctx, ex - 6, ey - 20); yellowFlag(ctx, ex + 28, ey - 16);
+  // 황건 진영: 판 오른쪽, 들어오는 길 위아래의 누런 막사와 깃발.
+  const ex = (v.bx + BOARD_W) * T, ey = entryY * T;
+  tent(ctx, ex + 14, ey - 28, '#e2c050', '#8a5a1a'); tent(ctx, ex + 22, ey + T + 14, '#e2c050', '#8a5a1a');
+  tent(ctx, ex + 48, ey - 40, '#d8b448', '#8a5a1a'); tent(ctx, ex + 56, ey + T + 26, '#e2c050', '#8a5a1a');
+  yellowFlag(ctx, ex + 6, ey - 20); yellowFlag(ctx, ex + 40, ey + T + 2);
   castle(ctx, v);
   return canvas;
 }

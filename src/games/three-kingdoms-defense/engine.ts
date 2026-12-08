@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -561,7 +561,8 @@ function openWave(s: RunState) {
   s.spawns = [...rest, ...spawns.map(sp => ({ ...sp, at: s.time + sp.at, wave: s.wave }))].sort((a, b) => a.at - b.at);
   s.spawnIdx = 0;
   for (const d of Object.values(s.dealt ??= {})) d.wave = 0;
-  s.waveLeft = finalWave(s) ? undefined : ROUND_TIME;
+  // 마지막 웨이브와 HOLD_WAVE는 시계 없이 다 쓰러뜨려야 넘어간다(참고 게임과 같다).
+  s.waveLeft = finalWave(s) || s.wave === HOLD_WAVE ? undefined : ROUND_TIME;
 }
 
 /** 아직 나오지 않은 적 가운데 가장 앞 웨이브. 없으면 Infinity. */
@@ -899,8 +900,8 @@ function hitFor(e: Enemy, base: number, st: Stats, role: Role) {
   return st.execute > 0 && e.hp - dmg <= e.maxHp * st.execute ? Math.max(dmg, e.hp) : dmg;
 }
 
-/** 창이 과녁 뒤로 꿰뚫는 거리(길 위 칸). */
-const PIERCE_LEN = 2.5;
+/** 창이 함께 꿰뚫는 적을 찾는 과녁 둘레(칸). 참고 게임과 같다. */
+const PIERCE_GAP = 1.2;
 
 /** 평타 한 대: 피해를 주고, 책사는 맞은 적을 느리게 하고 받는 피해를 늘린다(우두머리에게 감속은 BOSS_CC만큼만). */
 function strike(s: RunState, e: Enemy, amount: number, role: RoleDef, grade: Grade, goldChance: number, by: string) {
@@ -1002,14 +1003,12 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
     // 책사: 과녁 둘레의 적도 같은 피해로.
     if (role.splash) for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) hits.push(e); }
     if (role.pierce) {
-      // 창: 과녁 뒤를 줄지어 따라오는 적(성까지 과녁보다 멀고, 과녁에서 PIERCE_LEN칸 안)을 가까운 순으로 꿰뚫는다.
-      // 길이 한 겹이라 창이 찌르는 방향(길 바깥)에는 적이 없다. 그래서 줄의 앞뒤로 꿴다(2026-12-08, 참고 게임 맞추기 3단계).
-      // 뒤처짐은 길 위 거리(성까지 남은 길의 차)로 잰다. 바퀴가 다른 적이나 진영에서 내려오는 적은 곁에 있어도 꿰지 않는다.
-      const behind = s.enemies
-        .map(e => ({ e, gap: nearestCastle(e, target) }))
-        .filter(x => x.e !== target && x.e.hp > 0 && x.gap >= 0 && x.gap <= PIERCE_LEN)
-        .sort((p, q) => p.gap - q.gap).slice(0, role.pierce);
-      for (const { e } of behind) hits.push(e);
+      // 창: 과녁 둘레 PIERCE_GAP칸 안의 적을 과녁에 가까운 순으로 pierce - 1명 더 꿰뚫는다(참고 게임과 같다).
+      const near = s.enemies
+        .map(e => ({ e, gap: Math.hypot(pos.get(e)!.x - tp.x, pos.get(e)!.y - tp.y) }))
+        .filter(x => x.e !== target && x.e.hp > 0 && x.gap <= PIERCE_GAP)
+        .sort((p, q) => p.gap - q.gap).slice(0, role.pierce - 1);
+      for (const { e } of near) hits.push(e);
     }
     for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, at.unit.grade, goldChance, at.unit.id);
     // N번째 공격마다(춘추전국 시너지만큼 덜 세고), 맞힐 때 확률로(그만큼 자주) 터지는 스킬.
@@ -1042,7 +1041,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
   }
 
   for (const e of s.enemies) {
-    // 두 바퀴째 성문에 닿은 적은 성으로 들어가 성 HP를 깎고 사라진다(참고 게임과 같다, 들고 온 금도 사라진다).
+    // 한 바퀴 반(CASTLE_D) 걸어 성문에 닿은 적은 성으로 들어가 성 HP를 깎고 사라진다(참고 게임과 같다, 들고 온 금도 사라진다).
     // 마지막 웨이브의 장각만은 쓰러뜨려야 평정이라 사라지지 않고 계속 돌며 바퀴마다 친다.
     if (e.hp > 0 && e.d >= e.nextHit) {
       const boss = !!ENEMIES[e.kind].boss;
@@ -1061,10 +1060,14 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
   if (s.fx.length > 80 || (s.fx.length && s.time - s.fx[0].at > life(s.fx[0]))) s.fx = s.fx.filter(f => s.time - f.at < life(f));
 
   if (s.hp <= 0) { s.hp = 0; s.phase = 'lost'; return; }
-  // 적이 다 나왔고 전장이 비면 ADVANCE_DELAY초 뒤에 넘어간다(마지막 웨이브는 바로 평정).
+  // 적이 다 나왔고 전장이 비면 ADVANCE_DELAY초 뒤에 넘어간다(마지막 웨이브는 바로 평정, HOLD_WAVE는 그때 시계를 건다).
   // 아니면 시계가 다 되는 대로 다음 웨이브가 겹쳐 온다(참고 게임처럼 앞 웨이브 적이 남아도 기다리지 않는다).
   const clear = s.spawnIdx >= s.spawns.length && s.enemies.length === 0;
-  if (s.waveLeft === undefined) { if (clear) endWave(s, a); return; }
+  if (s.waveLeft === undefined) {
+    if (clear && s.wave === HOLD_WAVE && !finalWave(s)) s.waveLeft = ADVANCE_DELAY;
+    else if (clear) endWave(s, a);
+    return;
+  }
   if (clear) s.waveLeft = Math.min(s.waveLeft, ADVANCE_DELAY);
   s.waveLeft = Math.max(0, s.waveLeft - dt);
   if (s.waveLeft <= 0) endWave(s, a);
