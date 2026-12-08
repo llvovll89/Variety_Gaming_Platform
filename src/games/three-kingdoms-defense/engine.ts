@@ -1,7 +1,7 @@
 import {
-  ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
+  ALLOWANCE, AWAKEN_ATK, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   FORMATIONS, GENERAL_GRADE, generalsOf, GRADE_MULT, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SPAWN_LEAD, skillCd, skillOf, skillScale,
-  START_GOLD, SYNERGIES, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf,
+  START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 
@@ -37,6 +37,8 @@ export interface Enemy {
   wave?: number;
   /** 쓰러뜨리면 받는 웨이브 수입 몫. */
   gold?: number;
+  /** 적 등급(ENEMY_TIERS, 없으면 일반). */
+  tier?: number;
 }
 export const enemyPos = (e: Enemy) => pathPoint(e.d);
 export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: number };
@@ -152,7 +154,7 @@ export const unitValue = (unit: Pick<Unit, 'grade'>) => SELL_VALUE[unit.grade];
 export function newRun(difficulty: Difficulty, seed: number): RunState {
   const d = DIFFICULTIES[difficulty];
   return {
-    seed, difficulty, waves: d.waves, phase: 'plan', wave: 1, planLeft: planTime(1), gold: START_GOLD, hp: d.castle, maxHp: d.castle,
+    seed, difficulty, waves: d.waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), awakened: [], drops: [], upgrades: UPGRADE_GROUPS.map(() => 0),
     time: 0, spawns: [], spawnIdx: 0, enemies: [], fireAt: 0, fx: [], boosts: [], notes: [],
     nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestGrade: 0, bosses: 0 }, dealt: {},
@@ -452,6 +454,11 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
   kinds.forEach((kind, i) => spawns.push({ at: i * gap, kind }));
   bosses.forEach((kind, i) => spawns.push({ at: duration * 0.5 + i * 3, kind }));
   spawns.sort((a, b) => a.at - b.at);
+  // 우두머리가 아닌 적은 등급을 굴린다(전설 → 정예 → 희귀, 참고 게임과 같다).
+  for (const sp of spawns) {
+    if (ENEMIES[sp.kind].boss) continue;
+    for (let t = ENEMY_TIERS.length - 1; t >= 1; t--) if (rand(s) < tierChance(t, wave)) { sp.tier = t; break; }
+  }
   // 6웨이브부터는 웨이브 수입을 적들이 나눠 들고 온다(쓰러뜨려야 받는다). 금 1씩 고르게 흩어 둔다.
   if (wave > FLAT_ALLOWANCE_WAVES) for (let k = 0; k < ALLOWANCE; k++) {
     const sp = spawns[Math.floor(((k + 0.5) * spawns.length) / ALLOWANCE)];
@@ -460,10 +467,12 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
   return spawns;
 }
 
-/** 웨이브의 적이 다 나온 뒤 다음 웨이브까지 기다리는 초. 그 안에 다 쓰러뜨리면 바로 넘어가고, 남으면 다음 웨이브가 겹쳐 온다. */
-export const WAVE_GRACE = 15;
-/** 「다음 웨이브」를 앞당겨 부르면 남은 초 이만큼마다 금 1. */
-export const CALL_GOLD_EVERY = 3;
+/**
+ * 한 웨이브의 시간(초, 참고 게임과 같다). 다 되면 남은 적이 있어도 다음 웨이브가 겹쳐 온다(아직 나오지 않은 적도 이어서 나온다).
+ * 그 전에 이번 웨이브까지의 적을 다 쓰러뜨리면 ADVANCE_DELAY초 뒤에 넘어간다.
+ */
+export const ROUND_TIME = 40;
+export const ADVANCE_DELAY = 3;
 /** 마지막 웨이브(평정이 걸린 웨이브)인가. 이 웨이브에는 타이머가 없다. */
 const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
 
@@ -472,21 +481,18 @@ const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
  * 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브 수입을 여기서 한꺼번에 준다.
  */
 function openWave(s: RunState) {
-  if (s.wave <= FLAT_ALLOWANCE_WAVES) { s.gold += ALLOWANCE; s.notes.push(`${s.wave}웨이브 군자금 +${ALLOWANCE}`); }
+  // 1웨이브 몫은 판을 열 때(START_GOLD) 받았다.
+  const income = s.wave >= 2 ? waveIncome(s.wave) : 0;
+  if (income > 0) { s.gold += income; s.notes.push(`${s.wave}웨이브 군자금 +${income}`); }
   const spawns = makeWave(s, s.wave);
   // 앞 웨이브를 다 나오기 전에 불렀으면 그 남은 적도 제 웨이브 표를 달고 함께 나온다.
   const rest = s.spawns.slice(s.spawnIdx).map(sp => ({ ...sp, wave: sp.wave ?? s.wave - 1 }));
   s.spawns = [...rest, ...spawns.map(sp => ({ ...sp, at: s.time + sp.at, wave: s.wave }))].sort((a, b) => a.at - b.at);
   s.spawnIdx = 0;
   for (const d of Object.values(s.dealt ??= {})) d.wave = 0;
-  s.waveLeft = finalWave(s) ? undefined : spawns[spawns.length - 1].at + WAVE_GRACE;
+  s.waveLeft = finalWave(s) ? undefined : ROUND_TIME;
 }
 
-/**
- * 앞 웨이브(이번 웨이브보다 먼저 나온) 적이 아직 있나(아직 나오지 않은 적도 센다). 있으면 시계가 다 돼도 다음 웨이브는 저절로 오지 않고 기다린다.
- * 그래서 저절로는 겹치는 웨이브가 둘까지라, 밀리기 시작해도 끝없이 쌓이지는 않는다. 「다음 웨이브」로 부르는 것은 막지 않는다.
- */
-export const olderLeft = (s: RunState) => s.enemies.some(e => e.hp > 0 && (e.wave ?? s.wave) < s.wave) || lowestPending(s) < s.wave;
 /** 아직 나오지 않은 적 가운데 가장 앞 웨이브. 없으면 Infinity. */
 function lowestPending(s: RunState) {
   let low = Infinity;
@@ -517,24 +523,17 @@ export function waveSpawning(s: RunState) {
   return false;
 }
 /**
- * 앞당겨 부를 때 받을 금: 남은 시간 CALL_GOLD_EVERY초마다 1. 이번 웨이브 적이 다 나온 뒤에만 준다
- * (나오는 중에 연달아 눌러 금을 쓸어 담지 못하게).
- */
-export const callGold = (s: RunState) => (s.waveLeft === undefined || waveSpawning(s) ? 0 : Math.floor(Math.max(0, s.waveLeft) / CALL_GOLD_EVERY));
-/**
- * 「다음 웨이브」: 남은 적(아직 나오지 않은 적도)을 둔 채 이번 웨이브를 끝내고 다음 웨이브를 부른다. 남은 시간만큼 금을 더 받는다.
- * 부를 수 없으면 false.
+ * 「다음 웨이브」: 남은 적(아직 나오지 않은 적도)을 둔 채 이번 웨이브를 끝내고 다음 웨이브를 부른다.
+ * 참고 게임처럼 앞당겨도 금은 더 주지 않는다. 부를 수 없으면 false.
  */
 export function callNext(s: RunState): boolean {
   if (!canCallNext(s)) return false;
-  const bonus = callGold(s);
-  if (bonus > 0) { s.gold += bonus; s.notes.push(`일찍 불러 금 +${bonus}`); }
   endWave(s, analyze(s));
   return true;
 }
 
-/** 첫 웨이브 전 정비 시간(초). 그 뒤로는 웨이브가 쉬지 않고 이어지고, 정비는 싸우면서 한다. 다 지나면 저절로 출진한다. */
-export const planTime = (wave: number) => (wave === 1 ? 30 : 15);
+/** 첫 웨이브 전 정비 시간(초, 참고 게임과 같다). 그 뒤로는 웨이브가 쉬지 않고 이어지고, 정비는 싸우면서 한다. 다 지나면 저절로 출진한다. */
+export const PREP_TIME = 5;
 
 /**
  * 정비 시간을 dt초 흘린다. 다 되면 출진한다. 출진했으면 true.
@@ -651,8 +650,8 @@ function damage(s: RunState, enemy: Enemy, amount: number, qunTier: number, flas
   const info = ENEMIES[enemy.kind];
   const p = enemyPos(enemy);
   s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss });
-  // 웨이브 수입 몫(6웨이브부터 적들이 나눠 들고 온다)과 군웅 시너지의 덤.
-  let gold = enemy.gold ?? 0;
+  // 웨이브 수입 몫(6웨이브부터 적들이 나눠 들고 온다), 등급 처치 금(희귀·정예 1, 전설 2), 군웅 시너지의 덤.
+  let gold = (enemy.gold ?? 0) + ENEMY_TIERS[enemy.tier ?? 0].gold;
   if (qunTier >= 0 && rand(s) < [0.2, 0.45][qunTier]) gold++;
   s.stats.kills++;
   if (info.boss) {
@@ -845,10 +844,11 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   while (s.spawnIdx < s.spawns.length && s.spawns[s.spawnIdx].at <= s.time) {
     const sp = s.spawns[s.spawnIdx++];
     const wave = sp.wave ?? s.wave;
-    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty);
+    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty) * ENEMY_TIERS[sp.tier ?? 0].hp;
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
       stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave, gold: sp.gold,
+      ...(sp.tier ? { tier: sp.tier } : {}),
     });
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
@@ -856,7 +856,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   for (const e of s.enemies) {
     if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, qunTier, false, e.burnBy);
     if (e.hp <= 0 || e.stunUntil > s.time) continue;
-    const v = ENEMIES[e.kind].speed * (1 - a.slow) * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
+    const v = ENEMIES[e.kind].speed * ENEMY_TIERS[e.tier ?? 0].speed * (1 - a.slow) * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
     e.d = e.charmUntil > s.time ? Math.max(-SPAWN_LEAD, e.d - v * CHARM_WALK * dt) : e.d + v * dt;
   }
   const pos: Pos = new Map(s.enemies.map(e => [e, pathPoint(e.d)]));
@@ -926,14 +926,17 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   }
 
   for (const e of s.enemies) {
-    // 성 앞을 지날 때마다 친다. 죽지 않으면 계속 돌며 다음 바퀴에 또 친다.
+    // 두 고리를 다 돈 적은 성으로 들어가 성 HP를 깎고 사라진다(참고 게임과 같다, 들고 온 금도 사라진다).
+    // 마지막 웨이브의 장각만은 쓰러뜨려야 평정이라 사라지지 않고 계속 돌며 바퀴마다 친다.
     if (e.hp > 0 && e.d >= e.nextHit) {
-      e.nextHit += LAP;
-      const leak = ENEMIES[e.kind].leak;
+      const boss = !!ENEMIES[e.kind].boss;
+      const leak = boss ? BOSS_LEAK : ENEMY_TIERS[e.tier ?? 0].leak;
       s.hp -= leak;
       s.stats.leaked += leak;
       const p = pathPoint(e.d);
       s.fx.push({ kind: 'text', x: p.x, y: p.y, text: `-${leak}`, at: s.time, tone: 'leak' });
+      if (boss && finalWave(s) && (e.wave ?? s.wave) >= s.waves) e.nextHit += LAP;
+      else e.hp = 0;
     }
   }
   s.enemies = s.enemies.filter(e => e.hp > 0);
@@ -942,10 +945,13 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], qunTier: n
   if (s.fx.length > 80 || (s.fx.length && s.time - s.fx[0].at > life(s.fx[0]))) s.fx = s.fx.filter(f => s.time - f.at < life(f));
 
   if (s.hp <= 0) { s.hp = 0; s.phase = 'lost'; return; }
-  // 이번 웨이브 적이 다 나왔고 전장이 비면 바로 넘어간다. 아니면 타이머가 다 되는 대로 다음 웨이브가 겹쳐 온다.
-  const out = s.spawnIdx >= s.spawns.length;
-  if (s.waveLeft !== undefined) s.waveLeft = Math.max(0, s.waveLeft - dt);
-  if ((out && s.enemies.length === 0) || (s.waveLeft !== undefined && s.waveLeft <= 0 && !olderLeft(s))) endWave(s, a);
+  // 적이 다 나왔고 전장이 비면 ADVANCE_DELAY초 뒤에 넘어간다(마지막 웨이브는 바로 평정).
+  // 아니면 시계가 다 되는 대로 다음 웨이브가 겹쳐 온다(참고 게임처럼 앞 웨이브 적이 남아도 기다리지 않는다).
+  const clear = s.spawnIdx >= s.spawns.length && s.enemies.length === 0;
+  if (s.waveLeft === undefined) { if (clear) endWave(s, a); return; }
+  if (clear) s.waveLeft = Math.min(s.waveLeft, ADVANCE_DELAY);
+  s.waveLeft = Math.max(0, s.waveLeft - dt);
+  if (s.waveLeft <= 0) endWave(s, a);
 }
 
 /** 협천자(조조·곽가)가 서 있으면 웨이브를 넘길 때마다 받는 금. */
