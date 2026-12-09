@@ -139,7 +139,7 @@ function effects(cv, fx, P, W, mounted) {
 export function frame(look, pose, star = 1, back = false, opts = {}) {
   const paint = !!opts.paint, ss = paint ? opts.ss ?? 3 : 1, q = ((opts.density ?? 3) / 3) * ss;
   setRes(q, paint, opts.view?.w, opts.view?.h);
-  setStyle(look.rig === 'v2');
+  setStyle(look.rig !== 'v1');
   try { return frameAt(look, pose, star, back, opts, ss); } finally { setRes(1, false); setStyle(false); }
 }
 /** 채색 모드 기본 시점: 3/4 시점을 정면 쪽으로 더 돌린다(도트 30° → 40°). 등은 그대로 -30°. */

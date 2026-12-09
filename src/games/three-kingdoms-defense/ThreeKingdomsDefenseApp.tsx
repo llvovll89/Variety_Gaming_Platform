@@ -29,7 +29,7 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  ALL_FACTIONS, ALLOWANCE, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
+  ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, upgradeGroupOf, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
@@ -672,6 +672,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 전장 카메라(확대·끌어 옮김). 그리기 루프가 읽으므로 ref, 단추 상태만 zoom state로. */
   const cam = useRef<Camera>(NO_CAMERA);
   const [zoom, setZoom] = useState(1);
+  /** 끌어서 여럿 고르기: 마우스는 Shift + 빈 땅 끌기, 터치는 빈 땅을 길게 누른 뒤 끌기. 좌표는 화면(client). */
+  const boxSel = useRef<{ pointerId: number; x0: number; y0: number; x: number; y: number } | null>(null);
+  /** 터치로 빈 땅을 누르고 있을 때: LONG_PRESS_MS 동안 그대로면 판 옮기기 대신 끌어 고르기로 바뀐다. */
+  const groundPress = useRef<number | null>(null);
+  /** 여럿 고른 유닛(uid). 합성·옮김으로 자리가 바뀌어도 따라간다. 격자에 없는 uid(팔림·합성됨·병영)는 그리지도 세지도 않는다. */
+  const [group, setGroup] = useState<number[]>([]);
+  const groupRef = useRef(group);
+  /** 무리 한꺼번에 팔기를 한 번 눌러 둔 상태(장수가 섞이면 두 번 눌러야 판다). */
+  const [groupSellArmed, setGroupSellArmed] = useState(false);
   /** 장수가 없는 곳을 누른 포인터: 6화소 넘게 끌면 판을 옮기고, 아니면 뗄 때 누르기로 본다. */
   const panning = useRef<{ pointerId: number; x0: number; y0: number; x: number; y: number; active: boolean; cell: { r: number; c: number } | null } | null>(null);
   /** 화면에 닿아 있는 손가락(두 손가락 오므리기·벌리기로 확대). */
@@ -702,7 +711,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const selectedRef = useRef(selected);
   const mergeHoverRef = useRef(mergeHover);
   const analysisRef = useRef(analysis);
-  useEffect(() => { selectedRef.current = selected; mergeHoverRef.current = mergeHover; analysisRef.current = analysis; });
+  useEffect(() => { selectedRef.current = selected; mergeHoverRef.current = mergeHover; analysisRef.current = analysis; groupRef.current = group; });
+  // 한 유닛을 고르면 여럿 고르기는 풀린다.
+  useEffect(() => { if (selected) setGroup([]); }, [selected]);
+  // 판이 바뀌거나(새 판·이어하기·메뉴로) 정비할 수 없게 되면(승패) 무리를 푼다. uid는 판마다 1부터 다시 세어
+  // 옛 무리가 새 판의 다른 유닛을 가리킬 수 있다.
+  const managingNow = !!s && canManage(s);
+  useEffect(() => { setGroup([]); setGroupSellArmed(false); }, [s, managingNow]);
   // 효과음: 브라우저 자동 재생 규칙 때문에 첫 누름·키에서 소리 장치를 깨운다.
   useEffect(() => {
     window.addEventListener('pointerdown', unlockSound);
@@ -920,7 +935,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       const mergeLocs = dragView ? [] : mh ?? (sel ? mergePartners(cur, sel) ?? [] : []);
       const marks = mergeLocs.flatMap(l => (l.kind === 'grid' ? [{ r: l.r, c: l.c }] : []));
       pops.current = pops.current.filter(p => now - p.at < POP_LIFE[p.kind] * 1000);
+      const gset = groupRef.current.length ? new Set(groupRef.current) : null;
+      const groupCells: { r: number; c: number }[] = [];
+      if (gset && !d?.active) cur.grid.forEach((u, i) => { if (u && gset.has(u.uid)) groupCells.push({ r: Math.floor(i / COLS), c: i % COLS }); });
+      const bs = boxSel.current;
       draw(ctx, v, {
+        group: groupCells, box: bs ? { x0: bs.x0 - box.left, y0: bs.y0 - box.top, x1: bs.x - box.left, y1: bs.y - box.top } : null,
         state: cur, analysis: a, t: now / 1000, pops: calm ? [] : pops.current.map(p => ({ ...p, age: Math.max(0, now - p.at) / 1000 })),
         // 끄는 동안에는 고른 칸(이제 빈 칸) 표시를 그리지 않는다.
         selected: sel?.kind === 'grid' && !dragView ? { r: sel.r, c: sel.c } : null,
@@ -1102,12 +1122,68 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const [p, q] = [...touches.current.values()];
     return { dist: Math.hypot(p.x - q.x, p.y - q.y), x: (p.x + q.x) / 2 - box.left, y: (p.y + q.y) / 2 - box.top };
   };
+  const clearGroundPress = () => { if (groundPress.current !== null) { window.clearTimeout(groundPress.current); groundPress.current = null; } };
+  useEffect(() => clearGroundPress, []);
+  /** 네모 안에 발이 든 격자 유닛을 고른다. 하나면 보통 고르기, 둘 이상이면 무리. */
+  const finishBox = (box: DOMRect) => {
+    const bs = boxSel.current, cur = run.current;
+    boxSel.current = null;
+    if (!bs || !cur || !canManage(cur)) return;
+    const v = viewOf(box.width, box.height, cam.current);
+    const [x0, x1] = [Math.min(bs.x0, bs.x), Math.max(bs.x0, bs.x)].map(x => x - box.left), [y0, y1] = [Math.min(bs.y0, bs.y), Math.max(bs.y0, bs.y)].map(y => y - box.top);
+    const hit: { uid: number; r: number; c: number }[] = [];
+    cur.grid.forEach((u, i) => {
+      if (!u) return;
+      const r = Math.floor(i / COLS), c = i % COLS, cb = cellBox(v, r, c), cx = cb.x + cb.size / 2, cy = cb.y + cb.size / 2;
+      if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) hit.push({ uid: u.uid, r, c });
+    });
+    if (hit.length === 1) { pickLoc({ kind: 'grid', r: hit[0].r, c: hit[0].c }); return; }
+    setSelected(null);
+    setGroup(hit.map(h => h.uid));
+    setGroupSellArmed(false);
+    // 무리 창이 이미 몇 명인지 보여 준다(알림 글은 휴대폰에서 무리 창 단추를 가린다).
+    if (hit.length > 1) cue('place');
+  };
+  /** 무리 유닛의 지금 자리(격자). */
+  const groupLocs = (cur: RunState) => cur.grid.flatMap((u, i) => (u && group.includes(u.uid) ? [{ unit: u, loc: { kind: 'grid', r: Math.floor(i / COLS), c: i % COLS } as Loc }] : []));
+  /** 무리를 병영(대기열) 빈 칸으로. 자리가 모자라면 들어간 만큼만. */
+  const groupToBench = () => {
+    const cur = run.current;
+    if (!cur || !canManage(cur)) return;
+    let moved = 0;
+    const items = groupLocs(cur);
+    for (const { loc } of items) {
+      const free = cur.bench.indexOf(null);
+      if (free < 0) break;
+      if (move(cur, loc, { kind: 'bench', i: free })) moved++;
+    }
+    const left = items.length - moved, full = cur.bench.indexOf(null) < 0;
+    if (moved) cue('place'); else cue('deny');
+    say(moved ? `${moved}명 병영으로${left > 0 ? ` · ${full ? '대기열이 모자라 ' : ''}${left}명은 그대로` : ''}` : full ? '대기열이 꽉 찼어요.' : '병영으로 보낼 수 없어요.');
+    setGroup([]);
+    refresh();
+  };
+  /** 무리 한꺼번에 팔기. 장수 등급이 섞여 있으면 한 번 더 눌러야 판다. 잠근 유닛은 팔지 않는다. */
+  const groupSell = () => {
+    const cur = run.current;
+    if (!cur || !canManage(cur)) return;
+    const items = groupLocs(cur), sellable = items.filter(x => !x.unit.keep);
+    if (sellable.some(x => x.unit.grade >= GENERAL_GRADE) && !groupSellArmed) { setGroupSellArmed(true); say('장수가 섞여 있어요 · 한 번 더 누르면 팔아요'); return; }
+    let gold = 0;
+    for (const { unit, loc } of sellable) { const value = unitValue(unit); if (sell(cur, loc)) gold += value; }
+    const kept = items.length - sellable.length;
+    if (gold) { cue('draw'); showGold(gold); }
+    say(`${sellable.length}명 판매 · 금 +${gold}${kept ? ` · 잠근 ${kept}명은 남김` : ''}`);
+    setGroup([]); setGroupSellArmed(false);
+    refresh();
+  };
+
   const onCanvasDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.pointerType === 'touch') {
       touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (touches.current.size === 2) {
         // 두 번째 손가락: 하던 끌기·옮기기·길게 누르기를 접고 오므리기로 바꾼다.
-        cancelDrag(); cancelLongPress(); panning.current = null;
+        cancelDrag(); cancelLongPress(); panning.current = null; boxSel.current = null; clearGroundPress();
         pinch.current = { dist: pinchOf(event.currentTarget.getBoundingClientRect()).dist };
         return;
       }
@@ -1117,9 +1193,26 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (cell) startLongPress(event, { kind: 'grid', ...cell });
     if (cell && beginDrag(event, { kind: 'grid', ...cell })) return;
     if (event.button !== 0) return;
-    // 장수가 없는 곳: 끌면 판을 옮기고, 그냥 떼면 탭(고르기 풀기).
     event.currentTarget.setPointerCapture(event.pointerId);
+    // Shift + 끌기(마우스): 네모로 여럿 고르기.
+    if (event.pointerType === 'mouse' && event.shiftKey && run.current && canManage(run.current)) {
+      boxSel.current = { pointerId: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY };
+      setTip(null);
+      return;
+    }
+    // 장수가 없는 곳: 끌면 판을 옮기고, 그냥 떼면 탭(고르기 풀기). 터치로 길게 누르면 끌어 고르기.
     panning.current = { pointerId: event.pointerId, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY, active: false, cell };
+    if (event.pointerType !== 'mouse' && run.current && canManage(run.current)) {
+      const id = event.pointerId;
+      groundPress.current = window.setTimeout(() => {
+        groundPress.current = null;
+        const p = panning.current;
+        if (!p || p.pointerId !== id || p.active || !run.current || !canManage(run.current)) return;
+        panning.current = null;
+        boxSel.current = { pointerId: id, x0: p.x, y0: p.y, x: p.x, y: p.y };
+        navigator.vibrate?.(10);
+      }, LONG_PRESS_MS);
+    }
   };
   const onCanvasMove = (event: PointerEvent<HTMLCanvasElement>) => {
     moveLongPress(event);
@@ -1135,9 +1228,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         return;
       }
     }
+    const bs = boxSel.current;
+    if (bs && bs.pointerId === event.pointerId) { bs.x = event.clientX; bs.y = event.clientY; return; }
     const p = panning.current;
     if (p && p.pointerId === event.pointerId) {
-      if (!p.active && Math.hypot(event.clientX - p.x0, event.clientY - p.y0) > 6) { p.active = true; setTip(null); setDragging(true); }
+      if (!p.active && Math.hypot(event.clientX - p.x0, event.clientY - p.y0) > 6) { p.active = true; setTip(null); setDragging(true); clearGroundPress(); }
       if (p.active) {
         const box = event.currentTarget.getBoundingClientRect();
         cam.current = panBy(box.width, box.height, cam.current, event.clientX - p.x, event.clientY - p.y);
@@ -1168,11 +1263,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       if (touches.current.size === 0) pinch.current = null;
       return;
     }
+    clearGroundPress();
+    if (boxSel.current?.pointerId === event.pointerId) { finishBox(event.currentTarget.getBoundingClientRect()); return; }
     const p = panning.current;
     if (p && p.pointerId === event.pointerId) {
       panning.current = null;
       setDragging(false);
       if (p.active || menuPress.current) return;
+      setGroup([]);
       if (p.cell) pickLoc({ kind: 'grid', ...p.cell }); else setSelected(null);
       return;
     }
@@ -1189,6 +1287,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   };
   const onCanvasCancel = (event: PointerEvent<HTMLCanvasElement>) => {
     cancelLongPress();
+    clearGroundPress();
+    if (boxSel.current?.pointerId === event.pointerId) boxSel.current = null;
     touches.current.delete(event.pointerId);
     if (touches.current.size === 0) pinch.current = null;
     if (panning.current?.pointerId === event.pointerId) { panning.current = null; setDragging(false); }
@@ -1434,6 +1534,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       // Esc: 명령 창을 먼저 닫고, 한 번 더 누르면 상태창(고르기)을 닫는다.
       else if (key === 'Escape' && menuAt && canManage(cur) && !dragging) setMenuAt(null);
       else if (key === 'Escape' && selected) setSelected(null);
+      else if (key === 'Escape' && groupRef.current.length) setGroup([]);
       else done = false;
       if (done) event.preventDefault();
       if (key === ' ') spaceTaken.current = done;
@@ -1690,6 +1791,22 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           )}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
 
+          {group.length > 1 && !dragging && managing && (() => {
+            const items = groupLocs(s);
+            if (items.length < 2) return null;
+            const value = items.filter(x => !x.unit.keep).reduce((n, x) => n + unitValue(x.unit), 0);
+            const generals = items.filter(x => x.unit.grade >= GENERAL_GRADE).length;
+            return (
+              <section className="td-group" aria-label={`${items.length}명 고름`}>
+                <p><b>{items.length}명</b> 고름{generals ? ` · 장수 ${generals}` : ''} <span>판매가 금 {value}</span></p>
+                <div>
+                  <button type="button" onClick={groupToBench}>병영으로</button>
+                  <button type="button" data-armed={groupSellArmed || undefined} onClick={groupSell}>{groupSellArmed ? '정말 팔기' : '모두 팔기'}</button>
+                  <button type="button" onClick={() => setGroup([])} aria-label="고르기 풀기">해제</button>
+                </div>
+              </section>
+            );
+          })()}
           {/* 고른 유닛의 상태: 전장 왼쪽 아래. 이름·등급·강화 단계 → 세력·병종 → 능력치 → 스킬 → 소개 순. 명령은 오른쪽 단추(터치는 길게 누르기) 창에 있다. 좁은 화면에서는 하단 시트. */}
           {selUnit && selDef && selStats && selBase && !dragging && (
             <section className="td-info" data-more={infoMore || undefined} aria-label={`${gradedName(selUnit)} 정보`} style={{ '--td-faction': unitColor(selUnit.id), '--td-grade': GRADES[selUnit.grade].color } as CSSProperties}>

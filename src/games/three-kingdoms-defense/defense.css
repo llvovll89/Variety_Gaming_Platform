@@ -608,6 +608,22 @@
   .td-awaken-lore { display: none; }
 }
 
+/* 여럿 고른 무리: 전장 왼쪽 아래(한 유닛 정보 창 자리). */
+.td-group {
+  position: absolute; left: 8px; bottom: 8px; z-index: 3; display: grid; gap: 6px; padding: 8px 10px; max-width: calc(100% - 64px); box-sizing: border-box;
+  background: var(--ui-panel); border: 1px solid var(--ui-line); border-top: 3px solid var(--td-gold-hi); border-radius: 3px; color: var(--ui-text);
+}
+.td-group p { margin: 0; font: 13px var(--td-pixel); }
+.td-group p b { color: var(--td-gold-hi); font-weight: 400; }
+.td-group p span { margin-left: 6px; color: var(--td-muted); }
+.td-group div { display: flex; flex-wrap: wrap; gap: 6px; }
+.td-group button {
+  min-height: 36px; padding: 0 12px; cursor: pointer; font: 13px var(--td-pixel); color: var(--ui-text);
+  background: linear-gradient(180deg, var(--td-win-1), var(--td-win-2)); border: 1px solid var(--td-win-edge); border-radius: 3px;
+}
+.td-group button[data-armed] { background: var(--td-red); color: #fbf2dc; }
+@media (pointer: coarse) { .td-group button { min-height: 44px; } }
+
 /* 웨이브 알림: 「第N波」 도장과 웨이브 번호, 그 웨이브 병과(우두머리 웨이브는 붉은 테와 이름). 누를 수 없고 2.2초 뒤 사라진다. */
 .td-wavecall {
   position: absolute; left: 50%; top: 22%; z-index: 4; transform: translateX(-50%); pointer-events: none;

@@ -14,7 +14,7 @@
   - [docs/three-kingdoms-defense-unit-art.md](docs/three-kingdoms-defense-unit-art.md): 사람·AI 도구로 그린 장수 도트를 넣는 길(원본 폴더·metadata·묶기 스크립트), 그림 규격, 프롬프트. 2026-12-09 클래식 도트 시험은 품질이 낮아 접었고, 지금은 쓰는 장수가 없다.
   - [docs/three-kingdoms-defense-competitor.md](docs/three-kingdoms-defense-competitor.md): 비슷한 게임과의 비교, 가져온 기능(전공·도감·오늘의 출진)과 하지 않기로 한 것.
   - [docs/three-kingdoms-defense-character-art-bible.md](docs/three-kingdoms-defense-character-art-bible.md): 캐릭터 그림 규칙(기준 조운의 그리기 원리, 판 갑옷, 병과별 실루엣)과 시험 기록.
-  - [docs/three-kingdoms-defense-renewal.md](docs/three-kingdoms-defense-renewal.md): 2026-12-09 전면 리뉴얼. 2차 도트(`rig: 'v2'`), 애니메이션·전투 연출, 효과음(`sound.ts`), 인물 배율, 아직 안 한 것.
+  - [docs/three-kingdoms-defense-renewal.md](docs/three-kingdoms-defense-renewal.md): 2026-12-09 전면 리뉴얼. 2차 도트(기본, 조운만 `rig: 'v1'`로 보존), 애니메이션·전투 연출, 효과음(`sound.ts`), 인물 배율, 여럿 고르기, 아직 안 한 것.
 - 그 밖의 게임은 `docs/`의 해당 문서(`*-redesign.md`, `*-art-refresh.md` 등)를 본다.
 
 ## 주의

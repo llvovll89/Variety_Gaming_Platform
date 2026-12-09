@@ -849,6 +849,10 @@ export interface DrawInput {
    * 정비 중에는 판 시계가 멈춰 있어 엔진 효과(fx) 대신 화면 쪽 시계로 잰다.
    */
   pops?: { kind: 'rise' | 'land'; r: number; c: number; grade: number; age: number }[];
+  /** 여럿 고른 유닛 칸(금빛 테와 발밑 고리). */
+  group?: { r: number; c: number }[];
+  /** 끌어서 고르는 네모(캔버스 CSS 좌표). */
+  box?: { x0: number; y0: number; x1: number; y1: number } | null;
 }
 /** 칸 효과 길이(초). */
 export const POP_LIFE = { rise: 0.8, land: 0.3 } as const;
@@ -929,6 +933,15 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     rect(ctx, x, y, T, 1, '#e3b953'); rect(ctx, x, y + T - 1, T, 1, '#e3b953'); rect(ctx, x, y, 1, T, '#e3b953'); rect(ctx, x + T - 1, y, 1, T, '#e3b953');
     ctx.globalAlpha = 1;
     footRing(ctx, gx(v, selected.c + 0.5), gy(v, selected.r + 1) - 1);
+  }
+
+  for (const g of input.group ?? []) {
+    const x = gx(v, g.c), y = gy(v, g.r);
+    ctx.globalAlpha = 0.12; rect(ctx, x, y, T, T, '#e3b953');
+    ctx.globalAlpha = 0.8;
+    rect(ctx, x, y, T, 1, '#ffd76a'); rect(ctx, x, y + T - 1, T, 1, '#ffd76a'); rect(ctx, x, y, 1, T, '#ffd76a'); rect(ctx, x + T - 1, y, 1, T, '#ffd76a');
+    ctx.globalAlpha = 1;
+    footRing(ctx, gx(v, g.c + 0.5), gy(v, g.r + 1) - 1);
   }
 
   if (input.marks?.length) {
@@ -1139,6 +1152,11 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   }
   screen.globalAlpha = 1;
   skillPlates(screen, v, s, bt, where);
+  if (input.box) {
+    const { x0, y0, x1, y1 } = input.box, x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    screen.fillStyle = '#ffd76a22'; screen.fillRect(x, y, w, h);
+    screen.strokeStyle = '#ffd76a'; screen.lineWidth = 2; screen.setLineDash([6, 4]); screen.strokeRect(x + 1, y + 1, w - 2, h - 2); screen.setLineDash([]);
+  }
   screen.restore();
 }
 
