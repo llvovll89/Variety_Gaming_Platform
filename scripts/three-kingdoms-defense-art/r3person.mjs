@@ -2,12 +2,20 @@
 // 좌표는 "사람 공간"(엉덩이 [-1, 50, 0], 어깨 67줄, 머리 중심 [2, 76.4]): 기병은 말 공간과 같고, 보병은 발바닥(GROUND)이 땅에 닿게 옮긴다.
 // 앞이 +x, 위가 +y, 관객 쪽(오른쪽 몸)이 +z. 오른손(가까운 손)이 무기를 든다.
 import {
-  add, band, basisX, basisY, bezier, box, cyl, dotAt, ell, folds, lamellar, lerp, limb, localToModel, merge, move, mul, nrm, onSurface,
-  pivotZ, place, plates, pleats, quilt, R2D, rod, scales, strips, stroke, sub, then, len, dot,
+  add, band, basisX, scaleAt, basisY, bezier, box, cyl, dotAt, ell, folds, lamellar, lerp, limb, localToModel, merge, move, mul, nrm, onSurface,
+  pivotZ, place, plates, pleats, quilt, R2D, rod, scales, strips, stroke, sub, then, len, dot, fillAt, lineAt, painting,
 } from './r3core.mjs';
+import { mix } from './paint.mjs';
 
 /** 똑바로 선 발바닥 높이(사람 공간 y). */
 export const GROUND = 21.9;
+/**
+ * 채색 모드 몸 비율(도트는 그대로). 크게 그리면 도트에서 묻히던 짧은 다리·큰 견갑·큰 머리가 인형처럼 보여
+ * 다리를 1.2배 늘리고(엉덩이가 올라가 발바닥 높이가 바뀐다), 갑주 몸집·견갑을 줄이고, 머리를 0.9배로 한다.
+ */
+const PAINT_BODY = { leg: 1.2, heft: { armor: 1.0, light: 1.0, bare: 1.02 }, pad: 0.88, head: 0.9 };
+/** 똑바로 선 발바닥 높이: 채색 모드는 다리가 길어 낮다(46.9 = 엉덩이 관절 49.6 − 발목 아래 2.7, 24.97 = 무릎·정강이 길이). */
+export const groundY = () => (painting() ? 46.9 - 24.97 * PAINT_BODY.leg : GROUND);
 export const HIP = [-1, 50, 0];
 const HEFT = { armor: 1.12, light: 1.06, bare: 1.05 };
 const METAL_HATS = new Set(['helmet', 'plume', 'winged', 'horned', 'crested']);
@@ -28,13 +36,15 @@ function armIK(S, G, L1, L2, pole) {
  */
 const MAIL_CACHE = new Map();
 function mailPats(look, star) {
-  const key = `${look.mail ?? 'lamellar'}|${star >= 3}`;
-  if (!MAIL_CACHE.has(key)) MAIL_CACHE.set(key, makeMailPats(look.mail ?? 'lamellar', star >= 3));
+  const key = `${look.mail ?? 'lamellar'}|${star >= 3}|${painting()}`;
+  if (!MAIL_CACHE.has(key)) MAIL_CACHE.set(key, makeMailPats(look.mail ?? 'lamellar', star >= 3, painting()));
   return MAIL_CACHE.get(key);
 }
 /** 경장 조끼는 ★3부터 금 장식이 들어간다(찰갑은 금 끈, 어린갑은 비늘 사이 금 끈, 흉갑은 가슴 선, 판갑·가죽은 금 징). */
-function makeMailPats(mail, gold3) {
+function makeMailPats(mail, gold3, paint) {
   const rivet = gold3 ? 'gold' : 'steelDark', accent = gold3 ? 'gold' : undefined;
+  // 채색 모드는 크게 그려 무늬가 굵어 보이므로 비늘을 잘게, 그늘은 부드럽게.
+  if (paint && mail === 'scale') return { cuirass: scales(1.7, 2, undefined, true), skirt: scales(1.8, 2.1, undefined, true), limb: scales(1.5, 1.9, undefined, true), pad: scales(1.4, 1.8, undefined, true), vest: scales(1.6, 1.9, accent, true), mirror: true };
   switch (mail) {
     case 'scale': return { cuirass: scales(2.4, 2.8), skirt: scales(2.4, 2.8), limb: scales(2, 2.6), pad: scales(2, 2.6), vest: scales(2.2, 2.6, accent), mirror: true };
     case 'plate': return { cuirass: plates(5.2, rivet), skirt: plates(3.2, rivet), limb: plates(3), pad: plates(2.2), vest: plates(4.4, rivet), mirror: false };
@@ -60,9 +70,10 @@ function standLegs(look, pose, star, gw) {
   const P = [], b = look.build;
   const legs = { n: [4, 0], f: [-6, -2], ...pose.legs };
   const thighMat = b === 'bare' ? 'robe' : 'robeDark', armored = b === 'armor';
+  const LG = painting() ? PAINT_BODY.leg : 1;
   for (const z of [1, -1]) {
     const far = z < 0, [a1, a2] = legs[far ? 'f' : 'n'], o = { far };
-    const Hj = [-0.8, 49.6, 3.3 * z * gw], K = add(Hj, mul(dir2(a1), 12.6)), A = add(K, mul(dir2(a2), 12.4));
+    const Hj = [-0.8, 49.6, 3.3 * z * gw], K = add(Hj, mul(dir2(a1), 12.6 * LG)), A = add(K, mul(dir2(a2), 12.4 * LG));
     const d2 = dir2(a2), fd = [Math.cos(a2 * R2D), Math.sin(a2 * R2D), 0];
     const heel = add(A, mul(d2, 1.2)), toe = add(heel, mul(fd, 4));
     P.push(limb(Hj, K, 3.1 * (1 + (gw - 1) * 0.6), { ...o, mat: thighMat, part: `thigh${z}` }));
@@ -181,11 +192,13 @@ function arms(look, pose, star, gw, br, grips) {
     }
     // 어깨: 갑주는 두 겹 갑편, 경장은 한 겹, 웃통은 ★4부터. ★4는 크고 금 장식.
     // 견갑은 ★1부터 몸집에 견줘 크게(멀리서도 어깨가 넓어 보이게), ★4는 더 크고 금 장식.
-    const big = star >= 4, k = big ? 1.3 : 1.12, ax = basisX([1, 0, 0], nrm([0, 1, 0.35 * z]));
+    const big = star >= 4, k = (big ? 1.3 : 1.12) * (painting() ? PAINT_BODY.pad : 1), ax = basisX([1, 0, 0], nrm([0, 1, 0.35 * z]));
     const pad = { mat: 'armor', far, ax, pat: mailPats(look, star).pad, trim: { mat: star >= 3 ? 'gold' : 'lame', w: 1 } };
     if (b === 'armor' || (big && b !== 'robe' && b !== 'dress')) {
-      P.push(ell(add(S, [-0.3, 0.3, 0.9 * z]), [4.4 * k, 3 * k, 3.8 * k], { ...pad, part: `pa${z}`, clip: [[[0, -1, 0], 1.6]] }));
-      P.push(ell(add(S, [-0.2, -1.9, 1.4 * z]), [4 * k, 2.7 * k, 3.4 * k], { ...pad, part: `pb${z}`, clip: [[[0, -1, 0], 1.4]] }));
+      // 채색 모드는 견갑을 납작한 판처럼(위아래로 0.72배) 해 부푼 공처럼 보이지 않게.
+      const fy = painting() ? 0.72 : 1;
+      P.push(ell(add(S, [-0.3, 0.3, 0.9 * z]), [4.4 * k, 3 * k * fy, 3.8 * k], { ...pad, part: `pa${z}`, clip: [[[0, -1, 0], 1.6 * fy]] }));
+      P.push(ell(add(S, [-0.2, -1.9 * fy, 1.4 * z]), [4 * k, 2.7 * k * fy, 3.4 * k], { ...pad, part: `pb${z}`, clip: [[[0, -1, 0], 1.4 * fy]] }));
     } else if (b === 'light') P.push(ell(add(S, [-0.2, 0, 0.8 * z]), [3.6, 2.6, 3.2], { ...pad, part: `pa${z}`, clip: [[[0, -1, 0], 1.4]] }));
     if (big && b !== 'robe' && b !== 'dress') P.push(ell(add(S, [0.4, 1.4 * k, 1.2 * z]), [2.4, 2, 2.4], { mat: 'gold', far, part: `pa${z}`, pat: p => (p[1] > 0.6 && p[0] > 0.3 ? { mat: 'red', dt: 1 } : null) }));
   }
@@ -196,15 +209,22 @@ function arms(look, pose, star, gw, br, grips) {
 function headPrims(look, star, br) {
   const hc = [2, 76.4 + br, 0], H = l => add(hc, l);
   const P = [], hat = look.hat, female = look.face === 'female';
-  const head = ell(hc, [4.4, 5.6, 4.3], { mat: 'skin', part: 'head' });
+  // 채색 모드: 크게 보이므로 얼굴을 조금 갸름하게(옆 폭 0.94배), 턱은 앞아래로 내어 턱선이 서게 한다.
+  const pm = painting();
+  const head = ell(hc, pm ? [4.4, 5.6, 4.05] : [4.4, 5.6, 4.3], { mat: 'skin', part: 'head' });
   P.push(head);
-  P.push(ell(H([1.2, -2.8, 0]), female ? [3, 2.5, 3.2] : [3.3, 2.7, 3.5], { mat: 'skin', part: 'head' }));
+  if (pm) P.push(ell(H([1.7, -3.3, 0]), female ? [2.8, 2.5, 2.9] : [3.1, 2.8, 3.1], { mat: 'skin', part: 'head' }));
+  else P.push(ell(H([1.2, -2.8, 0]), female ? [3, 2.5, 3.2] : [3.3, 2.7, 3.5], { mat: 'skin', part: 'head' }));
   P.push(ell(H([0.1, -0.5, 4.1]), [1, 1.5, 0.7], { mat: 'skin', part: 'head' }));
+  // 채색 모드: 크게 그리면 코가 보여야 얼굴이 읽힌다(도트는 그늘 한 점으로 대신한다).
+  if (painting()) P.push(ell(H([4.05, -1.25, FACE_Z]), [1, 1.55, 0.72], { mat: 'skin', part: 'head', ax: basisX(nrm([1, -0.25, 0])) }));
   const hairFull = () => {
     P.push(ell(H([-1.7, -0.6, 0]), [3.7, 5.1, 4.4], { mat: 'hair', part: 'hair', clip: [[[1, 0, 0], 0.4]] }));
     P.push(ell(H([-0.4, 0.9, 0]), [4.8, 5.2, 4.7], { mat: 'hair', part: 'hair', clip: [[nrm([1, -2.45, 0]), 0.79], [[0, -1, 0], 4.6]] }));
   };
   if (!HAIR_NONE.has(hat) && hat !== 'bald' && hat !== 'feathers') hairFull();
+  // 채색 모드: 투구 아래로 앞머리·귀밑머리가 보여야 사람 얼굴로 읽힌다(도트는 투구 테로 충분했다).
+  else if (painting() && METAL_HATS.has(hat)) P.push(ell(H([-0.2, 0.7, 0]), [4.75, 5.15, 4.62], { mat: 'hair', part: 'hair', clip: [[nrm([1, -1.6, 0]), 1.6], [[0, -1, 0], 3.4]] }));
   const gold3 = star >= 3;
   if (METAL_HATS.has(hat)) {
     const ribs = p => (Math.sin(Math.atan2(p[2], p[0]) * 8) > 0.86 && p[1] > 0.8 ? { dt: -1 } : null);
@@ -336,7 +356,66 @@ function beardPrims(look, hc) {
   }
   return P;
 }
+/** 얼굴 가운데 줄(머리 지역 z). 두 눈(2.3, -1.4)의 가운데. */
+const FACE_Z = 0.45;
+/**
+ * 채색 모드 얼굴: 아몬드꼴 눈(흰자·눈동자·빛 한 점), 윗눈꺼풀 먹선, 굵기가 줄어드는 눈썹, 콧방울, 입술 선.
+ * 머리 겉면의 점들로 모양을 잡아 화면에 칠하므로 고개를 돌리면 함께 돈다. 얼굴 종류마다 눈 크기·눈썹 기울기가 다르다.
+ */
+function paintFace(buf, look, pose, head, M) {
+  const F = l => localToModel(head, onSurface(head, l));
+  const face = look.face ?? 'fierce', shut = pose.eyes === 'shut', parts = ['head'], fparts = ['head', 'beard'];
+  const S = {
+    calm: { up: 0.4, lo: 0.24, tilt: 0.14, brow: [1.1, 1.38, 1.24], bw: 1.0, iris: 0.3 },
+    fierce: { up: 0.34, lo: 0.2, tilt: 0.2, brow: [0.85, 1.38, 1.3], bw: 1.15, iris: 0.27 },
+    bold: { up: 0.46, lo: 0.36, tilt: 0.05, brow: [0.95, 1.6, 1.4], bw: 1.45, iris: 0.24 },
+    old: { up: 0.26, lo: 0.18, tilt: -0.05, brow: [1.2, 1.25, 0.95], bw: 1.05, iris: 0.25 },
+    female: { up: 0.42, lo: 0.3, tilt: 0.12, brow: [1.35, 1.6, 1.45], bw: 0.6, iris: 0.31 },
+  }[face] ?? { up: 0.32, lo: 0.2, tilt: 0.16, brow: [0.9, 1.35, 1.25], bw: 1.1, iris: 0.27 };
+  const browC = face === 'old' ? M.beard.ramp[4] : mix(M.hair.ramp[1], '#140c0a', 0.35);
+  const LID = '#24160f', WHITE = '#ece3d6', IRIS = look.eyeColor ?? '#4a2e1c';
+  for (const [zc, side] of [[2.3, 1], [-1.4, -1]]) {
+    // side: 바깥 눈꼬리 쪽(+z 눈은 +z, 먼 눈은 -z). u는 안쪽(-1) → 바깥(+1).
+    const at = (u, dy) => F([4, 0.1 + dy + Math.max(0, u) * S.tilt, zc + side * u * 1.0]);
+    const N = 9, top = [], bot = [];
+    for (let i = 0; i <= N; i++) { const u = -1 + (2 * i) / N, e = Math.sqrt(Math.max(0, 1 - u * u)); top.push(at(u, S.up * e)); bot.push(at(u, -S.lo * e)); }
+    if (shut) { lineAt(buf, bot, 0.6, LID, parts); continue; }
+    fillAt(buf, [...top, ...bot.slice().reverse()], WHITE, parts);
+    const ring = (r, ry) => { const o = []; for (let a = 0; a < 360; a += 30) o.push(F([4, 0.12 + Math.sin(a * R2D) * ry, zc + Math.cos(a * R2D) * r])); return o; };
+    fillAt(buf, ring(S.iris * 0.9, S.iris), IRIS, parts);
+    fillAt(buf, ring(S.iris * 0.4, S.iris * 0.45), '#120a08', parts);
+    lineAt(buf, [F([4, 0.12 + S.iris * 0.4, zc - side * S.iris * 0.35])], 0.3, '#fff6ea', parts);
+    // 윗눈꺼풀: 바깥 눈꼬리로 갈수록 굵고 조금 길게 뺀다.
+    lineAt(buf, [...top, at(1.22, 0.02)], top.map((_, i) => 0.32 + (i / N) * 0.38).concat([0.2]), LID, parts);
+    lineAt(buf, bot.slice(3), 0.2, mix(M.skin.ramp[1], LID, 0.3), parts);
+    // 눈썹: 안쪽(콧날 쪽)에서 바깥으로, 굵기가 줄어든다.
+    const [yi, ym, yo] = S.brow;
+    const brow = [F([4, yi, zc - side * 1.05]), F([4, ym, zc + side * 0.15]), F([4, yo, zc + side * 1.25])];
+    lineAt(buf, brow, [S.bw, S.bw * 0.8, S.bw * 0.35], browC, parts);
+  }
+  // 코: 콧방울 그늘과 콧구멍.
+  lineAt(buf, [F([4.3, -2.35, FACE_Z - 0.5]), F([4.5, -2.5, FACE_Z + 0.25])], 0.35, M.skin.ramp[0], parts, 4);
+  lineAt(buf, [F([4, -1.0, FACE_Z + 0.85]), F([4.2, -2.1, FACE_Z + 0.95])], 0.3, M.skin.ramp[2], parts, 4);
+  // 입: 윗입술 선과 아랫입술 빛.
+  const lipC = face === 'female' ? '#b9474c' : mix(M.skin.ramp[0], '#3a1a14', 0.25);
+  lineAt(buf, [F([4, -3.35, FACE_Z - 1]), F([4, -3.25, FACE_Z]), F([4, -3.4, FACE_Z + 1.15])], [0.28, 0.42, 0.25], lipC, fparts);
+  lineAt(buf, [F([4, -3.85, FACE_Z - 0.4]), F([4, -3.85, FACE_Z + 0.6])], 0.3, face === 'female' ? '#e0868a' : M.skin.ramp[2], parts);
+  if (face === 'female') lineAt(buf, [F([3.6, -1.6, FACE_Z + 2.4])], 1.2, mix(M.skin.ramp[3], '#e8857a', 0.35), parts);
+  if (face === 'old') for (const z of [2.3, -1.4]) lineAt(buf, [F([4, -0.55, z - 0.6]), F([4, -0.7, z + 0.6])], 0.22, M.skin.ramp[1], parts);
+  const beard = look.beard ?? 'none';
+  if (beard !== 'none') {
+    // 콧수염: 인중에서 입꼬리 쪽으로 두 가닥.
+    const BC = M.beard.ramp[beard === 'long' || beard === 'full' ? 2 : 1];
+    for (const sd of [1, -1]) lineAt(buf, [F([4, -2.75, FACE_Z]), F([4, -3.0, FACE_Z + sd * 0.9]), F([4, -3.6, FACE_Z + sd * 1.5])], [0.7, 0.6, 0.3], BC, fparts);
+  }
+  if (beard === 'wild') for (const [a, b] of [[[2.2, -5, 3.6], [1.4, -7.6, 5.4]], [[3.6, -6, 2.6], [4.4, -9.6, 3.6]], [[0, -4, 3.6], [-1.6, -6.4, 5]]]) stroke(buf, [F(a), add(F(a), sub(add(head.c, b), add(head.c, a)))], [2, 1], (s, k) => ['beard', k < 0 ? 3 : 1], 'beard', 0.8);
+  if (look.eye === 'patch') {
+    fillAt(buf, [F([4, 0.75, 1.3]), F([4, 0.75, 3.3]), F([4, -0.55, 3.1]), F([4, -0.55, 1.5])], '#1a1210', parts.concat(['hair', 'helm']));
+    stroke(buf, [F([3, 1.6, 2.6]), F([1, 2.6, 3.8]), F([-2, 2.2, 4.2])], 1, () => ['leather', 1], 'strap', 0.6);
+  }
+}
 function faceLines(buf, look, pose, star, T, head, hc, M) {
+  if (painting()) { paintFace(buf, look, pose, head, M); return; }
   const F = l => localToModel(head, onSurface(head, l));
   const face = look.face ?? 'fierce', shut = pose.eyes === 'shut';
   const browC = face === 'old' ? M.beard.ramp[4] : M.hair.ramp[1], parts = ['head'], fparts = ['head', 'beard'];
@@ -455,7 +534,7 @@ function backFlags(look, pose, star, gw) {
  */
 export function person(look, pose, star, M, G, mounted) {
   // 체형마다 기본 몸집: 갑주·경장·웃통은 어깨와 팔다리를 넓혀 묵직하게, 도포·치마는 그대로 두어 실루엣이 갈린다.
-  const br = pose.breathe ?? 0, gw = (1 + ((look.bulk ?? 1) - 1) * 0.75) * (HEFT[look.build] ?? 1);
+  const br = pose.breathe ?? 0, gw = (1 + ((look.bulk ?? 1) - 1) * 0.75) * ((painting() ? PAINT_BODY.heft : HEFT)[look.build] ?? 1);
   const body = { dx: 0, dy: 0, lean: 0, ...pose.body };
   const B = then(move([body.dx, body.dy, 0]), G);
   const U = pivotZ(HIP, body.lean, B);
@@ -466,7 +545,8 @@ export function person(look, pose, star, M, G, mounted) {
   const T = torso(look, pose, star, gw, mounted, br);
   up.push(...T.P);
   const hp = headPrims(look, star, br);
-  up.push(...hp.P, ...beardPrims(look, hp.hc));
+  const headK = painting() ? PAINT_BODY.head : 1;
+  up.push(...(headK === 1 ? [...hp.P, ...beardPrims(look, hp.hc)] : place([...hp.P, ...beardPrims(look, hp.hc)], scaleAt(add(hp.hc, [0, -4, 0]), headK))));
   const grips = { R: pose.handR, L: pose.handL };
   const A = arms(look, pose, star, gw, br, grips);
   up.push(...A.P);
@@ -474,7 +554,7 @@ export function person(look, pose, star, M, G, mounted) {
   if (star >= 4 && !mounted) up.push(...backFlags(look, pose, star, gw));
   prims.push(...place(up, U));
   const lines = (buf) => {
-    headLines(buf, look, pose, star, U, hp.hc);
+    headLines(buf, look, pose, star, headK === 1 ? U : then(scaleAt(add(hp.hc, [0, -4, 0]), headK), U), hp.hc);
     faceLines(buf, look, pose, star, U, hp.head, hp.hc, M);
     gearLines(buf, look, pose, star, U, gw, br);
   };

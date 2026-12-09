@@ -8,9 +8,9 @@
 //  - ★ 표시 같은 UI는 그리지 않는다. 성급은 차림으로: ★2 망토(망토 차림은 금테), ★3 금 테·장식,
 //    ★4 큰 금 견갑과 등 깃발(보병)·마갑(기병), ★5 금빛 갑주·붉은 망토.
 import { mix } from './paint.mjs';
-import { finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, scaleAt, setView, setYaw, slash, stroke, then, toHsl } from './r3core.mjs';
+import { aimView, finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, res, scaleAt, setRes, setView, setYaw, slash, stroke, then, toHsl } from './r3core.mjs';
 import { horse, horseLines } from './r3horse.mjs';
-import { GROUND, person } from './r3person.mjs';
+import { GROUND, groundY, person } from './r3person.mjs';
 import { weapon } from './r3weapon.mjs';
 import { anims as animsOf, CLASS } from './r3anims.mjs';
 
@@ -93,56 +93,72 @@ function materials(look, star) {
 const RIDER = 1.15, RIDER_AT = [-1, 48, 0];
 
 // ── 효과(바깥선 뒤에 얹는다) ──
+// 위치는 화면 화소(proj), 길이·간격은 도트 화소 단위라 q(해상도 배율)를 곱한다. 채색 모드는 점 하나를 q칸 네모로 찍는다.
 function effects(cv, fx, P, W, mounted) {
-  const c = proj(P.U.p([2, 60, 0])), t = proj(W.tip), g = proj(P.grip);
-  const r = Math.max(14, Math.hypot(t[0] - c[0], t[1] - c[1]));
-  const put = (x, y, col) => cv.set(Math.round(x), Math.round(y), col);
-  if (fx === 'slash') slash(cv, c[0], c[1], r, mounted ? -150 : -95, mounted ? -25 : 5);
-  else if (fx === 'slash2') slash(cv, c[0], c[1], r, mounted ? -60 : -35, mounted ? 40 : 65);
+  const q = res(), c = proj(P.U.p([2, 60, 0])), t = proj(W.tip), g = proj(P.grip);
+  const r = Math.max(14 * q, Math.hypot(t[0] - c[0], t[1] - c[1]));
+  const put0 = (x, y, col) => cv.set(Math.round(x), Math.round(y), col);
+  const put = q === 1 ? put0 : (x, y, col) => { for (let dy = 0; dy < q; dy++) for (let dx = 0; dx < q; dx++) put0(x - q / 2 + dx + 0.5, y - q / 2 + dy + 0.5, col); };
+  const T = (o, a, b) => [o[0] + a * q, o[1] + b * q];
+  if (fx === 'slash') slash(cv, c[0], c[1], r, mounted ? -150 : -95, mounted ? -25 : 5, put);
+  else if (fx === 'slash2') slash(cv, c[0], c[1], r, mounted ? -60 : -35, mounted ? 40 : 65, put);
   else if (fx === 'thrust' || fx === 'arrow') {
     const d = [t[0] - g[0], t[1] - g[1]], l = Math.hypot(...d) || 1, ux = d[0] / l, uy = d[1] / l;
-    const from = fx === 'arrow' ? [t[0] + ux * 6, t[1] + uy * 6] : t;
-    for (const off of fx === 'arrow' ? [0] : [-3, 3]) for (let k = fx === 'arrow' ? -12 : -14; k <= -2; k++) if (fx === 'arrow' || k % 5) put(from[0] + ux * k - uy * off, from[1] + uy * k + ux * off, k > -6 ? '#ffffff' : '#c8d4e0');
+    const from = fx === 'arrow' ? T(t, ux * 6, uy * 6) : t;
+    for (const off of fx === 'arrow' ? [0] : [-3, 3]) for (let k = fx === 'arrow' ? -12 : -14; k <= -2; k++) if (fx === 'arrow' || k % 5) put(...T(from, ux * k - uy * off, uy * k + ux * off), k > -6 ? '#ffffff' : '#c8d4e0');
     if (fx === 'arrow') {
-      for (let k = 0; k < 10; k++) put(from[0] + ux * k, from[1] + uy * k, '#b89068');
-      for (const [a, b] of [[10, 0], [9, -1], [9, 1], [11, 0]]) put(from[0] + ux * a - uy * b, from[1] + uy * a + ux * b, '#e8eef4');
+      for (let k = 0; k < 10; k++) put(...T(from, ux * k, uy * k), '#b89068');
+      for (const [a, b] of [[10, 0], [9, -1], [9, 1], [11, 0]]) put(...T(from, ux * a - uy * b, uy * a + ux * b), '#e8eef4');
     }
   } else if (fx === 'wind' || fx === 'wind2') {
-    for (const [dy, rr] of fx === 'wind' ? [[-4, 6], [3, 8]] : [[-6, 8], [1, 10], [8, 7]]) for (let a = -60; a <= 60; a += 8) put(t[0] + 4 + Math.cos(a * Math.PI / 180) * rr, t[1] + dy + Math.sin(a * Math.PI / 180) * rr * 0.4, a > 20 ? '#d8eef0' : '#ffffff');
+    for (const [dy, rr] of fx === 'wind' ? [[-4, 6], [3, 8]] : [[-6, 8], [1, 10], [8, 7]]) for (let a = -60; a <= 60; a += 8) put(...T(t, 4 + Math.cos(a * Math.PI / 180) * rr, dy + Math.sin(a * Math.PI / 180) * rr * 0.4), a > 20 ? '#d8eef0' : '#ffffff');
   } else if (fx === 'glow' || fx === 'glow2') {
     const R = fx === 'glow' ? 3 : 5;
-    for (let k = -R; k <= R; k++) { put(t[0] + k, t[1], Math.abs(k) < 2 ? '#ffffff' : '#ffe9a0'); put(t[0], t[1] + k, Math.abs(k) < 2 ? '#ffffff' : '#ffe9a0'); }
-    for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) put(t[0] + a * (R - 1), t[1] + b * (R - 1), '#fff4c8');
+    for (let k = -R; k <= R; k++) { put(...T(t, k, 0), Math.abs(k) < 2 ? '#ffffff' : '#ffe9a0'); put(...T(t, 0, k), Math.abs(k) < 2 ? '#ffffff' : '#ffe9a0'); }
+    for (const [a, b] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) put(...T(t, a * (R - 1), b * (R - 1)), '#fff4c8');
   } else if (fx === 'stone' || fx === 'stone2') {
     // 날아가는 돌: 바구니에서 앞 위로, 뒤에 흙먼지 꼬리.
-    const k = fx === 'stone' ? 6 : 16, sx = t[0] + k, sy = t[1] - k * 0.9;
-    for (let a = 1; a <= 7; a++) put(sx - a * 1.4, sy + a * 1.3, a < 3 ? '#e8dcc0' : '#b8a88a');
-    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (dx * dx + dy * dy <= 5) put(sx + dx, sy + dy, dx + dy < -1 ? '#c8c0b4' : dx + dy > 1 ? '#4a443e' : '#7a726a');
+    const k = fx === 'stone' ? 6 : 16, st = T(t, k, -k * 0.9);
+    for (let a = 1; a <= 7; a++) put(...T(st, -a * 1.4, a * 1.3), a < 3 ? '#e8dcc0' : '#b8a88a');
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (dx * dx + dy * dy <= 5) put(...T(st, dx, dy), dx + dy < -1 ? '#c8c0b4' : dx + dy > 1 ? '#4a443e' : '#7a726a');
   } else if (fx === 'boom' || fx === 'boom2') {
     // 포구의 불꽃과 연기.
     const big = fx === 'boom2';
-    if (!big) for (const [ax, ay] of [[1, 0], [0.8, -0.5], [0.8, 0.5]]) for (let k = 1; k <= 7; k++) put(t[0] + ax * k, t[1] + ay * k, k < 3 ? '#ffffff' : k < 5 ? '#ffe070' : '#ff8a2a');
-    for (const [cx, cy, r] of big ? [[6, -2, 4], [11, -5, 3], [3, -6, 3]] : [[3, -3, 2.5], [6, 2, 2]]) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (dx * dx + dy * dy <= r * r) put(t[0] + cx + dx, t[1] + cy + dy, dx + dy < 0 ? '#e8e4dc' : '#b8b2a8');
+    if (!big) for (const [ax, ay] of [[1, 0], [0.8, -0.5], [0.8, 0.5]]) for (let k = 1; k <= 7; k++) put(...T(t, ax * k, ay * k), k < 3 ? '#ffffff' : k < 5 ? '#ffe070' : '#ff8a2a');
+    for (const [cx, cy, r] of big ? [[6, -2, 4], [11, -5, 3], [3, -6, 3]] : [[3, -3, 2.5], [6, 2, 2]]) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (dx * dx + dy * dy <= r * r) put(...T(t, cx + dx, cy + dy), dx + dy < 0 ? '#e8e4dc' : '#b8b2a8');
   } else if (fx === 'impact') {
-    for (const [ax, ay] of [[1, 0], [0.7, -0.7], [-0.7, -0.7], [-1, 0], [0, -1]]) for (let k = 2; k <= 6; k++) put(t[0] + ax * k, t[1] + ay * k, k < 4 ? '#ffffff' : '#e8d8b0');
+    for (const [ax, ay] of [[1, 0], [0.7, -0.7], [-0.7, -0.7], [-1, 0], [0, -1]]) for (let k = 2; k <= 6; k++) put(...T(t, ax * k, ay * k), k < 4 ? '#ffffff' : '#e8d8b0');
   }
 }
 
-/** 한 프레임. pose는 anims()가 만든다. back이면 등을 보이는 뒷모습(오른쪽 위를 본다). */
-export function frame(look, pose, star = 1, back = false) {
-  const mounted = !!look.horse;
+/**
+ * 한 프레임. pose는 anims()가 만든다. back이면 등을 보이는 뒷모습(오른쪽 위를 본다).
+ * opts.density: 장수 칸(32×40) 한 칸을 몇 화소로(기본 3 = 96×120 도트). opts.paint: 채색 모드(look.paint 장수), opts.ss: 채색 초과 표본.
+ * opts.view: 시점 덮어쓰기 {scale, x0, y0, w, h, yaw}(초상화처럼 머리를 가까이 크게 그릴 때, 도트 화소 단위).
+ */
+export function frame(look, pose, star = 1, back = false, opts = {}) {
+  const paint = !!opts.paint, ss = paint ? opts.ss ?? 3 : 1, q = ((opts.density ?? 3) / 3) * ss;
+  setRes(q, paint, opts.view?.w, opts.view?.h);
+  try { return frameAt(look, pose, star, back, opts, ss); } finally { setRes(1, false); }
+}
+/** 채색 모드 기본 시점: 3/4 시점을 정면 쪽으로 더 돌린다(도트 30° → 40°). 등은 그대로 -30°. */
+export const PAINT_YAW = 40;
+function frameAt(look, pose, star, back, opts, ss) {
+  const mounted = !!look.horse, paint = !!opts.paint;
   // 기병: 말은 조금 줄이고(1.12) 사람은 안장 둘레로 1.15배 키워, 말에 묻히지 않고 탄 사람이 먼저 읽히게 한다.
-  if (mounted) setView(1.12, 46, 112); else setView(1.4, 44, 114.5);
-  setYaw(back ? -30 : 30);
+  if (opts.view) setView(opts.view.scale, opts.view.x0, opts.view.y0);
+  else if (mounted) setView(1.12, 46, 112); else setView(1.4, 44, 114.5);
+  setYaw(opts.view?.yaw ?? (back ? -30 : paint ? PAINT_YAW : 30));
   const M = materials(look, star);
   const buf = newBuf();
   let H = null, G;
   if (mounted) { H = horse(look, pose, star); G = then(scaleAt(RIDER_AT, RIDER), H.T); }
   else {
     const f = pose.fall;
-    G = then(move([0, -GROUND, 0]), f ? pivotZ([f.px, 0, 0], f.deg, move([f.dx, f.dy, 0])) : IDT);
+    G = then(move([0, -groundY(), 0]), f ? pivotZ([f.px, 0, 0], f.deg, move([f.dx, f.dy, 0])) : IDT);
   }
   const P = person(look, pose, star, M, G, mounted);
+  if (opts.view?.head) aimView(P.headC, opts.view.head[0], opts.view.head[1]);
   const kind = look.weapon, cls = CLASS[kind];
   const u = P.U.v(pose.u ?? [0.3, 1, 0]);
   const grip = cls === 'bow' ? P.gripL : kind === 'scroll' && !pose.open ? lerp(P.grip, P.gripL, 0.5) : P.grip;
@@ -164,6 +180,7 @@ export function frame(look, pose, star = 1, back = false) {
     stroke(buf, [bit, lerp(bit, P.gripL, 0.5), P.gripL], 1, () => ['leather', 3], 'rein', 0.4);
   }
   const cv = finish(buf, M);
-  if (pose.fx) effects(cv, pose.fx, P, W, mounted);
+  if (pose.fx && !opts.noFx) effects(cv, pose.fx, P, W, mounted);
+  if (paint) cv.ss = ss;
   return cv;
 }

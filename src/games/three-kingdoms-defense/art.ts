@@ -2,15 +2,24 @@
  * 그려 둔 스프라이트 시트(투명 PNG)로 그리는 장수와 황건적. 장수 80명과 적 병사·우두머리 모두 시트가 있다(looks.ts의 겉모습으로 생성).
  * 시트는 scripts/three-kingdoms-defense-art/build.mjs가 만든다: ★1~5 다섯 묶음 × 동작 줄(앞모습 다섯 + 뒷모습) × 프레임 넷.
  * 프레임은 96×120으로 장수 칸(32×40)의 세 배 촘촘한 고밀도 3/4 시점 도트다. 전장 캔버스를 화면 배율에 맞춰 키워 그린다.
+ * 채색 장수(looks.ts paint)는 프레임이 192×240(여섯 배)인 부드러운 그림이고(★마다 한 장, <id>-<★>.png), 따로 고해상도 초상화(portraits/<id>.png)가 있다.
+ * 같은 장수의 도트 시트(<id>.png)도 그대로 두어, paint를 끄면 바로 도트로 돌아간다.
+ * 손으로 그리거나 AI로 만든 도트(unitArt.ts, scripts/three-kingdoms-defense-art/units.mjs가 묶는다)가 있는 장수는 생성기 시트 대신 그것을 쓴다:
+ * units/<id>.png 한 장(★ 구분 없음), 있는 동작 줄만, 프레임 = 장수 칸 × density. 없는 동작은 앞모습·대기로 대신한다.
  * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌려 코드 도트(sprites.ts)로 그리게 한다.
  * 다만 읽는 중(sheetLoading)에는 잠깐 비워 두어 작은 코드 도트가 보였다가 바뀌는 일이 없게 하고, 메뉴에서 미리 읽는다(preloadSheets).
  */
 import { ENEMY_LOOKS, LOOKS } from './looks';
 import { SPRITE_H, SPRITE_W } from './sprites';
+import { UNIT_ART, type UnitArt } from './unitArt';
 
 
 /** 장수 또는 황건적(enemy-) 겉모습. */
 const lookOf = (id: string) => LOOKS[id] ?? ENEMY_LOOKS[id];
+/** 따로 그린 도트(unitArt.ts)가 있으면 그 정보. */
+const customOf = (id: string): UnitArt | undefined => (Object.hasOwn(UNIT_ART, id) ? UNIT_ART[id] : undefined);
+/** 생성기 시트 대신 따로 그린 도트를 쓰는 장수인가. */
+export const isCustom = (id: string) => !!customOf(id);
 
 type FrontAnim = 'idle' | 'walk' | 'attack' | 'hit' | 'death';
 /** 뒷모습(등을 보이며 오른쪽 위를 본다). 장수는 대기·공격, 황건적은 걷기만 있다. */
@@ -28,22 +37,35 @@ const rowsPerStar = (id: string) => 5 + backRows(id).length;
  * 시트 그림이 바뀌어도(같은 id의 겉모습을 고쳐도) 올린다.
  * 2: 뒷모습 줄을 더함(2026-12-08).
  * 3: 황건 장사(enemy-brute)의 철퇴를 큰 칼로(2026-12-08, 병과 다섯).
+ * 4: 조운을 채색 그림(6배 시트)으로(2026-12-09, 새 아트 방향 샘플).
  */
-const SHEET_VERSION = 3;
-/** 시트가 장수 칸보다 몇 배 촘촘한가. 프레임 = 장수 칸 × 3 = 96×120 시트 화소. */
+const SHEET_VERSION = 4;
+/** 시트가 장수 칸보다 몇 배 촘촘한가. 도트 프레임 = 장수 칸 × 3 = 96×120 시트 화소, 채색 프레임 = × 6 = 192×240. */
 const SHEET_DENSITY = 3;
-export const sheetDensity = (_id: string) => SHEET_DENSITY;
-/** 머리 꼭대기(장수 칸 좌표, ★ 높이): 기병은 말 위라 높다. */
-export const sheetHeadTop = (id: string) => (lookOf(id)?.horse ? 5 : 10);
+/** 채색 시트 밀도(build.mjs의 PAINT_DENSITY와 같다). 도트(3)의 배수라 한 판에 섞여도 도트가 고르게 찍힌다(render.ts resOf). */
+export const PAINT_DENSITY = 6;
+/** 채색 그림 장수인가(도트가 아니라 부드럽게 줄이고 키워 그린다). */
+export const isPainted = (id: string) => !customOf(id) && !!lookOf(id)?.paint;
+export const sheetDensity = (id: string) => customOf(id)?.density ?? (isPainted(id) ? PAINT_DENSITY : SHEET_DENSITY);
+/**
+ * 머리 꼭대기(장수 칸 좌표, ★ 높이): 기병은 말 위라 높다.
+ * 채색 보병은 다리를 1.2배로 늘려(r3person PAINT_BODY) 투구 꼭대기가 칸 위에서 약 10.5줄, 깃은 8줄까지 온다.
+ */
+export const sheetHeadTop = (id: string) => customOf(id)?.headTop ?? (lookOf(id)?.horse ? 5 : isPainted(id) ? 9 : 10);
 /**
  * 초상으로 잘라 쓸 머리·가슴 칸(시트 화소): 머리 가운데가 위에서 1/3쯤 오게.
  * 머리 가운데는 리그 시점 계산으로 보병 (46,43), 기병 (48,28). 보병은 2026-12-08에 1.4배로 키워 머리가 5화소 올라갔다.
+ * 채색 장수는 따로 그린 초상화(portraitFrame)를 쓰고, 그것을 못 읽었을 때만 시트(192×240)에서 머리 둘레를 자른다.
  */
-export const sheetBust = (id: string) => (lookOf(id)?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 30, w: 36, h: 36 });
+export const sheetBust = (id: string) =>
+  customOf(id)?.bust ?? (isPainted(id) ? (lookOf(id)?.horse ? { x: 60, y: 30, w: 72, h: 72 } : { x: 62, y: 58, w: 72, h: 72 }) : lookOf(id)?.horse ? { x: 30, y: 15, w: 36, h: 36 } : { x: 28, y: 30, w: 36, h: 36 });
 
 const images = new Map<string, HTMLImageElement | 'failed'>();
+/** 채색 장수 초상화(★1~5 가로, 칸마다 PORTRAIT×PORTRAIT). */
+const portraits = new Map<string, HTMLImageElement | 'failed'>();
+export const PORTRAIT = 256;
 /**
- * 그 장수를 처음 그리려 한 시각(performance.now). 미리 읽기 시작한 때가 아니라 처음 그릴 때부터 잰다.
+ * 그 시트(fileOf)를 처음 그리려 한 시각(performance.now). 미리 읽기 시작한 때가 아니라 처음 그릴 때부터 잰다.
  * 다시 읽기(실패 뒤 10초)에도 지우지 않아, 한 번 기다린 장수는 다시 비워 두지 않는다.
  */
 const started = new Map<string, number>();
@@ -52,43 +74,93 @@ const HOLD_MS = 2000;
 /** 읽히기를 기다리는 다시 그리기: 장수마다, 그리는 곳(캔버스 등)마다 하나만 둔다. */
 const waiting = new Map<string, Map<object, () => void>>();
 
-function image(id: string): HTMLImageElement | null {
+/** 별(성급)을 1~5로. */
+const starOf = (star: number) => Math.max(1, Math.min(5, Math.round(star) || 1));
+/**
+ * 시트 파일 이름(확장자 없이). 도트 장수는 ★1~5를 한 장(<id>.png)에, 채색 장수는 ★마다 한 장(<id>-<★>.png)에 담는다:
+ * 채색 시트는 다섯 별을 한 장에 담으면 2MB가 넘어(저장소 규칙 1MB) 나누었다. 메뉴의 미리 읽기(preloadSheets)는 다섯 장을 다 읽는다(도트 시트를 다 읽는 것과 같게).
+ */
+const fileOf = (id: string, star: number) => (customOf(id) ? `units/${id}` : isPainted(id) ? `${id}-${starOf(star)}` : id);
+
+function image(id: string, star = 1): HTMLImageElement | null {
   if (!hasSheet(id) || typeof Image === 'undefined') return null;
-  let img = images.get(id);
+  const key = fileOf(id, star);
+  let img = images.get(key);
   if (!img) {
     const el = new Image();
-    const settle = () => { const cbs = waiting.get(id); waiting.delete(id); for (const cb of cbs?.values() ?? []) cb(); };
+    const settle = () => { const cbs = waiting.get(key); waiting.delete(key); for (const cb of cbs?.values() ?? []) cb(); };
     el.onload = settle;
-    el.onerror = () => { images.set(id, 'failed'); settle(); setTimeout(() => images.delete(id), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
-    el.src = `/art/three-kingdoms-defense/${id}.png?v=${SHEET_VERSION}`;
-    images.set(id, el);
+    el.onerror = () => { images.set(key, 'failed'); settle(); setTimeout(() => images.delete(key), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
+    el.src = `/art/three-kingdoms-defense/${key}.png?v=${customOf(id)?.v ?? SHEET_VERSION}`;
+    images.set(key, el);
     img = el;
   }
   return img !== 'failed' && img.complete && img.naturalWidth > 0 ? img : null;
 }
 
-export const hasSheet = (id: string) => Object.hasOwn(LOOKS, id) || Object.hasOwn(ENEMY_LOOKS, id);
-/** 시트를 다 읽어 지금 그릴 수 있는가(읽기 시작도 이걸로 한다). */
-export const sheetReady = (id: string) => image(id) !== null;
+/** 초상화를 기다리는 다시 그리기: 장수마다, 그리는 곳마다 마지막 하나(읽히든 못 읽히든 한 번 부른다). */
+const portraitWaiting = new Map<string, Map<object, () => void>>();
+/** 따로 그린 초상화가 있는 장수인가(채색 장수, 또는 초상까지 그려 둔 도트 장수). */
+export const hasPortrait = (id: string) => isPainted(id) || !!customOf(id)?.portrait;
+/** 초상화 이미지(읽는 중이면 null). 읽는 중이면 owner의 cb를 남겨 두었다가 읽히거나 실패하면 부른다. 초상화가 없는 장수면 null. */
+function portraitImage(id: string, owner?: object, cb?: () => void): HTMLImageElement | null {
+  if (!hasPortrait(id) || typeof Image === 'undefined') return null;
+  let img = portraits.get(id);
+  if (!img) {
+    const el = new Image();
+    const settle = () => { const cbs = portraitWaiting.get(id); portraitWaiting.delete(id); for (const f of cbs?.values() ?? []) f(); };
+    el.onload = settle;
+    el.onerror = () => { portraits.set(id, 'failed'); settle(); setTimeout(() => portraits.delete(id), 10_000); };
+    const c = customOf(id);
+    el.src = c ? `/art/three-kingdoms-defense/units/${id}-portrait.png?v=${c.v}` : `/art/three-kingdoms-defense/portraits/${id}.png?v=${SHEET_VERSION}`;
+    portraits.set(id, el);
+    img = el;
+  }
+  const ready = img !== 'failed' && img.complete && img.naturalWidth > 0 ? img : null;
+  if (!ready && img !== 'failed' && owner && cb) {
+    const list = portraitWaiting.get(id) ?? new Map<object, () => void>();
+    list.set(owner, cb);
+    portraitWaiting.set(id, list);
+  }
+  return ready;
+}
+/**
+ * 초상화 한 칸. 채색 장수는 ★마다 한 칸, 도트 장수는 한 장 전체(★ 구분 없음). smooth: 부드럽게 키울지(채색) 화소를 지킬지(도트).
+ * 없거나 아직이면 null(읽히거나 실패하면 owner의 again을 부른다).
+ */
+export function portraitFrame(id: string, star: number, owner?: object, again?: () => void) {
+  const img = portraitImage(id, owner, again);
+  if (!img) return null;
+  if (customOf(id)) return { img, sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight, smooth: false };
+  const i = starOf(star) - 1;
+  return { img, sx: i * PORTRAIT, sy: 0, sw: PORTRAIT, sh: PORTRAIT, smooth: true };
+}
+
+export const hasSheet = (id: string) => Object.hasOwn(LOOKS, id) || Object.hasOwn(ENEMY_LOOKS, id) || isCustom(id);
+/** 시트를 다 읽어 지금 그릴 수 있는가(읽기 시작도 이걸로 한다). star는 채색 장수만 본다(★마다 파일이 따로다). */
+export const sheetReady = (id: string, star = 1) => image(id, star) !== null;
 
 /** 시트가 있는데 아직 읽는 중인가(다 읽지도, 못 읽지도 않았다). */
-export const sheetPending = (id: string) => hasSheet(id) && typeof Image !== 'undefined' && !image(id) && images.get(id) !== 'failed';
+export const sheetPending = (id: string, star = 1) => hasSheet(id) && typeof Image !== 'undefined' && !image(id, star) && images.get(fileOf(id, star)) !== 'failed';
 
 /**
  * 읽는 중인 시트를 앞으로 몇 ms 더 기다릴까(0이면 기다리지 않는다). 이때 코드 도트로 그리면 작은 그림이 보였다가
  * 시트로 바뀌어 튀므로, 그리는 쪽은 처음 그리려 한 때부터 HOLD_MS 동안 몸을 비워 두고 기다린다.
  */
-export function sheetHoldLeft(id: string) {
-  if (!sheetPending(id)) return 0;
-  const now = performance.now();
-  if (!started.has(id)) started.set(id, now);
-  return Math.max(0, started.get(id)! + HOLD_MS - now);
+export function sheetHoldLeft(id: string, star = 1) {
+  if (!sheetPending(id, star)) return 0;
+  const now = performance.now(), key = fileOf(id, star);
+  if (!started.has(key)) started.set(key, now);
+  return Math.max(0, started.get(key)! + HOLD_MS - now);
 }
-export const sheetLoading = (id: string) => sheetHoldLeft(id) > 0;
+export const sheetLoading = (id: string, star = 1) => sheetHoldLeft(id, star) > 0;
 
 /** 시트들을 미리 읽어 둔다(앞에 둔 것부터 요청한다). 전장에 처음 설 때 읽기 시작하면 한동안 비어 보인다. */
 export function preloadSheets(ids: Iterable<string>) {
-  for (const id of ids) image(id);
+  for (const id of ids) {
+    if (!isPainted(id)) image(id); // 도트·따로 그린 도트는 한 장
+    else for (let st = 1; st <= 5; st++) image(id, st);
+  }
 }
 
 /** 시트가 있는 모든 id. 판마다 나오는 황건적을 먼저, 그다음 장수. */
@@ -98,24 +170,51 @@ export const allSheetIds = () => [...Object.keys(ENEMY_LOOKS), ...Object.keys(LO
  * 시트를 읽으면(또는 못 읽으면) 한 번 부른다. 이미 읽었으면 바로. 초상처럼 한 번만 그리는 곳이 다시 그릴 때 쓴다.
  * owner(그리는 캔버스 등)마다 마지막 부탁 하나만 남긴다.
  */
-export function whenSheet(id: string, owner: object, cb: () => void) {
+export function whenSheet(id: string, owner: object, cb: () => void, star = 1) {
   if (!hasSheet(id) || typeof Image === 'undefined') return;
-  const img = image(id);
-  if (img || images.get(id) === 'failed') { cb(); return; }
-  const list = waiting.get(id) ?? new Map<object, () => void>();
+  const img = image(id, star), key = fileOf(id, star);
+  if (img || images.get(key) === 'failed') { cb(); return; }
+  const list = waiting.get(key) ?? new Map<object, () => void>();
   list.set(owner, cb);
-  waiting.set(id, list);
+  waiting.set(key, list);
 }
+
+/** 되풀이하는 동작(번호가 넘치면 처음으로). 나머지(공격·맞음·쓰러짐)는 마지막 프레임에 머문다. */
+const LOOP = new Set<SheetAnim>(['idle', 'walk', 'idleBack', 'walkBack']);
+/** 따로 그린 도트에서 그 동작이 실린 줄(없으면 뒷모습 → 앞모습 → 대기 순으로 대신한다). */
+function customAnim(c: UnitArt, anim: SheetAnim) {
+  const front = anim.endsWith('Back') ? anim.slice(0, -4) : anim;
+  const name = c.rows.includes(anim) ? anim : c.rows.includes(front) ? front : 'idle';
+  return { row: c.rows.indexOf(name), ...c.anims[name] };
+}
+/** 그 동작의 프레임 수(공격처럼 정해진 시간에 나눠 그릴 때). */
+export const sheetFrames = (id: string, anim: SheetAnim) => {
+  const c = customOf(id);
+  if (c) return customAnim(c, anim).frames;
+  return SHEET_ANIMS[(anim.endsWith('Back') ? anim.slice(0, -4) : anim) as FrontAnim].frames;
+};
+/** 그 동작의 초당 프레임. 따로 그린 도트는 metadata의 fps, 아니면 fallback. */
+export const sheetFps = (id: string, anim: SheetAnim, fallback: number) => {
+  const c = customOf(id);
+  return c ? customAnim(c, anim).fps : fallback;
+};
 
 /** 한 프레임의 시트 자리. 시트가 없거나 아직 못 읽었으면 null. */
 export function sheetFrame(id: string, star: number, anim: SheetAnim, index: number) {
-  const img = image(id);
+  const img = image(id, star);
   if (!img) return null;
+  const c = customOf(id);
+  if (c) {
+    const a = customAnim(c, anim), k = c.density, sw = SPRITE_W * k, sh = SPRITE_H * k;
+    const i = LOOP.has(anim) ? ((index % a.frames) + a.frames) % a.frames : Math.max(0, Math.min(a.frames - 1, index));
+    return { img, sx: i * sw, sy: a.row * sh, sw, sh, density: k };
+  }
   // 뒷모습이 없는 동작이면 앞모습으로 그린다.
   const front = (anim.endsWith('Back') ? anim.slice(0, -4) : anim) as FrontAnim, bi = backRows(id).indexOf(anim as BackAnim);
   const a = bi >= 0 ? { row: 5 + bi, frames: SHEET_ANIMS[front].frames } : SHEET_ANIMS[front];
-  const row = (Math.max(1, Math.min(5, star)) - 1) * rowsPerStar(id) + a.row;
-  const i = Math.max(0, Math.min(a.frames - 1, index));
+  // 채색 시트는 ★마다 따로라 그 장 안의 줄만 센다.
+  const row = (isPainted(id) ? 0 : (starOf(star) - 1) * rowsPerStar(id)) + a.row;
+  const i = LOOP.has(anim) ? ((index % a.frames) + a.frames) % a.frames : Math.max(0, Math.min(a.frames - 1, index));
   const k = sheetDensity(id), sw = SPRITE_W * k, sh = SPRITE_H * k;
   return { img, sx: i * sw, sy: row * sh, sw, sh, density: k };
 }

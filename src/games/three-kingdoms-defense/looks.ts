@@ -52,6 +52,13 @@ export interface Look {
   caparison?: string;
   /** 마갑: ★1부터 말에 마갑을 입힌다(★2까지는 쇠 테, ★3부터 금 테). */
   barded?: boolean;
+  /**
+   * 채색 그림(2026-12-09 새 아트 방향 샘플): 도트 대신 부드러운 명암·먹선으로 6배 밀도 시트(192×240 프레임)와
+   * 고해상도 초상화(portraits/<id>.png)를 만든다. 샘플 승인 전까지는 조운만 켠다.
+   */
+  paint?: boolean;
+  /** 초상화 배경 [하늘 위, 하늘 아래, 먼 산](없으면 옷깃 색에서 만든다). */
+  backdrop?: [string, string, string];
 }
 
 const INK = '#1b1512';

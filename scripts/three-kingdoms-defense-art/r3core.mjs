@@ -5,7 +5,18 @@
 //  - 흩뿌린 점 무늬는 쓰지 않는다(갑편·띠·주름처럼 구조가 있는 무늬만).
 import { Canvas, INK, mix } from './paint.mjs';
 
-export const FW = 96, FH = 120;
+/** 프레임 크기(화소). 기본 96×120, 채색 모드는 setRes로 배율을 곱한다(ES 모듈 살아 있는 바인딩이라 바꾸면 가져간 쪽도 바뀐다). */
+export let FW = 96, FH = 120;
+/**
+ * 해상도 배율 Q와 채색 모드(PAINT).
+ *  - 도트(기본): Q = 1, 7단 명암을 화소마다 끊어 칠한다. 기존 시트는 이 길로만 만든다(출력이 바뀌지 않게).
+ *  - 채색: 출력 밀도 × 초과 표본(ss)만큼 크게 그려(Q) 명암을 부드러운 띠로 잇고, 먹선을 굵기 있는 선으로 두른 뒤
+ *    ss×ss 칸을 평균 내어 줄인다(가장자리가 매끈해진다). 화소 단위로 정한 굵기·간격(선·그늘·깊이 차)은 모두 Q를 곱한다.
+ */
+let Q = 1, PAINT = false;
+export const res = () => Q;
+export const painting = () => PAINT;
+export function setRes(q = 1, paint = false, bw = 96, bh = 120) { Q = q; PAINT = paint; FW = Math.round(bw * q); FH = Math.round(bh * q); }
 const R2D = Math.PI / 180;
 export { R2D };
 const PITCH = 20 * R2D, cP = Math.cos(PITCH), sP = Math.sin(PITCH);
@@ -30,7 +41,9 @@ export const rotY = (v, deg) => { const a = deg * R2D, c = Math.cos(a), s = Math
 // ── 시점 ──
 // 모형 1단위를 화면 몇 화소로(SCALE)와 원점(X0, Y0)은 프레임마다 정한다: 기병은 말까지 칸에 들게, 보병은 사람이 칸 높이를 채우게.
 let SCALE = 1.18, X0 = 46, Y0 = 112;
-export function setView(scale, x0, y0) { SCALE = scale; X0 = x0; Y0 = y0; }
+export function setView(scale, x0, y0) { SCALE = scale * Q; X0 = x0 * Q; Y0 = y0 * Q; }
+/** 원점을 옮겨 모형 점 p가 화면 (x, y)(도트 화소 단위)에 오게 한다. 초상화가 머리를 가운데 두는 데 쓴다. */
+export function aimView(p, x, y) { const v = toView(p); X0 = x * Q - v[0]; Y0 = y * Q + v[1]; }
 function toView(p) { const vx = p[0] * cY - p[2] * sY, vy = p[1], vz = p[0] * sY + p[2] * cY; return [vx * SCALE, (vy * cP - vz * sP) * SCALE, (vy * sP + vz * cP) * SCALE]; }
 function fromView(v) { const w = mul(v, 1 / SCALE), vy = w[1] * cP + w[2] * sP, vz = -w[1] * sP + w[2] * cP; return [w[0] * cY + vz * sY, vy, -w[0] * sY + vz * cY]; }
 const nView = n => { const vx = n[0] * cY - n[2] * sY, vz = n[0] * sY + n[2] * cY; return [vx, n[1] * cP - vz * sP, n[1] * sP + vz * cP]; };
@@ -206,12 +219,13 @@ export const lamellar = (rowH = 3, colW = 3.4, lace) => (p, pr) => {
 /** 둘레 방향 좌표(칸 폭 w 단위). */
 const around = (p, pr, w) => (Math.atan2(p[2] / pr.r[2], p[0] / pr.r[0]) * (pr.r[0] + pr.r[2])) / 2 / w;
 /** 어린갑(물고기 비늘): 줄마다 엇갈린 둥근 비늘. 비늘 끝은 그늘(lace를 주면 그 재질의 끈), 윗머리는 밝다. */
-export const scales = (rowH = 2.4, colW = 2.8, lace) => (p, pr) => {
+/** soft: 채색 모드용 — 비늘 끝 그늘을 한 단만 내려 비늘마다 부풀어 보이지 않게. */
+export const scales = (rowH = 2.4, colW = 2.8, lace, soft = false) => (p, pr) => {
   const v = (pr.r[1] - p[1]) / rowH, row = Math.floor(v), fv = v - row;
   const u = around(p, pr, colW) + (row & 1) * 0.5, x = 2 * (u - Math.floor(u)) - 1;
   const edge = 0.3 + 0.62 * Math.sqrt(Math.max(0, 1 - x * x));
-  if (fv > edge) return { dt: 1 };
-  if (fv > edge - 0.24) return lace ? { mat: lace, dt: 0 } : { dt: -2 };
+  if (fv > edge) return { dt: soft ? 0.5 : 1 };
+  if (fv > edge - (soft ? 0.16 : 0.24)) return lace ? { mat: lace, dt: 0 } : { dt: soft ? -1.2 : -2 };
   if (fv < 0.28 && Math.abs(x) < 0.45) return { dt: 1 };
   return null;
 };
@@ -260,10 +274,28 @@ function toneOf(kind, N) {
   return t;
 }
 
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/**
+ * 채색 모드 명암: 도트와 같은 문턱을 쓰되 문턱마다 좁은 폭으로 부드럽게 넘어간다(셀 채색의 띠는 남기고 경계만 녹인다).
+ * 반짝임·역광도 계단이 아니라 서서히 더한다. 결과는 0~6 사이 실수(ramp7 자리)다.
+ */
+function toneSoft(kind, N) {
+  const d = dot(N, L), lum = 0.5 + 0.5 * d - 0.1 * Math.max(0, -N[1]);
+  const metal = kind === 'metal' || kind === 'gold';
+  let t = 1;
+  for (const b of metal ? [0.3, 0.46, 0.62, 0.8] : [0.3, 0.5, 0.74, 0.9]) t += smooth(b - 0.07, b + 0.07, lum);
+  const h = Math.max(0, dot(N, HH));
+  if (metal) t += (6 - t) * smooth(0.35, 0.7, h ** 26);
+  else if (kind === 'hair') t = Math.max(t, 4 * smooth(0.45, 0.65, h ** 12));
+  else if (kind === 'coat') t = Math.max(t, 5 * smooth(0.5, 0.7, h ** 14));
+  t += smooth(0.1, 0.3, dot(N, LR)) * smooth(0.5, 0.36, N[2]);
+  return Math.min(t, metal ? 6 : 5);
+}
+
 // ── 그리기 ──
 export function newBuf() {
   const n = FW * FH;
-  return { mat: new Array(n).fill(null), tone: new Int8Array(n), depth: new Float32Array(n).fill(-1e9), part: new Array(n).fill(null), fixed: new Array(n).fill(null), pat: new Uint8Array(n) };
+  return { mat: new Array(n).fill(null), tone: PAINT ? new Float32Array(n) : new Int8Array(n), depth: new Float32Array(n).fill(-1e9), part: new Array(n).fill(null), fixed: new Array(n).fill(null), pat: new Uint8Array(n) };
 }
 function bbox(pr) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -277,7 +309,7 @@ export function raycast(buf, prims, M) {
   const boxes = prims.map(bbox);
   for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
     let best = null, bp = null;
-    const O = fromView([x + 0.5 - X0, Y0 - (y + 0.5), 400]);
+    const O = fromView([x + 0.5 - X0, Y0 - (y + 0.5), 400 * Q]);
     for (let k = 0; k < prims.length; k++) {
       const b = boxes[k];
       if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
@@ -293,14 +325,15 @@ export function raycast(buf, prims, M) {
     if (mat === bp.mat && bp.pat) { const r = bp.pat(best.pl, bp); if (r) { if (r.mat) mat = r.mat; dt = r.dt ?? 0; buf.pat[i] = 1; } }
     if (best.edge === 'cut' && !bp.trim) dt -= 1;
     if (!M[mat]) throw new Error(`재질 없음: ${mat}`);
-    const t = toneOf(M[mat].kind, N) + dt - (bp.far ? 1 : 0);
-    buf.mat[i] = mat; buf.tone[i] = clamp(t, 1, 6); buf.depth[i] = (400 / SCALE - best.t) * SCALE; buf.part[i] = bp.part;
+    const t = (PAINT ? toneSoft(M[mat].kind, N) : toneOf(M[mat].kind, N)) + dt - (bp.far ? 1 : 0);
+    buf.mat[i] = mat; buf.tone[i] = clamp(t, 1, 6); buf.depth[i] = (400 * Q / SCALE - best.t) * SCALE; buf.part[i] = bp.part;
   }
 }
 /** 얇은 것(자루·고삐·깃·꼬리털): 화면에서 w화소 굵기 선. color(s, k) → [재질, 단]; s = 길이 비율, k = 가로 위치(−는 밝은 쪽). */
 export function stroke(buf, pts, w, color, part = 'line', bias = 0.6) {
   const P = pts.map(proj);
-  const W = Array.isArray(w) ? w : P.map(() => w);
+  const W = (Array.isArray(w) ? w : P.map(() => w)).map(v => v * Q);
+  bias *= Q;
   let total = 0; const segs = [];
   for (let i = 0; i + 1 < P.length; i++) { const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); segs.push(l); total += l; }
   let acc = 0;
@@ -333,14 +366,53 @@ export function bezier(c, n = 14) {
 }
 /** 한 화소(얼굴 이목구비 등): 보이는 자리일 때만. */
 export function dotAt(buf, p, color, parts, dx = 0, dy = 0) {
-  const [X, Y, Z] = proj(p), x = Math.floor(X) + dx, y = Math.floor(Y) + dy;
-  if (x < 0 || y < 0 || x >= FW || y >= FH) return;
-  const i = y * FW + x;
-  if (!parts.includes(buf.part[i]) || Math.abs(buf.depth[i] - Z) > 3) return;
-  buf.fixed[i] = color;
+  const [X, Y, Z] = proj(p);
+  const x0 = Q === 1 ? Math.floor(X) + dx : Math.round(X - Q / 2) + dx * Q, y0 = Q === 1 ? Math.floor(Y) + dy : Math.round(Y - Q / 2) + dy * Q;
+  for (let y = y0; y < y0 + Q; y++) for (let x = x0; x < x0 + Q; x++) {
+    if (x < 0 || y < 0 || x >= FW || y >= FH) continue;
+    const i = y * FW + x;
+    if (!parts.includes(buf.part[i]) || Math.abs(buf.depth[i] - Z) > 3 * Q) continue;
+    buf.fixed[i] = color;
+  }
+}
+/**
+ * 채색 모드 얼굴 그리기: 모형 점들을 화면에 찍어 다각형을 칠한다(눈·눈동자). 보이는 parts 위, 깊이가 tol 안인 곳만.
+ */
+export function fillAt(buf, pts, color, parts, tol = 3) {
+  const P = pts.map(proj), Z = P.reduce((s, p) => s + p[2], 0) / P.length;
+  const ys = P.map(p => p[1]), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(FH - 1, Math.ceil(Math.max(...ys)));
+  for (let y = y0; y <= y1; y++) {
+    const cy = y + 0.5, xs = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      if ((a[1] <= cy) !== (b[1] <= cy)) xs.push(a[0] + ((cy - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+    }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k] - 0.5)); x <= Math.min(FW - 1, Math.floor(xs[k + 1] - 0.5)); x++) {
+      const i = y * FW + x;
+      if (parts.includes(buf.part[i]) && Math.abs(buf.depth[i] - Z) <= tol * Q) buf.fixed[i] = color;
+    }
+  }
+}
+/** 채색 모드 얼굴 선(눈꺼풀·눈썹·입): 굵기(도트 화소 단위, 점마다)가 있는 둥근 선. */
+export function lineAt(buf, pts, w, color, parts, tol = 3) {
+  // 점 하나면 그 자리에 둥근 점(눈의 빛 등).
+  const P = (pts.length === 1 ? [pts[0], pts[0]] : pts).map(proj), W = Array.isArray(w) ? (w.length === 1 ? [w[0], w[0]] : w) : P.map(() => w);
+  for (let s = 0; s + 1 < P.length; s++) {
+    const a = P[s], b = P[s + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+    for (let j = 0; j <= n; j++) {
+      const f = j / n, X = a[0] + (b[0] - a[0]) * f, Y = a[1] + (b[1] - a[1]) * f, Z = a[2] + (b[2] - a[2]) * f, r = ((W[s] + (W[s + 1] - W[s]) * f) * Q) / 2;
+      for (let y = Math.floor(Y - r); y <= Math.ceil(Y + r); y++) for (let x = Math.floor(X - r); x <= Math.ceil(X + r); x++) {
+        if (x < 0 || y < 0 || x >= FW || y >= FH || (x + 0.5 - X) ** 2 + (y + 0.5 - Y) ** 2 > r * r) continue;
+        const i = y * FW + x;
+        if (parts.includes(buf.part[i]) && Math.abs(buf.depth[i] - Z) <= tol * Q) buf.fixed[i] = color;
+      }
+    }
+  }
 }
 /** 앞뒤로 겹친 부위 경계에 뒤쪽 재질의 어두운 선, 드리운 그늘, 외톨이 화소 정리, 바깥선. */
 export function finish(buf, M) {
+  if (PAINT) return finishPaint(buf, M);
   const at = (x, y) => (x < 0 || y < 0 || x >= FW || y >= FH ? -1 : y * FW + x);
   const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const line = [];
@@ -381,11 +453,90 @@ export function finish(buf, M) {
   for (const [x, y, c] of out) cv.set(x, y, c);
   return cv;
 }
-/** 무기 궤적(바깥선 뒤에 얹는다). */
-export function slash(cv, cx, cy, r, from, to) {
-  for (let i = 0, n = 40; i <= n; i++) {
+/** 무기 궤적(바깥선 뒤에 얹는다). 채색 모드는 Q배 굵기·간격으로 찍는다(put이 Q칸 점을 찍는다). */
+export function slash(cv, cx, cy, r, from, to, put = (x, y, c) => cv.set(x, y, c)) {
+  for (let i = 0, n = 40 * Q; i <= n; i++) {
     const a = (from + ((to - from) * i) / n) * R2D, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.8;
     const fade = i / n;
-    for (let k = 0; k < 3; k++) cv.set(x - Math.cos(a) * k, y - Math.sin(a) * k * 0.8, k === 0 ? '#ffffff' : k === 1 ? (fade > 0.3 ? '#fff2c8' : '#ffffff') : '#e8c060');
+    for (let k = 0; k < 3; k++) put(x - Math.cos(a) * k * Q, y - Math.sin(a) * k * 0.8 * Q, k === 0 ? '#ffffff' : k === 1 ? (fade > 0.3 ? '#fff2c8' : '#ffffff') : '#e8c060');
   }
+}
+
+// ── 채색 모드 마무리 ──
+const rgbOf = hex => { const n = parseInt(hex.slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const RGB_CACHE = new Map();
+const rampRgb = m => { let r = RGB_CACHE.get(m.ramp); if (!r) { r = m.ramp.map(rgbOf); RGB_CACHE.set(m.ramp, r); } return r; };
+/**
+ * 큰 그림(Q배)을 칠하고 ss×ss 평균으로 줄이는 캔버스. set은 불투명 한 화소(효과용), rgba는 줄인 결과를 준다.
+ */
+export class HiCanvas {
+  constructor(w, h, ss) { this.w = w; this.h = h; this.ss = ss; this.px = new Float32Array(w * h * 4); }
+  setRgb(x, y, r, g, b, a = 1) { const i = (y * this.w + x) * 4; this.px[i] = r; this.px[i + 1] = g; this.px[i + 2] = b; this.px[i + 3] = a; }
+  set(x, y, c) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return; const [r, g, b] = rgbOf(c); this.setRgb(x, y, r, g, b); }
+  /** 줄인 RGBA(곱한 알파로 평균 내어 가장자리에 검은 테가 끼지 않게). */
+  rgba(alpha = 1) {
+    const s = this.ss, W = Math.floor(this.w / s), H = Math.floor(this.h / s), out = new Uint8Array(W * H * 4), n = s * s;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) {
+        const i = ((y * s + dy) * this.w + x * s + dx) * 4, A = this.px[i + 3];
+        r += this.px[i] * A; g += this.px[i + 1] * A; b += this.px[i + 2] * A; a += A;
+      }
+      const o = (y * W + x) * 4;
+      if (a > 0) { out[o] = Math.round(r / a); out[o + 1] = Math.round(g / a); out[o + 2] = Math.round(b / a); out[o + 3] = Math.round((255 * alpha * a) / n); }
+    }
+    return out;
+  }
+}
+/**
+ * 채색 마무리: 앞뒤로 겹친 부위 경계의 가는 먹선(Q의 0.55배), 위 부위가 드리운 부드러운 그늘,
+ * 실수 명암을 7단 색 사이에서 섞어 칠하기, 바깥 윤곽(Q의 1.1배 굵기, 재질 가장 어두운 색과 먹을 섞음).
+ */
+function finishPaint(buf, M) {
+  const at = (x, y) => (x < 0 || y < 0 || x >= FW || y >= FH ? -1 : y * FW + x);
+  const LL = Math.max(1, Math.round(0.55 * Q)), DEP = 2.5 * Q;
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const line = new Uint8Array(FW * FH);
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+    const i = y * FW + x;
+    if (!buf.mat[i] || buf.part[i] === 'fx') continue;
+    out: for (const [dx, dy] of DIRS) for (let d = 1; d <= LL; d++) {
+      const j = at(x + dx * d, y + dy * d);
+      if (j >= 0 && buf.mat[j] && buf.part[j] !== buf.part[i] && buf.part[j] !== 'fx' && buf.depth[j] > buf.depth[i] + DEP) { line[i] = 1; break out; }
+    }
+  }
+  const tone = Float32Array.from(buf.tone);
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+    const i = y * FW + x;
+    if (!buf.mat[i] || line[i] || buf.part[i] === 'fx') continue;
+    for (const [dx, dy] of [[0, -1], [1, -1], [0, -2], [1, -2], [2, -2], [1, -3]]) {
+      const j = at(x + Math.round(dx * Q), y + Math.round(dy * Q)); // 초상화는 Q가 정수가 아니다
+      if (j >= 0 && buf.mat[j] && buf.part[j] !== buf.part[i] && buf.depth[j] > buf.depth[i] + 2 * Q) { tone[i] = Math.max(1, tone[i] - 0.85); break; }
+    }
+  }
+  const cv = new HiCanvas(FW, FH, 1);
+  for (let i = 0; i < FW * FH; i++) {
+    if (!buf.mat[i]) continue;
+    const x = i % FW, y = Math.floor(i / FW);
+    if (buf.fixed[i] && !line[i]) { cv.set(x, y, buf.fixed[i]); continue; }
+    const R = rampRgb(M[buf.mat[i]]);
+    if (line[i]) { const c = R[0]; cv.setRgb(x, y, c[0] * 0.8 + 27 * 0.2, c[1] * 0.8 + 18 * 0.2, c[2] * 0.8 + 20 * 0.2); continue; }
+    const t = clamp(tone[i], 0, 6), k = Math.min(5, Math.floor(t)), f = t - k, a = R[k], b = R[k + 1];
+    cv.setRgb(x, y, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
+  }
+  // 바깥 윤곽: 비어 있는 화소에서 반지름 OL 안에 칠한 화소가 있으면 그 재질의 가장 어두운 색과 먹을 반씩.
+  const OL = 1.1 * Q, r = Math.ceil(OL), ink = rgbOf(INK);
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+    if (buf.mat[y * FW + x]) continue;
+    let best = null, bl = 1e9;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (dx * dx + dy * dy > OL * OL) continue;
+      const j = at(x + dx, y + dy);
+      if (j < 0 || !buf.mat[j] || buf.part[j] === 'fx') continue;
+      const c = rampRgb(M[buf.mat[j]])[0], l = c[0] + c[1] + c[2];
+      if (l < bl) { bl = l; best = c; }
+    }
+    if (best) cv.setRgb(x, y, (best[0] + ink[0]) / 2, (best[1] + ink[1]) / 2, (best[2] + ink[2]) / 2);
+  }
+  return cv;
 }
