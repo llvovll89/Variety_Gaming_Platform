@@ -13,9 +13,19 @@ export let FW = 96, FH = 120;
  *  - 채색: 출력 밀도 × 초과 표본(ss)만큼 크게 그려(Q) 명암을 부드러운 띠로 잇고, 먹선을 굵기 있는 선으로 두른 뒤
  *    ss×ss 칸을 평균 내어 줄인다(가장자리가 매끈해진다). 화소 단위로 정한 굵기·간격(선·그늘·깊이 차)은 모두 Q를 곱한다.
  */
-let Q = 1, PAINT = false;
+let Q = 1, PAINT = false, V2 = false;
 export const res = () => Q;
 export const painting = () => PAINT;
+/**
+ * 2차 도트 스타일(2026-12-09, 기본. looks.ts에서 rig: 'v1'인 기준 조운만 끈다). 기준 장수 조운과 같은 밀도(96×120)·명암 7단을 쓰되
+ * 갑옷을 판 단위(흉갑·견갑·팔다리 통판·무릎 덮개·나뉜 치마 갑옷)로 그리고, 몸을 조금 길고 가늘게 한다.
+ * frame이 캐릭터마다 켜고 끈다(끈 캐릭터의 출력은 예전과 같다).
+ */
+export const v2 = () => V2 && !PAINT;
+export const setStyle = on => { V2 = !!on; };
+/** v2 명암: 명암 폭·채도를 1.1배, 바깥선 먹색을 조금 더, 금속 반짝임 문턱을 조금 낮게, 그늘 색조를 1.2배 더 돌린다. */
+const LX0 = { con: 1, sat: 1, ol: 0.5, spec: 0.5, hue: 1 }, LXV2 = { con: 1.1, sat: 1.1, ol: 0.55, spec: 0.45, hue: 1.2 };
+const lx = () => (v2() ? LXV2 : LX0);
 export function setRes(q = 1, paint = false, bw = 96, bh = 120) { Q = q; PAINT = paint; FW = Math.round(bw * q); FH = Math.round(bh * q); }
 const R2D = Math.PI / 180;
 export { R2D };
@@ -78,15 +88,20 @@ const turn = (h, target, deg) => { const d = ((target - h + 540) % 360) - 180; r
 /** 7단: [먹선용 가장 어두운, 그늘, 반그늘, 바탕, 밝은 면, 하이라이트, 반짝임]. */
 export function ramp7(hex, kind) {
   let [h, s, l] = toHsl(hex);
-  const metal = kind === 'metal' || kind === 'gold';
-  l = clamp(l, 0.2, 0.82);
-  const down = metal ? [0.42, 0.29, 0.15] : [0.36, 0.24, 0.12], up = metal ? [0.12, 0.24, 0.36] : [0.09, 0.18, 0.28];
+  const metal = kind === 'metal' || kind === 'gold', X = lx();
+  s = Math.min(1, s * X.sat);
+  // 대비를 키우면(con > 1) 흰 재질이 하얗게 날아가 판 구조가 사라진다. 바탕을 조금 낮추고 가장 밝은 단을 0.96에서 멈춘다.
+  const strong = X.con > 1;
+  l = clamp(l, 0.2, strong ? 0.72 : 0.82);
+  const down = (metal ? [0.42, 0.29, 0.15] : [0.36, 0.24, 0.12]).map(v => v * X.con);
+  let up = (metal ? [0.12, 0.24, 0.36] : [0.09, 0.18, 0.28]).map(v => v * X.con);
+  if (strong && l + up[2] * (1.25 - l) > 0.96) { const f = (0.96 - l) / (up[2] * (1.25 - l)); up = up.map(v => v * f); }
   const shadowHue = kind === 'gold' ? 15 : 250, lightHue = kind === 'metal' ? 200 : 52;
   const out = [];
   for (let i = 0; i < 3; i++) {
     const t = (3 - i) / 3;
     if (kind === 'skin') { out.push(fromHsl(turn(h, 12, 14 * t), s * (0.82 - 0.1 * t), l - down[i] * (0.5 + l))); continue; }
-    out.push(fromHsl(s > 0.06 || kind === 'metal' ? turn(h, shadowHue, 26 * t) : h, Math.min(1, (s + (kind === 'metal' ? 0.08 : 0)) * (1 + 0.12 * t)), l - down[i] * (0.55 + l)));
+    out.push(fromHsl(s > 0.06 || kind === 'metal' ? turn(h, shadowHue, 26 * t * X.hue) : h, Math.min(1, (s + (kind === 'metal' ? 0.08 : 0)) * (1 + 0.12 * t)), l - down[i] * (0.55 + l)));
   }
   out.push(hex);
   for (let i = 0; i < 3; i++) {
@@ -264,7 +279,7 @@ function toneOf(kind, N) {
   let t;
   if (kind === 'metal' || kind === 'gold') {
     t = lum < 0.3 ? 1 : lum < 0.46 ? 2 : lum < 0.62 ? 3 : lum < 0.8 ? 4 : 5;
-    if (Math.max(0, dot(N, HH)) ** 26 > 0.5) t = 6;
+    if (Math.max(0, dot(N, HH)) ** 26 > lx().spec) t = 6;
   } else {
     t = lum < 0.3 ? 1 : lum < 0.5 ? 2 : lum < 0.74 ? 3 : lum < 0.9 ? 4 : 5;
     if (kind === 'hair' && Math.max(0, dot(N, HH)) ** 12 > 0.55) t = 4;
@@ -416,12 +431,14 @@ export function finish(buf, M) {
   const at = (x, y) => (x < 0 || y < 0 || x >= FW || y >= FH ? -1 : y * FW + x);
   const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const line = [];
+  // v2: 재질이 다른 부위끼리는 조금만 앞에 있어도 경계선(얼굴·투구, 손·갑옷, 팔·몸통).
+  const edgeMat = v2() ? 0.9 : 2.5;
   for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
     const i = y * FW + x;
     if (!buf.mat[i] || buf.part[i] === 'fx') continue;
     for (const [dx, dy] of N4) {
       const j = at(x + dx, y + dy);
-      if (j >= 0 && buf.mat[j] && buf.part[j] !== buf.part[i] && buf.part[j] !== 'fx' && buf.depth[j] > buf.depth[i] + 2.5) { line.push(i); break; }
+      if (j >= 0 && buf.mat[j] && buf.part[j] !== buf.part[i] && buf.part[j] !== 'fx' && buf.depth[j] > buf.depth[i] + (buf.mat[j] !== buf.mat[i] ? edgeMat : 2.5)) { line.push(i); break; }
     }
   }
   for (const i of line) { buf.tone[i] = 0; buf.fixed[i] = null; }
@@ -429,7 +446,8 @@ export function finish(buf, M) {
   for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
     const i = y * FW + x;
     if (!buf.mat[i] || buf.tone[i] <= 1 || buf.part[i] === 'fx') continue;
-    for (const [dx, dy] of [[0, -1], [1, -1], [0, -2], [1, -2], [2, -2], [1, -3]]) {
+    // v2: 얼굴에는 바로 위 한 줄만 그늘을 드리운다(투구 밑 눈가가 시커멓게 묻히지 않게).
+    for (const [dx, dy] of v2() && buf.part[i] === 'head' ? [[0, -1]] : [[0, -1], [1, -1], [0, -2], [1, -2], [2, -2], [1, -3]]) {
       const j = at(x + dx, y + dy);
       if (j >= 0 && buf.mat[j] && buf.part[j] !== buf.part[i] && buf.depth[j] > buf.depth[i] + 2) { shade.push(i); break; }
     }
@@ -448,7 +466,7 @@ export function finish(buf, M) {
     if (buf.mat[y * FW + x]) continue;
     let best = null;
     for (const [dx, dy] of N4) { const j = at(x + dx, y + dy); if (j >= 0 && buf.mat[j] && buf.part[j] !== 'fx') { const c = M[buf.mat[j]].ramp[0]; if (!best || c < best) best = c; } }
-    if (best) out.push([x, y, mix(best, INK, 0.5)]);
+    if (best) out.push([x, y, mix(best, INK, lx().ol)]);
   }
   for (const [x, y, c] of out) cv.set(x, y, c);
   return cv;

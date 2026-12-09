@@ -1,6 +1,6 @@
 // 3세대 리그의 무기: 손(grip)과 방향(u, 날 쪽)을 받아 입체와 얇은 선(자루·시위·술)을 만든다.
 // 날은 화면과 나란히 눕혀(넓은 면이 관객을 보게) 칸이 작아도 모양이 읽히게 한다. 자루 선은 광선 칠 뒤에 긋는다.
-import { add, basisX, basisY, box, cross, cyl, ell, len, mul, nrm, place, rod, scaleAt, stroke, sub, then, TOWARD } from './r3core.mjs';
+import { add, basisX, basisY, box, cross, cyl, ell, len, mul, nrm, place, rod, scaleAt, stroke, sub, then, TOWARD, v2 } from './r3core.mjs';
 import { GROUND } from './r3person.mjs';
 
 /** 장병기 자루: 밝은 쪽·어두운 쪽 두 줄, ★3부터 금 고리. */
@@ -29,7 +29,9 @@ function frameOf(u) {
 function sword(P, grip, u, star, len0 = 7.2, part = 'blade') {
   const { w, nb } = frameOf(u), ax = [nrm(u), w, nb], at = k => add(grip, mul(nrm(u), k));
   const fit = star >= 3 ? 'gold' : 'steelDark';
-  P.push(ell(at(2.4 + len0), [len0, 0.95, 0.35], { mat: 'steel', ax, part, pat: p => (Math.abs(p[1]) < 0.28 ? { dt: 1 } : null) }));
+  // v2: 날 한쪽은 밝고 다른 쪽은 그늘, 가운데 피홈(가는 그늘 줄), 날끝 빛.
+  const sharp = v2();
+  P.push(ell(at(2.4 + len0), [len0, sharp ? 1.05 : 0.95, 0.35], { mat: 'steel', ax, part, pat: sharp ? (p => (p[1] > 0.42 ? { dt: 2 } : p[1] < -0.42 ? { dt: -1 } : Math.abs(p[1]) < 0.14 && p[0] < len0 * 0.55 ? { dt: -2 } : p[0] > len0 * 0.75 ? { dt: 1 } : null)) : p => (Math.abs(p[1]) < 0.28 ? { dt: 1 } : null) }));
   P.push(ell(at(1.9), [0.6, 2.3, 1], { mat: fit, ax, part: 'guard' }));
   P.push(ell(at(-0.4), [2.1, 0.65, 0.65], { mat: 'leather', ax, part: 'hilt' }));
   P.push(ell(at(-2.9), [0.9, 0.9, 0.9], { mat: fit, ax, part: 'hilt' }));

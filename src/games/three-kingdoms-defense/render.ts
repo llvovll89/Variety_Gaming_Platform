@@ -225,8 +225,9 @@ function paintGround(ctx: Ctx, v: View) {
         // 다진 흙. 칸마다 왼쪽·위는 밝은 턱, 오른쪽·아래는 어두운 골이라 격자가 읽힌다.
         const n = 0.5 * vnoise(x, y, 8, 9) + 0.5 * hash(x, y, 9);
         c = CAMP[tone(n, x, y, CAMP.length)];
-        if (px === 0 || py === 0) c = rgb('#94785a');
-        if (px === T - 1 || py === T - 1) c = rgb('#3c2c1c');
+        // 2026-12-09: 턱·골을 바탕 흙빛 쪽으로 30% 섞어 대비를 낮췄다(인물이 격자선보다 먼저 읽히게).
+        if (px === 0 || py === 0) c = rgb('#886d50');
+        if (px === T - 1 || py === T - 1) c = rgb('#4a3825');
       } else {
         // 물: 가로로 길게 늘인 잡음이 물결이 된다. 윗변은 흙 둑.
         const n = 0.6 * vnoise(x * 0.35, y * 2, 10, 6) + 0.4 * hash(x, y, 11);
@@ -529,6 +530,12 @@ function facing(unit: Unit, r: number, c: number, shot: Shot | null) {
 }
 /** 공격 때 과녁 쪽으로 몸을 내미는 거리(장수 칸 화소): 휘두르는 동안 나갔다가 돌아온다. */
 const LUNGE_PX = 2.5;
+/**
+ * 전장 인물(아군·적) 표시 배율. 시트는 칸(24)보다 큰 32×40 자리에 그려져 있고, 이걸 다시 키운다.
+ * 2026-12-09 리뉴얼에서 1.3배·1.5배를 실제 배율로 견줘 정했다(문서: three-kingdoms-defense-renewal.md).
+ * 발 위치는 그대로 두고 발을 기준으로 키운다.
+ */
+export const UNIT_K = 1.3;
 
 /**
  * 장수 하나. shot은 방금 친 공격(없으면 서 있다): 공격 동작을 고르고 과녁 쪽(좌우·앞뒤)을 본다(facing).
@@ -557,24 +564,26 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   }
   const img = sprite(unit.id, look, frame, { star });
   const bob = sheet ? 0 : Math.floor(t * 1.6 + unit.uid * 0.37) % 2 === 0 ? 0 : -1;
-  const x = Math.round(gx(v, c + 0.5) - SPRITE_W / 2), feet = gy(v, r + 1) - 3;
-  const y = feet - FEET_Y + bob;
+  // 크기·발밑 표시는 세계 화소에 맞춰 반올림한다(반 화소 자리의 테·그림자가 번지지 않게).
+  const K = UNIT_K, w = Math.round(SPRITE_W * K), h = Math.round(SPRITE_H * K);
+  const x = Math.round(gx(v, c + 0.5) - w / 2), feet = gy(v, r + 1) - 3;
+  const y = Math.round(feet - FEET_Y * K) + bob;
   const fp = footprint(look);
-  const fx = flip ? SPRITE_W - fp.x - fp.w : fp.x;
-  footShadow(ctx, x + fx, fp.w, feet);
-  factionRing(ctx, x + fx, fp.w, feet, unitColor(unit.id));
-  if (awake) awakeAura(ctx, x + fx, fp.w, feet, t, unit.uid);
-  if (unit.grade >= MAX_GRADE) starAura(ctx, x + fx, fp.w, feet, t, unit.uid);
-  const put = () => (sheet ? blit(ctx, sheet, 0, 0, SPRITE_W, SPRITE_H) : ctx.drawImage(img, 0, 0));
+  const fx = Math.round((flip ? SPRITE_W - fp.x - fp.w : fp.x) * K), fw = Math.round(fp.w * K);
+  footShadow(ctx, x + fx, fw, feet);
+  factionRing(ctx, x + fx, fw, feet, unitColor(unit.id));
+  if (awake) awakeAura(ctx, x + fx, fw, feet, t, unit.uid);
+  if (unit.grade >= MAX_GRADE) starAura(ctx, x + fx, fw, feet, t, unit.uid);
+  const put = () => (sheet ? blit(ctx, sheet, 0, 0, w, h) : ctx.drawImage(img, 0, 0, w, h));
   if (!hold) {
     ctx.save();
-    if (flip) { ctx.translate(x + lx + SPRITE_W, y + ly); ctx.scale(-1, 1); } else ctx.translate(x + lx, y + ly);
+    if (flip) { ctx.translate(x + lx + w, y + ly); ctx.scale(-1, 1); } else ctx.translate(x + lx, y + ly);
     put();
     ctx.restore();
   }
-  const mirror = (px: number) => (flip ? x + SPRITE_W - px : x + px);
+  const mirror = (px: number) => (flip ? x + w - px * K : x + px * K);
   if (!ov) return;
-  ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade, keep: unit.keep });
+  ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * K - 3, grade: unit.grade, keep: unit.keep });
 }
 
 /** 고른 유닛 발밑의 금빛 타원 고리(가로 반지름 10, 세로 4). 안쪽은 옅게 채운다. */
@@ -673,7 +682,9 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   // 길을 따라 위로 가면 등을 보인다(걷기 뒷모습).
   const p = enemyPos(e), ahead = pathPoint(e.d + 0.3);
   const up = ahead.y < p.y - 0.01;
-  const sheet = sheetFrame(id, enemyStar(id), stunned ? 'idle' : up ? 'walkBack' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
+  // 맞은 직후 HIT_POSE초는 맞는 동작(움찔)으로 바꿔 그리고 한 화소 뒤로 밀린다(앞을 보고 걸을 때만. 등을 보이면 걷기 그대로).
+  const flinch = bt - e.hitAt < HIT_POSE && !up;
+  const sheet = flinch ? sheetFrame(id, enemyStar(id), 'hit', bt - e.hitAt < HIT_POSE / 2 ? 0 : 1) : sheetFrame(id, enemyStar(id), stunned ? 'idle' : up ? 'walkBack' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
   // 시트를 읽는 중이면 몸만 비워 두고 그림자·체력·상태·이름은 그린다(작은 코드 도트가 보였다가 바뀌지 않게).
   const hold = !sheet && sheetLoading(id);
   const frame: Frame = Math.floor(t * 5 + e.eid) % 2 ? 'walk' : 'idle';
@@ -682,8 +693,8 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const faceLeft = ahead.x < p.x - 0.01 || (Math.abs(ahead.x - p.x) < 0.01 && p.x < 0);
   // 등급 있는 적(희귀·정예·전설)은 조금 크고 발밑에 등급 빛 고리를 두른다.
   const tier = ENEMY_TIERS[e.tier ?? 0];
-  const k = info.boss ? 1.4 : 1 + (e.tier ?? 0) * 0.07;
-  const cx = gx(v, p.x), feet = gy(v, p.y) + 8;
+  const k = (info.boss ? 1.4 : 1 + (e.tier ?? 0) * 0.07) * UNIT_K;
+  const cx = gx(v, p.x) + (flinch && sheet ? (faceLeft ? 1 : -1) : 0), feet = gy(v, p.y) + 8;
   const w = SPRITE_W * k, h = SPRITE_H * k;
   const x = Math.round(cx - w / 2), y = Math.round(feet - FEET_Y * k);
   footShadow(ctx, Math.round(cx - 7 * k), Math.round(14 * k), feet);
@@ -709,6 +720,32 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
     if (info.boss) ov.names.push({ x: cx, y: by - 3, text: info.name });
   }
 }
+
+/** 맞는 동작을 보이는 시간(초). */
+const HIT_POSE = 0.12;
+/** 쓰러짐 네 프레임에 걸리는 시간과, 그 뒤 누운 채 흐려지는 시간(초). 합이 엔진의 효과 수명(1초)보다 짧아야 한다. */
+const FALL = 0.5, FADE = 0.4;
+type Fallen = Extract<RunState['fx'][number], { kind: 'poof' }>;
+/** 쓰러진 적 하나(poof에 foe가 있을 때). 시트가 없으면 그리지 않는다(먼지만 남는다). */
+function drawFallen(ctx: Ctx, v: View, f: Fallen, age: number) {
+  if (!f.foe || f.d === undefined) return;
+  const id = `enemy-${f.foe}`;
+  const frame = sheetFrame(id, enemyStar(id), 'death', Math.min(3, Math.floor((age / FALL) * 4)));
+  if (!frame) return;
+  const k = (f.boss ? 1.4 : 1 + (f.tier ?? 0) * 0.07) * UNIT_K;
+  const p = pathPoint(f.d), ahead = pathPoint(f.d + 0.3);
+  const faceLeft = ahead.x < p.x - 0.01 || (Math.abs(ahead.x - p.x) < 0.01 && p.x < 0);
+  const cx = gx(v, p.x), feet = gy(v, p.y) + 8, w = SPRITE_W * k, h = SPRITE_H * k;
+  const x = Math.round(cx - w / 2), y = Math.round(feet - FEET_Y * k);
+  ctx.save();
+  ctx.globalAlpha = age < FALL ? 1 : Math.max(0, 1 - (age - FALL) / FADE);
+  if (faceLeft) { ctx.translate(x + w, y); ctx.scale(-1, 1); } else ctx.translate(x, y);
+  blit(ctx, frame, 0, 0, w, h);
+  ctx.restore();
+}
+
+/** 피해 숫자: 만 단위는 「1.2만」처럼 줄인다. */
+const dmgText = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}만` : String(n));
 
 /** 적 등급 고리: 발밑 타원을 도트로 두르고, 한 점이 돌며 반짝인다. */
 function tierRing(ctx: Ctx, cx: number, feet: number, k: number, color: string, t: number) {
@@ -807,6 +844,40 @@ export interface DrawInput {
   dpr: number;
   /** 조합 짝이 될 수 있는 장수 칸(비취색 테로 깜빡인다). */
   marks?: { r: number; c: number }[];
+  /**
+   * 방금 일어난 칸 효과(age는 초). 합성·승급(rise: 등급 빛 기둥과 고리)과 배치(land: 발밑 먼지).
+   * 정비 중에는 판 시계가 멈춰 있어 엔진 효과(fx) 대신 화면 쪽 시계로 잰다.
+   */
+  pops?: { kind: 'rise' | 'land'; r: number; c: number; grade: number; age: number }[];
+  /** 여럿 고른 유닛 칸(금빛 테와 발밑 고리). */
+  group?: { r: number; c: number }[];
+  /** 끌어서 고르는 네모(캔버스 CSS 좌표). */
+  box?: { x0: number; y0: number; x1: number; y1: number } | null;
+}
+/** 칸 효과 길이(초). */
+export const POP_LIFE = { rise: 0.8, land: 0.3 } as const;
+
+/** 합성·승급: 등급 빛 고리가 발밑에서 퍼지고, 빛 기둥과 불티가 솟는다. 배치: 발밑 양옆으로 흙먼지. */
+function drawPops(ctx: Ctx, v: View, pops: NonNullable<DrawInput['pops']>) {
+  for (const p of pops) {
+    const cx = gx(v, p.c + 0.5), feet = gy(v, p.r + 1) - 3;
+    if (p.kind === 'land') {
+      const k = p.age / POP_LIFE.land, d = Math.round(3 + k * 8);
+      ctx.globalAlpha = 1 - k;
+      for (const s of [-1, 1]) { rect(ctx, cx + s * d - 1, feet - 1 - k * 3, 2, 2, '#c8b48a'); rect(ctx, cx + s * (d + 3) - 1, feet - k * 2, 2, 1, '#a8987a'); }
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    const k = Math.min(1, p.age / POP_LIFE.rise), col = GRADES[p.grade]?.color ?? '#ffd76a';
+    ctx.globalAlpha = 1 - k;
+    const R = 4 + k * 12;
+    for (let i = 0; i < 18; i++) { const an = (i / 18) * Math.PI * 2; rect(ctx, cx + Math.cos(an) * R - 1, feet + Math.sin(an) * R * 0.4 - 1, 2, 2, col); }
+    // 빛 기둥: 처음 0.4초 동안 발밑에서 머리 위까지 솟는다.
+    if (k < 0.5) { const hgt = Math.round(46 * Math.min(1, k * 4)); ctx.globalAlpha = 0.45 * (1 - k * 2); rect(ctx, cx - 3, feet - hgt, 6, hgt, col); rect(ctx, cx - 1, feet - hgt, 2, hgt, '#ffffff'); }
+    ctx.globalAlpha = 1 - k;
+    for (let i = 0; i < 8; i++) dot(ctx, cx + Math.round((hash(i, p.r * 9 + p.c, 95) - 0.5) * 20), feet - 6 - Math.round(k * (20 + hash(i, p.c, 96) * 24)), i % 2 ? '#ffffff' : col);
+    ctx.globalAlpha = 1;
+  }
 }
 
 let world: HTMLCanvasElement | null = null;
@@ -864,6 +935,15 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     footRing(ctx, gx(v, selected.c + 0.5), gy(v, selected.r + 1) - 1);
   }
 
+  for (const g of input.group ?? []) {
+    const x = gx(v, g.c), y = gy(v, g.r);
+    ctx.globalAlpha = 0.12; rect(ctx, x, y, T, T, '#e3b953');
+    ctx.globalAlpha = 0.8;
+    rect(ctx, x, y, T, 1, '#ffd76a'); rect(ctx, x, y + T - 1, T, 1, '#ffd76a'); rect(ctx, x, y, 1, T, '#ffd76a'); rect(ctx, x + T - 1, y, 1, T, '#ffd76a');
+    ctx.globalAlpha = 1;
+    footRing(ctx, gx(v, g.c + 0.5), gy(v, g.r + 1) - 1);
+  }
+
   if (input.marks?.length) {
     const on = Math.floor(t * 3) % 2 === 0;
     for (const m of input.marks) {
@@ -915,23 +995,33 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     } });
   }
   for (const e of s.enemies) actors.push({ y: gy(v, enemyPos(e).y) + 8, draw: () => drawEnemy(ctx, v, e, input.calm ? 0 : bt, bt, ov) });
+  // 움직임 줄이기(calm)에서는 쓰러지는 동작 없이 먼지만 남긴다.
+  if (!input.calm) for (const f of s.fx) if (f.kind === 'poof' && f.foe && bt - f.at < FALL + FADE) actors.push({ y: gy(v, f.y) + 7, draw: () => drawFallen(ctx, v, f, bt - f.at) });
   actors.sort((p, q) => p.y - q.y).forEach(a => a.draw());
+  if (input.pops?.length) drawPops(ctx, v, input.pops);
 
   if (drag) {
     // 손가락에 가리지 않게 발이 누른 자리보다 조금 위에 오도록.
     const look = LOOKS[drag.id];
-    const wx = Math.round((drag.x - v.offX) / v.scale - SPRITE_W / 2), wy = Math.round((drag.y - v.offY) / v.scale - FEET_Y + 4);
+    const dw = SPRITE_W * UNIT_K, dh = SPRITE_H * UNIT_K;
+    const wx = Math.round((drag.x - v.offX) / v.scale - dw / 2), wy = Math.round((drag.y - v.offY) / v.scale - FEET_Y * UNIT_K + 4);
     ctx.globalAlpha = 0.85;
     // 시트 장수는 끌려가는 동안 걷는다.
     const walk = sheetFrame(drag.id, lookStar(drag.grade), 'walk' satisfies SheetAnim, Math.floor(t * sheetFps(drag.id, 'walk', 8)));
-    if (walk) blit(ctx, walk, wx, wy, SPRITE_W, SPRITE_H);
-    else if (!sheetLoading(drag.id, lookStar(drag.grade))) ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy);
+    if (walk) blit(ctx, walk, wx, wy, dw, dh);
+    else if (!sheetLoading(drag.id, lookStar(drag.grade))) ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy, dw, dh);
     ctx.globalAlpha = 1;
   }
 
-  const texts: { x: number; y: number; text: string; color: string; age: number }[] = [];
+  const texts: { x: number; y: number; text: string; color: string; age: number; life?: number; small?: boolean }[] = [];
   for (const f of s.fx) {
     const age = bt - f.at;
+    if (f.kind === 'shot' && f.dmg !== undefined && age < (f.crit ? 0.8 : 0.45)) {
+      const ox = ((f.uid * 7) % 9) - 4, rise = input.calm ? 0 : age * (f.crit ? 16 : 22);
+      const x = gx(v, f.tx) + ox, y = gy(v, f.ty) - 14 - rise;
+      if (f.crit) texts.push({ x, y: y - 4, text: `회심 ${dmgText(f.dmg)}`, color: TEXT_TONE.crit, age, life: 0.8 });
+      else texts.push({ x, y, text: dmgText(f.dmg), color: '#f4eee0', age, life: 0.45, small: true });
+    }
     if (f.kind === 'shot' && age < 0.25) {
       const [ox, oy] = SHOT_FROM[shotDir(f)];
       const fx0 = gx(v, f.c + ox), fy0 = gy(v, f.r + oy);
@@ -961,7 +1051,6 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
           else { line(ctx, tx - 8, ty + 2, tx + 3, ty - 2, col); line(ctx, tx - 8, ty + 3, tx + 3, ty - 1, col); }
         }
       }
-      if (f.crit && age < 0.05) texts.push({ x: tx, y: ty - 10, text: '회심!', color: '#ff9a6a', age });
     } else if (f.kind === 'poof' && age < 0.45) {
       const x = gx(v, f.x), y = gy(v, f.y) + 4;
       const d = Math.round(age * (f.boss ? 50 : 26));
@@ -1052,14 +1141,22 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.lineWidth = 3; screen.strokeStyle = INK; screen.strokeText(n.text, sx(v, n.x), sy(v, n.y) - 8);
     screen.fillStyle = '#ffe27a'; screen.fillText(n.text, sx(v, n.x), sy(v, n.y) - 8);
   }
-  screen.font = `${Math.max(12, Math.round(v.scale * 6))}px ${PIXEL}`;
+  const big = `${Math.max(12, Math.round(v.scale * 6))}px ${PIXEL}`, small = `${Math.max(10, Math.round(v.scale * 4.4))}px ${PIXEL}`;
   for (const tx of texts) {
-    screen.globalAlpha = Math.max(0, 1 - tx.age / 0.9);
+    screen.font = tx.small ? small : big;
+    // 처음 절반은 또렷하게, 뒤 절반에 흐려진다.
+    const life = tx.life ?? 0.9;
+    screen.globalAlpha = Math.max(0, Math.min(1, 2 - (2 * tx.age) / life));
     screen.lineWidth = 3; screen.strokeStyle = INK; screen.strokeText(tx.text, sx(v, tx.x), sy(v, tx.y));
     screen.fillStyle = tx.color; screen.fillText(tx.text, sx(v, tx.x), sy(v, tx.y));
   }
   screen.globalAlpha = 1;
   skillPlates(screen, v, s, bt, where);
+  if (input.box) {
+    const { x0, y0, x1, y1 } = input.box, x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    screen.fillStyle = '#ffd76a22'; screen.fillRect(x, y, w, h);
+    screen.strokeStyle = '#ffd76a'; screen.lineWidth = 2; screen.setLineDash([6, 4]); screen.strokeRect(x + 1, y + 1, w - 2, h - 2); screen.setLineDash([]);
+  }
   screen.restore();
 }
 
