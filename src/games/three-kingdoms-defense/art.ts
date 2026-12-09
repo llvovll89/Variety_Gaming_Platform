@@ -281,7 +281,7 @@ export function sheetFrame(id: string, star: number, anim: SheetAnim, index: num
   if (!img) return null;
   const c = customOf(id);
   if (c) {
-    const a = customAnim(c, anim), k = c.density, sw = SPRITE_W * k, sh = SPRITE_H * k;
+    const a = customAnim(c, anim), k = c.density, sw = c.width * k, sh = SPRITE_H * k;
     const i = LOOP.has(anim) ? ((index % a.frames) + a.frames) % a.frames : Math.max(0, Math.min(a.frames - 1, index));
     return { img, sx: i * sw, sy: a.row * sh, sw, sh, density: k };
   }

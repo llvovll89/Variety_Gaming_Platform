@@ -26,10 +26,12 @@ const resOf = (s: Pick<RunState, 'grid'>, cap: number, drag?: { id: string; grad
 };
 /** 시트 한 프레임을 dw×dh 자리에 그린다. 그리는 곳보다 시트가 촘촘하면(3배 시트를 2배 캔버스에) 화소가 빠지지 않게 부드럽게 줄인다. */
 function blit(ctx: Ctx, f: NonNullable<ReturnType<typeof sheetFrame>>, dx: number, dy: number, dw: number, dh: number) {
-  const m = ctx.getTransform(), scale = Math.hypot(m.a, m.b) * (dw / f.sw);
+  // 따로 그린 도트는 프레임이 칸보다 넓을 수 있다(내지른 창): 칸 가운데에 맞춰 좌우로 넓혀 그린다.
+  const wide = f.sw / (SPRITE_W * f.density), x = dx - (dw * (wide - 1)) / 2, w = dw * wide;
+  const m = ctx.getTransform(), scale = Math.hypot(m.a, m.b) * (w / f.sw);
   const smooth = scale < 0.99;
   if (smooth) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
-  ctx.drawImage(f.img, f.sx, f.sy, f.sw, f.sh, dx, dy, dw, dh);
+  ctx.drawImage(f.img, f.sx, f.sy, f.sw, f.sh, x, dy, w, dh);
   if (smooth) ctx.imageSmoothingEnabled = false;
 }
 const INK = '#1b1512';

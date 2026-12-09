@@ -10,6 +10,7 @@ import { png } from '../scripts/three-kingdoms-defense-art/paint.mjs';
 import { readPng } from '../scripts/three-kingdoms-defense-art/pngread.mjs';
 import { bbox, crop, detectGrid, footOf, normalize, removeBackground } from '../scripts/three-kingdoms-defense-art/pixelfix.mjs';
 import { CELL, loadDefs, manifestTs, packUnit } from '../scripts/three-kingdoms-defense-art/units.mjs';
+import { cutSheet } from '../scripts/three-kingdoms-defense-art/gemini.mjs';
 
 const defs = await loadDefs();
 
@@ -144,6 +145,18 @@ test('packUnit refuses metadata that disagrees with data.ts or with the frame fo
   try { assert.match(packUnit(ghost, defs).errors.join(), /data\.ts에 없는/); } finally { rmSync(ghost, { recursive: true, force: true }); }
 });
 
+test('a frame may be wider than the cell by the same amount on both sides (a long spear thrust)', () => {
+  const dir = unitDir({ id: 'zhaoyun', density: 1, cell: [48, 40], pivot: [24, 39] }, { 'reference.png': upscale(doll(), 6) });
+  try {
+    const r = packUnit(dir, defs);
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.entry.width, 48);
+    assert.equal(r.sheet.W, 48);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const odd = unitDir({ id: 'zhaoyun', density: 3, cell: [100, 120] }, { 'reference.png': upscale(doll(), 6) });
+  try { assert.match(packUnit(odd, defs).errors.join(), /cell/); } finally { rmSync(odd, { recursive: true, force: true }); }
+});
+
 test('a lone reference.png becomes a still idle frame (warned), so a unit can be tried in game before animating', () => {
   const dir = unitDir({ id: 'zhaoyun' }, { 'reference.png': upscale(doll(), 6) });
   try {
@@ -163,7 +176,37 @@ test('game manifest (unitArt.ts) matches the source folders and the built files'
     const sheet = readFileSync(`public/art/three-kingdoms-defense/units/${id}.png`);
     const portrait = e.portrait ? readFileSync(`public/art/three-kingdoms-defense/units/${id}-portrait.png`) : '';
     assert.equal(e.v, createHash('sha1').update(sheet).update(portrait).digest('hex').slice(0, 8), `${id} manifest is stale: run units.mjs`);
-    assert.deepEqual([sheet.readUInt32BE(16), sheet.readUInt32BE(20)], [Math.max(...Object.values(e.anims).map(a => a.frames)) * 32 * e.density, e.rows.length * 40 * e.density]);
+    assert.deepEqual([sheet.readUInt32BE(16), sheet.readUInt32BE(20)], [Math.max(...Object.values(e.anims).map(a => a.frames)) * e.width * e.density, e.rows.length * 40 * e.density]);
   }
   assert.match(manifestTs({}), /export const UNIT_ART: Record<string, UnitArt> = \{\n\};/);
+});
+
+/** Gemini 판 흉내: 마젠타 바탕 2줄×4칸에 인물 8명, 공격 2번은 창이 길게, 왼쪽 위에 글자 덩어리. */
+function geminiSheet({ skip = -1 } = {}) {
+  const W = 1000, H = 560, data = new Uint8ClampedArray(W * H * 4);
+  for (let p = 0; p < W * H; p++) data.set([255, 0, 255, 255], p * 4);
+  const paint = (x0, y0, w, h, c) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) data.set([...c, 255], (y * W + x) * 4); };
+  paint(10, 10, 60, 16, [20, 20, 20]); // 「IDLE」 글자
+  for (let i = 0; i < 8; i++) {
+    if (i === skip) continue;
+    const ox = (i % 4) * 250 + 60, oy = (i < 4 ? 0 : 280) + 40, d = upscale(doll(), 7, { pad: 0, noise: 0 });
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) { const s = (y * d.w + x) * 4; if (d.data[s] !== 106 || d.data[s + 1] !== 168) data.set(d.data.subarray(s, s + 4), ((oy + y) * W + ox + x) * 4); }
+    if (i === 6) paint(ox + 120, oy + 90, 100, 6, [180, 180, 190]); // 내지른 창
+  }
+  return { w: W, h: H, data };
+}
+
+test('cutSheet splits a Gemini 2x4 sheet into 8 frames on one scale, feet centered, wider for a long thrust', () => {
+  const { frames, width } = cutSheet(geminiSheet(), { height: 92 });
+  assert.equal(frames.length, 8);
+  assert.ok(width > CELL[0] * 3 && (width - CELL[0] * 3) % 6 === 0, `width ${width}`);
+  for (const f of frames) {
+    assert.equal(f.w, width); assert.equal(f.h, 120); assert.equal(f.lost, 0);
+    const b = bbox(f);
+    assert.equal(b.y + b.h, 120, 'feet on the bottom row');
+  }
+  assert.equal(frames[0].tall, 92);
+  assert.ok(bbox(frames[6]).x + bbox(frames[6]).w > bbox(frames[0]).x + bbox(frames[0]).w + 20, 'the thrust reaches further right');
+  assert.equal(bbox(frames[0]).y, 120 - 92, 'the label blob is not part of idle 0');
+  assert.throws(() => cutSheet(geminiSheet({ skip: 5 })), /공격 1번 칸이 비었어요/);
 });
