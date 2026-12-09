@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/icons/ArrowLeft';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/icons/ArrowCounterClockwise';
@@ -631,7 +631,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 아직 띄우지 않은 각성 알림(장수 id). 맨 앞 것이 떠 있다. */
   const [awakenQueue, setAwakenQueue] = useState<{ id: string; n: number }[]>([]);
   const awakenCount = useRef(0);
-  const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; key: number; grade?: number } | null>(null);
+  /**
+   * 방금 뽑은 유닛들(uid와 들어간 대기열 칸): 그 카드가 등장 효과를 한 번 보여 준다. 하나씩 1.2초 뒤 지운다(연달아 뽑아도 앞 효과가 끊기지 않게).
+   * 카드가 그 칸을 떠나면 바로 효과 대상에서 빠진다(옮겼다 돌아와도 다시 튀지 않게). 뽑자마자 신화가 되어 격자로 간 경우는 알림만 뜬다.
+   */
+  const [drawn, setDrawn] = useState<{ uid: number; i: number }[]>([]);
+  /** 플레이어가 금을 쓰거나 돌려받으면(뽑기·강화·되돌리기·판매) 금 칸 곁에 잠깐 「−5」·「+8」. 처치 금·웨이브 보상(알림으로 뜬다)은 띄우지 않는다. */
+  const [goldDelta, setGoldDelta] = useState<{ d: number; key: number } | null>(null);
+  const showGold = useCallback((d: number) => { if (d) setGoldDelta({ d, key: Date.now() }); }, []);
   const [rewards, setRewards] = useState<RunRewards | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -678,6 +686,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   useEffect(() => { selectedRef.current = selected; mergeHoverRef.current = mergeHover; analysisRef.current = analysis; });
 
   const say = useCallback((text: string) => setToast({ text, key: Date.now() }), []);
+  useEffect(() => {
+    if (!goldDelta) return;
+    const id = window.setTimeout(() => setGoldDelta(null), 900);
+    return () => window.clearTimeout(id);
+  }, [goldDelta]);
   // 오늘의 출진 목표를 넘긴 순간 한 번 알린다. 도전 기록은 판이 끝나야 남는다.
   const goalSaid = useRef<RunState | null>(null);
   useEffect(() => {
@@ -1179,9 +1192,16 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (cur.gold < DRAW_COST) { say('금이 모자라요.'); return; }
     const unit = drawUnit(cur);
     if (!unit) { say('대기열이 꽉 찼어요. 격자에 세우거나 합성·판매해 주세요.'); return; }
-    if (unit.grade >= GENERAL_GRADE) say(`${gradedName(unit)}!`);
+    showGold(-DRAW_COST);
+    const i = cur.bench.findIndex(u => u?.uid === unit.uid);
+    if (i >= 0) {
+      setDrawn(d => [...d, { uid: unit.uid, i }]);
+      window.setTimeout(() => setDrawn(d => d.filter(x => x.uid !== unit.uid)), 1200);
+    }
+    // 장수(희귀 이상)는 등급색 알림으로 한 번 더 알린다. 전설·고대는 「등장!」.
+    if (unit.grade >= GENERAL_GRADE) setToast({ text: `${unit.grade >= MAX_GRADE - 1 ? '등장! ' : ''}${gradedName(unit)}`, key: Date.now(), grade: unit.grade });
     refresh();
-  }, [refresh, say]);
+  }, [refresh, say, showGold]);
 
   const doSell = useCallback(() => {
     const cur = run.current;
@@ -1192,10 +1212,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       say(`${gradedName(unit)} · 한 번 더 누르면 팔아요`);
       return;
     }
-    if (unit && sell(cur, selected)) { say(`${unitName(unit)} 판매 · 금 +${unitValue(unit)}`); setTip(null); }
+    const value = unit ? unitValue(unit) : 0;
+    if (unit && sell(cur, selected)) { say(`${unitName(unit)} 판매 · 금 +${value}`); showGold(value); setTip(null); }
     setSelected(null);
     refresh();
-  }, [selected, sellArmed, refresh, say]);
+  }, [selected, sellArmed, refresh, say, showGold]);
 
   /** 고른 격자 유닛을 대기열 빈칸(병영)으로 내린다. */
   const doToBench = useCallback(() => {
@@ -1262,9 +1283,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cost = upgradeCost(cur, group);
     if (cost === null) { say(`${UPGRADE_GROUPS[group].name} 강화는 끝까지 올렸어요.`); return; }
     if (!upgrade(cur, group)) { say('금이 모자라요.'); return; }
+    showGold(-cost);
     say(`${UPGRADE_GROUPS[group].name} 강화 ${cur.upgrades[group]}단계 · 공격력 +${Math.round(UPGRADE_ATK * cur.upgrades[group] * 100)}%`);
     refresh();
-  }, [refresh, say]);
+  }, [refresh, say, showGold]);
 
   /** 강화 한 단계를 되돌리고 그 단계 값의 80%를 돌려받는다. */
   const doUndoUpgrade = useCallback((group: number) => {
@@ -1272,9 +1294,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (!cur || !canManage(cur)) return;
     const back = upgradeRefund(cur, group);
     if (back === null || !undoUpgrade(cur, group)) return;
+    showGold(back);
     say(`${UPGRADE_GROUPS[group].name} 강화 되돌림 · ${cur.upgrades[group]}단계 · 금 +${back}`);
     refresh();
-  }, [refresh, say]);
+  }, [refresh, say, showGold]);
 
   /** 고른 유닛을 잠그거나 푼다(잠근 유닛은 합성 재료가 되지 않는다). */
   const doKeep = useCallback(() => {
@@ -1541,13 +1564,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       <header className="td-top td-top-play">
         <div className="td-top-left" role="status">
           <button type="button" className="td-icon td-back" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
-          <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined}>
+          <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined} data-warn={(s.hp > s.maxHp * 0.2 && s.hp <= s.maxHp * 0.5) || undefined}>
             <span className="td-chip-label">성</span>
             <b>{s.hp}</b><small>/{s.maxHp}</small>
             <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
           </span>
-          <span className="td-res"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b></span>
-          <span className="td-res td-res-units" title={`격자에 ${FIELD_MAX}명까지`}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">배치</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small></span>
+          <span className="td-res td-res-gold"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>
+            {goldDelta && <small key={goldDelta.key} className="td-gold-delta" data-up={goldDelta.d > 0 || undefined} aria-hidden="true">{goldDelta.d > 0 ? '+' : '−'}{Math.abs(goldDelta.d)}</small>}
+          </span>
+          <span className="td-res td-res-units" data-full={onGrid(s).length >= FIELD_MAX || undefined} title={`격자에 ${FIELD_MAX}명까지`}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">배치</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small></span>
           {s.daily && (
             <span className="td-res td-res-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={`${dailyName(s.daily)} 목표. 판이 끝나야 기록돼요`}>
               <CalendarCheckIcon size={14} weight={clearedOf(s) >= s.daily.goal ? 'fill' : 'regular'} aria-hidden="true" />
@@ -1569,7 +1594,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </ol>
           {plan && (
             <p className="td-gauge td-gauge-plan" data-soon={planLeft <= 5 || undefined} aria-live="off">
-              <i style={{ width: `${(s.planLeft / PREP_TIME) * 100}%` }} />
+              <i style={{ width: `${Math.min(1, s.planLeft / PREP_TIME) * 100}%` }} />
               <span>{planLeft === 0 && fieldEmpty ? '장수를 세우면 바로 출진해요' : <>출진까지 <b>{planLeft}</b>초</>}</span>
             </p>
           )}
@@ -1609,7 +1634,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label="축소" title="축소 (−)">−</button>
             <button type="button" className="td-zoom-fit" onClick={resetZoom} disabled={zoom === 1 && cam.current.panX === 0 && cam.current.panY === 0} aria-label="판에 맞추기" title="판에 맞추기 (0)">{Math.round(zoom * 100)}%</button>
           </div>
-          {toast && <p key={toast.key} className="td-toast" role="status">{toast.text}</p>}
+          {toast && <p key={toast.key} className="td-toast" role="status" data-grade={toast.grade ?? undefined}
+            style={toast.grade !== undefined ? { '--td-grade': GRADES[toast.grade].color } as CSSProperties : undefined}>{toast.text}</p>}
           {hint && !dragging && <p className="td-hint">{hint}</p>}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
 
@@ -1734,8 +1760,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             {Array.from({ length: BENCH }, (_, i) => {
               const unit = s.bench[i];
               const loc: Loc = { kind: 'bench', i };
+              // 방금 뽑혀 이 칸에 들어온 카드인가(등장 효과).
+              const fresh = !!unit && drawn.some(d => d.uid === unit.uid && d.i === i);
               return (
-                <button key={i} type="button" className="td-slot" aria-pressed={sameLoc(selected, loc)} data-bench={i} data-empty={!unit || undefined} data-keep={unit?.keep || undefined}
+                <button key={i} type="button" className="td-slot" aria-pressed={sameLoc(selected, loc)} data-bench={i} data-empty={!unit || undefined} data-new={fresh || undefined}
+                  data-tier={unit && fresh ? (unit.grade >= MAX_GRADE ? 'ancient' : unit.grade >= MAX_GRADE - 1 ? 'legend' : unit.grade >= GENERAL_GRADE ? 'rare' : 'common') : undefined} data-keep={unit?.keep || undefined}
                   data-hint={(unit && hint && !selected) || undefined}
                   data-merge={(mergeHover
                     ? mergeHover.some(l => sameLoc(l, loc))
@@ -1758,12 +1787,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   aria-describedby={unit && tip?.src === `bench-${i}` ? tipId : undefined}
                   style={unit ? { '--td-faction': unitColor(unit.id), '--td-grade': GRADES[unit.grade].color } as CSSProperties : undefined}
                   aria-label={unit ? `대기열 ${i + 1}: ${gradedName(unit)}${unit.keep ? ', 잠금' : mergeOpts.some(o => o.grade === unit.grade) ? ', 합성할 수 있어요' : ''}` : `대기열 ${i + 1}: 빈 자리`}>
-                  {unit && <>
+                  {unit && <Fragment key={unit.uid}>
+                    {fresh && <span className="td-slot-burst" aria-hidden="true" />}
                     <Portrait id={unit.id} star={lookStar(unit.grade)} />
                     <span className="td-slot-label"><b>{UNIT_BY_ID[unit.id].name}</b><small>{GRADES[unit.grade].name}</small></span>
                     {unit.keep && <span className="td-slot-keep" aria-hidden="true"><LockSimpleIcon size={10} weight="fill" /></span>}
                     {!unit.keep && mergeOpts.some(o => o.grade === unit.grade) && <span className="td-slot-ready" aria-hidden="true">합성</span>}
-                  </>}
+                  </Fragment>}
                 </button>
               );
             })}
@@ -1783,7 +1813,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               </button>}
           </div>
 
-          <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw}
+          <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw} data-short={(manage && !benchFull && s.gold < DRAW_COST) || undefined}
             title={`등급 확률: ${DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(', ')}`}
             aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
             <b className="td-draw-seal" aria-hidden="true">뽑기</b>

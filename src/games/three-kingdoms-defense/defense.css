@@ -149,15 +149,28 @@
 .td-top-play { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px 6px; }
 .td-top-left { flex: 1 1 0; display: flex; align-items: center; gap: 6px; min-width: max-content; }
 .td-top-play .td-top-right { flex: 1 1 0; justify-content: flex-end; }
-.td-res { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; box-sizing: border-box; color: var(--td-muted); font-size: 12px; }
-.td-res b { font: 18px var(--td-pixel-big); color: var(--td-text); font-variant-numeric: tabular-nums; }
-.td-res small { font-size: 12px; margin-left: -4px; }
+/* HUD 자원 칩(7단계): 판색 바탕, 이름은 작고 흐리게, 값은 크게. 값 색이 상태를 말한다(성: 평소 → 절반 이하 금 → 20% 이하 붉음, 금: 금색, 배치: 꽉 차면 금). */
+.td-res { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; box-sizing: border-box; color: var(--ui-text); font-size: 12px; background: var(--ui-panel); border-color: var(--ui-line); }
+.td-res b { font: 18px var(--td-pixel-big); color: #f1e6cc; font-variant-numeric: tabular-nums; }
+.td-res small { font-size: 12px; margin-left: -4px; opacity: 0.7; }
+.td-res-hp[data-warn] b { color: var(--ui-gold); }
 .td-res-hp[data-low] b { color: #ff7a6a; }
+.td-res-hp[data-warn] .td-hpbar i { background: var(--ui-gold); }
+.td-res-gold b { color: var(--ui-gold); }
+.td-res-units[data-full] b { color: var(--ui-gold); }
+/* 금 변화: 칩 아래로 잠깐 떠올랐다 사라진다. 쓰면 붉게, 들어오면 초록. */
+.td-gold-delta {
+  position: absolute; right: 6px; top: 100%; z-index: 5; margin: 2px 0 0 !important; padding: 1px 5px; border-radius: 2px; opacity: 1 !important;
+  font: 12px var(--td-pixel) !important; color: #ffb4a6; background: var(--ui-bg); box-shadow: inset 0 0 0 1px #ad3e3288; pointer-events: none;
+  animation: td-delta 0.9s ease-out forwards;
+}
+.td-gold-delta[data-up] { color: #a8e0ad; box-shadow: inset 0 0 0 1px #57945c88; }
+@keyframes td-delta { 0% { transform: translateY(-4px); opacity: 0; } 15% { transform: none; opacity: 1; } 75% { opacity: 1; } 100% { transform: translateY(4px); opacity: 0; } }
 .td-res-awake b { color: var(--td-gold-hi); }
 .td-res-daily svg { color: var(--td-gold-hi); }
 .td-res-daily[data-done] b { color: var(--td-gold-hi); }
 /* 자원 이름(성·금·배치…)은 한자 인장 대신 한글로 보인다. */
-.td-chip-label { font: 12px var(--td-pixel); color: var(--td-muted); white-space: nowrap; }
+.td-chip-label { font: 11px var(--td-pixel); color: var(--ui-text); opacity: 0.75; white-space: nowrap; }
 .td-res-hp .td-chip-label { color: #f09080; }
 .td-res-awake .td-chip-label { color: var(--td-gold-hi); }
 .td-hpbar { width: 64px; height: 6px; background: #3a120e; box-shadow: 0 0 0 1px var(--td-ink); }
@@ -170,7 +183,7 @@
   box-shadow: inset 0 0 0 1px var(--td-win-edge), 0 2px 0 #000b;
 }
 .td-wave h1 { margin: 0; font: 14px var(--td-pixel); color: var(--td-text); white-space: nowrap; }
-.td-wave h1 b { font: 20px var(--td-pixel-big); color: var(--td-gold); }
+.td-wave h1 b { font: 22px var(--td-pixel-big); color: var(--ui-gold); }
 .td-wave h1 small { font-size: 14px; color: var(--td-muted); }
 .td-wave h1 span { color: var(--td-gold); margin-left: 6px; }
 /* 추가 웨이브: 「추가 3」. 붉은 금으로 본편과 갈린다. */
@@ -188,12 +201,12 @@
 .td-gauge i { position: absolute; inset: 0 auto 0 0; background: var(--td-red); }
 .td-gauge::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), #0007 calc(10% - 1px) 10%); }
 .td-gauge span { position: relative; z-index: 1; display: block; font: 11px/14px var(--td-pixel); color: #fff; text-shadow: 0 1px 0 #000; }
-.td-gauge b { font-weight: 400; }
+.td-gauge b { font-weight: 400; font-size: 13px; }
 .td-gauge-plan { background: #1e1608; }
 .td-gauge-plan i { background: #a8742a; transition: width 1s linear; }
 .td-gauge-plan[data-soon] i { background: #e0583d; }
 .td-timer { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 14px; margin: 0; font: 11px var(--td-pixel); color: #d9c9a6; white-space: nowrap; }
-.td-timer b { font-weight: 400; color: var(--td-gold); }
+.td-timer b { font-weight: 400; font-size: 13px; color: var(--ui-gold); }
 .td-timer[data-soon] b { color: #ff8a6a; }
 .td-clockbar { width: 48px; height: 4px; background: var(--td-win-dark); box-shadow: inset 0 0 0 1px #6a4c30; }
 .td-clockbar i { display: block; height: 100%; background: var(--td-gold); transition: width 1s linear; }
@@ -237,6 +250,11 @@
   position: absolute; left: 50%; bottom: 14px; z-index: 4; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(32rem, calc(100% - 100px)); box-sizing: border-box;
   padding: 8px 14px; border-width: 2px; font: 13px var(--td-pixel); text-align: center; animation: td-toast 2.2s steps(6) forwards; pointer-events: none;
 }
+/* 뽑기로 장수가 나오면 등급색 테·글(전설·고대는 조금 크게). */
+.td-toast[data-grade] { border-color: var(--td-grade); color: var(--td-grade); box-shadow: inset 0 0 0 1px #0008, 0 2px 0 #000b; }
+.td-toast[data-grade='4'], .td-toast[data-grade='5'], .td-toast[data-grade='6'] { padding: 10px 18px; font: 16px var(--td-pixel-big); border-width: 3px; }
+/* 아래 안내 줄이 떠 있으면 토스트는 그 위로. */
+.td-arena:has(.td-hint) .td-toast { bottom: 52px; }
 /* 상태창이 떠 있으면 토스트는 전장 위 가운데로 비킨다. */
 .td-arena:has(.td-info) .td-toast { bottom: auto; top: 10px; }
 @keyframes td-toast { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }
@@ -410,6 +428,23 @@
 .td-draw-btn:hover:not(:disabled) { background: #c83a30; box-shadow: inset 0 0 0 4px #c83a30, inset 0 0 0 6px #f6e6cccc, inset 0 0 0 8px #c83a30, 0 0 0 2px var(--td-cinnabar-dk), 0 4px 0 #000b; }
 .td-draw-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 0 0 4px var(--td-red), inset 0 0 0 6px #f6e6cc99, inset 0 0 0 8px var(--td-red), 0 0 0 2px var(--td-cinnabar-dk), 0 1px 0 #000b; }
 .td-draw-btn:disabled { cursor: default; filter: saturate(0.35) brightness(0.7); }
+/* 금이 모자라면 값이 붉은 글로(꺼진 단추 안에서도 이유가 읽히게). */
+.td-draw-btn[data-short] .td-draw-text { color: #ffc2b4; text-decoration: line-through; text-decoration-color: #ffc2b499; }
+
+/* 뽑은 카드 등장: 초상이 아래에서 튀어 오르고, 등급색 빛 테가 한 번 퍼진다. 희귀 → 전설 → 고대로 갈수록 테가 굵고 오래 간다. */
+.td-slot[data-new] .td-portrait { animation: td-draw-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes td-draw-in { from { transform: translateY(8px) scale(0.75); opacity: 0; } to { transform: none; opacity: 1; } }
+.td-slot-burst { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 2px; animation: td-burst 0.5s ease-out forwards; }
+@keyframes td-burst { from { box-shadow: inset 0 0 0 2px var(--td-grade), inset 0 0 12px var(--td-grade); background: color-mix(in srgb, var(--td-grade) 35%, transparent); } to { box-shadow: inset 0 0 0 2px transparent; background: transparent; } }
+.td-slot[data-tier='rare'] .td-slot-burst { animation-duration: 0.7s; }
+.td-slot[data-tier='legend'] .td-slot-burst, .td-slot[data-tier='ancient'] .td-slot-burst { animation: td-burst-big 1s ease-out forwards; }
+/* 전설·고대: 카드 안쪽에서만(옆 카드에 가리거나 잘리지 않게) 더 굵고 길게 두 번 번쩍인다. */
+@keyframes td-burst-big {
+  0% { box-shadow: inset 0 0 0 4px var(--td-grade), inset 0 0 18px var(--td-grade); background: color-mix(in srgb, var(--td-grade) 60%, transparent); }
+  35% { box-shadow: inset 0 0 0 3px var(--td-grade), inset 0 0 8px var(--td-grade); background: color-mix(in srgb, var(--td-grade) 15%, transparent); }
+  55% { box-shadow: inset 0 0 0 4px var(--td-grade), inset 0 0 14px var(--td-grade); background: color-mix(in srgb, var(--td-grade) 35%, transparent); }
+  100% { box-shadow: inset 0 0 0 2px transparent; background: transparent; }
+}
 
 /* 명령 창: 고른 유닛 위(자리가 없으면 아래). 꼬리는 유닛을 가리킨다. 판매만 붉은 행동색, 합성은 될 때만 초록. */
 .td-pop { position: fixed; z-index: 20; display: flex; gap: 4px; padding: 4px; background: var(--ui-panel); border-color: var(--ui-line); }
@@ -687,8 +722,13 @@
 @media (max-width: 760px) {
   .td-top-play { gap: 6px; padding: 6px 6px 4px; }
   .td-top-left { flex: none; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
-  .td-back, .td-res-units, .td-res-awake, .td-help-btn, .td-hpbar { display: none; }
+  .td-back, .td-res-awake, .td-help-btn { display: none; }
   .td-top-play .td-top-right { flex: none; flex-direction: column; gap: 4px; }
+  /* 성·금·배치 세 칸을 쌓는다(배치도 늘 보이게). 성 체력 막대는 칸 아래 가는 줄로. */
+  .td-top-left .td-res { height: 28px; }
+  /* 칩을 세로로 쌓아 아래 칩을 덮지 않게, 금 변화는 칩 오른쪽 위 모서리에 작게. */
+  .td-gold-delta { top: -7px; right: 2px; margin: 0 !important; padding: 0 4px; font-size: 10px !important; }
+  .td-hpbar { display: block; position: absolute; left: 6px; right: 6px; bottom: 3px; width: auto; height: 2px; box-shadow: none; }
   .td-icon { width: 34px; height: 34px; }
   .td-res { height: 34px; padding: 0 8px; gap: 5px; }
   .td-res b { font-size: 15px; }
@@ -838,9 +878,16 @@
   .td-top-play { padding: 4px 6px; gap: 6px; }
   .td-icon, .td-res { height: 30px; }
   .td-icon { width: 30px; }
+  .td-speed { width: auto; } /* 「×3」까지 들어가게 */
   .td-res { padding: 0 8px; gap: 5px; }
   .td-res b { font-size: 15px; }
-  .td-back, .td-res-units, .td-res-awake, .td-help-btn, .td-hpbar { display: none; }
+  .td-back, .td-res-awake, .td-help-btn { display: none; }
+  /* 한 줄 HUD가 좁은 가로 폭을 넘지 않게: 금·배치는 아이콘만 두고 이름을 접는다.
+     양옆 칩·단추는 제 너비만 쓰고 웨이브 현판이 가운데 남는 폭을 채운다(칩이 현판 밑으로 파고들지 않게). */
+  .td-res-gold .td-chip-label, .td-res-units .td-chip-label { display: none; }
+  .td-top-left, .td-top-play .td-top-right { flex: 0 0 auto; }
+  .td-wave { flex: 1 1 auto; min-width: 0; }
+  .td-hpbar { display: block; position: absolute; left: 6px; right: 6px; bottom: 3px; width: auto; height: 2px; box-shadow: none; }
   /* 좁은 세로 화면(760 이하)에서 두 줄로 쌓던 자원·단추를 가로에서는 한 줄로(HUD 높이를 줄여 전장 몫으로). */
   .td-top-left, .td-top-play .td-top-right { flex-direction: row; align-items: center; }
   .td-wave { padding: 2px 10px 4px; gap: 2px; }
@@ -880,6 +927,8 @@
     max-width: 13rem; max-height: calc(100% - 12px); overflow: auto; mask-image: none;
   }
   .td-next-strip { display: none; }
+  /* 빈 시너지 안내는 두 줄로 접혀 전장을 가리므로 낮은 가로 화면에서는 뺀다(장수를 세우면 시너지가 그 자리에 뜬다). */
+  .td-side .td-empty { display: none; }
   .td-sigs { display: grid; gap: 3px; }
   .td-next-side { display: flex; }
   .td-boss { display: block; }
@@ -901,8 +950,14 @@
 }
 @keyframes td-sheet { from { transform: translateY(24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .td-info { animation: none; }
+  .td-info, .td-gold-delta, .td-slot[data-new] .td-portrait { animation: none; }
+  .td-slot-burst { animation: none; display: none; }
   .td-toast, .td-awaken, .td-slot[data-hint], .td-mergeopt { animation: none; }
   .td-slot[data-hint] { outline: 2px solid var(--td-gold-hi); outline-offset: 1px; }
   .td-clockbar i, .td-gauge-plan i { transition: none; }
+}
+
+/* 터치 화면: 위 오른쪽 빠르기·멈춤 단추를 손가락 크기(40px 이상)로. 세로·가로 모두 HUD 높이 안에 들어간다. */
+@media (pointer: coarse) {
+  .td-top-play .td-top-right .td-icon { min-width: 40px; height: 40px; }
 }
