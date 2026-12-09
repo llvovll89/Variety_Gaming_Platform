@@ -1,7 +1,7 @@
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
-import { hasPortrait, isPainted, portraitFrame, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
+import { hasPortrait, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 
 /**
@@ -1217,13 +1217,13 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
   const anim: SheetAnim = opts.full && opts.t !== undefined && Math.floor(opts.t * 0.8) % 4 === 3 ? 'attack' : 'idle';
   // 대기는 그 장수의 fps로 되풀이, 공격은 초당 5장으로 그 동작의 프레임 수만큼 돈다(따로 그린 도트는 장 수가 다를 수 있다).
   const sheet = sheetFrame(id, opts.star ?? 1, anim, opts.full && opts.t !== undefined ? (anim === 'attack' ? Math.floor(opts.t * 5) % sheetFrames(id, 'attack') : Math.floor(opts.t * sheetFps(id, 'idle', 4))) : 0);
-  // 시트를 읽는 중이면 잠깐 비워 두고, 읽히면(또는 못 읽으면) 같은 초상을 한 번 다시 그린다(그 사이 다른 장수로 바뀌었으면 두지 않는다).
-  // 기다림(HOLD_MS)이 끝나도 아직이면 그때 코드 도트로 그렸다가 읽히면 바꾼다. 움직이는 초상(t)은 매 프레임 다시 그리므로 부탁하지 않는다.
+  // 시트를 읽는 중이면 비워 두고, 읽히면(또는 못 읽으면) 같은 초상을 한 번 다시 그린다(그 사이 다른 장수로 바뀌었으면 두지 않는다).
+  // 코드 도트는 시트를 못 읽었을 때만 그린다(예전 그림이 보였다가 바뀌지 않게). 움직이는 초상(t)은 매 프레임 다시 그리므로 부탁하지 않는다.
   const key = `${id}:${opts.star ?? 1}:${opts.full ? 1 : 0}`;
   canvas.dataset.bust = key;
   const again = () => { if (canvas.dataset.bust === key) drawBust(canvas, id, opts); };
   if (!sheet && opts.t === undefined && sheetPending(id, opts.star ?? 1)) whenSheet(id, canvas, again, opts.star ?? 1);
-  // 채색 장수의 머리·가슴 초상: 따로 그린 고해상도 초상화(배경 포함)로 칸을 채운다. 시트보다 먼저 본다(시트를 기다리지 않는다). 읽는 중이면 아래 시트 자르기로 그려 두고 읽히면 다시 그린다.
+  // 머리·가슴 초상: 따로 그린 고해상도 초상화(카드 초상·채색 초상)로 칸을 채운다. 시트보다 먼저 본다. 읽는 중이면 비워 두고 읽히면 다시 그린다(못 읽으면 시트에서 자른다).
   const pf = !opts.full && hasPortrait(id) ? portraitFrame(id, opts.star ?? 1, canvas, again) : null;
   if (pf) {
     // 채색 초상은 칸을 꽉 채워 부드럽게, 도트 초상은 화소가 고르게 정수 배로(남는 곳은 잘라 채운다).
@@ -1234,11 +1234,8 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
     ctx.imageSmoothingEnabled = false;
     return;
   }
-  const hold = sheet ? 0 : sheetHoldLeft(id, opts.star ?? 1);
-  if (hold > 0) {
-    if (opts.t === undefined) setTimeout(again, hold + 16);
-    return;
-  }
+  if (!opts.full && portraitLoading(id)) return;
+  if (!sheet && sheetLoading(id, opts.star ?? 1)) return;
   if (sheet && opts.full) {
     // 채색 그림은 화소를 지킬 일이 없어 칸에 꽉 차게(정수 배율이 아니어도) 부드럽게 줄이거나 키운다.
     const fit = Math.min(w / SPRITE_W, h / SPRITE_H), k = isPainted(id) ? fit : Math.max(1, Math.floor(fit));

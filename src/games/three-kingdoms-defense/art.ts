@@ -6,8 +6,8 @@
  * 같은 장수의 도트 시트(<id>.png)도 그대로 두어, paint를 끄면 바로 도트로 돌아간다.
  * 손으로 그리거나 AI로 만든 도트(unitArt.ts, scripts/three-kingdoms-defense-art/units.mjs가 묶는다)가 있는 장수는 생성기 시트 대신 그것을 쓴다:
  * units/<id>.png 한 장(★ 구분 없음), 있는 동작 줄만, 프레임 = 장수 칸 × density. 없는 동작은 앞모습·대기로 대신한다.
- * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌려 코드 도트(sprites.ts)로 그리게 한다.
- * 다만 읽는 중(sheetLoading)에는 잠깐 비워 두어 작은 코드 도트가 보였다가 바뀌는 일이 없게 하고, 메뉴에서 미리 읽는다(preloadSheets).
+ * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌린다. 읽는 중(sheetLoading)이면 그리는 쪽은 몸을 비워 두고 기다리고,
+ * 읽지 못했을 때만 코드 도트(sprites.ts)로 그린다(예전 그림이 보였다가 새 그림으로 바뀌지 않게). 메뉴에서 미리 읽는다(preloadSheets).
  */
 import { ENEMY_LOOKS, LOOKS } from './looks';
 import { SPRITE_H, SPRITE_W } from './sprites';
@@ -68,13 +68,8 @@ const images = new Map<string, HTMLImageElement | 'failed'>();
 /** 채색 장수 초상화(★1~5 가로, 칸마다 PORTRAIT×PORTRAIT). */
 const portraits = new Map<string, HTMLImageElement | 'failed'>();
 export const PORTRAIT = 256;
-/**
- * 그 시트(fileOf)를 처음 그리려 한 시각(performance.now). 미리 읽기 시작한 때가 아니라 처음 그릴 때부터 잰다.
- * 다시 읽기(실패 뒤 10초)에도 지우지 않아, 한 번 기다린 장수는 다시 비워 두지 않는다.
- */
-const started = new Map<string, number>();
-/** 읽는 동안 비워 두는 최대 시간(ms). 이보다 늦으면 코드 도트로 그렸다가 읽히면 바꾼다. */
-const HOLD_MS = 2000;
+/** 한 번이라도 읽지 못한 시트(fileOf). 다시 읽는 동안(실패 뒤 10초마다)에는 비워 두지 않고 코드 도트로 그린다(깜빡이지 않게). */
+const everFailed = new Set<string>();
 /** 읽히기를 기다리는 다시 그리기: 장수마다, 그리는 곳(캔버스 등)마다 하나만 둔다. */
 const waiting = new Map<string, Map<object, () => void>>();
 
@@ -94,7 +89,7 @@ function image(id: string, star = 1): HTMLImageElement | null {
     const el = new Image();
     const settle = () => { const cbs = waiting.get(key); waiting.delete(key); for (const cb of cbs?.values() ?? []) cb(); };
     el.onload = settle;
-    el.onerror = () => { images.set(key, 'failed'); settle(); setTimeout(() => images.delete(key), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
+    el.onerror = () => { images.set(key, 'failed'); everFailed.add(key); settle(); setTimeout(() => images.delete(key), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
     el.src = `/art/three-kingdoms-defense/${key}.png?v=${customOf(id)?.v ?? SHEET_VERSION}`;
     images.set(key, el);
     img = el;
@@ -153,6 +148,8 @@ const cardFace = (id: string) => (Object.hasOwn(CARD_FACES, id) ? CARD_FACES[id]
 
 /** 초상화를 기다리는 다시 그리기: 장수마다, 그리는 곳마다 마지막 하나(읽히든 못 읽히든 한 번 부른다). */
 const portraitWaiting = new Map<string, Map<object, () => void>>();
+/** 한 번이라도 읽지 못한 초상화(다시 읽는 동안에는 기다리지 않고 시트에서 자른다). */
+const portraitEverFailed = new Set<string>();
 /** 따로 그린 초상화가 있는 장수인가(카드게임 초상, 채색 장수, 또는 초상까지 그려 둔 도트 장수). */
 export const hasPortrait = (id: string) => !!customOf(id)?.portrait || !!cardFace(id) || isPainted(id);
 /** 초상화 이미지(읽는 중이면 null). 읽는 중이면 owner의 cb를 남겨 두었다가 읽히거나 실패하면 부른다. 초상화가 없는 장수면 null. */
@@ -163,7 +160,7 @@ function portraitImage(id: string, owner?: object, cb?: () => void): HTMLImageEl
     const el = new Image();
     const settle = () => { const cbs = portraitWaiting.get(id); portraitWaiting.delete(id); for (const f of cbs?.values() ?? []) f(); };
     el.onload = settle;
-    el.onerror = () => { portraits.set(id, 'failed'); settle(); setTimeout(() => portraits.delete(id), 10_000); };
+    el.onerror = () => { portraits.set(id, 'failed'); portraitEverFailed.add(id); settle(); setTimeout(() => portraits.delete(id), 10_000); };
     const c = customOf(id);
     const card = c ? null : cardFace(id);
     el.src = c ? `/art/three-kingdoms-defense/units/${id}-portrait.png?v=${c.v}` : card ? atlasTile(card[1], card[2]).src : `/art/three-kingdoms-defense/portraits/${id}.png?v=${SHEET_VERSION}`;
@@ -195,6 +192,11 @@ export function portraitFrame(id: string, star: number, owner?: object, again?: 
   const i = starOf(star) - 1;
   return { img, sx: i * PORTRAIT, sy: 0, sw: PORTRAIT, sh: PORTRAIT, smooth: true };
 }
+/** 초상화를 읽는 중이라 칸을 비워 두고 기다려야 하는가(그동안 시트에서 자른 도트 초상이 보였다가 바뀌지 않게). */
+export function portraitLoading(id: string) {
+  const img = portraits.get(id);
+  return !!img && img !== 'failed' && !(img.complete && img.naturalWidth > 0) && !portraitEverFailed.has(id);
+}
 
 export const hasSheet = (id: string) => Object.hasOwn(LOOKS, id) || Object.hasOwn(ENEMY_LOOKS, id) || isCustom(id);
 /** 시트를 다 읽어 지금 그릴 수 있는가(읽기 시작도 이걸로 한다). star는 채색 장수만 본다(★마다 파일이 따로다). */
@@ -204,23 +206,37 @@ export const sheetReady = (id: string, star = 1) => image(id, star) !== null;
 export const sheetPending = (id: string, star = 1) => hasSheet(id) && typeof Image !== 'undefined' && !image(id, star) && images.get(fileOf(id, star)) !== 'failed';
 
 /**
- * 읽는 중인 시트를 앞으로 몇 ms 더 기다릴까(0이면 기다리지 않는다). 이때 코드 도트로 그리면 작은 그림이 보였다가
- * 시트로 바뀌어 튀므로, 그리는 쪽은 처음 그리려 한 때부터 HOLD_MS 동안 몸을 비워 두고 기다린다.
+ * 시트를 읽는 중이라 몸을 비워 두고 기다려야 하는가. 그동안 코드 도트로 그리면 예전 그림이 보였다가 시트로 바뀌므로
+ * 다 읽거나 못 읽을 때까지 기다린다. 한 번 못 읽은 시트는 다시 읽는 동안 기다리지 않는다.
  */
-export function sheetHoldLeft(id: string, star = 1) {
-  if (!sheetPending(id, star)) return 0;
-  const now = performance.now(), key = fileOf(id, star);
-  if (!started.has(key)) started.set(key, now);
-  return Math.max(0, started.get(key)! + HOLD_MS - now);
-}
-export const sheetLoading = (id: string, star = 1) => sheetHoldLeft(id, star) > 0;
+export const sheetLoading = (id: string, star = 1) => sheetPending(id, star) && !everFailed.has(fileOf(id, star));
 
-/** 시트들을 미리 읽어 둔다(앞에 둔 것부터 요청한다). 전장에 처음 설 때 읽기 시작하면 한동안 비어 보인다. */
+/** 미리 읽기 줄(앞에 둔 것부터). 한꺼번에 다 요청하면 대역폭을 나눠 써 전장에 선 장수까지 늦게 읽히므로 몇 장씩만 읽는다. */
+const preloadQueue: [string, number][] = [];
+let preloading = 0;
+const PRELOAD_AT_ONCE = 6;
+/** 미리 읽기의 다시 그리기 자리(whenSheet의 owner). */
+const PRELOAD_OWNER = {};
+function pumpPreload() {
+  while (preloading < PRELOAD_AT_ONCE && preloadQueue.length > 0) {
+    const [id, star] = preloadQueue.shift()!;
+    if (images.has(fileOf(id, star))) continue; // 그리는 쪽이 이미 읽기 시작했다
+    preloading++;
+    image(id, star);
+    whenSheet(id, PRELOAD_OWNER, () => queueMicrotask(() => { preloading--; pumpPreload(); }), star);
+  }
+}
+
+/**
+ * 시트들을 미리 읽어 둔다(앞에 둔 것부터, 몇 장씩). 전장에 처음 설 때 읽기 시작하면 한동안 비어 보인다.
+ * 그리는 쪽(image)이 부르는 시트는 이 줄을 기다리지 않고 곧바로 읽는다.
+ */
 export function preloadSheets(ids: Iterable<string>) {
   for (const id of ids) {
-    if (!isPainted(id)) image(id); // 도트·따로 그린 도트는 한 장
-    else for (let st = 1; st <= 5; st++) image(id, st);
+    if (!isPainted(id)) preloadQueue.push([id, 1]); // 도트·따로 그린 도트는 한 장
+    else for (let st = 1; st <= 5; st++) preloadQueue.push([id, st]);
   }
+  pumpPreload();
 }
 
 /** 시트가 있는 모든 id. 판마다 나오는 황건적을 먼저, 그다음 장수. */
