@@ -577,6 +577,22 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) - 3, grade: unit.grade, keep: unit.keep });
 }
 
+/** 고른 유닛 발밑의 금빛 타원 고리(가로 반지름 10, 세로 4). 안쪽은 옅게 채운다. */
+function footRing(ctx: Ctx, cx: number, cy: number) {
+  const rx = 10, ry = 4;
+  ctx.globalAlpha = 0.22;
+  for (let dy = -ry + 1; dy < ry; dy++) {
+    const w = Math.round(rx * Math.sqrt(1 - (dy / ry) ** 2));
+    rect(ctx, Math.round(cx) - w, cy + dy, w * 2, 1, '#e3b953');
+  }
+  ctx.globalAlpha = 1;
+  for (let dx = -rx; dx < rx; dx++) {
+    const k = (dx + 0.5) / rx, h = Math.round(ry * Math.sqrt(Math.max(0, 1 - k * k)));
+    dot(ctx, Math.round(cx) + dx, cy + h, '#e3b953');
+    dot(ctx, Math.round(cx) + dx, cy - h, '#e3b953');
+  }
+}
+
 /**
  * 세력 표시: 발밑 그림자 둘레의 세력 색 테(앞쪽 반만). 등 깃발을 걷어 낸 대신 누가 어느 편인지 여기서 읽는다.
  */
@@ -839,10 +855,13 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     }
   }
   if (selected) {
+    // 고른 칸: 옅은 금빛 칸과 테(깜빡이지 않는다), 그리고 유닛 발밑의 금빛 고리(유닛보다 먼저 그려 몸 뒤로 숨는다).
     const x = gx(v, selected.c), y = gy(v, selected.r);
-    ctx.fillStyle = '#ffd76a40'; ctx.fillRect(x, y, T, T);
-    const blink = Math.floor(t * 4) % 2 ? '#ffffff' : '#ffd76a';
-    rect(ctx, x, y, T, 1, blink); rect(ctx, x, y + T - 1, T, 1, blink); rect(ctx, x, y, 1, T, blink); rect(ctx, x + T - 1, y, 1, T, blink);
+    ctx.globalAlpha = 0.16; rect(ctx, x, y, T, T, '#e3b953');
+    ctx.globalAlpha = 0.7;
+    rect(ctx, x, y, T, 1, '#e3b953'); rect(ctx, x, y + T - 1, T, 1, '#e3b953'); rect(ctx, x, y, 1, T, '#e3b953'); rect(ctx, x + T - 1, y, 1, T, '#e3b953');
+    ctx.globalAlpha = 1;
+    footRing(ctx, gx(v, selected.c + 0.5), gy(v, selected.r + 1) - 1);
   }
 
   if (input.marks?.length) {
