@@ -1,7 +1,7 @@
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
-import { sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
+import { isPainted, portraitFrame, sheetBust, sheetDensity, sheetFrame, sheetHeadTop, sheetHoldLeft, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 
 /**
@@ -16,11 +16,13 @@ const T = 24;
 /**
  * 전장 캔버스 배율: 판에 있는(또는 끄는) 시트 장수 중 가장 촘촘한 시트에 맞춘다(없으면 1).
  * 화면 화소보다 지나치게 촘촘하면 줄이며 화소가 빠지므로 cap(화면 화소/전장 칸, 최소 2)을 넘지 않는다.
+ * 채색 시트(6배)가 있어도 3을 넘으면 3의 배수(3·6)로만 올린다: 4·5배 캔버스에서는 3배 도트 시트가 고르지 않게 늘어난다.
  */
-const resOf = (s: RunState, cap: number, dragId?: string) => {
+const resOf = (s: Pick<RunState, 'grid'>, cap: number, drag?: { id: string; grade: number }) => {
   let res = 1;
-  for (const id of [...s.grid.map(u => u?.id), dragId]) if (id !== undefined && sheetReady(id)) res = Math.max(res, sheetDensity(id));
-  return Math.min(res, cap);
+  for (const u of [...s.grid, drag]) if (u && sheetReady(u.id, lookStar(u.grade))) res = Math.max(res, sheetDensity(u.id));
+  res = Math.min(res, cap);
+  return res > 3 ? Math.floor(res / 3) * 3 : res;
 };
 /** 시트 한 프레임을 dw×dh 자리에 그린다. 그리는 곳보다 시트가 촘촘하면(3배 시트를 2배 캔버스에) 화소가 빠지지 않게 부드럽게 줄인다. */
 function blit(ctx: Ctx, f: NonNullable<ReturnType<typeof sheetFrame>>, dx: number, dy: number, dw: number, dh: number) {
@@ -545,7 +547,7 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
     ? sheetFrame(unit.id, star, face.back ? 'attackBack' : 'attack', Math.floor(sinceShot / 0.08))
     : sheetFrame(unit.id, star, face.back ? 'idleBack' : 'idle', Math.floor(t * 4 + unit.uid * 0.37) % 4);
   // 시트를 읽는 중이면 몸만 코드 도트로 바꿔 그리지 않고 잠깐 비워 둔다(작은 그림이 보였다가 바뀌지 않게). 발밑 테·등급표는 그린다.
-  const hold = !sheet && sheetLoading(unit.id);
+  const hold = !sheet && sheetLoading(unit.id, star);
   const flip = sheet ? face.flip : dir === 'W' || (dir !== 'E' && unit.face === -1);
   // 몸 내밀기: 과녁 쪽으로 반 사인 곡선만큼 나갔다 돌아온다(시트 장수만, 발밑 테는 그대로).
   let lx = 0, ly = 0;
@@ -807,7 +809,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   const bt = s.time;
   const key = `${v.cols}x${v.rows}:${v.bx}:${v.by}`;
   if (mapCache?.key !== key) mapCache = { key, canvas: buildMap(v) };
-  const res = resOf(s, Math.max(2, Math.floor(v.scale * screen.getTransform().a + 0.25)), drag?.id);
+  const res = resOf(s, Math.max(2, Math.floor(v.scale * screen.getTransform().a + 0.25)), drag ?? undefined);
   if (!world || world.width !== v.cols * T * res || world.height !== v.rows * T * res) {
     world = document.createElement('canvas');
     world.width = v.cols * T * res; world.height = v.rows * T * res;
@@ -904,7 +906,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     // 시트 장수는 끌려가는 동안 걷는다.
     const walk = sheetFrame(drag.id, lookStar(drag.grade), 'walk' satisfies SheetAnim, Math.floor(t * 8) % 4);
     if (walk) blit(ctx, walk, wx, wy, SPRITE_W, SPRITE_H);
-    else if (!sheetLoading(drag.id)) ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy);
+    else if (!sheetLoading(drag.id, lookStar(drag.grade))) ctx.drawImage(sprite(drag.id, look, 'idle', { star: lookStar(drag.grade) }), wx, wy);
     ctx.globalAlpha = 1;
   }
 
@@ -1103,22 +1105,36 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
   const key = `${id}:${opts.star ?? 1}:${opts.full ? 1 : 0}`;
   canvas.dataset.bust = key;
   const again = () => { if (canvas.dataset.bust === key) drawBust(canvas, id, opts); };
-  if (!sheet && opts.t === undefined && sheetPending(id)) whenSheet(id, canvas, again);
-  const hold = sheet ? 0 : sheetHoldLeft(id);
+  if (!sheet && opts.t === undefined && sheetPending(id, opts.star ?? 1)) whenSheet(id, canvas, again, opts.star ?? 1);
+  // 채색 장수의 머리·가슴 초상: 따로 그린 고해상도 초상화(배경 포함)로 칸을 채운다. 시트보다 먼저 본다(시트를 기다리지 않는다). 읽는 중이면 아래 시트 자르기로 그려 두고 읽히면 다시 그린다.
+  const pf = !opts.full && isPainted(id) ? portraitFrame(id, opts.star ?? 1, canvas, again) : null;
+  if (pf) {
+    const s = Math.max(w / pf.sw, h / pf.sh), cw = w / s, ch = h / s;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pf.img, pf.sx + (pf.sw - cw) / 2, pf.sy + (pf.sh - ch) / 2, cw, ch, 0, 0, w, h);
+    ctx.imageSmoothingEnabled = false;
+    return;
+  }
+  const hold = sheet ? 0 : sheetHoldLeft(id, opts.star ?? 1);
   if (hold > 0) {
     if (opts.t === undefined) setTimeout(again, hold + 16);
     return;
   }
   if (sheet && opts.full) {
-    const k = Math.max(1, Math.floor(Math.min(w / SPRITE_W, h / SPRITE_H)));
+    // 채색 그림은 화소를 지킬 일이 없어 칸에 꽉 차게(정수 배율이 아니어도) 부드럽게 줄이거나 키운다.
+    const fit = Math.min(w / SPRITE_W, h / SPRITE_H), k = isPainted(id) ? fit : Math.max(1, Math.floor(fit));
+    if (isPainted(id)) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
     blit(ctx, sheet, Math.round((w - SPRITE_W * k) / 2), Math.round(h - SPRITE_H * k), SPRITE_W * k, SPRITE_H * k);
+    ctx.imageSmoothingEnabled = false;
     return;
   }
   if (sheet) {
     // 시트 화소가 고르게 찍히도록 배율은 정수로 두고, 남는 자리는 자르는 틀을 넓히거나 좁혀 채운다.
-    const b = sheetBust(id), k = Math.max(1, Math.round(Math.min(w / b.w, h / b.h)));
+    const b = sheetBust(id), fit = Math.min(w / b.w, h / b.h), k = isPainted(id) ? fit : Math.max(1, Math.round(fit));
     const cw = w / k, ch = h / k, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    if (isPainted(id)) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
     ctx.drawImage(sheet.img, sheet.sx + cx - cw / 2, sheet.sy + cy - ch / 2, cw, ch, 0, 0, w, h);
+    ctx.imageSmoothingEnabled = false;
     return;
   }
   if (opts.full) {

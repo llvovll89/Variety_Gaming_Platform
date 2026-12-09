@@ -130,6 +130,16 @@ test('every general sheet has five stars of front rows plus idle and attack seen
   for (const id of Object.keys(L.LOOKS)) {
     const png = readFileSync(`public/art/three-kingdoms-defense/${id}.png`);
     assert.equal(png.readUInt32BE(20), 5 * 7 * 120, `${id} sheet height`);
+    if (L.LOOKS[id].paint) {
+      // 채색 장수: ★마다 한 장, 프레임이 두 배(192×240)라 한 장 768×(7×240).
+      for (let star = 1; star <= 5; star++) {
+        const ps = readFileSync(`public/art/three-kingdoms-defense/${id}-${star}.png`);
+        assert.deepEqual([ps.readUInt32BE(16), ps.readUInt32BE(20)], [4 * 192, 7 * 240], `${id} ★${star} painted sheet size`);
+      }
+      // 초상화: ★1~5 다섯 칸을 가로로, 칸마다 256×256.
+      const pt = readFileSync(`public/art/three-kingdoms-defense/portraits/${id}.png`);
+      assert.deepEqual([pt.readUInt32BE(16), pt.readUInt32BE(20)], [5 * 256, 256], `${id} portrait size`);
+    }
   }
 });
 

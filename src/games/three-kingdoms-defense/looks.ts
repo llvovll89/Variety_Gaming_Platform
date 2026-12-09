@@ -52,6 +52,13 @@ export interface Look {
   caparison?: string;
   /** 마갑: ★1부터 말에 마갑을 입힌다(★2까지는 쇠 테, ★3부터 금 테). */
   barded?: boolean;
+  /**
+   * 채색 그림(2026-12-09 새 아트 방향 샘플): 도트 대신 부드러운 명암·먹선으로 6배 밀도 시트(192×240 프레임)와
+   * 고해상도 초상화(portraits/<id>.png)를 만든다. 샘플 승인 전까지는 조운만 켠다.
+   */
+  paint?: boolean;
+  /** 초상화 배경 [하늘 위, 하늘 아래, 먼 산](없으면 옷깃 색에서 만든다). */
+  backdrop?: [string, string, string];
 }
 
 const INK = '#1b1512';
@@ -74,7 +81,7 @@ export const LOOKS: Record<string, Look> = {
   zhangfei: { glyph: '張', build: 'armor', robe: '#2b3a2f', trim: '#3f9b4f', armor: '#4a525c', skin: '#d9a77c', hat: 'wild', hatColor: INK, weapon: 'snake', bulk: 1.25, face: 'bold', beard: 'wild', beardColor: INK, mail: 'plate', tassel: '#1b1512' },
   huangzhong: { glyph: '黃', build: 'light', robe: '#5e8b4a', trim: '#c9a64a', armor: '#9a7a4e', hat: 'helmet', hatColor: '#6e7884', weapon: 'bow', gear: ['quiver'], face: 'old', beard: 'long', beardColor: '#eeece6', mail: 'scale' },
   guanyu: { glyph: '關', build: 'armor', robe: '#2f8a4a', trim: '#e2b04a', armor: '#3c4a42', skin: '#c9453a', hat: 'hood', hatColor: '#2f8a4a', weapon: 'glaive', horse: '#a3322a', face: 'calm', beard: 'long', beardColor: INK, mail: 'scale', tassel: '#e2b04a', caparison: '#2f8a4a' },
-  zhaoyun: { glyph: '趙', build: 'armor', robe: '#e8ecf0', trim: '#3f9b4f', armor: '#cdd5de', hat: 'plume', hatColor: '#dfe5ec', weapon: 'spear', face: 'calm', beard: 'none', mail: 'scale', plume: '#f2efe6', tassel: '#f2efe6' },
+  zhaoyun: { glyph: '趙', build: 'armor', robe: '#e8ecf0', trim: '#3f9b4f', armor: '#cdd5de', hat: 'plume', hatColor: '#dfe5ec', weapon: 'spear', face: 'calm', beard: 'none', mail: 'scale', plume: '#f2efe6', tassel: '#f2efe6', paint: true },
   zhugeliang: { glyph: '亮', build: 'robe', robe: '#f2efe6', trim: '#2b2f3a', hat: 'scholar', hatColor: '#2b2f3a', weapon: 'fan', face: 'calm', beard: 'goatee', beardColor: INK },
   weiyan: { glyph: '延', build: 'armor', robe: '#2a5a3a', trim: '#c9433a', armor: '#5a4a3a', skin: '#d9a77c', hat: 'horned', hatColor: '#3a3430', weapon: 'glaive', horse: '#3a2a20', bulk: 1.15, face: 'bold', beard: 'full', beardColor: INK, mail: 'plate', tassel: '#1b1512' },
   jiangwei: { glyph: '維', build: 'armor', robe: '#3f7a4f', trim: '#f2efe6', armor: '#b8c0ca', hat: 'plume', hatColor: '#cfd6de', weapon: 'spear', gear: ['cape'], cape: '#2a5a3a', face: 'calm', beard: 'mustache', beardColor: INK, mail: 'scale', plume: '#3f9b4f' },

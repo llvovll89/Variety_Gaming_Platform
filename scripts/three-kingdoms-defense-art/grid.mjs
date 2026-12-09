@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { loadLooks } from './build.mjs';
 import { preview, sheet } from './paint.mjs';
-import { anims, FH, frame, FW } from './rig3.mjs';
+import { anims, FH, frame, FW } from './rig3.mjs'; // 도트 프레임(96×120) 비교용. 채색 장수도 도트로 그려 비교한다.
 
 const [out, ids, stars = '1,3,5', anim = 'idle', fi = '0', zoom = '3'] = process.argv.slice(2);
 if (!out || !ids) { console.error('usage: grid.mjs <out.png> <ids|all> [stars] [anim] [frame] [zoom]'); process.exit(1); }
