@@ -608,6 +608,26 @@
   .td-awaken-lore { display: none; }
 }
 
+/* 웨이브 알림: 「第N波」 도장과 웨이브 번호, 그 웨이브 병과(우두머리 웨이브는 붉은 테와 이름). 누를 수 없고 2.2초 뒤 사라진다. */
+.td-wavecall {
+  position: absolute; left: 50%; top: 22%; z-index: 4; transform: translateX(-50%); pointer-events: none;
+  display: grid; justify-items: center; gap: 2px; padding: 8px 22px 9px; max-width: calc(100% - 24px); box-sizing: border-box;
+  background: linear-gradient(180deg, #2a1a10ee, #1a100aee); border: 1px solid var(--td-gold-hi); border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--td-win-dark), 0 2px 0 #0009; text-align: center;
+  animation: td-wavecall 2.2s steps(10) forwards;
+}
+.td-wavecall[data-boss] { border-color: #ff6a4a; box-shadow: inset 0 0 0 1px var(--td-win-dark), 0 0 0 2px #7a1a10, 0 0 22px #ff4a2a88, 0 2px 0 #0009; }
+.td-wavecall-seal { font: 800 13px var(--td-serif); letter-spacing: 0.2em; color: #fbf2dc; background: var(--td-red); padding: 1px 6px; border-radius: 2px; }
+.td-wavecall b { font: 22px var(--td-pixel-big); font-weight: 400; color: var(--td-gold-hi); text-shadow: 2px 2px 0 var(--td-win-dark); }
+.td-wavecall-sub { font: 13px var(--td-pixel); color: var(--td-text); }
+.td-wavecall[data-boss] .td-wavecall-sub { color: #ffb09a; }
+@keyframes td-wavecall {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  10%, 80% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) { .td-wavecall { animation: none; } }
+
 .td-help { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; line-height: 1.6; }
 
 /* ── 전공(데미지 미터) ── */

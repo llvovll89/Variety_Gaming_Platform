@@ -53,9 +53,11 @@ export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: n
 /** 스킬 강화 하나. src는 어디서 왔는지(펼친 장수 uid와 스킬 종류)로, 같은 src의 강화는 겹치지 않고 새로 건다. */
 export interface Boost { uid: number; src: string; until: number; atk: number; speed: number; crit: number; range: number }
 export type Fx =
-  | { kind: 'shot'; uid: number; role: Role; r: number; c: number; tx: number; ty: number; at: number; crit: boolean }
+  /** dmg: 과녁에 준 피해(화면에 띄우는 숫자. 예전 저장에는 없다). */
+  | { kind: 'shot'; uid: number; role: Role; r: number; c: number; tx: number; ty: number; at: number; crit: boolean; dmg?: number }
   | { kind: 'fire'; at: number }
-  | { kind: 'poof'; x: number; y: number; at: number; boss: boolean }
+  /** 적이 쓰러진 자리. foe·d·tier가 있으면 그 적의 쓰러지는 동작을 그린다(foe는 ENEMIES 키, d는 길 위 거리). */
+  | { kind: 'poof'; x: number; y: number; at: number; boss: boolean; foe?: EnemyKind; d?: number; tier?: number }
   | { kind: 'text'; x: number; y: number; text: string; at: number; tone: 'gold' | 'leak' | 'crit' | 'heal' }
   /** 스킬 이름표(장수 머리 위). ult는 ★5 특급 스킬. */
   /** ev가 있으면 장수 스킬이 아니라 그 사건의 기술이다. */
@@ -729,7 +731,7 @@ function damage(s: RunState, enemy: Enemy, amount: number, goldChance: number, f
   if (enemy.hp > 0) return dealt;
   const info = ENEMIES[enemy.kind];
   const p = enemyPos(enemy);
-  s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss });
+  s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss, foe: enemy.kind, d: enemy.d, tier: enemy.tier });
   // 웨이브 수입 몫(6웨이브부터 적들이 나눠 들고 온다), 등급 처치 금(희귀·정예 1, 전설 2), 군웅 시너지의 덤.
   let gold = (enemy.gold ?? 0) + ENEMY_TIERS[enemy.tier ?? 0].gold;
   if (goldChance > 0 && rand(s) < goldChance) gold++;
@@ -904,6 +906,9 @@ function hitFor(e: Enemy, base: number, st: Stats, role: Role) {
 const PIERCE_GAP = 1.2;
 
 /** 평타 한 대: 피해를 주고, 책사는 맞은 적을 느리게 하고 받는 피해를 늘린다(우두머리에게 감속은 BOSS_CC만큼만). */
+/** 화면에 띄울 피해: 과녁이 실제로 받는 값(상성·우두머리·처형을 거친 hitFor에 취약까지). damage와 같은 잣대. */
+const shownHit = (s: RunState, e: Enemy, amount: number) => amount * ((e.vulnUntil ?? 0) > s.time ? 1 + (e.vulnAmt ?? 0) : 1);
+
 function strike(s: RunState, e: Enemy, amount: number, role: RoleDef, grade: Grade, goldChance: number, by: string) {
   damage(s, e, amount, goldChance, true, by);
   if (e.hp <= 0) return;
@@ -998,7 +1003,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
     const tp = pos.get(target)!;
     if (Math.abs(tp.x - cx) > 0.25) at.unit.face = tp.x < cx ? -1 : 1;
     at.unit.faceUp = Math.abs(tp.y - cy) > 0.25 && tp.y < cy;
-    s.fx.push({ kind: 'shot', uid: at.unit.uid, role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit });
+    s.fx.push({ kind: 'shot', uid: at.unit.uid, role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit, dmg: Math.round(shownHit(s, target, hitFor(target, dmg, st, def.role))) });
     const hits = [target];
     // 책사: 과녁 둘레의 적도 같은 피해로.
     if (role.splash) for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) hits.push(e); }

@@ -3,9 +3,38 @@
 // 앞이 +x, 위가 +y, 관객 쪽(오른쪽 몸)이 +z. 오른손(가까운 손)이 무기를 든다.
 import {
   add, band, basisX, scaleAt, basisY, bezier, box, cyl, dotAt, ell, folds, lamellar, lerp, limb, localToModel, merge, move, mul, nrm, onSurface,
-  pivotZ, place, plates, pleats, quilt, R2D, rod, scales, strips, stroke, sub, then, len, dot, fillAt, lineAt, painting,
+  pivotZ, place, plates, pleats, quilt, R2D, rod, scales, strips, stroke, sub, then, len, dot, fillAt, lineAt, painting, v2,
 } from './r3core.mjs';
 import { mix } from './paint.mjs';
+
+// ── v2 갑옷 무늬(looks.ts rig: 'v2') ── 띠를 감은 모양 대신 판 단위로: 판 테두리는 그늘·빛 한 줄씩, 가운데는 형태 명암만.
+/** 흉갑: 가운데 세운 골(밝은 능선 + 그늘), 가슴 아래 판 경계, 배 쪽 가로 판 두 장, 어깨 쪽 징, 가슴 윗면 빛. */
+const breast = rivet => (p, pr) => {
+  const ry = pr.r[1], f = p[0] > pr.r[0] * 0.25;
+  if (!f) return null;
+  if (p[2] > -0.15 && p[2] < 0.45 && p[1] > -ry * 0.55) return { dt: 2 };
+  if (p[2] <= -0.15 && p[2] > -0.85 && p[1] > -ry * 0.55) return { dt: -2 };
+  const y = p[1] / ry;
+  if (Math.abs(y + 0.28) < 0.06) return { dt: -3 };
+  if (y < -0.28 && Math.abs(((y + 0.28) / 0.22) % 1) < 0.22) return { dt: -2 };
+  if (y < -0.28 && Math.abs(((y + 0.28) / 0.22) % 1) > 0.78) return { dt: 1 };
+  if (rivet && y > 0.3 && Math.abs(Math.abs(p[2]) - pr.r[2] * 0.62) < 0.45 && Math.abs(y - 0.42) < 0.08) return { mat: rivet, dt: 1 };
+  if (y > 0.05 && p[2] > 0.9 && p[2] < pr.r[2] * 0.6) return { dt: 1 };
+  return null;
+};
+/** 치마 갑옷을 앞·옆·뒤 판(폭 약 4.6)으로 나눈다: 판 사이 틈으로 안의 천이 보이고, 판 가장자리는 그늘. */
+const panels = inner => (p, pr) => {
+  const u = (Math.atan2(p[2] / pr.r[2], p[0] / pr.r[0]) * (pr.r[0] + pr.r[2])) / 2 / 4.6 + 0.5, fu = u - Math.floor(u);
+  if (fu < 0.09) return { mat: 'robe', dt: -2 };
+  if (fu < 0.16 || fu > 0.94) return { dt: -2 };
+  return inner(p, pr);
+};
+/** 팔·다리 보호구: 통판. 양 끝에 테(그늘 한 줄 + 빛 한 줄), 가운데는 형태 명암만. */
+const vambrace = (p, pr) => { const e = pr.r[0] - Math.abs(p[0]); return e < 0.55 ? { dt: -2 } : e < 1.1 ? { dt: 1 } : null; };
+/** 무릎 덮개: 윗면 빛, 아랫단 그늘. */
+const kneeCop = (p, pr) => (p[1] > pr.r[1] * 0.35 ? { dt: 1 } : p[1] < -pr.r[1] * 0.45 ? { dt: -2 } : null);
+/** 견갑 판 한 장: 윗면 밝은 띠, 아랫단 짙은 그늘. */
+const lame = (p, pr) => (p[1] < -pr.r[1] * 0.35 ? { dt: -2 } : p[1] > pr.r[1] * 0.3 ? { dt: 1 } : null);
 
 /** 똑바로 선 발바닥 높이(사람 공간 y). */
 export const GROUND = 21.9;
@@ -15,9 +44,16 @@ export const GROUND = 21.9;
  */
 const PAINT_BODY = { leg: 1.2, heft: { armor: 1.0, light: 1.0, bare: 1.02 }, pad: 0.88, head: 0.9 };
 /** 똑바로 선 발바닥 높이: 채색 모드는 다리가 길어 낮다(46.9 = 엉덩이 관절 49.6 − 발목 아래 2.7, 24.97 = 무릎·정강이 길이). */
-export const groundY = () => (painting() ? 46.9 - 24.97 * PAINT_BODY.leg : GROUND);
+export const groundY = () => (painting() ? 46.9 - 24.97 * PAINT_BODY.leg : v2() ? 46.9 - 24.97 * SLIM_V2.leg : GROUND);
 export const HIP = [-1, 50, 0];
 const HEFT = { armor: 1.12, light: 1.06, bare: 1.05 };
+/**
+ * v2 몸 비율(기본 도트는 모두 1): 다리 1.15배·엉덩이 폭 1.15배로 약 5등신, 몸통·허리를 조금 좁히고(tw·waist),
+ * 팔다리 굵기 0.92배, 견갑 0.85배, 머리 0.95배, 두 다리를 앞뒤로 조금 더 벌린다(stance). 몸집(heft)도 덜 부풀린다.
+ */
+const SLIM_V2 = { tw: 0.92, waist: 0.84, sh: 0.95, leg: 1.15, limb: 0.92, pad: 0.85, head: 0.95, arm: 1, hip: 1.15, stance: 1, heft: { armor: 1.06, light: 1.03, bare: 1.03 } };
+const SLIM_OFF = { tw: 1, waist: 1, sh: 1, leg: 1, limb: 1, pad: 1, head: 1, arm: 1, hip: 1, stance: 0, heft: HEFT };
+const bodyK = () => (v2() ? SLIM_V2 : SLIM_OFF);
 const METAL_HATS = new Set(['helmet', 'plume', 'winged', 'horned', 'crested']);
 const HAIR_NONE = new Set(['helmet', 'plume', 'winged', 'horned', 'crested', 'hood', 'nemes']);
 
@@ -68,22 +104,25 @@ const dir2 = a => [Math.sin(a * R2D), -Math.cos(a * R2D), 0];
 // ── 다리 ──
 function standLegs(look, pose, star, gw) {
   const P = [], b = look.build;
-  const legs = { n: [4, 0], f: [-6, -2], ...pose.legs };
+  const legs0 = { n: [4, 0], f: [-6, -2], ...pose.legs }, sp = bodyK().stance;
+  // v2: 두 다리를 앞뒤로 더 벌려 한 기둥처럼 겹치지 않게.
+  const legs = { n: [legs0.n[0] + sp, legs0.n[1] + sp * 0.5], f: [legs0.f[0] - sp, legs0.f[1] - sp * 0.5] };
   const thighMat = b === 'bare' ? 'robe' : 'robeDark', armored = b === 'armor';
-  const LG = painting() ? PAINT_BODY.leg : 1;
+  const LG = painting() ? PAINT_BODY.leg : bodyK().leg, lk = bodyK().limb;
   for (const z of [1, -1]) {
     const far = z < 0, [a1, a2] = legs[far ? 'f' : 'n'], o = { far };
-    const Hj = [-0.8, 49.6, 3.3 * z * gw], K = add(Hj, mul(dir2(a1), 12.6 * LG)), A = add(K, mul(dir2(a2), 12.4 * LG));
+    const Hj = [-0.8, 49.6, 3.3 * z * gw * bodyK().hip], K = add(Hj, mul(dir2(a1), 12.6 * LG)), A = add(K, mul(dir2(a2), 12.4 * LG));
     const d2 = dir2(a2), fd = [Math.cos(a2 * R2D), Math.sin(a2 * R2D), 0];
-    const heel = add(A, mul(d2, 1.2)), toe = add(heel, mul(fd, 4));
-    P.push(limb(Hj, K, 3.1 * (1 + (gw - 1) * 0.6), { ...o, mat: thighMat, part: `thigh${z}` }));
+    const heel = add(A, mul(d2, 1.2)), toe = add(heel, mul(fd, v2() ? 4.8 : 4));
+    P.push(limb(Hj, K, 3.1 * lk * (1 + (gw - 1) * 0.6), { ...o, mat: thighMat, part: `thigh${z}` }));
     const shinMat = armored ? 'boot' : b === 'robe' || b === 'dress' ? 'robeDark' : 'wrap';
-    P.push(limb(K, A, 2.3, { ...o, mat: shinMat, part: `shin${z}`, pat: shinMat === 'wrap' ? (p => ((Math.floor(p[0] * 0.9 + p[1] * 0.5) & 1) ? { dt: -1 } : null)) : undefined }));
+    P.push(limb(K, A, 2.3 * lk, { ...o, mat: shinMat, part: `shin${z}`, pat: shinMat === 'wrap' ? (p => ((Math.floor(p[0] * 0.9 + p[1] * 0.5) & 1) ? { dt: -1 } : null)) : undefined }));
     if (armored) {
-      P.push(limb(add(K, mul(d2, 1.4)), add(A, mul(d2, -3.4)), 2.6, { ...o, mat: 'armor', part: `greave${z}`, clip: [[[0, 0, -z], -0.4]], pat: mailPats(look, star).limb, trim: star >= 3 ? { mat: 'gold', w: 0.9 } : undefined }));
-      P.push(ell(K, [2.5, 2.4, 2.5], { ...o, mat: 'armor', part: `knee${z}` }));
-    } else if (b === 'light' || b === 'bare') P.push(limb(add(A, mul(d2, -3.6)), heel, 2.45, { ...o, mat: 'boot', part: `shin${z}` }));
-    P.push(limb(heel, toe, 1.5, { ...o, rz: 1.75, mat: b === 'dress' ? 'trim' : 'boot', part: `foot${z}` }));
+      P.push(limb(add(K, mul(d2, 1.4)), add(A, mul(d2, -3.4)), 2.6 * lk, { ...o, mat: 'armor', part: `greave${z}`, clip: [[[0, 0, -z], -0.4]], pat: v2() ? vambrace : mailPats(look, star).limb, trim: star >= 3 ? { mat: 'gold', w: 0.9 } : undefined }));
+      // v2: 무릎 덮개를 정강이판보다 조금 앞·위에 따로 둔다.
+      P.push(ell(v2() ? add(K, [0.5, 0.2, 0]) : K, [2.5 * lk, 2.4 * lk, 2.5 * lk], { ...o, mat: 'armor', part: `knee${z}`, pat: v2() ? kneeCop : undefined }));
+    } else if (b === 'light' || b === 'bare') P.push(limb(add(A, mul(d2, -3.6)), heel, 2.45 * lk, { ...o, mat: 'boot', part: `shin${z}` }));
+    P.push(limb(heel, toe, v2() ? 1.25 : 1.5, { ...o, rz: v2() ? 1.45 : 1.75, mat: b === 'dress' ? 'trim' : 'boot', part: `foot${z}` }));
   }
   return P;
 }
@@ -107,13 +146,15 @@ function torso(look, pose, star, gw, mounted, br) {
   const chestC = [0.6, 62.8 + br, 0];
   const skinBody = b === 'bare', main = skinBody ? 'skin' : 'robe';
   const gold3 = star >= 3, edge = gold3 ? 'gold' : 'lame';
-  const R = (rx, ry, rz) => [rx * gw, ry, rz * gw];
+  // v2: 몸통(tw)·허리(waist)를 옆(z)으로는 그만큼, 앞뒤(x)로는 절반만 좁힌다.
+  const { tw, waist } = bodyK(), R = (rx, ry, rz) => [rx * gw * (0.5 + tw * 0.5), ry, rz * gw * tw];
+  const RW = (rx, ry, rz) => [rx * gw * (0.5 + waist * 0.5), ry, rz * gw * waist];
   const belly = (look.gear ?? []).includes('belly');
   // 바탕 몸(웃통은 근육 무늬)
   const abs = p => (Math.abs(p[2]) < 0.35 && p[0] > 2 ? { dt: -1 } : p[0] > 2.6 && (Math.abs(p[1] - 1.2) < 0.3 || Math.abs(p[1] + 1.4) < 0.3) ? { dt: -1 } : null);
   const pecs = p => (p[0] > 2.8 && Math.abs(p[1] + 1.7) < 0.35 && Math.abs(p[2]) > 0.5 ? { dt: -1 } : Math.abs(p[2]) < 0.3 && p[0] > 3 && p[1] < 1 ? { dt: -1 } : null);
-  P.push(ell([-1.2, 50.6, 0], R(4.8, 3.8, 6), { mat: skinBody ? 'robe' : main, part: 'pelvis' }));
-  P.push(ell([-0.4, 56, 0], R(4.3, 4.7, 5.4), { mat: main, part: skinBody ? 'torso' : 'belly', pat: skinBody && !belly ? abs : undefined }));
+  P.push(ell([-1.2, 50.6, 0], RW(4.8, 3.8, 6), { mat: skinBody ? 'robe' : main, part: 'pelvis' }));
+  P.push(ell([-0.4, 56, 0], RW(4.3, 4.7, 5.4), { mat: main, part: skinBody ? 'torso' : 'belly', pat: skinBody && !belly ? abs : undefined }));
   P.push(ell(chestC, R(5.1, 5.9, 6.7), { mat: main, part: skinBody ? 'torso' : 'chest', pat: skinBody ? pecs : b === 'robe' || b === 'dress' ? crossCollar : undefined }));
   if (belly) P.push(ell([1.6, 55, 0], R(5.6, 5.8, 6.1), { mat: main, part: skinBody ? 'torso' : 'belly', pat: skinBody ? (p => (Math.abs(p[2]) < 0.3 && Math.abs(p[1]) < 0.4 && p[0] > 3 ? { dt: -2 } : null)) : undefined }));
   const beltY = 52.9, mp = mailPats(look, star);
@@ -123,13 +164,13 @@ function torso(look, pose, star, gw, mounted, br) {
       if (p[0] > 0 && dy * dy + dz * dz < 6.6) return { mat: 'gold', dt: dy * dy + dz * dz > 3.6 ? -1 : dy > 0.4 && dz > 0 ? 1 : 0 };
       return null;
     };
-    P.push(ell(chestC, R(6, 6.6, 7.5), { mat: 'armor', part: 'cuirass', clip: [[[0, 1, 0], 4.2], [[0, -1, 0], 6]], pat: mp.mirror ? merge(mirror, mp.cuirass) : mp.cuirass, trim: { mat: edge, w: 1 } }));
-    P.push(ell([-0.4, 55.6, 0], R(belly ? 6.6 : 5.2, 4.8, belly ? 7 : 6.2), { mat: 'lame', part: 'tasset', clip: [[[0, 1, 0], 2.6]], pat: mp.skirt }));
+    P.push(ell(chestC, R(6, 6.6, 7.5), { mat: 'armor', part: 'cuirass', clip: [[[0, 1, 0], 4.2], [[0, -1, 0], 6]], pat: v2() ? breast(gold3 ? 'gold' : 'steelDark') : mp.mirror ? merge(mirror, mp.cuirass) : mp.cuirass, trim: { mat: edge, w: 1 } }));
+    P.push(ell([-0.4, 55.6, 0], RW(belly ? 6.6 : 5.2, 4.8, belly ? 7 : 6.2), { mat: 'lame', part: 'tasset', clip: [[[0, 1, 0], 2.6]], pat: v2() ? plates(2.6, undefined, 2.6) : mp.skirt }));
     if (mounted) P.push(ell([-1.4, 49.6, 0], R(6.6, 6.2, 8), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 1.6], [[0, -1, 0], 5.6]], pat: mp.skirt, trim: { mat: edge, w: 1 } }));
     else {
       const sw = pose.skirt ?? 0;
       P.push(ell([-1.2 + sw * 0.3, 36, 0], R(6.8, 16, 8), { mat: 'robe', part: 'cloth', clip: [[[0, 1, 0], 13.5], [[0, -1, 0], 1]], pat: pleats(10, sw) }));
-      P.push(ell([-1.3 + sw * 0.2, 40.6, 0], R(7.3, 12.4, 8.6), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 10.8], [[0, -1, 0], -0.8]], pat: mp.skirt, trim: { mat: edge, w: 1 } }));
+      P.push(ell([-1.3 + sw * 0.2, 40.6, 0], R(7.3, 12.4, 8.6), { mat: 'lame', part: 'skirt', clip: [[[0, 1, 0], 10.8], [[0, -1, 0], -0.8]], pat: v2() ? panels(lamellar(2.8, 3.2)) : mp.skirt, trim: { mat: edge, w: 1 } }));
     }
   } else if (b === 'light') {
     P.push(ell([0.2, 60.4 + br, 0], R(5.7, 9.4, 7.2), { mat: 'armor', part: 'vest', clip: [[[0, 1, 0], 6.6], [[0, -1, 0], 6.8]], pat: mp.vest, trim: { mat: gold3 ? 'gold' : 'leather', w: 0.9 } }));
@@ -152,7 +193,7 @@ function torso(look, pose, star, gw, mounted, br) {
   }
   // 허리띠(도포·치마는 넓은 띠)
   const sash = b === 'robe' || b === 'dress' || b === 'bare';
-  P.push(ell([-0.4, beltY, 0], R(belly ? 6.9 : sash ? 5.5 : 5.6, sash ? 2 : 1.5, belly ? 7.2 : sash ? 6.5 : 6.6), {
+  P.push(ell([-0.4, beltY, 0], RW(belly ? 6.9 : sash ? 5.5 : 5.6, sash ? 2 : 1.5, belly ? 7.2 : sash ? 6.5 : 6.6), {
     mat: star >= 5 ? 'red' : sash ? 'sash' : 'leather', part: 'belt',
     pat: p => (p[0] > 3.8 && Math.abs(p[2]) < 1.6 && !sash ? { mat: 'gold', dt: Math.abs(p[2]) < 0.6 ? 1 : 0 } : sash && Math.abs(p[1]) > 1.3 ? { mat: star >= 3 ? 'gold' : 'sash', dt: -1 } : null),
   }));
@@ -166,12 +207,12 @@ const crossCollar = p => (p[0] > 1.4 && Math.abs(p[2] - (p[1] - 2.6) * 0.75) < 0
 
 // ── 팔 ──
 function arms(look, pose, star, gw, br, grips) {
-  const P = [], b = look.build, gs = 1 + (gw - 1) * 0.55;
-  const Sn = [0.4, 67 + br, 6.8 * gs], Sf = [0.4, 67 + br, -6.8 * gs];
+  const P = [], b = look.build, B = bodyK(), gs = (1 + (gw - 1) * 0.55) * B.limb;
+  const Sn = [0.4, 67 + br, 6.8 * gs / B.limb * B.sh], Sf = [0.4, 67 + br, -6.8 * gs / B.limb * B.sh];
   const res = {};
   for (const [S, z] of [[Sn, 1], [Sf, -1]]) {
     const far = z < 0, G = z > 0 ? grips.R : grips.L;
-    const a = armIK(S, G, 8.6, 8.2, z > 0 ? [-0.2, -1, 0.5] : [-0.3, -1, -0.5]);
+    const a = armIK(S, G, 8.6 * B.arm, 8.2 * B.arm, z > 0 ? [-0.2, -1, 0.5] : [-0.3, -1, -0.5]);
     res[z > 0 ? 'R' : 'L'] = a.G;
     const o = { far };
     if (b === 'robe' || b === 'dress') {
@@ -187,14 +228,23 @@ function arms(look, pose, star, gw, br, grips) {
       P.push(ell(a.G, [1.9, 1.9, 1.9], { ...o, mat: 'skin', part: `hand${z}` }));
     } else {
       P.push(limb(S, a.E, 2.4 * gs, { ...o, mat: 'robe', part: `ua${z}` }));
-      P.push(limb(a.E, a.G, 2.2 * gs, { ...o, mat: b === 'armor' ? 'armor' : 'leather', part: `fa${z}`, pat: b === 'armor' ? mailPats(look, star).limb : (p => (Math.abs(p[0]) < 0.4 ? { dt: -1 } : null)) }));
-      P.push(ell(a.G, [1.9, 1.9, 1.9], { ...o, mat: b === 'armor' ? 'leather' : 'skin', part: `hand${z}` }));
+      P.push(limb(a.E, a.G, 2.2 * gs, { ...o, mat: b === 'armor' ? 'armor' : 'leather', part: `fa${z}`, pat: b === 'armor' ? (v2() ? vambrace : mailPats(look, star).limb) : (p => (Math.abs(p[0]) < 0.4 ? { dt: -1 } : null)) }));
+      // v2: 손은 살빛, 팔뚝 방향으로 조금 긴 주먹(장갑 덩어리처럼 보이지 않게).
+      if (v2()) P.push(ell(a.G, [1.75, 1.4, 1.5], { ...o, mat: 'skin', part: `hand${z}`, ax: basisX(sub(a.G, a.E)) }));
+      else P.push(ell(a.G, [1.9, 1.9, 1.9], { ...o, mat: b === 'armor' ? 'leather' : 'skin', part: `hand${z}` }));
     }
     // 어깨: 갑주는 두 겹 갑편, 경장은 한 겹, 웃통은 ★4부터. ★4는 크고 금 장식.
     // 견갑은 ★1부터 몸집에 견줘 크게(멀리서도 어깨가 넓어 보이게), ★4는 더 크고 금 장식.
-    const big = star >= 4, k = (big ? 1.3 : 1.12) * (painting() ? PAINT_BODY.pad : 1), ax = basisX([1, 0, 0], nrm([0, 1, 0.35 * z]));
+    const big = star >= 4, k = (big ? 1.3 : 1.12) * (painting() ? PAINT_BODY.pad : B.pad * (v2() ? look.padK ?? 1 : 1)), ax = basisX([1, 0, 0], nrm([0, 1, 0.35 * z]));
     const pad = { mat: 'armor', far, ax, pat: mailPats(look, star).pad, trim: { mat: star >= 3 ? 'gold' : 'lame', w: 1 } };
-    if (b === 'armor' || (big && b !== 'robe' && b !== 'dress')) {
+    if (v2() && (b === 'armor' || (big && b !== 'robe' && b !== 'dress'))) {
+      // v2 견갑: 넓은 공 대신 어깨 선을 따라 비스듬히 내려앉은 얇은 판 한 장(윗면 빛·아랫단 그늘),
+      // 그 아래로 좁은 판 두 장이 겹쳐 팔 위쪽을 덮는다.
+      const shine = (p, pr) => (p[1] > pr.r[1] * 0.25 && p[0] > -pr.r[0] * 0.1 && p[2] * z > pr.r[2] * 0.1 ? { dt: p[1] > pr.r[1] * 0.55 ? 2 : 1 } : p[1] < -pr.r[1] * 0.4 ? { dt: -2 } : null);
+      const slope = basisX([1, 0, 0], nrm([0, 1, 0.75 * z]));
+      P.push(ell(add(S, [-0.2, 0.4, 1.3 * z]), [3.9 * k, 1.5 * k, 3.9 * k], { ...pad, ax: slope, pat: shine, part: `pa${z}` }));
+      for (let i = 0; i < 2; i++) P.push(ell(add(S, [-0.1, -1.6 - i * 1.35, (2.3 + i * 0.35) * z]), [3.4 * k * (1 - i * 0.1), 1.05 * k, 2.6 * k], { ...pad, ax: slope, pat: lame, part: `p${'bc'[i]}${z}`, trim: undefined }));
+    } else if (b === 'armor' || (big && b !== 'robe' && b !== 'dress')) {
       // 채색 모드는 견갑을 납작한 판처럼(위아래로 0.72배) 해 부푼 공처럼 보이지 않게.
       const fy = painting() ? 0.72 : 1;
       P.push(ell(add(S, [-0.3, 0.3, 0.9 * z]), [4.4 * k, 3 * k * fy, 3.8 * k], { ...pad, part: `pa${z}`, clip: [[[0, -1, 0], 1.6 * fy]] }));
@@ -217,7 +267,8 @@ function headPrims(look, star, br) {
   else P.push(ell(H([1.2, -2.8, 0]), female ? [3, 2.5, 3.2] : [3.3, 2.7, 3.5], { mat: 'skin', part: 'head' }));
   P.push(ell(H([0.1, -0.5, 4.1]), [1, 1.5, 0.7], { mat: 'skin', part: 'head' }));
   // 채색 모드: 크게 그리면 코가 보여야 얼굴이 읽힌다(도트는 그늘 한 점으로 대신한다).
-  if (painting()) P.push(ell(H([4.05, -1.25, FACE_Z]), [1, 1.55, 0.72], { mat: 'skin', part: 'head', ax: basisX(nrm([1, -0.25, 0])) }));
+  // 코: 채색 모드와 v2는 얼굴에 콧등을 따로 세운다.
+  if (painting() || v2()) P.push(ell(H([4.05, -1.25, FACE_Z]), [1, 1.55, 0.72], { mat: 'skin', part: 'head', ax: basisX(nrm([1, -0.25, 0])) }));
   const hairFull = () => {
     P.push(ell(H([-1.7, -0.6, 0]), [3.7, 5.1, 4.4], { mat: 'hair', part: 'hair', clip: [[[1, 0, 0], 0.4]] }));
     P.push(ell(H([-0.4, 0.9, 0]), [4.8, 5.2, 4.7], { mat: 'hair', part: 'hair', clip: [[nrm([1, -2.45, 0]), 0.79], [[0, -1, 0], 4.6]] }));
@@ -228,10 +279,12 @@ function headPrims(look, star, br) {
   const gold3 = star >= 3;
   if (METAL_HATS.has(hat)) {
     const ribs = p => (Math.sin(Math.atan2(p[2], p[0]) * 8) > 0.86 && p[1] > 0.8 ? { dt: -1 } : null);
-    P.push(ell(H([-0.3, 1.6, 0]), [5, 5.4, 4.9], { mat: 'hat', part: 'helm', clip: [[[0, -1, 0], 0]], trim: { mat: gold3 ? 'gold' : 'hatDark', w: 1 }, pat: ribs }));
-    P.push(ell(H([-1.2, -0.6, 0]), [4.8, 4.6, 5.1], { mat: 'hatDark', part: 'guard', clip: [[[0, 1, 0], 2.4], [[0, -1, 0], 3.6], [[1, 0, 0], 1.8]], pat: lamellar(1.8, 2.6) }));
+    // v2: 투구를 조금 올려(hy) 눈썹·눈이 투구 테 아래로 드러나게, 볼가리개는 짧게.
+    const hy = v2() ? 0.8 : 0;
+    P.push(ell(H([-0.3, 1.6 + hy, 0]), [5, 5.4, 4.9], { mat: 'hat', part: 'helm', clip: [[[0, -1, 0], 0]], trim: { mat: gold3 ? 'gold' : 'hatDark', w: 1 }, pat: ribs }));
+    P.push(ell(H([-1.2, -0.6, 0]), [4.8, 4.6, 5.1], { mat: 'hatDark', part: 'guard', clip: [[[0, 1, 0], 2.4], [[0, -1, 0], v2() ? 2.6 : 3.6], [[1, 0, 0], v2() ? 0.2 : 1.8]], pat: lamellar(1.8, 2.6) }));
     if (hat !== 'crested') P.push(limb(H([-0.4, 6.6, 0]), H([-0.6, 8.8, 0]), 0.8, { mat: gold3 ? 'gold' : 'hat', part: 'helm' }));
-    if (hat === 'helmet') P.push(ell(H([4.4, 1.7, 0]), [1.7, 0.45, 3.4], { mat: 'hat', part: 'helm' }));
+    if (hat === 'helmet') P.push(ell(H([4.4, 1.7 + hy, 0]), [1.7, 0.45, 3.4], { mat: 'hat', part: 'helm' }));
     if (hat === 'winged') for (const z of [1, -1]) P.push(limb(H([-0.4, 3.4, 4.5 * z]), H([-4.4, 9.4, 6.4 * z]), 0.45, { rz: 2, up: [0, 0, 1], mat: gold3 ? 'gold' : 'steel', part: `wing${z}`, far: z < 0 }));
     if (hat === 'horned') for (const z of [1, -1]) {
       P.push(limb(H([0.4, 3.8, 4.3 * z]), H([1.8, 7.8, 6.2 * z]), 1.2, { mat: 'horn', part: `horn${z}`, far: z < 0 }));
@@ -452,8 +505,9 @@ function faceLines(buf, look, pose, star, T, head, hc, M) {
   else { dotAt(buf, mouth, M.skin.ramp[0], fparts); dotAt(buf, mouth, M.skin.ramp[0], fparts, -1, 0); }
   // 콧수염: 입 위 두 가닥
   if (beard !== 'none') {
-    const BC = M.beard.ramp[beard === 'long' || beard === 'full' ? 2 : 1];
-    for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-2, 0], [1, 0]]) dotAt(buf, mouth, BC, fparts, dx, dy);
+    // v2 콧수염은 윗입술 위 한 줄만, 한 단 밝게(입을 덮는 검은 덩어리가 되지 않게).
+    const BC = M.beard.ramp[beard === 'long' || beard === 'full' ? 2 : 1], thin = v2() && beard === 'mustache';
+    for (const [dx, dy] of thin ? [[-1, -1], [0, -1], [1, -1]] : [[-1, -1], [0, -1], [1, -1], [-2, 0], [1, 0]]) dotAt(buf, mouth, thin ? M.beard.ramp[2] : BC, fparts, dx, dy);
   }
   if (beard === 'wild') for (const [a, b] of [[[2.2, -5, 3.6], [1.4, -7.6, 5.4]], [[3.6, -6, 2.6], [4.4, -9.6, 3.6]], [[0, -4, 3.6], [-1.6, -6.4, 5]]]) stroke(buf, [F(a), add(F(a), sub(add(head.c, b), add(head.c, a)))], [2, 1], (s, k) => ['beard', k < 0 ? 3 : 1], 'beard', 0.8);
   if (look.eye === 'patch') {
@@ -479,7 +533,19 @@ function gearPrims(look, pose, star, gw, br, mounted) {
   if (gear.includes('shield')) {
     const ax = basisY(nrm([1, 0.1, 0.5]));
     const c = pose.shieldAt ?? [7.6, 59, -3.4];
-    P.push(cyl(c, [7, 0.7, 7], { mat: 'shield', part: 'shield', ax: [ax[0], ax[1], ax[2]], trim: undefined, pat: p => { const r = Math.hypot(p[0], p[2]); return r > 6.2 ? { mat: star >= 3 ? 'gold' : 'leather', dt: 0 } : r < 1.8 ? { mat: 'gold', dt: r < 0.8 ? 1 : 0 } : r > 3.8 && r < 4.4 ? { dt: -1 } : null; } }));
+    const plain = p => { const r = Math.hypot(p[0], p[2]); return r > 6.2 ? { mat: star >= 3 ? 'gold' : 'leather', dt: 0 } : r < 1.8 ? { mat: 'gold', dt: r < 0.8 ? 1 : 0 } : r > 3.8 && r < 4.4 ? { dt: -1 } : null; };
+    // v2 방패: looks.ts shieldK만큼 크게, 쇠 테(안쪽 그늘·바깥 빛), 나무 면의 둥근 테 한 줄, 가운데 쇠 돌기(빛 한 점)와 그 둘레 테.
+    const rim = star >= 3 ? 'gold' : 'steel';
+    const plated = p => {
+      const r = Math.hypot(p[0], p[2]);
+      if (r > 6.25) return { mat: rim, dt: r > 6.7 ? -1 : 1 };
+      if (r > 5.9) return { mat: rim, dt: -2 };
+      if (r < 1.5) return { mat: rim, dt: p[0] + p[2] > 0.5 ? 2 : r > 1.1 ? -1 : 0 };
+      if (r < 2.4) return { mat: rim, dt: r > 2.0 ? -2 : 0 };
+      return r > 3.6 && r < 4.3 ? { dt: -1 } : null;
+    };
+    const sk = v2() ? look.shieldK ?? 1 : 1;
+    P.push(cyl(c, [7 * sk, 0.7, 7 * sk], { mat: 'shield', part: 'shield', ax: [ax[0], ax[1], ax[2]], trim: undefined, pat: v2() ? plated : plain }));
     P.push(ell(add(c, mul(ax[1], 0.8)), [1.6, 0.9, 1.6], { mat: 'gold', part: 'shield', ax }));
   }
   if (gear.includes('cape') || star >= 2) {
@@ -534,7 +600,7 @@ function backFlags(look, pose, star, gw) {
  */
 export function person(look, pose, star, M, G, mounted) {
   // 체형마다 기본 몸집: 갑주·경장·웃통은 어깨와 팔다리를 넓혀 묵직하게, 도포·치마는 그대로 두어 실루엣이 갈린다.
-  const br = pose.breathe ?? 0, gw = (1 + ((look.bulk ?? 1) - 1) * 0.75) * ((painting() ? PAINT_BODY.heft : HEFT)[look.build] ?? 1);
+  const br = pose.breathe ?? 0, gw = (1 + ((look.bulk ?? 1) - 1) * 0.75) * ((painting() ? PAINT_BODY.heft : bodyK().heft)[look.build] ?? 1);
   const body = { dx: 0, dy: 0, lean: 0, ...pose.body };
   const B = then(move([body.dx, body.dy, 0]), G);
   const U = pivotZ(HIP, body.lean, B);
@@ -545,7 +611,7 @@ export function person(look, pose, star, M, G, mounted) {
   const T = torso(look, pose, star, gw, mounted, br);
   up.push(...T.P);
   const hp = headPrims(look, star, br);
-  const headK = painting() ? PAINT_BODY.head : 1;
+  const headK = painting() ? PAINT_BODY.head : bodyK().head;
   up.push(...(headK === 1 ? [...hp.P, ...beardPrims(look, hp.hc)] : place([...hp.P, ...beardPrims(look, hp.hc)], scaleAt(add(hp.hc, [0, -4, 0]), headK))));
   const grips = { R: pose.handR, L: pose.handL };
   const A = arms(look, pose, star, gw, br, grips);

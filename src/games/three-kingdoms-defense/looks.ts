@@ -53,6 +53,15 @@ export interface Look {
   /** 마갑: ★1부터 말에 마갑을 입힌다(★2까지는 쇠 테, ★3부터 금 테). */
   barded?: boolean;
   /**
+   * 2차 도트 스타일(2026-12-09, 병사부터): 같은 96×120·7단 명암에 갑옷을 판 단위(흉갑·비스듬한 견갑·팔다리 통판·
+   * 무릎 덮개·나뉜 치마 갑옷)로 그리고 몸을 약 5등신으로. 기준 장수 조운은 켜지 않는다(docs/three-kingdoms-defense-character-art-bible.md).
+   */
+  rig?: 'v2';
+  /** v2 견갑 크기 배율(창병처럼 팔을 앞으로 내미는 병종은 작게). */
+  padK?: number;
+  /** v2 방패 크기 배율(방패를 앞세우는 병종은 크게). */
+  shieldK?: number;
+  /**
    * 채색 그림(2026-12-09 새 아트 방향 샘플): 도트 대신 부드러운 명암·먹선으로 6배 밀도 시트(192×240 프레임)와
    * 고해상도 초상화(portraits/<id>.png)를 만든다. 샘플 승인 전까지는 조운만 켠다.
    */
@@ -154,11 +163,13 @@ export const LOOKS: Record<string, Look> = {
   richard: { glyph: '獅', build: 'armor', robe: '#c4342c', trim: '#e2b04a', armor: '#c8d0da', hat: 'helmet', hatColor: '#c8d0da', hair: '#c87a3a', weapon: 'axe', gear: ['shield'], face: 'fierce', beard: 'full', beardColor: '#c87a3a', mail: 'plate' },
   williamtell: { glyph: '泰', build: 'light', robe: '#b8322a', trim: '#f2efe6', armor: '#6a5a3a', hat: 'furcap', hatColor: '#4a6a3a', hair: '#6a4a2a', weapon: 'crossbow', gear: ['quiver'], face: 'calm', beard: 'full', beardColor: '#6a4a2a', mail: 'leather' },
   // 이름 없는 병사(일반·숙련·정예): 세력 빛깔 없이 흙빛·쇳빛. 등급은 ★1~3 차림(망토·금 허리띠)으로 읽는다.
-  'troop-sword': { glyph: '劍', build: 'armor', robe: '#6a4a3a', trim: '#b89a5a', armor: '#6a6258', hat: 'helmet', hatColor: '#5a564e', weapon: 'sword', gear: ['shield'], face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'lamellar' },
-  'troop-spear': { glyph: '槍', build: 'armor', robe: '#7a5a3a', trim: '#b89a5a', armor: '#6e665c', hat: 'helmet', hatColor: '#5e5a52', weapon: 'spear', face: 'fierce', beard: 'none' },
-  'troop-cavalry': { glyph: '騎', build: 'light', robe: '#5a6470', trim: '#b89a5a', armor: '#7a6a58', hat: 'helmet', hatColor: '#4e5258', weapon: 'sword', horse: '#8a6a4a', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
-  'troop-archer': { glyph: '弓', build: 'light', robe: '#6a7448', trim: '#b89a5a', armor: '#7a6a50', hat: 'headband', hatColor: '#5a4a3a', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'none', mail: 'leather' },
-  'troop-strategist': { glyph: '謀', build: 'robe', robe: '#8a7a5a', trim: '#e2d6b0', hat: 'scholar', hatColor: '#3a3430', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
+  // 2차 도트(rig v2): 검병은 쇠 갑옷에 붉은 옷·큰 방패, 창병은 청동빛 갑옷에 남색 옷·작은 견갑으로 실루엣을 가른다.
+  'troop-sword': { glyph: '劍', build: 'armor', robe: '#8a3428', trim: '#c8a050', armor: '#7a808c', hat: 'helmet', hatColor: '#6e747e', weapon: 'sword', gear: ['shield'], face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'lamellar', rig: 'v2', shieldK: 1.15 },
+  'troop-spear': { glyph: '槍', build: 'armor', robe: '#3e5476', trim: '#c8a050', armor: '#a07c48', hat: 'helmet', hatColor: '#6e747e', weapon: 'spear', face: 'fierce', beard: 'none', mail: 'scale', rig: 'v2', padK: 0.72 },
+  // 기병은 쇠 투구·짙은 붉은 옷에 밤색 말, 궁병은 가죽 조끼·짙은 풀빛 옷에 붉은 머리띠, 책사는 남빛 도포로 병과를 색으로도 가른다.
+  'troop-cavalry': { glyph: '騎', build: 'light', rig: 'v2', robe: '#7a2e2a', trim: '#c8a050', armor: '#6e5a44', hat: 'helmet', hatColor: '#6e747e', weapon: 'sword', horse: '#8a6a4a', face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'leather' },
+  'troop-archer': { glyph: '弓', build: 'light', rig: 'v2', robe: '#4e6a36', trim: '#c8a050', armor: '#7a5634', hat: 'headband', hatColor: '#9a3a2c', weapon: 'bow', gear: ['quiver'], face: 'calm', beard: 'none', mail: 'leather' },
+  'troop-strategist': { glyph: '謀', build: 'robe', rig: 'v2', robe: '#3e566e', trim: '#e2d6b0', hat: 'scholar', hatColor: '#3a3430', weapon: 'scroll', face: 'calm', beard: 'goatee', beardColor: INK },
 };
 
 /**

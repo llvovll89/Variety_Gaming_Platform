@@ -8,7 +8,7 @@
 //  - ★ 표시 같은 UI는 그리지 않는다. 성급은 차림으로: ★2 망토(망토 차림은 금테), ★3 금 테·장식,
 //    ★4 큰 금 견갑과 등 깃발(보병)·마갑(기병), ★5 금빛 갑주·붉은 망토.
 import { mix } from './paint.mjs';
-import { aimView, finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, res, scaleAt, setRes, setView, setYaw, slash, stroke, then, toHsl } from './r3core.mjs';
+import { aimView, finish, FH, FW, IDT, lerp, move, newBuf, pivotZ, proj, ramp7, raycast, res, scaleAt, setRes, setStyle, setView, setYaw, slash, stroke, then, toHsl } from './r3core.mjs';
 import { horse, horseLines } from './r3horse.mjs';
 import { GROUND, groundY, person } from './r3person.mjs';
 import { weapon } from './r3weapon.mjs';
@@ -139,7 +139,8 @@ function effects(cv, fx, P, W, mounted) {
 export function frame(look, pose, star = 1, back = false, opts = {}) {
   const paint = !!opts.paint, ss = paint ? opts.ss ?? 3 : 1, q = ((opts.density ?? 3) / 3) * ss;
   setRes(q, paint, opts.view?.w, opts.view?.h);
-  try { return frameAt(look, pose, star, back, opts, ss); } finally { setRes(1, false); }
+  setStyle(look.rig === 'v2');
+  try { return frameAt(look, pose, star, back, opts, ss); } finally { setRes(1, false); setStyle(false); }
 }
 /** 채색 모드 기본 시점: 3/4 시점을 정면 쪽으로 더 돌린다(도트 30° → 40°). 등은 그대로 -30°. */
 export const PAINT_YAW = 40;

@@ -119,9 +119,11 @@ const XBOW_AIM = { handR: [6, 65.5, 6], handL: [12.5, 64.5, 1.5], u: n([1, 0.05,
  * 창은 앞으로 낮춰 두 손으로, 극·언월도는 비스듬히 앞으로, 칼은 앞으로 세워 든다. 활·부채·두루마리·지팡이·깃발은 들던 대로.
  */
 const GUARD = { n: [13, -3], f: [-13, 3] };
+/** v2(looks.ts rig): 다리가 길어 무릎을 조금 굽힌 경계 자세(긴 다리가 막대처럼 곧게 서지 않게). */
+const GUARD_V2 = { n: [17, -6], f: [-10, 6] };
 const along = (p, u, k) => [p[0] + u[0] * k, p[1] + u[1] * k, p[2] + u[2] * k];
-function guardFoot(cls, kind, H) {
-  const base = { ...H, legs: GUARD, body: { dy: -0.7, lean: -4 } };
+function guardFoot(cls, kind, H, legs = GUARD) {
+  const base = { ...H, legs, body: { dy: -0.7, lean: -4 } };
   switch (cls) {
     case 'thrust': { const u = n([1, 0.5, 0.02]), handR = [6.5, 56, 6.6]; return { ...base, handR, handL: [...along(handR, u, 8).slice(0, 2), 2.4], u, up: 26, down: 22 }; }
     case 'swing': { const u = n([0.62, 1, 0.02]), handR = [9.5, 55, 6.6]; return { ...base, handR, handL: [...along(handR, u, 9).slice(0, 2), 2.4], u, up: 26, down: 22 }; }
@@ -135,7 +137,11 @@ function guardFoot(cls, kind, H) {
 function footAnims(look) {
   const kind = look.weapon, cls = CLASS[kind] ?? 'swing';
   const H = { ...holdFoot(cls, kind), legs: STAND };
-  const G = guardFoot(cls, kind, H), tilt = u => (u ? i => n([u[0], u[1] + [0, 0.05, 0.09, 0.05][i], u[2]]) : () => undefined);
+  // v2 대기: 창은 길이가 보이게 경계 자세(앞으로 낮춰 겨눔) 그대로, 그 밖에는 고전 SRPG처럼 무기를 세워 든 정적인 선 자세.
+  // 방패를 든 칼잡이는 방패를 먼 팔에 붙여 몸 앞 옆에 세우고, 칼은 가까운 손에 비스듬히 앞으로 낮춰 든다.
+  const v2 = look.rig === 'v2';
+  const shieldCalm = cls === 'slash' && look.gear?.includes('shield') ? { handL: [6.4, 55, -6], shieldAt: [8.6, 56.5, -5.2], handR: [8.6, 54, 8.4], u: n([0.85, 0.6, 0.05]) } : {};
+  const G = v2 && cls !== 'thrust' ? { ...H, ...shieldCalm, legs: { n: [9, -3], f: [-7, 3] }, body: { dy: 0, lean: -1 } } : guardFoot(cls, kind, H, v2 ? GUARD_V2 : GUARD), tilt = u => (u ? i => n([u[0], u[1] + [0, 0.05, 0.09, 0.05][i], u[2]]) : () => undefined);
   const tu = tilt(G.u);
   const idle = [0, 1, 2, 3].map(i => ({ ...G, ...(G.u ? { u: tu(i) } : {}), body: { ...(G.body ?? {}), dy: (G.body?.dy ?? 0) + [0, 0.3, 0.5, 0.3][i] }, breathe: [0, 0.5, 0.8, 0.5][i], sway: [0, 0.8, 1.6, 0.8][i], skirt: [0, 0.4, 0.8, 0.4][i] }));
   const walk = STEP.map((legs, i) => ({ ...H, legs, body: { dy: i % 2 ? 0 : -0.9 }, handL: H.handL === REST_L ? [REST_L[0] + [2.6, 0, -2.6, 0][i], REST_L[1], REST_L[2]] : H.handL, sway: 1.5 + (i % 2), skirt: [1.2, 0, -1.2, 0][i] }));
