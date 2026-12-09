@@ -23,6 +23,9 @@ import { HelpDialog } from '../../shared/kit/HelpDialog';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { cue, hear, unlockSound } from './sound';
+import { SettingsPanel } from '../../shared/kit/SettingsPanel';
+import { effectiveAudio, useSettings } from '../../shared/kit/settings';
+import { bgmLevel, setBgmLevel, setMusic, wakeMusic } from './music';
 import { keyOf } from '../../shared/kit/keys';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
@@ -56,13 +59,15 @@ const ZOOM_STEP = 1.25;
 const LONG_PRESS_MS = 450;
 /** 각성 알림이 떠 있는 시간(ms). */
 const AWAKEN_SHOW_MS = 3400;
-/** 웨이브 알림(「第N波」와 그 웨이브 병과·우두머리)을 띄워 두는 시간. CSS 애니메이션 길이와 같다. */
-const WAVE_CALL_MS = 2200;
-
-/** 웨이브가 열릴 때 전장 가운데 위에 잠깐 뜨는 알림. 우두머리 웨이브는 붉은 테와 이름. */
-function WaveCall({ wave, cls, bosses }: { wave: number; cls: string; bosses: string[] }) {
+/**
+ * 웨이브가 열릴 때 전장 가운데 위에 잠깐 뜨는 알림. 우두머리 웨이브는 붉은 테와 이름.
+ * 띄워 두는 시간은 CSS 애니메이션(2.2초)이 정하고, 끝나면 onDone. 일시정지·도움말·각성 알림에 가려진 동안은
+ * 애니메이션을 멈춰 두었다가 이어 간다(타이머로 재면 가려졌다 다시 뜰 때 짧게 잘렸다).
+ */
+function WaveCall({ wave, cls, bosses, hold, onDone }: { wave: number; cls: string; bosses: string[]; hold: boolean; onDone: () => void }) {
   return (
-    <div className="td-wavecall" role="status" data-boss={bosses.length > 0 || undefined}>
+    <div className="td-wavecall" role="status" data-boss={bosses.length > 0 || undefined} data-hold={hold || undefined}
+      onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
       <span className="td-wavecall-seal" lang="zh-Hant" aria-hidden="true">第{wave}波</span>
       <b>{wave}웨이브</b>
       <span className="td-wavecall-sub">{bosses.length > 0 ? `우두머리 ${bosses.join('·')} 등장!` : `${cls} 부대가 몰려옵니다`}</span>
@@ -720,9 +725,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   useEffect(() => { setGroup([]); setGroupSellArmed(false); }, [s, managingNow]);
   // 효과음: 브라우저 자동 재생 규칙 때문에 첫 누름·키에서 소리 장치를 깨운다.
   useEffect(() => {
-    window.addEventListener('pointerdown', unlockSound);
-    window.addEventListener('keydown', unlockSound);
-    return () => { window.removeEventListener('pointerdown', unlockSound); window.removeEventListener('keydown', unlockSound); };
+    const wake = () => { unlockSound(); wakeMusic(); };
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('keydown', wake);
+    return () => { window.removeEventListener('pointerdown', wake); window.removeEventListener('keydown', wake); };
   }, []);
 
   const say = useCallback((text: string) => setToast({ text, key: Date.now() }), []);
@@ -855,9 +861,20 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     // 전투가 끝나거나(승패·다시 하기) 정비로 돌아가면 띄우던 알림을 지운다(다음 판 같은 웨이브에서 다시 뜨게).
     if (battleWave === null) { setWaveCall(null); return; }
     setWaveCall(battleWave);
-    const id = window.setTimeout(() => setWaveCall(null), WAVE_CALL_MS);
-    return () => window.clearTimeout(id);
   }, [battleWave]);
+  const endWaveCall = useCallback(() => setWaveCall(null), []);
+  // 배경음: 메뉴·정비는 잔잔하게, 전투는 북, 우두머리 웨이브는 어둡고 빠르게. 판이 끝나면 멈춘다(승패 신호음만).
+  const bossFight = battleWave !== null && s ? bossesOf(battleWave, s.difficulty).length > 0 : false;
+  // 멈춘 동안(일시정지·도움말)은 북을 내려놓고 잔잔한 곡으로.
+  const musicMode = screen === 'menu' ? 'calm' : over || !s ? null : battleWave === null || paused || help ? 'calm' : bossFight ? 'boss' : 'battle';
+  useEffect(() => { setMusic(musicMode); }, [musicMode]);
+  useEffect(() => {
+    // 허브에서 게임을 누른 그 손짓으로 이미 소리를 깨울 수 있다(같은 문서). 그러면 메뉴 곡을 바로 튼다.
+    if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) { unlockSound(); wakeMusic(); }
+    return () => setMusic(null);
+  }, []);
+  const soundSettings = useSettings();
+  const bgm = bgmLevel(soundSettings), soundMuted = effectiveAudio(soundSettings, GAME_ID).muted;
   useEffect(() => {
     if (awakenHead === undefined || paused || help) return;
     const id = window.setTimeout(() => setAwakenQueue(q => q.slice(1)), AWAKEN_SHOW_MS);
@@ -1786,8 +1803,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {toast && <p key={toast.key} className="td-toast" role="status" data-grade={toast.grade ?? undefined}
             style={toast.grade !== undefined ? { '--td-grade': GRADES[toast.grade].color } as CSSProperties : undefined}>{toast.text}</p>}
           {hint && !dragging && <p className="td-hint">{hint}</p>}
-          {waveCall !== null && !paused && !help && awakenQueue.length === 0 && (
-            <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)} />
+          {waveCall !== null && (
+            <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)}
+              hold={paused || help || awakenQueue.length > 0} onDone={endWaveCall} />
           )}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
 
@@ -2021,7 +2039,18 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
       {paused && !over && (
         <PauseDialog title="군막에서 잠시" summary={`${s.wave}웨이브 · 성 HP ${s.hp}`} onResume={() => setPaused(false)} onQuit={toMenu}
-          onHelp={() => { setPaused(false); setHelp(true); }} quitLabel="저장하고 나가기" />
+          onHelp={() => { setPaused(false); setHelp(true); }} quitLabel="저장하고 나가기" showSettings={false}>
+          {/* 공용 소리 설정(효과음·배경음 함께) 아래에 배경음만의 음량. */}
+          <div className="kit-section">
+            <SettingsPanel compact gameId={GAME_ID} />
+            <div className="kit-settings" role="group" aria-label="배경음">
+              <label className="kit-setting">
+                <span>배경음 음량<small>{Math.round(bgm * 100)}%</small></span>
+                <input type="range" min={0} max={1} step={0.05} value={bgm} disabled={soundMuted} onChange={event => setBgmLevel(Number(event.target.value))} />
+              </label>
+            </div>
+          </div>
+        </PauseDialog>
       )}
 
       {over && !help && (

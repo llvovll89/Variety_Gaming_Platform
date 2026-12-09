@@ -1,6 +1,6 @@
 // 3세대 리그의 말: 해부 타원체(통·배·가슴·기갑·엉덩이·어깨와 넓적다리 근육), 굵기가 줄어드는 다리, 휜 목과 머리.
 // 좌표는 말 기준(땅 y=0, 앞이 +x). ★3 금 굴레·안장, ★4 마갑(가슴판·목 갑옷·얼굴 가리개).
-import { add, basisX, dotAt, ell, folds, lamellar, lerp, limb, mul, nrm, place, pleats, R2D, rotZ, stroke, sub } from './r3core.mjs';
+import { add, basisX, dotAt, ell, folds, lamellar, lerp, limb, mul, nrm, place, plates, pleats, R2D, rotZ, stroke, sub, v2 } from './r3core.mjs';
 
 export const M_GOLD_HI = '#ffe6a0';
 /** 다리 하나: 위 관절 J에서 [허벅지·앞팔, 정강이, 발목] 세 마디. 각도는 수직 아래에서 앞으로 +. */
@@ -10,15 +10,17 @@ function horseLeg(J, a1, a2, a3, L1, L2, far, front) {
   const o = { mat: 'horse', far };
   const part = `leg${front ? 'F' : 'H'}${far ? 'f' : 'n'}`;
   const mid = lerp(J, K, 0.55);
+  // 2차 도트: 무릎 위 근육은 그대로 두고 무릎 아래(대롱뼈·발목)를 가늘게 해 관절이 드러나게, 발굽은 따로 테를 둘러 또렷하게.
+  const V = v2(), k = V ? 0.92 : 1, k2 = V ? 0.78 : 1;
   return [
     // 앞팔·정강이 근육은 위가 굵고 무릎 쪽으로 가늘어진다.
-    limb(J, mid, front ? 3.8 : 4.1, { ...o, rz: 3.2, part }),
-    limb(mid, K, front ? 2.6 : 2.8, { ...o, rz: 2.3, part }),
+    limb(J, mid, (front ? 3.8 : 4.1) * k, { ...o, rz: 3.2 * k, part }),
+    limb(mid, K, (front ? 2.6 : 2.8) * k, { ...o, rz: 2.3 * k, part }),
     ell(K, front ? [2.6, 2.7, 2.4] : [3, 2.8, 2.4], { ...o, part }),
-    limb(K, F, 1.7, { ...o, rz: 1.55, part }),
-    ell(F, [2.3, 2.2, 2], { ...o, part }),
-    limb(F, P, 1.65, { ...o, part }),
-    ell(add(P, [0.7, -0.4, 0]), [2.8, 1.8, 2.4], { mat: 'hoof', far, part }),
+    limb(K, F, 1.7 * k2, { ...o, rz: 1.55 * k2, part }),
+    ell(F, V ? [2, 2, 1.8] : [2.3, 2.2, 2], { ...o, part }),
+    limb(F, P, 1.65 * k2, { ...o, part }),
+    ell(add(P, [0.7, -0.4, 0]), V ? [2.6, 1.8, 2.2] : [2.8, 1.8, 2.4], { mat: 'hoof', far, part: V ? `hoof${part.slice(3)}` : part }),
   ];
 }
 export function horse(look, pose, star) {
@@ -55,11 +57,13 @@ export function horse(look, pose, star) {
   if (star >= 4 || look.barded) {
     // 마갑: 가슴판(비늘)·목 갑옷(갑편)·얼굴 가리개(금). 호표기(barded)는 ★1부터 입고, ★2까지는 금 대신 쇠 테.
     const g = star >= 3 ? 'gold' : 'steelDark';
-    P.push(...place([ell([14.2, 35.2, 0], [10, 11.9, 9.2], { mat: 'barding', part: 'peytral', clip: [[[-1, 0, 0], -2], [[0, -1, 0], 9.5]], trim: { mat: g, w: 1.3 }, pat: lamellar(3.2, 4.2, 'red') })], T));
+    // 2차 도트: 탄 장수의 판 갑옷과 같은 말로, 붉은 끈을 엮은 작은 미늘 대신 넓은 판과 징.
+    const mail = v2() ? plates(3.6, g, 4.2) : lamellar(3.2, 4.2, 'red');
+    P.push(...place([ell([14.2, 35.2, 0], [10, 11.9, 9.2], { mat: 'barding', part: 'peytral', clip: [[[-1, 0, 0], -2], [[0, -1, 0], 9.5]], trim: { mat: g, w: 1.3 }, pat: mail })], T));
     // 마의(캐퍼리슨): 몸통 전체를 덮어 무릎 위까지 드리운다. 앞쪽(가슴)은 갑편, 뒤는 주름진 천에 금 테.
-    const front = lamellar(3.2, 4.2, 'red'), drape = pleats(26);
+    const front = mail, drape = pleats(26);
     P.push(...place([ell([-1, 33, 0], [27.5, 15, 11.4], { mat: 'caparison', part: 'caparison', clip: [[[0, -1, 0], 12.5], [[0, 1, 0], 8.5]], trim: { mat: g, w: 1.6 }, pat: (p, pr) => (p[0] > 12 ? { ...(front(p, pr) ?? {}), mat: (front(p, pr)?.mat) ?? 'barding' } : drape(p, pr)) })], T));
-    head.push(ell([19, 45, 0], [8.4, 9.2, 6.4], { mat: 'barding', part: 'crinet', ax: basisX(nrm([0.55, 0.84, 0])), clip: [[[-1, 0, 0], 6.5], [[0, -1, 0], 1]], trim: { mat: g, w: 1.2 }, pat: lamellar(3.2, 4, 'red') }));
+    head.push(ell([19, 45, 0], [8.4, 9.2, 6.4], { mat: 'barding', part: 'crinet', ax: basisX(nrm([0.55, 0.84, 0])), clip: [[[-1, 0, 0], 6.5], [[0, -1, 0], 1]], trim: { mat: g, w: 1.2 }, pat: v2() ? plates(3.2, g, 4) : lamellar(3.2, 4, 'red') }));
     head.push(limb([28.8, 60, 0], [34.6, 52.6, 0], 3.7, { mat: g === 'gold' ? 'gold' : 'barding', rz: 3.3, part: 'chanfron', clip: [[[0, -1, 0], -1]], pat: p => (Math.abs(p[2]) < 0.8 && Math.abs(p[0]) < 1.4 ? { mat: 'red', dt: 1 } : null) }));
   }
   P.push(...place(head, NT));

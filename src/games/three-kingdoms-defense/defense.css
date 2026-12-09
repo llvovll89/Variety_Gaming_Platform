@@ -642,7 +642,11 @@
   10%, 80% { opacity: 1; transform: translateX(-50%) translateY(0); }
   100% { opacity: 0; transform: translateX(-50%) translateY(0); }
 }
-@media (prefers-reduced-motion: reduce) { .td-wavecall { animation: none; } }
+.td-wavecall[data-hold] { animation-play-state: paused; visibility: hidden; }
+@keyframes td-wavecall-still { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+/* 움직임 줄이기: 움직이지 않고 2.2초 뒤 사라진다(애니메이션이 끝나야 알림이 닫힌다). */
+@media (prefers-reduced-motion: reduce) { .td-wavecall { animation-name: td-wavecall-still; animation-timing-function: linear; } }
+:root[data-kit-motion='reduce'] .td-wavecall { animation-name: td-wavecall-still; animation-timing-function: linear; }
 
 .td-help { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; line-height: 1.6; }
 
