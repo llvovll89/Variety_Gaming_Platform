@@ -1660,3 +1660,21 @@ test('wave 60 has no clock: it moves on only once every enemy is down, as in the
   assert.equal(s.wave, D.HOLD_WAVE + 1);
   assert.ok(s.waveLeft > 0 && s.waveLeft <= E.ROUND_TIME, 'the clock is back after it');
 });
+
+test('카드게임 초상을 빌리는 장수는 카드게임 장수와 이름·아틀라스·칸이 같다', async () => {
+  const A = await load('src/games/three-kingdoms-defense/art.ts');
+  const C = await load('src/games/three-kingdoms-card/lib/heroCatalog.ts');
+  const P = await load('src/games/three-kingdoms-card/lib/portraitAtlas.ts');
+  const entries = Object.entries(A.CARD_FACES);
+  assert.ok(entries.length >= 40);
+  for (const [id, [key, atlas, tile]] of entries) {
+    const hero = C.HERO_CATALOG.find(h => h.key === key);
+    assert.ok(hero, `${id}: 카드 장수 ${key} 없음`);
+    assert.equal(hero.atlas, atlas, id);
+    assert.equal(hero.tile, tile, id);
+    const name = id.startsWith('enemy-') ? D.ENEMIES[id.slice(6)].name : D.UNIT_BY_ID[id].name;
+    assert.equal(hero.name, name, id);
+    const t = P.atlasTile(atlas, tile);
+    assert.ok(t.x >= 0 && t.y >= 0 && t.w > 0 && t.h > 0 && t.x + t.w <= 1.0001 && t.y + t.h <= 1.0001, id);
+  }
+});
