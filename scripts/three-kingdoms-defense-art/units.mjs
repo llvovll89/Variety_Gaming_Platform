@@ -69,7 +69,12 @@ export function readMeta(dir, defs) {
   // 1·3만: 전장 캔버스 배율은 판의 가장 촘촘한 시트(생성기 그림은 3)에 맞추므로, 2는 1.5배로 늘어 점 크기가 고르지 않다.
   if (![1, 3].includes(d)) errors.push(`density는 1 또는 3이에요(${d}). 2는 다른 장수(3)와 한 판에 서면 점이 고르지 않게 늘어나요`);
   const cell = [CELL[0] * d, CELL[1] * d];
-  if (m.cell && (m.cell[0] !== cell[0] || m.cell[1] !== cell[1])) errors.push(`cell ${JSON.stringify(m.cell)}은 density ${d}이면 ${JSON.stringify(cell)}이어야 해요`);
+  // 긴 무기를 내지르는 장수는 프레임을 좌우로 같은 만큼 넓힐 수 있다(게임은 칸 가운데에 맞춰 칸 밖까지 그린다).
+  if (m.cell) {
+    const extra = m.cell[0] - cell[0];
+    if (m.cell[1] !== cell[1] || extra < 0 || extra % (2 * d)) errors.push(`cell ${JSON.stringify(m.cell)}은 density ${d}이면 높이 ${cell[1]}, 너비 ${cell[0]}(또는 양쪽에 ${d}의 배수만큼 더 넓게)여야 해요`);
+    else cell[0] = m.cell[0];
+  }
   if (m.render && (m.render[0] !== CELL[0] || m.render[1] !== CELL[1])) errors.push(`render는 ${JSON.stringify(CELL)}로 고정이에요(장수 칸)`);
   const pivot = m.pivot ?? [cell[0] / 2, cell[1] - 1];
   if (pivot[0] < 0 || pivot[0] >= cell[0] || pivot[1] < 0 || pivot[1] >= cell[1]) errors.push(`pivot ${JSON.stringify(pivot)}이 칸 밖이에요`);
@@ -170,7 +175,7 @@ export function packUnit(dir, defs) {
   }
   const v = createHash('sha1').update(sheetPng).update(portraitPng ?? '').digest('hex').slice(0, 8);
   const anims = Object.fromEntries(rows.map(k => [k, { frames: placed[k].length, fps: meta.anims[k]?.fps ?? FPS[k] ?? 4 }]));
-  const entry = { density: meta.density, v, rows, anims, headTop: Math.round((top / meta.density) * 10) / 10, bust, portrait: !!portraitPng };
+  const entry = { density: meta.density, width: cw / meta.density, v, rows, anims, headTop: Math.round((top / meta.density) * 10) / 10, bust, portrait: !!portraitPng };
   return { id: meta.id, meta, sheet: sh, sheetPng, portraitPng, entry, notes, errors, warnings };
 }
 
@@ -183,6 +188,8 @@ export function manifestTs(entries) {
 export interface UnitArt {
   /** 시트 화소 / 장수 칸(프레임 = 32·density × 40·density). */
   density: number;
+  /** 프레임 너비(장수 칸 단위). 보통 32, 긴 무기 장수는 더 넓고 칸 가운데에 맞춰 좌우로 칸 밖까지 그린다. */
+  width: number;
   /** 파일 버전(내용 해시). 주소에 붙여 옛 캐시를 쓰지 않게. */
   v: string;
   /** 시트 줄 순서(동작 이름). */

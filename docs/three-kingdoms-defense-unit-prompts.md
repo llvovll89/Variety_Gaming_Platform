@@ -1,0 +1,592 @@
+# 삼국 진형 디펜스: Gemini 동작 판 프롬프트 (장수 80명 + 병사 5종)
+
+2026-12-10에 조운을 Gemini 그림으로 바꿨고(대기 4장·공격 4장), 사용자가 모든 장수와 병사를 같은 방식으로 바꾸기로 했다. 이 문서는 사용자가 Gemini에 줄 프롬프트다. 그림을 받은 뒤 게임에 넣는 길은 [three-kingdoms-defense-unit-art.md](three-kingdoms-defense-unit-art.md).
+
+## 진행 상황 (다른 PC에서 이어 하기)
+
+- **넣은 장수 (2026-12-10, 9명)**: 조운, 여포(말), 관우(말), 하후돈(말), 유비, 제갈량, 조조, 아서 왕, 창병. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/생성형 이미지/`에만 있고 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
+- **남은 것**: 76명(✅ 없는 항목). 2026-12-10에 Gemini 하루 생성 한도에 걸려 멈췄다.
+- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬다): 검병, 궁병, 기병, 책사, 장비. 그다음은 사용자가 고르거나, 판에 자주 나오는 장수(촉·위·오 주요 장수)부터 5명씩.
+- **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
+- **받은 판 넣기**: 사용자가 판 폴더 경로를 알려 주면 아래 「순서」 6번을 돌리고, 검토판(`--preview`)을 보여 준 뒤, 게임 화면을 찍어 확인한다([three-kingdoms-defense-art.md](three-kingdoms-defense-art.md)의 「실제 게임 화면」). 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
+- **파일 이름**: id(`lubu.png`)나 한글 이름(`여포.png`, `아서왕.png`) 모두 된다. 이름 뒤 말은 뗀다(`관우 말.png`). 같은 장수 판이 여럿이면 가장 최근 파일을 쓴다.
+- **알아 둘 것**: Gemini 워터마크(✦)가 판 오른쪽 아래(공격 3번)에 찍혀서 공격 3번은 늘 대기 0으로 갈음한다(`gemini.mjs`). 기병 17명만 말을 탄다(키 105점), 나머지는 걷는다(92점). 사용자는 그림 품질(조운 첫 판)에 크게 만족했다. 다른 도구(ChatGPT 등)로 받아도 판 꼴이 같으면 된다.
+- **사용자 확인 전**: ★별 차림 구분 없음, 황건적은 범위 밖, 뒷모습 없음(아래 「지금 계획」).
+
+## 순서
+
+1. Gemini에서 장수마다 **새 대화**를 연다.
+2. 조운 8프레임 판(화풍 기준, 아래 「화풍 기준 그림」)을 첨부한다.
+3. 아래 「공통 프롬프트」를 붙이고, 바로 이어서 그 장수의 두 줄(`Character:`, `Attack:`)을 붙여 보낸다.
+4. 받은 판을 확인한다: 2줄×4칸, 오른쪽을 봄, 프레임끼리 키가 비슷함, 무기·효과가 옆 칸을 침범하지 않음, 말 탄 장수는 말이 통째로. 이상하면 `Keep the same character and layout, fix: …`로 다시 받는다.
+5. 장수 id로 이름을 붙여(`lubu.png`, `troop-spear.png`) 한 폴더에 모은다(저장소 밖).
+6. 묶기(Claude가 한다):
+   ```
+   node scripts/three-kingdoms-defense-art/gemini.mjs --dir=<폴더> --preview=<저장소 밖 폴더>
+   node scripts/three-kingdoms-defense-art/units.mjs
+   ```
+   `gemini.mjs`가 판을 8프레임으로 잘라 `assets/three-kingdoms-defense/units/<id>/`에 넣고(키: 걷는 장수 92점, 기병 105점. 기병 판에 말이 없으면 다시 받는다), 무기가 칸 밖으로 나가면 프레임을 넓힌다. 키가 10% 넘게 다른 프레임이나 잘린 점은 경고로 알린다.
+
+## 화풍 기준 그림
+
+`assets/three-kingdoms-defense/units/_style/zhaoyun-gemini-sheet.png`(사용자가 2026-12-10에 받은 조운 판, 1344×756, 2줄×4칸, 마젠타 바탕)를 모든 장수에 첨부한다. 다른 PC에서도 쓰도록 이 한 장만 저장소에 넣었다(다른 원본 판은 넣지 않는다). `_`로 시작하는 폴더라 `units.mjs`가 묶지 않는다.
+
+## 공통 프롬프트
+
+```
+The attached image is the STYLE REFERENCE only (Zhao Yun sprite sheet).
+Draw the NEW character described at the end in exactly the same art style:
+same pixel-art rendering, outline thickness, shading and proportions
+(about 2.5 heads tall), same 3/4 view facing RIGHT, same character size on the canvas.
+
+Layout (very important):
+- One 16:9 image, 2 rows x 4 columns, evenly spaced, 8 frames total.
+- Top row: IDLE 4 frames (1 = base pose, 2 = breathing out slightly lower,
+  3 = base pose, 4 = breathing in slightly higher).
+- Bottom row: ATTACK 4 frames as described at the end.
+- Same character size in every frame. Feet on the same baseline in each row.
+- Each figure (including weapon, horse and effects) stays inside its own cell,
+  never touching or overlapping neighbors.
+- Flat solid #FF00FF background. No text, no labels, no ground shadow, no border.
+- If the character rides a horse, draw the whole horse in every frame;
+  the horse stays in place facing right, only small leg and head movement.
+
+```
+
+## 장수별 두 줄
+
+색·차림은 지금 게임 그림(`looks.ts`)을 따르고, 고증으로 알려진 특징(하후돈 애꾸눈, 관우 붉은 얼굴 등)을 더했다. 🐎는 말 탄 장수. 기병 17명만 말을 탄다(사용자 결정 2026-12-10). 생성기 그림에서 말을 탔던 창병·검병 8명(마초·손책·손견·문추·오자서·한니발·스키피오·살라딘)은 걷는다.
+
+### 위
+
+`xuchu` 허저
+```
+Character: Xu Chu, huge bare-chested strongman with a big belly, brown trousers with a blue sash, hair in a topknot, fierce face, thick black mustache. Weapon: heavy iron mallet.
+Attack: mallet raised high overhead, smash down forward to the right, impact with a small dust burst, recover.
+```
+
+`xiahouyuan` 하후연
+```
+Character: Xiahou Yuan, swift archer general. Blue robe with gold trim, brown leather armor, grey iron helmet, fierce face, black goatee. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`xiahoudun` 하후돈 🐎 ✅
+```
+Character: Xiahou Dun, one-eyed general with a black eyepatch. Dark iron armor over a dark robe with blue trim, helmet with a blue plume, full black beard, fierce face. Rides a dark brown horse with a dark caparison. Weapon: spear.
+Attack: spear pulled back, thrust forward to the right from the saddle, full extension, recover.
+```
+
+`guojia` 곽가
+```
+Character: Guo Jia, young brilliant strategist. Light blue robe with white trim, small black crown cap, calm clever face, no beard, a wine gourd at the waist. Holds a feather fan.
+Attack: raise the fan, sweep it forward to the right releasing a small pale-blue wind effect, effect at its largest, recover.
+```
+
+`zhangliao` 장료 🐎
+```
+Character: Zhang Liao, fierce Wei cavalry general. Steel-grey armor over a dark blue robe with gold trim, winged helmet, black mustache, fierce face. Rides a white horse with a dark blue caparison. Weapon: halberd (ji).
+Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
+```
+
+`dianwei` 전위
+```
+Character: Dian Wei, giant bodyguard. Dark brown iron armor, red bandana, tanned skin, full black beard, bold face. Weapon: a pair of heavy short halberds, one in each hand.
+Attack: both halberds raised overhead, smash forward to the right, impact with a slash arc, recover.
+```
+
+`caocao` 조조 ✅
+```
+Character: Cao Cao, ambitious warlord. Dark navy robe with gold trim, dark purple cape, black lord's cap, calm cunning face, black goatee. Weapon: straight sword.
+Attack: raise the sword, slash forward to the right releasing a small dark-purple energy wave, wave at its largest, recover.
+```
+
+`simayi` 사마의
+```
+Character: Sima Yi, cunning strategist. Slate-blue robe with gold trim, dark navy cape, black crown cap, calm sharp face, long black beard. Holds a feather fan.
+Attack: raise the fan, sweep it forward to the right releasing a small purple wind effect, effect at its largest, recover.
+```
+
+`xuhuang` 서황 🐎
+```
+Character: Xu Huang, Wei general. Grey iron armor over a dark blue robe with gold trim, iron helmet, full black beard, fierce face. Rides a brown horse. Weapon: big battle axe.
+Attack: axe raised high, chop down forward to the right from the saddle with a slash arc, recover.
+```
+
+`zhanghe` 장합
+```
+Character: Zhang He, graceful Wei general. Steel armor over a blue robe with cream trim, navy cape, helmet with a cream plume, black mustache, calm face. Weapon: spear.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+```
+
+### 촉
+
+`liubei` 유비 ✅
+```
+Character: Liu Bei, benevolent lord. Golden-yellow robe with green trim, dark crown cap, calm kind face, long earlobes, black goatee. Weapon: twin swords, one in each hand.
+Attack: both swords pulled back, cross slash forward to the right with two slash arcs, recover.
+```
+
+`zhangfei` 장비
+```
+Character: Zhang Fei, ferocious warrior. Dark iron armor over a dark green robe, wild spiky black hair and a wild bristling beard, tanned skin, bold glaring face. Weapon: serpent spear (long spear with a wavy snake-shaped blade).
+Attack: spear pulled back, mighty thrust forward to the right, full extension, recover.
+```
+
+`huangzhong` 황충
+```
+Character: Huang Zhong, veteran archer. Green robe with gold trim, brown leather armor, iron helmet, old face with a long white beard. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`guanyu` 관우 🐎 ✅
+```
+Character: Guan Yu, god of war. Deep red face, long flowing black beard, green hood and green robe over dark armor with gold trim, calm dignified face. Rides a red horse (Red Hare) with a green caparison. Weapon: Green Dragon Crescent Blade (guandao).
+Attack: blade raised high behind the head, big diagonal slash forward to the right from the saddle with a white slash arc, recover.
+```
+
+`zhaoyun` 조운 ✅ (다시 받을 때만)
+```
+Character: Zhao Yun, loyal young general. Silver armor over a green robe, red cape, silver helmet with a red plume, calm handsome face, no beard. Weapon: spear with a red tassel.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension with a white streak, recover.
+```
+
+`machao` 마초
+```
+Character: Ma Chao, splendid young general. Silver-white armor over a green robe, white cape, silver helmet with a white plume, fierce handsome face, no beard. Weapon: spear.
+Attack: spear pulled back, thrust forward to the right, full extension, recover.
+```
+
+`zhugeliang` 제갈량 ✅
+```
+Character: Zhuge Liang, the master strategist. Long white robe with dark navy trim, dark scholar's cap, calm face, small black goatee. Holds a white feather fan.
+Attack: raise the fan, sweep it forward to the right releasing a small blue wind effect, effect at its largest, recover.
+```
+
+`weiyan` 위연 🐎
+```
+Character: Wei Yan, bold general. Dark brown armor over a dark green robe with red trim, horned helmet, tanned skin, full black beard, bold face. Rides a dark brown horse. Weapon: glaive (guandao).
+Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
+```
+
+`jiangwei` 강유
+```
+Character: Jiang Wei, loyal young general. Silver armor over a green robe with white trim, green cape, silver helmet with a green plume, black mustache, calm face. Weapon: spear.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+```
+
+`pangtong` 방통
+```
+Character: Pang Tong, the "Young Phoenix" strategist. Brown robe with green trim, dark scholar's cap, plain bold face with a wild black beard, a gourd at the waist. Holds a feather fan.
+Attack: raise the fan, sweep it forward to the right releasing a small orange fire-wind effect, effect at its largest, recover.
+```
+
+### 오
+
+`huanggai` 황개
+```
+Character: Huang Gai, old loyal general. Bald head, full white beard, brown iron armor over a red robe with gold trim, old stern face. Weapon: iron whip (segmented steel rod).
+Attack: whip raised high overhead, strike down forward to the right, impact with a small spark burst, recover.
+```
+
+`taishici` 태사자
+```
+Character: Taishi Ci, brave archer. Teal-green robe with red trim, leather armor, red headband, fierce face, black mustache. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`ganning` 감녕 🐎
+```
+Character: Gan Ning, former river pirate. Bare muscular arms, orange-red vest with gold trim, gold headband, small bells hanging from the belt, fierce face, no beard. Rides a brown horse. Weapon: battle axe.
+Attack: axe raised high, chop down forward to the right from the saddle with a slash arc, recover.
+```
+
+`sunshangxiang` 손상향
+```
+Character: Sun Shangxiang, warrior princess. Pink-red outfit with gold trim, light silver armor pieces, long hair in a ponytail with a red ribbon, female face. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`zhouyu` 주유
+```
+Character: Zhou Yu, handsome commander of Red Cliffs. Red robe with light gold trim, golden crown, calm handsome face, no beard. Weapon: straight sword.
+Attack: raise the sword, slash forward to the right releasing a small fire wave, fire at its largest, recover.
+```
+
+`luxun` 육손
+```
+Character: Lu Xun, young strategist. Red robe with gold trim, light leather armor, dark red cape, black crown cap, black mustache, calm face. Weapon: straight sword.
+Attack: raise the sword, slash forward to the right releasing a small fire wave, fire at its largest, recover.
+```
+
+`sunce` 손책
+```
+Character: Sun Ce, the "Little Conqueror". Golden armor over a red robe, red headband, fierce young face, no beard. Weapon: spear.
+Attack: spear pulled back, thrust forward to the right, full extension, recover.
+```
+
+`sunquan` 손권
+```
+Character: Sun Quan, lord of Wu. Red robe with gold trim, leather armor, golden crown, calm face, full reddish-purple beard. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`sunjian` 손견
+```
+Character: Sun Jian, the "Tiger of Jiangdong". Brown iron armor over a dark red robe with gold trim, red headband, full black beard, fierce face. Weapon: straight sword.
+Attack: sword raised, slash forward to the right with a white slash arc, recover.
+```
+
+`lvmeng` 여몽
+```
+Character: Lu Meng, Wu general. Grey iron armor over an orange-red robe, white cape, iron helmet with a white plume, black mustache, calm face. Weapon: spear.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+```
+
+### 군웅
+
+`huaxiong` 화웅
+```
+Character: Hua Xiong, Dong Zhuo's fierce general. Dark purple-grey armor over a brown robe, horned helmet, full black beard, fierce face. Weapon: glaive (guandao).
+Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
+```
+
+`yuanshao` 원소
+```
+Character: Yuan Shao, proud noble warlord. Golden armor over a lavender robe, purple cape, golden crown, calm proud face, black goatee. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`dongzhuo` 동탁
+```
+Character: Dong Zhuo, the tyrant. Very fat with a big belly, purple robe with gold trim, golden crown, fierce greedy face, full black beard. Weapon: straight sword.
+Attack: sword raised, heavy slash forward to the right with a slash arc, recover.
+```
+
+`diaochan` 초선
+```
+Character: Diaochan, the legendary beauty. Pink flowing dress with pale pink trim, light shawl, black hair with hairpins, female face. Holds a round silk fan.
+Attack: dance-like spin, sweep the fan forward to the right releasing pink petals, petals at their largest, recover.
+```
+
+`yanliang` 안량 🐎
+```
+Character: Yan Liang, Yuan Shao's champion. Dark red armor over a crimson robe with gold trim, iron helmet, full black beard, fierce face. Rides a dark brown horse. Weapon: glaive (guandao).
+Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
+```
+
+`gongsunzan` 공손찬 🐎
+```
+Character: Gongsun Zan, the "White Horse General". Silver armor over a white robe with purple trim, silver helmet, black goatee, fierce face. Rides a white horse with a white caparison. Weapon: bow, quiver on the back.
+Attack: nock an arrow from the saddle, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`lubu` 여포 🐎 ✅
+```
+Character: Lu Bu, the mightiest warrior. Gold plate armor, purple robe, red cape, pheasant-feather crown with two long tail feathers, fierce young face, no beard. Rides a red horse (Red Hare) with a purple caparison. Weapon: sky-piercer halberd (ji).
+Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
+```
+
+`chengong` 진궁
+```
+Character: Chen Gong, loyal strategist. Dark purple robe with gold trim, dark scholar's cap, old face, long black beard. Holds a bamboo scroll.
+Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
+```
+
+`gaoshun` 고순
+```
+Character: Gao Shun, commander of the elite Trap Breakers. Dark iron armor over a dark purple robe, iron helmet, round shield, black mustache, fierce face. Weapon: spear and shield.
+Attack: shield forward, spear pulled back, thrust forward to the right past the shield, full extension, recover.
+```
+
+`wenchou` 문추
+```
+Character: Wen Chou, Yuan Shao's champion. Dark red-brown armor, horned helmet, wild black beard, bold face. Weapon: spear.
+Attack: spear pulled back, thrust forward to the right, full extension, recover.
+```
+
+### 춘추전국
+
+`lianpo` 염파
+```
+Character: Lian Po, veteran general of Zhao. Bronze-brown armor over a dark teal robe, iron helmet, old face with a full white beard. Weapon: glaive (guandao).
+Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
+```
+
+`yangyouji` 양유기
+```
+Character: Yang Youji, legendary archer of Chu. Teal robe with gold trim, leather armor, teal headband, black mustache, calm face. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`jingke` 형가
+```
+Character: Jing Ke, the assassin. White robe with teal trim, dark grey cape, hair in a topknot, black goatee, fierce face. Weapon: dagger.
+Attack: crouch with the dagger drawn back, quick lunge stab to the right, full extension with a thin slash streak, recover.
+```
+
+`wuqi` 오기 🐎
+```
+Character: Wu Qi, Warring States general. Grey-bronze armor over a teal robe with gold trim, iron helmet, black mustache, fierce face. Rides a brown horse. Weapon: halberd (ji).
+Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
+```
+
+`baiqi` 백기 🐎
+```
+Character: Bai Qi, the feared general of Qin. Black iron armor over a black robe, dark red cape, black helmet with a dark red plume, full black beard, fierce face. Rides a white horse with a black caparison. Weapon: glaive (guandao).
+Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
+```
+
+`limu` 이목
+```
+Character: Li Mu, general of Zhao. Grey armor over a teal robe with gold trim, dark teal cape, iron helmet, full black beard, calm face. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`sunwu` 손무
+```
+Character: Sun Tzu, author of The Art of War. Beige robe with dark teal trim, dark scholar's cap, old wise face, long white beard. Holds a bamboo scroll.
+Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
+```
+
+`sunbin` 손빈
+```
+Character: Sun Bin, strategist of Qi. Teal robe with cream trim, dark scholar's cap, old face, white goatee. Weapon: crossbow.
+Attack: raise the crossbow, aim right, shoot with a small bolt streak to the right, recover.
+```
+
+`wangjian` 왕전
+```
+Character: Wang Jian, veteran general of Qin. Dark iron armor over a black robe, dark red cape, iron helmet, old face with a full white beard. Weapon: spear.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+```
+
+`wuzixu` 오자서
+```
+Character: Wu Zixu, the general whose hair turned white overnight. White hair in a topknot, long white beard, bronze-brown armor over a teal robe with light gold trim, fierce face. Weapon: straight sword.
+Attack: sword raised, slash forward to the right with a white slash arc, recover.
+```
+
+### 초한
+
+`fankuai` 번쾌
+```
+Character: Fan Kuai, butcher turned warrior. Bare muscular arms, brown leather vest with orange trim, orange headband, wild black beard, bold face. Weapon: sword and round shield.
+Attack: shield forward, sword raised, slash forward to the right with a slash arc, recover.
+```
+
+`liubang` 유방
+```
+Character: Liu Bang, founder of the Han dynasty. Red robe with gold trim, dark red crown, calm face, long black beard. Weapon: straight sword.
+Attack: raise the sword, slash forward to the right releasing a small red energy wave that flies right, recover.
+```
+
+`yuji` 우희
+```
+Character: Consort Yu, dancer and swordswoman. Crimson dress with gold trim, light shawl, black hair with hairpins, female face. Weapon: twin swords, one in each hand.
+Attack: dance-like spin with both swords, cross slash forward to the right with two slash arcs, recover.
+```
+
+`yingbu` 영포 🐎
+```
+Character: Ying Bu, the tattooed general. Brown armor over a dark brown robe with orange trim, iron helmet, tattoo marks on the face, full black beard, fierce face. Rides a dark brown horse. Weapon: glaive (guandao).
+Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
+```
+
+`hanxin` 한신
+```
+Character: Han Xin, supreme general of Han. Silver armor over an orange robe with light gold trim, dark red-brown cape, black lord's cap, black mustache, calm face. Weapon: straight sword.
+Attack: point the sword forward commanding, a small golden energy wave flies to the right, wave at its largest, recover.
+```
+
+`fanzeng` 범증
+```
+Character: Fan Zeng, Xiang Yu's old advisor. Dark brown robe with orange trim, dark crown cap, old face, long white beard, a gourd at the waist. Holds a bamboo scroll.
+Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
+```
+
+`xiangyu` 항우 🐎
+```
+Character: Xiang Yu, Hegemon-King of Western Chu. Black armor over a black robe with orange trim, dark red cape, black helmet with a dark red plume, bold mighty face, black mustache. Rides a black horse (Wuzhui) with a black caparison. Weapon: halberd (ji).
+Attack: halberd raised back, mighty swing forward from the saddle, full extension to the right with a slash arc, recover.
+```
+
+`zifang` 장자방
+```
+Character: Zhang Liang (Zifang), Han strategist. Cream robe with orange trim, dark crown cap, calm face, black goatee. Holds a bamboo scroll.
+Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
+```
+
+`jibu` 계포
+```
+Character: Ji Bu, the man who never broke his word. Bald head, brown armor over a dark brown robe with orange trim, full black beard, fierce face. Weapon: spear.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+```
+
+`pengyue` 팽월
+```
+Character: Peng Yue, guerrilla leader. Brown robe, leather armor, orange headband, black goatee, fierce face. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+### 서양
+
+`leonidas` 레오니다스
+```
+Character: Leonidas, king of Sparta. Bronze Corinthian helmet with a red crest, bronze cuirass, red tunic and red cape, round bronze shield, full dark beard, fierce face. Weapon: spear and shield.
+Attack: shield forward, spear raised overhand, thrust forward to the right past the shield, full extension, recover.
+```
+
+`odysseus` 오디세우스
+```
+Character: Odysseus, cunning Greek hero. Blue tunic with cream trim, leather armor, cream headband, brown hair, full brown beard, calm face. Weapon: bow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`cleopatra` 클레오파트라
+```
+Character: Cleopatra, queen of Egypt. White linen dress with teal trim, blue-and-gold striped nemes headdress, gold jewelry, black hair, tan skin, female face. Holds a golden staff.
+Attack: raise the staff, the tip glows, a small golden light burst flies to the right, recover.
+```
+
+`hannibal` 한니발
+```
+Character: Hannibal Barca, Carthaginian general. Bronze armor over a brown tunic with gold trim, bronze helmet, tan skin, full black beard, fierce face. Weapon: spear.
+Attack: spear pulled back, thrust forward to the right, full extension, recover.
+```
+
+`caesar` 카이사르
+```
+Character: Julius Caesar. White toga with purple trim, purple cape, golden laurel wreath, short brown hair, calm face, no beard. Weapon: gladius (short sword).
+Attack: point the gladius forward commanding, a small golden energy wave flies to the right, wave at its largest, recover.
+```
+
+`achilles` 아킬레우스
+```
+Character: Achilles, greatest Greek hero. Golden armor over a cream tunic with blue trim, blue headband, blond hair, fierce handsome face, no beard, round shield. Weapon: spear and shield.
+Attack: shield forward, spear raised overhand, thrust forward to the right past the shield, full extension, recover.
+```
+
+`alexander` 알렉산더 🐎
+```
+Character: Alexander the Great. Golden cuirass over a white tunic with blue trim, dark red cape, silver crested helmet with a white crest, blond hair, no beard. Rides a black horse (Bucephalus). Weapon: spear (xyston).
+Attack: spear pulled back, thrust forward to the right from the saddle, full extension, recover.
+```
+
+`hector` 헥토르
+```
+Character: Hector, prince of Troy. Bronze armor over a dark red tunic with gold trim, bronze crested helmet with a dark crest, full dark beard, calm face, round shield. Weapon: spear and shield.
+Attack: shield forward, spear raised overhand, thrust forward to the right past the shield, full extension, recover.
+```
+
+`scipio` 스키피오
+```
+Character: Scipio Africanus, Roman general. Tan-bronze armor over a white tunic with red trim, red cape, helmet with a red plume, short brown hair, no beard, calm face. Weapon: gladius (short sword).
+Attack: sword raised, slash forward to the right with a white slash arc, recover.
+```
+
+`archimedes` 아르키메데스
+```
+Character: Archimedes, Greek inventor. White robe with blue trim, bald head, long white beard, old face. A small wooden catapult device stands beside him on his right.
+Attack: pull the catapult lever, the arm swings, a stone flies off to the right, recover.
+```
+
+### 전설
+
+`robinhood` 로빈 후드
+```
+Character: Robin Hood. Green hood and green tunic, brown leather armor, brown goatee, calm face. Weapon: longbow, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`jack` 잭 더 리퍼
+```
+Character: Jack the Ripper. Dark grey Victorian coat with dark red lining, black cape, black top hat, pale skin, black mustache, calm sinister face. Weapon: dagger.
+Attack: crouch with the dagger drawn back, quick lunge stab to the right, full extension with a thin red slash streak, recover.
+```
+
+`joan` 잔 다르크
+```
+Character: Joan of Arc. Silver plate armor over a blue surcoat with pale gold trim, short brown bob hair, female face. Weapon: white banner on a pole with gold fleur-de-lis.
+Attack: raise the banner, sweep it forward to the right with a golden light wave, wave at its largest, recover.
+```
+
+`attila` 아틸라 🐎
+```
+Character: Attila the Hun. Brown fur-trimmed robe, leather armor, red fur cap, black goatee, fierce face. Rides a brown horse. Weapon: composite bow, quiver.
+Attack: nock an arrow from the saddle, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`arthur` 아서 왕 ✅
+```
+Character: King Arthur. Silver plate armor over a dark blue surcoat with gold trim, dark blue cape, golden crown, brown hair, full brown beard, calm face. Weapon: Excalibur (longsword).
+Attack: sword raised, slash forward to the right with a bright white slash arc, recover.
+```
+
+`williamtell` 윌리엄 텔
+```
+Character: William Tell. Red tunic with white trim, leather vest, green feathered cap, brown hair, full brown beard, calm face. Weapon: crossbow, quiver.
+Attack: raise the crossbow, aim right, shoot with a small bolt streak to the right, recover.
+```
+
+`genghis` 칭기즈 칸 🐎
+```
+Character: Genghis Khan. Blue Mongol robe with gold trim, leather lamellar armor, blue fur-trimmed cap, black goatee, fierce face. Rides a tan horse with a blue caparison. Weapon: composite bow, quiver.
+Attack: nock an arrow from the saddle, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`napoleon` 나폴레옹
+```
+Character: Napoleon Bonaparte. Dark blue military coat with gold trim, red cape, black bicorne hat, short dark hair, calm face, no beard. A small bronze field cannon stands beside him on his right.
+Attack: point forward commanding, the cannon fires with a flash and a smoke puff to the right, smoke at its largest, recover.
+```
+
+`saladin` 살라딘
+```
+Character: Saladin, the sultan. White robe with green trim, light gold armor, green cape, white hood-turban, full black beard, calm face. Weapon: scimitar (curved sword).
+Attack: scimitar raised, slash forward to the right with a white slash arc, recover.
+```
+
+`richard` 사자심왕 리처드
+```
+Character: Richard the Lionheart. Silver plate armor over a red surcoat with gold lions, silver helmet, ginger hair, full ginger beard, fierce face, shield. Weapon: battle axe.
+Attack: axe raised high, chop down forward to the right with a slash arc, recover.
+```
+
+### 병사 (장수보다 수수하게)
+
+`troop-sword` 검병
+```
+Character: Generic Han foot soldier (swordsman). Grey iron lamellar armor over a red robe, grey iron helmet, black mustache, fierce face, round wooden shield. Weapon: plain sword. Less ornate than a general.
+Attack: shield forward, sword raised, slash forward to the right with a slash arc, recover.
+```
+
+`troop-spear` 창병 ✅
+```
+Character: Generic Han foot soldier (spearman). Bronze-brown scale armor over a dark blue robe, simple grey iron helmet, plain fierce face, no beard. Weapon: plain spear, no tassel. Less ornate than a general.
+Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+```
+
+`troop-cavalry` 기병 🐎
+```
+Character: Generic Han horseman. Brown leather armor over a dark red robe, grey iron helmet, black mustache, fierce face. Rides a plain brown horse. Weapon: plain sword. Less ornate than a general.
+Attack: sword raised, slash forward to the right from the saddle with a slash arc, recover.
+```
+
+`troop-archer` 궁병
+```
+Character: Generic Han archer. Olive-green robe, brown leather armor, red headband, calm face, no beard. Weapon: plain bow, quiver on the back. Less ornate than a general.
+Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+```
+
+`troop-strategist` 책사
+```
+Character: Generic Han junior strategist. Slate-blue robe with cream trim, dark scholar's cap, calm face, black goatee. Holds a bamboo scroll. Less ornate than a general.
+Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
+```
+
+## 지금 계획 (사용자가 바꿀 수 있음)
+
+- ★1~5 차림 구분 없이 장수 한 명에 한 모습(★별로 하려면 판이 5배). 병사 등급(일반·숙련·정예)도 같은 그림이고 머리 위 표시로 구분한다.
+- 뒷모습은 받지 않는다(게임이 앞모습으로 대신 그린다).
+- 황건적(적 8종)은 아직 이 길로 바꾸지 않는다.
