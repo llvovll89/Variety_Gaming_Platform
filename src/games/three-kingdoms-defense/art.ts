@@ -12,6 +12,7 @@
 import { ENEMY_LOOKS, LOOKS } from './looks';
 import { SPRITE_H, SPRITE_W } from './sprites';
 import { UNIT_ART, type UnitArt } from './unitArt';
+import { atlasTile, type PortraitAtlas } from '../three-kingdoms-card/lib/portraitAtlas';
 
 
 /** 장수 또는 황건적(enemy-) 겉모습. */
@@ -101,10 +102,59 @@ function image(id: string, star = 1): HTMLImageElement | null {
   return img !== 'failed' && img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+/**
+ * 삼국지 카드게임에 같은 인물이 있는 장수(이름이 같다): 그 게임의 채색 초상을 머리·가슴 초상으로 쓴다. [카드 장수 key, 아틀라스, 칸].
+ * 카드게임 heroCatalog의 atlas·tile과 같아야 한다(tests/three-kingdoms-defense.test.mjs가 본다). 없는 장수(전국·초한·서양)는 전투 시트에서 자른다.
+ */
+export const CARD_FACES: Record<string, [string, PortraitAtlas, number]> = {
+  xuchu: ['xuchu', 'expanded', 12],
+  xiahouyuan: ['xiahouyuan', 'expanded', 10],
+  xiahoudun: ['xiahoudun', 'expanded', 9],
+  guojia: ['guojia', 'expanded', 17],
+  zhangliao: ['zhangliao', 'expanded', 11],
+  dianwei: ['dianwei', 'expanded', 13],
+  caocao: ['caocao', 'original', 4],
+  simayi: ['simayi', 'expanded', 8],
+  xuhuang: ['xuhuang', 'expanded', 14],
+  zhanghe: ['zhanghe', 'expanded', 15],
+  liubei: ['liubei', 'expanded', 0],
+  zhangfei: ['zhangfei', 'expanded', 1],
+  huangzhong: ['huangzhong', 'expanded', 3],
+  guanyu: ['guanyu', 'original', 0],
+  zhaoyun: ['zhaoyun', 'original', 1],
+  machao: ['machao', 'expanded', 2],
+  zhugeliang: ['zhugeliang', 'original', 3],
+  weiyan: ['weiyan', 'expanded', 6],
+  jiangwei: ['jiangwei', 'expanded', 5],
+  pangtong: ['pangtong', 'expanded', 4],
+  huanggai: ['huanggai', 'expanded', 25],
+  taishici: ['taishici', 'expansion2', 7],
+  ganning: ['ganning', 'expanded', 24],
+  sunshangxiang: ['sunshangxiang', 'original', 5],
+  zhouyu: ['zhouyu', 'expanded', 21],
+  luxun: ['luxun', 'expanded', 22],
+  sunce: ['sunce', 'expanded', 20],
+  sunquan: ['sunquan', 'expanded', 19],
+  sunjian: ['sunjian', 'expansion4', 4],
+  lvmeng: ['lumeng', 'expanded', 23],
+  huaxiong: ['huaxiong', 'expansion3', 14],
+  yuanshao: ['yuanshao', 'expanded', 29],
+  dongzhuo: ['dongzhuo', 'expansion2', 9],
+  diaochan: ['diaochan', 'expanded', 28],
+  yanliang: ['yanliang', 'expansion3', 15],
+  gongsunzan: ['gongsunzan', 'expansion3', 13],
+  lubu: ['lubu', 'original', 2],
+  chengong: ['chengong', 'expansion5', 13],
+  gaoshun: ['gaoshun', 'expansion5', 12],
+  wenchou: ['wenchou', 'expansion4', 6],
+  'enemy-zhangjiao': ['zhangjiao', 'expansion2', 10],
+};
+const cardFace = (id: string) => (Object.hasOwn(CARD_FACES, id) ? CARD_FACES[id] : null);
+
 /** 초상화를 기다리는 다시 그리기: 장수마다, 그리는 곳마다 마지막 하나(읽히든 못 읽히든 한 번 부른다). */
 const portraitWaiting = new Map<string, Map<object, () => void>>();
-/** 따로 그린 초상화가 있는 장수인가(채색 장수, 또는 초상까지 그려 둔 도트 장수). */
-export const hasPortrait = (id: string) => isPainted(id) || !!customOf(id)?.portrait;
+/** 따로 그린 초상화가 있는 장수인가(카드게임 초상, 채색 장수, 또는 초상까지 그려 둔 도트 장수). */
+export const hasPortrait = (id: string) => !!customOf(id)?.portrait || !!cardFace(id) || isPainted(id);
 /** 초상화 이미지(읽는 중이면 null). 읽는 중이면 owner의 cb를 남겨 두었다가 읽히거나 실패하면 부른다. 초상화가 없는 장수면 null. */
 function portraitImage(id: string, owner?: object, cb?: () => void): HTMLImageElement | null {
   if (!hasPortrait(id) || typeof Image === 'undefined') return null;
@@ -115,7 +165,8 @@ function portraitImage(id: string, owner?: object, cb?: () => void): HTMLImageEl
     el.onload = settle;
     el.onerror = () => { portraits.set(id, 'failed'); settle(); setTimeout(() => portraits.delete(id), 10_000); };
     const c = customOf(id);
-    el.src = c ? `/art/three-kingdoms-defense/units/${id}-portrait.png?v=${c.v}` : `/art/three-kingdoms-defense/portraits/${id}.png?v=${SHEET_VERSION}`;
+    const card = c ? null : cardFace(id);
+    el.src = c ? `/art/three-kingdoms-defense/units/${id}-portrait.png?v=${c.v}` : card ? atlasTile(card[1], card[2]).src : `/art/three-kingdoms-defense/portraits/${id}.png?v=${SHEET_VERSION}`;
     portraits.set(id, el);
     img = el;
   }
@@ -135,6 +186,12 @@ export function portraitFrame(id: string, star: number, owner?: object, again?: 
   const img = portraitImage(id, owner, again);
   if (!img) return null;
   if (customOf(id)) return { img, sx: 0, sy: 0, sw: img.naturalWidth, sh: img.naturalHeight, smooth: false };
+  const card = cardFace(id);
+  if (card) {
+    // 카드 초상은 ★ 구분 없이 한 칸. 아틀라스에서 그 칸만 잘라 부드럽게 줄인다.
+    const t = atlasTile(card[1], card[2]), W = img.naturalWidth, H = img.naturalHeight;
+    return { img, sx: t.x * W, sy: t.y * H, sw: t.w * W, sh: t.h * H, smooth: true };
+  }
   const i = starOf(star) - 1;
   return { img, sx: i * PORTRAIT, sy: 0, sw: PORTRAIT, sh: PORTRAIT, smooth: true };
 }
