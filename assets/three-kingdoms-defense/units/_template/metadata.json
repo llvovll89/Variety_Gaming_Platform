@@ -1,0 +1,16 @@
+{
+  "id": "zhaoyun",
+  "name": "조운",
+  "role": "spear",
+  "grade": 4,
+  "density": 1,
+  "cell": [32, 40],
+  "render": [32, 40],
+  "pivot": [16, 39],
+  "source": { "pixel": "auto", "background": "auto", "maxColors": 24 },
+  "anims": {
+    "idle": { "frames": 4, "fps": 4 },
+    "attack": { "frames": 4 }
+  },
+  "portrait": "portrait.png"
+}

@@ -11,10 +11,12 @@
 - 삼국 진형 디펜스(`src/games/three-kingdoms-defense/`)
   - [docs/three-kingdoms-defense-design.md](docs/three-kingdoms-defense-design.md): 규칙, 수치, 밸런스 기록.
   - [docs/three-kingdoms-defense-art.md](docs/three-kingdoms-defense-art.md): 장수 그림 생성기(rig3), 사용자가 정한 아트 방향, 장수 추가 체크리스트, 화면·밸런스 확인 방법.
+  - [docs/three-kingdoms-defense-unit-art.md](docs/three-kingdoms-defense-unit-art.md): 사람·AI 도구로 그린 장수 도트를 넣는 길(원본 폴더·metadata·묶기 스크립트), 그림 규격, 프롬프트. 2026-12-09 클래식 도트 시험은 품질이 낮아 접었고, 지금은 쓰는 장수가 없다.
   - [docs/three-kingdoms-defense-competitor.md](docs/three-kingdoms-defense-competitor.md): 비슷한 게임과의 비교, 가져온 기능(전공·도감·오늘의 출진)과 하지 않기로 한 것.
 - 그 밖의 게임은 `docs/`의 해당 문서(`*-redesign.md`, `*-art-refresh.md` 등)를 본다.
 
 ## 주의
 
 - 장수 그림(`public/art/three-kingdoms-defense/*.png`)은 생성물이다. 손으로 고치지 말고 `looks.ts`나 생성기를 고친 뒤 `node scripts/three-kingdoms-defense-art/build.mjs`로 다시 만든다.
+- 따로 그린 도트(`public/art/three-kingdoms-defense/units/`, `unitArt.ts`)도 생성물이다. 원본(`assets/three-kingdoms-defense/units/<id>/`)을 고치고 `node scripts/three-kingdoms-defense-art/units.mjs`로 다시 묶는다. 이 세션에는 이미지 생성 도구가 없으니 그림을 지어내지 않는다.
 - 검토용 이미지·임시 빌드는 저장소 밖에 둔다.
