@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CheckCircleIcon, PlayIcon } from '@phosphor-icons/react';
 import { audienceOf, type GameDefinition } from '../types';
 import { currentStreak, dailyChallenge, featuredDailies, localDateKey } from './daily';
@@ -14,12 +15,20 @@ export function weekOf(today: string): string[] {
   return Array.from({ length: 7 }, (_, i) => localDateKey(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)));
 }
 
+/** What "결과 공유" sends: the day, one line per challenge, and the streak. No names or scores. */
+export function shareText(today: string, picks: readonly { title: string; done: boolean }[], streak: number): string {
+  const lines = picks.map(p => `${p.done ? '✅' : '⬜'} ${p.title}`);
+  const head = `GH ARCADE 오늘의 도전 ${today} · ${picks.filter(p => p.done).length}/${picks.length}`;
+  return [head, ...lines, ...(streak > 1 ? [`🔥 ${streak}일 연속`] : [])].join('\n');
+}
+
 /**
  * The hub's reason to come back today: three daily challenges (a kids game, a short one and a long
  * one, the same for everyone today) and this week's play stamps.
  */
 export function TodayCard({ games, onSelect, today = localDateKey() }: { games: readonly GameDefinition[]; onSelect: (gameId: string) => void; today?: string }) {
   const meta = useMeta();
+  const [copied, setCopied] = useState(false);
   const candidates = games.filter(game => game.meta?.reportsRuns && game.meta.daily?.length)
     .map(game => ({ id: game.id, audience: audienceOf(game), minutes: game.play.minutes }));
   const picks = featuredDailies(today, candidates).flatMap(id => {
@@ -32,12 +41,20 @@ export function TodayCard({ games, onSelect, today = localDateKey() }: { games: 
   const week = weekOf(today);
   const played = new Set(meta.days.recent);
   const streak = currentStreak(meta.days, today);
+  const share = async () => {
+    const text = `${shareText(today, picks.map(p => ({ title: p.game.title, done: p.done })), streak)}\n${location.origin}`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); setCopied(true); }
+    } catch { /* 공유 창을 닫았거나 복사가 막힌 경우: 아무 일도 없던 것으로 둔다 */ }
+  };
 
   return (
     <section className="hub-today" aria-labelledby="today-title">
       <div className="hub-today-head">
         <h2 id="today-title">오늘의 도전 <span>{done}/{picks.length}</span></h2>
         <p>매일 바뀌어요. 끝까지 한 판 하면 도장이 찍혀요.</p>
+        {done > 0 && <button type="button" className="hub-today-share" onClick={share}><span aria-live="polite">{copied ? '복사했어요' : '결과 공유'}</span></button>}
       </div>
       <ol className="hub-today-list">
         {picks.map(({ game, challenge, done: finished }) => (

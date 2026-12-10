@@ -709,6 +709,9 @@
 .td-codex-list button[aria-pressed='true'] { background: linear-gradient(90deg, color-mix(in srgb, var(--td-faction) 45%, transparent), transparent); color: var(--td-gold-hi) !important; box-shadow: inset 3px 0 0 var(--td-gold-hi); }
 .td-codex-face { width: 36px; height: 36px; display: block; background: color-mix(in srgb, var(--td-faction) 30%, #120806); border-radius: 2px; }
 .td-codex-list small { font-size: 11px; color: var(--td-grade); }
+.td-codex-list button[data-missing] .td-codex-face { filter: grayscale(1) brightness(0.55); }
+.td-codex-list button[data-missing] span { opacity: 0.6; }
+.td-codex-missing { margin-left: 8px; font-size: 12px; font-weight: 400; opacity: 0.7; }
 .td-codex-detail { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .td-codex-stage {
   position: sticky; top: 0; align-self: start; display: grid; gap: 8px; justify-items: center; padding: 10px 10px 8px;

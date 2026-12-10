@@ -1,4 +1,5 @@
 import type { Audience } from '../types';
+import { DAILY_XP, TIER_XP } from './level';
 import type { RunRewards } from './types';
 
 const TIER_NAMES = { 1: '브론즈', 2: '실버', 3: '골드' } as const;
@@ -37,9 +38,9 @@ export function RewardStrip({ rewards, audience }: { rewards: RunRewards | null 
   return (
     <ul className="kit-rewards kit-rewards-badges" aria-label="이번 판에서 얻은 것">
       {unlocked.map(a => (
-        <li key={a.id} data-tier={a.tier}><b>업적 달성 · {a.title}</b><small>{TIER_NAMES[a.tier]} · {a.description}</small></li>
+        <li key={a.id} data-tier={a.tier}><b>업적 달성 · {a.title}</b><small>{TIER_NAMES[a.tier]} · {a.description} · 경험치 +{TIER_XP[a.tier]}</small></li>
       ))}
-      {dailyDone && <li data-tier="daily"><b>오늘의 도전 완료</b><small>{daily!.label}</small></li>}
+      {dailyDone && <li data-tier="daily"><b>오늘의 도전 완료</b><small>{daily!.label} · 경험치 +{DAILY_XP}</small></li>}
       {streakNews && <li data-tier="streak"><b>{streak.days}일 연속 플레이</b><small>내일도 이어 가 보세요</small></li>}
     </ul>
   );

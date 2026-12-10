@@ -133,6 +133,17 @@
 @media(max-width:767px){.hub-today{padding:18px}}
 /* Profile: sticker book, achievements, records. */
 .hub-profile{--kit-dialog-width:640px}
+.hub-level{padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700}
+.hub-level-card{display:grid;gap:6px;margin-top:12px}
+.hub-level-card p{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hub-level-card b{font-size:18px}
+.hub-level-card small{color:var(--muted);font-size:12px}
+.hub-level-card progress{width:100%;height:8px;border:0;border-radius:4px;background:var(--line);overflow:hidden;-webkit-appearance:none;appearance:none}
+.hub-level-card progress::-webkit-progress-bar{background:var(--line)}
+.hub-level-card progress::-webkit-progress-value{background:var(--accent)}
+.hub-level-card progress::-moz-progress-bar{background:var(--accent)}
+.hub-today-share{min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--page);font-size:13px;font-weight:600}
+.hub-today-share:hover{border-color:var(--accent)}
 .hub-me{border-radius:6px;padding:4px 8px 4px 4px;background:none}
 .hub-me:hover{background:var(--surface-hover)}
 .hub-profile-tabs{display:flex;gap:4px;margin:20px 0 0;border-bottom:1px solid var(--line)}

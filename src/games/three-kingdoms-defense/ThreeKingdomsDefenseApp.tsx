@@ -489,10 +489,13 @@ function Codex({ onClose }: { onClose: () => void }) {
   const st = statsOf(def);
   const sk = skillOf(id), ult = ULTIMATES[id], aw = AWAKEN[id];
   const events = EVENTS.filter(e => e.members.includes(id));
+  // 얻어 본 유닛(판에 세우거나 병영에 둔 적이 있는 유닛). 못 얻은 유닛도 내용은 다 보여 준다(무엇을 노릴지 알 수 있게).
+  const progress = useMeta().games[GAME_ID]?.progress;
+  const has = (unit: string) => progress?.[collectKey(unit)] === 1;
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="td-codex">
       <div className="td-codex-head">
-        <h2 id={titleId} className="kit-title">장수 도감 <small>{UNITS.length}명</small></h2>
+        <h2 id={titleId} className="kit-title">장수 도감 <small>수집 {UNITS.filter(u => has(u.id)).length}/{UNITS.length}</small></h2>
         <button type="button" className="td-icon" onClick={onClose} aria-label="도감 닫기"><XIcon size={18} weight="bold" /></button>
       </div>
       <div className="td-codex-factions" role="group" aria-label="세력으로 거르기">
@@ -507,7 +510,7 @@ function Codex({ onClose }: { onClose: () => void }) {
         <ul className="td-codex-list" aria-label="장수">
           {list.map(u => (
             <li key={u.id}>
-              <button type="button" aria-pressed={u.id === id} onClick={() => setId(u.id)} style={{ '--td-faction': unitColor(u.id), '--td-grade': GRADES[u.grade].color } as CSSProperties}>
+              <button type="button" aria-pressed={u.id === id} data-missing={!has(u.id) || undefined} onClick={() => setId(u.id)} style={{ '--td-faction': unitColor(u.id), '--td-grade': GRADES[u.grade].color } as CSSProperties}>
                 <Portrait id={u.id} star={lookStar(u.grade)} className="td-codex-face" />
                 <span>{u.name}</span>
                 <small>{GRADES[u.grade].name}</small>
@@ -520,7 +523,7 @@ function Codex({ onClose }: { onClose: () => void }) {
             <Hero id={id} star={lookStar(def.grade)} className="td-codex-figure" />
           </div>
           <div className="td-codex-info">
-            <h3 id={`${titleId}-name`} className="td-codex-name">{def.name}<GradeTag grade={def.grade} /></h3>
+            <h3 id={`${titleId}-name`} className="td-codex-name">{def.name}<GradeTag grade={def.grade} />{!has(id) && <small className="td-codex-missing">아직 못 얻음</small>}</h3>
             <p className="td-tip-bio"><b>{BIOS[id][0]}</b> {BIOS[id][1]}</p>
             <p className="td-tip-tags"><Seal k={faction0} />{FACTIONS[faction0].name}<Seal k={def.role} />{ROLES[def.role].name}</p>
             <p className="td-tip-attrs"><span data-key={keyStatOf(def.role) === 'might' || undefined}>무력 <b>{def.might}</b></span><span data-key={keyStatOf(def.role) === 'wit' || undefined}>지력 <b>{def.wit}</b></span></p>
@@ -608,6 +611,8 @@ function reachOf(unit: Unit, a: Analysis, r: number, c: number, strong: boolean)
 const savedText = (run: RunState) => runSummary(run, DIFFICULTIES[run.difficulty].name);
 /** 판의 씨앗. */
 const newSeed = () => (Math.random() * 2 ** 31) | 0;
+/** 도감 수집을 남기는 기록 열쇠(아케이드 기록의 progress). */
+const collectKey = (unit: string) => `unit:${unit}`;
 /** 같은 단계 안에서는 이만큼(ms)마다 저장한다. 단계가 바뀌는 때는 곧바로, 그 사이의 변화는 간격 끝에 한 번 더. */
 const SAVE_EVERY_MS = 1000;
 
@@ -715,6 +720,18 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const canvas = useRef<HTMLCanvasElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const s = run.current;
+  /** 도감 수집: 판에 서거나 병영에 든 유닛을 얻어 본 유닛으로 남긴다. 이미 남긴 것은 다시 보내지 않는다. */
+  const collected = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!s) return;
+    const known = collected.current ??= new Set(Object.keys(records.record()?.progress ?? {}));
+    for (const row of [s.grid, s.bench]) for (const u of row) {
+      const key = u && collectKey(u.id);
+      if (!key || known.has(key)) continue;
+      known.add(key);
+      records.reportProgress(key, 1);
+    }
+  });
   const over = s?.phase === 'won' || s?.phase === 'lost';
   const battling = s?.phase === 'battle';
   const running = screen === 'playing' && !paused && !help && !over;
