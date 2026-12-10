@@ -3,6 +3,7 @@ import { GameDialog } from '../../shared/kit/GameDialog';
 import { audienceOf, type GameDefinition } from '../types';
 import { achievementKey, ruleProgress } from './achievements';
 import { currentStreak, localDateKey } from './daily';
+import { levelInfo, totalXp } from './level';
 import { bestOf } from './records';
 import { useMeta } from './store';
 import type { GameRecord, MetaState } from './types';
@@ -52,6 +53,7 @@ export function ProfileSheet({ games, name, onClose }: { games: readonly GameDef
   const kidsGames = games.filter(g => audienceOf(g) === 'kids' && visibleAchievements(g, meta).length);
   const otherGames = games.filter(g => audienceOf(g) === 'general' && visibleAchievements(g, meta).length);
   const streak = currentStreak(meta.days, localDateKey());
+  const level = levelInfo(totalXp(meta, games));
   // Open on whatever the player plays most.
   const [tab, setTab] = useState<Tab>(() => playMsBy(meta, games, 'general') > playMsBy(meta, games, 'kids') ? 'achievements' : 'stickers');
   const played = games.filter(g => meta.games[g.id]);
@@ -61,6 +63,11 @@ export function ProfileSheet({ games, name, onClose }: { games: readonly GameDef
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="hub-settings hub-profile">
       <p className="kit-eyebrow">내 기록</p>
       <h2 id={titleId} className="kit-title">{name || '플레이어'}</h2>
+      <div className="hub-level-card">
+        <p><b>Lv.{level.level}</b> {level.title}{level.next && <small>Lv.{level.next.level}에 「{level.next.title}」</small>}</p>
+        <progress value={level.into} max={level.span} aria-label={`다음 레벨까지 경험치 ${level.span - level.into}`} />
+        <small>다음 레벨까지 경험치 {(level.span - level.into).toLocaleString()} · 업적과 오늘의 도전으로 올라요</small>
+      </div>
       <dl className="kit-stats">
         <div><dt>연속</dt><dd>{streak}일</dd></div>
         <div><dt>최장 연속</dt><dd>{meta.days.bestStreak}일</dd></div>

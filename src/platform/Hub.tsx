@@ -10,6 +10,7 @@ import { SettingsPanel } from "../shared/kit/SettingsPanel";
 import { TodayCard } from "./meta/TodayCard";
 import { cardProgress, ProfileSheet } from "./meta/ProfileSheet";
 import { useMeta } from "./meta/store";
+import { levelInfo, totalXp } from "./meta/level";
 import "./hub.css";
 
 interface HubProps {
@@ -113,7 +114,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
       <div className="hub-account">
         <button type="button" className="hub-theme" onClick={() => setSettingsOpen(true)} aria-label="설정" title="설정"><GearSixIcon size={20} /></button>
         <button type="button" className="hub-theme" onClick={cycleTheme} aria-label={`화면 테마: ${THEME_NAMES[theme]}. ${THEME_NAMES[NEXT_THEME[theme]]}으로 변경`} title={`화면 테마: ${THEME_NAMES[theme]}`}><ThemeIcon size={20} /></button>
-        <button type="button" className="hub-me" onClick={() => setProfileOpen(true)} aria-label={`${profile.name || "플레이어"}: 내 기록 보기`}><img src={profile.characterImage} alt="" width={32} height={32} /><span>{profile.name || "플레이어"}</span></button>
+        <button type="button" className="hub-me" onClick={() => setProfileOpen(true)} aria-label={`${profile.name || "플레이어"}: 내 기록 보기`}><img src={profile.characterImage} alt="" width={32} height={32} /><span>{profile.name || "플레이어"}</span><b className="hub-level">Lv.{levelInfo(totalXp(meta, playableAll)).level}</b></button>
       </div>
     </header>
     <main className="hub-main">
