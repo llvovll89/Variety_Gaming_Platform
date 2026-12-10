@@ -847,10 +847,11 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
   rider: { name: '황건 기병', hp: 100, speed: WALK * 1.1, cls: 'cavalry' },
   bowman: { name: '황건 궁수', hp: 100, speed: WALK, cls: 'archer' },
   sorcerer: { name: '황건 도사', hp: 100, speed: WALK, cls: 'strategist' },
-  // 우두머리는 일반 적의 약 23배(참고 게임: 등급 배율 11 × 혼자 하는 판 2배).
-  zhangbao: { name: '장보', hp: 2000, speed: WALK * 0.65, boss: true },
-  zhangliang: { name: '장량', hp: 2300, speed: WALK * 0.65, boss: true },
-  zhangjiao: { name: '장각', hp: 2600, speed: WALK * 0.65, boss: true },
+  // 우두머리는 일반 적의 약 11.5배(참고 게임의 등급 배율 11). 2026-12-11까지는 혼자 하는 판 2배를 곱한 23배였는데,
+  // 놓치면 성 HP 60이 깎이는 우두머리가 20~40웨이브의 벽이 되어 절반으로 낮췄다(DIFFICULTIES의 후반 가중 참고).
+  zhangbao: { name: '장보', hp: 1000, speed: WALK * 0.65, boss: true },
+  zhangliang: { name: '장량', hp: 1150, speed: WALK * 0.65, boss: true },
+  zhangjiao: { name: '장각', hp: 1300, speed: WALK * 0.65, boss: true },
 };
 
 /**
@@ -880,32 +881,41 @@ export const BOSS_LEAK = 60;
 export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number; tier?: number; /** 우두머리의 병과(그 웨이브 병과). */ cls?: EnemyClass }
 
 /**
- * 난이도(참고 게임처럼 둘 다 110웨이브, 쉬움은 적 체력 70%). 어려움의 수치를 맞추고 쉬움은 hp만 0.7배.
- * 적 체력 배수는 hp × (1 + growth·n + quad·n² + cube·n³)(n = 웨이브 - 1, hpScale). count는 적 수 배수.
+ * 난이도(참고 게임처럼 둘 다 110웨이브). 쉬움은 바탕 체력이 어려움의 78%이고 후반 가중도 작다(마지막 웨이브에서 어려움의 66%).
+ * 적 체력 배수는 hp × (1 + growth·n + quad·n² + cube·n³) × 후반 가중(n = 웨이브 - 1, hpScale). count는 적 수 배수.
  * cube는 초반을 건드리지 않고 후반만 가파르게 한다(2차 항을 키우면 5~10웨이브부터 무너지는 판이 많았다).
  */
 export type Difficulty = 'easy' | 'hard';
-export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
+export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; late: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
 /**
- * 어려움의 적 체력 바탕과 곡선. 쉬움은 체력만 EASY_HP배(참고 게임과 같다). 봇 승률로 맞춘다.
+ * 적 체력 바탕과 곡선. 봇 승률로 맞춘다. 아래는 어려움 바탕의 기록이다(그때 쉬움은 어려움의 0.7배였다).
+ * 0.6 / 0.469(2026-12-11): 우두머리 체력을 절반으로 낮추고 후반 가중을 넣으며 어려움 0.67 → 0.6. 쉬움은 그대로 0.469(= 0.67 × 0.7).
  * 1.45: 7×5 진지·한 겹 길(3단계)에서 궁병·책사가 가운데서도 길에 닿아 1.3이면 봇 평정이 32%로 뛰었다. 1.45로 13%(60판).
  * 0.85: 4단계에서 병과 시너지(병사도 한 명씩 세던 +45% 따위)와 사건 버프가 빠지고 스킬 대기가 사거리 안에서만 흘러 1.45면 봇 평정이 0%가 되었다. 0.85로 어려움 13%, 쉬움 31%(100판). 리뷰 뒤 스킬 강화가 겹치지 않게 고치자 어려움 6%로 떨어져 0.79로 내렸다: 어려움 13%, 쉬움 49%(100판). 지도를 참고 게임과 같게(진지 안 길 53 → 42칸, 걸음 1.8 → 2) 바꾸자 적이 진지 안에 머무는 시간이 29초에서 21초로 줄어 어려움 6%가 되어 0.67로 내렸다: 어려움 12%, 쉬움 44%(100판).
  */
-const HARD_HP = 0.67;
-const EASY_HP = 0.7;
+const HARD_HP = 0.6;
+const EASY_HP = 0.469;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
+/**
+ * 후반 가중(2026-12-11): 이 웨이브부터 마지막 웨이브까지 적 체력이 곧게 더 붙어 마지막에 (1 + late)배가 된다.
+ * 그전에는 봇이 지는 판이 21~50웨이브에 몰리고 60웨이브를 넘긴 판은 거의 다 평정했다(300판: 쉬움 평정 48%, 어려움 15%, 61웨이브 뒤에 진 판은 6%·5%).
+ * 중반 벽은 우두머리였다(성 HP 손실의 절반 남짓이 20~40웨이브 우두머리). 우두머리 체력을 절반으로 낮추고(ENEMIES) 그만큼을 후반 가중으로 옮겼다.
+ * 300판: 쉬움 평정 42%·도달 가운데 91, 어려움 12%·59(예전 37). 61웨이브 뒤에 진 판이 쉬움 27%, 어려움 34%로 늘었다.
+ */
+export const LATE_FROM = 50;
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: HARD_HP * EASY_HP, ...CURVE, count: 2, score: 1, text: '110웨이브 · 적 체력 70%. 처음이라면 여기서.', minutes: '40~70' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.2, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음이라면 여기서.', minutes: '40~70' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 1.6, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
 };
 
 /** 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
 export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
   const d = DIFFICULTIES[diff], n = wave - 1;
-  return d.hp * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n);
+  const late = Math.max(0, wave - LATE_FROM) / (d.waves - LATE_FROM);
+  return d.hp * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n) * (1 + d.late * late);
 };
 
 /**
