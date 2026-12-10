@@ -1,4 +1,4 @@
-import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
+import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GENERAL_GRADE, GRADES, LAP, lookStar, MAX_GRADE, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, ULTIMATES, unitColor, UNIT_BY_ID, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
 import { hasPortrait, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
@@ -191,7 +191,7 @@ function buildMap(v: View): HTMLCanvasElement {
 /** 황건적 시트 id: 황건병은 둘 중 하나가 몽둥이를 든다. */
 const enemyId = (e: Enemy) => `enemy-${e.kind}`;
 
-interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number; keep?: boolean }[]; names: { x: number; y: number; text: string }[] }
+interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number; keep?: boolean }[]; names: { x: number; y: number; text: string }[]; tags: { x: number; y: number; text: string; color: string }[] }
 
 /** 발 그림자 자리: 말은 길고, 말 몸통이 캔버스 가운데(16)보다 오른쪽(약 18)에 있어 그쪽에 맞춘다. */
 const footprint = (look: Look) => (look.horse ? { x: 5, w: 24 } : { x: 8, w: 16 });
@@ -241,7 +241,7 @@ const unitK = (id: string) => (id.startsWith('troop-') && id !== 'troop-cavalry'
 /**
  * 장수 하나. shot은 방금 친 공격(없으면 서 있다): 공격 동작을 고르고 과녁 쪽(좌우·앞뒤)을 본다(facing).
  */
-function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: number, shot: Shot | null, sinceShot: number, awake: boolean, ov: Overlay | null) {
+function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: number, shot: Shot | null, sinceShot: number, awake: boolean, ov: Overlay | null, charge: number | null = null) {
   const look = LOOKS[unit.id];
   const star = lookStar(unit.grade);
   const swinging = !!shot && sinceShot >= 0 && sinceShot < 0.22;
@@ -273,7 +273,7 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const fp = footprint(look);
   const fx = Math.round((flip ? SPRITE_W - fp.x - fp.w : fp.x) * K), fw = Math.round(fp.w * K);
   footShadow(ctx, x + fx, fw, feet);
-  factionRing(ctx, x + fx, fw, feet, unitColor(unit.id));
+  factionRing(ctx, x + fx, fw, feet, unitColor(unit.id), charge, t);
   if (awake) awakeAura(ctx, x + fx, fw, feet, t, unit.uid);
   if (unit.grade >= MAX_GRADE) starAura(ctx, x + fx, fw, feet, t, unit.uid);
   const put = () => (sheet ? blit(ctx, sheet, 0, 0, w, h) : ctx.drawImage(img, 0, 0, w, h));
@@ -286,6 +286,8 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const mirror = (px: number) => (flip ? x + w - px * K : x + px * K);
   if (!ov) return;
   ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * K - 3, grade: unit.grade, keep: unit.keep });
+  // 이름 있는 장수는 발밑에 이름을 단다(등급 빛깔). 병사는 달지 않는다.
+  if (unit.grade >= GENERAL_GRADE) ov.tags.push({ x: x + fx + fw / 2, y: feet + 8, text: UNIT_BY_ID[unit.id].name, color: GRADES[unit.grade].color });
 }
 
 /** 고른 유닛 발밑의 금빛 타원 고리(가로 반지름 10, 세로 4). 안쪽은 옅게 채운다. */
@@ -306,13 +308,27 @@ function footRing(ctx: Ctx, cx: number, cy: number) {
 
 /**
  * 세력 표시: 발밑 그림자 둘레의 세력 색 테(앞쪽 반만). 등 깃발을 걷어 낸 대신 누가 어느 편인지 여기서 읽는다.
+ * 스킬 기력(charge 0~1)이 있으면 이 테가 왼쪽부터 차오른다: 빈 몫은 흐리게, 찬 몫은 또렷하게, 다 차면 밝게 숨 쉰다.
+ * 2026-12-10: 발밑에 따로 두던 검은 기력 막대를 걷고 이 테 하나로 합쳤다. charge가 null이면(병사, 쿨타임 스킬이 없는 장수, 싸우지 않을 때) 늘 가득이다.
  */
-function factionRing(ctx: Ctx, x: number, w: number, feet: number, color: string) {
-  rect(ctx, x + 1, feet + 3, w - 2, 1, color);
-  dot(ctx, x, feet + 2, color); dot(ctx, x + w - 1, feet + 2, color);
-  ctx.globalAlpha = 0.5;
-  rect(ctx, x + 3, feet + 4, w - 6, 1, color);
-  ctx.globalAlpha = 1;
+function factionRing(ctx: Ctx, x: number, w: number, feet: number, color: string, charge: number | null = null, t = 0) {
+  // 바깥에서 낮춘 투명도(들어 올린 유닛 등)를 따른다.
+  const base = ctx.globalAlpha;
+  const band = (a: number) => {
+    ctx.globalAlpha = base * a;
+    rect(ctx, x + 1, feet + 3, w - 2, 1, color);
+    dot(ctx, x, feet + 2, color); dot(ctx, x + w - 1, feet + 2, color);
+    ctx.globalAlpha = base * a * 0.5;
+    rect(ctx, x + 3, feet + 4, w - 6, 1, color);
+    ctx.globalAlpha = base;
+  };
+  if (charge === null) { band(1); return; }
+  band(0.28);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, feet + 1, w * charge, 5); ctx.clip();
+  band(1);
+  if (charge >= 1) { ctx.globalAlpha = base * (0.35 + 0.3 * Math.sin(t * 9)); rect(ctx, x + 1, feet + 3, w - 2, 1, '#ffffff'); ctx.globalAlpha = base; }
+  ctx.restore();
 }
 
 /** 고대 장수: 붉은 금 불꽃이 발밑에서 날름거리며 올라간다. */
@@ -426,26 +442,61 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   }
 }
 
-/** 적마다 체력 막대의 늦게 따라오는 값(방금 깎인 몫). 판 시계(bt)로 재고, 0.25초 머문 뒤 빠르게 줄어든다. */
-const GHOSTS = new WeakMap<Enemy, { g: number; hp: number; since: number; at: number }>();
+// ───────────────────────── 타격 연출(부드러운 선) ─────────────────────────
+// 2026-12-10: 고해상도 인물·배경에 맞춰 도트 점·선으로 깜빡이던 타격 표시를 매끄러운 꼴로 바꿨다. 판정과는 무관한 그림이다.
+
+/** 한쪽 끝이 뾰족한 빛줄기(꼬리 → 머리). */
+function streak(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, w: number, col: string) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * w / 2, ny = (dx / l) * w / 2;
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 + nx, y1 + ny); ctx.lineTo(x1 - nx, y1 - ny); ctx.fill();
+}
+/** 베는 자국: 초승달 꼴이 휘둘리는 쪽으로 돌며 옅어진다. q는 0(막 벰)~1(사라짐). */
+function slash(ctx: Ctx, x: number, y: number, r: number, ang: number, q: number, col: string) {
+  const sweep = 2.1;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang - sweep / 2 - 0.5 + q * 1.1); ctx.globalAlpha = (1 - q) * (1 - q);
+  const crescent = (rr: number, thin: number) => { ctx.beginPath(); ctx.arc(0, 0, rr, 0, sweep); ctx.arc(Math.cos(sweep / 2) * rr * thin, Math.sin(sweep / 2) * rr * thin, rr * (1 - thin * 0.55), sweep * 0.97, sweep * 0.03, true); ctx.closePath(); };
+  ctx.fillStyle = col; crescent(r, 0.34); ctx.fill();
+  ctx.fillStyle = '#ffffff'; crescent(r * 0.98, 0.14); ctx.fill();
+  ctx.restore();
+}
+/** 맞은 자리: 사방으로 튀는 불티와 퍼지는 고리. q는 0~1. seed로 방향이 맞을 때마다 달라진다. */
+function impact(ctx: Ctx, x: number, y: number, q: number, r: number, col: string, seed: number) {
+  if (q < 0 || q >= 1) return;
+  const out = 1 - (1 - q) * (1 - q);
+  ctx.globalAlpha = 1 - q;
+  for (let i = 0; i < 6; i++) {
+    const an = seed * 1.7 + i * 1.047 + hash(i, seed, 91) * 0.6, len = r * (0.7 + hash(i, seed, 92) * 0.7);
+    const cs = Math.cos(an), sn = Math.sin(an) * 0.8;
+    streak(ctx, x + cs * len * (0.25 + out * 0.75), y + sn * len * (0.25 + out * 0.75), x + cs * len * out * 0.45, y + sn * len * out * 0.45, 1.3 * (1 - q) + 0.3, col);
+  }
+  ctx.strokeStyle = col; ctx.lineWidth = 0.9 * (1 - q) + 0.2; ctx.beginPath(); ctx.ellipse(x, y, r * (0.3 + out * 0.8), r * (0.3 + out * 0.8) * 0.7, 0, 0, 7); ctx.stroke();
+  if (q < 0.25) { ctx.globalAlpha = 1 - q * 4; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, r * 0.3, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * 적마다 체력 막대의 늦게 따라오는 값(방금 깎인 몫). 판 시계(bt)로 재고, 마지막으로 맞고 0.25초 머문 뒤 빠르게 줄어든다.
+ * 쉬지 않고 맞아도 연타가 시작된 지 0.6초가 지나면 줄기 시작한다(집중 공격을 받는 적의 잔상이 죽을 때까지 남지 않게).
+ * 처음 보는 적이 방금(0.1초 안에) 맞았으면 가득 찬 데서 시작한다(막대는 깎인 뒤에야 그려지므로, 첫 타격의 잔상이 빠지지 않게).
+ * 이어 하기로 돌아온 판의 깎여 있던 적은 지금 체력에서 시작한다.
+ */
+const GHOSTS = new WeakMap<Enemy, { g: number; hp: number; since: number; from: number; at: number }>();
 function ghostHp(e: Enemy, bt: number) {
   let m = GHOSTS.get(e);
-  if (!m || bt < m.at) { m = { g: e.hp, hp: e.hp, since: bt, at: bt }; GHOSTS.set(e, m); }
-  if (e.hp < m.hp) m.since = bt;
+  if (!m || bt < m.at) { const full = !m && bt - e.hitAt >= 0 && bt - e.hitAt < 0.1; m = { g: full ? e.maxHp : e.hp, hp: full ? e.maxHp : e.hp, since: bt, from: bt, at: bt }; GHOSTS.set(e, m); }
+  if (e.hp < m.hp) { if (m.g - m.hp < e.maxHp * 0.005) m.from = bt; m.since = bt; }
   if (e.hp > m.g) m.g = e.hp;
-  else if (bt - m.since > 0.25) m.g = e.hp + (m.g - e.hp) * Math.exp(-(bt - m.at) * 7);
+  else if (bt - m.since > 0.25 || bt - m.from > 0.6) m.g = e.hp + (m.g - e.hp) * Math.exp(-(bt - m.at) * 7);
   m.hp = e.hp; m.at = bt;
   return m.g;
 }
 
-/** 장수 발밑의 스킬 기력 막대: 쿨타임으로 터지는 스킬만, 싸우는 동안. 차오르면 밝은 금빛. */
-function skillCharge(ctx: Ctx, v: View, unit: Unit, r: number, c: number, awake: boolean) {
-  if (unit.sk === undefined) return;
+/** 스킬 기력(0~1): 쿨타임으로 터지는 스킬만. 없으면 null. 발밑 세력 테가 이만큼 차오른다(factionRing). */
+function skillCharge(unit: Unit, awake: boolean): number | null {
+  if (unit.sk === undefined) return null;
   const trig = skillTrigger(unit.id, awake);
-  if (trig.kind !== 'cd' || !(trig.cd > 0)) return;
-  const k = Math.max(0, Math.min(1, 1 - unit.sk / trig.cd)), w = 12, x = gx(v, c + 0.5) - w / 2, y = gy(v, r + 1) - 3;
-  rect(ctx, x - 1, y - 1, w + 2, 3, INK);
-  rect(ctx, x, y, w * k, 1, k >= 1 ? '#f3dc9a' : '#b79553');
+  if (trig.kind !== 'cd' || !(trig.cd > 0)) return null;
+  return Math.max(0, Math.min(1, 1 - unit.sk / trig.cd));
 }
 
 /** 맞는 동작을 보이는 시간(초). */
@@ -515,40 +566,24 @@ function formationLines(ctx: Ctx, v: View, a: Analysis, t: number) {
 // ───────────────────────── 사거리 ─────────────────────────
 
 export interface Reach { r: number; c: number; range: number; strong: boolean }
-/** 사거리를 칠할 길 칸: 순환로에 진영에서 내려오는 길(엔진은 거기 적도 친다)을 더한다. */
-const REACH_TILES = (() => {
-  const tiles = new Map(PATH_TILES.map(p => [`${p.x},${p.y}`, p]));
-  for (let d = -SPAWN_LEAD; d < 0; d += 0.5) { const p = pathPoint(d), x = Math.floor(p.x), y = Math.floor(p.y); tiles.set(`${x},${y}`, { x, y }); }
-  return [...tiles.values()];
-})();
 /** 스킬 반경이 이보다 길면 "전장 어디든"으로 본다. */
 const ANYWHERE = 50;
 
 /**
- * 장수가 닿는 순환로 칸을 칠하고, 사거리 원을 점선으로 두른다. 적은 길 칸 한가운데를 걸으니
- * 칸 중심까지의 거리로 닿는지 가린다(엔진과 같은 잣대).
+ * 사거리를 원으로 보인다: 옅게 채운 원과 테, 그 둘레를 천천히 도는 점선.
+ * 엔진도 장수 칸 한가운데에서 적까지의 곧은 거리(원)로 닿는지 가린다(engine.ts의 reach).
+ * 2026-12-10: 닿는 길 칸을 칠하던 것을 걷었다(칸으로 보이면 실제 판정인 원과 달라 보였다).
  */
 function reachOverlay(ctx: Ctx, v: View, reach: Reach, t: number) {
-  const cx = reach.c + 0.5, cy = reach.r + 0.5;
-  const fill = '#ffd76a';
-  const edge = Math.floor(t * 3) % 2 ? '#fff2b0' : '#ffd76a';
-  for (const { x: tx, y: ty } of REACH_TILES) {
-    if (Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) > reach.range) continue;
-    const x = gx(v, tx), y = gy(v, ty);
-    ctx.globalAlpha = reach.strong ? 0.34 : 0.2;
-    rect(ctx, x + 1, y + 1, T - 2, T - 2, fill);
-    ctx.globalAlpha = 1;
-    for (const [ax, ay, dx, dy] of [[1, 1, 1, 1], [T - 2, 1, -1, 1], [1, T - 2, 1, -1], [T - 2, T - 2, -1, -1]]) {
-      dot(ctx, x + ax, y + ay, edge); dot(ctx, x + ax + dx, y + ay, edge); dot(ctx, x + ax, y + ay + dy, edge);
-    }
-  }
-  const ox = gx(v, cx), oy = gy(v, cy), R = reach.range * T;
-  ctx.globalAlpha = reach.strong ? 0.13 : 0.08;
-  ctx.fillStyle = '#ffd76a';
+  const ox = gx(v, reach.c + 0.5), oy = gy(v, reach.r + 0.5), R = reach.range * T;
+  ctx.save();
+  ctx.fillStyle = '#ffd76a'; ctx.globalAlpha = reach.strong ? 0.16 : 0.1;
   ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 1;
-  const n = Math.round((2 * Math.PI * R) / 2);
-  for (let i = 0; i < n; i += 2) { const a = (i / n) * 2 * Math.PI + t * 0.4; dot(ctx, ox + Math.cos(a) * R, oy + Math.sin(a) * R, '#fff2b0'); }
+  ctx.strokeStyle = '#ffe9a0'; ctx.lineWidth = 0.8; ctx.globalAlpha = reach.strong ? 0.95 : 0.7;
+  ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#fff6d0'; ctx.lineWidth = 1.4; ctx.globalAlpha = reach.strong ? 0.9 : 0.6; ctx.setLineDash([3, 5]); ctx.lineDashOffset = -t * 6;
+  ctx.beginPath(); ctx.arc(ox, oy, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
 }
 
 // ───────────────────────── 그리기 ─────────────────────────
@@ -633,7 +668,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   // 배경은 고해상도 그림을 화면에 바로 올린다(아래). 이 캔버스는 인물·효과만 담아 그 위에 겹친다.
   ctx.clearRect(0, 0, v.cols * T, v.rows * T);
-  const ov: Overlay = { glyphs: [], stars: [], names: [] };
+  const ov: Overlay = { glyphs: [], stars: [], names: [], tags: [] };
   castleFlags(ctx, v, t, ov);
 
   // 성이 맞으면 성벽이 붉게 번쩍인다.
@@ -719,8 +754,8 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       // 옮긴 직후의 공격은 쏜 자리 기준 방향이라 새 자리에서는 버린다.
       const last = plan ? undefined : lastShot.get(unit.uid);
       const shot = last && last.r === r && last.c === c ? last : null;
-      drawGeneral(ctx, v, unit, r, c, t, shot, shot ? bt - shot.at : -9, s.awakened.includes(unit.id), lifted ? null : ov);
-      if (s.phase === 'battle' && !lifted) skillCharge(ctx, v, unit, r, c, s.awakened.includes(unit.id));
+      const awake = s.awakened.includes(unit.id);
+      drawGeneral(ctx, v, unit, r, c, t, shot, shot ? bt - shot.at : -9, awake, lifted ? null : ov, s.phase === 'battle' && !lifted ? skillCharge(unit, awake) : null);
       ctx.globalAlpha = 1;
     } });
   }
@@ -759,29 +794,41 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       const fx0 = gx(v, f.c + ox), fy0 = gy(v, f.r + oy);
       const tx = gx(v, f.tx), ty = gy(v, f.ty) - 4;
       const k = Math.min(1, age / 0.14);
-      if (f.role === 'archer' && k < 1) {
-        // 활은 포물선을 그린다.
-        const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k - Math.sin(k * Math.PI) * 10;
-        const ang = Math.atan2(ty - fy0, tx - fx0), len = 6;
-        line(ctx, x - Math.cos(ang) * len, y - Math.sin(ang) * len, x, y, '#6a4a2a'); dot(ctx, x + Math.cos(ang), y + Math.sin(ang), '#e6eaef');
+      const ang = Math.atan2(ty - fy0, tx - fx0), col = f.crit ? '#ff8a5a' : SHOT[f.role], big = f.crit ? 1.35 : 1;
+      if (f.role === 'archer') {
+        if (k < 1) {
+          // 활은 포물선을 그린다: 화살대, 살촉, 뒤로 남는 옅은 자취.
+          const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k - Math.sin(k * Math.PI) * 10;
+          const a2 = Math.atan2(ty - fy0 - Math.cos(k * Math.PI) * 10 * Math.PI, tx - fx0), cs = Math.cos(a2), sn = Math.sin(a2);
+          streak(ctx, x - cs * 14, y - sn * 14, x - cs * 5, y - sn * 5, 0.9, 'rgba(255,255,255,0.35)');
+          ctx.save(); ctx.strokeStyle = '#6a4a2a'; ctx.lineWidth = 0.8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - cs * 7, y - sn * 7); ctx.lineTo(x, y); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = '#eef2f6'; ctx.beginPath(); ctx.moveTo(x + cs * 2.4, y + sn * 2.4); ctx.lineTo(x - sn * 1.1, y + cs * 1.1); ctx.lineTo(x + sn * 1.1, y - cs * 1.1); ctx.fill();
+        } else impact(ctx, tx, ty, (age - 0.14) / 0.11, 5 * big, col, f.uid + Math.round(f.at * 100));
       } else if (f.role === 'strategist') {
-        // 부적이 날아가 터지고, 터진 자리에 보랏빛 고리가 퍼진다(함께 맞는 범위).
+        // 부적이 빛 꼬리를 끌며 날아가 터지고, 터진 자리에 고리가 퍼진다(함께 맞는 범위).
         if (k < 1) {
           const x = fx0 + (tx - fx0) * k, y = fy0 + (ty - fy0) * k;
-          rect(ctx, x - 3, y - 3, 6, 6, f.crit ? '#ff9a6a88' : '#9a7aff88'); rect(ctx, x - 1, y - 1, 3, 3, '#ffffff');
+          streak(ctx, x - Math.cos(ang) * 12, y - Math.sin(ang) * 12, x, y, 2.4, f.crit ? 'rgba(255,154,106,0.55)' : 'rgba(154,122,255,0.55)');
+          ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, 1, 0, 7); ctx.fill();
         } else {
-          const r = Math.round(((ROLES.strategist.splash ?? 0) * T) * Math.min(1, (age - 0.14) / 0.06));
-          ctx.globalAlpha = Math.max(0, 1 - (age - 0.14) / 0.11);
-          for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; rect(ctx, tx + Math.cos(an) * r - 1, ty + Math.sin(an) * r * 0.6 - 1, 2, 2, f.crit ? '#ff9a6a' : SHOT.strategist); }
+          const q = Math.min(1, (age - 0.14) / 0.11), r = (ROLES.strategist.splash ?? 0) * T * (0.35 + 0.65 * Math.min(1, q / 0.55));
+          ctx.fillStyle = col; ctx.globalAlpha = (1 - q) * 0.16; ctx.beginPath(); ctx.ellipse(tx, ty, r, r * 0.6, 0, 0, 7); ctx.fill();
+          ctx.globalAlpha = 1 - q; ctx.strokeStyle = col; ctx.lineWidth = 1.4 * (1 - q) + 0.4; ctx.beginPath(); ctx.ellipse(tx, ty, r, r * 0.6, 0, 0, 7); ctx.stroke();
           ctx.globalAlpha = 1;
+          impact(ctx, tx, ty, q, 5 * big, '#ffffff', f.uid + Math.round(f.at * 100));
         }
       } else if (f.role === 'sword' || f.role === 'spear' || f.role === 'cavalry') {
-        const col = f.crit ? '#ff8a5a' : SHOT[f.role];
-        if (Math.floor(age / 0.06) % 2 === 0) {
-          if (f.role === 'cavalry') for (let i = -5; i <= 5; i++) dot(ctx, tx + Math.round(Math.sqrt(36 - i * i)) - 3, ty + i, col);
-          else if (f.role === 'sword') { line(ctx, tx - 5, ty - 5, tx + 5, ty + 5, col); line(ctx, tx + 5, ty - 5, tx - 5, ty + 5, col); }
-          else { line(ctx, tx - 8, ty + 2, tx + 3, ty - 2, col); line(ctx, tx - 8, ty + 3, tx + 3, ty - 1, col); }
-        }
+        const q = Math.min(1, age / 0.22);
+        if (f.role === 'spear') {
+          // 창: 과녁을 꿰뚫는 곧은 빛줄기.
+          const reach = 13 * big, cs = Math.cos(ang), sn = Math.sin(ang), head = Math.min(1, q / 0.35);
+          ctx.globalAlpha = 1 - q;
+          streak(ctx, tx - cs * reach, ty - sn * reach, tx + cs * reach * (head - 0.45), ty + sn * reach * (head - 0.45), 2.6 * big, col);
+          streak(ctx, tx - cs * reach * 0.7, ty - sn * reach * 0.7, tx + cs * reach * (head - 0.5), ty + sn * reach * (head - 0.5), 1, '#ffffff');
+          ctx.globalAlpha = 1;
+        } else slash(ctx, tx, ty, (f.role === 'cavalry' ? 10 : 7.5) * big, ang, q, col);
+        if (age > 0.04) impact(ctx, tx, ty, (age - 0.04) / 0.2, (f.role === 'cavalry' ? 8 : 6) * big, f.crit ? '#ffd0a0' : '#ffffff', f.uid + Math.round(f.at * 100));
       }
     } else if (f.kind === 'poof' && age < 0.45) {
       const x = gx(v, f.x), y = gy(v, f.y) + 4;
@@ -842,19 +889,28 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   }
   // 등급: 어두운 반투명 알약 꼴 바탕에 등급 빛깔 글자와 가는 테(2026-12-10, 예전의 색 채운 네모는 줄어든 인물에 견줘 너무 크고 투박했다).
   // 예전에는 병사·장수 각각 ★1~3이라 정예(★★★)가 희귀(★)보다 높아 보였다.
-  // 칸이 좁게 보이면(축소) 두 글자 이름표가 이웃과 겹치므로 첫 글자(희·전·고)만.
-  const gfs = Math.max(9, Math.round(v.scale * 3.5));
-  const short = v.scale * T < 44;
-  screen.font = `700 ${gfs}px ${UI_FONT}`;
+  // 등급은 머리 위 별로 보인다(일반 ★1 ~ 고대 ★6, 신화 ★7). 별빛은 등급 빛깔. 2026-12-10: 글자 이름표에서 바꿨다.
+  // 칸이 좁으면 별 사이를 좁혀 겹친다(한 줄이 칸 너비를 넘지 않게).
+  const sr = Math.max(4, v.scale * 1.7), sh2 = Math.round(sr * 2);
+  const starPath = (cx: number, cy: number) => {
+    screen.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? sr * 0.46 : sr; screen.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    screen.closePath();
+  };
+  /** 머리 위 별과 발밑 이름이 차지한 화면 네모(가운데 x·y, 반 너비·반 높이). 진형 이름표가 이들을 피해 앉는다. */
+  const busy: { x: number; y: number; hw: number; hh: number }[] = [];
+  screen.lineJoin = 'round';
   for (const st of ov.stars) {
-    const g = GRADES[st.grade], x = sx(v, st.x), y = sy(v, st.y);
-    const label = short ? g.name[0] : g.name;
-    const w = Math.ceil(screen.measureText(label).width) + Math.round(gfs * 0.9), h = gfs + 5;
-    screen.beginPath(); screen.roundRect(Math.round(x - w / 2) + 0.5, Math.round(y - h / 2) + 0.5, w, h, h / 2);
-    screen.fillStyle = 'rgba(14,16,14,0.82)'; screen.fill();
-    screen.globalAlpha = 0.75; screen.strokeStyle = g.color; screen.lineWidth = 1; screen.stroke(); screen.globalAlpha = 1;
-    screen.fillStyle = g.color; screen.fillText(label, x, y + 0.5);
-    // 잠금(합성 재료로 쓰지 않는 유닛): 이름표 오른쪽에 자물쇠.
+    const g = GRADES[st.grade], x = sx(v, st.x), y = sy(v, st.y), n = st.grade + 1;
+    const step = n > 1 ? Math.min(sr * 1.75, (v.scale * T * 0.9 - sr * 2) / (n - 1)) : 0;
+    const w = step * (n - 1) + sr * 2, h = sh2;
+    busy.push({ x, y, hw: w / 2 + 1, hh: sr + 1 });
+    for (let i = 0; i < n; i++) {
+      starPath(x - w / 2 + sr + i * step, y);
+      screen.strokeStyle = 'rgba(14,16,14,0.9)'; screen.lineWidth = Math.max(2, sr * 0.55); screen.stroke();
+      screen.fillStyle = g.color; screen.fill();
+    }
+    // 잠금(합성 재료로 쓰지 않는 유닛): 별 오른쪽에 자물쇠.
     if (st.keep) {
       const u = Math.max(1, Math.round(h / 7)), lx = Math.round(x + w / 2) + 2, ly = Math.round(y - h / 2);
       screen.fillStyle = INK; screen.fillRect(lx - 1, ly - 1, 6 * u + 2, h + 2);
@@ -864,15 +920,62 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       screen.fillStyle = INK; screen.fillRect(lx + Math.floor(2.5 * u), ly + 4 * u, u, Math.max(u, h - 6 * u));
     }
   }
-  screen.font = `700 ${Math.max(11, Math.round(v.scale * 5.5))}px ${UI_FONT}`;
-  for (const f of analysis.formations) {
-    const [r, c] = f.cells[0];
-    const x = sx(v, gx(v, c + 0.5)), y = sy(v, gy(v, r + 1) - 1);
-    const w = screen.measureText(f.name).width + 10, hh = Math.max(14, v.scale * 7);
-    screen.fillStyle = '#b8322a'; screen.fillRect(x - w / 2, y - hh / 2, w, hh);
-    screen.strokeStyle = '#ffd76a'; screen.lineWidth = 2; screen.strokeRect(x - w / 2, y - hh / 2, w, hh);
-    screen.fillStyle = '#fbf2dc'; screen.fillText(f.name, x, y + 1);
+  // 성 체력: 북쪽 성벽 위에 막대와 숫자. 성이 화면 밖으로 잘리면(좁은 화면) 왼쪽 가장자리에 붙인다.
+  {
+    const cb = castleBox(v), k = Math.max(0, Math.min(1, s.hp / s.maxHp));
+    const bw = Math.round(Math.max(84, Math.min(170, v.scale * 44))), bh = Math.round(Math.max(13, Math.min(20, v.scale * 5)));
+    const cx = Math.max(bw / 2 + 8, sx(v, (cb.left + cb.right) / 2)), cy = Math.max(bh, sy(v, cb.top) - bh * 0.2);
+    const x0 = Math.round(cx - bw / 2) + 0.5, y0 = Math.round(cy - bh / 2) + 0.5;
+    const hurt = bt - lastLeak < 0.3 && !plan;
+    screen.beginPath(); screen.roundRect(x0, y0, bw, bh, bh / 2); screen.fillStyle = 'rgba(14,16,14,0.86)'; screen.fill();
+    if (k > 0) {
+      screen.save(); screen.beginPath(); screen.roundRect(x0 + 2, y0 + 2, bw - 4, bh - 4, (bh - 4) / 2); screen.clip();
+      screen.fillStyle = hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e';
+      screen.fillRect(x0 + 2, y0 + 2, (bw - 4) * k, bh - 4);
+      screen.fillStyle = 'rgba(255,255,255,0.16)'; screen.fillRect(x0 + 2, y0 + 2, (bw - 4) * k, (bh - 4) / 2);
+      screen.restore();
+    }
+    screen.beginPath(); screen.roundRect(x0, y0, bw, bh, bh / 2); screen.strokeStyle = 'rgba(233,220,184,0.6)'; screen.lineWidth = 1; screen.stroke();
+    screen.font = `700 ${Math.max(10, Math.round(bh * 0.68))}px ${UI_FONT}`;
+    const label = `성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`;
+    screen.lineJoin = 'round'; screen.lineWidth = 3; screen.strokeStyle = 'rgba(14,16,14,0.85)'; screen.strokeText(label, cx, cy + 0.5);
+    screen.fillStyle = '#fbf2dc'; screen.fillText(label, cx, cy + 0.5);
   }
+  // 장수 이름: 발밑, 등급 빛깔 글자에 어두운 테.
+  const tfs = Math.max(9, Math.round(v.scale * 3.3));
+  screen.font = `700 ${tfs}px ${UI_FONT}`;
+  screen.lineJoin = 'round';
+  for (const n of ov.tags) {
+    const x = sx(v, n.x), y = sy(v, n.y);
+    screen.lineWidth = 3; screen.strokeStyle = 'rgba(14,16,14,0.9)'; screen.strokeText(n.text, x, y);
+    screen.fillStyle = n.color; screen.fillText(n.text, x, y);
+    busy.push({ x, y, hw: screen.measureText(n.text).width / 2 + 2, hh: tfs / 2 + 2 });
+  }
+  // 진형 이름표: 진형 한가운데에서 가까운 칸 모서리(네 칸이 만나는 곳) 가운데, 머리 위 별·발밑 이름·다른 진형 이름표와 겹치지 않는 자리를 고른다.
+  // 모서리는 몸통을 가장 덜 가린다. 몸통도 되도록 피한다. 겹치지 않는 자리가 없으면 겹침이 가장 적은 자리. 2026-12-10: 첫 칸 발밑에서 옮겼다.
+  const ffs = Math.max(10, Math.round(v.scale * 4.2));
+  screen.font = `700 ${ffs}px ${UI_FONT}`;
+  for (const f of analysis.formations) {
+    const mr = f.cells.reduce((m, [r]) => m + r + 0.5, 0) / f.cells.length, mc = f.cells.reduce((m, [, c]) => m + c + 0.5, 0) / f.cells.length;
+    const hw = (Math.ceil(screen.measureText(f.name).width) + Math.round(ffs * 1.1)) / 2, hh = (ffs + 7) / 2;
+    let best = { x: 0, y: 0, cost: Infinity };
+    for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++) for (const dy of [0, -0.16, 0.16, -0.32, 0.32]) {
+      const x = sx(v, gx(v, c)), y = sy(v, gy(v, r + dy));
+      let over = 0;
+      // 얼굴·몸통(머리 위 별 바로 아래)을 가리는 것도 덜 좋다(글자 겹침보다는 가볍게).
+      for (const st of ov.stars) { const qx = sx(v, st.x), qy = sy(v, st.y + 11), qw = v.scale * 6, qh = v.scale * 9; over += 0.12 * Math.max(0, Math.min(x + hw, qx + qw) - Math.max(x - hw, qx - qw)) * Math.max(0, Math.min(y + hh, qy + qh) - Math.max(y - hh, qy - qh)); }
+      for (const q of busy) over += Math.max(0, Math.min(x + hw, q.x + q.hw) - Math.max(x - hw, q.x - q.hw)) * Math.max(0, Math.min(y + hh, q.y + q.hh) - Math.max(y - hh, q.y - q.hh));
+      const cost = over * 1000 + Math.hypot(c - mc, r + dy - mr) * 40;
+      if (cost < best.cost) best = { x, y, cost };
+    }
+    const { x, y } = best;
+    busy.push({ x, y, hw, hh });
+    screen.beginPath(); screen.roundRect(Math.round(x - hw) + 0.5, Math.round(y - hh) + 0.5, hw * 2, hh * 2, 4);
+    screen.fillStyle = 'rgba(96,22,18,0.92)'; screen.fill();
+    screen.strokeStyle = '#e9c66a'; screen.lineWidth = 1; screen.stroke();
+    screen.fillStyle = '#fbf2dc'; screen.fillText(f.name, x, y + 0.5);
+  }
+  screen.font = `700 ${Math.max(11, Math.round(v.scale * 5.5))}px ${UI_FONT}`;
   for (const n of ov.names) {
     screen.lineWidth = 3; screen.strokeStyle = INK; screen.strokeText(n.text, sx(v, n.x), sy(v, n.y) - 8);
     screen.fillStyle = '#ffe27a'; screen.fillText(n.text, sx(v, n.x), sy(v, n.y) - 8);

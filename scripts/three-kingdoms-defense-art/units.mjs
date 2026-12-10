@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { png, preview, sheet } from './paint.mjs';
+import { png, pngIndexed, preview, sheet } from './paint.mjs';
 import { applyPalette, bbox, blank, buildPalette, colorCount, footOf, normalize } from './pixelfix.mjs';
 import { readPng } from './pngread.mjs';
 
@@ -143,7 +143,7 @@ export function packUnit(dir, defs) {
   const before = Math.max(...all.map(colorCount));
   const pal = smooth ? [] : buildPalette(all, meta.source.maxColors);
   if (!smooth) for (const k of Object.keys(frames)) frames[k] = frames[k].map(f => applyPalette(f, pal));
-  notes.colors = smooth ? before : pal.length;
+  notes.colors = smooth ? Math.min(before, 256) : pal.length; // 고해상도 시트는 쓸 때 256색으로 줄인다(smallPng).
   if (!smooth && before > meta.source.maxColors) warnings.push(`색을 ${before} → ${pal.length}가지로 줄였어요`);
 
   // 3) 발을 pivot에 맞춰 칸에 놓는다.
@@ -169,7 +169,8 @@ export function packUnit(dir, defs) {
   // 4) 시트·목록.
   const rows = ROWS.filter(k => placed[k]);
   const sh = sheet(rows.map(k => placed[k].map(f => f.data)), cw, ch);
-  const sheetPng = png(sh.W, sh.H, sh.data);
+  // 고해상도 그림은 RGBA로 쓰면 한 장에 300~400KB라 85명이 26MB였다. 256색 팔레트로 줄여 쓴다.
+  const sheetPng = smooth ? smallPng(sh.W, sh.H, sh.data) : png(sh.W, sh.H, sh.data);
   if (sheetPng.length > MAX_BYTES) errors.push(`시트가 1MB를 넘어요(${sheetPng.length}바이트)`);
   const idle0 = placed.idle[0], top = bbox(idle0).y;
   // 머리·가슴 초상 자리: 2~2.5등신이면 머리 높이 ≈ 키 / 2.3. 머리 가운데를 중심으로 그 1.6배 네모.
@@ -198,6 +199,37 @@ export function packUnit(dir, defs) {
   const anims = Object.fromEntries(rows.map(k => [k, { frames: placed[k].length, fps: meta.anims[k]?.fps ?? FPS[k] ?? 4 }]));
   const entry = { density: meta.density, width: cw / meta.density, v, rows, anims, headTop: Math.round((top / meta.density) * 10) / 10, bust, portrait: !!portraitPng };
   return { id: meta.id, meta, sheet: sh, sheetPng, portraitPng, entry, notes, errors, warnings };
+}
+
+/**
+ * 고해상도 시트를 256색 팔레트 PNG로. 불투명한 화소는 240색, 가장자리의 반투명 화소는 따로 15색(알파 128)으로 줄인다(0번은 투명).
+ * 색을 세기 전에 채널마다 5비트로 묶어(3만여 색) 팔레트를 빨리 고른다.
+ */
+function smallPng(w, h, rgba) {
+  const split = [new Uint8Array(rgba.length), new Uint8Array(rgba.length)];
+  const kind = new Uint8Array(w * h);
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const a = rgba[i + 3], k = a >= 192 ? 1 : a >= 64 ? 2 : 0;
+    kind[p] = k;
+    if (!k) continue;
+    const d = split[k - 1];
+    d[i] = (rgba[i] & 0xf8) | 4; d[i + 1] = (rgba[i + 1] & 0xf8) | 4; d[i + 2] = (rgba[i + 2] & 0xf8) | 4; d[i + 3] = 255;
+  }
+  const pals = [buildPalette([{ data: split[0] }], 240), buildPalette([{ data: split[1] }], 15)];
+  const pal = [[0, 0, 0, 0], ...pals[0].map(c => [...c, 255]), ...pals[1].map(c => [...c, 128])], base = [1, 1 + pals[0].length];
+  const cache = [new Map(), new Map()], index = new Uint8Array(w * h);
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    const k = kind[p]; if (!k) continue;
+    const d = split[k - 1], key = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+    let hit = cache[k - 1].get(key);
+    if (hit === undefined) {
+      let bv = Infinity; hit = 0;
+      pals[k - 1].forEach((c, j) => { const v = (c[0] - d[i]) ** 2 + (c[1] - d[i + 1]) ** 2 + (c[2] - d[i + 2]) ** 2; if (v < bv) { bv = v; hit = j; } });
+      cache[k - 1].set(key, hit);
+    }
+    index[p] = base[k - 1] + hit;
+  }
+  return pngIndexed(w, h, index, pal);
 }
 
 /** 게임이 읽는 목록(생성물). */
