@@ -4,10 +4,11 @@
 
 ## 진행 상황 (다른 PC에서 이어 하기)
 
-- **넣은 장수 (2026-12-10, 82명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명), 5차 9명(전설). 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
-- **다시 받을 것**: 책사, 클레오파트라. 책사는 두 번(`책사.png`, `책사v2.png`) 모두 대기 2·4번 칸에서 죽간이 빠졌다(공통 프롬프트에 무기 줄을 넣은 뒤에도). 지금은 v2 판을 쓰고 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 다음에는 `Character:` 줄 끝에 `He holds the bamboo scroll in his right hand in every frame, never empty-handed.`를 붙여 받는다. 클레오파트라는 「never empty-handed」 문장을 넣었는데도 대기 4번 칸에서 지팡이가 빠져 대기 3번을 2번으로 갈음했다. 형가는 대기 4칸 모두 단검이 안 보이지만 네 칸이 같아 깜빡이지 않으므로 그대로 둔다.
-- **남은 것**: 3명(✅ 없는 항목): 장비, 손권, 초선.
-- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선. 그다음은 다시 받을 책사·클레오파트라. 프롬프트는 85명 모두 나갔다.
+- **넣은 장수 (2026-12-10, 85명 전원)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명), 5차 9명(전설), 6차 장비·손권·초선과 다시 받은 13장. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
+- **다시 받은 것(6차)**: 책사·클레오파트라는 든 물건을 놓지 말라는 문장을 두 번 넣은 프롬프트로 다시 받아 임시 갈음을 걷었다. 형가는 대기 4칸 모두 단검이 안 보이지만 네 칸이 같아 그대로 둔다.
+- **특징이 약해 다시 받은 것(2026-12-10 사용자 결정, 6차)**: 허저(웃통 벗은 모습), 여몽(흰 망토·깃), 문추(소뿔 투구), 화웅(보라 갑옷·털 망토), 오기·영포·안량(말 색을 회색 얼룩·누런 말·흑백 얼룩으로 나눔, 영포는 투구를 벗겨 문신), 한니발(외눈 안대). 아래 두 줄이 다시 받을 때 쓴 프롬프트다. 화웅은 호피 망토 대신 주황 털 깃, 보라 대신 회색 갑옷으로 나와 반만 맞았다(병사보다는 낫다). 판정 보류: 장합(보라 차림), 손빈(서 있음, 고증은 수레), 형가(대기에 단검 안 보임).
+- **남은 것**: 없음. 85명 모두 Gemini 그림이다.
+- **다음 차례**: 없음. 더 바꿀 장수가 생기면 그 장수 두 줄을 고쳐 다시 받고, 같은 폴더에 원래 이름으로 넣는다(가장 최근 판이 쓰인다).
 - **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
 - **받은 판 넣기**: 사용자가 판 폴더 경로를 알려 주면 아래 「순서」 6번을 돌리고, 검토판(`--preview`)을 보여 준 뒤, 게임 화면을 찍어 확인한다([three-kingdoms-defense-art.md](three-kingdoms-defense-art.md)의 「실제 게임 화면」). 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
@@ -65,7 +66,7 @@ Layout (very important):
 
 `xuchu` 허저 ✅
 ```
-Character: Xu Chu, huge bare-chested strongman with a big belly, brown trousers with a blue sash, hair in a topknot, fierce face, thick black mustache. Weapon: heavy iron mallet.
+Character: Xu Chu, huge bare-chested strongman. NO armor and NO shirt on his upper body: bare muscular chest and a big round bare belly are clearly visible. Brown trousers with a wide blue sash, hair in a topknot, fierce face, thick black mustache. Weapon: heavy iron mallet. He stays bare-chested in all 8 frames.
 Attack: mallet raised high overhead, smash down forward to the right, impact with a small dust burst, recover.
 ```
 
@@ -131,7 +132,7 @@ Character: Liu Bei, benevolent lord. Golden-yellow robe with green trim, dark cr
 Attack: both swords pulled back, cross slash forward to the right with two slash arcs, recover.
 ```
 
-`zhangfei` 장비
+`zhangfei` 장비 ✅
 ```
 Character: Zhang Fei, ferocious warrior. Dark iron armor over a dark green robe, wild spiky black hair and a wild bristling beard, tanned skin, bold glaring face. Weapon: serpent spear (long spear with a wavy snake-shaped blade).
 Attack: spear pulled back, mighty thrust forward to the right, full extension, recover.
@@ -229,7 +230,7 @@ Character: Sun Ce, the "Little Conqueror". Golden armor over a red robe, red hea
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
 ```
 
-`sunquan` 손권
+`sunquan` 손권 ✅
 ```
 Character: Sun Quan, lord of Wu. Red robe with gold trim, leather armor, golden crown, calm face, full reddish-purple beard. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
@@ -243,7 +244,7 @@ Attack: sword raised, slash forward to the right with a white slash arc, recover
 
 `lvmeng` 여몽 ✅
 ```
-Character: Lu Meng, Wu general. Grey iron armor over an orange-red robe, white cape, iron helmet with a white plume, black mustache, calm face. Weapon: spear.
+Character: Lu Meng, Wu general. Grey iron armor over an orange-red robe, a long flowing WHITE cape, iron helmet with a tall WHITE plume, black mustache, calm face. Weapon: spear with a red tassel. The white cape and white plume are clearly visible in all 8 frames.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 
@@ -251,7 +252,7 @@ Attack: spear pulled back to the hip, thrust forward to the right, full extensio
 
 `huaxiong` 화웅 ✅
 ```
-Character: Hua Xiong, Dong Zhuo's fierce general. Dark purple-grey armor over a brown robe, horned helmet, full black beard, fierce face. Weapon: glaive (guandao).
+Character: Hua Xiong, Dong Zhuo's fierce general, big and burly. Dark purple armor with gold trim, a TIGER-SKIN cape over his shoulders, iron helmet with a tall black plume, full black beard, fierce face. Weapon: glaive (guandao). The tiger-skin cape is clearly visible in all 8 frames.
 Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
 ```
 
@@ -267,7 +268,7 @@ Character: Dong Zhuo, the tyrant. Very fat with a big belly, purple robe with go
 Attack: sword raised, heavy slash forward to the right with a slash arc, recover.
 ```
 
-`diaochan` 초선
+`diaochan` 초선 ✅
 ```
 Character: Diaochan, the legendary beauty. Pink flowing dress with pale pink trim, light shawl, black hair with hairpins, female face. Holds a round silk fan.
 Attack: dance-like spin, sweep the fan forward to the right releasing pink petals, petals at their largest, recover.
@@ -275,7 +276,7 @@ Attack: dance-like spin, sweep the fan forward to the right releasing pink petal
 
 `yanliang` 안량 🐎 ✅
 ```
-Character: Yan Liang, Yuan Shao's champion. Dark red armor over a crimson robe with gold trim, iron helmet, full black beard, fierce face. Rides a dark brown horse. Weapon: glaive (guandao).
+Character: Yan Liang, Yuan Shao's champion. Bright crimson armor with gold trim over a crimson robe, iron helmet with a tall red plume, full black beard, fierce face. Rides a BLACK-AND-WHITE PIEBALD (pinto) horse with a crimson caparison. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
@@ -305,7 +306,7 @@ Attack: shield forward, spear pulled back, thrust forward to the right past the 
 
 `wenchou` 문추 ✅
 ```
-Character: Wen Chou, Yuan Shao's champion. Dark red-brown armor, horned helmet, wild black beard, bold face. Weapon: spear.
+Character: Wen Chou, Yuan Shao's champion, a huge brutal warrior. Dark crimson armor with gold trim over a black robe, a big iron helmet with two large curved OX HORNS, wild bushy black beard and wild hair, bold glaring face. Weapon: long spear with a red tassel. The ox-horn helmet is clearly visible in all 8 frames.
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
 ```
 
@@ -331,7 +332,7 @@ Attack: crouch with the dagger drawn back, quick lunge stab to the right, full e
 
 `wuqi` 오기 🐎 ✅
 ```
-Character: Wu Qi, Warring States general. Grey-bronze armor over a teal robe with gold trim, iron helmet, black mustache, fierce face. Rides a brown horse. Weapon: halberd (ji).
+Character: Wu Qi, Warring States general. Teal-and-bronze armor over a teal robe with gold trim, iron helmet with a teal plume, black mustache, fierce face. Rides a DAPPLED GREY horse with a teal caparison. Weapon: halberd (ji).
 Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
 ```
 
@@ -393,7 +394,7 @@ Attack: dance-like spin with both swords, cross slash forward to the right with 
 
 `yingbu` 영포 🐎 ✅
 ```
-Character: Ying Bu, the tattooed general. Brown armor over a dark brown robe with orange trim, iron helmet, tattoo marks on the face, full black beard, fierce face. Rides a dark brown horse. Weapon: glaive (guandao).
+Character: Ying Bu (Qing Bu), the tattooed general. NO helmet: bare head with a topknot so the face is clear. Large dark blue TATTOO marks on his forehead and cheeks, clearly visible. Orange-brown armor over a dark brown robe with orange trim, full black beard, fierce face. Rides a pale YELLOW DUN horse with an orange caparison. Weapon: glaive (guandao). The face tattoos are visible in all 8 frames.
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
@@ -455,7 +456,7 @@ Attack: raise the staff, the tip glows, a small golden light burst flies to the 
 
 `hannibal` 한니발 ✅
 ```
-Character: Hannibal Barca, Carthaginian general. Bronze armor over a brown tunic with gold trim, bronze helmet, tan skin, full black beard, fierce face. Weapon: spear.
+Character: Hannibal Barca, Carthaginian general who lost one eye. A black EYEPATCH over his right eye, clearly visible. Bronze armor over a deep purple tunic with gold trim, purple cape, bronze helmet with a white crest, tan skin, full black beard, fierce face. Weapon: spear. The eyepatch is visible in all 8 frames.
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
 ```
 

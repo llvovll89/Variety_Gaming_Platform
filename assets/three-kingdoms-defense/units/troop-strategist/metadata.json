@@ -4,9 +4,9 @@
   "role": "strategist",
   "grade": 0,
   "density": 3,
-  "cell": [120, 120],
+  "cell": [162, 120],
   "render": [32, 40],
-  "pivot": [60, 119],
+  "pivot": [81, 119],
   "placed": true,
   "source": {
     "pixel": 1,
