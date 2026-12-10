@@ -907,7 +907,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.2, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음이라면 여기서.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.2, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
   hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 1.6, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
 };
 

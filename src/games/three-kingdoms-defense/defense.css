@@ -100,6 +100,10 @@
 .td-diff-text small { font: 11px var(--td-pixel); color: var(--td-gold-hi); }
 .td-diff-text > span { color: var(--td-muted); font-size: 12px; line-height: 1.5; }
 .td-note { margin: 0; color: var(--td-muted); font-size: 12px; text-align: center; }
+.td-career { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; text-align: center; }
+.td-career div { padding: 6px 4px; border: 1px solid rgb(216 189 124 / 0.25); border-radius: 3px; background: rgb(0 0 0 / 0.25); }
+.td-career dt { font-size: 11px; opacity: 0.7; }
+.td-career dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .td-primary, .td-secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
