@@ -1622,6 +1622,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const chosen = DIFFICULTIES[difficulty];
     const best = records.best('campaign', difficulty);
     const today = records.daily();
+    const career = meta.games[GAME_ID];
     const todayEntry = today ? meta.daily[today.date]?.[GAME_ID] : undefined;
     const todaySaved = !!today && saved?.run.daily?.id === today.id;
     return (
@@ -1671,6 +1672,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               </button>
             )}
             <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>
+            {career && career.runs > 0 && (
+              <dl className="td-career" aria-label="나의 전적">
+                <div><dt>도감</dt><dd>{UNITS.filter(u => career.progress[collectKey(u.id)] === 1).length}/{UNITS.length}</dd></div>
+                <div><dt>최고 웨이브</dt><dd>{career.peaks.waves ?? 0}</dd></div>
+                <div><dt>클리어</dt><dd>{career.wins}회</dd></div>
+                <div><dt>처치</dt><dd>{(career.totals.kills ?? 0).toLocaleString()}</dd></div>
+              </dl>
+            )}
           </section>
         </main>
         {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
