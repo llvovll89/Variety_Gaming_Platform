@@ -3,15 +3,15 @@
   "name": "오기",
   "role": "cavalry",
   "grade": 4,
-  "density": 3,
-  "cell": [180, 120],
+  "density": 6,
+  "cell": [360, 240],
   "render": [32, 40],
-  "pivot": [90, 119],
+  "pivot": [180, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

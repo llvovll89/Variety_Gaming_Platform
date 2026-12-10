@@ -3,15 +3,15 @@
   "name": "황개",
   "role": "sword",
   "grade": 3,
-  "density": 3,
-  "cell": [120, 120],
+  "density": 6,
+  "cell": [240, 240],
   "render": [32, 40],
-  "pivot": [60, 119],
+  "pivot": [120, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

@@ -1,8 +1,10 @@
-import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
-import { enemyPos, FX_SKILL_LIFE, gridIndex, type Analysis, type Enemy, type RunState, type Unit } from './engine';
+import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GRADES, LAP, lookStar, MAX_GRADE, PATH_TILES, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, SPAWN_LEAD, ULTIMATES, unitColor, type Role, type SkillDef } from './data';
+import { enemyPos, FX_SKILL_LIFE, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
-import { hasPortrait, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, sheetReady, whenSheet, type SheetAnim } from './art';
+import { hasPortrait, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
+import { drawSkillFx, stepSkillFx, type FxScene } from './fxLayer';
+import { MAP_CELL, paintBattlefield, type MapGeo } from './mapArt';
 
 /**
  * 24×24 도트 타일 전장. 가운데 7×5 진지, 그 둘레를 한 겹으로 감는 흙길(바깥쪽에 목책), 왼쪽에 성.
@@ -14,29 +16,30 @@ import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_
  */
 const T = 24;
 /**
- * 전장 캔버스 배율: 판에 있는(또는 끄는) 시트 장수 중 가장 촘촘한 시트에 맞춘다(없으면 1).
- * 화면 화소보다 지나치게 촘촘하면 줄이며 화소가 빠지므로 cap(화면 화소/전장 칸, 최소 2)을 넘지 않는다.
- * 채색 시트(6배)가 있어도 3을 넘으면 3의 배수(3·6)로만 올린다: 4·5배 캔버스에서는 3배 도트 시트가 고르지 않게 늘어난다.
+ * 전장 캔버스 배율(전장 한 칸 T의 몇 배로 그릴지): 화면 화소에 맞춘다(2~4).
+ * 고해상도 장수 그림(density 6)이 화면 화소만큼 또렷이 보이게 하되, 캔버스가 지나치게 커지면(약 500만 화소) 한 단계 낮춘다.
+ * 도트 그림(황건적·효과)은 이 캔버스에 또렷하게 찍힌 뒤 화면에 부드럽게 줄여 올라간다.
  */
-const resOf = (s: Pick<RunState, 'grid'>, cap: number, drag?: { id: string; grade: number }) => {
-  let res = 1;
-  for (const u of [...s.grid, drag]) if (u && sheetReady(u.id, lookStar(u.grade))) res = Math.max(res, sheetDensity(u.id));
-  res = Math.min(res, cap);
-  return res > 3 ? Math.floor(res / 3) * 3 : res;
+const resOf = (v: View, dpr: number) => {
+  let res = Math.min(4, Math.max(2, Math.ceil(v.scale * dpr - 0.05)));
+  while (res > 2 && v.cols * v.rows * T * T * res * res > 5e6) res--;
+  return res;
 };
-/** 시트 한 프레임을 dw×dh 자리에 그린다. 그리는 곳보다 시트가 촘촘하면(3배 시트를 2배 캔버스에) 화소가 빠지지 않게 부드럽게 줄인다. */
+/** 시트 한 프레임을 dw×dh 자리에 그린다. */
 function blit(ctx: Ctx, f: NonNullable<ReturnType<typeof sheetFrame>>, dx: number, dy: number, dw: number, dh: number) {
   // 따로 그린 도트는 프레임이 칸보다 넓을 수 있다(내지른 창): 칸 가운데에 맞춰 좌우로 넓혀 그린다.
   const wide = f.sw / (SPRITE_W * f.density), x = dx - (dw * (wide - 1)) / 2, w = dw * wide;
   const m = ctx.getTransform(), scale = Math.hypot(m.a, m.b) * (w / f.sw);
-  const smooth = scale < 0.99;
+  // 정수 배가 아니면(6배 그림을 3배 캔버스에, 3배 도트를 4배 캔버스에) 부드럽게 맞춘다.
+  const smooth = scale < 0.99 || Math.abs(scale - Math.round(scale)) > 0.01;
   if (smooth) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
   ctx.drawImage(f.img, f.sx, f.sy, f.sw, f.sh, x, dy, w, dh);
   if (smooth) ctx.imageSmoothingEnabled = false;
 }
 const INK = '#1b1512';
 const SERIF = "'Nanum Myeongjo', Batang, serif";
-const PIXEL = "Galmuri11, 'Nanum Myeongjo', sans-serif";
+/** 전장 위 글자(등급표·진형·피해 숫자·스킬 이름표): 전투 화면 UI와 같은 Pretendard 굵은 글씨(2026-12-10, 예전 도트 글꼴 Galmuri). */
+const UI_FONT = "Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif";
 /** 진지 둘레의 길 폭(칸). 판 = 진지 + 사방 PAD칸. */
 const PAD = 1;
 const BOARD_W = COLS + PAD * 2;
@@ -46,8 +49,6 @@ const CASTLE_W = 4;
 const CASTLE_SHOW = 3;
 /** 판 오른쪽 황건 진영(막사와 들어오는 길)에 두는 땅의 너비(칸). */
 const CAMP_W = 5;
-/** 진영에서 들어오는 길이 지나는 줄(진지 격자 y). 순환로 들어서는 자리(pathPoint(0))와 같다. */
-const ENTRY_ROW = Math.floor(pathPoint(0).y);
 
 export interface View {
   w: number; h: number; scale: number; cols: number; rows: number;
@@ -152,344 +153,36 @@ function line(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, c: strin
     if (e2 <= dx) { err += dx; y0 += sty; }
   }
 }
-/** 그림자처럼 반쯤 비치게 칠한다. */
-function shade(ctx: Ctx, x: number, y: number, w: number, h: number, alpha: number, c = '#1a1206') {
-  ctx.globalAlpha = alpha; rect(ctx, x, y, w, h, c); ctx.globalAlpha = 1;
-}
 
-/** 부드러운 값 잡음: cell 화소 간격의 격자점에 난수를 두고 사이를 매끄럽게 잇는다(풀밭의 짙고 옅은 얼룩). */
-function vnoise(x: number, y: number, seed: number, cell: number) {
-  const ix = Math.floor(x / cell), iy = Math.floor(y / cell);
-  const fx = x / cell - ix, fy = y / cell - iy;
-  const u = fx * fx * (3 - 2 * fx), w = fy * fy * (3 - 2 * fy);
-  const a = hash(ix, iy, seed), b = hash(ix + 1, iy, seed), c = hash(ix, iy + 1, seed), d = hash(ix + 1, iy + 1, seed);
-  return (a * (1 - u) + b * u) * (1 - w) + (c * (1 - u) + d * u) * w;
-}
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-/** 0~1 값을 색 단계 하나로. 단과 단 사이는 4×4 체크 디더로 섞여 옛 도트 지도의 결이 난다. */
-const tone = (v: number, x: number, y: number, n: number) =>
-  Math.max(0, Math.min(n - 1, Math.round(v * (n - 1) + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.95)));
-const rgb = (hex: string) => { const n = parseInt(hex.slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255] as const; };
-
-// ───────────────────────── 땅 ─────────────────────────
-
-/** 땅 색. 어두운 쪽부터. 풀은 노란 기 도는 연두, 흙길은 밝은 황토, 진지는 다진 붉은 흙. */
-const GRASS = ['#466c2c', '#557c32', '#668c38', '#789d40', '#8cae4c'].map(rgb);
-const ROAD = ['#94744a', '#a88758', '#bb9a66', '#cbac76', '#dabd88'].map(rgb);
-const CAMP = ['#5a4430', '#664e36', '#72583c', '#7e6244'].map(rgb);
-const WATER = ['#29507e', '#33608f', '#3f71a1', '#5a8cbc', '#8ab4dc'].map(rgb);
-type Ground = 'grass' | 'road' | 'camp' | 'water';
-
-/** 세계 타일의 땅: 진지, 길(고리와 오른쪽 황건 진영에서 들어오는 길), 아래쪽 물, 나머지 풀. */
-function groundOf(v: View, road: Set<string>, tx: number, ty: number): Ground {
-  if (tx < 0 || ty < 0 || tx >= v.cols || ty >= v.rows) return 'grass';
-  const i = tx - v.bx - PAD, j = ty - v.by - PAD;
-  if (i >= 0 && i < COLS && j >= 0 && j < ROWS) return 'camp';
-  // 오른쪽 황건 진영에서 고리 오른쪽 가운데로 들어오는 길(세계 오른쪽 끝까지).
-  if (road.has(`${i},${j}`) || (j === ENTRY_ROW && i > COLS)) return 'road';
-  if (ty >= v.rows - 2 && (i < -2 || i > COLS + 1 || ty >= v.rows - 1)) return 'water';
-  return 'grass';
-}
-
-/** 땅을 한 화소씩 칠한다(ImageData). 흙길 가장자리는 풀이 들쭉날쭉 파고들고, 길에는 바퀴 자국이 난다. */
-function paintGround(ctx: Ctx, v: View) {
-  const W = v.cols * T, H = v.rows * T;
-  const road = new Set(PATH_TILES.map(p => `${p.x},${p.y}`));
-  const kinds: Ground[] = [];
-  for (let ty = 0; ty < v.rows; ty++) for (let tx = 0; tx < v.cols; tx++) kinds.push(groundOf(v, road, tx, ty));
-  const kindAt = (tx: number, ty: number) => (tx < 0 || ty < 0 || tx >= v.cols || ty >= v.rows ? 'grass' : kinds[ty * v.cols + tx]);
-  const img = ctx.createImageData(W, H);
-  const out = img.data;
-  for (let ty = 0; ty < v.rows; ty++) for (let tx = 0; tx < v.cols; tx++) {
-    const k = kindAt(tx, ty);
-    // 길: 풀과 맞닿은 변(위·오른쪽·아래·왼쪽)과, 바퀴 자국이 나는 방향.
-    const open = [kindAt(tx, ty - 1), kindAt(tx + 1, ty), kindAt(tx, ty + 1), kindAt(tx - 1, ty)].map(n => n === 'grass' || n === 'water');
-    const across = kindAt(tx - 1, ty) === 'road' || kindAt(tx + 1, ty) === 'road';
-    const along = kindAt(tx, ty - 1) === 'road' || kindAt(tx, ty + 1) === 'road';
-    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
-      const x = tx * T + px, y = ty * T + py;
-      let c: readonly [number, number, number];
-      let g = k;
-      if (g === 'road') {
-        const edge = [py, T - 1 - px, T - 1 - py, px];
-        for (let e = 0; e < 4; e++) if (open[e] && edge[e] < 1.5 + vnoise(x, y, 40 + e, 5) * 3.2) g = 'grass';
-      }
-      if (g === 'grass') {
-        const n = 0.55 * vnoise(x, y, 1, 46) + 0.3 * vnoise(x, y, 2, 13) + 0.15 * hash(x, y, 3);
-        c = GRASS[tone(n, x, y, GRASS.length)];
-      } else if (g === 'road') {
-        let n = 0.45 * vnoise(x, y, 4, 15) + 0.25 * vnoise(x, y, 5, 5) + 0.3 * hash(x, y, 6);
-        // 바퀴 자국: 길 방향으로 두 줄, 군데군데 끊긴다. 모퉁이(두 방향 다 길)는 자국이 없다.
-        const rut = across !== along && (across ? py === 8 || py === 15 : px === 8 || px === 15);
-        if (rut && hash(across ? x >> 2 : y >> 2, tx * 7 + ty, 7) < 0.75) n -= 0.32;
-        c = ROAD[tone(n, x, y, ROAD.length)];
-      } else if (g === 'camp') {
-        // 다진 흙. 칸마다 왼쪽·위는 밝은 턱, 오른쪽·아래는 어두운 골이라 격자가 읽힌다.
-        const n = 0.5 * vnoise(x, y, 8, 9) + 0.5 * hash(x, y, 9);
-        c = CAMP[tone(n, x, y, CAMP.length)];
-        // 2026-12-09: 턱·골을 바탕 흙빛 쪽으로 30% 섞어 대비를 낮췄다(인물이 격자선보다 먼저 읽히게).
-        if (px === 0 || py === 0) c = rgb('#886d50');
-        if (px === T - 1 || py === T - 1) c = rgb('#4a3825');
-      } else {
-        // 물: 가로로 길게 늘인 잡음이 물결이 된다. 윗변은 흙 둑.
-        const n = 0.6 * vnoise(x * 0.35, y * 2, 10, 6) + 0.4 * hash(x, y, 11);
-        c = WATER[tone(n, x, y, WATER.length)];
-        if (kindAt(tx, ty - 1) !== 'water' && py < 3) c = py === 2 ? rgb('#6a5634') : ROAD[tone(hash(x, y, 12), x, y, 3) + 1];
-      }
-      const o = (y * W + x) * 4;
-      out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return kindAt;
-}
-
-/** 풀 포기와 들꽃(땅 위 작은 장식). */
-function grassTufts(ctx: Ctx, x0: number, y0: number) {
-  for (let i = 0; i < 3; i++) {
-    if (hash(x0, y0, 20 + i) > 0.7) continue;
-    const tx = x0 + 2 + Math.floor(hash(x0, y0, 23 + i) * 19), ty = y0 + 4 + Math.floor(hash(x0, y0, 26 + i) * 17);
-    dot(ctx, tx, ty, '#3d6127'); dot(ctx, tx + 2, ty, '#3d6127'); dot(ctx, tx + 1, ty, '#466c2c');
-    dot(ctx, tx + 1, ty - 1, '#97b858'); dot(ctx, tx, ty - 1, '#7ea646'); dot(ctx, tx + 2, ty - 2, '#a8c466');
-  }
-  if (hash(x0, y0, 30) < 0.07) {
-    const fx = x0 + 4 + Math.floor(hash(x0, y0, 31) * 16), fy = y0 + 4 + Math.floor(hash(x0, y0, 32) * 16);
-    const fc = hash(x0, y0, 33) < 0.5 ? '#f0dc7a' : '#e8a0b4';
-    dot(ctx, fx, fy, fc); dot(ctx, fx + 2, fy + 1, fc); dot(ctx, fx + 1, fy + 2, '#f6f0d8');
-  }
-}
-
-/** 길 위의 방향 표시: 다져진 흙에 패인 갈매기 무늬가 걷는 쪽을 가리킨다. */
-function chevrons(ctx: Ctx, v: View) {
-  for (let d = 2.5; d < LAP; d += 4) {
-    const p = pathPoint(d), a = pathPoint(d - 0.7), b = pathPoint(d + 0.7);
-    // 모퉁이는 건너뛴다(앞뒤 방향이 다르다).
-    if (Math.abs((p.x - a.x) - (b.x - p.x)) > 0.01 || Math.abs((p.y - a.y) - (b.y - p.y)) > 0.01) continue;
-    const dx = Math.sign(b.x - p.x), dy = Math.sign(b.y - p.y);
-    const cx = gx(v, p.x), cy = gy(v, p.y);
-    for (let k = -3; k <= 3; k++) {
-      const back = Math.abs(k);
-      const x = cx + dx * (2 - back) + dy * k, y = cy + dy * (2 - back) - dx * k;
-      dot(ctx, x, y, '#7a5a34'); dot(ctx, x + dy, y - dx, '#7a5a34'); dot(ctx, x, y + 1, '#e2c898');
-    }
-  }
-}
-
-/**
- * 목책: 길 바깥쪽에 박은 말뚝 울타리. 위·오른쪽·아래를 두르고, 적이 들어오는 오른쪽 가운데만 트여 있다. 왼쪽은 성벽이 막는다.
- * 가로 목책은 말뚝 앞면이, 세로 목책은 말뚝 머리가 줄지어 보인다.
- */
-function palisade(ctx: Ctx, v: View) {
-  const hRun = (y: number, x0: number, x1: number) => {
-    shade(ctx, x0, y + 1, x1 - x0, 3, 0.3);
-    rect(ctx, x0, y - 7, x1 - x0, 9, '#3a2412');
-    for (let x = x0 + 1; x < x1 - 1; x += 3) {
-      rect(ctx, x, y - 6, 2, 7, '#9a6a38'); dot(ctx, x, y - 6, '#d8aa66'); dot(ctx, x, y - 5, '#c08a50'); dot(ctx, x + 1, y - 2, '#6a4422');
-    }
-    rect(ctx, x0, y - 3, x1 - x0, 1, '#5a3a1c');
-  };
-  const vRun = (x: number, y0: number, y1: number) => {
-    shade(ctx, x + 2, y0, 3, y1 - y0, 0.3);
-    rect(ctx, x - 2, y0, 4, y1 - y0, '#3a2412');
-    for (let y = y0; y < y1; y += 3) { rect(ctx, x - 1, y, 2, 2, '#9a6a38'); dot(ctx, x - 1, y, '#d8aa66'); }
-  };
-  hRun(gy(v, -1), gx(v, -1), gx(v, COLS + 1) + 1);
-  hRun(gy(v, ROWS + 1), gx(v, -1), gx(v, COLS + 1) + 1);
-  vRun(gx(v, COLS + 1), gy(v, -1), gy(v, ENTRY_ROW));
-  vRun(gx(v, COLS + 1), gy(v, ENTRY_ROW + 1), gy(v, ROWS + 1));
-}
-
-/** 진지 둘레의 낮은 흙둑(진지와 길 사이). */
-function campBank(ctx: Ctx, v: View) {
-  const x0 = gx(v, 0), y0 = gy(v, 0), w = COLS * T, h = ROWS * T;
-  rect(ctx, x0 - 2, y0 - 2, w + 4, 1, '#c4a676'); rect(ctx, x0 - 2, y0 - 1, w + 4, 1, '#6a5232');
-  rect(ctx, x0 - 2, y0, 1, h, '#c4a676'); rect(ctx, x0 - 1, y0, 1, h, '#6a5232');
-  rect(ctx, x0 - 2, y0 + h, w + 4, 2, '#4e3c24'); rect(ctx, x0 + w, y0, 2, h, '#4e3c24');
-}
-
-// ───────────────────────── 나무·바위·막사 ─────────────────────────
-
-const LEAF = ['#1d3a1e', '#2a4f25', '#3a652d', '#518038', '#6f9c46'];
-/** 둥근 활엽수: 빛이 왼쪽 위에서 들어 잎 덩어리가 공처럼 부푼다. 가장자리는 잡음으로 들쭉날쭉. */
-function roundTree(ctx: Ctx, cx: number, base: number, r: number, seed: number) {
-  const cy = base - r - 3;
-  rect(ctx, cx - 1, base - 5, 2, 5, '#5a3a20'); dot(ctx, cx, base - 5, '#3e2814'); dot(ctx, cx, base - 1, '#3e2814');
-  for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) {
-    const rr = r + (vnoise(x + seed * 9, y, seed, 3) - 0.5) * 2.2;
-    const d = Math.hypot(x, y * 1.08);
-    if (d > rr) continue;
-    const light = (-x * 0.55 - y * 0.85) / r * 0.5 + 0.45 - (d / rr) * 0.12 + (hash(x, y, seed) - 0.5) * 0.18;
-    const k = tone(Math.max(0, Math.min(1, light)), x, y, LEAF.length);
-    dot(ctx, cx + x, cy + y, d > rr - 1 && k > 1 ? LEAF[k - 1] : LEAF[k]);
-  }
-}
-const PINE = [
-  '.......kk.......', '......kggk......', '.....kgggGk.....', '......kgGk......', '.....kgggGGk....', '....kggggGGGk...',
-  '.....kggggGk....', '....kgggggGGk...', '...kggggggGGGk..', '....kggggggGk...', '...kgggggggGGk..', '..kgggggggggGGk.',
-  '.kkkkkkkkkkkkkkk', '.......kbk......', '.......kbk......', '.......kkk......',
-];
-function pine(ctx: Ctx, x: number, y: number) { stamp(ctx, PINE, x, y, { k: '#1a321c', g: '#3a6a34', G: '#24452a', b: '#5a3a22' }); }
-const ROCK = ['...kkkk...', '..kwwggk..', '.kwgggggk.', 'kwggggggGk', 'kgggggGGGk', '.kGGGGGGk.', '..kkkkkk..'];
-function rock(ctx: Ctx, x: number, y: number) { shade(ctx, x + 2, y + 6, 10, 2, 0.25); stamp(ctx, ROCK, x, y, { k: '#4a443c', w: '#d8d0c0', g: '#aaa294', G: '#7a7266' }); }
-const TENT = [
-  '..........r.........', '..........kk........', '.........kwwk.......', '........kwwwwk......', '.......kwwwwwwk.....', '......kwwwkwwwwk....',
-  '.....kwwwkkkwwwwk...', '....kwwwwkkkwwwwwk..', '...kwwwwwkkkwwwwwwk.', '..kwwwwwwkkkwwwwwwwk', '..kkkkkkkkkkkkkkkkkk',
-];
-function tent(ctx: Ctx, x: number, y: number, cloth: string, flag: string) {
-  shade(ctx, x + 4, y + 10, 18, 3, 0.25);
-  stamp(ctx, TENT, x, y, { k: '#5a4026', w: cloth, r: flag }); dot(ctx, x + 11, y, flag); dot(ctx, x + 12, y, flag);
-}
-/** 누런 깃발(황건 진영). */
-function yellowFlag(ctx: Ctx, x: number, y: number) {
-  rect(ctx, x, y, 1, 16, '#5a3a20');
-  for (let i = 0; i < 7; i++) rect(ctx, x + 1 + i, y + 1 + (i > 3 ? 1 : 0), 1, 7, i === 6 ? '#b8901a' : '#efc21a');
-  rect(ctx, x + 1, y + 1, 6, 1, '#fff0a0');
-}
-
-// ───────────────────────── 성 ─────────────────────────
-
-/** 성의 화소 테두리: 오른쪽 성벽은 길 왼쪽 변에 붙고, 위아래로 진지를 감쌀 만큼 길다. */
 function castleBox(v: View) {
   const right = v.bx * T - 2;
   return { left: right - CASTLE_W * T, right, top: gy(v, -0.7), bottom: gy(v, ROWS + 0.7), doorY: gy(v, pathPoint(CASTLE_D).y) };
 }
 
-/** 벽돌 앞면: 위는 밝은 갓돌, 아래로 갈수록 그늘. */
-function brickFace(ctx: Ctx, x: number, y: number, w: number, h: number) {
-  rect(ctx, x, y, w, h, '#a59a82');
-  for (let yy = y + 3; yy < y + h; yy += 4) {
-    rect(ctx, x, yy, w, 1, '#857a64');
-    for (let xx = x + ((yy - y) % 8 === 3 ? 0 : 4); xx < x + w; xx += 8) rect(ctx, xx, yy - 3, 1, 3, '#857a64');
-  }
-  rect(ctx, x, y, w, 1, '#c8bea6'); shade(ctx, x, y + h - 3, w, 3, 0.25);
-}
-/** 성벽 윗면(걷는 길). 바깥 가장자리에 성가퀴를 세운다. side = 성가퀴가 서는 쪽. */
-function wallTop(ctx: Ctx, x: number, y: number, w: number, h: number, side: 'n' | 's' | 'e' | 'w') {
-  rect(ctx, x, y, w, h, '#c9c0a8');
-  for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (hash(xx, yy, 50) < 0.12) dot(ctx, xx, yy, '#b4ab94');
-  if (side === 'n' || side === 's') {
-    const my = side === 'n' ? y : y + h - 3;
-    for (let xx = x; xx < x + w - 2; xx += 5) { rect(ctx, xx, my, 3, 3, '#e4ddc8'); rect(ctx, xx, my + 3, 3, 1, '#857c68'); dot(ctx, xx + 3, my + 1, '#9a917c'); }
-  } else {
-    const mx = side === 'w' ? x : x + w - 3;
-    for (let yy = y; yy < y + h - 2; yy += 5) { rect(ctx, mx, yy, 3, 3, '#e4ddc8'); rect(ctx, mx, yy + 3, 3, 1, '#857c68'); dot(ctx, mx + 3, yy + 1, '#9a917c'); }
-  }
-}
-/** 기와지붕: 위에서 비스듬히 본 우진각 지붕. 처마 끝이 살짝 들린다. */
-function roof(ctx: Ctx, cx: number, top: number, w: number, h: number) {
-  for (let i = 0; i < h; i++) {
-    const half = Math.round(w / 2 - (h - 1 - i) * 1.2);
-    const row = i === h - 1 ? '#2a303c' : i === 0 ? '#36404e' : i % 2 ? '#4c586c' : '#56637a';
-    rect(ctx, cx - half, top + i, half * 2, 1, row);
-    if (i > 0 && i < h - 1) for (let x = cx - half + 2; x < cx + half; x += 3) dot(ctx, x, top + i, '#3e485a');
-  }
-  const half = Math.round(w / 2);
-  dot(ctx, cx - half - 1, top + h - 3, '#56637a'); dot(ctx, cx + half, top + h - 3, '#56637a');
-  rect(ctx, cx - Math.round(w / 2 - (h - 1) * 1.2), top, Math.round(w - (h - 1) * 2.4), 1, '#7a869c');
-}
-/** 전각 한 채: 흰 벽에 붉은 기둥, 그 위 기와지붕. (cx, base)는 앞 기단 가운데. */
-function hall(ctx: Ctx, cx: number, base: number, w: number) {
-  shade(ctx, cx - w / 2 + 3, base, w, 3, 0.3);
-  rect(ctx, cx - w / 2 - 1, base - 2, w + 2, 2, '#8e8670');
-  rect(ctx, cx - w / 2, base - 10, w, 8, '#e6dcc6');
-  for (let x = cx - w / 2 + 1; x < cx + w / 2; x += 5) rect(ctx, x, base - 10, 2, 8, '#a2322a');
-  rect(ctx, cx - 3, base - 8, 6, 6, '#5a3a22');
-  roof(ctx, cx, base - 10 - Math.round(w * 0.32), w + 10, Math.round(w * 0.32) + 1);
-}
-
-/** 성: 사방 성벽(윗면 + 남쪽 앞면), 안뜰의 전각, 오른쪽 성벽 가운데 문루와 성문. 성문은 길 왼쪽 변을 향한다. */
-function castle(ctx: Ctx, v: View) {
-  const { left, right, top, bottom, doorY } = castleBox(v);
-  const wt = 10, face = 14;
-  // 그림자(빛이 왼쪽 위에서): 오른쪽과 아래로 진다.
-  shade(ctx, right, top + 6, 4, bottom - top + face - 4, 0.3);
-  shade(ctx, left + 6, bottom + face, right - left - 2, 4, 0.3);
-  // 안뜰: 다진 흙과 판석 길.
-  for (let y = top + wt; y < bottom; y++) for (let x = left + wt; x < right - wt; x++) {
-    const n = 0.6 * vnoise(x, y, 51, 7) + 0.4 * hash(x, y, 52);
-    dot(ctx, x, y, ['#9c8460', '#ab936c', '#b9a27a'][tone(n, x, y, 3)]);
-  }
-  rect(ctx, left + wt, doorY - 4, right - left - wt * 2, 9, '#c4b494');
-  for (let x = left + wt; x < right - wt; x += 6) rect(ctx, x, doorY - 4, 1, 9, '#a29072');
-  // 북쪽 성벽 안쪽 앞면(안뜰에서 보이는 면).
-  brickFace(ctx, left + wt, top + wt, right - left - wt * 2, 8);
-  // 전각: 본전과 행랑.
-  const mid = Math.round((left + right) / 2);
-  hall(ctx, mid - 4, top + Math.round((doorY - top) * 0.62), 44);
-  hall(ctx, mid - 8, bottom - 22, 34);
-  roundTree(ctx, left + wt + 9, doorY + 22, 6, 3);
-  roundTree(ctx, right - wt - 12, top + 40, 5, 4);
-  // 성벽 윗면 넷.
-  wallTop(ctx, left, top, right - left, wt, 'n');
-  wallTop(ctx, left, top, wt, bottom - top, 'w');
-  wallTop(ctx, right - wt, top, wt, bottom - top, 'e');
-  wallTop(ctx, left, bottom - wt, right - left, wt, 's');
-  // 남쪽 성벽 바깥 앞면과 모서리 각루.
-  brickFace(ctx, left, bottom, right - left, face);
-  for (const [cx, cy] of [[left + 5, top + 5], [right - 5, top + 5], [left + 5, bottom - 5], [right - 5, bottom - 5]]) {
-    rect(ctx, cx - 7, cy - 7, 14, 14, '#d4cbb4'); rect(ctx, cx - 7, cy + 7, 14, 4, '#958b74');
-    roof(ctx, cx, cy - 12, 16, 7);
-  }
-  // 성문: 오른쪽 성벽을 꿰뚫는 문길, 활짝 연 나무 문짝, 그 위 두 층 문루.
-  rect(ctx, right - wt - 2, doorY - 6, wt + 2, 12, '#2a1a10');
-  rect(ctx, right - wt - 2, doorY - 6, wt + 2, 1, '#1a0f08');
-  rect(ctx, right - 2, doorY - 8, 2, 3, '#6a4426'); rect(ctx, right - 2, doorY + 5, 2, 3, '#6a4426');
-  dot(ctx, right - 1, doorY - 7, '#e2b04a'); dot(ctx, right - 1, doorY + 6, '#e2b04a');
-  const gw = 30, gbase = doorY - 8;
-  rect(ctx, right - wt - 12, gbase - 4, gw - 4, 4, '#958b74');
-  rect(ctx, right - wt - 10, gbase - 14, gw - 8, 10, '#e6dcc6');
-  for (let x = right - wt - 9; x < right - wt - 10 + gw - 8; x += 5) rect(ctx, x, gbase - 14, 2, 10, '#a2322a');
-  roof(ctx, right - wt - 10 + (gw - 8) / 2, gbase - 24, gw + 4, 10);
-  rect(ctx, right - wt - 6, gbase - 30, gw - 16, 6, '#e6dcc6');
-  for (let x = right - wt - 5; x < right - wt - 6 + gw - 16; x += 4) rect(ctx, x, gbase - 30, 1, 6, '#a2322a');
-  roof(ctx, right - wt - 6 + (gw - 16) / 2, gbase - 37, gw - 6, 7);
-}
-
 let mapCache: { key: string; canvas: HTMLCanvasElement } | null = null;
 
+/** 배경 그림의 해상도: 전장 한 칸(T)의 몇 배로 그릴지. 화면에는 부드럽게 줄이거나 늘려 올린다. */
+const MAP_K = 3;
+/** 전장 배경(지형·숲·성·목책)을 한 장으로 그린다. 그림은 mapArt.ts가 맡고, 여기서는 게임의 자리(진지·길·성문)만 넘긴다. */
 function buildMap(v: View): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = v.cols * T; canvas.height = v.rows * T;
+  canvas.width = v.cols * T * MAP_K; canvas.height = v.rows * T * MAP_K;
   const ctx = canvas.getContext('2d')!;
-  const kindAt = paintGround(ctx, v);
-  const cb = castleBox(v);
-  const entryY = v.by + PAD + ENTRY_ROW;
-  /** 나무를 심지 않는 곳: 판과 그 둘레 한 칸, 성과 그 둘레, 황건 진영과 들어오는 길. */
-  const clear = (tx: number, ty: number) =>
-    (tx >= v.bx - 1 && tx <= v.bx + BOARD_W && ty >= v.by - 1 && ty <= v.by + BOARD_H)
-    || (tx * T + T > cb.left - T && tx * T < cb.right + T && ty * T + T > cb.top - T * 2.2 && ty * T < cb.bottom + T * 1.2)
-    || (tx >= v.bx + BOARD_W && ty >= entryY - 3 && ty <= entryY + 3);
-  for (let ty = 0; ty < v.rows; ty++) for (let tx = 0; tx < v.cols; tx++) if (kindAt(tx, ty) === 'grass') grassTufts(ctx, tx * T, ty * T);
-  chevrons(ctx, v);
-  campBank(ctx, v);
-  palisade(ctx, v);
-
-  // 숲: 큰 얼룩 잡음이 짙은 곳에 둥근 나무를 무리 지어 심는다. 위에서부터 그려 아래 나무가 위 나무를 덮게.
-  const trees: { x: number; y: number; r: number; pine: boolean; seed: number }[] = [];
-  const rocks: [number, number][] = [];
-  for (let ty = 0; ty < v.rows; ty++) for (let tx = 0; tx < v.cols; tx++) {
-    if (kindAt(tx, ty) !== 'grass' || clear(tx, ty)) continue;
-    const f = vnoise(tx, ty, 60, 4.5) * 0.8 + hash(tx, ty, 61) * 0.2;
-    const n = f > 0.55 ? 3 : f > 0.45 ? 2 : f > 0.38 && hash(tx, ty, 62) < 0.5 ? 1 : 0;
-    for (let k = 0; k < n; k++) {
-      trees.push({
-        x: tx * T + 4 + Math.floor(hash(tx, ty, 63 + k) * 16), y: ty * T + 8 + Math.floor(hash(tx, ty, 66 + k) * 16),
-        r: 5 + Math.floor(hash(tx, ty, 69 + k) * 4), pine: hash(tx, ty, 72 + k) < 0.18, seed: tx * 31 + ty * 7 + k,
-      });
-    }
-    if (n === 0 && hash(tx, ty, 75) < 0.06) rocks.push([tx * T + 7, ty * T + 12]);
+  const k = (T * MAP_K) / MAP_CELL;
+  ctx.scale(k, k);
+  // 길 위 방향 표시: 곧은 구간에만(모퉁이는 앞뒤 방향이 달라 건너뛴다).
+  const arrows: MapGeo['arrows'] = [];
+  for (let d = 2.5; d < LAP; d += 4) {
+    const p = pathPoint(d), a = pathPoint(d - 0.7), b = pathPoint(d + 0.7);
+    if (Math.abs((p.x - a.x) - (b.x - p.x)) > 0.01 || Math.abs((p.y - a.y) - (b.y - p.y)) > 0.01) continue;
+    arrows.push({ x: p.x, y: p.y, dx: Math.sign(b.x - p.x), dy: Math.sign(b.y - p.y) });
   }
-  for (const [x, y] of rocks) rock(ctx, x, y);
-  trees.sort((p, q) => p.y - q.y);
-  for (const t of trees) shade(ctx, t.x - t.r + 3, t.y - 2, t.r * 2 + 2, 4, 0.28);
-  for (const t of trees) if (t.pine) pine(ctx, t.x - 8, t.y - 15); else roundTree(ctx, t.x, t.y, t.r, t.seed);
-
-  // 황건 진영: 판 오른쪽, 들어오는 길 위아래의 누런 막사와 깃발.
-  const ex = (v.bx + BOARD_W) * T, ey = entryY * T;
-  tent(ctx, ex + 14, ey - 28, '#e2c050', '#8a5a1a'); tent(ctx, ex + 22, ey + T + 14, '#e2c050', '#8a5a1a');
-  tent(ctx, ex + 48, ey - 40, '#d8b448', '#8a5a1a'); tent(ctx, ex + 56, ey + T + 26, '#e2c050', '#8a5a1a');
-  yellowFlag(ctx, ex + 6, ey - 20); yellowFlag(ctx, ex + 40, ey + T + 2);
-  castle(ctx, v);
+  const cb = castleBox(v);
+  paintBattlefield(ctx, {
+    cols: v.cols, rows: v.rows, ox: v.bx + PAD, oy: v.by + PAD, gcols: COLS, grows: ROWS,
+    entryY: pathPoint(0).y, doorY: pathPoint(CASTLE_D).y,
+    castle: { left: cb.left / T, right: cb.right / T, top: cb.top / T, bottom: cb.bottom / T }, arrows,
+  });
   return canvas;
 }
 
@@ -538,6 +231,12 @@ const LUNGE_PX = 2.5;
  * 발 위치는 그대로 두고 발을 기준으로 키운다.
  */
 export const UNIT_K = 1.3;
+/**
+ * 아군 표시 배율(2026-12-10 「Character Scale」 지시): 1.3배는 칸(24)에 견줘 너무 커서 옆 칸 인물과 겹쳤다.
+ * 병사는 예전(1.3배)의 약 62%, 장수와 기병은 약 68%, 적은 약 65%로 줄인다(같은 날 한 번 더 줄였다: 병사가 한 칸에 거의 들어간다)(장수가 병사보다 조금 커 존재감이 남는다). 그리기만 바뀌고 판정·사거리는 그대로다.
+ */
+const TROOP_K = 0.8, GENERAL_K = 0.88, ENEMY_K = 0.85;
+const unitK = (id: string) => (id.startsWith('troop-') && id !== 'troop-cavalry' ? TROOP_K : GENERAL_K);
 
 /**
  * 장수 하나. shot은 방금 친 공격(없으면 서 있다): 공격 동작을 고르고 과녁 쪽(좌우·앞뒤)을 본다(facing).
@@ -567,8 +266,9 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   const img = sprite(unit.id, look, frame, { star });
   const bob = sheet ? 0 : Math.floor(t * 1.6 + unit.uid * 0.37) % 2 === 0 ? 0 : -1;
   // 크기·발밑 표시는 세계 화소에 맞춰 반올림한다(반 화소 자리의 테·그림자가 번지지 않게).
-  const K = UNIT_K, w = Math.round(SPRITE_W * K), h = Math.round(SPRITE_H * K);
-  const x = Math.round(gx(v, c + 0.5) - w / 2), feet = gy(v, r + 1) - 3;
+  // 고해상도 그림은 화소를 맞출 일이 없어 크기를 반올림하지 않는다(비율이 그대로 남는다).
+  const K = unitK(unit.id), w = SPRITE_W * K, h = SPRITE_H * K;
+  const x = Math.round(gx(v, c + 0.5) - w / 2), feet = gy(v, r + 1) - 4;
   const y = Math.round(feet - FEET_Y * K) + bob;
   const fp = footprint(look);
   const fx = Math.round((flip ? SPRITE_W - fp.x - fp.w : fp.x) * K), fw = Math.round(fp.w * K);
@@ -695,7 +395,7 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const faceLeft = ahead.x < p.x - 0.01 || (Math.abs(ahead.x - p.x) < 0.01 && p.x < 0);
   // 등급 있는 적(희귀·정예·전설)은 조금 크고 발밑에 등급 빛 고리를 두른다.
   const tier = ENEMY_TIERS[e.tier ?? 0];
-  const k = (info.boss ? 1.4 : 1 + (e.tier ?? 0) * 0.07) * UNIT_K;
+  const k = (info.boss ? 1.4 : 1 + (e.tier ?? 0) * 0.07) * ENEMY_K;
   const cx = gx(v, p.x) + (flinch && sheet ? (faceLeft ? 1 : -1) : 0), feet = gy(v, p.y) + 8;
   const w = SPRITE_W * k, h = SPRITE_H * k;
   const x = Math.round(cx - w / 2), y = Math.round(feet - FEET_Y * k);
@@ -718,9 +418,34 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
     const bw = info.boss ? 24 : 12, by = top - 4;
     rect(ctx, cx - bw / 2 - 1, by - 1, bw + 2, 4, INK);
     rect(ctx, cx - bw / 2, by, bw, 2, '#4a1a14');
+    // 방금 깎인 만큼은 옅은 한지빛으로 잠깐 남았다가 줄어든다(얼마나 세게 맞았는지 읽히게).
+    const ghost = ghostHp(e, bt);
+    if (ghost > e.hp) rect(ctx, cx - bw / 2, by, Math.max(0, bw * ghost / e.maxHp), 2, '#e9dcb8');
     rect(ctx, cx - bw / 2, by, Math.max(0, bw * e.hp / e.maxHp), 2, info.boss ? '#e0483d' : tier.color || '#f0c64a');
     if (info.boss) ov.names.push({ x: cx, y: by - 3, text: info.name });
   }
+}
+
+/** 적마다 체력 막대의 늦게 따라오는 값(방금 깎인 몫). 판 시계(bt)로 재고, 0.25초 머문 뒤 빠르게 줄어든다. */
+const GHOSTS = new WeakMap<Enemy, { g: number; hp: number; since: number; at: number }>();
+function ghostHp(e: Enemy, bt: number) {
+  let m = GHOSTS.get(e);
+  if (!m || bt < m.at) { m = { g: e.hp, hp: e.hp, since: bt, at: bt }; GHOSTS.set(e, m); }
+  if (e.hp < m.hp) m.since = bt;
+  if (e.hp > m.g) m.g = e.hp;
+  else if (bt - m.since > 0.25) m.g = e.hp + (m.g - e.hp) * Math.exp(-(bt - m.at) * 7);
+  m.hp = e.hp; m.at = bt;
+  return m.g;
+}
+
+/** 장수 발밑의 스킬 기력 막대: 쿨타임으로 터지는 스킬만, 싸우는 동안. 차오르면 밝은 금빛. */
+function skillCharge(ctx: Ctx, v: View, unit: Unit, r: number, c: number, awake: boolean) {
+  if (unit.sk === undefined) return;
+  const trig = skillTrigger(unit.id, awake);
+  if (trig.kind !== 'cd' || !(trig.cd > 0)) return;
+  const k = Math.max(0, Math.min(1, 1 - unit.sk / trig.cd)), w = 12, x = gx(v, c + 0.5) - w / 2, y = gy(v, r + 1) - 3;
+  rect(ctx, x - 1, y - 1, w + 2, 3, INK);
+  rect(ctx, x, y, w * k, 1, k >= 1 ? '#f3dc9a' : '#b79553');
 }
 
 /** 맞는 동작을 보이는 시간(초). */
@@ -734,7 +459,7 @@ function drawFallen(ctx: Ctx, v: View, f: Fallen, age: number) {
   const id = `enemy-${f.foe}`;
   const frame = sheetFrame(id, enemyStar(id), 'death', Math.min(3, Math.floor((age / FALL) * 4)));
   if (!frame) return;
-  const k = (f.boss ? 1.4 : 1 + (f.tier ?? 0) * 0.07) * UNIT_K;
+  const k = (f.boss ? 1.4 : 1 + (f.tier ?? 0) * 0.07) * ENEMY_K;
   const p = pathPoint(f.d), ahead = pathPoint(f.d + 0.3);
   const faceLeft = ahead.x < p.x - 0.01 || (Math.abs(ahead.x - p.x) < 0.01 && p.x < 0);
   const cx = gx(v, p.x), feet = gy(v, p.y) + 8, w = SPRITE_W * k, h = SPRITE_H * k;
@@ -761,11 +486,10 @@ function tierRing(ctx: Ctx, cx: number, feet: number, k: number, color: string, 
 /** 문루 양옆에 꽂은 漢 깃발. 바람에 펄럭인다. */
 function castleFlags(ctx: Ctx, v: View, t: number, ov: Overlay) {
   const { right, doorY } = castleBox(v);
-  for (const fx of [right - 40, right - 6]) {
-    const top = doorY - 58;
+  for (const [fx, top] of [[right - 5, doorY - 56], [right - 5, doorY + 12]]) {
     line(ctx, fx, top, fx, top + 20, '#4a3020');
     for (let i = 0; i < 11; i++) {
-      const wave = Math.round(Math.sin(t * 4 + i * 0.7 + fx));
+      const wave = Math.round(Math.sin(t * 4 + i * 0.7 + fx + top));
       rect(ctx, fx + 1 + i, top + wave, 1, 10, i === 10 ? '#8e231d' : '#c4342c');
       dot(ctx, fx + 1 + i, top + wave, '#e8b040');
     }
@@ -898,7 +622,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   const bt = s.time;
   const key = `${v.cols}x${v.rows}:${v.bx}:${v.by}`;
   if (mapCache?.key !== key) mapCache = { key, canvas: buildMap(v) };
-  const res = resOf(s, Math.max(2, Math.floor(v.scale * screen.getTransform().a + 0.25)), drag ?? undefined);
+  const res = resOf(v, screen.getTransform().a);
   if (!world || world.width !== v.cols * T * res || world.height !== v.rows * T * res) {
     world = document.createElement('canvas');
     world.width = v.cols * T * res; world.height = v.rows * T * res;
@@ -907,7 +631,8 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   ctx.setTransform(res, 0, 0, res, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(mapCache.canvas, 0, 0);
+  // 배경은 고해상도 그림을 화면에 바로 올린다(아래). 이 캔버스는 인물·효과만 담아 그 위에 겹친다.
+  ctx.clearRect(0, 0, v.cols * T, v.rows * T);
   const ov: Overlay = { glyphs: [], stars: [], names: [] };
   castleFlags(ctx, v, t, ov);
 
@@ -967,8 +692,10 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
 
   // 장수가 지금 선 칸(전투 중에도 옮길 수 있어서 효과는 칸이 아니라 장수를 따라간다).
   const where = cellsByUid(s);
-  // 스킬을 펼친 장수 둘레에 번쩍이는 테.
-  for (const f of s.fx) {
+  // 스킬 연출: 평소에는 pixelfx 층(fxLayer.ts)이 장수 위에 그린다. 움직임 줄이기(calm)에서는 아래의 옛 점 고리만.
+  stepSkillFx(s, bt, fxScene(v, s), input.calm);
+  // 스킬을 펼친 장수 둘레에 번쩍이는 테(움직임 줄이기).
+  if (input.calm) for (const f of s.fx) {
     const at = f.kind === 'skill' ? where.get(f.uid) : undefined;
     if (f.kind !== 'skill' || !at || bt - f.at > 0.35) continue;
     const k = (bt - f.at) / 0.35, rr = 6 + k * 10, ox = gx(v, at.c + 0.5), oy = gy(v, at.r + 0.6);
@@ -993,6 +720,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       const last = plan ? undefined : lastShot.get(unit.uid);
       const shot = last && last.r === r && last.c === c ? last : null;
       drawGeneral(ctx, v, unit, r, c, t, shot, shot ? bt - shot.at : -9, s.awakened.includes(unit.id), lifted ? null : ov);
+      if (s.phase === 'battle' && !lifted) skillCharge(ctx, v, unit, r, c, s.awakened.includes(unit.id));
       ctx.globalAlpha = 1;
     } });
   }
@@ -1000,13 +728,15 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   // 움직임 줄이기(calm)에서는 쓰러지는 동작 없이 먼지만 남긴다.
   if (!input.calm) for (const f of s.fx) if (f.kind === 'poof' && f.foe && bt - f.at < FALL + FADE) actors.push({ y: gy(v, f.y) + 7, draw: () => drawFallen(ctx, v, f, bt - f.at) });
   actors.sort((p, q) => p.y - q.y).forEach(a => a.draw());
+  // pixelfx 스킬 연출: 인물 위, 손에 든 장수·합성 효과·글자 아래. 길 바깥까지 번지는 이펙트가 있어 진지 둘레로 넉넉히 잡는다.
+  drawSkillFx(ctx, s, { x: gx(v, -PAD - 3), y: gy(v, -PAD - 4), w: (COLS + PAD * 2 + 6) * T, h: (ROWS + PAD * 2 + 6) * T });
   if (input.pops?.length) drawPops(ctx, v, input.pops);
 
   if (drag) {
     // 손가락에 가리지 않게 발이 누른 자리보다 조금 위에 오도록.
     const look = LOOKS[drag.id];
-    const dw = SPRITE_W * UNIT_K, dh = SPRITE_H * UNIT_K;
-    const wx = Math.round((drag.x - v.offX) / v.scale - dw / 2), wy = Math.round((drag.y - v.offY) / v.scale - FEET_Y * UNIT_K + 4);
+    const DK = unitK(drag.id), dw = SPRITE_W * DK, dh = SPRITE_H * DK;
+    const wx = Math.round((drag.x - v.offX) / v.scale - dw / 2), wy = Math.round((drag.y - v.offY) / v.scale - FEET_Y * DK + 4);
     ctx.globalAlpha = 0.85;
     // 시트 장수는 끌려가는 동안 걷는다.
     const walk = sheetFrame(drag.id, lookStar(drag.grade), 'walk' satisfies SheetAnim, Math.floor(t * sheetFps(drag.id, 'walk', 8)));
@@ -1073,7 +803,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
           rect(ctx, x - Math.floor(wdt / 2), y - j, wdt, 1, j < 2 ? '#ff4a10' : j < hgt - 2 ? '#ffa21a' : '#fff2a0');
         }
       }
-    } else if (f.kind === 'burst' && age < 0.6) {
+    } else if (f.kind === 'burst' && age < 0.6 && input.calm) {
       const tone = skillTone(fxSkill(f));
       if (f.radius >= ANYWHERE) {
         // 전장 전체: 판이 그 색으로 한 번 물들었다 빠진다. 특급 스킬은 더 짙게.
@@ -1095,10 +825,13 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     }
   }
 
+
   screen.save();
   screen.imageSmoothingEnabled = false;
   screen.fillStyle = '#1a2a14';
   screen.fillRect(0, 0, v.w, v.h);
+  screen.imageSmoothingEnabled = true; screen.imageSmoothingQuality = 'high';
+  screen.drawImage(mapCache.canvas, Math.round(v.offX), Math.round(v.offY), v.cols * T * v.scale, v.rows * T * v.scale);
   screen.drawImage(world, Math.round(v.offX), Math.round(v.offY), v.cols * T * v.scale, v.rows * T * v.scale);
 
   // 글자 덧쓰기
@@ -1107,19 +840,20 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.font = `800 ${Math.max(8, Math.round(v.scale * g.size))}px ${SERIF}`;
     screen.fillStyle = '#fbf2dc'; screen.fillText(g.text, sx(v, g.x), sy(v, g.y) + 1);
   }
-  // 등급: 대기열·정보 창과 같은 등급 이름표(등급 빛깔 바탕에 「희귀」처럼 이름).
+  // 등급: 어두운 반투명 알약 꼴 바탕에 등급 빛깔 글자와 가는 테(2026-12-10, 예전의 색 채운 네모는 줄어든 인물에 견줘 너무 크고 투박했다).
   // 예전에는 병사·장수 각각 ★1~3이라 정예(★★★)가 희귀(★)보다 높아 보였다.
   // 칸이 좁게 보이면(축소) 두 글자 이름표가 이웃과 겹치므로 첫 글자(희·전·고)만.
-  const gfs = Math.max(9, Math.round(v.scale * 4.2));
+  const gfs = Math.max(9, Math.round(v.scale * 3.5));
   const short = v.scale * T < 44;
-  screen.font = `${gfs}px ${PIXEL}`;
+  screen.font = `700 ${gfs}px ${UI_FONT}`;
   for (const st of ov.stars) {
     const g = GRADES[st.grade], x = sx(v, st.x), y = sy(v, st.y);
     const label = short ? g.name[0] : g.name;
-    const w = Math.ceil(screen.measureText(label).width) + 6, h = gfs + 3;
-    screen.fillStyle = INK; screen.fillRect(Math.round(x - w / 2) - 1, Math.round(y - h / 2) - 1, w + 2, h + 2);
-    screen.fillStyle = g.color; screen.fillRect(Math.round(x - w / 2), Math.round(y - h / 2), w, h);
-    screen.fillStyle = '#120806'; screen.fillText(label, x, y + 1);
+    const w = Math.ceil(screen.measureText(label).width) + Math.round(gfs * 0.9), h = gfs + 5;
+    screen.beginPath(); screen.roundRect(Math.round(x - w / 2) + 0.5, Math.round(y - h / 2) + 0.5, w, h, h / 2);
+    screen.fillStyle = 'rgba(14,16,14,0.82)'; screen.fill();
+    screen.globalAlpha = 0.75; screen.strokeStyle = g.color; screen.lineWidth = 1; screen.stroke(); screen.globalAlpha = 1;
+    screen.fillStyle = g.color; screen.fillText(label, x, y + 0.5);
     // 잠금(합성 재료로 쓰지 않는 유닛): 이름표 오른쪽에 자물쇠.
     if (st.keep) {
       const u = Math.max(1, Math.round(h / 7)), lx = Math.round(x + w / 2) + 2, ly = Math.round(y - h / 2);
@@ -1130,7 +864,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       screen.fillStyle = INK; screen.fillRect(lx + Math.floor(2.5 * u), ly + 4 * u, u, Math.max(u, h - 6 * u));
     }
   }
-  screen.font = `${Math.max(11, Math.round(v.scale * 5.5))}px ${PIXEL}`;
+  screen.font = `700 ${Math.max(11, Math.round(v.scale * 5.5))}px ${UI_FONT}`;
   for (const f of analysis.formations) {
     const [r, c] = f.cells[0];
     const x = sx(v, gx(v, c + 0.5)), y = sy(v, gy(v, r + 1) - 1);
@@ -1143,7 +877,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.lineWidth = 3; screen.strokeStyle = INK; screen.strokeText(n.text, sx(v, n.x), sy(v, n.y) - 8);
     screen.fillStyle = '#ffe27a'; screen.fillText(n.text, sx(v, n.x), sy(v, n.y) - 8);
   }
-  const big = `${Math.max(12, Math.round(v.scale * 6))}px ${PIXEL}`, small = `${Math.max(10, Math.round(v.scale * 4.4))}px ${PIXEL}`;
+  const big = `700 ${Math.max(12, Math.round(v.scale * 6))}px ${UI_FONT}`, small = `700 ${Math.max(10, Math.round(v.scale * 4.4))}px ${UI_FONT}`;
   for (const tx of texts) {
     screen.font = tx.small ? small : big;
     // 처음 절반은 또렷하게, 뒤 절반에 흐려진다.
@@ -1160,6 +894,26 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     screen.strokeStyle = '#ffd76a'; screen.lineWidth = 2; screen.setLineDash([6, 4]); screen.strokeRect(x + 1, y + 1, w - 2, h - 2); screen.setLineDash([]);
   }
   screen.restore();
+}
+
+/** 스킬 연출 층(fxLayer.ts)에 넘기는 자리 계산: 격자 좌표를 판 화소로. 발·맞은 자리는 칸 가운데보다 조금 아래. */
+function fxScene(v: View, s: RunState): FxScene {
+  const at = (x: number, y: number) => ({ x: gx(v, x), y: gy(v, y) + 6 });
+  return {
+    tile: T,
+    caster: f => ({ x: gx(v, f.c + 0.5), y: gy(v, f.r + 1) - 3 }),
+    burst: f => at(f.x, f.y),
+    foes: () => [...s.enemies].sort((a, b) => b.d - a.d).map(e => { const p = enemyPos(e); return at(p.x, p.y); }),
+    allies: from => {
+      const out: { x: number; y: number }[] = [];
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (s.grid[gridIndex(r, c)]) out.push({ x: gx(v, c + 0.5), y: gy(v, r + 1) - 3 });
+      return out.sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
+    },
+    castle: () => { const p = pathPoint(CASTLE_D); return at(p.x + 0.6, p.y); },
+    center: () => at(COLS / 2, ROWS / 2),
+    // 각성한 장수는 각성 무기로 바뀐 스킬(반경·기절 등)로 연출한다(엔진의 skillOf와 같게).
+    skill: f => (f.ev || f.ult ? fxSkill(f) : skillOf(f.id, isAwake(s, f.id))),
+  };
 }
 
 /** 스킬 효과가 어느 스킬의 것인가. 사건 기술이면 그 사건(이름표에는 사건 이름), 아니면 장수의 특급·고유 스킬. */
@@ -1179,7 +933,7 @@ function skillPlates(screen: Ctx, v: View, s: RunState, bt: number, where: Map<n
   for (const f of s.fx) if (f.kind === 'skill' && bt - f.at < FX_SKILL_LIFE && where.has(f.uid) && (f.ult || !latest.get(f.uid)?.ult)) latest.set(f.uid, f);
   if (latest.size === 0) return;
   const size = Math.max(12, Math.round(v.scale * 5.5));
-  screen.font = `${size}px ${PIXEL}`;
+  screen.font = `700 ${size}px ${UI_FONT}`;
   screen.textAlign = 'center'; screen.textBaseline = 'middle';
   for (const f of latest.values()) {
     const age = bt - f.at;
@@ -1206,7 +960,10 @@ function skillPlates(screen: Ctx, v: View, s: RunState, bt: number, where: Map<n
 
 /** 초상: 그려 둔 시트(없으면 코드 도트)를 그대로 키운다. full이면 온몸(말 포함), 아니면 머리와 가슴만. */
 export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: number; full?: boolean; t?: number } = {}) {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  // 고해상도 그림(density 6)은 화소를 지키지 않고 부드럽게 맞춘다(도트는 정수 배로 또렷하게).
+  const soft = isPainted(id) || sheetDensity(id) > 3;
+  canvas.style.imageRendering = soft ? 'auto' : '';
   const w = canvas.clientWidth || 48, h = canvas.clientHeight || w;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   const ctx = canvas.getContext('2d');
@@ -1240,17 +997,18 @@ export function drawBust(canvas: HTMLCanvasElement, id: string, opts: { star?: n
   if (!sheet && sheetLoading(id, opts.star ?? 1)) return;
   if (sheet && opts.full) {
     // 채색 그림은 화소를 지킬 일이 없어 칸에 꽉 차게(정수 배율이 아니어도) 부드럽게 줄이거나 키운다.
-    const fit = Math.min(w / SPRITE_W, h / SPRITE_H), k = isPainted(id) ? fit : Math.max(1, Math.floor(fit));
-    if (isPainted(id)) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+    const fit = Math.min(w / SPRITE_W, h / SPRITE_H), k = soft ? fit : Math.max(1, Math.floor(fit));
+    if (soft) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
     blit(ctx, sheet, Math.round((w - SPRITE_W * k) / 2), Math.round(h - SPRITE_H * k), SPRITE_W * k, SPRITE_H * k);
     ctx.imageSmoothingEnabled = false;
     return;
   }
   if (sheet) {
     // 시트 화소가 고르게 찍히도록 배율은 정수로 두고, 남는 자리는 자르는 틀을 넓히거나 좁혀 채운다.
-    const b = sheetBust(id), fit = Math.min(w / b.w, h / b.h), k = isPainted(id) ? fit : Math.max(1, Math.round(fit));
-    const cw = w / k, ch = h / k, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-    if (isPainted(id)) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+    const b = sheetBust(id), fit = Math.max(w / b.w, h / b.h), k = soft ? fit : Math.max(1, Math.round(Math.min(w / b.w, h / b.h)));
+    // 고해상도 초상은 머리 위에 틈을 두어(칸 높이의 8%) 카드 위쪽 표식이 얼굴을 가리지 않게 한다.
+    const cw = w / k, ch = h / k, cx = b.x + b.w / 2, cy = b.y + b.h / 2 - (soft ? ch * 0.08 : 0);
+    if (soft) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
     ctx.drawImage(sheet.img, sheet.sx + cx - cw / 2, sheet.sy + cy - ch / 2, cw, ch, 0, 0, w, h);
     ctx.imageSmoothingEnabled = false;
     return;

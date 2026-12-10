@@ -3,15 +3,15 @@
   "name": "검병",
   "role": "sword",
   "grade": 0,
-  "density": 3,
-  "cell": [126, 120],
+  "density": 6,
+  "cell": [240, 240],
   "render": [32, 40],
-  "pivot": [63, 119],
+  "pivot": [120, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

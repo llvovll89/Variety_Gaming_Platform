@@ -574,17 +574,15 @@ function lowestPending(s: RunState) {
   return low;
 }
 /**
- * 지금 「다음 웨이브」를 부를 수 있나: 싸우는 중이고 마지막 웨이브가 아니면, 이번 웨이브가 아직 나오는 중이어도 부를 수 있다.
- * 다만 앞서 부른 웨이브(앞 웨이브)가 아직 나오는 중이면 그게 다 나올 때까지 한 번 기다린다.
- * 연달아 눌러 웨이브 수입·넘긴 웨이브를 순식간에 쓸어 담거나, 잘못 눌러 대여섯 웨이브가 한꺼번에 쏟아지지 않게.
- * 앞 웨이브 적이 전장에 남아 있는 것은 막지 않는다(겹쳐 싸우는 위험은 부른 사람 몫).
+ * 지금 「다음 웨이브」를 부를 수 있나: 싸우는 중이고 시계가 있는 웨이브(마지막·HOLD_WAVE가 아닌)면 언제든.
+ * 앞 웨이브가 아직 나오는 중이어도 바로 부른다(2026-12-10 사용자 요청: 눌러서 바로바로 다음 웨이브). 겹쳐 싸우는 위험은 부른 사람 몫.
  */
-export const canCallNext = (s: RunState) => s.phase === 'battle' && s.waveLeft !== undefined && lowestPending(s) >= s.wave && waveAge(s) >= CALL_LOCK;
+export const canCallNext = (s: RunState) => s.phase === 'battle' && s.waveLeft !== undefined && waveAge(s) >= CALL_LOCK - 1e-6;
 /**
- * 웨이브가 열리고 이만큼(초)은 부르지 못한다. 출진 단추가 같은 자리에서 「다음 웨이브」로 바뀌어,
- * 두 번 눌리거나 저절로 출진할 때 Space를 누르면 열자마자 다음 웨이브를 부르게 된다.
+ * 웨이브가 열리고 이만큼(판 시계 초)은 부르지 못한다. 한 그림(프레임) 안에서 두 번 불리지 않게 하는 정도로 짧다.
+ * 출진 단추를 두 번 눌러 열자마자 2웨이브가 오는 것은 화면 쪽(출진 직후 잠깐 무시)에서 막는다.
  */
-export const CALL_LOCK = 1;
+export const CALL_LOCK = 0.2;
 /** 이번 웨이브가 열린 뒤 흐른 초(이번 웨이브 첫 적이 나올 시각부터). */
 function waveAge(s: RunState) {
   let opened = Infinity;

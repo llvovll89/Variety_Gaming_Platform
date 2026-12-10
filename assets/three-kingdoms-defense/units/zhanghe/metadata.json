@@ -3,15 +3,15 @@
   "name": "장합",
   "role": "spear",
   "grade": 3,
-  "density": 3,
-  "cell": [120, 120],
+  "density": 6,
+  "cell": [228, 240],
   "render": [32, 40],
-  "pivot": [60, 119],
+  "pivot": [114, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

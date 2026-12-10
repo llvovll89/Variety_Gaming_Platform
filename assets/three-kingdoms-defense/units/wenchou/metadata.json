@@ -3,15 +3,15 @@
   "name": "문추",
   "role": "spear",
   "grade": 3,
-  "density": 3,
-  "cell": [150, 120],
+  "density": 6,
+  "cell": [300, 240],
   "render": [32, 40],
-  "pivot": [75, 119],
+  "pivot": [150, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

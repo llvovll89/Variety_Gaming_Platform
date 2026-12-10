@@ -11,7 +11,7 @@ import globals from 'globals';
  */
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'apps/**', 'public/sw.js', '.tmp/**'],
+    ignores: ['dist/**', 'node_modules/**', 'apps/**', 'public/sw.js', '.tmp/**', 'src/games/three-kingdoms-defense/pixelfx/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

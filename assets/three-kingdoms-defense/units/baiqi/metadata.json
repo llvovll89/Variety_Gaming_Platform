@@ -3,15 +3,15 @@
   "name": "백기",
   "role": "cavalry",
   "grade": 4,
-  "density": 3,
-  "cell": [102, 120],
+  "density": 6,
+  "cell": [204, 240],
   "render": [32, 40],
-  "pivot": [51, 119],
+  "pivot": [102, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {
