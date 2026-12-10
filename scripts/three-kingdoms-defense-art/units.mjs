@@ -68,7 +68,7 @@ export function readMeta(dir, defs) {
   }
   const d = m.density ?? 1;
   // 1·3만: 전장 캔버스 배율은 판의 가장 촘촘한 시트(생성기 그림은 3)에 맞추므로, 2는 1.5배로 늘어 점 크기가 고르지 않다.
-  if (![1, 3].includes(d)) errors.push(`density는 1 또는 3이에요(${d}). 2는 다른 장수(3)와 한 판에 서면 점이 고르지 않게 늘어나요`);
+  if (![1, 3, 6].includes(d)) errors.push(`density는 1·3(도트) 또는 6(고해상도 그림)이에요(${d}). 2는 다른 장수(3)와 한 판에 서면 점이 고르지 않게 늘어나요`);
   const cell = [CELL[0] * d, CELL[1] * d];
   // 긴 무기를 내지르는 장수는 프레임을 좌우로 같은 만큼 넓힐 수 있다(게임은 칸 가운데에 맞춰 칸 밖까지 그린다).
   if (m.cell) {
@@ -112,7 +112,11 @@ export function packUnit(dir, defs) {
   if (errors.length) return { errors, warnings };
 
   // 1) 장마다 정리. 첫 대기 그림에서 찾은 도트 크기를 모든 프레임에 쓴다.
-  const first = normalize(readPng(readFileSync(files.idle[0])), { background: meta.source.background, pixel: meta.source.pixel, maxW: cw, maxH: py + 1 });
+  // smooth(고해상도 그림)면 도트 정리를 건너뛴다: 프레임을 그대로 쓰고 발은 pivot 자리다.
+  const smooth = !!meta.source.smooth;
+  if (smooth && !meta.placed) return { errors: ['source.smooth는 placed(gemini.mjs가 자른 프레임)에서만 써요'], warnings };
+  const raw = f => ({ img: readPng(readFileSync(f)), origin: [0, 0], notes: { pixel: 1, merged: 1, fit: 1, background: 'transparent', removed: 0 } });
+  const first = smooth ? raw(files.idle[0]) : normalize(readPng(readFileSync(files.idle[0])), { background: meta.source.background, pixel: meta.source.pixel, maxW: cw, maxH: py + 1 });
   const pixel = first.notes.pixel, merge = first.notes.merged;
   const notes = { pixel, merge, fit: first.notes.fit, background: first.notes.background, removed: 0 };
   if (pixel > 1 && first.notes.fit < 0.85) warnings.push(`도트 격자가 흐릿해요(일치 ${first.notes.fit}). 진짜 도트 그림인지, 픽셀 크기를 source.pixel로 정해 주세요`);
@@ -123,7 +127,7 @@ export function packUnit(dir, defs) {
   for (const [k, list] of Object.entries(files)) {
     feet[k] = [];
     frames[k] = list.map((f, i) => {
-      const r = k === 'idle' && i === 0 ? first : normalize(readPng(readFileSync(f)), { background: meta.source.background, pixel, merge, maxW: cw, maxH: py + 1 });
+      const r = k === 'idle' && i === 0 ? first : smooth ? raw(f) : normalize(readPng(readFileSync(f)), { background: meta.source.background, pixel, merge, maxW: cw, maxH: py + 1 });
       notes.removed += r.notes.removed;
       if (meta.placed) {
         if (r.origin) feet[k][i] = { x: px - r.origin[0], y: py - r.origin[1] };
@@ -137,10 +141,10 @@ export function packUnit(dir, defs) {
   // 2) 같은 팔레트.
   const all = Object.values(frames).flat();
   const before = Math.max(...all.map(colorCount));
-  const pal = buildPalette(all, meta.source.maxColors);
-  for (const k of Object.keys(frames)) frames[k] = frames[k].map(f => applyPalette(f, pal));
-  notes.colors = pal.length;
-  if (before > meta.source.maxColors) warnings.push(`색을 ${before} → ${pal.length}가지로 줄였어요`);
+  const pal = smooth ? [] : buildPalette(all, meta.source.maxColors);
+  if (!smooth) for (const k of Object.keys(frames)) frames[k] = frames[k].map(f => applyPalette(f, pal));
+  notes.colors = smooth ? before : pal.length;
+  if (!smooth && before > meta.source.maxColors) warnings.push(`색을 ${before} → ${pal.length}가지로 줄였어요`);
 
   // 3) 발을 pivot에 맞춰 칸에 놓는다.
   const placed = {};

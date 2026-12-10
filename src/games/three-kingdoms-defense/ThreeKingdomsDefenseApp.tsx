@@ -13,6 +13,10 @@ import { BookOpenIcon } from '@phosphor-icons/react/dist/icons/BookOpen';
 import { CalendarCheckIcon } from '@phosphor-icons/react/dist/icons/CalendarCheck';
 import { XIcon } from '@phosphor-icons/react/dist/icons/X';
 import { CaretUpIcon } from '@phosphor-icons/react/dist/icons/CaretUp';
+import { SwordIcon } from '@phosphor-icons/react/dist/icons/Sword';
+import { HandFistIcon } from '@phosphor-icons/react/dist/icons/HandFist';
+import { TimerIcon } from '@phosphor-icons/react/dist/icons/Timer';
+import { CrosshairIcon } from '@phosphor-icons/react/dist/icons/Crosshair';
 import { useRecords } from '../../platform/meta/api';
 import { hasRewards, RewardStrip } from '../../platform/meta/RewardStrip';
 import { useMeta } from '../../platform/meta/store';
@@ -46,6 +50,7 @@ import { dailyName, inExtra, runSummary } from './resume';
 import { allSheetIds, preloadSheets } from './art';
 import { cellAt, cellBox, draw, drawBust, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
 import './defense.css';
+import './hud.css';
 
 const GAME_ID = 'three-kingdoms-defense';
 /** 마지막으로 고른 난이도. */
@@ -57,6 +62,8 @@ const SPEEDS = [1, 2, 3] as const;
 const ZOOM_STEP = 1.25;
 /** 터치로 이만큼 누르고 있으면 명령 창을 연다(ms, 명세 400~500). */
 const LONG_PRESS_MS = 450;
+/** 출진·추가 웨이브를 연 직후 이만큼(밀리초)은 「다음 웨이브」를 받지 않는다(같은 자리 단추를 두 번 누른 것). */
+const CALL_GUARD_MS = 500;
 /** 각성 알림이 떠 있는 시간(ms). */
 const AWAKEN_SHOW_MS = 3400;
 /**
@@ -78,14 +85,14 @@ function WaveCall({ wave, cls, bosses, hold, onDone }: { wave: number; cls: stri
 const AWAY_GRACE_MS = 20_000;
 
 const KIT_THEME = {
-  '--kit-surface': '#2a1812',
-  '--kit-ink': '#f1e6cc',
-  '--kit-muted': '#c4ae8c',
-  '--kit-line': '#5e3d2a',
-  '--kit-accent': '#d6a548',
-  '--kit-on-accent': '#23140f',
-  '--kit-radius': '8px',
-  '--kit-backdrop': '#0b0605c8',
+  '--kit-surface': '#292820',
+  '--kit-ink': '#d8cdb2',
+  '--kit-muted': '#a9a18e',
+  '--kit-line': '#4a4334',
+  '--kit-accent': '#b79553',
+  '--kit-on-accent': '#1d1a12',
+  '--kit-radius': '4px',
+  '--kit-backdrop': '#0a0b08d0',
 } as CSSProperties;
 
 
@@ -160,7 +167,7 @@ const HELP_PAGES = [
       <li>적에게는 등급이 있어요: {ENEMY_TIERS.slice(1).map(t => `${t.name}(체력 ×${t.hp}, 금 +${t.gold})`).join(' · ')}. 웨이브가 갈수록 자주 나와요.</li>
       <li>성에 닿은 적은 성 HP를 일반 {ENEMY_TIERS[0].leak} · {ENEMY_TIERS.slice(1).map(t => `${t.name} ${t.leak}`).join(' · ')} · 우두머리 {BOSS_LEAK}만큼 깎고 사라져요.</li>
       <li>웨이브마다 {ROUND_TIME}초예요. 다 되면 남은 적이 있어도 다음 웨이브가 겹쳐 와요. 그 전에 다 쓰러뜨리면 {ADVANCE_DELAY}초 뒤에 넘어가요.</li>
-      <li>「다음 웨이브」로 바로 부를 수도 있어요(금은 더 주지 않아요). 아직 나오지 않은 적은 이어서 나와요.</li>
+      <li>「다음 웨이브」(Space)를 누를 때마다 다음 웨이브가 바로 와요(금은 더 주지 않아요). 아직 나오지 않은 적은 이어서 나오니, 많이 부르면 여러 웨이브가 겹쳐 와요.</li>
       <li>마지막 웨이브의 장각은 쓰러뜨려야 평정이에요. 성에 닿아도 사라지지 않고 계속 돌아요.</li>
     </ul>,
   },
@@ -360,10 +367,10 @@ function UnitTip({ tip, buff, awake, id }: { tip: Tip; buff?: Required<Buff>; aw
       {!troop && <p className="td-tip-attrs"><span data-key={keyStatOf(def.role) === 'might' || undefined}>무력 <b>{def.might}</b></span><span data-key={keyStatOf(def.role) === 'wit' || undefined}>지력 <b>{def.wit}</b></span></p>}
       <CounterLine role={def.role} />
       <dl className="td-tip-stats">
-        <div><dt>공격력</dt><dd data-up={up(st.power, base.power)}>{Math.round(st.power)}</dd></div>
-        <div><dt>한 대 피해</dt><dd data-up={up(st.dmg, base.dmg)}>{Math.round(st.dmg)}</dd></div>
-        <div><dt>공격 간격</dt><dd data-up={up(st.interval, base.interval)}>{st.interval.toFixed(2)}초</dd></div>
-        <div><dt>사거리</dt><dd data-up={up(st.range, base.range)}>{rangeText(def.role, st.range)}</dd></div>
+        <div><dt><SwordIcon size={12} weight="fill" aria-hidden="true" />공격력</dt><dd data-up={up(st.power, base.power)}>{Math.round(st.power)}</dd></div>
+        <div><dt><HandFistIcon size={12} weight="fill" aria-hidden="true" />한 대 피해</dt><dd data-up={up(st.dmg, base.dmg)}>{Math.round(st.dmg)}</dd></div>
+        <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />공격 간격</dt><dd data-up={up(st.interval, base.interval)}>{st.interval.toFixed(2)}초</dd></div>
+        <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />사거리</dt><dd data-up={up(st.range, base.range)}>{rangeText(def.role, st.range)}</dd></div>
         <div><dt>회심</dt><dd data-up={up(st.crit, base.crit)}>{Math.round(st.crit * 100)}%</dd></div>
       </dl>
       {!troop && <GeneralSkills id={tip.id} grade={tip.grade} awake={awake} />}
@@ -564,8 +571,8 @@ function AwakenBanner({ id }: { id: string }) {
   const def = UNIT_BY_ID[id];
   const aw = AWAKEN[id];
   return (
-    <div className="td-awaken" role="status" style={{ '--td-faction': unitColor(id) } as CSSProperties}>
-      <Portrait id={id} star={lookStar(def.grade)} className="td-awaken-face" />
+    <div className="td-awaken" role="status" data-tier={def.grade >= MAX_GRADE ? 'ancient' : def.grade >= MAX_GRADE - 1 ? 'legend' : 'rare'} style={{ '--td-faction': unitColor(id), '--td-grade': GRADES[def.grade].color } as CSSProperties}>
+      <span className="td-awaken-art"><span className="td-awaken-rays" aria-hidden="true" /><Portrait id={id} star={lookStar(def.grade)} className="td-awaken-face" /></span>
       <div className="td-awaken-body">
         <p className="td-awaken-head"><span className="td-awaken-seal" aria-hidden="true">覺醒</span><b>{def.name} 각성!</b></p>
         <p className="td-awaken-weapon"><span lang="zh-Hant">{aw.hanja}</span>{aw.weapon}</p>
@@ -695,6 +702,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const swallowClick = useRef(false);
 
   const run = useRef<RunState | null>(resumed?.run ?? null);
+  /** 출진(단추·저절로)·추가 웨이브를 연 때(performance.now). 같은 자리의 「다음 웨이브」나 Space가 바로 2웨이브를 부르지 않게 잠깐 무시한다. */
+  const openedAt = useRef(0);
   /** 이 판이 지난번 세션들에서 쓴 플레이 시간(이어 하면 기록의 걸린 시간에 더한다). */
   const playedBefore = useRef<PlayedTime>(resumed?.played ?? { ms: 0, reported: 0 });
   /**
@@ -907,7 +916,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         if (cur.phase === 'plan') {
           // 정비 시간: 초가 바뀔 때만 다시 그린다. 다 되면 저절로 출진.
           const before = Math.ceil(cur.planLeft);
-          if (tickPlan(cur, dt)) { drainNotes(); refresh(); } else if (Math.ceil(cur.planLeft) !== before) refresh();
+          if (tickPlan(cur, dt)) { openedAt.current = performance.now(); drainNotes(); refresh(); } else if (Math.ceil(cur.planLeft) !== before) refresh();
         } else if (cur.phase === 'battle') {
           step(cur, dt * speed);
           if (cur.phase !== 'battle' || now - hudAt > 150) { hudAt = now; drainNotes(); refresh(); }
@@ -1479,16 +1488,17 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur || cur.phase !== 'plan') return;
     if (onGrid(cur).length === 0) { say('격자에 장수를 한 명 이상 세워 주세요.'); return; }
+    openedAt.current = performance.now();
     startBattle(cur);
     setSelected(null);
     drainNotes();
     refresh();
   }, [refresh, say, drainNotes]);
 
-  /** 「다음 웨이브」: 남은 시간만큼 금을 받고 지금 웨이브를 마친다. */
+  /** 「다음 웨이브」: 지금 웨이브를 마치고 다음 웨이브를 바로 부른다(누를 때마다 하나씩). */
   const doCall = useCallback(() => {
     const cur = run.current;
-    if (!cur || !callNext(cur)) return;
+    if (!cur || performance.now() - openedAt.current < CALL_GUARD_MS || !callNext(cur)) return;
     drainNotes();
     refresh();
   }, [refresh, drainNotes]);
@@ -1497,6 +1507,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const doEndless = useCallback(() => {
     const cur = run.current;
     if (!cur || !continueEndless(cur)) return;
+    openedAt.current = performance.now();
     // 평정 기록을 낼 때 지금까지의 시간을 모두 보고했다. 추가 웨이브에서는 그 뒤 시간만 센다.
     playedBefore.current = { ms: playedBefore.current.ms, reported: playedBefore.current.ms };
     play.markReported();
@@ -1535,8 +1546,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       else if (canManage(cur) && key >= '1' && key <= '3') doUpgrade(Number(key) - 1);
       else if ((key === 'Enter' || key === ' ') && !onButton) {
         // 마우스로 누른 단추에 남은 포커스가 Enter·Space로 다시 눌리지 않게, 전투 중에도 삼킨다.
+        // 누르고 있어 저절로 되풀이되는 키로는 웨이브를 쏟아내지 않는다(한 번 누를 때 하나).
         if (cur.phase === 'plan') doBattle();
-        else if (cur.phase === 'battle') doCall();
+        else if (cur.phase === 'battle' && !event.repeat) doCall();
       }
       else if (key === 'f') cycleSpeed();
       else if (key === '+' || key === '=') zoomBy(ZOOM_STEP);
@@ -1596,7 +1608,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const todayEntry = today ? meta.daily[today.date]?.[GAME_ID] : undefined;
     const todaySaved = !!today && saved?.run.daily?.id === today.id;
     return (
-      <div className="td-root td-root-menu" style={KIT_THEME}>
+      <div className="td-root td-root-menu td-premium" style={KIT_THEME}>
         <header className="td-top">
           <button type="button" className="td-icon" onClick={onExit} aria-label="게임 목록"><ArrowLeftIcon size={20} weight="bold" /></button>
           <span />
@@ -1704,10 +1716,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   // 현판 막대: 남은 적(아직 나오지 않은 적 + 살아 있는 적). 전체 길이는 이번 웨이브 적 수에 아직 남은 앞 웨이브 적을 더한 것이라,
   // 앞 웨이브 적이 남아 있어도 이번 웨이브 적을 쓰러뜨리면 막대가 줄어든다.
   const remaining = s.spawns.length - s.spawnIdx + s.enemies.length;
-  let ownLeft = s.enemies.filter(e => (e.wave ?? s.wave) === s.wave).length, olderPending = false;
-  for (let i = s.spawnIdx; i < s.spawns.length; i++) {
-    if ((s.spawns[i].wave ?? s.wave) === s.wave) ownLeft++; else olderPending = true;
-  }
+  let ownLeft = s.enemies.filter(e => (e.wave ?? s.wave) === s.wave).length;
+  for (let i = s.spawnIdx; i < s.spawns.length; i++) if ((s.spawns[i].wave ?? s.wave) === s.wave) ownLeft++;
   const ownSpawns = s.spawns.filter(sp => (sp.wave ?? s.wave) === s.wave).length;
   const remainingOf = Math.max(1, remaining, ownSpawns + remaining - ownLeft);
   // 우두머리가 지금 웨이브에서 BOSS_AHEAD웨이브 뒤까지 오면 오른쪽에 미리 알린다(참고 게임과 같다).
@@ -1725,7 +1735,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   );
 
   return (
-    <div className="td-root" style={KIT_THEME}>
+    <div className="td-root td-premium" style={KIT_THEME}>
       {/* 위: 왼쪽 자원 판, 가운데 웨이브 현판, 오른쪽 빠르기·도움말·멈춤. */}
       <header className="td-top td-top-play">
         <div className="td-top-left" role="status">
@@ -1792,7 +1802,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       </header>
 
       <main className="td-play">
-        <div className="td-arena">
+        <div className="td-arena" data-danger={(battling && s.hp <= s.maxHp * 0.2) || undefined}>
           <canvas ref={canvas} className="td-canvas" data-dragging={dragging || undefined} aria-label="성문 앞 격자와 전장"
             onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasCancel} onPointerLeave={onCanvasLeave} onContextMenu={onCanvasMenu} />
           <div className="td-zoom" role="group" aria-label="전장 확대·축소">
@@ -1806,6 +1816,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {waveCall !== null && (
             <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)}
               hold={paused || help || awakenQueue.length > 0} onDone={endWaveCall} />
+          )}
+          {advancing && waveCall === null && !lastWave && !paused && !help && awakenQueue.length === 0 && (
+            <div key={`clear${s.wave}`} className="td-wavecall" data-clear="" role="status">
+              <span className="td-wavecall-seal" lang="zh-Hant" aria-hidden="true">擊退</span>
+              <b>{s.wave}웨이브 격퇴</b>
+              <span className="td-wavecall-sub">곧 다음 웨이브가 옵니다</span>
+            </div>
           )}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
 
@@ -1842,10 +1859,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   {!selTroop && <span className="td-info-attr">{keyStatOf(selDef.role) === 'wit' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span>}
                 </p>
                 <dl className="td-info-stats">
-                  <div><dt>공격력</dt><dd data-up={upOf(selStats.power, selBase.power)}>{Math.round(selStats.power)}</dd></div>
-                  <div><dt>한 대 피해</dt><dd data-up={upOf(selStats.dmg, selBase.dmg)}>{Math.round(selStats.dmg)}</dd></div>
-                  <div><dt>공격 간격</dt><dd data-up={upOf(selStats.interval, selBase.interval)}>{selStats.interval.toFixed(2)}초</dd></div>
-                  <div><dt>사거리</dt><dd data-up={upOf(selStats.range, selBase.range)}>{rangeText(selDef.role, selStats.range)}</dd></div>
+                  <div><dt><SwordIcon size={12} weight="fill" aria-hidden="true" />공격력</dt><dd data-up={upOf(selStats.power, selBase.power)}>{Math.round(selStats.power)}</dd></div>
+                  <div><dt><HandFistIcon size={12} weight="fill" aria-hidden="true" />한 대 피해</dt><dd data-up={upOf(selStats.dmg, selBase.dmg)}>{Math.round(selStats.dmg)}</dd></div>
+                  <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />공격 간격</dt><dd data-up={upOf(selStats.interval, selBase.interval)}>{selStats.interval.toFixed(2)}초</dd></div>
+                  <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />사거리</dt><dd data-up={upOf(selStats.range, selBase.range)}>{rangeText(selDef.role, selStats.range)}</dd></div>
                 </dl>
                 {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b>{selAwake ? '각성 ' : ''}{selSkill.name}</b> {describeSkill(selSkill)}</p>}
                 {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b>특급 {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
@@ -1976,6 +1993,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   {unit && <Fragment key={unit.uid}>
                     {fresh && <span className="td-slot-burst" aria-hidden="true" />}
                     <Portrait id={unit.id} star={lookStar(unit.grade)} />
+                    <span className="td-slot-grade" aria-hidden="true">{GRADES[unit.grade].name}</span>
+                    {s.upgrades[upgradeGroupOf(unit.grade)] > 0 && <span className="td-slot-lv" aria-hidden="true">Lv.{s.upgrades[upgradeGroupOf(unit.grade)]}</span>}
                     <span className="td-slot-label"><b>{UNIT_BY_ID[unit.id].name}</b><small>{GRADES[unit.grade].name}</small></span>
                     {unit.keep && <span className="td-slot-keep" aria-hidden="true"><LockSimpleIcon size={10} weight="fill" /></span>}
                     {!unit.keep && mergeOpts.some(o => o.grade === unit.grade) && <span className="td-slot-ready" aria-hidden="true">합성</span>}
@@ -1993,7 +2012,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 {plan && <kbd className="td-key">Space</kbd>}
               </button>
               : <button type="button" className="td-go" data-call="" disabled={!callable} onClick={doCall}
-                aria-label={callable ? '다음 웨이브 지금 부르기' : lastWave ? '마지막 웨이브' : olderPending ? '앞 웨이브 적이 다 나오면 또 부를 수 있어요' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
+                aria-label={callable ? '다음 웨이브 지금 부르기' : lastWave ? '마지막 웨이브' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
                 <b>{lastWave ? '마지막' : '다음 웨이브'}</b>
                 {callable && <kbd className="td-key">Space</kbd>}
               </button>}
@@ -2054,7 +2073,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       )}
 
       {over && !help && (
-        <GameDialog labelledBy={resultTitle} onClose={toMenu}>
+        <GameDialog labelledBy={resultTitle} onClose={toMenu} className={s.phase === 'won' ? 'td-result' : s.endless ? 'td-result td-result-end' : 'td-result td-result-lose'}>
           <ResultPanel
             titleId={resultTitle}
             eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제1장 황건적의 난`}

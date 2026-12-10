@@ -3,15 +3,15 @@
   "name": "한신",
   "role": "strategist",
   "grade": 4,
-  "density": 3,
-  "cell": [168, 120],
+  "density": 6,
+  "cell": [336, 240],
   "render": [32, 40],
-  "pivot": [84, 119],
+  "pivot": [168, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

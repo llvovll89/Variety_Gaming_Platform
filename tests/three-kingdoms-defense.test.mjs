@@ -1283,7 +1283,7 @@ test('the next wave can be called any time in battle: the unspawned enemies of t
   s.hp = s.maxHp = 9999;
   E.startBattle(s);
   E.step(s, 0.1);
-  assert.equal(E.canCallNext(s), false, 'not in the first second, so a double click on 출진 does not call wave 2');
+  assert.equal(E.canCallNext(s), false, 'not in the same instant the wave opened');
   E.step(s, E.CALL_LOCK);
   const pending = s.spawns.length - s.spawnIdx;
   assert.ok(pending > 0, 'wave 1 is still coming out');
@@ -1295,14 +1295,14 @@ test('the next wave can be called any time in battle: the unspawned enemies of t
   assert.equal(s.spawns.filter(sp => sp.wave === 1).length, pending, 'the rest of wave 1 still comes');
   assert.ok(s.spawns.some(sp => sp.wave === 2));
   assert.equal(E.clearedOf(s), 0, 'a called wave whose enemies have not all come out is not counted as passed');
-  // 앞 웨이브가 다 나올 때까지는 한 번 더 부를 수 없다(연달아 눌러 쏟아지지 않게).
-  assert.equal(E.canCallNext(s), false);
-  assert.equal(E.callNext(s), false);
-  for (let i = 0; i < 400 && s.spawns.slice(s.spawnIdx).some(sp => sp.wave === 1); i++) E.step(s, 0.1);
-  assert.equal(E.clearedOf(s), 1);
-  assert.equal(E.canCallNext(s), true, 'once wave 1 is all out, wave 3 can be called while wave 2 is still coming');
+  // 앞 웨이브가 아직 나오는 중이어도 눌러서 바로바로 다음 웨이브를 부른다(한 그림 안에서 두 번은 아니다).
+  assert.equal(E.callNext(s), false, 'not twice in the same instant');
+  E.step(s, E.CALL_LOCK);
+  assert.ok(s.spawns.slice(s.spawnIdx).some(sp => sp.wave === 1), 'wave 1 is still coming out');
+  assert.equal(E.canCallNext(s), true, 'wave 3 can be called right away, while waves 1 and 2 are still coming');
   assert.equal(E.callNext(s), true);
   assert.equal(s.wave, 3);
+  assert.equal(E.clearedOf(s), 0, 'waves still coming out are not counted as passed');
   for (let i = 0; i < 100; i++) E.step(s, 0.1);
   const waves = new Set(s.enemies.map(e => e.wave));
   assert.ok(waves.has(1) && waves.has(2) && waves.has(3), `called waves stack on the field (${[...waves]})`);

@@ -3,15 +3,15 @@
   "name": "잔 다르크",
   "role": "strategist",
   "grade": 4,
-  "density": 3,
-  "cell": [144, 120],
+  "density": 6,
+  "cell": [288, 240],
   "render": [32, 40],
-  "pivot": [72, 119],
+  "pivot": [144, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

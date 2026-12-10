@@ -1,5 +1,5 @@
 // Gemini 등 AI 도구가 한 장에 그린 동작 판을 장수 원본 프레임으로 자른다(units.mjs가 묶기 전 단계).
-//   node scripts/three-kingdoms-defense-art/gemini.mjs <id> <판.png> [--height=92] [--preview=<저장소 밖 폴더>]
+//   node scripts/three-kingdoms-defense-art/gemini.mjs <id> <판.png> [--density=6] [--height=92] [--preview=<저장소 밖 폴더>]
 //   node scripts/three-kingdoms-defense-art/gemini.mjs --dir=<판 폴더> [...]   → 폴더 안 <id>.png를 모두
 // 판: 2줄×4칸(위 대기 4장, 아래 공격 4장), 오른쪽을 보는 인물, 단색 #FF00FF 바탕. 프롬프트는 docs/three-kingdoms-defense-unit-prompts.md.
 // 쓰는 곳: assets/three-kingdoms-defense/units/<id>/idle/0~3.png, attack/0~3.png, metadata.json(새로 쓴다).
@@ -11,12 +11,13 @@ import { png, preview, sheet } from './paint.mjs';
 import { readPng } from './pngread.mjs';
 import { CELL, SRC, loadDefs } from './units.mjs';
 
-const D = 3, H = CELL[1] * D, BASE_W = CELL[0] * D;
+/** 기본 밀도(시트 화소 / 장수 칸). 3은 도트로 줄인 그림, 6은 판 그림을 거의 그대로 살린 고해상도(--density=6). */
+const DOT = 3;
 /**
  * 대기 0의 키(시트 화소). 생성기 그림과 맞춘다: 보병은 칸 위 10줄, 말 탄 장수는 5줄까지(art.ts sheetHeadTop).
  * 기병만 말을 탄다(사용자 결정, 2026-12-10). 생성기 그림에서 말을 탔던 창병·검병(마초·손책 등)도 새 그림에서는 걷는다.
  */
-export const heightOf = role => (role === 'cavalry' ? 105 : 92);
+export const heightOf = (role, density = DOT) => ((role === 'cavalry' ? 105 : 92) * density) / DOT;
 
 /** 마젠타 바탕(외곽선에 섞여 번진 마젠타 포함)인가. */
 const isBg = (d, i) => d[i + 3] < 128 || Math.min(d[i], d[i + 2]) - d[i + 1] > 55;
@@ -25,8 +26,10 @@ const isBg = (d, i) => d[i + 3] < 128 || Math.min(d[i], d[i + 2]) - d[i + 1] > 5
  * 판 → 프레임 8장(대기 0~3, 공격 0~3). 모든 프레임을 한 배율(대기 0의 키 = height)로 줄이고 발 가운데를 프레임 가운데 아래에 놓는다.
  * 프레임 너비는 96에서, 칸 밖으로 나가는 무기만큼 양쪽에 3의 배수씩 넓힌다(units.mjs cell 규칙).
  */
-export function cutSheet(img, { height = 92 } = {}) {
+export function cutSheet(img, { density: D = DOT, height = heightOf('sword', D) } = {}) {
   const { w, h, data } = img;
+  // 밀도 3은 도트(가장자리 또렷, 먹선), 그보다 높으면 부드러운 그림(가장자리를 반투명으로 다듬는다).
+  const H = CELL[1] * D, BASE_W = CELL[0] * D, smooth = D > DOT;
   const fg = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) fg[p] = isBg(data, p * 4) ? 0 : 1;
   // 8방향 덩어리. 티끌과 왼쪽 위 글자(「IDLE」 같은 이름표)는 버린다.
@@ -75,6 +78,31 @@ export function cutSheet(img, { height = 92 } = {}) {
   const frames = info.map((f, c) => {
     const out = new Uint8ClampedArray(W * H * 4);
     let lost = 0;
+    if (smooth) {
+      // 화소마다 3×3점을 찍어 평균한다(가장자리는 덮인 만큼 반투명).
+      const N = 3;
+      for (let Y = -20; Y < H; Y++) for (let X = -20; X < W + 20; X++) {
+        let a = 0, r = 0, g = 0, b = 0;
+        for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+          const x = Math.floor(f.fx + (X + (k + 0.5) / N - cx) * scale), y = Math.floor(f.y1 + 1 - (H - Y - (j + 0.5) / N) * scale);
+          if (x < 0 || y < 0 || x >= w || y >= h || owner[y * w + x] !== c) continue;
+          const i = (y * w + x) * 4;
+          a++; r += data[i]; g += data[i + 1]; b += data[i + 2];
+        }
+        if (!a) continue;
+        if (X < 0 || Y < 0 || X >= W) { if (a > N * N / 2) lost++; continue; }
+        const o = (Y * W + X) * 4;
+        out[o] = r / a; out[o + 1] = g / a; out[o + 2] = b / a; out[o + 3] = Math.round((255 * a) / (N * N));
+      }
+      // 판 가장자리에 번진 마젠타를 먹색으로 덮는다(가장자리 한 줄).
+      const res = new Uint8ClampedArray(out), on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && out[(y * W + x) * 4 + 3] > 40;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const o = (y * W + x) * 4;
+        if (!out[o + 3] || (on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1))) continue;
+        res[o] = out[o] * 0.3 + 27 * 0.7; res[o + 1] = out[o + 1] * 0.3 + 18 * 0.7; res[o + 2] = out[o + 2] * 0.3 + 20 * 0.7;
+      }
+      return { w: W, h: H, data: res, lost, tall: Math.round((f.y1 - f.y0 + 1) / scale) };
+    }
     for (let Y = -20; Y < H; Y++) for (let X = -20; X < W + 20; X++) {
       const sx0 = f.fx + (X - cx) * scale, sy0 = f.y1 + 1 - (H - Y) * scale;
       let all = 0, a = 0, r = 0, g = 0, b = 0, ink = 0, ir = 0, ig = 0, ib = 0;
@@ -104,7 +132,7 @@ export function cutSheet(img, { height = 92 } = {}) {
   });
   // Gemini 워터마크(✦)가 판 오른쪽 아래, 곧 공격 3번(거둠) 인물 위에 반투명으로 찍힌다. 거둠은 기본 자세로 돌아오는 장이라 대기 0으로 갈음한다.
   frames[7] = { ...frames[0], data: new Uint8ClampedArray(frames[0].data) };
-  return { frames, width: W, scale };
+  return { frames, width: W, height: H, density: D, scale };
 }
 
 /** 장수 원본 폴더에 프레임과 metadata를 쓴다. 고칠 것은 warnings로. */
@@ -114,15 +142,16 @@ export function writeUnit(id, def, cut) {
   cut.frames.forEach((f, i) => {
     writeFileSync(join(dir, i < 4 ? 'idle' : 'attack', `${i % 4}.png`), png(f.w, f.h, f.data));
     const name = `${i < 4 ? '대기' : '공격'} ${i % 4}`;
-    if (f.lost) warnings.push(`${name}: 프레임 밖으로 나간 ${f.lost}점을 잘랐어요(키 ${f.tall}점, 프레임 높이 ${H})`);
+    if (f.lost) warnings.push(`${name}: 프레임 밖으로 나간 ${f.lost}점을 잘랐어요(키 ${f.tall}점, 프레임 높이 ${cut.height})`);
     // 공격은 무기를 치켜들어 키가 달라도 된다. 대기만 본다(숨쉬기 사이 크기가 다르면 출렁인다).
     if (i < 4 && Math.abs(f.tall - cut.frames[0].tall) > cut.frames[0].tall * 0.1) warnings.push(`${name}: 키 ${f.tall}점이 대기 0(${cut.frames[0].tall}점)과 10% 넘게 달라요. 판을 다시 받는 게 좋아요`);
   });
   const meta = {
     id, name: def.name, role: def.role, grade: def.grade,
     // placed: 발 가운데를 여기서 이미 pivot에 놓았다. units.mjs가 발을 다시 찾으면 말이 달리는 장 등에서 잘못 짚어 인물이 튄다.
-    density: D, cell: [cut.width, H], render: CELL, pivot: [cut.width / 2, H - 1], placed: true,
-    source: { pixel: 1, background: 'transparent', maxColors: 48 },
+    density: cut.density, cell: [cut.width, cut.height], render: CELL, pivot: [cut.width / 2, cut.height - 1], placed: true,
+    // smooth: 고해상도 그림이라 도트 정리(격자 찾기·색 줄이기)를 하지 않는다.
+    source: cut.density > DOT ? { pixel: 1, background: 'transparent', smooth: true } : { pixel: 1, background: 'transparent', maxColors: 48 },
     anims: { idle: { frames: 4, fps: 4 }, attack: { frames: 4 } },
   };
   writeFileSync(join(dir, 'metadata.json'), `${JSON.stringify(meta, null, 2).replace(/\[\s+([^[\]]*?)\s+\]/g, (_, s) => `[${s.replace(/\s+/g, ' ')}]`)}\n`);
@@ -136,6 +165,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     ? readdirSync(opt('dir')).filter(f => extname(f).toLowerCase() === '.png').map(f => [basename(f, extname(f)), join(opt('dir'), f)])
     : plain.length === 2 ? [plain] : [];
   if (!jobs.length) { console.log('쓰는 법: gemini.mjs <id> <판.png> 또는 --dir=<폴더>'); process.exit(1); }
+  const density = +(opt('density') ?? DOT);
   const defs = await loadDefs();
   // 파일 이름은 id(lubu.png) 또는 한글 이름(여포.png, 아서왕.png). 뒤에 붙은 말(「관우 말.png」)은 떼고 찾는다.
   const bare = s => s.replace(/\s/g, '');
@@ -161,16 +191,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (!def) { console.log(`  오류: data.ts에 없는 id예요(파일 이름을 장수 id로)`); bad++; continue; }
     if (!existsSync(file)) { console.log('  오류: 파일이 없어요'); bad++; continue; }
     let cut;
-    try { cut = cutSheet(readPng(readFileSync(file)), { height: +(opt('height') ?? heightOf(def.role)) }); }
+    try { cut = cutSheet(readPng(readFileSync(file)), { density, height: +(opt('height') ?? heightOf(def.role, density)) }); }
     catch (e) { console.log(`  오류: ${e.message}`); bad++; continue; }
     for (const w of writeUnit(id, def, cut)) console.log(`  주의: ${w}`);
-    if (def.role === 'cavalry') console.log(`  확인: 기병이라 말 탄 그림으로 보고 키를 ${heightOf('cavalry')}점으로 맞췄어요. 판에 말이 없으면 말을 태워 다시 받으세요`);
-    console.log(`  배율 ${cut.scale.toFixed(2)}, 프레임 ${cut.width}×${H}, 키 ${cut.frames.map(f => f.tall).join('·')}`);
+    if (def.role === 'cavalry') console.log(`  확인: 기병이라 말 탄 그림으로 보고 키를 ${heightOf('cavalry', density)}점으로 맞췄어요. 판에 말이 없으면 말을 태워 다시 받으세요`);
+    console.log(`  배율 ${cut.scale.toFixed(2)}, 프레임 ${cut.width}×${cut.height}, 키 ${cut.frames.map(f => f.tall).join('·')}`);
     const prev = opt('preview');
     if (prev) {
       mkdirSync(prev, { recursive: true });
-      const sh = sheet([cut.frames.slice(0, 4).map(f => f.data), cut.frames.slice(4).map(f => f.data)], cut.width, H);
-      writeFileSync(join(prev, `${id}.gemini.png`), preview(sh, 4, undefined, undefined, [cut.width, H]));
+      const sh = sheet([cut.frames.slice(0, 4).map(f => f.data), cut.frames.slice(4).map(f => f.data)], cut.width, cut.height);
+      writeFileSync(join(prev, `${id}.gemini.png`), preview(sh, density > DOT ? 2 : 4, undefined, undefined, [cut.width, cut.height]));
     }
   }
   console.log(`\n${latest.size}명 중 ${latest.size - bad}명 자름. 이제 units.mjs로 묶으세요`);

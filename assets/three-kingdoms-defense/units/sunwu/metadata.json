@@ -3,15 +3,15 @@
   "name": "손무",
   "role": "strategist",
   "grade": 5,
-  "density": 3,
-  "cell": [108, 120],
+  "density": 6,
+  "cell": [216, 240],
   "render": [32, 40],
-  "pivot": [54, 119],
+  "pivot": [108, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {

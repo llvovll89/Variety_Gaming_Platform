@@ -3,15 +3,15 @@
   "name": "궁병",
   "role": "archer",
   "grade": 0,
-  "density": 3,
-  "cell": [156, 120],
+  "density": 6,
+  "cell": [312, 240],
   "render": [32, 40],
-  "pivot": [78, 119],
+  "pivot": [156, 239],
   "placed": true,
   "source": {
     "pixel": 1,
     "background": "transparent",
-    "maxColors": 48
+    "smooth": true
   },
   "anims": {
     "idle": {
