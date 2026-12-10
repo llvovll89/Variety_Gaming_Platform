@@ -157,6 +157,38 @@ test('a frame may be wider than the cell by the same amount on both sides (a lon
   try { assert.match(packUnit(odd, defs).errors.join(), /cell/); } finally { rmSync(odd, { recursive: true, force: true }); }
 });
 
+test('placed frames (cut by gemini.mjs) keep their foot position instead of having it guessed again', () => {
+  // 몸통은 두 장 모두 x 38~57. 둘째 장은 발 줄에 창이 오른쪽으로 깔려 있어 발을 다시 찾으면 가운데가 오른쪽으로 쏠린다.
+  const frame = spear => {
+    const f = { w: 96, h: 120, data: new Uint8ClampedArray(96 * 120 * 4) };
+    for (let y = 30; y < 120; y++) for (let x = 38; x < 58; x++) f.data.set([200, 40, 40, 255], (y * 96 + x) * 4);
+    if (spear) for (let y = 117; y < 120; y++) for (let x = 58; x < 96; x++) f.data.set([180, 180, 190, 255], (y * 96 + x) * 4);
+    return f;
+  };
+  const left = (sheet, col) => {
+    for (let x = 0; x < 96; x++) if (sheet.data[((60 * sheet.W) + col * 96 + x) * 4 + 3]) return x;
+    return -1;
+  };
+  const meta = placed => ({ id: 'zhaoyun', density: 3, cell: [96, 120], pivot: [48, 119], placed, source: { pixel: 1, background: 'transparent', maxColors: 48 }, anims: { idle: { frames: 2, fps: 4 } } });
+  const on = unitDir(meta(true), { 'idle/0.png': frame(false), 'idle/1.png': frame(true) });
+  const off = unitDir(meta(undefined), { 'idle/0.png': frame(false), 'idle/1.png': frame(true) });
+  try {
+    const r = packUnit(on, defs);
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.warnings.filter(w => w.includes('칸 밖')).length, 0);
+    assert.deepEqual([left(r.sheet, 0), left(r.sheet, 1)], [38, 38], 'the body stays put');
+    const g = packUnit(off, defs);
+    assert.notEqual(left(g.sheet, 1), 38, 'guessing the foot again would shift the body (what placed avoids)');
+  } finally { rmSync(on, { recursive: true, force: true }); rmSync(off, { recursive: true, force: true }); }
+  // 놓인 자리를 화소 그대로 옮기므로 한 점 = 한 화소, 프레임 = 칸 크기여야 한다.
+  const auto = unitDir({ ...meta(true), source: { pixel: 'auto' } }, { 'idle/0.png': frame(false), 'idle/1.png': frame(true) });
+  const narrow = unitDir(meta(true), { 'idle/0.png': frame(false), 'idle/1.png': crop(frame(true), { x: 0, y: 0, w: 90, h: 120 }) });
+  try {
+    assert.match(packUnit(auto, defs).errors.join(), /source\.pixel이 1/);
+    assert.match(packUnit(narrow, defs).errors.join(), /idle\/1: placed인데 프레임이 90×120/);
+  } finally { rmSync(auto, { recursive: true, force: true }); rmSync(narrow, { recursive: true, force: true }); }
+});
+
 test('a lone reference.png becomes a still idle frame (warned), so a unit can be tried in game before animating', () => {
   const dir = unitDir({ id: 'zhaoyun' }, { 'reference.png': upscale(doll(), 6) });
   try {

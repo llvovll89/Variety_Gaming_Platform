@@ -243,6 +243,8 @@ export function normalize(img, { background = 'auto', pixel = 'auto', merge = 0,
   let b = bbox(out);
   if (!b) throw new Error('그림에서 인물을 찾지 못했어요(배경을 지우니 아무것도 남지 않음)');
   out = crop(out, b);
+  // 잘라낸 그림의 왼쪽 위가 원본의 어디였나. 한 점 = 한 화소이고 묶지 않았을 때만 원본 좌표와 같다.
+  const at = grid.s === 1 ? [b.x, b.y] : null;
   let merged = merge || 1;
   if (!merge && (out.w > maxW || out.h > maxH)) merged = Math.max(Math.ceil(out.w / maxW), Math.ceil(out.h / maxH));
   if (merged > 1) {
@@ -251,5 +253,5 @@ export function normalize(img, { background = 'auto', pixel = 'auto', merge = 0,
     out = crop(out, b);
   }
   const sp = despeckle(out);
-  return { img: sp.img, notes: { background: bg.how, pixel: grid.s, phase: [grid.ox, grid.oy], fit: Math.round(grid.fit * 100) / 100, merged, removed: sp.removed } };
+  return { img: sp.img, origin: merged === 1 ? at : null, notes: { background: bg.how, pixel: grid.s, phase: [grid.ox, grid.oy], fit: Math.round(grid.fit * 100) / 100, merged, removed: sp.removed } };
 }
