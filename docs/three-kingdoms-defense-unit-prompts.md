@@ -6,7 +6,8 @@
 
 - **넣은 장수 (2026-12-10, 85명 전원)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명), 5차 9명(전설), 6차 장비·손권·초선과 다시 받은 13장. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
 - **다시 받은 것(6차)**: 책사·클레오파트라는 든 물건을 놓지 말라는 문장을 두 번 넣은 프롬프트로 다시 받아 임시 갈음을 걷었다. 형가는 대기 4칸 모두 단검이 안 보이지만 네 칸이 같아 그대로 둔다.
-- **특징이 약해 다시 받은 것(2026-12-10 사용자 결정, 6차)**: 허저(웃통 벗은 모습), 여몽(흰 망토·깃), 문추(소뿔 투구), 화웅(보라 갑옷·털 망토), 오기·영포·안량(말 색을 회색 얼룩·누런 말·흑백 얼룩으로 나눔, 영포는 투구를 벗겨 문신), 한니발(외눈 안대). 아래 두 줄이 다시 받을 때 쓴 프롬프트다. 화웅은 호피 망토 대신 주황 털 깃, 보라 대신 회색 갑옷으로 나와 반만 맞았다(병사보다는 낫다). 판정 보류: 장합(보라 차림), 손빈(서 있음, 고증은 수레), 형가(대기에 단검 안 보임).
+- **특징이 약해 다시 받은 것(2026-12-10 사용자 결정, 6차)**: 허저(웃통 벗은 모습), 여몽(흰 망토·깃), 문추(소뿔 투구), 화웅(보라 갑옷·털 망토), 오기·영포·안량(말 색을 회색 얼룩·누런 말·흑백 얼룩으로 나눔, 영포는 투구를 벗겨 문신), 한니발(외눈 안대). 아래 두 줄이 다시 받을 때 쓴 프롬프트다. 화웅은 호피 망토 대신 주황 털 깃, 보라 대신 회색 갑옷으로 나와 반만 맞았다(병사보다는 낫다). 이때 판정을 미룬 장합·손빈·형가는 7차에서 다시 받았다.
+- **다시 받은 것(7차, 2026-12-10 사용자 결정)**: 전체 재검토에서 특징이 빠지거나 밋밋한 13명. 꼭: 하후돈(안대 없음), 항우(병사처럼 보임), 황개(쇠채찍 대신 칼), 고순(병사와 같은 둥근 방패), 화웅(호피 망토 반만), 장합(파랑인데 보라로 나옴), 손빈(고증대로 바퀴 의자), 형가(대기에 단검 없음). 밋밋함: 위연(뿔 투구·밤색 말), 계포(주황 옷), 왕전(진나라 검정+붉은 끈), 염파(맨머리 노장, 진홍 옷), 양유기(긴 활, 버들잎). 아래 두 줄이 새 프롬프트다. 받은 판은 모두 넣었다. 하후돈 안대와 화웅 어깨의 호랑이 머리는 원본에선 또렷하지만 게임 크기에선 작게 보인다. 손빈은 바퀴 의자째 키를 맞춰 다른 장수보다 조금 넓다.
 - **남은 것**: 없음. 85명 모두 Gemini 그림이다.
 - **다음 차례**: 없음. 더 바꿀 장수가 생기면 그 장수 두 줄을 고쳐 다시 받고, 같은 폴더에 원래 이름으로 넣는다(가장 최근 판이 쓰인다).
 - **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
@@ -78,7 +79,7 @@ Attack: nock an arrow, full draw aiming right, release with an arrow streak flyi
 
 `xiahoudun` 하후돈 🐎 ✅
 ```
-Character: Xiahou Dun, one-eyed general with a black eyepatch. Dark iron armor over a dark robe with blue trim, helmet with a blue plume, full black beard, fierce face. Rides a dark brown horse with a dark caparison. Weapon: spear.
+Character: Xiahou Dun, the one-eyed general. NO helmet: black hair in a topknot so the face is fully visible. A big black EYEPATCH with a strap over his LEFT eye (the eye nearest the viewer), clearly visible. Dark iron armor over a dark robe with blue trim, blue cape, full black beard, fierce face. Rides a dark brown horse with a dark blue caparison. Weapon: spear. The eyepatch is visible in all 8 frames.
 Attack: spear pulled back, thrust forward to the right from the saddle, full extension, recover.
 ```
 
@@ -120,8 +121,8 @@ Attack: axe raised high, chop down forward to the right from the saddle with a s
 
 `zhanghe` 장합 ✅
 ```
-Character: Zhang He, graceful Wei general. Steel armor over a blue robe with cream trim, navy cape, helmet with a cream plume, black mustache, calm face. Weapon: spear.
-Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
+Character: Zhang He, graceful Wei general. Bright BLUE steel armor over a blue robe with cream trim, navy blue cape, helmet with a cream plume, black mustache, calm elegant face. Colors are blue and steel only, NO purple. Weapon: spear.
+Attack: spear pulled back to the hip, elegant thrust forward to the right, full extension, recover.
 ```
 
 ### 촉
@@ -170,7 +171,7 @@ Attack: raise the fan, sweep it forward to the right releasing a small blue wind
 
 `weiyan` 위연 🐎 ✅
 ```
-Character: Wei Yan, bold general. Dark brown armor over a dark green robe with red trim, horned helmet, tanned skin, full black beard, bold face. Rides a dark brown horse. Weapon: glaive (guandao).
+Character: Wei Yan, bold rebellious general. Dark GREEN armor with gold trim over a dark green robe, red cape, iron helmet with two LARGE curved horns, tanned skin, full black beard, bold face. Rides a CHESTNUT horse with a white blaze and a red caparison. Weapon: glaive (guandao). The horned helmet is clearly visible in all 8 frames.
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
@@ -190,7 +191,7 @@ Attack: raise the fan, sweep it forward to the right releasing a small orange fi
 
 `huanggai` 황개 ✅
 ```
-Character: Huang Gai, old loyal general. Bald head, full white beard, brown iron armor over a red robe with gold trim, old stern face. Weapon: iron whip (segmented steel rod).
+Character: Huang Gai, old loyal general. Bald head, full white beard, brown iron armor over a red robe with gold trim, old stern face. Weapon: IRON WHIP, a straight segmented steel club like a bamboo stalk with ridged joints and a blunt tip, NOT a sword and NOT a blade. He holds the iron whip in all 8 frames.
 Attack: whip raised high overhead, strike down forward to the right, impact with a small spark burst, recover.
 ```
 
@@ -252,7 +253,7 @@ Attack: spear pulled back to the hip, thrust forward to the right, full extensio
 
 `huaxiong` 화웅 ✅
 ```
-Character: Hua Xiong, Dong Zhuo's fierce general, big and burly. Dark purple armor with gold trim, a TIGER-SKIN cape over his shoulders, iron helmet with a tall black plume, full black beard, fierce face. Weapon: glaive (guandao). The tiger-skin cape is clearly visible in all 8 frames.
+Character: Hua Xiong, Dong Zhuo's fierce general, big and burly. Dark PURPLE armor with gold trim. An orange TIGER PELT with black stripes draped over his shoulders and back like a cape, the tiger head resting on his shoulder. Iron helmet with a tall black plume, full black beard, fierce face. Weapon: glaive (guandao). The orange striped tiger pelt is clearly visible in all 8 frames.
 Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
 ```
 
@@ -300,7 +301,7 @@ Attack: open the scroll, glowing characters rise from it, a small burst of light
 
 `gaoshun` 고순 ✅
 ```
-Character: Gao Shun, commander of the elite Trap Breakers. Dark iron armor over a dark purple robe, iron helmet, round shield, black mustache, fierce face. Weapon: spear and shield.
+Character: Gao Shun, commander of the elite Trap Breakers. Heavy black lamellar armor with red trim, red cape, iron helmet with a tall red plume and a metal face guard below the eyes, black mustache, fierce face. Holds a tall RECTANGULAR black tower shield with a red painted beast face, and a spear. NOT a round shield. The tall rectangular shield is visible in all 8 frames.
 Attack: shield forward, spear pulled back, thrust forward to the right past the shield, full extension, recover.
 ```
 
@@ -314,20 +315,20 @@ Attack: spear pulled back, thrust forward to the right, full extension, recover.
 
 `lianpo` 염파 ✅
 ```
-Character: Lian Po, veteran general of Zhao. Bronze-brown armor over a dark teal robe, iron helmet, old face with a full white beard. Weapon: glaive (guandao).
+Character: Lian Po, the old but powerful general of Zhao. Very broad and muscular for his age, bronze armor over a CRIMSON robe, no helmet: white hair in a topknot, bushy white eyebrows, full white beard, stern face. Weapon: big heavy glaive (guandao) held in both hands.
 Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
 ```
 
 `yangyouji` 양유기 ✅
 ```
-Character: Yang Youji, legendary archer of Chu. Teal robe with gold trim, leather armor, teal headband, black mustache, calm face. Weapon: bow, quiver on the back.
-Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
+Character: Yang Youji, legendary archer of Chu who could hit a willow leaf at a hundred paces. Slim and calm. Light green robe with white trim, white headband with long trailing ends, a single green willow leaf pinned on his chest, black mustache. Weapon: a very long elegant black-and-gold longbow, taller than his shoulders, quiver on the back.
+Attack: nock an arrow, full draw aiming right, release with a thin bright arrow streak and a small willow leaf flying right, recover.
 ```
 
 `jingke` 형가 ✅
 ```
-Character: Jing Ke, the assassin. White robe with teal trim, dark grey cape, hair in a topknot, black goatee, fierce face. Weapon: dagger.
-Attack: crouch with the dagger drawn back, quick lunge stab to the right, full extension with a thin slash streak, recover.
+Character: Jing Ke, the assassin. White robe with teal trim, dark grey cape, hair in a topknot, black goatee, fierce face. Holds a rolled map scroll in his left hand and a short DAGGER in his right hand, the blade clearly visible. He holds the dagger in all 8 frames.
+Attack: drop the scroll open, quick lunge stab to the right with the dagger, full extension with a thin slash streak, recover.
 ```
 
 `wuqi` 오기 🐎 ✅
@@ -356,13 +357,13 @@ Attack: open the scroll, glowing characters rise from it, a small burst of light
 
 `sunbin` 손빈 ✅
 ```
-Character: Sun Bin, strategist of Qi. Teal robe with cream trim, dark scholar's cap, old face, white goatee. Weapon: crossbow.
-Attack: raise the crossbow, aim right, shoot with a small bolt streak to the right, recover.
+Character: Sun Bin, the crippled strategist of Qi. He SITS in a wooden wheelchair with two big wooden wheels (he cannot walk); the chair stays in place facing right. Teal robe with cream trim, dark scholar's cap, old face, white goatee, a blanket over his legs. Weapon: crossbow held in both hands. He is seated in the wheelchair in all 8 frames.
+Attack: raise the crossbow, aim right, shoot with a small bolt streak to the right, recover. He stays seated.
 ```
 
 `wangjian` 왕전 ✅
 ```
-Character: Wang Jian, veteran general of Qin. Dark iron armor over a black robe, dark red cape, iron helmet, old face with a full white beard. Weapon: spear.
+Character: Wang Jian, veteran general of Qin. Black Qin armor with RED trim and red cord lacing, long black cape, black cap-style helmet with a red tassel, old face with a long flowing white beard. Weapon: spear with a small black pennant.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 
@@ -412,8 +413,8 @@ Attack: open the scroll, glowing characters rise from it, a small burst of light
 
 `xiangyu` 항우 🐎 ✅
 ```
-Character: Xiang Yu, Hegemon-King of Western Chu. Black armor over a black robe with orange trim, dark red cape, black helmet with a dark red plume, bold mighty face, black mustache. Rides a black horse (Wuzhui) with a black caparison. Weapon: halberd (ji).
-Attack: halberd raised back, mighty swing forward from the saddle, full extension to the right with a slash arc, recover.
+Character: Xiang Yu, the mighty Hegemon-King of Western Chu, clearly bigger and more muscular than an ordinary general. Ornate black armor with bright GOLD trim and a gold tiger-head breastplate, long flowing dark red cape, open-face black helmet with a tall dark red plume so his bold mighty face is fully visible, black mustache. Rides a huge black horse (Wuzhui) with white hooves and a black-and-gold caparison. Weapon: heavy halberd (ji). He looks like a king, not a soldier, in all 8 frames.
+Attack: halberd raised back, mighty swing forward from the saddle, full extension to the right with a big slash arc, recover.
 ```
 
 `zifang` 장자방 ✅
@@ -424,7 +425,7 @@ Attack: open the scroll, glowing characters rise from it, a small burst of light
 
 `jibu` 계포 ✅
 ```
-Character: Ji Bu, the man who never broke his word. Bald head, brown armor over a dark brown robe with orange trim, full black beard, fierce face. Weapon: spear.
+Character: Ji Bu, the man who never broke his word. Shiny bald head, thick black beard, fierce face. Steel armor over a bright ORANGE robe with black trim. Weapon: long spear with a small yellow pennant tied below the spearhead.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 

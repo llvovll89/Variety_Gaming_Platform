@@ -4,9 +4,9 @@
   "role": "cavalry",
   "grade": 4,
   "density": 3,
-  "cell": [174, 120],
+  "cell": [108, 120],
   "render": [32, 40],
-  "pivot": [87, 119],
+  "pivot": [54, 119],
   "placed": true,
   "source": {
     "pixel": 1,
