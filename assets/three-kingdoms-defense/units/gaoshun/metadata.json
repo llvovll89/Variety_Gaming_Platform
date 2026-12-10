@@ -4,9 +4,9 @@
   "role": "spear",
   "grade": 3,
   "density": 3,
-  "cell": [126, 120],
+  "cell": [108, 120],
   "render": [32, 40],
-  "pivot": [63, 119],
+  "pivot": [54, 119],
   "placed": true,
   "source": {
     "pixel": 1,
