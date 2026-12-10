@@ -43,6 +43,15 @@ export function png(w, h, rgba) {
   ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
+/** 팔레트 PNG(색 번호 한 바이트/화소). pal: [r, g, b, a][] (256색까지). RGBA PNG의 1/3~1/4 크기다. */
+export function pngIndexed(w, h, index, pal) {
+  const raw = Buffer.alloc((w + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w + 1)] = 0; Buffer.from(index.buffer, index.byteOffset + y * w, w).copy(raw, y * (w + 1) + 1); }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 3; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  const plte = Buffer.from(pal.flatMap(c => [c[0], c[1], c[2]])), trns = Buffer.from(pal.map(c => c[3]));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('PLTE', plte), chunk('tRNS', trns), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}
 /** 여러 프레임(RGBA)을 한 장으로: rows[i][j]. */
 export function sheet(rows, fw, fh) {
   const cols = Math.max(...rows.map(r => r.length));

@@ -2,13 +2,41 @@
 
 2026-12-10에 조운을 Gemini 그림으로 바꿨고(대기 4장·공격 4장), 사용자가 모든 장수와 병사를 같은 방식으로 바꾸기로 했다. 이 문서는 사용자가 Gemini에 줄 프롬프트다. 그림을 받은 뒤 게임에 넣는 길은 [three-kingdoms-defense-unit-art.md](three-kingdoms-defense-unit-art.md).
 
+## 집 PC에서 이어 하기 (2026-12-10 정리)
+
+남은 일은 두 가지다. 둘 다 판(그림)만 있으면 Claude가 나머지를 한다. 새 세션에서 「unit-prompts.md의 집 PC에서 이어 하기를 진행해 줘」라고 하고 판 폴더 경로를 알려 주면 된다.
+
+### 1. 아군 7명을 고해상도로 (판은 이미 있음, 새로 받을 필요 없음)
+
+조조(`caocao`), 유비(`liubei`), 관우(`guanyu`), 제갈량(`zhugeliang`), 여포(`lubu`), 아서 왕(`arthur`), 창병(`troop-spear`). 이 7명만 아직 옛 도트(density 3)다. 나머지 78명은 2026-12-10에 고해상도(density 6)로 다시 잘랐는데, 이 7명은 1차 때 받은 판이 집 PC에만 있어 못 했다.
+
+1. 집 PC에서 1차 때 받은 판 7장을 찾아 한 폴더에 모은다(저장소 밖). 파일 이름은 id(`caocao.png`)나 한글 이름(`조조.png`) 모두 된다. 못 찾은 판은 아래 그 장수의 두 줄로 다시 받는다(「순서」 1~5).
+2. 자르고 묶는다(Claude가 한다).
+   ```
+   node scripts/three-kingdoms-defense-art/gemini.mjs --dir=<폴더> --density=6 --preview=<저장소 밖 폴더>
+   node scripts/three-kingdoms-defense-art/units.mjs
+   ```
+3. 확인: `src/games/three-kingdoms-defense/unitArt.ts`에서 7명이 `"density":6`인지, 게임 화면에서 다른 장수와 크기·선명도가 같은지 본다. 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
+
+`--density=6`을 빼면 옛 도트로 잘린다. 꼭 붙인다.
+
+### 2. 적 8종을 Gemini 그림으로 (판을 새로 받아야 함)
+
+황건 창병·장사·기병·궁수·도사와 우두머리 장보·장량·장각. 지금은 코드로 그린 작은 도트라 아군과 결이 다르다.
+
+1. Gemini에서 적마다 새 대화를 열고, 화풍 기준 그림(조운 판)을 첨부한다.
+2. 「공통 프롬프트」에서 줄 설명 두 줄(`Top row: IDLE…`, `Bottom row: ATTACK…`)을 아래 「적」 절의 걷기·쓰러지기 줄로 바꾸고, 그 적의 `Character:` 한 줄을 붙여 보낸다.
+3. 받은 판을 확인한다: 윗줄 걷기 4칸, 아랫줄 맞기 1칸 + 쓰러지기 3칸, 모두 오른쪽을 봄, 칸끼리 키가 비슷함. 기병은 8칸 모두 말이 통째로.
+4. id로 이름을 붙여(`enemy-soldier.png` … `enemy-zhangjiao.png`) 한 폴더에 모은다(저장소 밖).
+5. Claude가 할 일(아직 코드가 없다): `gemini.mjs`·`units.mjs`가 줄 이름 `walk`(4칸)·`hit`(1칸)·`death`(3칸)를 받게 하고, `art.ts`가 적 시트를 `unitArt.ts`에서 읽게 한다. 뒷모습(`walkBack`)은 앞모습 걷기를 쓴다. 적 크기는 `render.ts`의 `ENEMY_K`(0.85)로 맞춘다.
+
 ## 진행 상황 (다른 PC에서 이어 하기)
 
 - **넣은 장수 (2026-12-10, 85명 전원)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명), 5차 9명(전설), 6차 장비·손권·초선과 다시 받은 13장. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
 - **다시 받은 것(6차)**: 책사·클레오파트라는 든 물건을 놓지 말라는 문장을 두 번 넣은 프롬프트로 다시 받아 임시 갈음을 걷었다. 형가는 대기 4칸 모두 단검이 안 보이지만 네 칸이 같아 그대로 둔다.
 - **특징이 약해 다시 받은 것(2026-12-10 사용자 결정, 6차)**: 허저(웃통 벗은 모습), 여몽(흰 망토·깃), 문추(소뿔 투구), 화웅(보라 갑옷·털 망토), 오기·영포·안량(말 색을 회색 얼룩·누런 말·흑백 얼룩으로 나눔, 영포는 투구를 벗겨 문신), 한니발(외눈 안대). 아래 두 줄이 다시 받을 때 쓴 프롬프트다. 화웅은 호피 망토 대신 주황 털 깃, 보라 대신 회색 갑옷으로 나와 반만 맞았다(병사보다는 낫다). 이때 판정을 미룬 장합·손빈·형가는 7차에서 다시 받았다.
 - **다시 받은 것(7차, 2026-12-10 사용자 결정)**: 전체 재검토에서 특징이 빠지거나 밋밋한 13명. 꼭: 하후돈(안대 없음), 항우(병사처럼 보임), 황개(쇠채찍 대신 칼), 고순(병사와 같은 둥근 방패), 화웅(호피 망토 반만), 장합(파랑인데 보라로 나옴), 손빈(고증대로 바퀴 의자), 형가(대기에 단검 없음). 밋밋함: 위연(뿔 투구·밤색 말), 계포(주황 옷), 왕전(진나라 검정+붉은 끈), 염파(맨머리 노장, 진홍 옷), 양유기(긴 활, 버들잎). 아래 두 줄이 새 프롬프트다. 받은 판은 모두 넣었다. 하후돈 안대와 화웅 어깨의 호랑이 머리는 원본에선 또렷하지만 게임 크기에선 작게 보인다. 손빈은 바퀴 의자째 키를 맞춰 다른 장수보다 조금 넓다.
-- **남은 것**: 없음. 85명 모두 Gemini 그림이다.
+- **남은 것**: 85명 모두 Gemini 그림이지만 7명은 아직 옛 도트(density 3)이고, 적 8종은 판이 없다. 위 「집 PC에서 이어 하기」.
 - **다음 차례**: 없음. 더 바꿀 장수가 생기면 그 장수 두 줄을 고쳐 다시 받고, 같은 폴더에 원래 이름으로 넣는다(가장 최근 판이 쓰인다).
 - **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
@@ -591,8 +619,63 @@ Character: Generic Han junior strategist. Slate-blue robe with cream trim, dark 
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
 ```
 
+### 적 (황건적 5종 + 우두머리 3명) — 아직 판 없음
+
+2026-12-10 사용자: 「적군 모델링이 너무 좀 그러네, 우리 캐릭터는 다 되었는데」. 적은 지금도 코드로 그린 작은 도트(rig3)라 고해상도 아군과 결이 다르다. 아래 판을 받으면 아군처럼 density 6으로 잘라 넣는다.
+
+적은 길을 걷기만 하므로 줄이 아군과 다르다. 공통 프롬프트의 줄 설명만 아래로 바꿔 쓴다(나머지는 같다). 적은 길을 따라 왼쪽·오른쪽으로 걸으며, 게임이 좌우를 뒤집어 쓴다.
+
+```
+- Top row: WALK cycle 4 frames, walking to the RIGHT (1 = right foot forward,
+  2 = passing, 3 = left foot forward, 4 = passing). Weapon carried, not attacking.
+- Bottom row: 1 = HIT (flinching backward, head turned away),
+  2 = stumbling backward, 3 = falling onto the back, 4 = lying flat on the ground.
+```
+
+넣을 때 할 일(아직 안 함): `gemini.mjs`·`units.mjs`가 줄 이름으로 `walk`와 `hit`(1칸)·`death`(3칸)를 받게 하고, `art.ts`가 적 시트를 `unitArt.ts`에서 읽게 한다. 뒷모습(`walkBack`)은 판에 없으니 앞모습 걷기를 그대로 쓴다.
+
+`enemy-soldier` 황건 창병
+```
+Character: Yellow Turban rebel spearman. Ragged brown peasant tunic with patched leather vest, bright yellow cloth headband, black mustache, fierce face, straw sandals. Weapon: crude spear. Poor and rough, much less ornate than a general.
+```
+
+`enemy-brute` 황건 장사
+```
+Character: Yellow Turban rebel bruiser. Very big and heavy, bare chest and big belly, brown trousers with a rope belt, bright yellow cloth headband, bold face with stubble. Weapon: heavy chopping sword. Poor and rough.
+```
+
+`enemy-rider` 황건 기병
+```
+Character: Yellow Turban rebel horseman on a brown horse. Ragged brown tunic with yellow trim, leather chest piece, bright yellow cloth headband, goatee, fierce face. Weapon: spear. Plain saddle, no horse armor. Top row is the horse trotting to the right.
+```
+
+`enemy-bowman` 황건 궁수
+```
+Character: Yellow Turban rebel archer. Light ragged tan tunic, leather bracer, bright yellow cloth headband, goatee, calm face, quiver on the back. Weapon: short bow carried in one hand.
+```
+
+`enemy-sorcerer` 황건 도사
+```
+Character: Yellow Turban Taoist sorcerer. Long yellow robe with dark brown trim, pale yellow headband, old thin face, grey goatee, gourd at the belt. Held item: paper talisman scroll.
+```
+
+`enemy-zhangbao` 장보 (우두머리)
+```
+Character: Zhang Bao, Yellow Turban general and sorcerer. Dark purple robe with gold trim, golden-yellow cape, tall gold-yellow Taoist hat, fierce face, black goatee. Weapon: straight sword. More ornate than the rebels, imposing.
+```
+
+`enemy-zhangliang` 장량 (우두머리)
+```
+Character: Zhang Liang, Yellow Turban general. Dull bronze lamellar armor over a dark blue robe with gold trim, gold-yellow Taoist hat, fierce face, full black beard. Weapon: long iron staff. Imposing.
+```
+
+`enemy-zhangjiao` 장각 (우두머리)
+```
+Character: Zhang Jiao, leader of the Yellow Turbans, the Great Teacher. Bright golden-yellow robe with dark red trim, dark red cape, golden crown-like headdress, old stern face, long white beard. Weapon: tall wooden staff with a talisman. The most ornate and imposing of all.
+```
+
 ## 지금 계획 (사용자가 바꿀 수 있음)
 
 - ★1~5 차림 구분 없이 장수 한 명에 한 모습(★별로 하려면 판이 5배). 병사 등급(일반·숙련·정예)도 같은 그림이고 머리 위 표시로 구분한다.
 - 뒷모습은 받지 않는다(게임이 앞모습으로 대신 그린다).
-- 황건적(적 8종)은 아직 이 길로 바꾸지 않는다.
+- 황건적(적 8종)도 이 길로 바꾸기로 했다(2026-12-10). 프롬프트는 「적」 절, 순서는 「집 PC에서 이어 하기」.
