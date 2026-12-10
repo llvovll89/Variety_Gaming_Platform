@@ -263,7 +263,13 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   const easy = E.newRun('easy', 1), hard = E.newRun('hard', 1);
   assert.equal(easy.waves, 110, 'both difficulties run 110 waves, like the reference game');
   assert.equal(hard.waves, 110);
-  assert.ok(Math.abs(D.DIFFICULTIES.easy.hp / D.DIFFICULTIES.hard.hp - 0.7) < 1e-9, 'easy enemies have 70% of the hp');
+  // 쉬움은 처음부터 끝까지 어려움보다 무르고, 후반 가중이 작아 뒤로 갈수록 차이가 벌어진다.
+  const ratio = w => D.hpScale(w, 'easy') / D.hpScale(w, 'hard');
+  assert.ok(ratio(1) < 0.85 && ratio(110) < ratio(1), `easy is softer, more so late: ${ratio(1)} → ${ratio(110)}`);
+  // 후반 가중은 LATE_FROM 뒤에만 붙는다.
+  const plain = w => D.DIFFICULTIES.hard.hp * (1 + 0.32 * (w - 1) + 0.018 * (w - 1) ** 2 + 0.0009 * (w - 1) ** 3);
+  assert.ok(Math.abs(D.hpScale(D.LATE_FROM, 'hard') / plain(D.LATE_FROM) - 1) < 1e-9);
+  assert.ok(Math.abs(D.hpScale(110, 'hard') / plain(110) - 2.6) < 1e-9, 'the last wave is 1 + late times tougher');
   assert.equal(hard.maxHp, easy.maxHp, 'the castle is the same; difficulty comes from the waves');
   // 성이 15이던 때 저장한 판은 남은 비율을 지켜 100으로 늘린다.
   const saved = S.loadRun(JSON.stringify({ v: 7, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;

@@ -27,6 +27,9 @@ const quad = flag('quad')?.split(',').map(Number);
 if (quad) { D.DIFFICULTIES.easy.quad = quad[0]; D.DIFFICULTIES.hard.quad = quad[1] ?? D.DIFFICULTIES.hard.quad; }
 const cube = flag('cube')?.split(',').map(Number);
 if (cube) { D.DIFFICULTIES.easy.cube = cube[0]; D.DIFFICULTIES.hard.cube = cube[1] ?? D.DIFFICULTIES.hard.cube; }
+// --late=1.2,1.6  쉬움·어려움 후반 가중(DIFFICULTIES.late)
+const late = flag('late')?.split(',').map(Number);
+if (late) { D.DIFFICULTIES.easy.late = late[0]; D.DIFFICULTIES.hard.late = late[1] ?? D.DIFFICULTIES.hard.late; }
 const hp = flag('hp')?.split(',').map(Number);
 if (hp) { D.DIFFICULTIES.easy.hp = hp[0]; D.DIFFICULTIES.hard.hp = hp[1] ?? D.DIFFICULTIES.hard.hp; }
 for (const id of flag('without')?.split(',') ?? []) {
