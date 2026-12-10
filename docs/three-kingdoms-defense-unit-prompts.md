@@ -20,9 +20,9 @@
 
 `--density=6`을 빼면 옛 도트로 잘린다. 꼭 붙인다.
 
-### 2. 적 8종을 Gemini 그림으로 (판을 새로 받아야 함)
+### 2. 적 32종을 Gemini 그림으로 (판을 새로 받아야 함)
 
-황건 창병·장사·기병·궁수·도사와 우두머리 장보·장량·장각. 지금은 코드로 그린 작은 도트라 아군과 결이 다르다.
+황건적 8종(창병·장사·기병·궁수·도사, 장보·장량·장각)에 더해 2026-12-11에 동탁군·원소군·남만군 24종을 받기로 했다(아래 「적 세력 넷」). 지금은 코드로 그린 작은 도트라 아군과 결이 다르다.
 
 1. Gemini에서 적마다 새 대화를 열고, 화풍 기준 그림(조운 판)을 첨부한다.
 2. 「공통 프롬프트」에서 줄 설명 두 줄(`Top row: IDLE…`, `Bottom row: ATTACK…`)을 아래 「적」 절의 걷기·쓰러지기 줄로 바꾸고, 그 적의 `Character:` 한 줄을 붙여 보낸다.
@@ -672,6 +672,158 @@ Character: Zhang Liang, Yellow Turban general. Dull bronze lamellar armor over a
 `enemy-zhangjiao` 장각 (우두머리)
 ```
 Character: Zhang Jiao, leader of the Yellow Turbans, the Great Teacher. Bright golden-yellow robe with dark red trim, dark red cape, golden crown-like headdress, old stern face, long white beard. Weapon: tall wooden staff with a talisman. The most ornate and imposing of all.
+```
+
+### 적 세력 넷 (2026-12-11 사용자 결정) — 추가 24종, 아직 판 없음
+
+사용자: 「웨이브별 적군 캐릭터 추가」. 110웨이브를 네 세력으로 나눈다. 세력마다 일반 5종(병과는 그대로 창·검·기병·궁·책사)과 우두머리 3명.
+우두머리는 아군 장수에 없는 인물만 쓴다(동탁·원소·화웅·안량·문추는 아군에 있다).
+
+| 웨이브 | 세력 | 우두머리(나오는 웨이브) |
+|---|---|---|
+| 1~30 | 황건적(위 8종) | 장보 10 · 장량 20 · 장각 30 |
+| 31~60 | 동탁군(서량군): 검은 쇠갑옷·검붉은 천·늑대 털 | 곽사 40 · 이각 50 · 이유 60 |
+| 61~90 | 원소군(하북군): 윤나는 강철 갑옷·청록 천·금테 | 순우경 70 · 고람 80 · 심배 90 |
+| 91~110 | 남만군: 문신한 맨몸·가죽·깃털 | 축융·올돌골 100(함께) · 맹획 110(마지막) |
+
+줄 설명은 위 황건적과 같다(걷기 4칸 + 맞기 1칸·쓰러지기 3칸). 기병 넷(`enemy-rider`, `enemy-dong-rider`, `enemy-yuan-rider`, `enemy-nanman-rider`)은 줄 설명을 탈것 기준으로 바꾼다:
+
+```
+- Top row: WALK cycle 4 frames, the mount trotting to the RIGHT
+  (legs in 4 different trot positions). Weapon carried, not attacking.
+- Bottom row: 1 = HIT (rider flinching backward, mount rearing slightly),
+  2 = mount stumbling, 3 = mount and rider falling, 4 = both lying flat on the ground.
+- Draw the whole mount in every frame.
+```
+
+남만 기병은 말 대신 호랑이를 탄다. 32종 완성본(공통 프롬프트까지 합친 것)은 사용자 PC의 `Downloads/적-프롬프트.md`에 뽑아 주었다(저장소에는 넣지 않는다).
+
+넣을 때 할 일(아직 안 함): 위 황건적의 할 일에 더해, `EnemyKind`를 세력별로 늘리고(`ENEMY_CLASSES`가 웨이브 구간에 따라 그 세력의 종을 고르게), `bossesOf`를 위 표대로 바꾸고, 메뉴·결과의 장 이름(「제1장 황건적의 난」)과 웨이브 이름(`waveName`)을 구간에 맞춘다. 체력·걸음은 세력이 달라도 같게 두면 밸런스를 다시 잴 필요가 없다.
+
+#### 동탁군 (서량군) · 31~60웨이브
+
+`enemy-dong-soldier` 서량 창병
+```
+Character: Xiliang army spearman of the warlord Dong Zhuo. Black iron lamellar armor over a dark red tunic, grey wolf-fur collar, black iron helmet with a short dark red tassel, tanned hard face, black beard. Weapon: long iron spear. A disciplined frontier soldier, plain and grim, less ornate than a general.
+```
+
+`enemy-dong-brute` 서량 도부수
+```
+Character: Xiliang army heavy swordsman of Dong Zhuo. Very big and broad, thick black iron armor with dark red cloth, fur mantle on the shoulders, open-faced black helmet, scarred face with a bushy beard. Weapon: huge curved sabre. Brutal and heavy.
+```
+
+`enemy-dong-rider` 서량 철기
+```
+Character: Xiliang iron cavalryman of Dong Zhuo on a black horse. Black iron armor with dark red cloth, wolf-fur collar, black helmet with a dark red plume, stern bearded face. Weapon: long cavalry lance. The horse wears black leather barding with dark red trim. He MUST be riding the mount in all 8 frames (whole mount visible).
+```
+
+`enemy-dong-bowman` 강족 궁수
+```
+Character: Qiang tribal archer serving Dong Zhuo. Brown fur hat, fur-trimmed dark red coat, leather chest piece, braided hair, weathered face, quiver at the hip. Weapon: short composite bow carried in one hand.
+```
+
+`enemy-dong-sorcerer` 서량 모사
+```
+Character: Scheming court advisor of Dong Zhuo. Long black robe with dark red trim, tall black official cap, thin sly face, thin black mustache and goatee. Held item: a rolled bamboo-slip scroll. No armor.
+```
+
+`enemy-guosi` 곽사 (우두머리, 40웨이브)
+```
+Character: Guo Si, fierce Xiliang general under Dong Zhuo. Black iron armor with dark red cloth and gold edging, big grey wolf pelt over the shoulders with the wolf head on one shoulder, black helmet with a tall dark red plume, cruel scarred face, black beard. Weapon: heavy long-handled sabre. More ornate than the soldiers, imposing.
+```
+
+`enemy-lijue` 이각 (우두머리, 50웨이브)
+```
+Character: Li Jue, ruthless Xiliang general under Dong Zhuo. Black and gold lamellar armor, dark red cape, black helmet with two long pheasant feathers, bone and bead charms hanging from his belt, wild-eyed fierce face, short black beard. Weapon: long halberd. Imposing.
+```
+
+`enemy-liru` 이유 (우두머리, 60웨이브)
+```
+Character: Li Ru, chief strategist of Dong Zhuo, a cold poisoner. Rich black silk robe with dark red and gold trim, tall black-and-gold official cap, pale thin face, long thin black mustache and goatee, cold smile. Held item: a small bronze wine cup of poison in one hand, a dark feather fan in the other. No armor. Sinister and elegant, the most ornate of his army.
+```
+
+#### 원소군 (하북군) · 61~90웨이브
+
+`enemy-yuan-soldier` 하북 창병
+```
+Character: Hebei army spearman of the warlord Yuan Shao. Polished steel lamellar armor over a deep teal tunic with thin gold trim, steel helmet with a teal tassel, clean-shaven serious face. Weapon: long spear, and a tall rectangular teal shield with a gold border on the other arm. Well equipped and orderly, less ornate than a general.
+```
+
+`enemy-yuan-brute` 하북 대극사
+```
+Character: Hebei army elite halberd guard of Yuan Shao. Tall and heavy, full polished steel plate-and-lamellar armor with teal cloth and gold trim, closed steel helmet with a teal crest, stern face. Weapon: big two-handed halberd carried upright. Heavy and proud.
+```
+
+`enemy-yuan-rider` 하북 중기병
+```
+Character: Hebei army heavy cavalryman of Yuan Shao on a grey horse. Polished steel armor with teal cloth and gold trim, steel helmet with a teal plume, serious face with a short beard. Weapon: long lance with a small teal pennant. The horse wears steel barding on the head and chest. He MUST be riding the mount in all 8 frames (whole mount visible).
+```
+
+`enemy-yuan-bowman` 하북 노수
+```
+Character: Hebei army crossbowman of Yuan Shao. Light steel breastplate over a teal tunic, steel cap helmet, leather belt with a bolt quiver, focused face. Weapon: a large wooden crossbow carried in both hands, pointing down while walking.
+```
+
+`enemy-yuan-sorcerer` 하북 참모
+```
+Character: Hebei scholar-advisor of Yuan Shao. Long teal silk robe with gold trim, white inner collar, tall scholar cap with a jade pin, proud calm face, neat black beard. Held item: an open bamboo scroll. No armor.
+```
+
+`enemy-chunyuqiong` 순우경 (우두머리, 70웨이브)
+```
+Character: Chunyu Qiong, fat drunken general of Yuan Shao. Very fat belly pushing out of gilded steel armor with teal cloth, red flushed cheeks and nose, messy topknot, no helmet, thick black beard, a big wine gourd hanging at his belt. Weapon: broad heavy sabre resting on his shoulder. Imposing but sloppy.
+```
+
+`enemy-gaolan` 고람 (우두머리, 80웨이브)
+```
+Character: Gao Lan, veteran general of Yuan Shao. Bright silver armor with teal cloth and gold trim, long teal cape, silver helmet with a tall white plume, sharp stern face, short black beard. Weapon: long spear with a teal tassel. Upright and imposing.
+```
+
+`enemy-shenpei` 심배 (우두머리, 90웨이브)
+```
+Character: Shen Pei, unbending strategist-commander of Yuan Shao. Dark teal robe worn over a gilded steel breastplate, gold-trimmed black official cap, severe old face, long grey beard. Weapon: an ornate repeating crossbow held in both hands, a straight sword at the belt. Stern and imposing, the most ornate of his army.
+```
+
+#### 남만군 · 91~110웨이브
+
+`enemy-nanman-soldier` 남만 창병
+```
+Character: Nanman jungle tribal spearman. Bare tattooed chest, green leaf-and-hide loincloth, bone necklace, headband with a few red feathers, bronze skin, fierce painted face, barefoot. Weapon: bone-tipped spear, and a round hide shield on the other arm. Wild and rough, less ornate than a general.
+```
+
+`enemy-nanman-brute` 남만 도수
+```
+Character: Nanman jungle tribal bruiser. Huge and muscular, bare tattooed chest, tiger pelt worn over one shoulder, hide kilt, bone earrings, shaved head with a topknot, bronze skin, roaring face, barefoot. Weapon: enormous broad machete.
+```
+
+`enemy-nanman-rider` 남만 호기
+```
+Character: Nanman beast rider on a large orange tiger with black stripes. Bare tattooed chest, hide kilt, red feather headdress, bronze skin, fierce painted face. Weapon: bone-tipped spear. No saddle, just a rope harness on the tiger. He MUST be riding the mount in all 8 frames (whole mount visible).
+```
+
+`enemy-nanman-bowman` 남만 독화살 궁수
+```
+Character: Nanman jungle poison archer. Cloak of green leaves over a bare chest, hide loincloth, green feather headband, bronze skin, narrow watchful face, small quiver of green-tipped arrows at the hip. Weapon: short curved bow carried in one hand.
+```
+
+`enemy-nanman-sorcerer` 남만 주술사
+```
+Character: Nanman jungle shaman. Wooden tribal mask with red and white paint pushed up on the forehead, long robe of hides and hanging beads, bone necklaces, grey wild hair, old wrinkled bronze face. Held item: a staff topped with an animal skull and feathers.
+```
+
+`enemy-zhurong` 축융 (우두머리, 100웨이브)
+```
+Character: Lady Zhurong, Nanman warrior queen. Red and gold tribal battle dress with a fitted leather chest piece and hide skirt, tall crown of red feathers, long black hair, bronze skin, proud fierce beautiful face, gold arm rings. Weapon: a long spear in one hand and a row of throwing daggers on her belt. Ornate and imposing.
+```
+
+`enemy-wutugu` 올돌골 (우두머리, 100웨이브)
+```
+Character: Wutugu, giant king of the rattan-armor tribe. Extremely tall and thick, body armor woven from dark oiled rattan vines covering chest, shoulders and thighs, rattan helmet, bronze skin, huge square face with a wild black beard. Weapon: giant spiked wooden club. Towering and imposing.
+```
+
+`enemy-menghuo` 맹획 (우두머리, 110웨이브·마지막)
+```
+Character: Meng Huo, king of the Nanman, the final boss. Massive muscular body, golden crown with two large curved horns and red feathers, jeweled gold collar, red and gold lion-headed chest armor over a tiger-pelt kilt, big red cape, bronze skin, broad fierce face with a thick black beard. Weapon: two heavy battle axes, one in each hand. The most ornate and imposing of all.
 ```
 
 ## 지금 계획 (사용자가 바꿀 수 있음)
