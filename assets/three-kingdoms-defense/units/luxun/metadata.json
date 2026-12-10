@@ -1,0 +1,25 @@
+{
+  "id": "luxun",
+  "name": "육손",
+  "role": "strategist",
+  "grade": 4,
+  "density": 3,
+  "cell": [138, 120],
+  "render": [32, 40],
+  "pivot": [69, 119],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "maxColors": 48
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}

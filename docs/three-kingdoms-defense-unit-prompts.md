@@ -4,12 +4,14 @@
 
 ## 진행 상황 (다른 PC에서 이어 하기)
 
-- **넣은 장수 (2026-12-10, 9명)**: 조운, 여포(말), 관우(말), 하후돈(말), 유비, 제갈량, 조조, 아서 왕, 창병. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/생성형 이미지/`에만 있고 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
-- **남은 것**: 76명(✅ 없는 항목). 2026-12-10에 Gemini 하루 생성 한도에 걸려 멈췄다.
-- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬다): 검병, 궁병, 기병, 책사, 장비. 그다음은 사용자가 고르거나, 판에 자주 나오는 장수(촉·위·오 주요 장수)부터 5명씩.
+- **넣은 장수 (2026-12-10, 35명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병)과 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명). 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
+- **다시 받을 것**: 서황, 책사. 판의 대기 2·4번 칸에서 무기(도끼·죽간)가 빠져 있었다. 그래서 임시로 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 같은 대화에서 `Keep the same character and layout, fix: he must hold the same weapon in all 4 idle frames.`로 다시 받는다.
+- **남은 것**: 50명(✅ 없는 항목).
+- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선. 그다음은 군웅(여포 빼고), 그다음은 사용자가 고른다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
 - **받은 판 넣기**: 사용자가 판 폴더 경로를 알려 주면 아래 「순서」 6번을 돌리고, 검토판(`--preview`)을 보여 준 뒤, 게임 화면을 찍어 확인한다([three-kingdoms-defense-art.md](three-kingdoms-defense-art.md)의 「실제 게임 화면」). 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
-- **파일 이름**: id(`lubu.png`)나 한글 이름(`여포.png`, `아서왕.png`) 모두 된다. 이름 뒤 말은 뗀다(`관우 말.png`). 같은 장수 판이 여럿이면 가장 최근 파일을 쓴다.
+- **파일 이름**: id(`lubu.png`)나 한글 이름(`여포.png`, `아서왕.png`) 모두 된다. 이름 뒤 말은 뗀다(`관우 말.png`). 같은 장수 판이 여럿이면 가장 최근 파일을 쓴다. 이름이 데이터와 다르면(2차 때 `감념`·`보병`) 사용자 폴더는 그대로 두고 저장소 밖 임시 폴더에 복사해 이름을 고친 뒤 자른다.
+- **판 확인**: 자르기 전에 대기 4칸 모두 같은 무기를 들었는지 본다. Gemini가 숨쉬기 칸(2·4번)에서 무기를 빼먹는 일이 있다(2차 서황·책사).
 - **알아 둘 것**: Gemini 워터마크(✦)가 판 오른쪽 아래(공격 3번)에 찍혀서 공격 3번은 늘 대기 0으로 갈음한다(`gemini.mjs`). 기병 17명만 말을 탄다(키 105점), 나머지는 걷는다(92점). 사용자는 그림 품질(조운 첫 판)에 크게 만족했다. 다른 도구(ChatGPT 등)로 받아도 판 꼴이 같으면 된다.
 - **사용자 확인 전**: ★별 차림 구분 없음, 황건적은 범위 밖, 뒷모습 없음(아래 「지금 계획」).
 
@@ -59,13 +61,13 @@ Layout (very important):
 
 ### 위
 
-`xuchu` 허저
+`xuchu` 허저 ✅
 ```
 Character: Xu Chu, huge bare-chested strongman with a big belly, brown trousers with a blue sash, hair in a topknot, fierce face, thick black mustache. Weapon: heavy iron mallet.
 Attack: mallet raised high overhead, smash down forward to the right, impact with a small dust burst, recover.
 ```
 
-`xiahouyuan` 하후연
+`xiahouyuan` 하후연 ✅
 ```
 Character: Xiahou Yuan, swift archer general. Blue robe with gold trim, brown leather armor, grey iron helmet, fierce face, black goatee. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
@@ -77,19 +79,19 @@ Character: Xiahou Dun, one-eyed general with a black eyepatch. Dark iron armor o
 Attack: spear pulled back, thrust forward to the right from the saddle, full extension, recover.
 ```
 
-`guojia` 곽가
+`guojia` 곽가 ✅
 ```
 Character: Guo Jia, young brilliant strategist. Light blue robe with white trim, small black crown cap, calm clever face, no beard, a wine gourd at the waist. Holds a feather fan.
 Attack: raise the fan, sweep it forward to the right releasing a small pale-blue wind effect, effect at its largest, recover.
 ```
 
-`zhangliao` 장료 🐎
+`zhangliao` 장료 🐎 ✅
 ```
 Character: Zhang Liao, fierce Wei cavalry general. Steel-grey armor over a dark blue robe with gold trim, winged helmet, black mustache, fierce face. Rides a white horse with a dark blue caparison. Weapon: halberd (ji).
 Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
 ```
 
-`dianwei` 전위
+`dianwei` 전위 ✅
 ```
 Character: Dian Wei, giant bodyguard. Dark brown iron armor, red bandana, tanned skin, full black beard, bold face. Weapon: a pair of heavy short halberds, one in each hand.
 Attack: both halberds raised overhead, smash forward to the right, impact with a slash arc, recover.
@@ -101,19 +103,19 @@ Character: Cao Cao, ambitious warlord. Dark navy robe with gold trim, dark purpl
 Attack: raise the sword, slash forward to the right releasing a small dark-purple energy wave, wave at its largest, recover.
 ```
 
-`simayi` 사마의
+`simayi` 사마의 ✅
 ```
 Character: Sima Yi, cunning strategist. Slate-blue robe with gold trim, dark navy cape, black crown cap, calm sharp face, long black beard. Holds a feather fan.
 Attack: raise the fan, sweep it forward to the right releasing a small purple wind effect, effect at its largest, recover.
 ```
 
-`xuhuang` 서황 🐎
+`xuhuang` 서황 🐎 ✅
 ```
 Character: Xu Huang, Wei general. Grey iron armor over a dark blue robe with gold trim, iron helmet, full black beard, fierce face. Rides a brown horse. Weapon: big battle axe.
 Attack: axe raised high, chop down forward to the right from the saddle with a slash arc, recover.
 ```
 
-`zhanghe` 장합
+`zhanghe` 장합 ✅
 ```
 Character: Zhang He, graceful Wei general. Steel armor over a blue robe with cream trim, navy cape, helmet with a cream plume, black mustache, calm face. Weapon: spear.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
@@ -133,7 +135,7 @@ Character: Zhang Fei, ferocious warrior. Dark iron armor over a dark green robe,
 Attack: spear pulled back, mighty thrust forward to the right, full extension, recover.
 ```
 
-`huangzhong` 황충
+`huangzhong` 황충 ✅
 ```
 Character: Huang Zhong, veteran archer. Green robe with gold trim, brown leather armor, iron helmet, old face with a long white beard. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
@@ -151,7 +153,7 @@ Character: Zhao Yun, loyal young general. Silver armor over a green robe, red ca
 Attack: spear pulled back to the hip, thrust forward to the right, full extension with a white streak, recover.
 ```
 
-`machao` 마초
+`machao` 마초 ✅
 ```
 Character: Ma Chao, splendid young general. Silver-white armor over a green robe, white cape, silver helmet with a white plume, fierce handsome face, no beard. Weapon: spear.
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
@@ -163,19 +165,19 @@ Character: Zhuge Liang, the master strategist. Long white robe with dark navy tr
 Attack: raise the fan, sweep it forward to the right releasing a small blue wind effect, effect at its largest, recover.
 ```
 
-`weiyan` 위연 🐎
+`weiyan` 위연 🐎 ✅
 ```
 Character: Wei Yan, bold general. Dark brown armor over a dark green robe with red trim, horned helmet, tanned skin, full black beard, bold face. Rides a dark brown horse. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
-`jiangwei` 강유
+`jiangwei` 강유 ✅
 ```
 Character: Jiang Wei, loyal young general. Silver armor over a green robe with white trim, green cape, silver helmet with a green plume, black mustache, calm face. Weapon: spear.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 
-`pangtong` 방통
+`pangtong` 방통 ✅
 ```
 Character: Pang Tong, the "Young Phoenix" strategist. Brown robe with green trim, dark scholar's cap, plain bold face with a wild black beard, a gourd at the waist. Holds a feather fan.
 Attack: raise the fan, sweep it forward to the right releasing a small orange fire-wind effect, effect at its largest, recover.
@@ -183,43 +185,43 @@ Attack: raise the fan, sweep it forward to the right releasing a small orange fi
 
 ### 오
 
-`huanggai` 황개
+`huanggai` 황개 ✅
 ```
 Character: Huang Gai, old loyal general. Bald head, full white beard, brown iron armor over a red robe with gold trim, old stern face. Weapon: iron whip (segmented steel rod).
 Attack: whip raised high overhead, strike down forward to the right, impact with a small spark burst, recover.
 ```
 
-`taishici` 태사자
+`taishici` 태사자 ✅
 ```
 Character: Taishi Ci, brave archer. Teal-green robe with red trim, leather armor, red headband, fierce face, black mustache. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`ganning` 감녕 🐎
+`ganning` 감녕 🐎 ✅
 ```
 Character: Gan Ning, former river pirate. Bare muscular arms, orange-red vest with gold trim, gold headband, small bells hanging from the belt, fierce face, no beard. Rides a brown horse. Weapon: battle axe.
 Attack: axe raised high, chop down forward to the right from the saddle with a slash arc, recover.
 ```
 
-`sunshangxiang` 손상향
+`sunshangxiang` 손상향 ✅
 ```
 Character: Sun Shangxiang, warrior princess. Pink-red outfit with gold trim, light silver armor pieces, long hair in a ponytail with a red ribbon, female face. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`zhouyu` 주유
+`zhouyu` 주유 ✅
 ```
 Character: Zhou Yu, handsome commander of Red Cliffs. Red robe with light gold trim, golden crown, calm handsome face, no beard. Weapon: straight sword.
 Attack: raise the sword, slash forward to the right releasing a small fire wave, fire at its largest, recover.
 ```
 
-`luxun` 육손
+`luxun` 육손 ✅
 ```
 Character: Lu Xun, young strategist. Red robe with gold trim, light leather armor, dark red cape, black crown cap, black mustache, calm face. Weapon: straight sword.
 Attack: raise the sword, slash forward to the right releasing a small fire wave, fire at its largest, recover.
 ```
 
-`sunce` 손책
+`sunce` 손책 ✅
 ```
 Character: Sun Ce, the "Little Conqueror". Golden armor over a red robe, red headband, fierce young face, no beard. Weapon: spear.
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
@@ -231,13 +233,13 @@ Character: Sun Quan, lord of Wu. Red robe with gold trim, leather armor, golden 
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`sunjian` 손견
+`sunjian` 손견 ✅
 ```
 Character: Sun Jian, the "Tiger of Jiangdong". Brown iron armor over a dark red robe with gold trim, red headband, full black beard, fierce face. Weapon: straight sword.
 Attack: sword raised, slash forward to the right with a white slash arc, recover.
 ```
 
-`lvmeng` 여몽
+`lvmeng` 여몽 ✅
 ```
 Character: Lu Meng, Wu general. Grey iron armor over an orange-red robe, white cape, iron helmet with a white plume, black mustache, calm face. Weapon: spear.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
@@ -555,7 +557,7 @@ Attack: axe raised high, chop down forward to the right with a slash arc, recove
 
 ### 병사 (장수보다 수수하게)
 
-`troop-sword` 검병
+`troop-sword` 검병 ✅
 ```
 Character: Generic Han foot soldier (swordsman). Grey iron lamellar armor over a red robe, grey iron helmet, black mustache, fierce face, round wooden shield. Weapon: plain sword. Less ornate than a general.
 Attack: shield forward, sword raised, slash forward to the right with a slash arc, recover.
@@ -567,19 +569,19 @@ Character: Generic Han foot soldier (spearman). Bronze-brown scale armor over a 
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 
-`troop-cavalry` 기병 🐎
+`troop-cavalry` 기병 🐎 ✅
 ```
 Character: Generic Han horseman. Brown leather armor over a dark red robe, grey iron helmet, black mustache, fierce face. Rides a plain brown horse. Weapon: plain sword. Less ornate than a general.
 Attack: sword raised, slash forward to the right from the saddle with a slash arc, recover.
 ```
 
-`troop-archer` 궁병
+`troop-archer` 궁병 ✅
 ```
 Character: Generic Han archer. Olive-green robe, brown leather armor, red headband, calm face, no beard. Weapon: plain bow, quiver on the back. Less ornate than a general.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`troop-strategist` 책사
+`troop-strategist` 책사 ✅
 ```
 Character: Generic Han junior strategist. Slate-blue robe with cream trim, dark scholar's cap, calm face, black goatee. Holds a bamboo scroll. Less ornate than a general.
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.

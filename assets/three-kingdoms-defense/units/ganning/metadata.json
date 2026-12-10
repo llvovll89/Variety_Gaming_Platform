@@ -1,0 +1,25 @@
+{
+  "id": "ganning",
+  "name": "감녕",
+  "role": "cavalry",
+  "grade": 3,
+  "density": 3,
+  "cell": [132, 120],
+  "render": [32, 40],
+  "pivot": [66, 119],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "maxColors": 48
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}

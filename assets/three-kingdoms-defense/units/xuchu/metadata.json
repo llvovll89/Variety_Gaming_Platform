@@ -1,0 +1,25 @@
+{
+  "id": "xuchu",
+  "name": "허저",
+  "role": "sword",
+  "grade": 3,
+  "density": 3,
+  "cell": [114, 120],
+  "render": [32, 40],
+  "pivot": [57, 119],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "maxColors": 48
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}

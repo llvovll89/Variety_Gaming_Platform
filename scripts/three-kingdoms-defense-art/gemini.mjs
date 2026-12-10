@@ -120,7 +120,8 @@ export function writeUnit(id, def, cut) {
   });
   const meta = {
     id, name: def.name, role: def.role, grade: def.grade,
-    density: D, cell: [cut.width, H], render: CELL, pivot: [cut.width / 2, H - 1],
+    // placed: 발 가운데를 여기서 이미 pivot에 놓았다. units.mjs가 발을 다시 찾으면 말이 달리는 장 등에서 잘못 짚어 인물이 튄다.
+    density: D, cell: [cut.width, H], render: CELL, pivot: [cut.width / 2, H - 1], placed: true,
     source: { pixel: 1, background: 'transparent', maxColors: 48 },
     anims: { idle: { frames: 4, fps: 4 }, attack: { frames: 4 } },
   };

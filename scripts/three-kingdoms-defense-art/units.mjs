@@ -52,6 +52,7 @@ export function loadDefs() {
  *   "anims": { "idle": { "frames": 4, "fps": 4 }, "attack": { "frames": 4 } },
  *   "portrait": "portrait.png",
  *   "pivotFix": { "attack/2": [x, y] } ← 자동으로 찾은 발 위치가 틀린 프레임만(정리한 뒤 그림의 화소)
+ *   "placed": true                   ← 프레임의 발이 이미 pivot에 놓여 있다(gemini.mjs가 자른 프레임). 발을 다시 찾지 않는다
  * }
  */
 export function readMeta(dir, defs) {
@@ -82,6 +83,7 @@ export function readMeta(dir, defs) {
   for (const k of Object.keys(anims)) if (!ROWS.includes(k)) errors.push(`모르는 동작 "${k}"(쓸 수 있는 것: ${ROWS.join(', ')})`);
   const src = { pixel: 'auto', background: 'auto', maxColors: 32, ...(m.source ?? {}) };
   if (src.maxColors < 4 || src.maxColors > 64) errors.push(`source.maxColors는 4~64예요(${src.maxColors})`);
+  if (m.placed && src.pixel !== 1) errors.push(`placed면 source.pixel이 1이어야 해요(${src.pixel}). 놓인 자리를 화소 그대로 옮기기 때문이에요`);
   return { meta: { ...m, density: d, cell, pivot, anims, source: src }, errors, warnings };
 }
 
@@ -101,21 +103,36 @@ export function packUnit(dir, defs) {
     else if (a.frames !== undefined && a.frames !== files[k].length) errors.push(`${k}: metadata는 ${a.frames}장, 폴더에는 ${files[k].length}장`);
   }
   for (const k of Object.keys(files)) if (k !== 'idle' && !meta.anims[k]) warnings.push(`${k}/ 프레임이 있는데 metadata anims에 없어요(그래도 싣는다)`);
+  const [cw, ch] = meta.cell, [px, py] = meta.pivot;
+  // placed 프레임은 칸 크기 그대로여야 pivot 자리가 맞는다(손으로 바꾼 한 장이나 예전 너비로 남은 metadata를 잡는다).
+  if (meta.placed) for (const [k, list] of Object.entries(files)) list.forEach((f, i) => {
+    const { w, h } = readPng(readFileSync(f));
+    if (w !== cw || h !== ch) errors.push(`${k}/${i}: placed인데 프레임이 ${w}×${h}예요(칸 ${cw}×${ch}). gemini.mjs로 다시 자르세요`);
+  });
   if (errors.length) return { errors, warnings };
 
   // 1) 장마다 정리. 첫 대기 그림에서 찾은 도트 크기를 모든 프레임에 쓴다.
-  const [cw, ch] = meta.cell, [px, py] = meta.pivot;
   const first = normalize(readPng(readFileSync(files.idle[0])), { background: meta.source.background, pixel: meta.source.pixel, maxW: cw, maxH: py + 1 });
   const pixel = first.notes.pixel, merge = first.notes.merged;
   const notes = { pixel, merge, fit: first.notes.fit, background: first.notes.background, removed: 0 };
   if (pixel > 1 && first.notes.fit < 0.85) warnings.push(`도트 격자가 흐릿해요(일치 ${first.notes.fit}). 진짜 도트 그림인지, 픽셀 크기를 source.pixel로 정해 주세요`);
   if (merge > 1) warnings.push(`그림이 칸(${cw}×${py + 1})보다 커서 ${merge}×${merge}점을 한 점으로 묶었어요. 디테일이 줄었으면 density를 올리거나 더 작은 그림을 쓰세요`);
-  const frames = {};
-  for (const [k, list] of Object.entries(files)) frames[k] = list.map((f, i) => {
-    const r = k === 'idle' && i === 0 ? first : normalize(readPng(readFileSync(f)), { background: meta.source.background, pixel, merge, maxW: cw, maxH: py + 1 });
-    notes.removed += r.notes.removed;
-    return r.img;
-  });
+  // placed(gemini.mjs가 자른 프레임)면 발을 다시 찾지 않는다: 원본 프레임의 pivot이 잘라낸 그림에서 어디인지만 옮겨 적는다.
+  // 다시 찾으면 말이 달리거나 창을 내지른 장에서 발을 잘못 짚어 프레임마다 인물이 좌우로 튄다.
+  const frames = {}, feet = {};
+  for (const [k, list] of Object.entries(files)) {
+    feet[k] = [];
+    frames[k] = list.map((f, i) => {
+      const r = k === 'idle' && i === 0 ? first : normalize(readPng(readFileSync(f)), { background: meta.source.background, pixel, merge, maxW: cw, maxH: py + 1 });
+      notes.removed += r.notes.removed;
+      if (meta.placed) {
+        if (r.origin) feet[k][i] = { x: px - r.origin[0], y: py - r.origin[1] };
+        else errors.push(`${k}/${i}: placed인데 그림을 묶었어요(프레임이 칸보다 커요). gemini.mjs로 다시 자르세요`);
+      }
+      return r.img;
+    });
+  }
+  if (errors.length) return { errors, warnings };
 
   // 2) 같은 팔레트.
   const all = Object.values(frames).flat();
@@ -129,7 +146,7 @@ export function packUnit(dir, defs) {
   const placed = {};
   for (const [k, list] of Object.entries(frames)) placed[k] = list.map((img, i) => {
     const fix = meta.pivotFix?.[`${k}/${i}`];
-    const foot = fix ? { x: fix[0], y: fix[1] } : footOf(img);
+    const foot = fix ? { x: fix[0], y: fix[1] } : (feet[k][i] ?? footOf(img));
     if (!foot) { errors.push(`${k}/${i}: 발을 찾지 못했어요`); return blank(cw, ch); }
     const out = blank(cw, ch), dx = px - foot.x, dy = py - foot.y;
     let lost = 0;
