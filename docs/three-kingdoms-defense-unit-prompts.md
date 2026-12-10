@@ -4,10 +4,10 @@
 
 ## 진행 상황 (다른 PC에서 이어 하기)
 
-- **넣은 장수 (2026-12-10, 73명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명). 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
+- **넣은 장수 (2026-12-10, 82명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명), 5차 9명(전설). 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
 - **다시 받을 것**: 책사, 클레오파트라. 책사는 두 번(`책사.png`, `책사v2.png`) 모두 대기 2·4번 칸에서 죽간이 빠졌다(공통 프롬프트에 무기 줄을 넣은 뒤에도). 지금은 v2 판을 쓰고 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 다음에는 `Character:` 줄 끝에 `He holds the bamboo scroll in his right hand in every frame, never empty-handed.`를 붙여 받는다. 클레오파트라는 「never empty-handed」 문장을 넣었는데도 대기 4번 칸에서 지팡이가 빠져 대기 3번을 2번으로 갈음했다. 형가는 대기 4칸 모두 단검이 안 보이지만 네 칸이 같아 깜빡이지 않으므로 그대로 둔다.
-- **남은 것**: 12명(✅ 없는 항목): 장비, 손권, 초선과 전설 9명.
-- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선. 그다음은 전설 9명(로빈 후드, 잭 더 리퍼, 잔 다르크, 아틸라(말), 윌리엄 텔, 칭기즈 칸(말), 나폴레옹, 살라딘, 사자심왕 리처드).
+- **남은 것**: 3명(✅ 없는 항목): 장비, 손권, 초선.
+- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선. 그다음은 다시 받을 책사·클레오파트라. 프롬프트는 85명 모두 나갔다.
 - **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
 - **받은 판 넣기**: 사용자가 판 폴더 경로를 알려 주면 아래 「순서」 6번을 돌리고, 검토판(`--preview`)을 보여 준 뒤, 게임 화면을 찍어 확인한다([three-kingdoms-defense-art.md](three-kingdoms-defense-art.md)의 「실제 게임 화면」). 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
@@ -497,25 +497,25 @@ Attack: pull the catapult lever, the arm swings, a stone flies off to the right,
 
 ### 전설
 
-`robinhood` 로빈 후드
+`robinhood` 로빈 후드 ✅
 ```
 Character: Robin Hood. Green hood and green tunic, brown leather armor, brown goatee, calm face. Weapon: longbow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`jack` 잭 더 리퍼
+`jack` 잭 더 리퍼 ✅
 ```
 Character: Jack the Ripper. Dark grey Victorian coat with dark red lining, black cape, black top hat, pale skin, black mustache, calm sinister face. Weapon: dagger.
 Attack: crouch with the dagger drawn back, quick lunge stab to the right, full extension with a thin red slash streak, recover.
 ```
 
-`joan` 잔 다르크
+`joan` 잔 다르크 ✅
 ```
 Character: Joan of Arc. Silver plate armor over a blue surcoat with pale gold trim, short brown bob hair, female face. Weapon: white banner on a pole with gold fleur-de-lis.
 Attack: raise the banner, sweep it forward to the right with a golden light wave, wave at its largest, recover.
 ```
 
-`attila` 아틸라 🐎
+`attila` 아틸라 🐎 ✅
 ```
 Character: Attila the Hun. Brown fur-trimmed robe, leather armor, red fur cap, black goatee, fierce face. Rides a brown horse. Weapon: composite bow, quiver.
 Attack: nock an arrow from the saddle, full draw aiming right, release with an arrow streak flying right, recover.
@@ -527,31 +527,31 @@ Character: King Arthur. Silver plate armor over a dark blue surcoat with gold tr
 Attack: sword raised, slash forward to the right with a bright white slash arc, recover.
 ```
 
-`williamtell` 윌리엄 텔
+`williamtell` 윌리엄 텔 ✅
 ```
 Character: William Tell. Red tunic with white trim, leather vest, green feathered cap, brown hair, full brown beard, calm face. Weapon: crossbow, quiver.
 Attack: raise the crossbow, aim right, shoot with a small bolt streak to the right, recover.
 ```
 
-`genghis` 칭기즈 칸 🐎
+`genghis` 칭기즈 칸 🐎 ✅
 ```
 Character: Genghis Khan. Blue Mongol robe with gold trim, leather lamellar armor, blue fur-trimmed cap, black goatee, fierce face. Rides a tan horse with a blue caparison. Weapon: composite bow, quiver.
 Attack: nock an arrow from the saddle, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`napoleon` 나폴레옹
+`napoleon` 나폴레옹 ✅
 ```
 Character: Napoleon Bonaparte. Dark blue military coat with gold trim, red cape, black bicorne hat, short dark hair, calm face, no beard. A small bronze field cannon stands beside him on his right.
 Attack: point forward commanding, the cannon fires with a flash and a smoke puff to the right, smoke at its largest, recover.
 ```
 
-`saladin` 살라딘
+`saladin` 살라딘 ✅
 ```
 Character: Saladin, the sultan. White robe with green trim, light gold armor, green cape, white hood-turban, full black beard, calm face. Weapon: scimitar (curved sword).
 Attack: scimitar raised, slash forward to the right with a white slash arc, recover.
 ```
 
-`richard` 사자심왕 리처드
+`richard` 사자심왕 리처드 ✅
 ```
 Character: Richard the Lionheart. Silver plate armor over a red surcoat with gold lions, silver helmet, ginger hair, full ginger beard, fierce face, shield. Weapon: battle axe.
 Attack: axe raised high, chop down forward to the right with a slash arc, recover.
