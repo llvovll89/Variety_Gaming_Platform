@@ -4,10 +4,10 @@
 
 ## 진행 상황 (다른 PC에서 이어 하기)
 
-- **넣은 장수 (2026-12-10, 43명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅: 화웅, 원소, 동탁, 안량, 공손찬, 진궁, 고순, 문추)과 서황 다시 받은 판. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
-- **다시 받을 것**: 책사. 두 번(`책사.png`, `책사v2.png`) 모두 대기 2·4번 칸에서 죽간이 빠졌다(공통 프롬프트에 무기 줄을 넣은 뒤에도). 그래서 지금은 v2 판을 쓰고 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 다음에는 `Character:` 줄 끝에 `He holds the bamboo scroll in his right hand in every frame, never empty-handed.`를 붙여 받는다.
-- **남은 것**: 42명(✅ 없는 항목).
-- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선, 춘추전국 10명(염파, 양유기, 형가, 오기(말), 백기(말), 이목, 손무, 손빈, 왕전, 오자서). 그다음은 초한·서양·전설 중 사용자가 고른다.
+- **넣은 장수 (2026-12-10, 73명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅 8명)과 서황 다시 받은 판, 4차 30명(춘추전국·초한·서양 각 10명). 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
+- **다시 받을 것**: 책사, 클레오파트라. 책사는 두 번(`책사.png`, `책사v2.png`) 모두 대기 2·4번 칸에서 죽간이 빠졌다(공통 프롬프트에 무기 줄을 넣은 뒤에도). 지금은 v2 판을 쓰고 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 다음에는 `Character:` 줄 끝에 `He holds the bamboo scroll in his right hand in every frame, never empty-handed.`를 붙여 받는다. 클레오파트라는 「never empty-handed」 문장을 넣었는데도 대기 4번 칸에서 지팡이가 빠져 대기 3번을 2번으로 갈음했다. 형가는 대기 4칸 모두 단검이 안 보이지만 네 칸이 같아 깜빡이지 않으므로 그대로 둔다.
+- **남은 것**: 12명(✅ 없는 항목): 장비, 손권, 초선과 전설 9명.
+- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선. 그다음은 전설 9명(로빈 후드, 잭 더 리퍼, 잔 다르크, 아틸라(말), 윌리엄 텔, 칭기즈 칸(말), 나폴레옹, 살라딘, 사자심왕 리처드).
 - **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
 - **받은 판 넣기**: 사용자가 판 폴더 경로를 알려 주면 아래 「순서」 6번을 돌리고, 검토판(`--preview`)을 보여 준 뒤, 게임 화면을 찍어 확인한다([three-kingdoms-defense-art.md](three-kingdoms-defense-art.md)의 「실제 게임 화면」). 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
@@ -311,61 +311,61 @@ Attack: spear pulled back, thrust forward to the right, full extension, recover.
 
 ### 춘추전국
 
-`lianpo` 염파
+`lianpo` 염파 ✅
 ```
 Character: Lian Po, veteran general of Zhao. Bronze-brown armor over a dark teal robe, iron helmet, old face with a full white beard. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
 ```
 
-`yangyouji` 양유기
+`yangyouji` 양유기 ✅
 ```
 Character: Yang Youji, legendary archer of Chu. Teal robe with gold trim, leather armor, teal headband, black mustache, calm face. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`jingke` 형가
+`jingke` 형가 ✅
 ```
 Character: Jing Ke, the assassin. White robe with teal trim, dark grey cape, hair in a topknot, black goatee, fierce face. Weapon: dagger.
 Attack: crouch with the dagger drawn back, quick lunge stab to the right, full extension with a thin slash streak, recover.
 ```
 
-`wuqi` 오기 🐎
+`wuqi` 오기 🐎 ✅
 ```
 Character: Wu Qi, Warring States general. Grey-bronze armor over a teal robe with gold trim, iron helmet, black mustache, fierce face. Rides a brown horse. Weapon: halberd (ji).
 Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
 ```
 
-`baiqi` 백기 🐎
+`baiqi` 백기 🐎 ✅
 ```
 Character: Bai Qi, the feared general of Qin. Black iron armor over a black robe, dark red cape, black helmet with a dark red plume, full black beard, fierce face. Rides a white horse with a black caparison. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
-`limu` 이목
+`limu` 이목 ✅
 ```
 Character: Li Mu, general of Zhao. Grey armor over a teal robe with gold trim, dark teal cape, iron helmet, full black beard, calm face. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`sunwu` 손무
+`sunwu` 손무 ✅
 ```
 Character: Sun Tzu, author of The Art of War. Beige robe with dark teal trim, dark scholar's cap, old wise face, long white beard. Holds a bamboo scroll.
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
 ```
 
-`sunbin` 손빈
+`sunbin` 손빈 ✅
 ```
 Character: Sun Bin, strategist of Qi. Teal robe with cream trim, dark scholar's cap, old face, white goatee. Weapon: crossbow.
 Attack: raise the crossbow, aim right, shoot with a small bolt streak to the right, recover.
 ```
 
-`wangjian` 왕전
+`wangjian` 왕전 ✅
 ```
 Character: Wang Jian, veteran general of Qin. Dark iron armor over a black robe, dark red cape, iron helmet, old face with a full white beard. Weapon: spear.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 
-`wuzixu` 오자서
+`wuzixu` 오자서 ✅
 ```
 Character: Wu Zixu, the general whose hair turned white overnight. White hair in a topknot, long white beard, bronze-brown armor over a teal robe with light gold trim, fierce face. Weapon: straight sword.
 Attack: sword raised, slash forward to the right with a white slash arc, recover.
@@ -373,61 +373,61 @@ Attack: sword raised, slash forward to the right with a white slash arc, recover
 
 ### 초한
 
-`fankuai` 번쾌
+`fankuai` 번쾌 ✅
 ```
 Character: Fan Kuai, butcher turned warrior. Bare muscular arms, brown leather vest with orange trim, orange headband, wild black beard, bold face. Weapon: sword and round shield.
 Attack: shield forward, sword raised, slash forward to the right with a slash arc, recover.
 ```
 
-`liubang` 유방
+`liubang` 유방 ✅
 ```
 Character: Liu Bang, founder of the Han dynasty. Red robe with gold trim, dark red crown, calm face, long black beard. Weapon: straight sword.
 Attack: raise the sword, slash forward to the right releasing a small red energy wave that flies right, recover.
 ```
 
-`yuji` 우희
+`yuji` 우희 ✅
 ```
 Character: Consort Yu, dancer and swordswoman. Crimson dress with gold trim, light shawl, black hair with hairpins, female face. Weapon: twin swords, one in each hand.
 Attack: dance-like spin with both swords, cross slash forward to the right with two slash arcs, recover.
 ```
 
-`yingbu` 영포 🐎
+`yingbu` 영포 🐎 ✅
 ```
 Character: Ying Bu, the tattooed general. Brown armor over a dark brown robe with orange trim, iron helmet, tattoo marks on the face, full black beard, fierce face. Rides a dark brown horse. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
-`hanxin` 한신
+`hanxin` 한신 ✅
 ```
 Character: Han Xin, supreme general of Han. Silver armor over an orange robe with light gold trim, dark red-brown cape, black lord's cap, black mustache, calm face. Weapon: straight sword.
 Attack: point the sword forward commanding, a small golden energy wave flies to the right, wave at its largest, recover.
 ```
 
-`fanzeng` 범증
+`fanzeng` 범증 ✅
 ```
 Character: Fan Zeng, Xiang Yu's old advisor. Dark brown robe with orange trim, dark crown cap, old face, long white beard, a gourd at the waist. Holds a bamboo scroll.
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
 ```
 
-`xiangyu` 항우 🐎
+`xiangyu` 항우 🐎 ✅
 ```
 Character: Xiang Yu, Hegemon-King of Western Chu. Black armor over a black robe with orange trim, dark red cape, black helmet with a dark red plume, bold mighty face, black mustache. Rides a black horse (Wuzhui) with a black caparison. Weapon: halberd (ji).
 Attack: halberd raised back, mighty swing forward from the saddle, full extension to the right with a slash arc, recover.
 ```
 
-`zifang` 장자방
+`zifang` 장자방 ✅
 ```
 Character: Zhang Liang (Zifang), Han strategist. Cream robe with orange trim, dark crown cap, calm face, black goatee. Holds a bamboo scroll.
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
 ```
 
-`jibu` 계포
+`jibu` 계포 ✅
 ```
 Character: Ji Bu, the man who never broke his word. Bald head, brown armor over a dark brown robe with orange trim, full black beard, fierce face. Weapon: spear.
 Attack: spear pulled back to the hip, thrust forward to the right, full extension, recover.
 ```
 
-`pengyue` 팽월
+`pengyue` 팽월 ✅
 ```
 Character: Peng Yue, guerrilla leader. Brown robe, leather armor, orange headband, black goatee, fierce face. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
@@ -435,61 +435,61 @@ Attack: nock an arrow, full draw aiming right, release with an arrow streak flyi
 
 ### 서양
 
-`leonidas` 레오니다스
+`leonidas` 레오니다스 ✅
 ```
 Character: Leonidas, king of Sparta. Bronze Corinthian helmet with a red crest, bronze cuirass, red tunic and red cape, round bronze shield, full dark beard, fierce face. Weapon: spear and shield.
 Attack: shield forward, spear raised overhand, thrust forward to the right past the shield, full extension, recover.
 ```
 
-`odysseus` 오디세우스
+`odysseus` 오디세우스 ✅
 ```
 Character: Odysseus, cunning Greek hero. Blue tunic with cream trim, leather armor, cream headband, brown hair, full brown beard, calm face. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`cleopatra` 클레오파트라
+`cleopatra` 클레오파트라 ✅
 ```
 Character: Cleopatra, queen of Egypt. White linen dress with teal trim, blue-and-gold striped nemes headdress, gold jewelry, black hair, tan skin, female face. Holds a golden staff.
 Attack: raise the staff, the tip glows, a small golden light burst flies to the right, recover.
 ```
 
-`hannibal` 한니발
+`hannibal` 한니발 ✅
 ```
 Character: Hannibal Barca, Carthaginian general. Bronze armor over a brown tunic with gold trim, bronze helmet, tan skin, full black beard, fierce face. Weapon: spear.
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
 ```
 
-`caesar` 카이사르
+`caesar` 카이사르 ✅
 ```
 Character: Julius Caesar. White toga with purple trim, purple cape, golden laurel wreath, short brown hair, calm face, no beard. Weapon: gladius (short sword).
 Attack: point the gladius forward commanding, a small golden energy wave flies to the right, wave at its largest, recover.
 ```
 
-`achilles` 아킬레우스
+`achilles` 아킬레우스 ✅
 ```
 Character: Achilles, greatest Greek hero. Golden armor over a cream tunic with blue trim, blue headband, blond hair, fierce handsome face, no beard, round shield. Weapon: spear and shield.
 Attack: shield forward, spear raised overhand, thrust forward to the right past the shield, full extension, recover.
 ```
 
-`alexander` 알렉산더 🐎
+`alexander` 알렉산더 🐎 ✅
 ```
 Character: Alexander the Great. Golden cuirass over a white tunic with blue trim, dark red cape, silver crested helmet with a white crest, blond hair, no beard. Rides a black horse (Bucephalus). Weapon: spear (xyston).
 Attack: spear pulled back, thrust forward to the right from the saddle, full extension, recover.
 ```
 
-`hector` 헥토르
+`hector` 헥토르 ✅
 ```
 Character: Hector, prince of Troy. Bronze armor over a dark red tunic with gold trim, bronze crested helmet with a dark crest, full dark beard, calm face, round shield. Weapon: spear and shield.
 Attack: shield forward, spear raised overhand, thrust forward to the right past the shield, full extension, recover.
 ```
 
-`scipio` 스키피오
+`scipio` 스키피오 ✅
 ```
 Character: Scipio Africanus, Roman general. Tan-bronze armor over a white tunic with red trim, red cape, helmet with a red plume, short brown hair, no beard, calm face. Weapon: gladius (short sword).
 Attack: sword raised, slash forward to the right with a white slash arc, recover.
 ```
 
-`archimedes` 아르키메데스
+`archimedes` 아르키메데스 ✅
 ```
 Character: Archimedes, Greek inventor. White robe with blue trim, bald head, long white beard, old face. A small wooden catapult device stands beside him on his right.
 Attack: pull the catapult lever, the arm swings, a stone flies off to the right, recover.

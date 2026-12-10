@@ -1,0 +1,25 @@
+{
+  "id": "achilles",
+  "name": "아킬레우스",
+  "role": "spear",
+  "grade": 4,
+  "density": 3,
+  "cell": [162, 120],
+  "render": [32, 40],
+  "pivot": [81, 119],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "maxColors": 48
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}

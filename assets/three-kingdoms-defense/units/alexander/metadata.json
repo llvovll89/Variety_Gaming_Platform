@@ -1,0 +1,25 @@
+{
+  "id": "alexander",
+  "name": "알렉산더",
+  "role": "cavalry",
+  "grade": 5,
+  "density": 3,
+  "cell": [174, 120],
+  "render": [32, 40],
+  "pivot": [87, 119],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "maxColors": 48
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "wuqi",
+  "name": "오기",
+  "role": "cavalry",
+  "grade": 4,
+  "density": 3,
+  "cell": [102, 120],
+  "render": [32, 40],
+  "pivot": [51, 119],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "maxColors": 48
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}
