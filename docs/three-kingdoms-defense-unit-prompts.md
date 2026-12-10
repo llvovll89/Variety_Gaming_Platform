@@ -4,10 +4,11 @@
 
 ## 진행 상황 (다른 PC에서 이어 하기)
 
-- **넣은 장수 (2026-12-10, 35명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병)과 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명). 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
-- **다시 받을 것**: 서황, 책사. 판의 대기 2·4번 칸에서 무기(도끼·죽간)가 빠져 있었다. 그래서 임시로 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 같은 대화에서 `Keep the same character and layout, fix: he must hold the same weapon in all 4 idle frames.`로 다시 받는다.
-- **남은 것**: 50명(✅ 없는 항목).
-- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선. 그다음은 군웅(여포 빼고), 그다음은 사용자가 고른다.
+- **넣은 장수 (2026-12-10, 43명)**: 1차 9명(조운, 여포, 관우, 하후돈, 유비, 제갈량, 조조, 아서 왕, 창병), 2차 26명(병사 4종 검병·궁병·기병·책사, 위·촉·오 장수 22명), 3차 8명(군웅: 화웅, 원소, 동탁, 안량, 공손찬, 진궁, 고순, 문추)과 서황 다시 받은 판. 아래 목록에 ✅로 표시했다. 원본 판(Gemini 그림)은 사용자 PC의 `Downloads/`(1차 `생성형 이미지/`, 2차부터 `삼국 디펜스 이미지/`)에만 있고, 저장소에는 잘린 프레임(`assets/three-kingdoms-defense/units/<id>/`)과 묶인 시트만 있다. 다시 자를 일이 없으면 원본은 필요 없다.
+- **다시 받을 것**: 책사. 두 번(`책사.png`, `책사v2.png`) 모두 대기 2·4번 칸에서 죽간이 빠졌다(공통 프롬프트에 무기 줄을 넣은 뒤에도). 그래서 지금은 v2 판을 쓰고 대기 1번은 0번, 3번은 2번 프레임을 복사해 숨쉬기가 거의 없다. 다음에는 `Character:` 줄 끝에 `He holds the bamboo scroll in his right hand in every frame, never empty-handed.`를 붙여 받는다.
+- **남은 것**: 42명(✅ 없는 항목).
+- **다음 차례**(사용자에게 완성본 프롬프트를 이미 줬는데 판이 아직 안 온 것): 장비, 손권, 초선, 춘추전국 10명(염파, 양유기, 형가, 오기(말), 백기(말), 이목, 손무, 손빈, 왕전, 오자서). 그다음은 초한·서양·전설 중 사용자가 고른다.
+- **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
 - **받은 판 넣기**: 사용자가 판 폴더 경로를 알려 주면 아래 「순서」 6번을 돌리고, 검토판(`--preview`)을 보여 준 뒤, 게임 화면을 찍어 확인한다([three-kingdoms-defense-art.md](three-kingdoms-defense-art.md)의 「실제 게임 화면」). 그다음 `npx tsc -b`, `npm run lint`, `npm test`.
 - **파일 이름**: id(`lubu.png`)나 한글 이름(`여포.png`, `아서왕.png`) 모두 된다. 이름 뒤 말은 뗀다(`관우 말.png`). 같은 장수 판이 여럿이면 가장 최근 파일을 쓴다. 이름이 데이터와 다르면(2차 때 `감념`·`보병`) 사용자 폴더는 그대로 두고 저장소 밖 임시 폴더에 복사해 이름을 고친 뒤 자른다.
@@ -47,6 +48,7 @@ Layout (very important):
   3 = base pose, 4 = breathing in slightly higher).
 - Bottom row: ATTACK 4 frames as described at the end.
 - Same character size in every frame. Feet on the same baseline in each row.
+- The character holds the same weapon (or held item) in all 4 idle frames.
 - Each figure (including weapon, horse and effects) stays inside its own cell,
   never touching or overlapping neighbors.
 - Flat solid #FF00FF background. No text, no labels, no ground shadow, no border.
@@ -247,19 +249,19 @@ Attack: spear pulled back to the hip, thrust forward to the right, full extensio
 
 ### 군웅
 
-`huaxiong` 화웅
+`huaxiong` 화웅 ✅
 ```
 Character: Hua Xiong, Dong Zhuo's fierce general. Dark purple-grey armor over a brown robe, horned helmet, full black beard, fierce face. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right with a slash arc, recover.
 ```
 
-`yuanshao` 원소
+`yuanshao` 원소 ✅
 ```
 Character: Yuan Shao, proud noble warlord. Golden armor over a lavender robe, purple cape, golden crown, calm proud face, black goatee. Weapon: bow, quiver on the back.
 Attack: nock an arrow, full draw aiming right, release with an arrow streak flying right, recover.
 ```
 
-`dongzhuo` 동탁
+`dongzhuo` 동탁 ✅
 ```
 Character: Dong Zhuo, the tyrant. Very fat with a big belly, purple robe with gold trim, golden crown, fierce greedy face, full black beard. Weapon: straight sword.
 Attack: sword raised, heavy slash forward to the right with a slash arc, recover.
@@ -271,13 +273,13 @@ Character: Diaochan, the legendary beauty. Pink flowing dress with pale pink tri
 Attack: dance-like spin, sweep the fan forward to the right releasing pink petals, petals at their largest, recover.
 ```
 
-`yanliang` 안량 🐎
+`yanliang` 안량 🐎 ✅
 ```
 Character: Yan Liang, Yuan Shao's champion. Dark red armor over a crimson robe with gold trim, iron helmet, full black beard, fierce face. Rides a dark brown horse. Weapon: glaive (guandao).
 Attack: blade raised high, big diagonal slash forward to the right from the saddle with a slash arc, recover.
 ```
 
-`gongsunzan` 공손찬 🐎
+`gongsunzan` 공손찬 🐎 ✅
 ```
 Character: Gongsun Zan, the "White Horse General". Silver armor over a white robe with purple trim, silver helmet, black goatee, fierce face. Rides a white horse with a white caparison. Weapon: bow, quiver on the back.
 Attack: nock an arrow from the saddle, full draw aiming right, release with an arrow streak flying right, recover.
@@ -289,19 +291,19 @@ Character: Lu Bu, the mightiest warrior. Gold plate armor, purple robe, red cape
 Attack: halberd raised back, swing forward from the saddle, full extension to the right with a slash arc, recover.
 ```
 
-`chengong` 진궁
+`chengong` 진궁 ✅
 ```
 Character: Chen Gong, loyal strategist. Dark purple robe with gold trim, dark scholar's cap, old face, long black beard. Holds a bamboo scroll.
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
 ```
 
-`gaoshun` 고순
+`gaoshun` 고순 ✅
 ```
 Character: Gao Shun, commander of the elite Trap Breakers. Dark iron armor over a dark purple robe, iron helmet, round shield, black mustache, fierce face. Weapon: spear and shield.
 Attack: shield forward, spear pulled back, thrust forward to the right past the shield, full extension, recover.
 ```
 
-`wenchou` 문추
+`wenchou` 문추 ✅
 ```
 Character: Wen Chou, Yuan Shao's champion. Dark red-brown armor, horned helmet, wild black beard, bold face. Weapon: spear.
 Attack: spear pulled back, thrust forward to the right, full extension, recover.
