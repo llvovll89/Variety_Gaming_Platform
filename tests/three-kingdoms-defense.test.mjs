@@ -636,7 +636,7 @@ test('the opening gold comes over the first six waves, the first five pay their 
   const carried = wave => E.makeWave(w, wave).reduce((t, sp) => t + (sp.gold ?? 0), 0);
   assert.equal(carried(D.FLAT_ALLOWANCE_WAVES), 0);
   assert.equal(carried(D.FLAT_ALLOWANCE_WAVES + 1), D.ALLOWANCE);
-  assert.equal(carried(15), D.ALLOWANCE);
+  { const t = E.waveTrait(w, 15); assert.equal(carried(15), D.ALLOWANCE + (t ? t.gold ?? D.TRAIT_GOLD : 0)); }
   w.wave = D.FLAT_ALLOWANCE_WAVES + 1;
   place(w, 'zhugeliang', 3, 3);
   E.startBattle(w);
@@ -1814,4 +1814,26 @@ test('a run that fells bosses is offered stratagems for them', () => {
   assert.ok(s.stats.bosses > 0, `the bot fells a boss in the quick mode (reached wave ${s.wave})`);
   // 마지막 웨이브의 우두머리는 쓰러뜨리면 판이 끝나 책략이 없다.
   assert.equal(chosen, s.stats.bosses - (s.phase === 'won' ? 1 : 0), 'one offer per boss');
+});
+
+test('wave traits: known ahead from the seed, never on a boss wave or before they open, and they change that wave only', () => {
+  const s = E.newRun('easy', 9);
+  const traits = [];
+  for (let w = 1; w <= 110; w++) {
+    const t = E.waveTrait(s, w);
+    if (w < D.TRAIT_FROM || D.bossesOf(w, 'easy').length) assert.equal(t, null, `wave ${w}`);
+    if (t) traits.push([w, t]);
+    assert.equal(E.waveTrait(s, w), t, 'the same answer every time');
+  }
+  assert.ok(traits.length >= 15 && traits.length <= 55, `about a third of the waves: ${traits.length}`);
+  assert.ok(new Set(traits.map(x => x[1].id)).size === D.WAVE_TRAITS.length, 'every trait shows up over a run');
+  const find = id => traits.find(x => x[1].id === id)[0];
+  const plain = (() => { for (let w = D.TRAIT_FROM; w <= 110; w++) if (!E.waveTrait(s, w) && !D.bossesOf(w, 'easy').length) return w; })();
+  const carried = w => E.makeWave(structuredClone(s), w).reduce((n, sp) => n + (sp.gold ?? 0), 0);
+  assert.equal(carried(plain), D.ALLOWANCE);
+  assert.equal(carried(find('iron')), D.ALLOWANCE + D.TRAIT_GOLD, 'a trait wave carries more gold');
+  assert.equal(carried(find('supply')), D.ALLOWANCE + 6);
+  assert.ok(E.makeWave(structuredClone(s), find('iron')).every(sp => sp.hpx === 1.35));
+  assert.ok(E.makeWave(structuredClone(s), find('rush')).every(sp => sp.spx === 1.25));
+  assert.ok(E.makeWave(structuredClone(s), plain).every(sp => sp.hpx === undefined && sp.spx === undefined));
 });

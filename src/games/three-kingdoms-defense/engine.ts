@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, BOONS, BOON_BY_ID, BOON_CHOICES, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -44,6 +44,8 @@ export interface Enemy {
   gold?: number;
   /** 적 등급(ENEMY_TIERS, 없으면 일반). */
   tier?: number;
+  /** 전황이 곱하는 걸음(급습). */
+  spx?: number;
 }
 export const enemyPos = (e: Enemy) => pathPoint(e.d);
 /** 적의 병과(상성). */
@@ -507,6 +509,14 @@ export function waveClass(s: Pick<RunState, 'classSeed'>, wave: number): EnemyCl
   h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return open[(h >>> 0) % open.length];
 }
+/** 그 웨이브의 전황(없으면 null). 판 난수를 쓰지 않아 미리 알 수 있다. 우두머리 웨이브와 TRAIT_FROM 앞에는 없다. */
+export function waveTrait(s: Pick<RunState, 'classSeed' | 'difficulty'>, wave: number): WaveTrait | null {
+  if (wave < TRAIT_FROM || bossesOf(wave, s.difficulty).length > 0) return null;
+  let h = Math.imul((s.classSeed ?? 0) ^ 0x51ed270b ^ Math.imul(wave, 0x7feb352d), 0x846ca68b);
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+  h >>>= 0;
+  return h % 3 === 0 ? WAVE_TRAITS[(h >>> 8) % WAVE_TRAITS.length] : null;
+}
 /** 웨이브에서 그 웨이브 병종이 차지하는 몫. 나머지는 열린 병종이 고루 섞인다. */
 export const MAIN_SHARE = 0.75;
 /** 적 하나의 평균 체력(1웨이브 기준). 웨이브의 체력 총량을 맞추는 데 쓴다. 병종에 따라 마릿수가 바뀐다. */
@@ -521,7 +531,8 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
   const spawns: Spawn[] = [];
   const bosses = bossesOf(wave, s.difficulty);
   const boss = bosses.length > 0;
-  const count = Math.round((10 + Math.floor((wave - 1) / 4)) * (boss ? 0.5 : 1) * DIFFICULTIES[s.difficulty].count);
+  const trait = waveTrait(s, wave);
+  const count = Math.round((10 + Math.floor((wave - 1) / 4)) * (boss ? 0.5 : 1) * DIFFICULTIES[s.difficulty].count * (trait?.count ?? 1));
   const duration = count * Math.max(0.5, 1 - (wave - 1) * 0.005);
   const main = waveClass(s, wave), open = classesBy(wave);
   const kinds: EnemyKind[] = [];
@@ -540,11 +551,13 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
     if (ENEMIES[sp.kind].boss) continue;
     for (let t = ENEMY_TIERS.length - 1; t >= 1; t--) if (rand(s) < tierChance(t, wave)) { sp.tier = t; break; }
   }
-  // 6웨이브부터는 웨이브 수입을 적들이 나눠 들고 온다(쓰러뜨려야 받는다). 금 1씩 고르게 흩어 둔다.
-  if (wave > FLAT_ALLOWANCE_WAVES) for (let k = 0; k < ALLOWANCE; k++) {
-    const sp = spawns[Math.floor(((k + 0.5) * spawns.length) / ALLOWANCE)];
+  // 6웨이브부터는 웨이브 수입을 적들이 나눠 들고 온다(쓰러뜨려야 받는다). 금 1씩 고르게 흩어 둔다. 전황 웨이브는 더 들고 온다.
+  const carried = ALLOWANCE + (trait ? trait.gold ?? TRAIT_GOLD : 0);
+  if (wave > FLAT_ALLOWANCE_WAVES) for (let k = 0; k < carried; k++) {
+    const sp = spawns[Math.floor(((k + 0.5) * spawns.length) / carried)];
     sp.gold = (sp.gold ?? 0) + 1;
   }
+  if (trait?.hp || trait?.speed) for (const sp of spawns) { if (trait.hp) sp.hpx = trait.hp; if (trait.speed) sp.spx = trait.speed; }
   return spawns;
 }
 
@@ -992,11 +1005,11 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
   while (s.spawnIdx < s.spawns.length && s.spawns[s.spawnIdx].at <= s.time) {
     const sp = s.spawns[s.spawnIdx++];
     const wave = sp.wave ?? s.wave;
-    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty) * ENEMY_TIERS[sp.tier ?? 0].hp;
+    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty) * ENEMY_TIERS[sp.tier ?? 0].hp * (sp.hpx ?? 1);
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
       stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave, gold: sp.gold,
-      ...(sp.tier ? { tier: sp.tier } : {}), ...(sp.cls ? { cls: sp.cls } : {}),
+      ...(sp.tier ? { tier: sp.tier } : {}), ...(sp.cls ? { cls: sp.cls } : {}), ...(sp.spx ? { spx: sp.spx } : {}),
     });
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
@@ -1004,7 +1017,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
   for (const e of s.enemies) {
     if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, goldChance, false, e.burnBy);
     if (e.hp <= 0 || e.stunUntil > s.time) continue;
-    const v = ENEMIES[e.kind].speed * ENEMY_TIERS[e.tier ?? 0].speed * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
+    const v = ENEMIES[e.kind].speed * ENEMY_TIERS[e.tier ?? 0].speed * (e.spx ?? 1) * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
     e.d = e.charmUntil > s.time ? Math.max(-SPAWN_LEAD, e.d - v * CHARM_WALK * dt) : e.d + v * dt;
   }
   const pos: Pos = new Map(s.enemies.map(e => [e, pathPoint(e.d)]));

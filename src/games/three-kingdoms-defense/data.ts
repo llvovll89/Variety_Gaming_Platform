@@ -982,7 +982,21 @@ export const BOSS_LEAK = 60;
  * 나올 적 하나. wave는 몇 웨이브 적인지(「다음 웨이브」로 앞당기면 앞 웨이브의 남은 적과 한 줄에 선다. 없으면 지금 웨이브).
  * gold는 이 적이 들고 오는 웨이브 수입 몫(쓰러뜨리면 받는다), tier는 적 등급(ENEMY_TIERS, 없으면 일반).
  */
-export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number; tier?: number; /** 우두머리의 병과(그 웨이브 병과). */ cls?: EnemyClass }
+export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: number; tier?: number; /** 우두머리의 병과(그 웨이브 병과). */ cls?: EnemyClass; /** 전황이 곱하는 체력·걸음(WAVE_TRAITS). */ hpx?: number; spx?: number }
+
+/**
+ * 전황(2026-12-11, 사용자: 「게임적으로 더」): 우두머리가 없는 웨이브 셋에 하나꼴로(TRAIT_FROM웨이브부터) 그 웨이브만의 사정이 붙는다.
+ * 어느 웨이브에 무엇이 붙는지는 판 씨앗으로 정해져 미리 예고한다(waveTrait). 전황 웨이브는 금을 TRAIT_GOLD만큼 더 들고 온다(보급대는 더 많이).
+ */
+export interface WaveTrait { id: string; name: string; hanja: string; text: string; hp?: number; speed?: number; count?: number; gold?: number }
+export const TRAIT_FROM = 8;
+export const TRAIT_GOLD = 2;
+export const WAVE_TRAITS: readonly WaveTrait[] = [
+  { id: 'iron', name: '철갑', hanja: '鐵', text: '적 체력 +35%', hp: 1.35 },
+  { id: 'rush', name: '급습', hanja: '急', text: '적 걸음 +25%', speed: 1.25 },
+  { id: 'horde', name: '대군', hanja: '衆', text: '적 수 +40%', count: 1.4 },
+  { id: 'supply', name: '보급대', hanja: '糧', text: '금을 6 더 들고 온다', gold: 6 },
+];
 
 /**
  * 난이도(참고 게임처럼 둘 다 110웨이브). 쉬움은 바탕 체력이 어려움의 78%이고 후반 가중도 작다(마지막 웨이브에서 어려움의 66%).
@@ -999,7 +1013,7 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
  */
 const HARD_HP = 0.6;
 const EASY_HP = 0.469;
-const QUICK_HP = 0.8;
+const QUICK_HP = 0.9;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 /**
  * 후반 가중(2026-12-11): 이 웨이브부터 마지막 웨이브까지 적 체력이 곧게 더 붙어 마지막에 (1 + late)배가 된다.
@@ -1012,7 +1026,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.9, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 2, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
   hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 2.3, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
   // 단판(2026-12-11, 사용자: 한 판 40~70분은 휴대폰에서 끝까지 가기 어렵다): 황건적 구간 30웨이브만. 20웨이브에 장보·장량, 30웨이브에 장각.
   // 본편 곡선으로는 30웨이브가 너무 쉬워 바탕 체력을 올렸다(QUICK_HP, 봇으로 맞춘다). 후반 가중은 쓰지 않는다(LATE_FROM보다 짧다).

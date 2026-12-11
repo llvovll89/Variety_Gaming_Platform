@@ -839,3 +839,8 @@
   .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]):hover em { white-space: normal; }
   .td-premium .td-boon b { color: var(--p-gold-hi); }
 }
+
+/* ── 전황(2026-12-11): 예고 칩·현판·웨이브 알림에 붉은 꼬리표. ── */
+.td-premium :is(.td-next-trait, .td-wave-trait) { align-self: center; margin-left: 4px; padding: 1px 7px; border-radius: 9px; font: 700 11px/1.5 var(--p-sans); font-style: normal; color: #f6ecd2; background: var(--p-crimson); box-shadow: inset 0 0 0 1px rgb(216 189 124 / 0.5); white-space: nowrap; }
+.td-premium .td-wave-trait { margin-left: 8px; }
+.td-premium .td-wavecall-trait { margin-top: 3px; padding: 2px 10px; border-radius: 10px; font: 700 12px var(--p-sans); color: #f6ecd2; background: var(--p-crimson); }
