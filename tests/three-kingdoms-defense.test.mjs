@@ -1752,3 +1752,18 @@ test('merging generals spares one that has a twin, so a pair can still become a 
   s.bench[4] = { uid: s.nextUid++, id: D.generalsOf(3)[3].id, grade: 3, cd: 0 };
   assert.ok(!E.mergePartners(s, bench(2)).some(l => s.bench[l.i].id === a.id), 'with enough others, the twins are left alone');
 });
+
+test('the quick mode is thirty Yellow Turban waves that end with Zhang Jiao, tougher than easy and with no late weighting', () => {
+  const q = D.DIFFICULTIES.quick;
+  assert.equal(q.waves, 30);
+  assert.deepEqual(D.bossesOf(30, 'quick'), ['zhangjiao'], 'the last wave is Zhang Jiao');
+  assert.deepEqual(D.bossesOf(20, 'quick'), ['zhangbao', 'zhangliang'], 'his brothers come together the wave before');
+  assert.equal(D.bossesOf(10, 'quick').length, 1);
+  assert.deepEqual(D.bossesOf(110, 'easy'), [D.FINAL_BOSS], 'the campaign still ends with Meng Huo');
+  assert.equal(D.waveName(30, 'quick'), '천공장군 장각');
+  for (let w = 1; w <= 30; w++) assert.equal(D.factionOf(w).id, 'huangjin');
+  assert.ok(Number.isFinite(D.hpScale(30, 'quick')) && D.hpScale(30, 'quick') > D.hpScale(30, 'easy'), 'no late weighting, a higher base');
+  const s = E.newRun('quick', 3);
+  assert.equal(s.waves, 30);
+  assert.ok(S.loadRun(JSON.stringify({ v: 7, run: s })), 'a quick run saves and loads');
+});

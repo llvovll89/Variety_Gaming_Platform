@@ -55,7 +55,7 @@ import './hud.css';
 const GAME_ID = 'three-kingdoms-defense';
 /** 마지막으로 고른 난이도. */
 const DIFF_KEY = gameStorageKey(GAME_ID, 'difficulty');
-const readDifficulty = (): Difficulty => (safeGetItem(DIFF_KEY) === 'hard' ? 'hard' : 'easy');
+const readDifficulty = (): Difficulty => { const d = safeGetItem(DIFF_KEY); return d === 'hard' || d === 'quick' ? d : 'easy'; };
 /** 빠르기: F나 단추를 누를 때마다 돈다. */
 const SPEEDS = [1, 2, 3] as const;
 /** 확대·축소 단추·단축키 한 번의 배율. */
@@ -2182,7 +2182,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <ResultPanel
             titleId={resultTitle}
             eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제1장 난세 평정`}
-            headline={s.phase === 'won' ? '맹획을 쓰러뜨렸습니다. 난세 평정!'
+            headline={s.phase === 'won' ? (s.difficulty === 'quick' ? '장각을 쓰러뜨렸습니다. 황건 토벌!' : '맹획을 쓰러뜨렸습니다. 난세 평정!')
               : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
               : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
             score={{ value: scoreOf(s), unit: '점' }}
