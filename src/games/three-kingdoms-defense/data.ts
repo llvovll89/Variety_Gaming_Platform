@@ -1111,6 +1111,11 @@ export const synergyAmount = (count: number) => (count < SYNERGY_MIN ? 0 : count
  * 2026-12-11까지는 「적을 쓰러뜨리면 amount 확률로 금 +1」이었다. 적 수가 웨이브마다 늘어 통일하면 웨이브 수입(5)의 네댓 배가 들어왔고,
  * 봇에 그 금을 주면 어려움 평정이 3% → 87%였다(사용자: 「군웅 덱 가면 금 빨리 캐고」, 「고대·전설이 너무 많이 나오고 너무 빨리 끝나」).
  */
+/**
+ * 스킬(원소·조조·손권·손견·클레오파트라·로빈 후드)로 받는 금은 한 웨이브에 모두 합쳐 이만큼까지다(2026-12-11, 사용자: 「금 주는 스킬을 줄이자」).
+ * 각성한 원소 하나가 웨이브마다 금 17쯤(웨이브 수입 5의 세 배)을 벌었고, 스킬 대기 감소가 붙으면 더 벌었다.
+ */
+export const SKILL_GOLD_CAP = 4;
 export const synergyGold = (amount: number) => (amount <= 0 ? 0 : Math.max(1, Math.round(amount * 8)));
 /** 시너지 하나를 글로(amount는 synergyAmount 값). */
 export function describeSynergy(stat: SynergyStat, amount: number): string {

@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, synergyGold, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -124,6 +124,8 @@ export interface RunState {
   dealt?: Record<string, Dealt>;
   /** 고른 책략(id별 횟수). 예전 저장본에는 없다. */
   boons?: Record<string, number>;
+  /** 이번 웨이브에 스킬로 받은 금(SKILL_GOLD_CAP까지). wave가 바뀌면 다시 센다. 예전 저장본에는 없다. */
+  skillGold?: { wave: number; got: number };
   /** 고르기를 기다리는 책략 묶음(앞에서부터 고른다). 우두머리를 쓰러뜨릴 때마다 하나씩 쌓인다. */
   offers?: string[][];
 }
@@ -935,8 +937,14 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
     s.fx.push({ kind: 'text', x: castle.x, y: castle.y, text: `+${sk.heal}`, at: s.time, tone: 'heal' });
   }
   if (sk.gold) {
-    s.gold += sk.gold;
-    s.fx.push({ kind: 'text', x: cx, y: cy - 0.6, text: `+${sk.gold}`, at: s.time, tone: 'gold' });
+    // 스킬 금은 웨이브마다 SKILL_GOLD_CAP까지(다 받았으면 금만 빠지고 스킬의 나머지는 그대로 나간다).
+    if (s.skillGold?.wave !== s.wave) s.skillGold = { wave: s.wave, got: 0 };
+    const gold = Math.min(sk.gold, SKILL_GOLD_CAP - s.skillGold.got);
+    if (gold > 0) {
+      s.skillGold.got += gold;
+      s.gold += gold;
+      s.fx.push({ kind: 'text', x: cx, y: cy - 0.6, text: `+${gold}`, at: s.time, tone: 'gold' });
+    }
   }
 
   const ev = tech ? { ev: tech.id } : {};
