@@ -37,11 +37,11 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, CLASS_ORDER, COUNTER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, BOON_BY_ID, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
+  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, BOON_BY_ID, TRAIT_FROM, WAVE_TRAITS, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
-  analyze, chooseBoon, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
+  analyze, chooseBoon, waveTrait, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
   ADVANCE_DELAY, MAIN_SHARE, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, undoUpgrade, unitAt, unitName, unitValue, upgrade, upgradeCost, upgradeRefund, waveClass,
   type Analysis, type Dealt, type Loc, type RunState, type Unit,
 } from './engine';
@@ -80,13 +80,14 @@ const arriveMs = (grade: number) => (grade >= MAX_GRADE - 1 ? 3200 : 2400);
  * 띄워 두는 시간은 CSS 애니메이션(2.2초)이 정하고, 끝나면 onDone. 일시정지·도움말·각성 알림에 가려진 동안은
  * 애니메이션을 멈춰 두었다가 이어 간다(타이머로 재면 가려졌다 다시 뜰 때 짧게 잘렸다).
  */
-function WaveCall({ wave, cls, bosses, hold, onDone }: { wave: number; cls: string; bosses: string[]; hold: boolean; onDone: () => void }) {
+function WaveCall({ wave, cls, bosses, trait, hold, onDone }: { wave: number; cls: string; bosses: string[]; trait?: string; hold: boolean; onDone: () => void }) {
   return (
     <div className="td-wavecall" role="status" data-boss={bosses.length > 0 || undefined} data-hold={hold || undefined}
       onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
       <span className="td-wavecall-seal" lang="zh-Hant" aria-hidden="true">第{wave}波</span>
       <b>{wave}웨이브</b>
       <span className="td-wavecall-sub">{bosses.length > 0 ? `우두머리 ${bosses.join('·')} 등장!` : `${cls} 부대가 몰려옵니다`}</span>
+      {trait && <span className="td-wavecall-trait">{trait}</span>}
     </div>
   );
 }
@@ -143,6 +144,7 @@ const HELP_PAGES = [
       <li>같은 장수 {MYTH_COUNT}명이 모이면(잠근 유닛 빼고) 저절로 ★7 신화가 돼요. 희귀·전설·고대 모두 되고, 공격력이 제 등급의 {MYTH_ATK}배, 사거리가 {MYTH_RANGE}배가 되며 특급 스킬이 열려요. 아끼는 장수는 잠가 두면 합성 재료로 쓰이지 않아요.</li>
       <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 그 등급을 합칠 수 있는 만큼 한꺼번에 합쳐요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
       <li>합성대의 「자동」을 켜면 뽑을 때마다 같은 등급 병사 셋을 알아서 합쳐요. 장수와 잠근 유닛은 건드리지 않아요.</li>
+      <li>{TRAIT_FROM}웨이브부터는 가끔 「전황」이 붙어요: {WAVE_TRAITS.map(x => `${x.name}(${x.text})`).join(', ')}. 다음 웨이브 예고에 미리 보이고, 전황 웨이브는 금을 더 들고 와요.</li>
       <li>우두머리를 쓰러뜨리면 「책략」 셋 가운데 하나를 골라요. 공격력·공격 속도 같은 책략은 고를 때마다 쌓이고, 군자금·초현 같은 책략은 바로 받아요.</li>
       <li>특정 유닛을 중심으로 합치려면 그 유닛을 고르고 「합성」(C)을 눌러요(같은 유닛, 같은 병종, 대기열 순으로 둘을 골라요).</li>
       <li>「잠금」(L)한 유닛은 합성 재료로 쓰이지 않아요. 「판매」(X)하면 등급에 따라 {SELL_VALUE.join('·')}금을 돌려받아요. 장수(희귀 이상)는 실수로 팔지 않게 한 번 더 눌러야 팔려요.</li>
@@ -1884,12 +1886,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   let bossWave = plan ? s.wave : s.wave + 1;
   while (bossWave < s.wave + BOSS_AHEAD && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
   const bosses = bossWave <= s.waves || s.endless ? bossesOf(bossWave, s.difficulty) : [];
+  const nextTrait = nextCls ? waveTrait(s, nextWave) : null;
+  const nowTrait = battling ? waveTrait(s, s.wave) : null;
   const nextChip = (cls: string) => nextCls && against && (
     <p className={`td-next ${cls}`} data-cls={nextCls} title={`${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join('·')}이 ${nextBoss ? '우두머리에게 2.2배' : '1.6배'}, ${against.weak.map(r => ROLES[r].name).join('·')}은 ${nextBoss ? '0.2배' : '0.6배'}`}>
       <span className="td-next-label">{plan ? '이번' : '다음'} 웨이브</span>
       <b>{ENEMY_CLASSES[nextCls].name}</b>
       <small className="td-next-up">{against.strong.map(r => ROLES[r].name).join('·')}▲</small>
       <small className="td-next-down">{against.weak.map(r => ROLES[r].name).join('·')}▼</small>
+      {nextTrait && <small className="td-next-trait" title={nextTrait.text}>{nextTrait.name}</small>}
     </p>
   );
 
@@ -1943,7 +1948,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <div className="td-wave" data-faction={factionOf(s.wave).id} data-phase={battling ? 'battle' : 'plan'}>
           {inExtra(s)
             ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty)}</span></h1>
-            : <h1><b>{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span></h1>}
+            : <h1><b>{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span>{nowTrait && <em className="td-wave-trait" title={nowTrait.text}>{nowTrait.name}</em>}</h1>}
           {/* 판이 길어(110웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
           <ol className="td-scroll" aria-hidden="true">
             {Array.from({ length: BOSS_EVERY }, (_, i) => (inExtra(s) ? s.wave - ((s.wave - s.waves - 1) % BOSS_EVERY) : s.wave - ((s.wave - 1) % BOSS_EVERY)) + i).map(w => (
@@ -2003,6 +2008,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           ) : hint && !dragging && <p className="td-hint">{hint}</p>}
           {waveCall !== null && (
             <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)}
+              trait={(t => (t ? `전황 「${t.name}」 · ${t.text}` : undefined))(waveTrait(s, waveCall))}
               hold={paused || help || awakenQueue.length > 0 || arrive !== null} onDone={endWaveCall} />
           )}
           {advancing && waveCall === null && !lastWave && !paused && !help && awakenQueue.length === 0 && (
@@ -2287,6 +2293,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               { label: '각성 장수', value: s.awakened.length ? s.awakened.map(id => UNIT_BY_ID[id].name).join(', ') : '없음' },
               { label: '연의 사건', value: s.stats.events.length ? s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name).join(', ') : '없음' },
               { label: '펼친 진형', value: s.stats.formations.length ? s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name).join(', ') : '없음' },
+              { label: '고른 책략', value: Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`).join(', ') || '없음' },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
             primary={s.phase === 'won' ? { label: '추가 웨이브 이어 싸우기', onClick: doEndless } : { label: againLabel, onClick: again }}
