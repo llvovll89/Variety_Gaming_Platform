@@ -14,7 +14,7 @@
 .hub-top,.hub-main,.hub-foot{width:min(1320px,calc(100% - 64px - env(safe-area-inset-left) - env(safe-area-inset-right)));margin-inline:auto}
 .hub-top{display:flex;align-items:center;gap:36px;height:76px;border-bottom:1px solid var(--line)}
 .hub-logo{font-family:"Gasoek One",Pretendard,sans-serif;font-size:19px;line-height:1.2;letter-spacing:-.2px;white-space:nowrap}
-.hub-find{display:inline-flex;align-items:center;gap:8px;background:none;min-height:44px;padding:0;font-size:13px;font-weight:600}
+.hub-find{display:inline-flex;align-items:center;gap:8px;background:none;min-height:44px;padding:0;font-size:13px;font-weight:600;white-space:nowrap}
 .hub-account{display:flex;align-items:center;gap:18px;margin-left:auto}
 .hub-theme{display:grid;place-items:center;width:44px;height:44px;border-radius:6px;background:none}
 .hub-me{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600}
