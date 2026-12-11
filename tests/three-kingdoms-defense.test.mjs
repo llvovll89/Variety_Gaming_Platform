@@ -1837,3 +1837,8 @@ test('wave traits: known ahead from the seed, never on a boss wave or before the
   assert.ok(E.makeWave(structuredClone(s), find('rush')).every(sp => sp.spx === 1.25));
   assert.ok(E.makeWave(structuredClone(s), plain).every(sp => sp.hpx === undefined && sp.spx === undefined));
 });
+
+test('the Qun synergy pays a few gold per wave, not gold per kill', () => {
+  assert.deepEqual([0, 0.06, 0.16, 0.38, 0.4].map(D.synergyGold), [0, 1, 1, 3, 3]);
+  assert.ok(D.describeSynergy('gold', 0.38).includes('금 +3'));
+});

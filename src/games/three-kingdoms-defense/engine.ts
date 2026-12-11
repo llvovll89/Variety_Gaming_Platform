@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, synergyGold, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -446,6 +446,7 @@ export interface Analysis {
   events: string[];
   buffs: Map<number, Required<Buff>>;
   /** 군웅 시너지: 적을 쓰러뜨리면 금 +1이 나올 확률. */
+  /** 군웅 시너지의 크기(synergyAmount). 웨이브를 넘길 때 synergyGold만큼 금이 된다(이름은 처치 금 확률이던 때의 것). */
   goldChance: number;
 }
 
@@ -742,7 +743,7 @@ function boostMap(s: RunState) {
  * flash=false는 화상처럼 매 순간 들어가는 피해(맞은 깜빡임을 띄우지 않는다). by는 피해를 낸 장수(id)로, 그 장수의 전공에 더한다.
  * 실제로 깎은 체력(넘친 피해는 뺀다)을 돌려준다.
  */
-function damage(s: RunState, enemy: Enemy, amount: number, goldChance: number, flash = true, by?: string | readonly string[]): number {
+function damage(s: RunState, enemy: Enemy, amount: number, flash = true, by?: string | readonly string[]): number {
   if (enemy.hp <= 0) return 0;
   if ((enemy.vulnUntil ?? 0) > s.time) amount *= 1 + (enemy.vulnAmt ?? 0);
   const dealt = Math.min(amount, enemy.hp);
@@ -753,9 +754,8 @@ function damage(s: RunState, enemy: Enemy, amount: number, goldChance: number, f
   const info = ENEMIES[enemy.kind];
   const p = enemyPos(enemy);
   s.fx.push({ kind: 'poof', x: p.x, y: p.y, at: s.time, boss: !!info.boss, foe: enemy.kind, d: enemy.d, tier: enemy.tier });
-  // 웨이브 수입 몫(6웨이브부터 적들이 나눠 들고 온다), 등급 처치 금(희귀·정예 1, 전설 2), 군웅 시너지의 덤.
+  // 웨이브 수입 몫(6웨이브부터 적들이 나눠 들고 온다), 등급 처치 금(희귀·정예 1, 전설 2). 군웅 시너지는 웨이브를 넘길 때 준다(synergyGold).
   let gold = (enemy.gold ?? 0) + ENEMY_TIERS[enemy.tier ?? 0].gold;
-  if (goldChance > 0 && rand(s) < goldChance) gold++;
   s.stats.kills++;
   if (info.boss) {
     s.stats.bosses++;
@@ -857,7 +857,7 @@ const boostSrc = (uid: number, ult: boolean, ev?: string) => `${uid}:${ev ? `t:$
  * 스킬을 펼친다. 쓸 데가 없으면(칠 적이 없거나 성이 멀쩡하면) false를 돌려 다음 틱에 다시 본다.
  * 자기 강화는 사거리 안에 적이 있을 때, 아군 강화·금·회복은 전장에 적이 있을 때 쓴다.
  */
-function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: Pos, goldChance: number, sk: SkillDef, ult = false, tech?: { id: string; share: string[] }): boolean {
+function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: Pos, sk: SkillDef, ult = false, tech?: { id: string; share: string[] }): boolean {
   const live = s.enemies.filter(e => e.hp > 0);
   if (live.length === 0) return false;
   const cx = at.c + 0.5, cy = at.r + 0.5;
@@ -878,7 +878,7 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
 
   // 사건 기술(tech)의 피해는 함께 선 장수들이 똑같이 나눠 전공으로 갖는다.
   const by = tech?.share ?? at.unit.id;
-  const hurt = (e: Enemy, amount: number) => damage(s, e, amount, goldChance, true, by);
+  const hurt = (e: Enemy, amount: number) => damage(s, e, amount, true, by);
   const hit = new Set(targets);
   if (sk.splash) for (const t of targets) {
     const tp = pos.get(t)!;
@@ -966,8 +966,8 @@ const PIERCE_GAP = 1.2;
 /** 화면에 띄울 피해: 과녁이 실제로 받는 값(상성·우두머리·처형을 거친 hitFor에 취약까지). damage와 같은 잣대. */
 const shownHit = (s: RunState, e: Enemy, amount: number) => amount * ((e.vulnUntil ?? 0) > s.time ? 1 + (e.vulnAmt ?? 0) : 1);
 
-function strike(s: RunState, e: Enemy, amount: number, role: RoleDef, grade: Grade, goldChance: number, by: string) {
-  damage(s, e, amount, goldChance, true, by);
+function strike(s: RunState, e: Enemy, amount: number, role: RoleDef, grade: Grade, by: string) {
+  damage(s, e, amount, true, by);
   if (e.hp <= 0) return;
   // 더 센 감속(스킬)이 걸려 있으면 건드리지 않는다. 자꾸 맞혀 센 감속의 시간을 늘리지 않게.
   const amt = role.slow ? role.slow.amt * (ENEMIES[e.kind].boss ? BOSS_CC : 1) : 0;
@@ -994,13 +994,13 @@ export function step(s: RunState, dt: number) {
   // 유닛이 새로 생기면(우두머리 전리품, 그 전리품으로 생긴 신화) nextUid가 바뀐다. 그러면 진영을 다시 본다(신화의 재료가 계속 싸우지 않게).
   let made = s.nextUid;
   for (let left = dt; left > 1e-9 && s.phase === 'battle'; left -= STEP) {
-    tick(s, Math.min(STEP, left), a, team, a.goldChance);
+    tick(s, Math.min(STEP, left), a, team);
     if (s.nextUid !== made) { made = s.nextUid; a = analyze(s); team = attackers(s, a); }
   }
   markClear(s);
 }
 
-function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance: number) {
+function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
   s.time += dt;
   while (s.spawnIdx < s.spawns.length && s.spawns[s.spawnIdx].at <= s.time) {
     const sp = s.spawns[s.spawnIdx++];
@@ -1015,7 +1015,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
 
   for (const e of s.enemies) {
-    if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, goldChance, false, e.burnBy);
+    if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, false, e.burnBy);
     if (e.hp <= 0 || e.stunUntil > s.time) continue;
     const v = ENEMIES[e.kind].speed * ENEMY_TIERS[e.tier ?? 0].speed * (e.spx ?? 1) * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
     e.d = e.charmUntil > s.time ? Math.max(-SPAWN_LEAD, e.d - v * CHARM_WALK * dt) : e.d + v * dt;
@@ -1035,13 +1035,13 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
     if (trigger?.kind === 'cd') {
       at.unit.sk ??= trigger.cd * 0.5;
       if (engaged) at.unit.sk -= dt;
-      if (at.unit.sk <= 0 && castSkill(s, at, st, team, pos, goldChance, skillOf(at.unit.id, awake))) at.unit.sk = trigger.cd * (1 - st.haste);
+      if (at.unit.sk <= 0 && castSkill(s, at, st, team, pos, skillOf(at.unit.id, awake))) at.unit.sk = trigger.cd * (1 - st.haste);
     }
     if (hasUlt(s, at.unit)) {
       const ult = ULTIMATES[at.unit.id];
       at.unit.ult ??= ult.cd * 0.5;
       if (engaged) at.unit.ult -= dt;
-      if (at.unit.ult <= 0 && castSkill(s, at, st, team, pos, goldChance, ult, true)) at.unit.ult = ult.cd * (1 - st.haste);
+      if (at.unit.ult <= 0 && castSkill(s, at, st, team, pos, ult, true)) at.unit.ult = ult.cd * (1 - st.haste);
     }
 
     at.unit.cd -= dt;
@@ -1072,14 +1072,14 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
         .sort((p, q) => p.gap - q.gap).slice(0, role.pierce - 1);
       for (const { e } of near) hits.push(e);
     }
-    for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, baseGrade(at.unit) as Grade, goldChance, at.unit.id);
+    for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, baseGrade(at.unit) as Grade, at.unit.id);
     // N번째 공격마다(춘추전국 시너지만큼 덜 세고), 맞힐 때 확률로(그만큼 자주) 터지는 스킬.
     // 공격 N번마다 터진 스킬의 자기 강화가 걸려 있는 동안은 공격 수를 세지 않는다(강화가 끝나야 다음을 센다).
     if (trigger?.kind === 'every') {
       const src = boostSrc(at.unit.uid, false);
       if (!s.boosts.some(b => b.uid === at.unit.uid && b.src === src)) at.unit.hits = (at.unit.hits ?? 0) + 1;
-      if ((at.unit.hits ?? 0) >= Math.max(1, Math.round(trigger.n * (1 - st.haste))) && castSkill(s, at, st, team, pos, goldChance, skillOf(at.unit.id, awake))) at.unit.hits = 0;
-    } else if (trigger?.kind === 'chance' && rand(s) < Math.min(1, trigger.p / (1 - st.haste))) castSkill(s, at, st, team, pos, goldChance, skillOf(at.unit.id, awake));
+      if ((at.unit.hits ?? 0) >= Math.max(1, Math.round(trigger.n * (1 - st.haste))) && castSkill(s, at, st, team, pos, skillOf(at.unit.id, awake))) at.unit.hits = 0;
+    } else if (trigger?.kind === 'chance' && rand(s) < Math.min(1, trigger.p / (1 - st.haste))) castSkill(s, at, st, team, pos, skillOf(at.unit.id, awake));
   }
 
   // 사건 기술: 켜진 사건마다 every초마다 펼친다. 「공격력」은 함께 선 장수들 공격력의 합(같은 장수가 여럿이면 가장 센 하나).
@@ -1096,7 +1096,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
     if (!caster) continue;
     const power = ev.members.reduce((sum, m) => sum + Math.max(0, ...team.filter(t => t.unit.id === m).map(t => statsOf(t.unit, t.buff).power)), 0);
     const share = ev.members.filter(m => team.some(t => t.unit.id === m));
-    if (castSkill(s, caster, { ...statsOf(caster.unit, caster.buff), power, boss: 0 }, team, pos, goldChance, ev.tech, false, { id, share })) {
+    if (castSkill(s, caster, { ...statsOf(caster.unit, caster.buff), power, boss: 0 }, team, pos, ev.tech, false, { id, share })) {
       s.techAt[id] = s.time + ev.every;
       if (id === 'redcliff') s.fx.push({ kind: 'fire', at: s.time });
     }
@@ -1156,6 +1156,8 @@ function endWave(s: RunState, a: Analysis) {
 
 function nextWave(s: RunState, a: Analysis) {
   if (a.events.includes('emperor')) { s.gold += EMPEROR_GOLD; s.notes.push(`협천자 금 +${EMPEROR_GOLD}`); }
+  const synGold = synergyGold(a.goldChance);
+  if (synGold > 0) { s.gold += synGold; s.notes.push(`군웅 금 +${synGold}`); }
   s.wave++;
   s.phase = 'battle';
   openWave(s);
