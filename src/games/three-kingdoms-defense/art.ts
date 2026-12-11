@@ -211,33 +211,50 @@ export const sheetPending = (id: string, star = 1) => hasSheet(id) && typeof Ima
  */
 export const sheetLoading = (id: string, star = 1) => sheetPending(id, star) && !everFailed.has(fileOf(id, star));
 
-/** 미리 읽기 줄(앞에 둔 것부터). 한꺼번에 다 요청하면 대역폭을 나눠 써 전장에 선 장수까지 늦게 읽히므로 몇 장씩만 읽는다. */
+/**
+ * 미리 읽기 줄(앞에 둔 것부터). 한꺼번에 다 요청하면 대역폭을 나눠 써 전장에 선 장수까지 늦게 읽히므로 몇 장씩만 읽는다.
+ * 줄은 둘이다(2026-12-11). 먼저 읽을 것(지금 화면에 서는 장수·적: 메뉴 전장, 병사, 첫 세력)은 여섯 장씩,
+ * 나머지(아직 안 뽑은 장수, 뒤 세력의 적: 100장 남짓, 10MB쯤)는 먼저 읽을 것이 끝난 뒤 두 장씩 천천히 읽는다.
+ * 그전에는 120장을 한 줄로 읽어, 캐시가 빈 첫 방문에 메뉴 전장과 첫 웨이브의 그림이 늦게 떴다.
+ */
 const preloadQueue: [string, number][] = [];
-let preloading = 0;
-const PRELOAD_AT_ONCE = 6;
-/** 미리 읽기의 다시 그리기 자리(whenSheet의 owner). */
-const PRELOAD_OWNER = {};
+const laterQueue: [string, number][] = [];
+let preloading = 0, firstLeft = 0;
+const PRELOAD_AT_ONCE = 6, LATER_AT_ONCE = 2;
+/** 먼저 읽을 그림이 읽힐 때마다 알릴 곳(onPreload). */
+const listeners = new Set<() => void>();
 function pumpPreload() {
-  while (preloading < PRELOAD_AT_ONCE && preloadQueue.length > 0) {
-    const [id, star] = preloadQueue.shift()!;
-    if (images.has(fileOf(id, star))) continue; // 그리는 쪽이 이미 읽기 시작했다
+  for (;;) {
+    const first = preloadQueue.length > 0;
+    // 나머지는 먼저 읽을 것이 다 끝난 뒤에만, 한 번에 두 장까지.
+    if (!first && (firstLeft > 0 || laterQueue.length === 0)) return;
+    if (preloading >= (first ? PRELOAD_AT_ONCE : LATER_AT_ONCE)) return;
+    const [id, star] = (first ? preloadQueue : laterQueue).shift()!;
+    const done = () => { if (first) { firstLeft--; for (const f of [...listeners]) f(); } };
+    if (images.has(fileOf(id, star))) { whenSheet(id, {}, done, star); continue; } // 그리는 쪽이 이미 읽기 시작했다
     preloading++;
     image(id, star);
-    whenSheet(id, PRELOAD_OWNER, () => queueMicrotask(() => { preloading--; pumpPreload(); }), star);
+    whenSheet(id, {}, () => queueMicrotask(() => { preloading--; done(); pumpPreload(); }), star);
   }
 }
 
 /**
  * 시트들을 미리 읽어 둔다(앞에 둔 것부터, 몇 장씩). 전장에 처음 설 때 읽기 시작하면 한동안 비어 보인다.
  * 그리는 쪽(image)이 부르는 시트는 이 줄을 기다리지 않고 곧바로 읽는다.
+ * later: 당장 화면에 서지 않는 그림(먼저 읽을 것이 끝난 뒤 천천히 읽는다).
  */
-export function preloadSheets(ids: Iterable<string>) {
+export function preloadSheets(ids: Iterable<string>, later = false) {
   for (const id of ids) {
-    if (!isPainted(id)) preloadQueue.push([id, 1]); // 도트·따로 그린 도트는 한 장
-    else for (let st = 1; st <= 5; st++) preloadQueue.push([id, st]);
+    if (!hasSheet(id)) continue;
+    const stars = isPainted(id) ? [1, 2, 3, 4, 5] : [1]; // 도트·따로 그린 도트는 한 장
+    for (const st of stars) { (later ? laterQueue : preloadQueue).push([id, st]); if (!later) firstLeft++; }
   }
   pumpPreload();
 }
+/** 먼저 읽을 그림 가운데 아직 못 읽은 장 수(메뉴의 「그림을 불러오는 중」). */
+export const preloadLeft = () => firstLeft;
+/** 먼저 읽을 그림이 한 장 읽힐 때마다 부른다. 돌려주는 함수로 그만둔다. */
+export function onPreload(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; }
 
 /** 시트가 있는 모든 id. 판마다 나오는 황건적을 먼저, 그다음 장수. */
 export const allSheetIds = () => [...new Set([...Object.keys(ENEMY_LOOKS), ...Object.keys(UNIT_ART).filter(id => id.startsWith('enemy-'))]), ...Object.keys(LOOKS)];
