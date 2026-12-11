@@ -724,3 +724,41 @@
   .td-premium .td-mergebar-rule { display: none; }
   .td-premium .td-mergebar:not([data-ready]) { display: none; }
 }
+
+/* ── 좁은 화면 다듬기(2026-12-11) ── */
+/* 명령(합성·잠금·병영·판매)은 넓은 화면에서 유닛 곁 명령 창, 좁은 화면에서는 상태창 안 한 줄. 길게 누르지 않아도 보이고, 창이 전공 줄·합성대와 겹치지 않는다. */
+.td-premium .td-info-cmds { display: none; }
+@media (max-width: 760px) {
+  .td-premium .td-pop { display: none; }
+  .td-premium .td-info-hint { display: none; }
+  .td-premium .td-info-cmds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-top: 4px; }
+  .td-premium .td-info-cmds button {
+    display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 0 6px; cursor: pointer;
+    border: 1px solid var(--p-metal); border-radius: 6px; background: var(--p-panel); color: var(--p-text); font: 600 12px var(--p-sans); white-space: nowrap;
+  }
+  .td-premium .td-info-cmds button:disabled { opacity: 0.45; cursor: default; }
+  .td-premium .td-info-cmds .td-pop-merge:not(:disabled) { border-color: var(--p-gold); color: var(--p-gold-hi); }
+  .td-premium .td-info-cmds .td-pop-sell[data-armed] { border-color: var(--p-crimson-hi); color: #f0a090; }
+  .td-premium .td-info-cmds button[aria-pressed='true'] { border-color: var(--p-gold); }
+  .td-premium .td-info-cmds .td-key { display: none; }
+  /* 강화 되돌리기는 값(오른쪽 아래) 대신 오른쪽 위 귀퉁이에 둔다. */
+  .td-premium .td-up-undo { top: 3px; bottom: auto; }
+  .td-premium .td-upwrap:has(.td-up-undo) .td-up b { padding-right: 22px; }
+  /* 가장 작던 글씨(9~10px)를 11px로. */
+  .td-premium :is(.td-slot-grade, .td-slot-lv, .td-slot-ready, .td-chip-label, .td-up small, .td-timer, .td-info-grow, .td-info-bio, .td-zoom-fit, .td-meter-tabs button) { font-size: 11px; }
+}
+/* 손가락: 작은 단추의 누르는 자리를 40px 안팎으로 넓힌다(보이는 크기는 그대로 두고 둘레를 넓힌다). */
+@media (pointer: coarse) {
+  .td-premium .td-zoom button { min-width: 40px; min-height: 40px; }
+  .td-premium .td-meter-tabs button { min-height: 32px; }
+  .td-premium .td-up-undo::after { content: ''; position: absolute; inset: -9px -8px; }
+}
+/* 가로로 눕힌 휴대폰: 웨이브 현판을 한 줄(웨이브 수 | 남은 적 | 남은 시간)로 눕혀 전장에 높이를 돌려준다. */
+@media (max-height: 500px) and (min-width: 561px) and (max-width: 1000px) {
+  .td-premium .td-wave { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-width: 0; padding: 0 10px; }
+  .td-premium .td-wave h1 { grid-column: 1; }
+  .td-premium .td-wave h1 span { display: none; }
+  .td-premium .td-wave .td-gauge { grid-column: 2; }
+  .td-premium .td-wave .td-timer { grid-column: 3; min-height: 0; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+  .td-premium .td-wave .td-clockbar { display: none; }
+}

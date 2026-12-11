@@ -1825,6 +1825,29 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     </p>
   );
 
+  // 고른 유닛의 명령 단추들. 넓은 화면은 유닛 곁 명령 창(오른쪽 단추), 좁은 화면은 상태창 안 한 줄에 놓는다.
+  const cmdButtons = selUnit && manage ? (
+    <>
+      <button type="button" className="td-pop-merge" onClick={doMerge} disabled={!selMerge}
+        aria-label={selMerge ? `합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로` : undefined}
+        title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade > MAX_GRADE ? '가장 높은 등급' : selUnit.grade === MAX_GRADE ? `같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요` : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
+        <ArrowsMergeIcon size={18} weight="bold" aria-hidden="true" />합성<kbd className="td-key">C</kbd>
+      </button>
+      <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>
+        {selUnit.keep ? <LockSimpleOpenIcon size={18} weight="bold" aria-hidden="true" /> : <LockSimpleIcon size={18} weight="bold" aria-hidden="true" />}{selUnit.keep ? '잠금 풀기' : '잠금'}<kbd className="td-key">L</kbd>
+      </button>
+      {selected?.kind === 'grid' && (
+        <button type="button" onClick={doToBench} disabled={benchFull} title={benchFull ? '대기열이 꽉 찼어요' : '대기열 빈칸으로 내리기'}>
+          <TentIcon size={18} weight="bold" aria-hidden="true" />병영으로<kbd className="td-key">B</kbd>
+        </button>
+      )}
+      <button type="button" className="td-pop-sell" data-armed={selArmed || undefined} onClick={doSell}
+        aria-label={selArmed ? `정말 판매, 금 +${unitValue(selUnit)}` : `판매, 금 +${unitValue(selUnit)}${selUnit.grade >= GENERAL_GRADE ? ', 한 번 더 눌러야 팔려요' : ''}`}>
+        <CoinsIcon size={18} weight="bold" aria-hidden="true" />{selArmed ? '정말 판매' : '판매'} +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
+      </button>
+    </>
+  ) : null;
+
   return (
     <div className="td-root td-premium" style={KIT_THEME}>
       {/* 위: 왼쪽 자원 판, 가운데 웨이브 현판, 오른쪽 빠르기·도움말·멈춤. */}
@@ -1963,6 +1986,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 {selTroop
                   ? <p className="td-info-bio">이름 없는 병사예요. 같은 등급 {MERGE_COUNT}명을 합성하면 위 등급, 희귀부터는 장수가 나와요.</p>
                   : <p className="td-info-bio" title={BIOS[selUnit.id][1]}><b>{BIOS[selUnit.id][0]}</b> {BIOS[selUnit.id][1]}</p>}
+                {cmdButtons && <div className="td-info-cmds" role="group" aria-label={`${gradedName(selUnit)} 명령`}>{cmdButtons}</div>}
                 {manage && <p className="td-info-hint"><span className="td-hint-mouse">오른쪽 클릭: 합성·잠금·판매 · 끌어서 옮기기</span><span className="td-hint-touch">길게 누르면 합성·잠금·판매 · 끌어서 옮기기</span></p>}
               </div>
               <button type="button" className="td-info-more" onClick={() => setInfoMoreUid(infoMore ? null : selUnit.uid)} aria-expanded={infoMore}>
@@ -2129,23 +2153,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       {/* 고른 유닛 곁 명령 창. 자리는 그리기 고리가 판·대기열 칸을 따라 맞춘다. */}
       {selUnit && manage && !dragging && sameLoc(menuAt, selected) && (
         <div ref={popRef} className="td-pop" role="group" aria-label={`${gradedName(selUnit)} 명령`} style={{ left: -9999, top: 0 }}>
-          <button type="button" className="td-pop-merge" onClick={doMerge} disabled={!selMerge}
-            aria-label={selMerge ? `합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로` : undefined}
-            title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade > MAX_GRADE ? '가장 높은 등급' : selUnit.grade === MAX_GRADE ? `같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요` : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
-            <ArrowsMergeIcon size={18} weight="bold" aria-hidden="true" />합성<kbd className="td-key">C</kbd>
-          </button>
-          <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>
-            {selUnit.keep ? <LockSimpleOpenIcon size={18} weight="bold" aria-hidden="true" /> : <LockSimpleIcon size={18} weight="bold" aria-hidden="true" />}{selUnit.keep ? '잠금 풀기' : '잠금'}<kbd className="td-key">L</kbd>
-          </button>
-          {selected?.kind === 'grid' && (
-            <button type="button" onClick={doToBench} disabled={benchFull} title={benchFull ? '대기열이 꽉 찼어요' : '대기열 빈칸으로 내리기'}>
-              <TentIcon size={18} weight="bold" aria-hidden="true" />병영으로<kbd className="td-key">B</kbd>
-            </button>
-          )}
-          <button type="button" className="td-pop-sell" data-armed={selArmed || undefined} onClick={doSell}
-            aria-label={selArmed ? `정말 판매, 금 +${unitValue(selUnit)}` : `판매, 금 +${unitValue(selUnit)}${selUnit.grade >= GENERAL_GRADE ? ', 한 번 더 눌러야 팔려요' : ''}`}>
-            <CoinsIcon size={18} weight="bold" aria-hidden="true" />{selArmed ? '정말 판매' : '판매'} +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
-          </button>
+          {cmdButtons}
         </div>
       )}
 
