@@ -1,0 +1,27 @@
+{
+  "id": "enemy-dong-brute",
+  "name": "서량 도부수",
+  "role": "sword",
+  "density": 6,
+  "cell": [300, 240],
+  "render": [32, 40],
+  "pivot": [150, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

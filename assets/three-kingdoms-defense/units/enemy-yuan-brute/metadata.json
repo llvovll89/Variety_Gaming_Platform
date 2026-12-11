@@ -1,0 +1,27 @@
+{
+  "id": "enemy-yuan-brute",
+  "name": "하북 대극사",
+  "role": "sword",
+  "density": 6,
+  "cell": [252, 240],
+  "render": [32, 40],
+  "pivot": [126, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

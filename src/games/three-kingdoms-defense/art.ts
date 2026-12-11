@@ -240,7 +240,7 @@ export function preloadSheets(ids: Iterable<string>) {
 }
 
 /** 시트가 있는 모든 id. 판마다 나오는 황건적을 먼저, 그다음 장수. */
-export const allSheetIds = () => [...Object.keys(ENEMY_LOOKS), ...Object.keys(LOOKS)];
+export const allSheetIds = () => [...new Set([...Object.keys(ENEMY_LOOKS), ...Object.keys(UNIT_ART).filter(id => id.startsWith('enemy-'))]), ...Object.keys(LOOKS)];
 
 /**
  * 시트를 읽으면(또는 못 읽으면) 한 번 부른다. 이미 읽었으면 바로. 초상처럼 한 번만 그리는 곳이 다시 그릴 때 쓴다.
@@ -260,7 +260,8 @@ const LOOP = new Set<SheetAnim>(['idle', 'walk', 'idleBack', 'walkBack']);
 /** 따로 그린 도트에서 그 동작이 실린 줄(없으면 뒷모습 → 앞모습 → 대기 순으로 대신한다). */
 function customAnim(c: UnitArt, anim: SheetAnim) {
   const front = anim.endsWith('Back') ? anim.slice(0, -4) : anim;
-  const name = c.rows.includes(anim) ? anim : c.rows.includes(front) ? front : 'idle';
+  // 적 시트에는 대기 줄이 없다(걷기·맞기·쓰러지기): 없는 동작은 첫 줄(걷기)로 대신한다.
+  const name = c.rows.includes(anim) ? anim : c.rows.includes(front) ? front : c.rows.includes('idle') ? 'idle' : c.rows[0];
   return { row: c.rows.indexOf(name), ...c.anims[name] };
 }
 /** 그 동작의 프레임 수(공격처럼 정해진 시간에 나눠 그릴 때). */

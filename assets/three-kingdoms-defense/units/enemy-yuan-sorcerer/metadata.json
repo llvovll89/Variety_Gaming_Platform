@@ -1,0 +1,27 @@
+{
+  "id": "enemy-yuan-sorcerer",
+  "name": "하북 참모",
+  "role": "strategist",
+  "density": 6,
+  "cell": [264, 240],
+  "render": [32, 40],
+  "pivot": [132, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

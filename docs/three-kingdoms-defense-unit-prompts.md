@@ -20,7 +20,14 @@
 
 `--density=6`을 빼면 옛 도트로 잘린다. 꼭 붙인다.
 
-### 2. 적 32종을 Gemini 그림으로 (판을 새로 받아야 함)
+### 2. 적 32종을 Gemini 그림으로 (24종 ✅ 2026-12-11, 남만군 8종 남음)
+
+**넣은 것(2026-12-11)**: 황건적 8종, 동탁군 8종, 원소군 8종. 사용자 PC `Downloads/적군/`의 판을 id 이름으로 복사해(한글 이름이 data.ts와 달라서: 「이곽」→ `enemy-lijue`, 「원소순 도부수」→ `enemy-yuan-brute` 등) `gemini.mjs --density=6`으로 잘랐다.
+게임은 1~30웨이브 황건적, 31~60 동탁군, 61~90 원소군이 나온다. **91~110웨이브는 남만군 판을 받을 때까지 황건적이 다시 나온다**(100웨이브 장보·장량, 110웨이브 장각은 예전 그대로).
+
+**남은 것**: 남만군 8종(`Downloads/적-프롬프트/25~32번`). 받으면: 판을 id 이름으로 → `gemini.mjs --dir=<폴더> --density=6` → `units.mjs` → data.ts의 `EnemyFaction`·`EnemyKind`·`ENEMIES`·`ENEMY_FACTIONS`에 남만을 더하고(91웨이브부터, 100웨이브 축융·올돌골, 110웨이브 맹획) `bossesOf`의 마지막 두 우두머리 웨이브와 결과·메뉴의 「장각」 문구를 고친다.
+
+아래는 처음 계획(기록).
 
 황건적 8종(창병·장사·기병·궁수·도사, 장보·장량·장각)에 더해 2026-12-11에 동탁군·원소군·남만군 24종을 받기로 했다(아래 「적 세력 넷」). 지금은 코드로 그린 작은 도트라 아군과 결이 다르다.
 
@@ -619,7 +626,7 @@ Character: Generic Han junior strategist. Slate-blue robe with cream trim, dark 
 Attack: open the scroll, glowing characters rise from it, a small burst of light shoots to the right, recover.
 ```
 
-### 적 (황건적 5종 + 우두머리 3명) — 아직 판 없음
+### 적 (황건적 5종 + 우두머리 3명) — ✅ 2026-12-11
 
 2026-12-10 사용자: 「적군 모델링이 너무 좀 그러네, 우리 캐릭터는 다 되었는데」. 적은 지금도 코드로 그린 작은 도트(rig3)라 고해상도 아군과 결이 다르다. 아래 판을 받으면 아군처럼 density 6으로 잘라 넣는다.
 
@@ -632,7 +639,8 @@ Attack: open the scroll, glowing characters rise from it, a small burst of light
   2 = stumbling backward, 3 = falling onto the back, 4 = lying flat on the ground.
 ```
 
-넣을 때 할 일(아직 안 함): `gemini.mjs`·`units.mjs`가 줄 이름으로 `walk`와 `hit`(1칸)·`death`(3칸)를 받게 하고, `art.ts`가 적 시트를 `unitArt.ts`에서 읽게 한다. 뒷모습(`walkBack`)은 판에 없으니 앞모습 걷기를 그대로 쓴다.
+넣은 방식(2026-12-11): `gemini.mjs`는 id가 `enemy-`로 시작하면 판을 걷기 4 · 맞기 1 · 쓰러지기 3으로 자르고, `units.mjs`는 대기 줄이 없으면 걷기를 바탕 동작으로 묶는다. `art.ts`는 없는 동작을 첫 줄(걷기)로 대신한다: 뒷모습(`walkBack`)과 기절(`idle`)이 그렇다(기절은 첫 장에 멈춘다).
+워터마크(✦)는 마지막 칸(누운 모습) 곁에 찍힌다. 바탕에 번진 부분만 지우고 몸에 겹친 옅은 얼룩은 그대로 둔다(쓰러진 뒤 0.4초 동안 흐려지며 사라지는 장이다). 황건적의 생성기 시트(`public/art/three-kingdoms-defense/enemy-*.png`)와 코드 도트는 시트를 못 읽을 때를 위해 남겨 두었다.
 
 `enemy-soldier` 황건 창병
 ```
@@ -674,7 +682,7 @@ Character: Zhang Liang, Yellow Turban general. Dull bronze lamellar armor over a
 Character: Zhang Jiao, leader of the Yellow Turbans, the Great Teacher. Bright golden-yellow robe with dark red trim, dark red cape, golden crown-like headdress, old stern face, long white beard. Weapon: tall wooden staff with a talisman. The most ornate and imposing of all.
 ```
 
-### 적 세력 넷 (2026-12-11 사용자 결정) — 추가 24종, 아직 판 없음
+### 적 세력 넷 (2026-12-11 사용자 결정) — 동탁군·원소군 ✅, 남만군은 아직 판 없음
 
 사용자: 「웨이브별 적군 캐릭터 추가」. 110웨이브를 네 세력으로 나눈다. 세력마다 일반 5종(병과는 그대로 창·검·기병·궁·책사)과 우두머리 3명.
 우두머리는 아군 장수에 없는 인물만 쓴다(동탁·원소·화웅·안량·문추는 아군에 있다).

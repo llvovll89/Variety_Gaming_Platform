@@ -2,7 +2,8 @@
 //   node scripts/three-kingdoms-defense-art/gemini.mjs <id> <판.png> [--density=6] [--height=92] [--preview=<저장소 밖 폴더>]
 //   node scripts/three-kingdoms-defense-art/gemini.mjs --dir=<판 폴더> [...]   → 폴더 안 <id>.png를 모두
 // 판: 2줄×4칸(위 대기 4장, 아래 공격 4장), 오른쪽을 보는 인물, 단색 #FF00FF 바탕. 프롬프트는 docs/three-kingdoms-defense-unit-prompts.md.
-// 쓰는 곳: assets/three-kingdoms-defense/units/<id>/idle/0~3.png, attack/0~3.png, metadata.json(새로 쓴다).
+// 적(id가 enemy-로 시작)의 판은 위 걷기 4장, 아래 맞기 1장 + 쓰러지기 3장이다.
+// 쓰는 곳: assets/three-kingdoms-defense/units/<id>/idle/0~3.png, attack/0~3.png(적은 walk/0~3, hit/0, death/0~2), metadata.json(새로 쓴다).
 // 판 원본(수 MB)은 저장소에 넣지 않는다. 그다음 units.mjs로 묶는다.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
@@ -26,12 +27,18 @@ const isBg = (d, i) => d[i + 3] < 128 || Math.min(d[i], d[i + 2]) - d[i + 1] > 5
  * 판 → 프레임 8장(대기 0~3, 공격 0~3). 모든 프레임을 한 배율(대기 0의 키 = height)로 줄이고 발 가운데를 프레임 가운데 아래에 놓는다.
  * 프레임 너비는 96에서, 칸 밖으로 나가는 무기만큼 양쪽에 3의 배수씩 넓힌다(units.mjs cell 규칙).
  */
-export function cutSheet(img, { density: D = DOT, height = heightOf('sword', D) } = {}) {
+export function cutSheet(img, { density: D = DOT, height = heightOf('sword', D), enemy = false } = {}) {
   const { w, h, data } = img;
   // 밀도 3은 도트(가장자리 또렷, 먹선), 그보다 높으면 부드러운 그림(가장자리를 반투명으로 다듬는다).
   const H = CELL[1] * D, BASE_W = CELL[0] * D, smooth = D > DOT;
   const fg = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) fg[p] = isBg(data, p * 4) ? 0 : 1;
+  // 적 판은 워터마크(✦)가 찍히는 마지막 칸(누운 모습)도 그대로 쓴다. 워터마크 자리의 바탕에 번진 연분홍(마젠타 위의 흰 별)만 바탕으로 돌린다.
+  // 몸 위에 겹친 부분은 그대로 남는다(옅게 밝은 얼룩).
+  if (enemy) for (let y = Math.floor(h * 0.77); y < h * 0.89; y++) for (let x = Math.floor(w * 0.885); x < w * 0.94; x++) {
+    const i = (y * w + x) * 4;
+    if (data[i] > 190 && data[i + 2] > 190 && Math.min(data[i], data[i + 2]) - data[i + 1] > 12) fg[y * w + x] = 0;
+  }
   // 8방향 덩어리. 티끌과 왼쪽 위 글자(「IDLE」 같은 이름표)는 버린다.
   const owner = new Int8Array(w * h).fill(-1), seen = new Uint8Array(w * h);
   for (let s = 0; s < w * h; s++) {
@@ -131,17 +138,21 @@ export function cutSheet(img, { density: D = DOT, height = heightOf('sword', D) 
     return { w: W, h: H, data: res, lost, tall: Math.round((f.y1 - f.y0 + 1) / scale) };
   });
   // Gemini 워터마크(✦)가 판 오른쪽 아래, 곧 공격 3번(거둠) 인물 위에 반투명으로 찍힌다. 거둠은 기본 자세로 돌아오는 장이라 대기 0으로 갈음한다.
-  frames[7] = { ...frames[0], data: new Uint8ClampedArray(frames[0].data) };
-  return { frames, width: W, height: H, density: D, scale };
+  if (!enemy) frames[7] = { ...frames[0], data: new Uint8ClampedArray(frames[0].data) };
+  return { frames, width: W, height: H, density: D, scale, enemy };
 }
 
 /** 장수 원본 폴더에 프레임과 metadata를 쓴다. 고칠 것은 warnings로. */
 export function writeUnit(id, def, cut) {
   const dir = join(SRC, id), warnings = [];
-  for (const k of ['idle', 'attack']) mkdirSync(join(dir, k), { recursive: true });
+  // 프레임 8장이 들어갈 [동작 폴더, 번호]. 적: 걷기 4 · 맞기 1 · 쓰러지기 3.
+  const slot = i => (cut.enemy ? (i < 4 ? ['walk', i] : i === 4 ? ['hit', 0] : ['death', i - 5]) : [i < 4 ? 'idle' : 'attack', i % 4]);
+  const KO = { idle: '대기', attack: '공격', walk: '걷기', hit: '맞기', death: '쓰러지기' };
+  for (const k of cut.enemy ? ['walk', 'hit', 'death'] : ['idle', 'attack']) mkdirSync(join(dir, k), { recursive: true });
   cut.frames.forEach((f, i) => {
-    writeFileSync(join(dir, i < 4 ? 'idle' : 'attack', `${i % 4}.png`), png(f.w, f.h, f.data));
-    const name = `${i < 4 ? '대기' : '공격'} ${i % 4}`;
+    const [folder, n] = slot(i);
+    writeFileSync(join(dir, folder, `${n}.png`), png(f.w, f.h, f.data));
+    const name = `${KO[folder]} ${n}`;
     if (f.lost) warnings.push(`${name}: 프레임 밖으로 나간 ${f.lost}점을 잘랐어요(키 ${f.tall}점, 프레임 높이 ${cut.height})`);
     // 공격은 무기를 치켜들어 키가 달라도 된다. 대기만 본다(숨쉬기 사이 크기가 다르면 출렁인다).
     if (i < 4 && Math.abs(f.tall - cut.frames[0].tall) > cut.frames[0].tall * 0.1) warnings.push(`${name}: 키 ${f.tall}점이 대기 0(${cut.frames[0].tall}점)과 10% 넘게 달라요. 판을 다시 받는 게 좋아요`);
@@ -152,7 +163,7 @@ export function writeUnit(id, def, cut) {
     density: cut.density, cell: [cut.width, cut.height], render: CELL, pivot: [cut.width / 2, cut.height - 1], placed: true,
     // smooth: 고해상도 그림이라 도트 정리(격자 찾기·색 줄이기)를 하지 않는다.
     source: cut.density > DOT ? { pixel: 1, background: 'transparent', smooth: true } : { pixel: 1, background: 'transparent', maxColors: 48 },
-    anims: { idle: { frames: 4, fps: 4 }, attack: { frames: 4 } },
+    anims: cut.enemy ? { walk: { frames: 4, fps: 6 }, hit: { frames: 1 }, death: { frames: 3 } } : { idle: { frames: 4, fps: 4 }, attack: { frames: 4 } },
   };
   writeFileSync(join(dir, 'metadata.json'), `${JSON.stringify(meta, null, 2).replace(/\[\s+([^[\]]*?)\s+\]/g, (_, s) => `[${s.replace(/\s+/g, ' ')}]`)}\n`);
   return warnings;
@@ -191,7 +202,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (!def) { console.log(`  오류: data.ts에 없는 id예요(파일 이름을 장수 id로)`); bad++; continue; }
     if (!existsSync(file)) { console.log('  오류: 파일이 없어요'); bad++; continue; }
     let cut;
-    try { cut = cutSheet(readPng(readFileSync(file)), { density, height: +(opt('height') ?? heightOf(def.role, density)) }); }
+    try { cut = cutSheet(readPng(readFileSync(file)), { density, height: +(opt('height') ?? heightOf(def.role, density)), enemy: id.startsWith('enemy-') }); }
     catch (e) { console.log(`  오류: ${e.message}`); bad++; continue; }
     for (const w of writeUnit(id, def, cut)) console.log(`  주의: ${w}`);
     if (def.role === 'cavalry') console.log(`  확인: 기병이라 말 탄 그림으로 보고 키를 ${heightOf('cavalry', density)}점으로 맞췄어요. 판에 말이 없으면 말을 태워 다시 받으세요`);

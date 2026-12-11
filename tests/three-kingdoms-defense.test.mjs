@@ -116,6 +116,13 @@ test('what can be merged: three of one grade, never a locked unit or an ancient 
 test('every enemy kind has a generated sheet with as many stars as it is drawn in', async () => {
   const { readFileSync } = await import('node:fs');
   for (const kind of Object.keys(D.ENEMIES)) {
+    // 모든 적은 따로 그린 시트(걷기 4 · 맞기 1 · 쓰러지기 3, 줄마다 240)가 있고, 못 읽을 때 쓸 코드 도트 차림도 있다.
+    const drawn = readFileSync(`public/art/three-kingdoms-defense/units/enemy-${kind}.png`);
+    assert.equal(drawn.readUInt32BE(20), 3 * 240, `enemy-${kind} drawn sheet height`);
+    assert.ok(L.enemyLook(`enemy-${kind}`), `enemy-${kind} has a fallback look`);
+  }
+  // 황건적 여덟은 생성기 시트도 그대로 있다.
+  for (const kind of Object.keys(D.ENEMIES).filter(k => L.ENEMY_LOOKS[`enemy-${k}`])) {
     for (const id of [`enemy-${kind}`]) {
       assert.ok(L.ENEMY_LOOKS[id], `${id} has a look`);
       const png = readFileSync(`public/art/three-kingdoms-defense/${id}.png`);
@@ -123,6 +130,24 @@ test('every enemy kind has a generated sheet with as many stars as it is drawn i
       assert.equal(png.readUInt32BE(20), L.enemyStar(id) * 6 * 120, `${id} sheet height`);
     }
   }
+});
+
+test('each stretch of waves brings its own faction: five ranks of the same classes and its own bosses', () => {
+  const s = E.newRun('easy', 5);
+  const kinds = w => new Set(E.makeWave(s, w).filter(sp => !D.ENEMIES[sp.kind].boss).map(sp => sp.kind));
+  assert.ok([...kinds(25)].every(k => !k.includes('-')), 'yellow turbans first');
+  assert.ok([...kinds(45)].every(k => k.startsWith('dong-')), 'the army of Dong Zhuo from wave 31');
+  assert.ok([...kinds(75)].every(k => k.startsWith('yuan-')), 'the army of Yuan Shao from wave 61');
+  assert.ok([...kinds(95)].every(k => !k.includes('-')), 'yellow turbans again until the Nanman art arrives');
+  assert.deepEqual([10, 20, 30, 40, 50, 60, 70, 80, 90].map(w => D.bossesOf(w, 'hard')[0]), ['zhangbao', 'zhangliang', 'zhangbao', 'guosi', 'lijue', 'liru', 'chunyuqiong', 'gaolan', 'shenpei']);
+  // 세력이 달라도 같은 병과면 체력·걸음이 같고, 우두머리는 그 자리에 나오던 장보·장량과 체력이 같다(밸런스가 바뀌지 않는다).
+  for (const cls of D.CLASS_ORDER) for (const w of [45, 75]) {
+    const a = D.ENEMIES[D.enemyKindOf(cls, 1)], b = D.ENEMIES[D.enemyKindOf(cls, w)];
+    assert.deepEqual([b.hp, b.speed, b.cls], [a.hp, a.speed, a.cls], `${cls} at wave ${w}`);
+  }
+  for (const w of [40, 50, 60, 70, 80, 90]) assert.equal(D.ENEMIES[D.bossesOf(w, 'easy')[0]].hp, D.ENEMIES[(w / 10) % 2 === 1 ? 'zhangbao' : 'zhangliang'].hp, `boss hp at ${w}`);
+  assert.match(D.waveName(45, 'easy'), /동탁군 45진/);
+  assert.match(D.waveName(40, 'easy'), /곽사 출진/);
 });
 
 test('every general sheet has five stars of front rows plus idle and attack seen from behind', async () => {

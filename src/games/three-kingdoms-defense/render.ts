@@ -1,7 +1,7 @@
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GENERAL_GRADE, GRADES, LAP, lookStar, MAX_GRADE, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, ULTIMATES, unitColor, UNIT_BY_ID, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
-import { ENEMY_LOOKS, enemyStar, LOOKS, type Look } from './looks';
-import { hasPortrait, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
+import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
+import { hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 import { drawSkillFx, stepSkillFx, type FxScene } from './fxLayer';
 import { MAP_CELL, paintBattlefield, type MapGeo } from './mapArt';
@@ -394,7 +394,7 @@ function statusMarks(ctx: Ctx, e: Enemy, cx: number, top: number, feet: number, 
 
 function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overlay) {
   const info = ENEMIES[e.kind];
-  const id = enemyId(e), look = ENEMY_LOOKS[id];
+  const id = enemyId(e), look = enemyLook(id);
   // 시트: 걷는 네 프레임(기절하면 선 채로). 못 읽었으면 예전 코드 도트로.
   const stunned = e.stunUntil > bt;
   // 길을 따라 위로 가면 등을 보인다(걷기 뒷모습).
@@ -402,7 +402,7 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const up = ahead.y < p.y - 0.01;
   // 맞은 직후 HIT_POSE초는 맞는 동작(움찔)으로 바꿔 그리고 한 화소 뒤로 밀린다(앞을 보고 걸을 때만. 등을 보이면 걷기 그대로).
   const flinch = bt - e.hitAt < HIT_POSE && !up;
-  const sheet = flinch ? sheetFrame(id, enemyStar(id), 'hit', bt - e.hitAt < HIT_POSE / 2 ? 0 : 1) : sheetFrame(id, enemyStar(id), stunned ? 'idle' : up ? 'walkBack' : 'walk', Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
+  const sheet = flinch ? sheetFrame(id, enemyStar(id), 'hit', bt - e.hitAt < HIT_POSE / 2 ? 0 : 1) : sheetFrame(id, enemyStar(id), stunned ? 'idle' : up ? 'walkBack' : 'walk', stunned && isCustom(id) ? 0 : Math.floor(t * (stunned ? 3 : 6) + e.eid * 0.37) % 4);
   // 시트를 읽는 중이면 몸만 비워 두고 그림자·체력·상태·이름은 그린다(작은 코드 도트가 보였다가 바뀌지 않게).
   const hold = !sheet && sheetLoading(id);
   const frame: Frame = Math.floor(t * 5 + e.eid) % 2 ? 'walk' : 'idle';
