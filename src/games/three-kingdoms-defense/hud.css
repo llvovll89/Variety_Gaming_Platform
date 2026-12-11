@@ -762,3 +762,16 @@
   .td-premium .td-wave .td-timer { grid-column: 3; min-height: 0; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
   .td-premium .td-wave .td-clockbar { display: none; }
 }
+
+/* ── 첫 판 안내(2026-12-11): 전장 아래 말풍선에 단계와 할 일, 짚는 곳은 금빛 테가 숨 쉰다. ── */
+.td-premium .td-coach { display: flex; align-items: center; gap: 10px; pointer-events: auto; text-align: left; white-space: normal; max-width: min(34rem, calc(100% - 24px)); padding: 6px 6px 6px 12px; border-color: var(--p-gold); box-shadow: var(--p-edge), var(--p-shadow), 0 0 22px rgb(216 189 124 / 0.3); }
+.td-premium .td-coach > b { flex: none; padding: 1px 7px; border-radius: 10px; font: 700 12px var(--p-sans); color: #1d1a12; background: var(--p-gold-hi); }
+.td-premium .td-coach > span { flex: 1 1 auto; min-width: 0; color: var(--p-text); line-height: 1.4; }
+.td-premium .td-coach > button { flex: none; min-height: 32px; padding: 0 10px; cursor: pointer; border: 1px solid var(--p-metal); border-radius: 6px; background: none; color: var(--p-text2); font: 600 12px var(--p-sans); white-space: nowrap; }
+.td-premium .td-coach > button:hover { border-color: var(--p-gold); color: var(--p-gold-hi); }
+.td-premium [data-coach] { outline: 2px solid var(--p-gold-hi); outline-offset: 3px; border-radius: 8px; animation: td-p-coach 1.4s ease-in-out infinite; }
+.td-premium .td-draw-btn[data-coach] { border-radius: 50%; }
+@keyframes td-p-coach { 50% { outline-color: rgb(216 189 124 / 0.25); outline-offset: 6px; } }
+@media (max-width: 760px) { .td-premium .td-coach { gap: 7px; padding: 5px 5px 5px 8px; font-size: 12px; max-width: calc(100% - 12px); } }
+@media (prefers-reduced-motion: reduce) { .td-premium [data-coach] { animation: none; } }
+:root[data-kit-motion='reduce'] .td-premium [data-coach] { animation: none; }

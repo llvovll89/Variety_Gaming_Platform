@@ -55,6 +55,9 @@ import './hud.css';
 const GAME_ID = 'three-kingdoms-defense';
 /** 마지막으로 고른 난이도. */
 const DIFF_KEY = gameStorageKey(GAME_ID, 'difficulty');
+/** 첫 판 안내를 끝냈거나 껐으면 '1'. */
+const COACH_KEY = gameStorageKey(GAME_ID, 'coach');
+const COACH_STEPS = 4;
 const readDifficulty = (): Difficulty => { const d = safeGetItem(DIFF_KEY); return d === 'hard' || d === 'quick' ? d : 'easy'; };
 /** 빠르기: F나 단추를 누를 때마다 돈다. */
 const SPEEDS = [1, 2, 3] as const;
@@ -698,6 +701,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const pointerKind = useRef('mouse');
   const [paused, setPaused] = useState(!!resumed);
   const [help, setHelp] = useState(false);
+  // 첫 판 안내: 한 판도 끝내 본 적 없는 사람에게만, 뽑기 → 배치 → 합성 → 강화를 한 단계씩 짚는다. 끄면 다시 뜨지 않는다.
+  const [coachOff, setCoachOff] = useState(() => safeGetItem(COACH_KEY) === '1');
+  const [coachMerged, setCoachMerged] = useState(false);
+  const endCoach = useCallback(() => { safeSetItem(COACH_KEY, '1'); setCoachOff(true); }, []);
   const [codex, setCodex] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   /** 아직 띄우지 않은 각성 알림(장수 id). 맨 앞 것이 떠 있다. */
@@ -1478,6 +1485,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const at = locOf(cur!, made) ?? loc;
     const moved = sameLoc(at, loc) ? '' : at.kind === 'bench' ? ' · 가장자리가 꽉 차 대기열로 갔어요' : ' · 근접 병과라 가까운 가장자리 칸으로 갔어요';
     cue('merge');
+    setCoachMerged(true);
     pop('rise', at, made.grade);
     if (made.grade === MYTH_GRADE) setArrive({ id: made.id, grade: made.grade, n: made.uid });
     else say(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${moved}`);
@@ -1509,6 +1517,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     // 근접 병과가 가장자리 칸을 못 찾아 대기열로 갔을 수 있다. 대기열에 선 결과를 알린다.
     const benched = made.filter(u => locOf(cur, u)?.kind === 'bench').length;
     cue('merge');
+    setCoachMerged(true);
     for (const u of made) pop('rise', locOf(cur, u), u.grade);
     say(`${made.length === 1 ? '합성!' : `합성 ${made.length}번!`} ${made.length === 1 ? '' : '가장 높은 것은 '}${gradedName(best)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${benched ? ` · ${benched}명은 대기열에` : ''}`);
     const myth = made.find(u => u.grade === MYTH_GRADE);
@@ -1802,6 +1811,20 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   // 격자가 비어 있으면 다음에 할 일을 전장 아래에 띄우고, 대기열 유닛을 반짝인다.
   const fieldEmpty = onGrid(s).length === 0;
   const hint = !manage || !fieldEmpty ? null : s.bench.some(Boolean) ? '대기열의 유닛을 격자로 끌어다 놓으세요' : canDraw(s) ? '「뽑기」로 유닛을 뽑으세요' : null;
+  // 첫 판 안내의 지금 단계(끝났으면 COACH_STEPS + 1). 판의 상태에서 바로 읽는다: 손이 앞서 가면 단계도 따라 넘어간다.
+  const coachOn = !coachOff && !s.daily && !over && (meta.games[GAME_ID]?.runs ?? 0) === 0;
+  const owned = onGrid(s).length + s.bench.filter(Boolean).length;
+  const coachStep = !coachOn ? 0
+    : owned < 3 && onGrid(s).length < 2 && !coachMerged ? 1
+    : onGrid(s).length < 2 ? 2
+    : !coachMerged && s.wave <= 6 ? 3
+    : s.upgrades.every(n => n === 0) && s.wave <= 9 ? 4
+    : COACH_STEPS + 1;
+  const coachText = coachStep === 1 ? `「뽑기」를 눌러 병사를 모으세요. 한 번에 금 ${DRAW_COST}이에요.`
+    : coachStep === 2 ? '대기열의 유닛을 격자로 끌어다 놓으세요. 눌러 고른 뒤 빈 칸을 눌러도 돼요.'
+    : coachStep === 3 ? (mergeOpts.length > 0 ? '같은 등급 3명이 모였어요. 대기열 위 「합성」의 금테 단추를 누르세요.' : `같은 등급 ${MERGE_COUNT}명이 모이면 한 등급 위로 합성돼요. 더 뽑아 보세요.`)
+    : coachStep === 4 ? '금이 남으면 「강화」로 그 묶음 유닛의 공격력을 올리세요. 싸우는 중에도 돼요.'
+    : null;
   const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.amount - a.amount || b.count - a.count);
 
   // 현판 막대: 남은 적(아직 나오지 않은 적 + 살아 있는 적). 전체 길이는 이번 웨이브 적 수에 아직 남은 앞 웨이브 적을 더한 것이라,
@@ -1926,7 +1949,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </div>
           {toast && <p key={toast.key} className="td-toast" role="status" data-grade={toast.grade ?? undefined}
             style={toast.grade !== undefined ? { '--td-grade': GRADES[toast.grade].color } as CSSProperties : undefined}>{toast.text}</p>}
-          {hint && !dragging && <p className="td-hint">{hint}</p>}
+          {coachText && manage ? !dragging && (
+            <div className="td-hint td-coach" role="status">
+              <b aria-label={`안내 ${coachStep}단계, 모두 ${COACH_STEPS}단계`}>{coachStep}/{COACH_STEPS}</b>
+              <span>{coachText}</span>
+              <button type="button" onClick={endCoach}>안내 끄기</button>
+            </div>
+          ) : hint && !dragging && <p className="td-hint">{hint}</p>}
           {waveCall !== null && (
             <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)}
               hold={paused || help || awakenQueue.length > 0 || arrive !== null} onDone={endWaveCall} />
@@ -2034,7 +2063,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
         {/* 아래 군막: 강화 | 대기열 | 다음 웨이브 | 募 인장. 화면에서 가장 큰 강조는 뽑기 인장 하나. */}
         <section className="td-dock" aria-label="정비">
-          <div className="td-ups" role="group" aria-label="강화">
+          <div className="td-ups" role="group" aria-label="강화" data-coach={coachStep === 4 || undefined}>
             {UPGRADE_GROUPS.map((g, i) => {
               const cost = upgradeCost(s, i), lv = s.upgrades[i], now = Math.round(UPGRADE_ATK * lv * 100), step = Math.round(UPGRADE_ATK * 100);
               const back = upgradeRefund(s, i);
@@ -2062,7 +2091,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <div className="td-bench" role="group" aria-label="대기열" data-holding={((selUnit || dragging) && manage) || undefined}>
             {/* 합성대: 재료가 모이는 대기열 바로 위에 늘 붙어 있다. 모이면 단추가 켜지고, 아니면 규칙과 가장 가까운 등급을 적는다. */}
             {manage && (
-              <div className="td-mergebar" role="group" aria-label="합성" data-ready={mergeOpts.length > 0 || undefined} data-hide={dragging || undefined}>
+              <div className="td-mergebar" role="group" aria-label="합성" data-coach={(coachStep === 3 && mergeOpts.length > 0) || undefined} data-ready={mergeOpts.length > 0 || undefined} data-hide={dragging || undefined}>
                 <span className="td-mergebar-title"><ArrowsMergeIcon size={14} weight="bold" aria-hidden="true" />합성</span>
                 {mergeOpts.length === 0 && (
                   <span className="td-mergebar-rule">같은 등급 {MERGE_COUNT}명을 모으면 한 등급 위로{mergeNear !== null && <b style={{ color: GRADES[mergeNear].color }}>{GRADES[mergeNear].name} {MERGE_COUNT - 1}/{MERGE_COUNT}</b>}</span>
@@ -2089,7 +2118,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               return (
                 <button key={i} type="button" className="td-slot" aria-pressed={sameLoc(selected, loc)} data-bench={i} data-empty={!unit || undefined} data-new={fresh || undefined}
                   data-tier={unit && fresh ? (unit.grade >= MAX_GRADE ? 'ancient' : unit.grade >= MAX_GRADE - 1 ? 'legend' : unit.grade >= GENERAL_GRADE ? 'rare' : 'common') : undefined} data-keep={unit?.keep || undefined}
-                  data-hint={(unit && hint && !selected) || undefined}
+                  data-hint={(unit && (hint || coachStep === 2) && !selected) || undefined}
                   data-merge={(mergeHover
                     ? mergeHover.some(l => sameLoc(l, loc))
                     : selected && !sameLoc(selected, loc) && mergePartners(s, selected)?.some(l => sameLoc(l, loc))) || undefined}
@@ -2139,7 +2168,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               </button>}
           </div>
 
-          <button type="button" className="td-draw-btn" disabled={!canDraw(s)} onClick={doDraw} data-short={(manage && !benchFull && s.gold < DRAW_COST) || undefined}
+          <button type="button" className="td-draw-btn" data-coach={coachStep === 1 || (coachStep === 3 && mergeOpts.length === 0) || undefined} disabled={!canDraw(s)} onClick={doDraw} data-short={(manage && !benchFull && s.gold < DRAW_COST) || undefined}
             title={`등급 확률: ${DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(', ')}`}
             aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
             <b className="td-draw-seal" aria-hidden="true">뽑기</b>
