@@ -129,14 +129,16 @@ export const GRADES: readonly { name: string; color: string }[] = [
   { name: '고대', color: '#ff6a4a' },
   { name: '신화', color: '#ff7ae0' },
 ];
-/** 합성으로 오를 수 있는 가장 높은 등급(고대). 신화는 합성이 아니라 같은 고대 장수 넷이 모여야 된다(MYTH_GRADE). */
+/** 합성으로 오를 수 있는 가장 높은 등급(고대). 신화는 등급 합성이 아니라 같은 장수 셋이 모여야 된다(MYTH_GRADE). */
 export const MAX_GRADE = 5;
 /**
- * 신화(참고 게임과 같다, 4단계): 같은 고대 장수 MYTH_COUNT명이 모이면(잠근 유닛 빼고) 저절로 하나가 된다.
- * 공격력은 고대 넷 몫, 사거리 ×MYTH_RANGE. 스킬은 그 장수의 스킬·특급 스킬을 그대로 쓴다(참고 게임의 따로 둔 신화 스킬은 없다).
+ * 신화(★7, 2026-12-11 사용자: 「동일한 장수 3명이면 그 장수가 7성 신화로」): 같은 장수 MYTH_COUNT명이 모이면(잠근 유닛 빼고) 저절로 하나가 된다.
+ * 희귀·전설·고대 장수 모두 된다. 힘은 제 등급을 따른다: 공격력은 제 등급의 MYTH_ATK배, 사거리 ×MYTH_RANGE, 나머지(공격 속도·강화 묶음·각성)는 제 등급 그대로.
+ * 특급 스킬은 신화면 등급과 상관없이 열린다. 예전에는 고대 장수 넷만 신화가 됐다(고대 신화의 힘은 그때와 같다).
  */
 export const MYTH_GRADE = 6;
-export const MYTH_COUNT = 4;
+export const MYTH_COUNT = 3;
+export const MYTH_ATK = 4;
 export const MYTH_RANGE = 1.3;
 /** 이 등급부터 이름 있는 장수(스킬·시너지 세력·사건·각성이 있다). */
 export const GENERAL_GRADE = 3;
@@ -152,6 +154,8 @@ export const GRADE_MULT = GRADE_ATK.map((a, g) => (a * GRADE_SPEED[g] * GRADE_HA
 /** 등급에 따른 스킬 재사용 대기 배수(장수만). */
 export const GRADE_CD_MULT = [1, 1, 1, 1, 0.85, 0.7, 0.7] as const;
 /** 등급을 그림의 ★ 차림으로: 병사는 ★1~3(망토·금 허리띠가 붙는다), 장수는 ★3~5(금 견갑·금빛 갑주). */
+/** 힘을 재는 등급: 신화는 그 장수의 제 등급, 나머지는 지금 등급. */
+export const baseGrade = (unit: { id: string; grade: number }) => (unit.grade === MYTH_GRADE ? UNIT_BY_ID[unit.id].grade : unit.grade);
 export const lookStar = (grade: number) => (grade < GENERAL_GRADE ? grade + 1 : Math.min(grade, MAX_GRADE));
 
 /**
@@ -775,10 +779,10 @@ export function describeSkill(sk: SkillDef): string {
  * 같은 등급 셋을 합성하면 MERGE_STEP 확률로 한 단계·두 단계·세 단계 위가 된다.
  */
 export const DRAW_COST = 5;
-export const DRAW_WEIGHTS = [40, 30, 20, 8, 1.5, 0.5] as const;
+export const DRAW_WEIGHTS = [40, 30, 20, 8.6, 1.1, 0.3] as const;
 export const MERGE_COUNT = 3;
-export const MERGE_STEP = [90, 9, 1] as const;
-/** 팔면 돌려받는 금(등급별). */
+export const MERGE_STEP = [92, 7.2, 0.8] as const;
+/** 팔면 돌려받는 금(등급별). 신화는 제 등급 값의 MYTH_COUNT배다(unitValue). */
 export const SELL_VALUE = [1, 2, 3, 8, 20, 50, 200] as const;
 /**
  * 웨이브마다 받는 금. 첫 FLAT_ALLOWANCE_WAVES 웨이브는 웨이브가 열릴 때 한꺼번에 받고,
@@ -802,7 +806,8 @@ export const bossLoot = (wave: number): readonly number[] => (wave < 40 ? [0, 0,
 
 /**
  * 강화(참고작과 같은 값): 등급 묶음(병사 일반~정예 / 희귀·전설 / 고대)마다 금을 내고 단계를 올린다.
- * 한 단계에 그 묶음 유닛의 기본 공격력 +40%, 20단계까지. 값은 묶음마다 base + perLevel × 지금 단계.
+ * 한 단계에 그 묶음 유닛의 기본 공격력 +40%. 값은 묶음마다 base + perLevel × 지금 단계.
+ * 2026-12-11 사용자: 「업그레이드가 20까지밖에 없어 금방 해 버린다」. 상한을 없애고, UPGRADE_STEEP단계부터는 값이 가파르게 오른다(upgradePrice).
  */
 export const UPGRADE_GROUPS: readonly { name: string; grades: readonly Grade[]; base: number; perLevel: number }[] = [
   { name: '병사', grades: [0, 1, 2], base: 5, perLevel: 2 },
@@ -810,7 +815,12 @@ export const UPGRADE_GROUPS: readonly { name: string; grades: readonly Grade[]; 
   { name: '고대', grades: [5, 6], base: 20, perLevel: 8 },
 ];
 export const UPGRADE_ATK = 0.4;
-export const UPGRADE_MAX = 20;
+export const UPGRADE_STEEP = 20;
+/** lv단계에서 한 단계 올리는 값: UPGRADE_STEEP부터는 넘은 단계의 제곱만큼 더 든다. */
+export const upgradePrice = (group: number, lv: number) => {
+  const g = UPGRADE_GROUPS[group], over = Math.max(0, lv - UPGRADE_STEEP + 1);
+  return g.base + g.perLevel * (lv + over * over);
+};
 /** 강화를 한 단계 되돌리면 그 단계에 낸 금의 이만큼(내림)을 돌려받는다(참고 게임과 같다). */
 export const UPGRADE_REFUND = 0.8;
 /** 이 웨이브를 넘기면 클리어로 기록한다(참고 게임과 같다). 판은 마지막 웨이브의 장각까지 이어진다. */
@@ -980,8 +990,8 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.2, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 1.6, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.35, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 1.8, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
 };
 
 /** 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */

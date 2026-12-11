@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MAX_GRADE, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS, UPGRADE_MAX } from './data';
+import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -34,7 +34,7 @@ function validUnit(x: unknown): x is Unit {
   const u = x as Partial<Unit>;
   if (!(num(u.uid) && has(UNIT_BY_ID, u.id) && num(u.grade) && Number.isInteger(u.grade) && u.grade >= 0 && u.grade <= MYTH_GRADE && num(u.cd))) return false;
   // 병사는 정예까지, 장수는 제 등급으로만 있다.
-  return (isTroop(u.id) ? u.grade < GENERAL_GRADE : u.grade === UNIT_BY_ID[u.id].grade || (u.grade === MYTH_GRADE && UNIT_BY_ID[u.id].grade === MAX_GRADE)) && (u.keep === undefined || typeof u.keep === 'boolean');
+  return (isTroop(u.id) ? u.grade < GENERAL_GRADE : u.grade === UNIT_BY_ID[u.id].grade || u.grade === MYTH_GRADE) && (u.keep === undefined || typeof u.keep === 'boolean');
 }
 /** 기록용 셈. 전투가 매 순간 쓰므로(사건·진형 목록, 처치 수) 모양까지 본다. */
 function validStats(x: unknown): boolean {
@@ -75,7 +75,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && num(run.gold) && num(run.hp) && num(run.maxHp) && run.hp > 0 && num(run.planLeft) && num(run.time)
     && slots(run.grid, ROWS * COLS) && slots(run.bench, BENCH)
     && ids(run.awakened) && ids(run.drops)
-    && Array.isArray(run.upgrades) && run.upgrades.length === UPGRADE_GROUPS.length && run.upgrades.every(n => num(n) && Number.isInteger(n) && n >= 0 && n <= UPGRADE_MAX)
+    && Array.isArray(run.upgrades) && run.upgrades.length === UPGRADE_GROUPS.length && run.upgrades.every(n => num(n) && Number.isInteger(n) && n >= 0)
     && Array.isArray(run.spawns) && run.spawns.every(validTier) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object' && validTier(e)) && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
     && num(run.spawnIdx) && run.techAt !== null && typeof run.techAt === 'object' && Object.values(run.techAt).every(num) && num(run.nextUid) && num(run.nextEid)
     && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))

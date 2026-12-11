@@ -30,6 +30,11 @@ if (cube) { D.DIFFICULTIES.easy.cube = cube[0]; D.DIFFICULTIES.hard.cube = cube[
 // --late=1.2,1.6  쉬움·어려움 후반 가중(DIFFICULTIES.late)
 const late = flag('late')?.split(',').map(Number);
 if (late) { D.DIFFICULTIES.easy.late = late[0]; D.DIFFICULTIES.hard.late = late[1] ?? D.DIFFICULTIES.hard.late; }
+// --draw=40,30,20,9,0.9,0.1  뽑기 등급 확률(DRAW_WEIGHTS) · --step=95,4.5,0.5  합성 승급 확률(MERGE_STEP)
+const drawW = flag('draw')?.split(',').map(Number);
+if (drawW) drawW.forEach((w, i) => { D.DRAW_WEIGHTS[i] = w; });
+const stepW = flag('step')?.split(',').map(Number);
+if (stepW) stepW.forEach((w, i) => { D.MERGE_STEP[i] = w; });
 const hp = flag('hp')?.split(',').map(Number);
 if (hp) { D.DIFFICULTIES.easy.hp = hp[0]; D.DIFFICULTIES.hard.hp = hp[1] ?? D.DIFFICULTIES.hard.hp; }
 for (const id of flag('without')?.split(',') ?? []) {
