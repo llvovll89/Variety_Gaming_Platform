@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/icons/ArrowLeft';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/icons/ArrowCounterClockwise';
@@ -36,7 +36,7 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, COUNTER, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
+  ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, CLASS_ORDER, COUNTER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, upgradeGroupOf, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
@@ -47,7 +47,7 @@ import {
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
-import { allSheetIds, preloadSheets } from './art';
+import { allSheetIds, onPreload, preloadLeft, preloadSheets } from './art';
 import { cellAt, cellBox, draw, drawBust, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
 import './defense.css';
 import './hud.css';
@@ -66,6 +66,8 @@ const LONG_PRESS_MS = 450;
 const CALL_GUARD_MS = 500;
 /** 각성 알림이 떠 있는 시간(ms). */
 const AWAKEN_SHOW_MS = 3400;
+/** 뽑은 장수 소개가 떠 있는 시간(등급이 높을수록 길게). CSS의 --td-arrive와 맞춘다. */
+const arriveMs = (grade: number) => (grade >= MAX_GRADE - 1 ? 3200 : 2400);
 /**
  * 웨이브가 열릴 때 전장 가운데 위에 잠깐 뜨는 알림. 우두머리 웨이브는 붉은 테와 이름.
  * 띄워 두는 시간은 CSS 애니메이션(2.2초)이 정하고, 끝나면 onDone. 일시정지·도움말·각성 알림에 가려진 동안은
@@ -586,6 +588,31 @@ function AwakenBanner({ id }: { id: string }) {
   );
 }
 
+/**
+ * 뽑은 장수 소개: 전장 가운데에 초상·이름·등급·스킬·한 줄 소개가 떴다가 사라진다. 각성 알림의 틀을 같이 쓴다.
+ * 싸움도 손도 막지 않는다(누를 수 없고, 다음 장수를 뽑으면 바로 바뀐다).
+ */
+function ArriveBanner({ id, grade }: { id: string; grade: number }) {
+  const def = UNIT_BY_ID[id];
+  const skill = skillOf(id);
+  return (
+    <div className="td-awaken td-arrive" role="status" data-tier={grade >= MAX_GRADE ? 'ancient' : grade >= MAX_GRADE - 1 ? 'legend' : 'rare'}
+      style={{ '--td-faction': unitColor(id), '--td-grade': GRADES[grade].color, '--td-arrive': `${arriveMs(grade)}ms` } as CSSProperties}>
+      <span className="td-awaken-art"><span className="td-awaken-rays" aria-hidden="true" /><Portrait id={id} star={lookStar(grade)} className="td-awaken-face" /></span>
+      <div className="td-awaken-body">
+        <p className="td-awaken-head"><span className="td-awaken-seal" lang="zh-Hant" aria-hidden="true">登場</span><b>{def.name} 등장</b><GradeTag grade={grade} /></p>
+        <p className="td-arrive-tags td-info-tags">
+          {def.faction && <span><Seal k={def.faction} plain />{FACTIONS[def.faction].name}</span>}
+          <span><Seal k={def.role} plain />{ROLES[def.role].name}</span>
+          <span>{keyStatOf(def.role) === 'wit' ? `지력 ${def.wit}` : `무력 ${def.might}`}</span>
+        </p>
+        <p className="td-awaken-text"><b>{skill.name}</b> {describeSkill(skill)}</p>
+        <p className="td-awaken-lore">{BIOS[id][1]}</p>
+      </div>
+    </div>
+  );
+}
+
 /** 끄는 중인 장수. x, y는 화면 좌표. 6화소 넘게 움직여야 끌기로 본다(그 전에 떼면 누르기). */
 interface Drag { from: Loc; id: string; grade: number; uid: number; pointerId: number; x0: number; y0: number; x: number; y: number; active: boolean }
 
@@ -611,6 +638,13 @@ function reachOf(unit: Unit, a: Analysis, r: number, c: number, strong: boolean)
 const savedText = (run: RunState) => runSummary(run, DIFFICULTIES[run.difficulty].name);
 /** 판의 씨앗. */
 const newSeed = () => (Math.random() * 2 ** 31) | 0;
+/** 그 웨이브 언저리에 나오는 적의 시트(그 웨이브와 다섯 웨이브 뒤의 다섯 병과, 다음 우두머리). 세력이 바뀌기 전에 미리 읽는다. */
+function foesAround(wave: number, difficulty: Difficulty): string[] {
+  const kinds = new Set<EnemyKind>();
+  for (const w of [wave, wave + 5]) for (const cls of CLASS_ORDER) kinds.add(enemyKindOf(cls, w));
+  for (let w = wave; w <= wave + BOSS_EVERY; w++) for (const k of bossesOf(w, difficulty)) kinds.add(k);
+  return [...kinds].map(k => `enemy-${k}`);
+}
 /** 도감 수집을 남기는 기록 열쇠(아케이드 기록의 progress). */
 const collectKey = (unit: string) => `unit:${unit}`;
 /** 같은 단계 안에서는 이만큼(ms)마다 저장한다. 단계가 바뀌는 때는 곧바로, 그 사이의 변화는 간격 끝에 한 번 더. */
@@ -623,13 +657,17 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [resumed] = useState(() => (launchIntent === 'resume' ? readSavedRun() : null));
   /** 메뉴에서 이어 할 수 있는 판. */
   const [saved, setSaved] = useState(() => readSavedRun());
-  // 장수·황건적 시트를 들어오자마자 미리 읽는다: 이어 할 판에 선 장수 → 황건적 → 나머지 장수 순.
-  // 전장에 처음 설 때 읽기 시작하면 그동안 비어 보이거나 코드 도트로 보인다.
+  // 들어오자마자 지금 화면에 설 그림부터 읽는다: 이어 할 판에 선 장수와 그 웨이브의 적 → 메뉴 전장 → 병사 다섯(뽑기의 대부분) → 첫 세력.
+  // 나머지(아직 안 뽑은 장수, 뒤 세력의 적)는 그 뒤에 천천히 읽는다. 전장에 처음 설 때 읽기 시작하면 그동안 비어 보인다.
   useEffect(() => {
     const cur = resumed?.run ?? saved?.run;
     const onRun = cur ? [...cur.grid, ...cur.bench].flatMap(u => (u ? [u.id] : [])) : [];
-    preloadSheets([...onRun, ...allSheetIds()]);
+    preloadSheets([...onRun, ...(cur ? foesAround(cur.wave, cur.difficulty) : []), ...MENU_ARMY.map(a => a[0]), ...MENU_FOES.map(f => `enemy-${f[0]}`), ...Object.values(TROOPS).map(t => t.id), ...foesAround(1, 'easy')]);
+    // 장수는 흔한 등급(희귀)부터, 적은 나오는 순서대로.
+    preloadSheets([...Object.keys(ENEMIES).map(k => `enemy-${k}`), ...[...UNITS].sort((a, b) => a.grade - b.grade).map(u => u.id), ...allSheetIds()], true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 들어올 때 한 번만
+  /** 메뉴 전장과 첫 웨이브의 그림을 아직 읽는 중인가(캐시가 빈 첫 방문). */
+  const artLeft = useSyncExternalStore(onPreload, preloadLeft, preloadLeft);
   const [difficulty, setDifficulty] = useState<Difficulty>(() => (resumed && !resumed.run.daily ? resumed.run.difficulty : readDifficulty()));
   const [screen, setScreen] = useState<'menu' | 'playing'>(resumed ? 'playing' : 'menu');
   const [, setVersion] = useState(0);
@@ -662,6 +700,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 아직 띄우지 않은 각성 알림(장수 id). 맨 앞 것이 떠 있다. */
   const [awakenQueue, setAwakenQueue] = useState<{ id: string; n: number }[]>([]);
   const awakenCount = useRef(0);
+  const [arrive, setArrive] = useState<{ id: string; grade: number; n: number } | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number; grade?: number } | null>(null);
   /**
    * 방금 뽑은 유닛들(uid와 들어간 대기열 칸): 그 카드가 등장 효과를 한 번 보여 준다. 하나씩 1.2초 뒤 지운다(연달아 뽑아도 앞 효과가 끊기지 않게).
@@ -732,6 +771,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       records.reportProgress(key, 1);
     }
   });
+  // 웨이브가 넘어갈 때마다 곧 나올 적(다섯 웨이브 뒤 세력, 다음 우두머리)의 그림을 먼저 읽을 줄에 올린다.
+  const waveNow = s?.wave, diffNow = s?.difficulty;
+  useEffect(() => { if (waveNow && diffNow) preloadSheets(foesAround(waveNow, diffNow)); }, [waveNow, diffNow]);
   const over = s?.phase === 'won' || s?.phase === 'lost';
   const battling = s?.phase === 'battle';
   const running = screen === 'playing' && !paused && !help && !over;
@@ -906,6 +948,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const id = window.setTimeout(() => setAwakenQueue(q => q.slice(1)), AWAKEN_SHOW_MS);
     return () => window.clearTimeout(id);
   }, [awakenHead, paused, help]);
+  useEffect(() => {
+    if (!arrive) return;
+    const id = window.setTimeout(() => setArrive(null), arriveMs(arrive.grade));
+    return () => window.clearTimeout(id);
+  }, [arrive]);
 
   // 그리기 + 전투 진행. 정비 중에도 진형 붓선과 깃발이 움직이도록 계속 그린다.
   useEffect(() => {
@@ -1384,8 +1431,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       setDrawn(d => [...d, { uid: unit.uid, i }]);
       window.setTimeout(() => setDrawn(d => d.filter(x => x.uid !== unit.uid)), 1200);
     }
-    // 장수(희귀 이상)는 등급색 알림으로 한 번 더 알린다. 전설·고대는 「등장!」.
-    if (unit.grade >= GENERAL_GRADE) setToast({ text: `${unit.grade >= MAX_GRADE - 1 ? '등장! ' : ''}${gradedName(unit)}`, key: Date.now(), grade: unit.grade });
+    // 장수(희귀 이상)는 전장 가운데에 소개를 띄운다.
+    if (unit.grade >= GENERAL_GRADE) setArrive({ id: unit.id, grade: unit.grade, n: unit.uid });
     refresh();
   }, [refresh, say, showGold]);
 
@@ -1672,6 +1719,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               </button>
             )}
             <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>
+            {artLeft > 0 && <p className="td-note td-loading" role="status">전장 그림을 불러오고 있어요. 바로 출진해도 돼요.</p>}
             {career && career.runs > 0 && (
               <dl className="td-career" aria-label="나의 전적">
                 <div><dt>도감</dt><dd>{UNITS.filter(u => career.progress[collectKey(u.id)] === 1).length}/{UNITS.length}</dd></div>
@@ -1730,9 +1778,18 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       : selMerge ? `합성 가능 · ${GRADES[selUnit.grade + 1].name} 이상으로`
       : `합성 ${Math.min(selSame, MERGE_COUNT)}/${MERGE_COUNT}명`,
   ].filter(Boolean).join(' · ');
+  // 진형 안에 서 있으면 그 진형이 올려 주는 몫을 상태창에 적는다(사거리가 왜 늘었는지 보이게).
+  const selForms = selected?.kind === 'grid' ? analysis.formations.filter(f => f.cells.some(([r, c]) => r === selected.r && c === selected.c)) : [];
   const infoMore = !!selUnit && infoMoreUid === selUnit.uid;
   const selArmed = !!selUnit && sellArmed?.uid === selUnit.uid && sellArmed.at === selected;
   const mergeOpts = mergeOptions(s);
+  // 합성까지 한 명 남은 가장 높은 등급(잠근 유닛은 재료가 아니다). 고대는 같은 장수끼리라 뺀다.
+  const mergeNear = (() => {
+    const n = Array<number>(MAX_GRADE).fill(0);
+    for (const u of [...s.grid, ...s.bench]) if (u && !u.keep && u.grade < MAX_GRADE) n[u.grade]++;
+    const g = n.lastIndexOf(MERGE_COUNT - 1);
+    return g >= 0 ? g : null;
+  })();
   const benchFull = !s.bench.includes(null);
   // 격자가 비어 있으면 다음에 할 일을 전장 아래에 띄우고, 대기열 유닛을 반짝인다.
   const fieldEmpty = onGrid(s).length === 0;
@@ -1784,7 +1841,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {s.awakened.length > 0 && <span className="td-res td-res-awake" title="각성한 장수"><span className="td-chip-label">각성</span><b>{s.awakened.length}</b></span>}
         </div>
 
-        <div className="td-wave">
+        <div className="td-wave" data-faction={factionOf(s.wave).id} data-phase={battling ? 'battle' : 'plan'}>
           {inExtra(s)
             ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty)}</span></h1>
             : <h1><b>{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span></h1>}
@@ -1803,7 +1860,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {battling && (
             <p className="td-gauge" aria-live="off">
               <i style={{ width: `${(remaining / remainingOf) * 100}%` }} />
-              <span>남은 적 <b>{remaining}</b></span>
+              <span><em>남은 적</em><b>{remaining}</b></span>
             </p>
           )}
           {/* 빈 줄이어도 늘 둔다. 출진할 때 현판 높이가 바뀌면 전장이 줄며 판이 다시 맞춰져 흔들린다. */}
@@ -1841,7 +1898,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {hint && !dragging && <p className="td-hint">{hint}</p>}
           {waveCall !== null && (
             <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)}
-              hold={paused || help || awakenQueue.length > 0} onDone={endWaveCall} />
+              hold={paused || help || awakenQueue.length > 0 || arrive !== null} onDone={endWaveCall} />
           )}
           {advancing && waveCall === null && !lastWave && !paused && !help && awakenQueue.length === 0 && (
             <div key={`clear${s.wave}`} className="td-wavecall" data-clear="" role="status">
@@ -1851,6 +1908,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             </div>
           )}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
+          {arrive && awakenQueue.length === 0 && !paused && !help && <ArriveBanner key={arrive.n} id={arrive.id} grade={arrive.grade} />}
 
           {group.length > 1 && !dragging && managing && (() => {
             const items = groupLocs(s);
@@ -1890,6 +1948,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />공격 간격</dt><dd data-up={upOf(selStats.interval, selBase.interval)}>{selStats.interval.toFixed(2)}초</dd></div>
                   <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />사거리</dt><dd data-up={upOf(selStats.range, selBase.range)}>{rangeText(selDef.role, selStats.range)}</dd></div>
                 </dl>
+                {selForms.map(f => <p key={f.id} className="td-info-form"><Seal k="formation" plain /><b>{f.name}</b> {FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</p>)}
                 {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b>{selAwake ? '각성 ' : ''}{selSkill.name}</b> {describeSkill(selSkill)}</p>}
                 {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b>특급 {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
                 <p className="td-info-grow" data-ready={selMerge || undefined}>{selGrow}</p>
@@ -1935,27 +1994,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {!plan && <Meter s={s} />}
         </aside>
 
-        {/* 오른쪽 위: 다음 웨이브 예고와 합성 단추. */}
-        <aside className="td-intel" aria-label="예고와 합성">
+        {/* 오른쪽 위: 다음 웨이브 예고. */}
+        <aside className="td-intel" aria-label="예고">
           {nextChip('td-next-side')}
           {bosses.length > 0 && <p className="td-boss" data-now={bossWave === s.wave || undefined}>{bossWave === s.wave ? '이번 웨이브' : `${bossWave - s.wave}웨이브 뒤(${bossWave})`} 우두머리 <b>{bosses.map(k => ENEMIES[k].name).join('·')}</b></p>}
-          {mergeOpts.length > 0 && !dragging && (
-            <div className="td-mergebar" role="group" aria-label="합성할 수 있어요">
-              {mergeOpts.map(o => (
-                <button key={o.grade} type="button" className="td-mergeopt"
-                  style={{ '--td-grade': GRADES[o.grade].color, '--td-next': GRADES[o.grade + 1].color } as CSSProperties}
-                  onClick={() => doMergeOption(o.grade)}
-                  onPointerEnter={event => { if (event.pointerType === 'mouse') setMergeHover(mergeAllUses(s, o.grade)); }} onPointerLeave={() => setMergeHover(null)}
-                  onFocus={event => { if (event.target.matches(':focus-visible')) setMergeHover(mergeAllUses(s, o.grade)); }} onBlur={() => setMergeHover(null)}
-                  aria-label={`${GRADES[o.grade].name} ${MERGE_COUNT}명씩 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.times > 1 ? `, 한꺼번에 ${o.times}번` : ''}`}>
-                  <span className="td-mergeopt-seal" aria-hidden="true"><ArrowsMergeIcon size={16} weight="bold" /></span>
-                  <span className="td-mergeopt-text"><b className="td-mergeopt-from">{GRADES[o.grade].name}</b><small>×{MERGE_COUNT}</small><i aria-hidden="true">→</i><b className="td-mergeopt-to">{GRADES[o.grade + 1].name}</b></span>
-                  {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">×{o.times}</small>}
-                </button>
-              ))}
-              <kbd className="td-key td-mergebar-key">C</kbd>
-            </div>
-          )}
         </aside>
 
         {/* 아래 군막: 강화 | 대기열 | 다음 웨이브 | 募 인장. 화면에서 가장 큰 강조는 뽑기 인장 하나. */}
@@ -1986,6 +2028,27 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </div>
 
           <div className="td-bench" role="group" aria-label="대기열" data-holding={((selUnit || dragging) && manage) || undefined}>
+            {/* 합성대: 재료가 모이는 대기열 바로 위에 늘 붙어 있다. 모이면 단추가 켜지고, 아니면 규칙과 가장 가까운 등급을 적는다. */}
+            {manage && (
+              <div className="td-mergebar" role="group" aria-label="합성" data-ready={mergeOpts.length > 0 || undefined} data-hide={dragging || undefined}>
+                <span className="td-mergebar-title"><ArrowsMergeIcon size={14} weight="bold" aria-hidden="true" />합성</span>
+                {mergeOpts.length === 0 && (
+                  <span className="td-mergebar-rule">같은 등급 {MERGE_COUNT}명을 모으면 한 등급 위로{mergeNear !== null && <b style={{ color: GRADES[mergeNear].color }}>{GRADES[mergeNear].name} {MERGE_COUNT - 1}/{MERGE_COUNT}</b>}</span>
+                )}
+                {mergeOpts.map(o => (
+                  <button key={o.grade} type="button" className="td-mergeopt"
+                    style={{ '--td-grade': GRADES[o.grade].color, '--td-next': GRADES[o.grade + 1].color } as CSSProperties}
+                    onClick={() => doMergeOption(o.grade)}
+                    onPointerEnter={event => { if (event.pointerType === 'mouse') setMergeHover(mergeAllUses(s, o.grade)); }} onPointerLeave={() => setMergeHover(null)}
+                    onFocus={event => { if (event.target.matches(':focus-visible')) setMergeHover(mergeAllUses(s, o.grade)); }} onBlur={() => setMergeHover(null)}
+                    aria-label={`${GRADES[o.grade].name} ${MERGE_COUNT}명씩 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.times > 1 ? `, 한꺼번에 ${o.times}번` : ''}`}>
+                    <span className="td-mergeopt-text"><b className="td-mergeopt-from">{GRADES[o.grade].name}</b><small>×{MERGE_COUNT}</small><i aria-hidden="true">→</i><b className="td-mergeopt-to">{GRADES[o.grade + 1].name}</b></span>
+                    {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">{o.times}번</small>}
+                  </button>
+                ))}
+                {mergeOpts.length > 0 && <kbd className="td-key td-mergebar-key">C</kbd>}
+              </div>
+            )}
             {Array.from({ length: BENCH }, (_, i) => {
               const unit = s.bench[i];
               const loc: Loc = { kind: 'bench', i };
