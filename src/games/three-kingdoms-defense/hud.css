@@ -775,3 +775,67 @@
 @media (max-width: 760px) { .td-premium .td-coach { gap: 7px; padding: 5px 5px 5px 8px; font-size: 12px; max-width: calc(100% - 12px); } }
 @media (prefers-reduced-motion: reduce) { .td-premium [data-coach] { animation: none; } }
 :root[data-kit-motion='reduce'] .td-premium [data-coach] { animation: none; }
+
+/* ── 책략 고르기(2026-12-11): 전장 위쪽 가운데에 패 석 장. 한 글자 인장이 패의 얼굴이고, 쌓이는 책략은 금테, 한 번 받는 책략은 쇠테. ── */
+.td-premium .td-boons { position: absolute; left: 50%; top: 12px; z-index: 4; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; width: max-content; max-width: calc(100% - 16px); animation: td-p-boons 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes td-p-boons { from { opacity: 0; transform: translate(-50%, -10px); } }
+.td-premium .td-boons > p { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 3px 12px; border-radius: 12px; background: rgb(12 13 10 / 0.82); font: 700 13px var(--p-serif); color: var(--p-gold-hi); }
+.td-premium .td-boons > p small { font: 600 11px var(--p-sans); color: var(--p-text2); }
+.td-premium .td-boons > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 12.5rem); gap: 8px; }
+.td-premium .td-boons button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px 8px 8px; cursor: pointer; text-align: left;
+  border: 1px solid var(--p-metal); border-radius: 8px; background: var(--p-grain), linear-gradient(180deg, #23261f, #141611); color: var(--p-text);
+  box-shadow: var(--p-edge), var(--p-shadow); transition: transform 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
+}
+.td-premium .td-boons button[data-kind='buff'] { border-color: var(--p-gold); }
+.td-premium .td-boons button:hover { transform: translateY(-2px); border-color: var(--p-gold-hi); filter: brightness(1.12); }
+.td-premium .td-boons button:active { transform: translateY(1px); }
+.td-premium .td-boon-seal { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 4px; font: 700 22px var(--p-serif); color: #f6ecd2; background: radial-gradient(circle at 40% 30%, var(--p-crimson-hi), var(--p-crimson) 70%); box-shadow: inset 0 0 0 1px rgb(216 189 124 / 0.6); }
+.td-premium .td-boons button[data-kind='once'] .td-boon-seal { background: radial-gradient(circle at 40% 30%, #5d6452, #33382c 70%); }
+.td-premium .td-boon-text { display: grid; gap: 2px; min-width: 0; }
+.td-premium .td-boon-text b { font: 700 14px var(--p-serif); color: var(--p-gold-hi); }
+.td-premium .td-boon-text b small { font: 600 10.5px var(--p-sans); color: var(--p-text2); }
+.td-premium .td-boon-text > small { font: 500 11.5px/1.35 var(--p-sans); color: var(--p-text); }
+/* 합성대의 자동 토글. */
+.td-premium .td-mergeauto { min-height: 26px; padding: 0 9px; cursor: pointer; border: 1px solid var(--p-metal); border-radius: 13px; background: none; color: var(--p-text2); font: 600 11px var(--p-sans); white-space: nowrap; }
+.td-premium .td-mergeauto[aria-pressed='true'] { border-color: var(--p-gold); color: #1d1a12; background: linear-gradient(180deg, var(--p-gold-hi), var(--p-gold)); }
+@media (max-width: 760px) {
+  .td-premium .td-boons { top: 6px; width: calc(100% - 12px); justify-items: stretch; }
+  .td-premium .td-boons > p { justify-self: center; }
+  .td-premium .td-boons > div { grid-auto-flow: row; grid-auto-columns: auto; gap: 5px; }
+  .td-premium .td-boons button { min-height: 48px; padding: 5px 10px 5px 6px; }
+  .td-premium .td-boon-seal { width: 32px; height: 32px; font-size: 18px; }
+  .td-premium .td-mergeauto { margin-left: auto; min-height: 30px; }
+}
+@media (max-height: 500px) and (min-width: 561px) and (max-width: 1000px) {
+  .td-premium .td-boons { top: 4px; }
+  .td-premium .td-boons > p { display: none; }
+  .td-premium .td-boons button { min-height: 44px; padding: 4px 8px 4px 5px; }
+  .td-premium .td-boon-seal { width: 30px; height: 30px; font-size: 17px; }
+  .td-premium .td-mergebar:not([data-ready]) { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) { .td-premium .td-boons { animation: none; } }
+:root[data-kit-motion='reduce'] .td-premium .td-boons { animation: none; }
+
+/* ── 메뉴 난이도(2026-12-11): 세 줄로 쌓던 것을 한 줄 타일 셋으로. 설명은 고른 것만 밑에 한 줄. 출진·오늘의 출진·전적이 한 화면에 들어온다. ── */
+.td-premium .td-diffs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.td-premium .td-diffs legend { grid-column: 1 / -1; }
+.td-premium .td-diffs .td-diff { flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; text-align: center; }
+.td-premium .td-diffs .td-diff-text { justify-items: center; }
+.td-premium .td-diffs .td-diff-text > span { display: none; }
+.td-premium .td-diff[data-diff='quick'] { --td-seal-bg: #8a6a24; }
+.td-premium .td-diff-note { grid-column: 1 / -1; margin: 0; font: 500 12.5px/1.45 var(--p-sans); color: var(--p-text2); }
+
+
+
+/* ── 시너지·책략·사건 칩(넓은 화면): 켜진 것은 효과를 이름 옆에 늘 적는다(올려야 보이던 것). 꺼진 세력은 이름과 칸만. ── */
+@media (min-width: 1001px) and (min-height: 621px) {
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]) { grid-template-columns: auto auto auto minmax(0, 1fr); max-width: 17rem; box-sizing: border-box; }
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]) em,
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]):hover em {
+    position: static; grid-column: auto; width: auto; height: auto; max-width: none; margin: 0; clip: auto;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 11px var(--p-sans); color: var(--p-text2);
+  }
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]):hover em { white-space: normal; }
+  .td-premium .td-boon b { color: var(--p-gold-hi); }
+}

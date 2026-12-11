@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
+import { BOON_BY_ID, BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -48,6 +48,8 @@ function validStats(x: unknown): boolean {
 const validDealt = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && !Array.isArray(x)
   && Object.values(x).every(d => d !== null && typeof d === 'object' && num((d as { wave?: unknown }).wave) && num((d as { total?: unknown }).total)));
 /** 오늘의 출진 표시. 없으면 보통 판. */
+const validBoons = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && Object.entries(x as object).every(([id, n]) => has(BOON_BY_ID, id) && num(n) && Number.isInteger(n) && n > 0));
+const validOffers = (x: unknown) => x === undefined || (Array.isArray(x) && x.every(o => Array.isArray(o) && o.length > 0 && o.every(id => has(BOON_BY_ID, id))));
 const validDaily = (x: unknown) => x === undefined || (x !== null && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string' && num((x as { goal?: unknown }).goal));
 /** 적 등급(없으면 보통)과 우두머리 병과. 엔진과 그림이 ENEMY_TIERS[tier]를 바로 읽으므로 범위 밖이면 판을 버린다. */
 const validTier = (x: unknown) => {
@@ -79,7 +81,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && Array.isArray(run.spawns) && run.spawns.every(validTier) && Array.isArray(run.enemies) && run.enemies.every(e => e !== null && typeof e === 'object' && validTier(e)) && Array.isArray(run.fx) && Array.isArray(run.boosts) && Array.isArray(run.notes)
     && num(run.spawnIdx) && run.techAt !== null && typeof run.techAt === 'object' && Object.values(run.techAt).every(num) && num(run.nextUid) && num(run.nextEid)
     && (run.waveLeft === undefined || num(run.waveLeft)) && (run.classSeed === undefined || num(run.classSeed))
-    && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily);
+    && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily) && validBoons(run.boons) && validOffers(run.offers);
   if (!ok) return null;
   // 성 HP가 25·15이던 때(2026-12-08 이전) 저장한 판은 남은 비율을 지켜 지금 성 크기로 늘린다. 적 체력은 그 뒤로 올랐다.
   const castle = DIFFICULTIES[run.difficulty as keyof typeof DIFFICULTIES].castle;

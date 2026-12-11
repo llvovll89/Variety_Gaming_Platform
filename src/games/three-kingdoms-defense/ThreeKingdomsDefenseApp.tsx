@@ -37,11 +37,11 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, CLASS_ORDER, COUNTER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
+  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, BOON_BY_ID, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
-  analyze, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
+  analyze, chooseBoon, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, dealtRanking, draw as drawUnit, extraOf, fieldFull, gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid,
   ADVANCE_DELAY, MAIN_SHARE, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf, step, tickPlan, toggleKeep, ultOpen, undoUpgrade, unitAt, unitName, unitValue, upgrade, upgradeCost, upgradeRefund, waveClass,
   type Analysis, type Dealt, type Loc, type RunState, type Unit,
 } from './engine';
@@ -58,6 +58,10 @@ const DIFF_KEY = gameStorageKey(GAME_ID, 'difficulty');
 /** 첫 판 안내를 끝냈거나 껐으면 '1'. */
 const COACH_KEY = gameStorageKey(GAME_ID, 'coach');
 const COACH_STEPS = 4;
+/** 병사 자동 합성을 켰으면 '1'. */
+const AUTO_KEY = gameStorageKey(GAME_ID, 'autoMerge');
+/** 자동 합성이 합치는 등급(병사: 일반·숙련·정예). 장수는 사람이 고른다. */
+const AUTO_GRADES: Grade[] = [0, 1, 2];
 const readDifficulty = (): Difficulty => { const d = safeGetItem(DIFF_KEY); return d === 'hard' || d === 'quick' ? d : 'easy'; };
 /** 빠르기: F나 단추를 누를 때마다 돈다. */
 const SPEEDS = [1, 2, 3] as const;
@@ -107,6 +111,7 @@ const SEAL: Record<string, string> = {
   sword: '劍', spear: '槍', cavalry: '騎', archer: '弓', strategist: '策',
   peach: '義', cottage: '廬', redcliff: '火', chain: '環', emperor: '帝', betrayal: '叛',
   tigers: '虎', guards: '衛', yiling: '夷', sevenfold: '擒', nanman: '蠻',
+  might: '猛', swift: '速', lethal: '必', scheme: '奇', behead: '斬', reach: '遠', funds: '金', repair: '城', recruit: '賢', drill: '鍊',
   farewell: '別', hongmen: '宴', peerless: '霸', artofwar: '兵', rubicon: '渡', conquerors: '征',
   pillars: '柱', troy: '馬', archers: '箭',
   fish: '魚', crane: '鶴', snake: '蛇',
@@ -137,6 +142,8 @@ const HELP_PAGES = [
       <li>같은 등급 유닛 {MERGE_COUNT}명을 합성하면 위 등급 하나가 돼요({MERGE_STEP[0]}%는 한 단계, {MERGE_STEP[1]}%는 두 단계, {MERGE_STEP[2]}%는 세 단계 위). 병종은 셋 중 많은 쪽을 따르고, 장수 등급이면 그 등급 장수가 무작위로 나와요.</li>
       <li>같은 장수 {MYTH_COUNT}명이 모이면(잠근 유닛 빼고) 저절로 ★7 신화가 돼요. 희귀·전설·고대 모두 되고, 공격력이 제 등급의 {MYTH_ATK}배, 사거리가 {MYTH_RANGE}배가 되며 특급 스킬이 열려요. 아끼는 장수는 잠가 두면 합성 재료로 쓰이지 않아요.</li>
       <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 그 등급을 합칠 수 있는 만큼 한꺼번에 합쳐요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
+      <li>합성대의 「자동」을 켜면 뽑을 때마다 같은 등급 병사 셋을 알아서 합쳐요. 장수와 잠근 유닛은 건드리지 않아요.</li>
+      <li>우두머리를 쓰러뜨리면 「책략」 셋 가운데 하나를 골라요. 공격력·공격 속도 같은 책략은 고를 때마다 쌓이고, 군자금·초현 같은 책략은 바로 받아요.</li>
       <li>특정 유닛을 중심으로 합치려면 그 유닛을 고르고 「합성」(C)을 눌러요(같은 유닛, 같은 병종, 대기열 순으로 둘을 골라요).</li>
       <li>「잠금」(L)한 유닛은 합성 재료로 쓰이지 않아요. 「판매」(X)하면 등급에 따라 {SELL_VALUE.join('·')}금을 돌려받아요. 장수(희귀 이상)는 실수로 팔지 않게 한 번 더 눌러야 팔려요.</li>
       <li>격자의 유닛을 고르고 「병영으로」(B)를 누르면 대기열 빈칸으로 내려요.</li>
@@ -705,6 +712,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   // 첫 판 안내: 한 판도 끝내 본 적 없는 사람에게만, 뽑기 → 배치 → 합성 → 강화를 한 단계씩 짚는다. 끄면 다시 뜨지 않는다.
   const [coachOff, setCoachOff] = useState(() => safeGetItem(COACH_KEY) === '1');
   const [coachMerged, setCoachMerged] = useState(false);
+  // 병사 자동 합성: 뽑을 때마다 같은 등급 병사 셋을 알아서 합친다(잠근 유닛은 빼고). 후반에 뽑기만 눌러도 되게.
+  const [autoMerge, setAutoMerge] = useState(() => safeGetItem(AUTO_KEY) === '1');
+  const toggleAuto = useCallback(() => setAutoMerge(on => { safeSetItem(AUTO_KEY, on ? '0' : '1'); return !on; }), []);
   const endCoach = useCallback(() => { safeSetItem(COACH_KEY, '1'); setCoachOff(true); }, []);
   const [codex, setCodex] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
@@ -1444,8 +1454,30 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     }
     // 장수(희귀 이상)는 전장 가운데에 소개를 띄운다.
     if (unit.grade >= GENERAL_GRADE) setArrive({ id: unit.id, grade: unit.grade, n: unit.uid });
+    if (autoMerge) {
+      const made = AUTO_GRADES.flatMap(g => mergeAll(cur, g));
+      if (made.length) {
+        cue('merge');
+        setCoachMerged(true);
+        for (const u of made) pop('rise', locOf(cur, u), u.grade);
+        // 정예 셋이 장수가 됐으면 그 가운데 가장 높은 장수를 소개한다(신화가 됐으면 신화를).
+        const best = made.filter(u => u.grade >= GENERAL_GRADE && locOf(cur, u)).sort((p, q) => q.grade - p.grade)[0];
+        if (best) setArrive({ id: best.id, grade: best.grade, n: best.uid });
+        if (selected && !unitAt(cur, selected)) setSelected(null);
+      }
+    }
     refresh();
-  }, [refresh, say, showGold]);
+  }, [refresh, say, showGold, autoMerge, pop, selected]);
+
+  /** 책략 고르기: 맨 앞 묶음에서 i번째. */
+  const doBoon = useCallback((i: number) => {
+    const cur = run.current;
+    const boon = cur ? chooseBoon(cur, i) : null;
+    if (!boon) return;
+    cue('merge');
+    say(`책략 「${boon.name}」 · ${boon.text}`);
+    refresh();
+  }, [refresh, say]);
 
   const doSell = useCallback(() => {
     const cur = run.current;
@@ -1724,6 +1756,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   </button>
                 );
               })}
+              {/* 고른 난이도의 설명 한 줄(타일에는 이름만 둔다). */}
+              <p className="td-diff-note" aria-live="polite">{chosen.text}</p>
             </fieldset>
             {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>이어하기<small>{savedText(saved.run)}</small></button>}
             <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? '새로 출진' : '출진'}</button>
@@ -1833,6 +1867,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     : coachStep === 3 ? (mergeOpts.length > 0 ? '같은 등급 3명이 모였어요. 대기열 위 「합성」의 금테 단추를 누르세요.' : `같은 등급 ${MERGE_COUNT}명이 모이면 한 등급 위로 합성돼요. 더 뽑아 보세요.`)
     : coachStep === 4 ? '금이 남으면 「강화」로 그 묶음 유닛의 공격력을 올리세요. 싸우는 중에도 돼요.'
     : null;
+  // 고른 책략 가운데 늘 붙는 것(버프)만 왼쪽 줄에 보인다. 한 번 받고 끝난 것은 알림으로 지나갔다.
+  const ownedBoons = Object.entries(s.boons ?? {}).map(([id, n]) => [BOON_BY_ID[id], n] as const).filter(([b]) => b?.buff);
+  const offer = !over ? s.offers?.[0] : undefined;
   const activeSyn = analysis.synergies.filter(x => x.count > 0).sort((a, b) => b.amount - a.amount || b.count - a.count);
 
   // 현판 막대: 남은 적(아직 나오지 않은 적 + 살아 있는 적). 전체 길이는 이번 웨이브 적 수에 아직 남은 앞 웨이브 적을 더한 것이라,
@@ -1888,7 +1925,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined} data-warn={(s.hp > s.maxHp * 0.2 && s.hp <= s.maxHp * 0.5) || undefined}>
             <span className="td-chip-label">성</span>
             <b>{s.hp}</b><small>/{s.maxHp}</small>
-            <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
+            <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /></span>
           </span>
           <span className="td-res td-res-gold"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>
             {goldDelta && <small key={goldDelta.key} className="td-gold-delta" data-up={goldDelta.d > 0 || undefined} aria-hidden="true">{goldDelta.d > 0 ? '+' : '−'}{Math.abs(goldDelta.d)}</small>}
@@ -1975,6 +2012,23 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               <span className="td-wavecall-sub">곧 다음 웨이브가 옵니다</span>
             </div>
           )}
+          {/* 책략 고르기: 우두머리를 쓰러뜨리면 전장 위쪽에 셋이 뜬다. 싸움은 멈추지 않고, 고를 때까지 기다린다. */}
+          {offer && !paused && !help && (
+            <section className="td-boons" aria-label="책략 고르기">
+              <p><b>책략을 고르세요</b>{s.offers!.length > 1 && <small>뒤에 {s.offers!.length - 1}번 더</small>}</p>
+              <div>
+                {offer.map((id, i) => {
+                  const b = BOON_BY_ID[id];
+                  return (
+                    <button key={id} type="button" onClick={() => doBoon(i)} data-kind={b.buff ? 'buff' : 'once'}>
+                      <span className="td-boon-seal" lang="zh-Hant" aria-hidden="true">{b.hanja}</span>
+                      <span className="td-boon-text"><b>{b.name}{b.buff && s.boons?.[id] ? <small> ×{s.boons[id]} 보유</small> : null}</b><small>{b.text}</small></span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
           {arrive && awakenQueue.length === 0 && !paused && !help && <ArriveBanner key={arrive.n} id={arrive.id} grade={arrive.grade} />}
 
@@ -2037,10 +2091,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         {/* 왼쪽: 시너지·진형·사건 인장 줄과 전공. 넓은 화면은 성 위에 띄우고, 좁은 화면은 전장 아래 한 줄로 민다. */}
         <aside className="td-side" aria-label="시너지와 전공">
           {nextChip('td-next-strip')}
-          {analysis.events.length + analysis.formations.length + activeSyn.length === 0
+          {analysis.events.length + analysis.formations.length + activeSyn.length + ownedBoons.length === 0
             ? <p className="td-empty">장수를 세우면 세력 시너지가 보여요.</p>
             : (
               <ul className="td-sigs">
+                {ownedBoons.map(([b, n]) => <li key={b.id} className="td-sig td-boon"><Seal k={b.id} plain /><b>{b.name}{n > 1 ? ` ×${n}` : ''}</b><em>{b.text}</em></li>)}
                 {analysis.events.map(id => {
                   const e = EVENTS.find(x => x.id === id)!;
                   return <li key={id} className="td-sig td-event" data-risky={e.risky || undefined}><Seal k={e.risky ? 'risky' : 'event'} plain /><b>{e.name}</b><em>{e.text}</em></li>;
@@ -2116,6 +2171,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   </button>
                 ))}
                 {mergeOpts.length > 0 && <kbd className="td-key td-mergebar-key">C</kbd>}
+                <button type="button" className="td-mergeauto" aria-pressed={autoMerge} onClick={toggleAuto} title="뽑을 때마다 같은 등급 병사 셋을 알아서 합쳐요(장수와 잠근 유닛은 빼고)">자동</button>
               </div>
             )}
             {Array.from({ length: BENCH }, (_, i) => {

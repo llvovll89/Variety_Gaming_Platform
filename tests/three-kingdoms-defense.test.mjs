@@ -1781,3 +1781,37 @@ test('the Nanman scenes: Zhuge Liang with Meng Huo, and the three Nanman chiefs 
     assert.ok(e.tech && e.every > 0 && e.members.every(m => D.UNIT_BY_ID[m]), id);
   }
 });
+
+test('felling a boss offers three stratagems; the chosen one stacks as a buff or pays out at once', () => {
+  const s = E.newRun('easy', 5);
+  assert.equal(E.chooseBoon(s, 0), null, 'nothing to choose before a boss falls');
+  s.offers = [['might', 'funds', 'recruit'], ['might', 'repair', 'drill'], ['recruit', 'might', 'swift']];
+  const u = place(s, 'guanyu', 0, 0);
+  const atk = () => E.analyze(s).buffs.get(u.uid).atk;
+  const before = atk();
+  assert.equal(E.chooseBoon(s, 0).id, 'might');
+  assert.ok(Math.abs(atk() - before - 0.12) < 1e-9, 'every unit hits 12% harder');
+  assert.equal(E.chooseBoon(s, 0).id, 'might');
+  assert.ok(Math.abs(atk() - before - 0.24) < 1e-9, 'it stacks');
+  assert.equal(s.boons.might, 2);
+  const gold = s.gold;
+  assert.equal(E.chooseBoon(s, 0).id, 'recruit');
+  assert.equal(s.bench.filter(Boolean).length, 1, 'a legendary general joins the bench');
+  assert.equal(s.bench.find(Boolean).grade, 4);
+  assert.equal(s.gold, gold);
+  assert.equal(s.offers.length, 0);
+  s.offers = [['funds', 'repair', 'drill']];
+  E.chooseBoon(s, 2);
+  assert.deepEqual(s.upgrades, [1, 1, 1], 'drill lifts each group a level for free');
+  assert.ok(S.loadRun(JSON.stringify({ v: 7, run: s })), 'stratagems save and load');
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, boons: { nope: 1 } } })), null);
+  assert.equal(new Set(D.BOONS.map(b => b.id)).size, D.BOONS.length);
+});
+
+test('a run that fells bosses is offered stratagems for them', () => {
+  const s = makeBot(E, D)('quick', 2);
+  const chosen = Object.values(s.boons ?? {}).reduce((a, b) => a + b, 0) + (s.offers?.length ?? 0);
+  assert.ok(s.stats.bosses > 0, `the bot fells a boss in the quick mode (reached wave ${s.wave})`);
+  // 마지막 웨이브의 우두머리는 쓰러뜨리면 판이 끝나 책략이 없다.
+  assert.equal(chosen, s.stats.bosses - (s.phase === 'won' ? 1 : 0), 'one offer per boss');
+});
