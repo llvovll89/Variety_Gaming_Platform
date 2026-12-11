@@ -29,11 +29,14 @@ async function trim(name) {
   for (const request of keys.slice(0, Math.max(0, keys.length - LIMITS[name]))) await cache.delete(request);
 }
 
+/** Saving a copy must never break the answer itself: a full or failing cache only costs the offline copy. */
 async function store(name, request, response) {
   if (!response || !response.ok || response.type !== 'basic') return;
-  const cache = await caches.open(name);
-  await cache.put(request, response);
-  if (LIMITS[name]) await trim(name);
+  try {
+    const cache = await caches.open(name);
+    await cache.put(request, response);
+    if (LIMITS[name]) await trim(name);
+  } catch { /* keep serving from the network */ }
 }
 
 /** Only these paths are the app; any other navigation (a licence file, an image in a new tab) is left to the network. */
@@ -46,21 +49,24 @@ function isHtml(response) {
 }
 
 /** Every page (/ and /play/<id>) is the same app shell. */
-async function page(request) {
+async function page(event) {
+  const { request } = event;
   try {
     const response = await fetch(request);
-    if (response.ok && isHtml(response)) await store(SHELL, '/', response.clone());
+    if (response.ok && isHtml(response)) event.waitUntil(store(SHELL, '/', response.clone()));
     return response;
   } catch {
     return (await caches.match('/', { cacheName: SHELL })) ?? Response.error();
   }
 }
 
-async function cacheFirst(name, request) {
-  const hit = await caches.match(request, { cacheName: name });
+/** The copy is saved after answering, so a slow or failing cache write cannot hold up or fail the file. */
+async function cacheFirst(event, name) {
+  const { request } = event;
+  const hit = await caches.match(request, { cacheName: name }).catch(() => undefined);
   if (hit) return hit;
   const response = await fetch(request);
-  await store(name, request, response.clone());
+  event.waitUntil(store(name, request, response.clone()));
   return response;
 }
 
@@ -78,10 +84,10 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
-    if (isAppPage(url.pathname)) event.respondWith(page(request));
+    if (isAppPage(url.pathname)) event.respondWith(page(event));
     return;
   }
-  if (url.pathname.startsWith('/assets/')) { event.respondWith(cacheFirst(BUILD, request)); return; }
+  if (url.pathname.startsWith('/assets/')) { event.respondWith(cacheFirst(event, BUILD)); return; }
   if (/^\/(art|fonts|icons)\//.test(url.pathname) || /\.(svg|webmanifest)$/.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(event, MEDIA));
   }

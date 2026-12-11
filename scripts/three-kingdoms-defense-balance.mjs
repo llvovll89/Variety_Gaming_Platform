@@ -20,7 +20,10 @@ const { E, D } = await import(`data:text/javascript;base64,${Buffer.from(out.out
 
 const args = process.argv.slice(2);
 const flag = name => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
-const [easyN = 60, hardN = 24] = args.filter(a => !a.startsWith('--')).map(Number);
+const [easyN = 60, hardN = 24, quickN = 0] = args.filter(a => !a.startsWith('--')).map(Number);
+// 셋째 숫자는 단판(30웨이브) 판 수. --qhp=1 로 단판 바탕 체력을 잠깐 바꿔 본다.
+const qhp = flag('qhp');
+if (qhp) D.DIFFICULTIES.quick.hp = Number(qhp);
 const growth = flag('growth')?.split(',').map(Number);
 if (growth) { D.DIFFICULTIES.easy.growth = growth[0]; D.DIFFICULTIES.hard.growth = growth[1] ?? D.DIFFICULTIES.hard.growth; }
 const quad = flag('quad')?.split(',').map(Number);
@@ -44,7 +47,8 @@ for (const id of flag('without')?.split(',') ?? []) {
 }
 
 const bot = makeBot(E, D);
-for (const [diff, n] of [['easy', easyN], ['hard', hardN]]) {
+for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
+  if (!n) continue;
   let wins = 0;
   const reached = [], minutes = [];
   for (let seed = 1; seed <= n; seed++) {

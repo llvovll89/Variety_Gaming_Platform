@@ -968,8 +968,8 @@ export interface Spawn { at: number; kind: EnemyKind; gold?: number; wave?: numb
  * 적 체력 배수는 hp × (1 + growth·n + quad·n² + cube·n³) × 후반 가중(n = 웨이브 - 1, hpScale). count는 적 수 배수.
  * cube는 초반을 건드리지 않고 후반만 가파르게 한다(2차 항을 키우면 5~10웨이브부터 무너지는 판이 많았다).
  */
-export type Difficulty = 'easy' | 'hard';
-export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; late: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string }
+export type Difficulty = 'easy' | 'hard' | 'quick';
+export interface DifficultyDef { id: Difficulty; name: string; seal: string; waves: number; castle: number; hp: number; growth: number; quad: number; cube: number; late: number; count: number; score: number; text: string; /** 한 판에 걸리는 시간(메뉴 안내). */ minutes: string; /** 마지막 웨이브의 우두머리와 그 앞 우두머리 웨이브의 둘(없으면 맹획과 축융·올돌골). */ finale?: { boss: EnemyKind; pair: readonly EnemyKind[] } }
 /**
  * 적 체력 바탕과 곡선. 봇 승률로 맞춘다. 아래는 어려움 바탕의 기록이다(그때 쉬움은 어려움의 0.7배였다).
  * 0.6 / 0.469(2026-12-11): 우두머리 체력을 절반으로 낮추고 후반 가중을 넣으며 어려움 0.67 → 0.6. 쉬움은 그대로 0.469(= 0.67 × 0.7).
@@ -978,6 +978,7 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
  */
 const HARD_HP = 0.6;
 const EASY_HP = 0.469;
+const QUICK_HP = 0.7;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 /**
  * 후반 가중(2026-12-11): 이 웨이브부터 마지막 웨이브까지 적 체력이 곧게 더 붙어 마지막에 (1 + late)배가 된다.
@@ -992,12 +993,17 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
   easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.35, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
   hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 1.8, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
+  // 단판(2026-12-11, 사용자: 한 판 40~70분은 휴대폰에서 끝까지 가기 어렵다): 황건적 구간 30웨이브만. 20웨이브에 장보·장량, 30웨이브에 장각.
+  // 본편 곡선으로는 30웨이브가 너무 쉬워 바탕 체력을 올렸다(QUICK_HP, 봇으로 맞춘다). 후반 가중은 쓰지 않는다(LATE_FROM보다 짧다).
+  quick: { id: 'quick', name: '단판', seal: '速', waves: 30, castle: 100, hp: QUICK_HP, ...CURVE, late: 0, count: 2, score: 1, text: '30웨이브 · 황건적 장각까지. 짧게 한 판.', minutes: '10~15', finale: { boss: 'zhangjiao', pair: ['zhangbao', 'zhangliang'] } },
 };
+/** 그 난이도의 마지막 우두머리와, 그 앞 우두머리 웨이브에 함께 나오는 둘. */
+export const finaleOf = (diff: Difficulty) => DIFFICULTIES[diff].finale ?? { boss: FINAL_BOSS, pair: FINAL_PAIR };
 
 /** 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
 export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
   const d = DIFFICULTIES[diff], n = wave - 1;
-  const late = Math.max(0, wave - LATE_FROM) / (d.waves - LATE_FROM);
+  const late = d.waves > LATE_FROM ? Math.max(0, wave - LATE_FROM) / (d.waves - LATE_FROM) : 0;
   return d.hp * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n) * (1 + d.late * late);
 };
 
@@ -1008,15 +1014,15 @@ export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
  */
 export const BOSS_EVERY = 10;
 export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
-  const waves = DIFFICULTIES[diff].waves;
+  const waves = DIFFICULTIES[diff].waves, { boss, pair } = finaleOf(diff);
   if (wave > waves) {
     const extra = wave - waves;
-    if (extra % (2 * BOSS_EVERY) === 0) return [...FINAL_PAIR, FINAL_BOSS];
-    return extra % BOSS_EVERY === 0 ? [...FINAL_PAIR] : [];
+    if (extra % (2 * BOSS_EVERY) === 0) return [...pair, boss];
+    return extra % BOSS_EVERY === 0 ? [...pair] : [];
   }
-  if (wave === waves) return [FINAL_BOSS];
+  if (wave === waves) return [boss];
   if (wave % BOSS_EVERY !== 0) return [];
-  if (wave === waves - BOSS_EVERY) return [...FINAL_PAIR];
+  if (wave === waves - BOSS_EVERY) return [...pair];
   // 세력 구간의 우두머리: 구간 안 첫 우두머리 웨이브부터 차례로.
   const f = factionOf(wave);
   if (f.bosses) return [f.bosses[Math.floor((wave - f.from) / BOSS_EVERY) % f.bosses.length]];
@@ -1027,7 +1033,7 @@ export function waveName(wave: number, diff: Difficulty) {
   const bosses = bossesOf(wave, diff);
   const extra = wave - DIFFICULTIES[diff].waves;
   const names = (list: readonly EnemyKind[]) => list.map(k => ENEMIES[k].name).join('·');
-  if (extra > 0) return bosses.length === 3 ? '남만 세 우두머리 재기' : bosses.length ? `${names(bosses)} 재기` : `잔당 ${extra}진`;
+  if (extra > 0) return bosses.length === 3 ? (bosses.includes(FINAL_BOSS) ? '남만 세 우두머리 재기' : '황건 삼형제 재기') : bosses.length ? `${names(bosses)} 재기` : `잔당 ${extra}진`;
   if (bosses.includes(FINAL_BOSS)) return `남만왕 ${ENEMIES[FINAL_BOSS].name}`;
   if (bosses.includes('zhangjiao')) return '천공장군 장각';
   if (bosses.length === 2) return `${names(bosses)} 출진`;
