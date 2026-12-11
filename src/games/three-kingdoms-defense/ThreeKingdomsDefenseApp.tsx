@@ -1756,6 +1756,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   </button>
                 );
               })}
+              {/* 고른 난이도의 설명 한 줄(타일에는 이름만 둔다). */}
+              <p className="td-diff-note" aria-live="polite">{chosen.text}</p>
             </fieldset>
             {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>이어하기<small>{savedText(saved.run)}</small></button>}
             <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? '새로 출진' : '출진'}</button>
@@ -1923,7 +1925,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined} data-warn={(s.hp > s.maxHp * 0.2 && s.hp <= s.maxHp * 0.5) || undefined}>
             <span className="td-chip-label">성</span>
             <b>{s.hp}</b><small>/{s.maxHp}</small>
-            <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${(s.hp / s.maxHp) * 100}%` }} /></span>
+            <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /></span>
           </span>
           <span className="td-res td-res-gold"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>
             {goldDelta && <small key={goldDelta.key} className="td-gold-delta" data-up={goldDelta.d > 0 || undefined} aria-hidden="true">{goldDelta.d > 0 ? '+' : '−'}{Math.abs(goldDelta.d)}</small>}

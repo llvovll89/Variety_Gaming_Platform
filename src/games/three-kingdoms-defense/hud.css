@@ -816,3 +816,26 @@
 }
 @media (prefers-reduced-motion: reduce) { .td-premium .td-boons { animation: none; } }
 :root[data-kit-motion='reduce'] .td-premium .td-boons { animation: none; }
+
+/* ── 메뉴 난이도(2026-12-11): 세 줄로 쌓던 것을 한 줄 타일 셋으로. 설명은 고른 것만 밑에 한 줄. 출진·오늘의 출진·전적이 한 화면에 들어온다. ── */
+.td-premium .td-diffs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.td-premium .td-diffs legend { grid-column: 1 / -1; }
+.td-premium .td-diffs .td-diff { flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; text-align: center; }
+.td-premium .td-diffs .td-diff-text { justify-items: center; }
+.td-premium .td-diffs .td-diff-text > span { display: none; }
+.td-premium .td-diff[data-diff='quick'] { --td-seal-bg: #8a6a24; }
+.td-premium .td-diff-note { grid-column: 1 / -1; margin: 0; font: 500 12.5px/1.45 var(--p-sans); color: var(--p-text2); }
+
+
+
+/* ── 시너지·책략·사건 칩(넓은 화면): 켜진 것은 효과를 이름 옆에 늘 적는다(올려야 보이던 것). 꺼진 세력은 이름과 칸만. ── */
+@media (min-width: 1001px) and (min-height: 621px) {
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]) { grid-template-columns: auto auto auto minmax(0, 1fr); max-width: 17rem; box-sizing: border-box; }
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]) em,
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]):hover em {
+    position: static; grid-column: auto; width: auto; height: auto; max-width: none; margin: 0; clip: auto;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 11px var(--p-sans); color: var(--p-text2);
+  }
+  .td-premium .td-sig:is(.td-boon, .td-event, .td-formation, [data-on]):hover em { white-space: normal; }
+  .td-premium .td-boon b { color: var(--p-gold-hi); }
+}
