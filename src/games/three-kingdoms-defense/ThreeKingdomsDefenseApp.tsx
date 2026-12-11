@@ -106,7 +106,7 @@ const SEAL: Record<string, string> = {
   wei: '魏', shu: '蜀', wu: '吳', qun: '群', zhou: '戰', chu: '楚', west: '西', legend: '傳',
   sword: '劍', spear: '槍', cavalry: '騎', archer: '弓', strategist: '策',
   peach: '義', cottage: '廬', redcliff: '火', chain: '環', emperor: '帝', betrayal: '叛',
-  tigers: '虎', guards: '衛', yiling: '夷',
+  tigers: '虎', guards: '衛', yiling: '夷', sevenfold: '擒', nanman: '蠻',
   farewell: '別', hongmen: '宴', peerless: '霸', artofwar: '兵', rubicon: '渡', conquerors: '征',
   pillars: '柱', troy: '馬', archers: '箭',
   fish: '魚', crane: '鶴', snake: '蛇',
@@ -119,6 +119,7 @@ const HELP_PAGES = [
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
       <li>적은 오른쪽 진영에서 들어와 진지를 감은 길을 한 바퀴 반 돌고, 왼쪽 성문으로 들어가 성 HP를 깎고 사라져요.</li>
+      <li>「단판」은 황건적 {DIFFICULTIES.quick.waves}웨이브만 치르는 짧은 판이에요({DIFFICULTIES.quick.minutes}분). 20웨이브에 장보·장량, 마지막에 장각이 나와요.</li>
       <li>{HOLD_WAVE}웨이브와 마지막 웨이브는 시간 제한이 없어요. 적을 모두 쓰러뜨려야 넘어가요. {CLEAR_WAVE}웨이브를 넘기면 클리어로 기록돼요.</li>
       <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 대기열은 {BENCH}칸, 격자에는 {FIELD_MAX}명까지 설 수 있어요.</li>
       <li>격자 위 유닛도 끌어서 자리를 옮기거나 맞바꿔요. 끄는 동안 닿는 길이 금빛으로 보여요.</li>
@@ -1552,13 +1553,20 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   }, [refresh, say, showGold]);
 
   /** 고른 유닛을 잠그거나 푼다(잠근 유닛은 합성 재료가 되지 않는다). */
+  const mythsBefore = useRef(new Set<number>());
   const doKeep = useCallback(() => {
     const cur = run.current;
-    if (!cur || !selected || !toggleKeep(cur, selected)) return;
+    if (!cur || !selected) return;
+    mythsBefore.current = new Set([...cur.grid, ...cur.bench].filter(u => u && u.grade === MYTH_GRADE).map(u => u!.uid));
+    if (!toggleKeep(cur, selected)) return;
     // 잠금을 풀어 신화의 재료가 되었으면 그 자리는 비거나 신화가 선다.
     const now = unitAt(cur, selected);
     if (!now) setSelected(null);
-    say(now?.keep ? '잠금 · 합성 재료로 쓰지 않아요' : '잠금 풀림');
+    // 잠금을 풀자 같은 장수 셋이 모여 신화가 됐으면 그 탄생을 알린다(이 자리가 비었으면 다른 자리에 섰다).
+    const before = mythsBefore.current;
+    const born = [...cur.grid, ...cur.bench].find(u => u && u.grade === MYTH_GRADE && !before.has(u.uid));
+    if (born) setArrive({ id: born.id, grade: born.grade, n: born.uid });
+    else say(now?.keep ? '잠금 · 합성 재료로 쓰지 않아요' : '잠금 풀림');
     refresh();
   }, [selected, refresh, say]);
 
