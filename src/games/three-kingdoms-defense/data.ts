@@ -1102,10 +1102,16 @@ export const SYNERGIES: Synergy[] = [
 ];
 /** 시너지가 올리는 것의 짧은 이름(도움말). */
 export const SYNERGY_LABEL: Record<SynergyStat, string> = {
-  atk: '공격력', speed: '공격 속도', crit: '치명타', gold: '처치 금 확률', haste: '스킬 대기 감소', boss: '우두머리 피해', range: '사거리', execute: '처형',
+  atk: '공격력', speed: '공격 속도', crit: '치명타', gold: '웨이브 금', haste: '스킬 대기 감소', boss: '우두머리 피해', range: '사거리', execute: '처형',
 };
 /** 서로 다른 장수 count명이 섰을 때 그 세력 시너지의 크기(0이면 꺼짐). */
 export const synergyAmount = (count: number) => (count < SYNERGY_MIN ? 0 : count * SYNERGY_PER + (count >= UNIFY_MIN ? UNIFY_BONUS : 0));
+/**
+ * 군웅 시너지가 웨이브를 넘길 때마다 주는 금(amount는 synergyAmount 값): 3~8명 +1, 통일(9명부터) +3.
+ * 2026-12-11까지는 「적을 쓰러뜨리면 amount 확률로 금 +1」이었다. 적 수가 웨이브마다 늘어 통일하면 웨이브 수입(5)의 네댓 배가 들어왔고,
+ * 봇에 그 금을 주면 어려움 평정이 3% → 87%였다(사용자: 「군웅 덱 가면 금 빨리 캐고」, 「고대·전설이 너무 많이 나오고 너무 빨리 끝나」).
+ */
+export const synergyGold = (amount: number) => (amount <= 0 ? 0 : Math.max(1, Math.round(amount * 8)));
 /** 시너지 하나를 글로(amount는 synergyAmount 값). */
 export function describeSynergy(stat: SynergyStat, amount: number): string {
   const p = `${Math.round(amount * 100)}%`;
@@ -1113,7 +1119,7 @@ export function describeSynergy(stat: SynergyStat, amount: number): string {
     case 'atk': return `모든 유닛 공격력 +${p}`;
     case 'speed': return `모든 유닛 공격 속도 +${p}`;
     case 'crit': return `모든 유닛 치명타 ${p} (2배)`;
-    case 'gold': return `적을 쓰러뜨리면 ${p} 확률로 금 +1`;
+    case 'gold': return `웨이브를 넘길 때마다 금 +${synergyGold(amount)}`;
     case 'haste': return `모든 장수 스킬 대기 -${p}`;
     case 'boss': return `모든 유닛이 우두머리에게 피해 +${p}`;
     case 'range': return `모든 유닛 사거리 +${p}`;
