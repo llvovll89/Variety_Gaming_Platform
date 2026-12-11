@@ -675,7 +675,7 @@
 .td-premium .td-gauge span { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .td-premium .td-gauge em { font-style: normal; }
 .td-premium .td-timer { position: relative; }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 501px) {
   .td-premium .td-wave { min-width: 21rem; gap: 6px; }
   .td-premium .td-wave h1 b { font-size: 32px; line-height: 1; }
   .td-premium .td-wave h1 small { font-size: 14px; }
