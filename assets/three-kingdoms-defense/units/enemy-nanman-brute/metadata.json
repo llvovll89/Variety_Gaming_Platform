@@ -1,0 +1,27 @@
+{
+  "id": "enemy-nanman-brute",
+  "name": "남만 거한병",
+  "role": "sword",
+  "density": 6,
+  "cell": [288, 240],
+  "render": [32, 40],
+  "pivot": [144, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

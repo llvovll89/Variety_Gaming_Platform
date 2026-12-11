@@ -1,0 +1,27 @@
+{
+  "id": "enemy-menghuo",
+  "name": "맹획",
+  "role": "sword",
+  "density": 6,
+  "cell": [216, 240],
+  "render": [32, 40],
+  "pivot": [108, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

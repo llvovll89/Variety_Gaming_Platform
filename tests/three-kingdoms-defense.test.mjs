@@ -138,8 +138,11 @@ test('each stretch of waves brings its own faction: five ranks of the same class
   assert.ok([...kinds(25)].every(k => !k.includes('-')), 'yellow turbans first');
   assert.ok([...kinds(45)].every(k => k.startsWith('dong-')), 'the army of Dong Zhuo from wave 31');
   assert.ok([...kinds(75)].every(k => k.startsWith('yuan-')), 'the army of Yuan Shao from wave 61');
-  assert.ok([...kinds(95)].every(k => !k.includes('-')), 'yellow turbans again until the Nanman art arrives');
-  assert.deepEqual([10, 20, 30, 40, 50, 60, 70, 80, 90].map(w => D.bossesOf(w, 'hard')[0]), ['zhangbao', 'zhangliang', 'zhangbao', 'guosi', 'lijue', 'liru', 'chunyuqiong', 'gaolan', 'shenpei']);
+  assert.ok([...kinds(95)].every(k => k.startsWith('nanman-')), 'the Nanman from wave 91');
+  assert.deepEqual([10, 20, 30, 40, 50, 60, 70, 80, 90].map(w => D.bossesOf(w, 'hard')[0]), ['zhangbao', 'zhangliang', 'zhangjiao', 'guosi', 'lijue', 'liru', 'chunyuqiong', 'gaolan', 'shenpei']);
+  assert.deepEqual([D.bossesOf(100, 'hard'), D.bossesOf(110, 'hard')], [['zhurong', 'wutugu'], ['menghuo']], 'the Nanman chiefs close the run');
+  // 30웨이브의 장각, 100웨이브의 둘, 마지막 맹획도 그 자리에 나오던 우두머리와 체력이 같다.
+  assert.deepEqual(['zhangjiao', 'zhurong', 'wutugu', 'menghuo'].map(k => D.ENEMIES[k].hp), [1000, 1000, 1150, 1300]);
   // 세력이 달라도 같은 병과면 체력·걸음이 같고, 우두머리는 그 자리에 나오던 장보·장량과 체력이 같다(밸런스가 바뀌지 않는다).
   for (const cls of D.CLASS_ORDER) for (const w of [45, 75]) {
     const a = D.ENEMIES[D.enemyKindOf(cls, 1)], b = D.ENEMIES[D.enemyKindOf(cls, w)];
@@ -304,7 +307,7 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   // 우두머리: 열 웨이브마다, 마지막은 장각.
   for (const diff of ['easy', 'hard']) {
     const waves = D.DIFFICULTIES[diff].waves;
-    assert.deepEqual(D.bossesOf(waves, diff), ['zhangjiao']);
+    assert.deepEqual(D.bossesOf(waves, diff), ['menghuo']);
     assert.equal(D.bossesOf(waves - D.BOSS_EVERY, diff).length, 2, 'the brothers come together before the end');
     for (let w = 1; w < waves; w++) assert.equal(D.bossesOf(w, diff).length > 0, w % 10 === 0, `${diff} wave ${w}`);
   }
@@ -1091,8 +1094,8 @@ test('after the last boss the run can go on into extra waves that keep growing u
   assert.ok(s.waveLeft > 0, 'extra waves run on the clock too');
   assert.match(D.waveName(s.wave, s.difficulty), /잔당 1진/);
   assert.ok(D.hpScale(s.wave, s.difficulty) > D.hpScale(s.waves, s.difficulty), 'tougher than the last campaign wave');
-  assert.deepEqual(D.bossesOf(s.waves + 10, 'easy'), ['zhangbao', 'zhangliang']);
-  assert.deepEqual(D.bossesOf(s.waves + 20, 'easy'), ['zhangbao', 'zhangliang', 'zhangjiao']);
+  assert.deepEqual(D.bossesOf(s.waves + 10, 'easy'), ['zhurong', 'wutugu']);
+  assert.deepEqual(D.bossesOf(s.waves + 20, 'easy'), ['zhurong', 'wutugu', 'menghuo']);
   assert.deepEqual(D.bossesOf(s.waves + 5, 'easy'), []);
   // 추가 웨이브의 우두머리는 전리품을 준다.
   s.wave = s.waves + 10;

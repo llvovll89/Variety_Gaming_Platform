@@ -822,13 +822,14 @@ export const upgradeGroupOf = (grade: number) => UPGRADE_GROUPS.findIndex(g => g
 /**
  * 적 세력(2026-12-11 사용자: 「웨이브별 적군 캐릭터 추가」). 웨이브 구간마다 다른 세력이 온다. 세력마다 일반 다섯(병과는 같다)과 우두머리 셋.
  * 체력·걸음은 세력이 달라도 같다(생김새와 이름만 다르다). 그래서 세력을 늘려도 밸런스를 다시 잴 필요가 없다.
- * 남만군(91웨이브부터)은 그림을 받으면 더한다. 그때까지 91웨이브부터는 황건적이 다시 온다.
+ * 남만의 우두머리 셋(축융·올돌골·맹획)은 아군 장수이기도 하다(맹획은 일곱 번 잡힌 끝에 귀순한 인물). 다른 세력의 우두머리는 아군에 없는 인물만 쓴다.
  */
-export type EnemyFaction = 'huangjin' | 'dong' | 'yuan';
+export type EnemyFaction = 'huangjin' | 'dong' | 'yuan' | 'nanman';
 type Rank = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer';
 export type EnemyKind = Rank | 'zhangbao' | 'zhangliang' | 'zhangjiao'
   | `dong-${Rank}` | 'guosi' | 'lijue' | 'liru'
-  | `yuan-${Rank}` | 'chunyuqiong' | 'gaolan' | 'shenpei';
+  | `yuan-${Rank}` | 'chunyuqiong' | 'gaolan' | 'shenpei'
+  | `nanman-${Rank}` | 'zhurong' | 'wutugu' | 'menghuo';
 /**
  * 적 병과. 우리와 같은 다섯 병과로 나온다(참고 게임과 같다). 웨이브마다 한 병과가 많이 나오고(예고된다), 상성 고리(ROLE_CYCLE)를 탄다.
  * 우두머리는 그 웨이브의 병과를 따른다(Spawn.cls).
@@ -876,7 +877,8 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
   // 놓치면 성 HP 60이 깎이는 우두머리가 20~40웨이브의 벽이 되어 절반으로 낮췄다(DIFFICULTIES의 후반 가중 참고).
   zhangbao: { name: '장보', hp: 1000, speed: WALK * 0.65, boss: true },
   zhangliang: { name: '장량', hp: 1150, speed: WALK * 0.65, boss: true },
-  zhangjiao: { name: '장각', hp: 1300, speed: WALK * 0.65, boss: true },
+  // 장각은 30웨이브 우두머리다(마지막은 맹획). 그 자리에 나오던 장보와 체력이 같다.
+  zhangjiao: { name: '장각', hp: 1000, speed: WALK * 0.65, boss: true },
   // 동탁군(서량군).
   'dong-soldier': { name: '서량 창병', hp: 100, speed: WALK, cls: 'spear' },
   'dong-brute': { name: '서량 도부수', hp: 100, speed: WALK, cls: 'sword' },
@@ -896,14 +898,26 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
   chunyuqiong: { name: '순우경', hp: 1000, speed: WALK * 0.65, boss: true },
   gaolan: { name: '고람', hp: 1150, speed: WALK * 0.65, boss: true },
   shenpei: { name: '심배', hp: 1000, speed: WALK * 0.65, boss: true },
+  // 남만군. 100웨이브의 둘과 마지막 웨이브 맹획의 체력은 그 자리에 나오던 장보·장량·장각과 같다.
+  'nanman-soldier': { name: '남만 창병', hp: 100, speed: WALK, cls: 'spear' },
+  'nanman-brute': { name: '남만 거한병', hp: 100, speed: WALK, cls: 'sword' },
+  'nanman-rider': { name: '남만 맹수기병', hp: 100, speed: WALK * 1.1, cls: 'cavalry' },
+  'nanman-bowman': { name: '남만 독궁병', hp: 100, speed: WALK, cls: 'archer' },
+  'nanman-sorcerer': { name: '남만 주술사', hp: 100, speed: WALK, cls: 'strategist' },
+  zhurong: { name: '축융', hp: 1000, speed: WALK * 0.65, boss: true },
+  wutugu: { name: '올돌골', hp: 1150, speed: WALK * 0.65, boss: true },
+  menghuo: { name: '맹획', hp: 1300, speed: WALK * 0.65, boss: true },
 };
+/** 마지막 웨이브의 우두머리와, 그 앞 우두머리 웨이브에 함께 나오는 둘. 평정 뒤 추가 웨이브에도 이들이 다시 나온다. */
+export const FINAL_BOSS: EnemyKind = 'menghuo';
+export const FINAL_PAIR: readonly EnemyKind[] = ['zhurong', 'wutugu'];
 
 /** 세력이 오는 웨이브 구간(from부터 다음 구간 앞까지)과 그 구간 우두머리(열 웨이브마다 차례로). */
 export const ENEMY_FACTIONS: readonly { id: EnemyFaction; name: string; from: number; bosses?: readonly EnemyKind[] }[] = [
-  { id: 'huangjin', name: '황건적', from: 1 },
+  { id: 'huangjin', name: '황건적', from: 1, bosses: ['zhangbao', 'zhangliang', 'zhangjiao'] },
   { id: 'dong', name: '동탁군', from: 31, bosses: ['guosi', 'lijue', 'liru'] },
   { id: 'yuan', name: '원소군', from: 61, bosses: ['chunyuqiong', 'gaolan', 'shenpei'] },
-  { id: 'huangjin', name: '황건적', from: 91 },
+  { id: 'nanman', name: '남만군', from: 91 },
 ];
 /** 그 웨이브에 오는 세력. 추가 웨이브(마지막 웨이브 뒤)도 마지막 구간의 세력이다. */
 export const factionOf = (wave: number) => [...ENEMY_FACTIONS].reverse().find(f => wave >= f.from) ?? ENEMY_FACTIONS[0];
@@ -987,12 +1001,12 @@ export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
   const waves = DIFFICULTIES[diff].waves;
   if (wave > waves) {
     const extra = wave - waves;
-    if (extra % (2 * BOSS_EVERY) === 0) return ['zhangbao', 'zhangliang', 'zhangjiao'];
-    return extra % BOSS_EVERY === 0 ? ['zhangbao', 'zhangliang'] : [];
+    if (extra % (2 * BOSS_EVERY) === 0) return [...FINAL_PAIR, FINAL_BOSS];
+    return extra % BOSS_EVERY === 0 ? [...FINAL_PAIR] : [];
   }
-  if (wave === waves) return ['zhangjiao'];
+  if (wave === waves) return [FINAL_BOSS];
   if (wave % BOSS_EVERY !== 0) return [];
-  if (wave === waves - BOSS_EVERY) return ['zhangbao', 'zhangliang'];
+  if (wave === waves - BOSS_EVERY) return [...FINAL_PAIR];
   // 세력 구간의 우두머리: 구간 안 첫 우두머리 웨이브부터 차례로.
   const f = factionOf(wave);
   if (f.bosses) return [f.bosses[Math.floor((wave - f.from) / BOSS_EVERY) % f.bosses.length]];
@@ -1002,9 +1016,11 @@ export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
 export function waveName(wave: number, diff: Difficulty) {
   const bosses = bossesOf(wave, diff);
   const extra = wave - DIFFICULTIES[diff].waves;
-  if (extra > 0) return bosses.length === 3 ? '황건 삼형제 재기' : bosses.length ? '장보·장량 재기' : `잔당 ${extra}진`;
+  const names = (list: readonly EnemyKind[]) => list.map(k => ENEMIES[k].name).join('·');
+  if (extra > 0) return bosses.length === 3 ? '남만 세 우두머리 재기' : bosses.length ? `${names(bosses)} 재기` : `잔당 ${extra}진`;
+  if (bosses.includes(FINAL_BOSS)) return `남만왕 ${ENEMIES[FINAL_BOSS].name}`;
   if (bosses.includes('zhangjiao')) return '천공장군 장각';
-  if (bosses.length === 2) return '장보·장량 출진';
+  if (bosses.length === 2) return `${names(bosses)} 출진`;
   if (bosses.length === 1) return `${ENEMIES[bosses[0]].name} 출진`;
   return `${factionOf(wave).name} ${wave}진`;
 }

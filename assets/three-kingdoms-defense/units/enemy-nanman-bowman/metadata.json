@@ -1,0 +1,27 @@
+{
+  "id": "enemy-nanman-bowman",
+  "name": "남만 독궁병",
+  "role": "archer",
+  "density": 6,
+  "cell": [204, 240],
+  "render": [32, 40],
+  "pivot": [102, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

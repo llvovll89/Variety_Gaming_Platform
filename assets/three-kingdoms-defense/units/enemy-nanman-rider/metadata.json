@@ -1,0 +1,27 @@
+{
+  "id": "enemy-nanman-rider",
+  "name": "남만 맹수기병",
+  "role": "cavalry",
+  "density": 6,
+  "cell": [336, 240],
+  "render": [32, 40],
+  "pivot": [168, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

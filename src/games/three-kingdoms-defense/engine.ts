@@ -737,7 +737,7 @@ function damage(s: RunState, enemy: Enemy, amount: number, goldChance: number, f
   if (info.boss) {
     s.stats.bosses++;
     // 우두머리 전리품: 금, 유닛 하나, 각성 무기 하나(받을 장수가 있으면).
-    // 마지막 웨이브의 장각은 쓰러뜨리면 판이 끝나므로 전리품이 없다(추가 웨이브의 우두머리는 준다).
+    // 마지막 웨이브의 맹획은 쓰러뜨리면 판이 끝나므로 전리품이 없다(추가 웨이브의 우두머리는 준다).
     // 지금 웨이브가 아니라 그 우두머리의 웨이브로 본다: 앞당겨 불러 마지막 웨이브가 열린 뒤에 앞 웨이브 우두머리를 쓰러뜨릴 수 있다.
     const wave = enemy.wave ?? s.wave;
     if (wave < s.waves || s.endless) {
@@ -1045,7 +1045,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
 
   for (const e of s.enemies) {
     // 한 바퀴 반(CASTLE_D) 걸어 성문에 닿은 적은 성으로 들어가 성 HP를 깎고 사라진다(참고 게임과 같다, 들고 온 금도 사라진다).
-    // 마지막 웨이브의 장각만은 쓰러뜨려야 평정이라 사라지지 않고 계속 돌며 바퀴마다 친다.
+    // 마지막 웨이브의 맹획만은 쓰러뜨려야 평정이라 사라지지 않고 계속 돌며 바퀴마다 친다.
     if (e.hp > 0 && e.d >= e.nextHit) {
       const boss = !!ENEMIES[e.kind].boss;
       const leak = boss ? BOSS_LEAK : ENEMY_TIERS[e.tier ?? 0].leak;
@@ -1086,7 +1086,7 @@ export const EMPEROR_GOLD = 3;
 function markClear(s: RunState) {
   if (s.cleared || s.waves < CLEAR_WAVE || clearedOf(s) < CLEAR_WAVE) return;
   s.cleared = true;
-  if (!s.endless) s.notes.push(`${CLEAR_WAVE}웨이브 돌파! 클리어로 기록돼요. ${s.waves}웨이브 장각까지 이어서 싸워요`);
+  if (!s.endless) s.notes.push(`${CLEAR_WAVE}웨이브 돌파! 클리어로 기록돼요. ${s.waves}웨이브 맹획까지 이어서 싸워요`);
 }
 
 /** 웨이브를 마친다. 마지막 웨이브를 다 쓰러뜨렸으면 평정, 아니면 곧바로 다음 웨이브(남은 적은 그대로 겹친다). */
