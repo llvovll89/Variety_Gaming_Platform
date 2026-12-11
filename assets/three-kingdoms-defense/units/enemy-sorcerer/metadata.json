@@ -1,0 +1,27 @@
+{
+  "id": "enemy-sorcerer",
+  "name": "황건 도사",
+  "role": "strategist",
+  "density": 6,
+  "cell": [240, 240],
+  "render": [32, 40],
+  "pivot": [120, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "walk": {
+      "frames": 4,
+      "fps": 6
+    },
+    "hit": {
+      "frames": 1
+    },
+    "death": {
+      "frames": 3
+    }
+  }
+}

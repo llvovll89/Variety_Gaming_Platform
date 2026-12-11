@@ -192,3 +192,8 @@ export const ENEMY_LOOKS: Record<string, Look> = {
 };
 /** 적 시트의 차림 성급: 병사는 ★1(맨 차림), 우두머리는 ★3(금 허리띠·호심경). 시트는 이 성급까지만 만든다. */
 export const enemyStar = (id: string) => (id.startsWith('enemy-zhang') ? 3 : 1);
+/**
+ * 적의 코드 도트 차림(시트를 못 읽었을 때만 쓴다). 동탁군·원소군은 따로 그린 시트뿐이라, 같은 병과의 황건적 차림으로 대신한다.
+ * 우두머리는 장보 차림으로.
+ */
+export const enemyLook = (id: string): Look => ENEMY_LOOKS[id] ?? ENEMY_LOOKS[`enemy-${id.split('-').pop()}`] ?? ENEMY_LOOKS['enemy-zhangbao'];

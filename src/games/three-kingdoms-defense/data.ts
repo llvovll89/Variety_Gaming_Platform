@@ -803,13 +803,22 @@ export const CLEAR_WAVE = 90;
 export const HOLD_WAVE = 60;
 export const upgradeGroupOf = (grade: number) => UPGRADE_GROUPS.findIndex(g => g.grades.includes(grade as Grade));
 
-export type EnemyKind = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer' | 'zhangbao' | 'zhangliang' | 'zhangjiao';
+/**
+ * 적 세력(2026-12-11 사용자: 「웨이브별 적군 캐릭터 추가」). 웨이브 구간마다 다른 세력이 온다. 세력마다 일반 다섯(병과는 같다)과 우두머리 셋.
+ * 체력·걸음은 세력이 달라도 같다(생김새와 이름만 다르다). 그래서 세력을 늘려도 밸런스를 다시 잴 필요가 없다.
+ * 남만군(91웨이브부터)은 그림을 받으면 더한다. 그때까지 91웨이브부터는 황건적이 다시 온다.
+ */
+export type EnemyFaction = 'huangjin' | 'dong' | 'yuan';
+type Rank = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer';
+export type EnemyKind = Rank | 'zhangbao' | 'zhangliang' | 'zhangjiao'
+  | `dong-${Rank}` | 'guosi' | 'lijue' | 'liru'
+  | `yuan-${Rank}` | 'chunyuqiong' | 'gaolan' | 'shenpei';
 /**
  * 적 병과. 우리와 같은 다섯 병과로 나온다(참고 게임과 같다). 웨이브마다 한 병과가 많이 나오고(예고된다), 상성 고리(ROLE_CYCLE)를 탄다.
  * 우두머리는 그 웨이브의 병과를 따른다(Spawn.cls).
  */
 export type EnemyClass = Role;
-export const ENEMY_CLASSES: Record<EnemyClass, { name: string; kind: EnemyKind; text: string }> = {
+export const ENEMY_CLASSES: Record<EnemyClass, { name: string; kind: Rank; text: string }> = {
   sword: { name: '검병', kind: 'brute', text: '큰 칼을 휘두르는 황건 장사' },
   spear: { name: '창병', kind: 'soldier', text: '죽창을 든 황건병' },
   cavalry: { name: '기병', kind: 'rider', text: '빠르게 길을 도는 기마' },
@@ -852,6 +861,40 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
   zhangbao: { name: '장보', hp: 1000, speed: WALK * 0.65, boss: true },
   zhangliang: { name: '장량', hp: 1150, speed: WALK * 0.65, boss: true },
   zhangjiao: { name: '장각', hp: 1300, speed: WALK * 0.65, boss: true },
+  // 동탁군(서량군).
+  'dong-soldier': { name: '서량 창병', hp: 100, speed: WALK, cls: 'spear' },
+  'dong-brute': { name: '서량 도부수', hp: 100, speed: WALK, cls: 'sword' },
+  'dong-rider': { name: '서량 철기', hp: 100, speed: WALK * 1.1, cls: 'cavalry' },
+  'dong-bowman': { name: '강족 궁수', hp: 100, speed: WALK, cls: 'archer' },
+  'dong-sorcerer': { name: '서량 모사', hp: 100, speed: WALK, cls: 'strategist' },
+  // 40~90웨이브 우두머리의 체력은 그 자리에 나오던 장보(1000)·장량(1150)과 같다(세력을 넣으며 밸런스가 바뀌지 않게).
+  guosi: { name: '곽사', hp: 1150, speed: WALK * 0.65, boss: true },
+  lijue: { name: '이각', hp: 1000, speed: WALK * 0.65, boss: true },
+  liru: { name: '이유', hp: 1150, speed: WALK * 0.65, boss: true },
+  // 원소군(하북군).
+  'yuan-soldier': { name: '하북 창병', hp: 100, speed: WALK, cls: 'spear' },
+  'yuan-brute': { name: '하북 대극사', hp: 100, speed: WALK, cls: 'sword' },
+  'yuan-rider': { name: '하북 중기병', hp: 100, speed: WALK * 1.1, cls: 'cavalry' },
+  'yuan-bowman': { name: '하북 노수', hp: 100, speed: WALK, cls: 'archer' },
+  'yuan-sorcerer': { name: '하북 참모', hp: 100, speed: WALK, cls: 'strategist' },
+  chunyuqiong: { name: '순우경', hp: 1000, speed: WALK * 0.65, boss: true },
+  gaolan: { name: '고람', hp: 1150, speed: WALK * 0.65, boss: true },
+  shenpei: { name: '심배', hp: 1000, speed: WALK * 0.65, boss: true },
+};
+
+/** 세력이 오는 웨이브 구간(from부터 다음 구간 앞까지)과 그 구간 우두머리(열 웨이브마다 차례로). */
+export const ENEMY_FACTIONS: readonly { id: EnemyFaction; name: string; from: number; bosses?: readonly EnemyKind[] }[] = [
+  { id: 'huangjin', name: '황건적', from: 1 },
+  { id: 'dong', name: '동탁군', from: 31, bosses: ['guosi', 'lijue', 'liru'] },
+  { id: 'yuan', name: '원소군', from: 61, bosses: ['chunyuqiong', 'gaolan', 'shenpei'] },
+  { id: 'huangjin', name: '황건적', from: 91 },
+];
+/** 그 웨이브에 오는 세력. 추가 웨이브(마지막 웨이브 뒤)도 마지막 구간의 세력이다. */
+export const factionOf = (wave: number) => [...ENEMY_FACTIONS].reverse().find(f => wave >= f.from) ?? ENEMY_FACTIONS[0];
+/** 그 웨이브에 그 병과로 나오는 적. */
+export const enemyKindOf = (cls: EnemyClass, wave: number): EnemyKind => {
+  const f = factionOf(wave).id, rank = ENEMY_CLASSES[cls].kind;
+  return f === 'huangjin' ? rank : `${f}-${rank}`;
 };
 
 /**
@@ -934,6 +977,9 @@ export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
   if (wave === waves) return ['zhangjiao'];
   if (wave % BOSS_EVERY !== 0) return [];
   if (wave === waves - BOSS_EVERY) return ['zhangbao', 'zhangliang'];
+  // 세력 구간의 우두머리: 구간 안 첫 우두머리 웨이브부터 차례로.
+  const f = factionOf(wave);
+  if (f.bosses) return [f.bosses[Math.floor((wave - f.from) / BOSS_EVERY) % f.bosses.length]];
   return (wave / BOSS_EVERY) % 2 === 1 ? ['zhangbao'] : ['zhangliang'];
 }
 
@@ -944,7 +990,7 @@ export function waveName(wave: number, diff: Difficulty) {
   if (bosses.includes('zhangjiao')) return '천공장군 장각';
   if (bosses.length === 2) return '장보·장량 출진';
   if (bosses.length === 1) return `${ENEMIES[bosses[0]].name} 출진`;
-  return `황건적 ${wave}진`;
+  return `${factionOf(wave).name} ${wave}진`;
 }
 
 /** atk·speed·range·crit 말고도 세력 시너지가 주는 것: 스킬 대기 감소(haste), 우두머리 추가 피해(boss), 처형 기준(execute). */

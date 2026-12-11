@@ -37,7 +37,11 @@ const MAX_BYTES = 1024 * 1024;
 /** data.ts의 장수 정의(이름·병종·등급을 맞춰 보려고). */
 export function loadDefs() {
   const out = buildSync({ entryPoints: [join(ROOT, 'src', 'games', 'three-kingdoms-defense', 'data.ts')], bundle: true, format: 'esm', write: false, platform: 'neutral' });
-  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`).then(m => m.UNIT_BY_ID);
+  // 적(enemy-<종류>)도 같은 길로 묶는다: 이름과 병과(우두머리는 걷는 인물이라 검병 키)만 맞춰 본다.
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`).then(m => ({
+    ...m.UNIT_BY_ID,
+    ...Object.fromEntries(Object.entries(m.ENEMIES).map(([k, e]) => [`enemy-${k}`, { name: e.name, role: e.cls ?? 'sword' }])),
+  }));
 }
 
 /**
@@ -97,12 +101,14 @@ export function packUnit(dir, defs) {
   const files = {};
   for (const k of ROWS) { const list = pngs(join(dir, k)); if (list.length) files[k] = list.map(f => join(dir, k, f)); }
   if (!files.idle && existsSync(join(dir, 'reference.png'))) { files.idle = [join(dir, 'reference.png')]; warnings.push('idle 폴더가 없어 reference.png 한 장을 대기 그림으로 써요(움직이지 않음)'); }
-  if (!files.idle) errors.push('대기(idle) 프레임이 없어요: idle/0.png 또는 reference.png');
+  // 바탕 동작: 장수는 대기, 적은 걷기(대기 줄이 없다). 도트 크기·머리 자리는 이 동작의 첫 프레임에서 잰다.
+  const base = files.idle ? 'idle' : 'walk';
+  if (!files[base]) errors.push('대기(idle) 프레임이 없어요: idle/0.png 또는 reference.png(적은 walk/0.png)');
   for (const [k, a] of Object.entries(meta.anims)) {
     if (!files[k]) errors.push(`metadata에 ${k}가 있는데 ${k}/ 폴더에 프레임이 없어요`);
     else if (a.frames !== undefined && a.frames !== files[k].length) errors.push(`${k}: metadata는 ${a.frames}장, 폴더에는 ${files[k].length}장`);
   }
-  for (const k of Object.keys(files)) if (k !== 'idle' && !meta.anims[k]) warnings.push(`${k}/ 프레임이 있는데 metadata anims에 없어요(그래도 싣는다)`);
+  for (const k of Object.keys(files)) if (k !== base && !meta.anims[k]) warnings.push(`${k}/ 프레임이 있는데 metadata anims에 없어요(그래도 싣는다)`);
   const [cw, ch] = meta.cell, [px, py] = meta.pivot;
   // placed 프레임은 칸 크기 그대로여야 pivot 자리가 맞는다(손으로 바꾼 한 장이나 예전 너비로 남은 metadata를 잡는다).
   if (meta.placed) for (const [k, list] of Object.entries(files)) list.forEach((f, i) => {
@@ -116,7 +122,7 @@ export function packUnit(dir, defs) {
   const smooth = !!meta.source.smooth;
   if (smooth && !meta.placed) return { errors: ['source.smooth는 placed(gemini.mjs가 자른 프레임)에서만 써요'], warnings };
   const raw = f => ({ img: readPng(readFileSync(f)), origin: [0, 0], notes: { pixel: 1, merged: 1, fit: 1, background: 'transparent', removed: 0 } });
-  const first = smooth ? raw(files.idle[0]) : normalize(readPng(readFileSync(files.idle[0])), { background: meta.source.background, pixel: meta.source.pixel, maxW: cw, maxH: py + 1 });
+  const first = smooth ? raw(files[base][0]) : normalize(readPng(readFileSync(files[base][0])), { background: meta.source.background, pixel: meta.source.pixel, maxW: cw, maxH: py + 1 });
   const pixel = first.notes.pixel, merge = first.notes.merged;
   const notes = { pixel, merge, fit: first.notes.fit, background: first.notes.background, removed: 0 };
   if (pixel > 1 && first.notes.fit < 0.85) warnings.push(`도트 격자가 흐릿해요(일치 ${first.notes.fit}). 진짜 도트 그림인지, 픽셀 크기를 source.pixel로 정해 주세요`);
@@ -127,7 +133,7 @@ export function packUnit(dir, defs) {
   for (const [k, list] of Object.entries(files)) {
     feet[k] = [];
     frames[k] = list.map((f, i) => {
-      const r = k === 'idle' && i === 0 ? first : smooth ? raw(f) : normalize(readPng(readFileSync(f)), { background: meta.source.background, pixel, merge, maxW: cw, maxH: py + 1 });
+      const r = k === base && i === 0 ? first : smooth ? raw(f) : normalize(readPng(readFileSync(f)), { background: meta.source.background, pixel, merge, maxW: cw, maxH: py + 1 });
       notes.removed += r.notes.removed;
       if (meta.placed) {
         if (r.origin) feet[k][i] = { x: px - r.origin[0], y: py - r.origin[1] };
@@ -172,7 +178,7 @@ export function packUnit(dir, defs) {
   // 고해상도 그림은 RGBA로 쓰면 한 장에 300~400KB라 85명이 26MB였다. 256색 팔레트로 줄여 쓴다.
   const sheetPng = smooth ? smallPng(sh.W, sh.H, sh.data) : png(sh.W, sh.H, sh.data);
   if (sheetPng.length > MAX_BYTES) errors.push(`시트가 1MB를 넘어요(${sheetPng.length}바이트)`);
-  const idle0 = placed.idle[0], top = bbox(idle0).y;
+  const idle0 = placed[base][0], top = bbox(idle0).y;
   // 머리·가슴 초상 자리: 2~2.5등신이면 머리 높이 ≈ 키 / 2.3. 머리 가운데를 중심으로 그 1.6배 네모.
   const height = py - top + 1, head = Math.max(4, Math.round(height / 2.3)), b = Math.min(cw, Math.round(head * 1.6));
   const xs = [];
