@@ -422,9 +422,27 @@ function GeneralSkills({ id, grade, awake }: { id: string; grade: number; awake:
 /** 전공 수: 1만이 넘으면 「1.2만」. */
 const dealtText = (n: number) => (n >= 1e4 ? `${round1(n / 1e4)}만` : Math.round(n).toLocaleString());
 /** 판 전체 전공 1위(결과 창). 위 셋은 웨이브마다 보상 창에 나온다. */
-function topDealtText(s: RunState) {
-  const [top] = dealtRanking(s, 'total');
-  return top ? `${UNIT_BY_ID[top.id].name} ${dealtText(top.amount)}` : '없음';
+/** 결과 화면의 전공: 판 전체에서 가장 많이 깎은 셋을 초상·막대·몫으로. 이 판의 주인공들이다. */
+function ResultRanks({ s }: { s: RunState }) {
+  const all = dealtRanking(s, 'total');
+  const sum = all.reduce((n, x) => n + x.amount, 0);
+  if (all.length === 0) return <span className="td-res-none">없음</span>;
+  return (
+    <ol className="td-res-ranks">
+      {all.slice(0, 3).map((x, i) => (
+        <li key={x.id} style={{ '--td-faction': unitColor(x.id) } as CSSProperties}>
+          <Portrait id={x.id} star={lookStar(UNIT_BY_ID[x.id].grade)} className="td-res-face" />
+          <span className="td-res-rank-text"><b>{i + 1}. {UNIT_BY_ID[x.id].name}</b><small>{dealtText(x.amount)} · {Math.round((x.amount / sum) * 100)}%</small></span>
+          <span className="td-res-bar" aria-hidden="true"><i style={{ width: `${(x.amount / all[0].amount) * 100}%` }} /></span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+/** 결과 화면의 이름 줄(각성·사건·진형·책략): 꼬리표로 늘어놓고, 없으면 「없음」. */
+function ResultChips({ items }: { items: string[] }) {
+  if (items.length === 0) return <span className="td-res-none">없음</span>;
+  return <span className="td-res-chips">{items.map(x => <i key={x}>{x}</i>)}</span>;
 }
 
 /**
@@ -2138,7 +2156,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               const back = upgradeRefund(s, i);
               return (
                 <div key={g.name} className="td-upwrap">
-                <button type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
+                <button type="button" className="td-up" data-ok={canUpgrade(s, i) || undefined} disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
                   title={`${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
                   aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%, 금 ${cost}`}>
                   <b>{g.name}</b>
@@ -2158,6 +2176,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </div>
 
           <div className="td-bench" role="group" aria-label="대기열" data-holding={((selUnit || dragging) && manage) || undefined}>
+            {/* 대기열이 몇 칸 찼는지(꽉 차면 뽑지 못한다). 넓은 화면에서만 대기열 왼쪽 위에 적는다. */}
+            <span className="td-bench-count" data-full={benchFull || undefined} aria-hidden="true">대기열 <b>{s.bench.filter(Boolean).length}</b>/{BENCH}</span>
             {/* 합성대: 재료가 모이는 대기열 바로 위에 늘 붙어 있다. 모이면 단추가 켜지고, 아니면 규칙과 가장 가까운 등급을 적는다. */}
             {manage && (
               <div className="td-mergebar" role="group" aria-label="합성" data-coach={(coachStep === 3 && mergeOpts.length > 0) || undefined} data-ready={mergeOpts.length > 0 || undefined} data-hide={dragging || undefined}>
@@ -2234,6 +2254,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               : <button type="button" className="td-go" data-call="" disabled={!callable} onClick={doCall}
                 aria-label={callable ? '다음 웨이브 지금 부르기' : lastWave ? '마지막 웨이브' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
                 <b>{lastWave ? '마지막' : '다음 웨이브'}</b>
+                {timed && !lastWave && <small className="td-go-left" aria-hidden="true">{waveLeft}초 뒤 저절로</small>}
                 {callable && <kbd className="td-key">Space</kbd>}
               </button>}
           </div>
@@ -2288,12 +2309,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             stats={[
               { label: '넘긴 웨이브', value: s.endless ? `${s.waves} + 추가 ${extraOf(s)}` : `${clearedOf(s)}/${s.waves}` },
               ...(s.daily && !s.endless ? [{ label: '오늘의 목표', value: `${clearedOf(s)}/${s.daily.goal}${clearedOf(s) >= s.daily.goal ? ' 달성' : ''}` }] : []),
-              { label: '물리친 적', value: `${s.stats.kills} (우두머리 ${s.stats.bosses})` },
-              { label: '전공 1위', value: topDealtText(s) },
-              { label: '각성 장수', value: s.awakened.length ? s.awakened.map(id => UNIT_BY_ID[id].name).join(', ') : '없음' },
-              { label: '연의 사건', value: s.stats.events.length ? s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name).join(', ') : '없음' },
-              { label: '펼친 진형', value: s.stats.formations.length ? s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name).join(', ') : '없음' },
-              { label: '고른 책략', value: Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`).join(', ') || '없음' },
+              { label: '물리친 적', value: <>{s.stats.kills.toLocaleString()}<small>우두머리 {s.stats.bosses}</small></> },
+              { label: '가장 높은 등급', value: <span style={{ color: GRADES[s.stats.bestGrade].color }}>{GRADES[s.stats.bestGrade].name}</span> },
+              { label: '전공', wide: true, value: <ResultRanks s={s} /> },
+              { label: '각성 장수', wide: true, value: <ResultChips items={s.awakened.map(id => UNIT_BY_ID[id].name)} /> },
+              { label: '연의 사건', wide: true, value: <ResultChips items={s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name)} /> },
+              { label: '펼친 진형', wide: true, value: <ResultChips items={s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name)} /> },
+              { label: '고른 책략', wide: true, value: <ResultChips items={Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`)} /> },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
             primary={s.phase === 'won' ? { label: '추가 웨이브 이어 싸우기', onClick: doEndless } : { label: againLabel, onClick: again }}
