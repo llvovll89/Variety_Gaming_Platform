@@ -85,6 +85,7 @@ export const UNIT_ART: Record<string, UnitArt> = {
   "luxun": {"density":6,"width":46,"v":"5b4ca480","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":73,"y":41,"w":128,"h":128},"portrait":false},
   "lvmeng": {"density":6,"width":50,"v":"e618a7d4","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":83,"y":41,"w":128,"h":128},"portrait":false},
   "machao": {"density":6,"width":50,"v":"20b68a96","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":90,"y":41,"w":128,"h":128},"portrait":false},
+  "menghuo": {"density":6,"width":36,"v":"9246173c","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":44,"y":41,"w":128,"h":128},"portrait":false},
   "napoleon": {"density":6,"width":50,"v":"a624dc48","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":82,"y":41,"w":128,"h":128},"portrait":false},
   "odysseus": {"density":6,"width":40,"v":"80b6c59c","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":54,"y":41,"w":128,"h":128},"portrait":false},
   "pangtong": {"density":6,"width":42,"v":"d036ba8e","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":61,"y":41,"w":128,"h":128},"portrait":false},
@@ -111,6 +112,7 @@ export const UNIT_ART: Record<string, UnitArt> = {
   "wenchou": {"density":6,"width":50,"v":"c40f88a9","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":86,"y":41,"w":128,"h":128},"portrait":false},
   "williamtell": {"density":6,"width":38,"v":"c60978ee","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":52,"y":41,"w":128,"h":128},"portrait":false},
   "wuqi": {"density":6,"width":60,"v":"76a51616","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":5,"bust":{"x":118,"y":12,"w":146,"h":146},"portrait":false},
+  "wutugu": {"density":6,"width":44,"v":"ffecf31e","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":67,"y":41,"w":128,"h":128},"portrait":false},
   "wuzixu": {"density":6,"width":38,"v":"44226713","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":49,"y":41,"w":128,"h":128},"portrait":false},
   "xiahoudun": {"density":6,"width":36,"v":"52b20f6f","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":5,"bust":{"x":32,"y":12,"w":146,"h":146},"portrait":false},
   "xiahouyuan": {"density":6,"width":52,"v":"fb3d6219","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":88,"y":41,"w":128,"h":128},"portrait":false},
@@ -128,5 +130,6 @@ export const UNIT_ART: Record<string, UnitArt> = {
   "zhaoyun": {"density":6,"width":50,"v":"0904e48f","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":83,"y":41,"w":128,"h":128},"portrait":false},
   "zhouyu": {"density":6,"width":44,"v":"d874e611","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":68,"y":41,"w":128,"h":128},"portrait":false},
   "zhugeliang": {"density":6,"width":54,"v":"fccc2c5b","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":99,"y":41,"w":128,"h":128},"portrait":false},
+  "zhurong": {"density":6,"width":38,"v":"bfdffdff","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":5.7,"bust":{"x":40,"y":17,"w":144,"h":144},"portrait":false},
   "zifang": {"density":6,"width":38,"v":"cc3bb784","rows":["idle","attack"],"anims":{"idle":{"frames":4,"fps":4},"attack":{"frames":4,"fps":4}},"headTop":9.3,"bust":{"x":46,"y":41,"w":128,"h":128},"portrait":false},
 };

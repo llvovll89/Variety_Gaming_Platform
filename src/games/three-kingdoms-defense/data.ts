@@ -234,6 +234,10 @@ export const UNITS: UnitDef[] = [
   u('chengong', '진궁', 'qun', 'strategist', 3, 52, 91),
   u('gaoshun', '고순', 'qun', 'spear', 3, 87, 60),
   u('wenchou', '문추', 'qun', 'spear', 3, 93, 30),
+  // 남만(2026-12-11): 적 우두머리로도 나온다. 맹획은 일곱 번 잡힌 끝에 귀순한 인물이라 양쪽에 다 둔다.
+  u('menghuo', '맹획', 'qun', 'sword', 4, 91, 45),
+  u('zhurong', '축융', 'qun', 'spear', 3, 86, 58),
+  u('wutugu', '올돌골', 'qun', 'sword', 3, 92, 22),
   // 춘추전국
   u('lianpo', '염파', 'zhou', 'spear', 3, 88, 70),
   u('yangyouji', '양유기', 'zhou', 'archer', 3, 90, 50),
@@ -329,6 +333,9 @@ export const BIOS: Record<string, readonly [string, string]> = {
   chengong: ['삼국지 군웅 · 여포의 책사', '조조를 버리고 여포를 도왔으나 계책이 쓰이지 않았다. 하비에서 죽음을 택했다'],
   gaoshun: ['삼국지 군웅 · 여포의 장수', '칠백 정예 「함진영」으로 맞서는 진마다 무너뜨린 청렴한 장수'],
   wenchou: ['삼국지 군웅 · 원소의 장수', '안량과 함께 하북의 두 기둥. 조운과 수십 합을 겨뤘다'],
+  menghuo: ['삼국지 남만 · 남만왕', '제갈량에게 일곱 번 사로잡히고 일곱 번 풀려난 끝에 마음으로 따랐다'],
+  zhurong: ['삼국지 남만 · 맹획의 아내', '불의 신 축융의 후예. 비도를 던져 촉의 장수 둘을 사로잡았다'],
+  wutugu: ['삼국지 남만 · 오과국 왕', '기름 먹인 등나무 갑옷 「등갑」의 군사 삼만을 이끈 거인'],
   lianpo: ['전국시대 조나라 장수', '인상여에게 가시나무를 지고 사죄한 「문경지교」의 노장'],
   yangyouji: ['춘추시대 초나라 장수', '백 걸음 밖 버들잎을 맞힌 「백보천양」의 신궁'],
   jingke: ['전국시대 자객', '진왕을 찌르러 역수를 건넌 자객. "장사 한번 가면 돌아오지 않으리"'],
@@ -454,6 +461,9 @@ export const SKILLS: Record<string, SkillDef> = {
   chengong: { name: '복양 화공', hanja: '濮陽火攻', lore: '복양성에 조조를 끌어들여 불을 놓았다.', cd: 12, area: 'all', pick: 'front', count: 3, burn: { dps: 1, time: 4 } },
   gaoshun: { name: '함진영', hanja: '陷陣營', lore: '칠백 정예로 맞서는 진마다 무너뜨렸다.', cd: 10, area: 'range', dmg: 1.8, stun: 0.8 },
   wenchou: { name: '연진 돌격', hanja: '延津突擊', lore: '연진에서 기병을 이끌고 조조군을 들이쳤다.', cd: 10, area: 'range', pick: 'front', count: 2, dmg: 2.3, push: 1 },
+  menghuo: { name: '칠종칠금', hanja: '七縱七擒', lore: '일곱 번 잡히고도 다시 일어나 싸웠다.', cd: 11, self: { atk: 0.7, speed: 0.3, time: 6 } },
+  zhurong: { name: '비도', hanja: '飛刀', lore: '던지는 칼이 백에 백 번 맞았다.', cd: 9, area: 'range', pick: 'front', count: 3, dmg: 1.8, stun: 0.6 },
+  wutugu: { name: '등갑군', hanja: '藤甲軍', lore: '칼과 화살이 들지 않는 등나무 갑옷.', cd: 10, area: 'near', radius: 2.5, dmg: 1.8, push: 1 },
   // 춘추전국
   lianpo: { name: '일반두미', hanja: '一飯斗米', lore: '늙어서도 한 끼에 쌀 한 말을 먹어 아직 싸울 수 있음을 보였다.', cd: 10, self: { atk: 0.8, speed: 0.3, time: 4 } },
   yangyouji: { name: '백보천양', hanja: '百步穿楊', lore: '백 걸음 밖에서 버들잎을 꿰뚫었다.', cd: 10, area: 'range', pick: 'strongest', count: 1, dmg: 4.5 },
@@ -575,6 +585,9 @@ export const ULTIMATES: Record<string, SkillDef> = {
   chengong: { name: '하비 사수', hanja: '下邳死守', lore: '하비성이 무너지자 조조의 회유를 뿌리치고 죽음을 택했다.', cd: 22, area: 'all', dmg: 2, slow: { amount: 0.6, time: 5 } },
   gaoshun: { name: '청백유위', hanja: '淸白有威', lore: '술을 입에 대지 않고 뇌물을 받지 않아 위엄이 섰다.', cd: 20, area: 'near', radius: 3, dmg: 4, stun: 1.5, allies: { atk: 0.2, time: 6 } },
   wenchou: { name: '하북쌍웅', hanja: '河北雙雄', lore: '안량과 함께 하북의 두 기둥이라 불렸다.', cd: 20, area: 'all', pick: 'front', count: 5, dmg: 4, push: 1.5 },
+  menghuo: { name: '남만왕', hanja: '南蠻王', lore: '은갱동에 앉아 남쪽 땅의 수많은 동을 다스렸다.', cd: 20, area: 'near', radius: 3, dmg: 4, self: { atk: 1.4, speed: 0.6, time: 8 } },
+  zhurong: { name: '화신의 후예', hanja: '火神後裔', lore: '불의 신 축융씨의 후손이라 일컬었다.', cd: 20, area: 'all', pick: 'front', count: 5, dmg: 4, stun: 1.2 },
+  wutugu: { name: '오과국 삼만', hanja: '烏戈三萬', lore: '등갑군 삼만은 강을 건너도 가라앉지 않았다.', cd: 20, area: 'near', radius: 3, dmg: 4, push: 1.5, allies: { atk: 0.2, time: 6 } },
   // 춘추전국
   lianpo: { name: '부형청죄', hanja: '負荊請罪', lore: '가시나무를 지고 인상여를 찾아가 잘못을 빌었다.', cd: 20, area: 'near', radius: 2.5, dmg: 3, stun: 1.5, allies: { atk: 0.2, time: 6 } },
   yangyouji: { name: '신전수', hanja: '神箭手', lore: '갑옷 일곱 겹을 한 화살로 꿰뚫었다.', cd: 20, area: 'all', pick: 'strongest', count: 3, dmg: 8 },
@@ -676,6 +689,9 @@ export const AWAKEN: Record<string, AwakenDef> = {
   chengong: { weapon: '공대 죽간', hanja: '公臺竹簡', lore: '여포에게 올렸으나 쓰이지 못한 계책들.', skill: { count: 5, burn: { dps: 1.3, time: 4 } } },
   gaoshun: { weapon: '함진 장창', hanja: '陷陣長槍', lore: '함진영 칠백이 들던 긴 창.', skill: { dmg: 2.6, stun: 1.2 } },
   wenchou: { weapon: '하북 장창', hanja: '河北長槍', lore: '조운과 수십 합을 겨룬 창.', skill: { count: 3, dmg: 3 } },
+  menghuo: { weapon: '남만 쌍부', hanja: '南蠻雙斧', lore: '남만왕이 양손에 든 큰 도끼.', skill: { self: { atk: 1.1, speed: 0.5, time: 7 } } },
+  zhurong: { weapon: '오구 비도', hanja: '五口飛刀', lore: '등에 꽂고 다닌 다섯 자루 비도.', skill: { count: 4, dmg: 2.5 } },
+  wutugu: { weapon: '등갑', hanja: '藤甲', lore: '기름에 절여 말린 등나무 갑옷. 불에는 약했다.', skill: { radius: 3.2, dmg: 2.6 } },
   // 춘추전국
   lianpo: { weapon: '조국 대검', hanja: '趙國大劍', lore: '조나라를 끝까지 지킨 노장의 큰 칼.', skill: { self: { atk: 1.2, speed: 0.4, time: 5 } } },
   yangyouji: { weapon: '양씨 철궁', hanja: '養氏鐵弓', lore: '초나라 제일의 신궁이 당기던 쇠 활.', skill: { dmg: 6.5 } },

@@ -14,7 +14,7 @@ const layer = await load('src/games/three-kingdoms-defense/fxLayer.ts');
 
 test('every unique and ultimate skill has a skill effect, and every effect name exists in pixelfx', () => {
   const all = allSkillFx();
-  assert.equal(all.length, 160);
+  assert.equal(all.length, 166);
   for (const { id, ult, layers } of all) {
     assert.ok(layers.length > 0, `${id}${ult ? ' 특급' : ''}: 연출이 없어요`);
     for (const l of layers) {
