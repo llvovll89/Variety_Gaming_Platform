@@ -65,8 +65,10 @@ test('the service worker keeps only HTML app pages as the offline shell', async 
   const navigate = async (path, type) => {
     next = respond(type);
     let responded = null;
-    listeners.fetch({ request: { method: 'GET', mode: 'navigate', url: `https://gh.test${path}`, headers: { has: () => false } }, respondWith: p => { responded = p; }, waitUntil() {} });
+    const pending = [];
+    listeners.fetch({ request: { method: 'GET', mode: 'navigate', url: `https://gh.test${path}`, headers: { has: () => false } }, respondWith: p => { responded = p; }, waitUntil: p => { pending.push(p); } });
     if (responded) await responded;
+    await Promise.all(pending); // 사본은 응답한 뒤에 저장한다
     return responded !== null;
   };
   assert.equal(await navigate('/fonts/OFL-pretendard.txt', 'text/plain'), false, 'non-app navigations go straight to the network');
@@ -75,4 +77,19 @@ test('the service worker keeps only HTML app pages as the offline shell', async 
   assert.equal(stored.has('/'), false, 'a non-HTML response never becomes the shell');
   await navigate('/play/whatever', 'text/html; charset=utf-8');
   assert.equal(stored.get('/').headers.get('content-type'), 'text/html; charset=utf-8');
+});
+
+test('a failing cache never fails a build file: the answer comes from the network anyway', async () => {
+  const source = readFileSync('public/sw.js', 'utf8');
+  const listeners = {};
+  const self = { location: { origin: 'https://gh.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, clients: { claim: async () => {} }, skipWaiting: () => {} };
+  const broken = { put: async () => { throw new Error('quota'); }, keys: async () => [], delete: async () => {} };
+  const caches = { open: async () => broken, keys: async () => [], delete: async () => {}, match: async () => { throw new Error('cache down'); } };
+  const answer = { ok: true, type: 'basic', headers: new Map(), clone() { return this; } };
+  vm.runInNewContext(source, { self, caches, fetch: async () => answer, URL, Response: { error: () => 'error' } });
+  let responded = null;
+  const pending = [];
+  listeners.fetch({ request: { method: 'GET', mode: 'no-cors', url: 'https://gh.test/assets/index-abc.css', headers: { has: () => false } }, respondWith: p => { responded = p; }, waitUntil: p => { pending.push(p); } });
+  assert.equal(await responded, answer);
+  await Promise.all(pending);
 });
