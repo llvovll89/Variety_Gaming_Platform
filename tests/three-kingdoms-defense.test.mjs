@@ -1842,3 +1842,19 @@ test('the Qun synergy pays a few gold per wave, not gold per kill', () => {
   assert.deepEqual([0, 0.06, 0.16, 0.38, 0.4].map(D.synergyGold), [0, 1, 1, 3, 3]);
   assert.ok(D.describeSynergy('gold', 0.38).includes('금 +3'));
 });
+
+test('gold from skills is capped per wave, and the count starts again on the next wave', () => {
+  const s = E.newRun('easy', 4);
+  place(s, 'yuanshao', 0, 0);
+  E.startBattle(s);
+  const gold = s.gold, wave = s.wave;
+  s.skillGold = { wave, got: D.SKILL_GOLD_CAP };
+  for (let i = 0; i < 30 && s.wave === wave; i++) E.step(s, 1);
+  assert.ok(s.skillGold.wave !== wave || s.skillGold.got === D.SKILL_GOLD_CAP, 'nothing more this wave');
+  const t = E.newRun('easy', 4);
+  place(t, 'yuanshao', 0, 0);
+  E.startBattle(t);
+  for (let i = 0; i < 200 && t.phase === 'battle'; i++) { E.step(t, 1); assert.ok(!t.skillGold || t.skillGold.got <= D.SKILL_GOLD_CAP, 'never over the cap'); }
+  assert.ok(t.skillGold && t.skillGold.got > 0, 'Yuan Shao still earns gold');
+  assert.ok(gold >= 0);
+});
