@@ -2293,6 +2293,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               { label: '각성 장수', value: s.awakened.length ? s.awakened.map(id => UNIT_BY_ID[id].name).join(', ') : '없음' },
               { label: '연의 사건', value: s.stats.events.length ? s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name).join(', ') : '없음' },
               { label: '펼친 진형', value: s.stats.formations.length ? s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name).join(', ') : '없음' },
+              { label: '고른 책략', value: Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`).join(', ') || '없음' },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
             primary={s.phase === 'won' ? { label: '추가 웨이브 이어 싸우기', onClick: doEndless } : { label: againLabel, onClick: again }}
