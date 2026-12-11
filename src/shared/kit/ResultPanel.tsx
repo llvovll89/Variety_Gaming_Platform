@@ -9,7 +9,8 @@ export interface ResultPanelProps {
   eyebrow?: ReactNode;
   headline: ReactNode;
   score?: { value: number; unit?: string; previousBest?: number };
-  stats?: { label: string; value: ReactNode }[];
+  /** wide: a full-width row (lists, rankings) instead of a tile; the game styles [data-wide]. */
+  stats?: { label: string; value: ReactNode; wide?: boolean }[];
   /** A records column, e.g. this device's TOP 10. */
   records?: ReactNode;
   /** Badges or stickers earned this run. */
@@ -33,7 +34,7 @@ export function ResultPanel({ titleId, eyebrow, headline, score, stats, records,
         <p className="kit-score">{score.value.toLocaleString()}{score.unit && <small>{score.unit}</small>}</p>
         {score.previousBest !== undefined && <ScoreFeedback score={score.value} previousBest={score.previousBest} unit={score.unit} />}
       </>}
-      {stats && stats.length > 0 && <dl className="kit-stats">{stats.map(stat => <div key={stat.label}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}</dl>}
+      {stats && stats.length > 0 && <dl className="kit-stats">{stats.map(stat => <div key={stat.label} data-wide={stat.wide || undefined}><dt>{stat.label}</dt><dd>{stat.value}</dd></div>)}</dl>}
       {rewards && <div className="kit-section">{rewards}</div>}
     </div>
   );
