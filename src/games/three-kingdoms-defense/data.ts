@@ -1114,6 +1114,9 @@ export const EVENTS: StoryEvent[] = [
   { id: 'guards', name: '조조의 호위', members: ['caocao', 'dianwei', 'xuchu'], text: '15초마다 모든 적 5초 동안 받는 피해 +20%', every: 15, tech: tech({ area: 'all', vuln: { amount: 0.2, time: 5 } }) },
   { id: 'yiling', name: '이릉대전', members: ['luxun', 'liubei'], text: '15초마다 성에 가장 가까운 적 6명에게 4초 동안 불 피해(초당 공격력 합의 0.6배)', every: 15, tech: tech({ area: 'all', pick: 'front', count: 6, burn: { dps: 0.6, time: 4 } }) },
   { id: 'betrayal', name: '양부의 칼', members: ['lubu', 'dongzhuo'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 6배 피해. 단, 웨이브마다 30% 확률로 여포가 동탁을 베고 그 재산(판 값)을 금으로 챙긴다', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 6 }), risky: true, blockedBy: 'chain' },
+  // 남만(2026-12-11): 제갈량의 남정과 남만의 세 우두머리.
+  { id: 'sevenfold', name: '칠종칠금', members: ['zhugeliang', 'menghuo'], text: '14초마다 성에 가장 가까운 적 7명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 7, stun: 1.5 }) },
+  { id: 'nanman', name: '남만 삼군', members: ['menghuo', 'zhurong', 'wutugu'], text: '14초마다 전장의 적 8명에게 공격력 합의 2.5배 피해', every: 14, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 2.5 }) },
   // 고금의 장면: 시대를 넘어 함께 선 장수들.
   { id: 'farewell', name: '패왕별희', members: ['xiangyu', 'yuji'], text: '15초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 5배 피해', every: 15, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 5 }) },
   { id: 'hongmen', name: '홍문연', members: ['liubang', 'fankuai', 'xiangyu'], text: '18초마다 모든 적 4초 동안 받는 피해 +25%', every: 18, tech: tech({ area: 'all', vuln: { amount: 0.25, time: 4 } }) },

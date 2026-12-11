@@ -1767,3 +1767,17 @@ test('the quick mode is thirty Yellow Turban waves that end with Zhang Jiao, tou
   assert.equal(s.waves, 30);
   assert.ok(S.loadRun(JSON.stringify({ v: 7, run: s })), 'a quick run saves and loads');
 });
+
+test('the Nanman scenes: Zhuge Liang with Meng Huo, and the three Nanman chiefs together', () => {
+  const s = E.newRun('easy', 1);
+  place(s, 'zhugeliang', 2, 2);
+  place(s, 'menghuo', 0, 0);
+  assert.deepEqual(E.analyze(s).events, ['sevenfold']);
+  place(s, 'zhurong', 0, 1);
+  place(s, 'wutugu', 0, 2);
+  assert.deepEqual(E.analyze(s).events.sort(), ['nanman', 'sevenfold']);
+  for (const id of ['sevenfold', 'nanman']) {
+    const e = D.EVENTS.find(x => x.id === id);
+    assert.ok(e.tech && e.every > 0 && e.members.every(m => D.UNIT_BY_ID[m]), id);
+  }
+});
