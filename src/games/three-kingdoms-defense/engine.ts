@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, BOONS, BOON_BY_ID, BOON_CHOICES, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -120,6 +120,10 @@ export interface RunState {
    * 장수 id로 센다(같은 장수 여럿과 같은 병종 병사들은 한 줄로 모인다). 판 데미지 미터와 결과 화면이 읽는다.
    */
   dealt?: Record<string, Dealt>;
+  /** 고른 책략(id별 횟수). 예전 저장본에는 없다. */
+  boons?: Record<string, number>;
+  /** 고르기를 기다리는 책략 묶음(앞에서부터 고른다). 우두머리를 쓰러뜨릴 때마다 하나씩 쌓인다. */
+  offers?: string[][];
 }
 
 export interface Dealt { wave: number; total: number }
@@ -474,12 +478,14 @@ export function analyze(s: RunState): Analysis {
   const events = EVENTS.filter(e => e.members.every(id => ids.has(id))).map(e => e.id);
   const active = events.filter(id => !EVENTS.find(e => e.id === id)!.blockedBy || !events.includes(EVENTS.find(e => e.id === id)!.blockedBy!));
 
+  const boon = boonBuff(s);
   const buffs = new Map<number, Required<Buff>>();
   for (const { unit, r, c } of placed) {
     const def = UNIT_BY_ID[unit.id];
     const b: Required<Buff> = { ...NO_BUFF, atk: (isAwake(s, unit.id) ? AWAKEN_ATK[baseGrade(unit)] : 0) + UPGRADE_ATK * s.upgrades[upgradeGroupOf(baseGrade(unit))] };
     b.atk += map('atk'); b.speed += map('speed'); b.crit += map('crit'); b.haste += map('haste'); b.boss += map('boss');
-    b.range += ROLES[def.role].range * map('range');
+    b.range += ROLES[def.role].range * map('range') + boon.range;
+    b.atk += boon.atk; b.speed += boon.speed; b.crit += boon.crit; b.haste += boon.haste; b.boss += boon.boss;
     b.execute = Math.max(b.execute, map('execute'));
     for (const f of formations) {
       if (!f.cells.some(([rr, cc]) => rr === r && cc === c)) continue;
@@ -746,6 +752,7 @@ function damage(s: RunState, enemy: Enemy, amount: number, goldChance: number, f
     const wave = enemy.wave ?? s.wave;
     if (wave < s.waves || s.endless) {
       gold += BOSS_GOLD;
+      offerBoons(s);
       s.notes.push(`${info.name} 격파! 전리품 ${loot(s, wave)} · 금 +${gold}`);
     }
   }
@@ -769,6 +776,41 @@ function loot(s: RunState, wave: number): string {
   if (free >= 0) { s.bench[free] = unit; formMyths(s); return name; }
   s.gold += unitValue(unit);
   return `${name}(대기열이 꽉 차 금 +${unitValue(unit)})`;
+}
+
+/** 책략 셋을 골라 내놓는다(서로 다른 것). */
+function offerBoons(s: RunState) {
+  const pool = [...BOONS], picks: string[] = [];
+  while (picks.length < BOON_CHOICES && pool.length) picks.push(pool.splice(Math.floor(rand(s) * pool.length), 1)[0].id);
+  (s.offers ??= []).push(picks);
+}
+
+/** 맨 앞에 내놓은 책략 가운데 i번째를 고른다. 버프는 쌓이고, 나머지는 바로 받는다. 고른 책략을 돌려준다(못 골랐으면 null). */
+export function chooseBoon(s: RunState, i: number) {
+  const id = s.offers?.[0]?.[i], boon = id ? BOON_BY_ID[id] : undefined;
+  if (!boon || s.phase === 'lost') return null;
+  s.offers!.shift();
+  (s.boons ??= {})[boon.id] = (s.boons[boon.id] ?? 0) + 1;
+  if (boon.gold) s.gold += boon.gold;
+  if (boon.heal) s.hp += boon.heal;
+  if (boon.drill) s.upgrades = s.upgrades.map(n => n + boon.drill!);
+  if (boon.recruit !== undefined) {
+    const unit = makeUnit(s, boon.recruit);
+    const free = s.bench.indexOf(null);
+    if (free >= 0) { s.bench[free] = unit; formMyths(s); } else s.gold += unitValue(unit);
+    s.notes.push(free >= 0 ? `${gradedName(unit)}${subjectParticle(UNIT_BY_ID[unit.id].name)} 찾아왔어요` : `${gradedName(unit)}(대기열이 꽉 차 금 +${unitValue(unit)})`);
+  }
+  return boon;
+}
+
+/** 고른 책략이 모든 유닛에 주는 버프의 합. */
+export function boonBuff(s: Pick<RunState, 'boons'>): Required<Buff> {
+  const sum: Required<Buff> = { atk: 0, speed: 0, range: 0, crit: 0, haste: 0, boss: 0, execute: 0 };
+  for (const [id, n] of Object.entries(s.boons ?? {})) {
+    const buff = BOON_BY_ID[id]?.buff;
+    if (buff) for (const k of Object.keys(buff) as (keyof Buff)[]) sum[k] += (buff[k] ?? 0) * n;
+  }
+  return sum;
 }
 
 /** 장수 하나(id를 주면 그 장수, 없으면 격자에 선 아직 각성하지 않은 장수 가운데 아무나)에게 각성 무기를 준다. 줄 장수가 없으면 null. */

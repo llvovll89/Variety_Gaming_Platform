@@ -48,7 +48,14 @@ export function makeBot(E, D) {
     for (let g = 0; g < D.UPGRADE_GROUPS.length; g++) if (upgradeWorth(s, g) > worth * 1.5 && !E.canUpgrade(s, g)) return null;
     return best;
   }
+  // 책략은 화력에 바로 붙는 것부터 고른다(없으면 첫째).
+  const BOON_ORDER = ['might', 'swift', 'lethal', 'behead', 'recruit', 'drill', 'scheme', 'reach', 'funds', 'repair'];
   function plan(s) {
+    while (s.offers?.length) {
+      const o = s.offers[0];
+      const best = BOON_ORDER.map(id => o.indexOf(id)).find(i => i >= 0) ?? 0;
+      if (!E.chooseBoon(s, best)) break;
+    }
     for (let guard = 0; guard < 80; guard++) {
       if (mergeOnce(s)) continue;
       place(s);

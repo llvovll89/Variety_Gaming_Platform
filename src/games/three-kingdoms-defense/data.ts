@@ -805,6 +805,27 @@ export const BOSS_GOLD = 5;
 export const bossLoot = (wave: number): readonly number[] => (wave < 40 ? [0, 0, 60, 30, 10, 0] : [0, 0, 60, 30, 5, 5]);
 
 /**
+ * 책략(2026-12-11, 사용자: 「게임적으로 더」): 우두머리를 쓰러뜨릴 때마다 셋 가운데 하나를 고른다(BOON_CHOICES).
+ * 판마다 다른 길을 고르게 하는 장치다. 버프(buff)는 격자의 모든 유닛에 늘 붙고 고를 때마다 쌓인다. 나머지는 고르는 순간 한 번 받는다.
+ * 싸움은 멈추지 않는다. 고르지 않은 책략은 쌓여 기다린다.
+ */
+export interface Boon { id: string; name: string; hanja: string; text: string; buff?: Buff; gold?: number; heal?: number; recruit?: Grade; drill?: number }
+export const BOON_CHOICES = 3;
+export const BOONS: readonly Boon[] = [
+  { id: 'might', name: '맹공', hanja: '猛', text: '모든 유닛 공격력 +12%', buff: { atk: 0.12 } },
+  { id: 'swift', name: '신속', hanja: '速', text: '모든 유닛 공격 속도 +8%', buff: { speed: 0.08 } },
+  { id: 'lethal', name: '필살', hanja: '必', text: '모든 유닛 치명타 +6%', buff: { crit: 0.06 } },
+  { id: 'scheme', name: '기책', hanja: '奇', text: '스킬 대기 -6%', buff: { haste: 0.06 } },
+  { id: 'behead', name: '참수', hanja: '斬', text: '우두머리에게 주는 피해 +20%', buff: { boss: 0.2 } },
+  { id: 'reach', name: '원사', hanja: '遠', text: '모든 유닛 사거리 +0.3칸', buff: { range: 0.3 } },
+  { id: 'funds', name: '군자금', hanja: '金', text: '바로 금 +40', gold: 40 },
+  { id: 'repair', name: '성벽 보수', hanja: '城', text: '성 HP +20(가득이면 넘겨서 쌓인다)', heal: 20 },
+  { id: 'recruit', name: '초현', hanja: '賢', text: '전설 장수 한 명이 찾아온다', recruit: 4 },
+  { id: 'drill', name: '조련', hanja: '鍊', text: '세 강화 묶음을 한 단계씩 거저 올린다', drill: 1 },
+];
+export const BOON_BY_ID: Record<string, Boon> = Object.fromEntries(BOONS.map(b => [b.id, b]));
+
+/**
  * 강화(참고작과 같은 값): 등급 묶음(병사 일반~정예 / 희귀·전설 / 고대)마다 금을 내고 단계를 올린다.
  * 한 단계에 그 묶음 유닛의 기본 공격력 +40%. 값은 묶음마다 base + perLevel × 지금 단계.
  * 2026-12-11 사용자: 「업그레이드가 20까지밖에 없어 금방 해 버린다」. 상한을 없애고, UPGRADE_STEEP단계부터는 값이 가파르게 오른다(upgradePrice).
@@ -978,7 +999,7 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
  */
 const HARD_HP = 0.6;
 const EASY_HP = 0.469;
-const QUICK_HP = 0.7;
+const QUICK_HP = 0.8;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 /**
  * 후반 가중(2026-12-11): 이 웨이브부터 마지막 웨이브까지 적 체력이 곧게 더 붙어 마지막에 (1 + late)배가 된다.
@@ -991,8 +1012,8 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.35, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 1.8, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 1.9, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 2.3, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
   // 단판(2026-12-11, 사용자: 한 판 40~70분은 휴대폰에서 끝까지 가기 어렵다): 황건적 구간 30웨이브만. 20웨이브에 장보·장량, 30웨이브에 장각.
   // 본편 곡선으로는 30웨이브가 너무 쉬워 바탕 체력을 올렸다(QUICK_HP, 봇으로 맞춘다). 후반 가중은 쓰지 않는다(LATE_FROM보다 짧다).
   quick: { id: 'quick', name: '단판', seal: '速', waves: 30, castle: 100, hp: QUICK_HP, ...CURVE, late: 0, count: 2, score: 1, text: '30웨이브 · 황건적 장각까지. 짧게 한 판.', minutes: '10~15', finale: { boss: 'zhangjiao', pair: ['zhangbao', 'zhangliang'] } },
