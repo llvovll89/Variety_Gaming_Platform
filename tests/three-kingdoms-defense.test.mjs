@@ -1807,3 +1807,11 @@ test('felling a boss offers three stratagems; the chosen one stacks as a buff or
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, boons: { nope: 1 } } })), null);
   assert.equal(new Set(D.BOONS.map(b => b.id)).size, D.BOONS.length);
 });
+
+test('a run that fells bosses is offered stratagems for them', () => {
+  const s = makeBot(E, D)('quick', 2);
+  const chosen = Object.values(s.boons ?? {}).reduce((a, b) => a + b, 0) + (s.offers?.length ?? 0);
+  assert.ok(s.stats.bosses > 0, `the bot fells a boss in the quick mode (reached wave ${s.wave})`);
+  // 마지막 웨이브의 우두머리는 쓰러뜨리면 판이 끝나 책략이 없다.
+  assert.equal(chosen, s.stats.bosses - (s.phase === 'won' ? 1 : 0), 'one offer per boss');
+});
