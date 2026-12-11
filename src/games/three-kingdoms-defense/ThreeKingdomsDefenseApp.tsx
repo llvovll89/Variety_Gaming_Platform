@@ -37,7 +37,7 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, CLASS_ORDER, COUNTER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, upgradeGroupOf, waveName,
+  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
@@ -131,12 +131,13 @@ const HELP_PAGES = [
       <li>등급은 일곱이에요: {GRADES.map(g => g.name).join(' · ')}. 일반·숙련·정예는 이름 없는 병사({Object.values(ROLES).map(r => r.name).join('·')}), 희귀부터는 이름 있는 장수예요.</li>
       <li>뽑기 확률: {DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(' · ')}. 처음엔 병사가 대부분이고, 합성해 올라가면 장수가 나와요.</li>
       <li>같은 등급 유닛 {MERGE_COUNT}명을 합성하면 위 등급 하나가 돼요({MERGE_STEP[0]}%는 한 단계, {MERGE_STEP[1]}%는 두 단계, {MERGE_STEP[2]}%는 세 단계 위). 병종은 셋 중 많은 쪽을 따르고, 장수 등급이면 그 등급 장수가 무작위로 나와요.</li>
+      <li>같은 장수 {MYTH_COUNT}명이 모이면(잠근 유닛 빼고) 저절로 ★7 신화가 돼요. 희귀·전설·고대 모두 되고, 공격력이 제 등급의 {MYTH_ATK}배, 사거리가 {MYTH_RANGE}배가 되며 특급 스킬이 열려요. 아끼는 장수는 잠가 두면 합성 재료로 쓰이지 않아요.</li>
       <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 그 등급을 합칠 수 있는 만큼 한꺼번에 합쳐요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
       <li>특정 유닛을 중심으로 합치려면 그 유닛을 고르고 「합성」(C)을 눌러요(같은 유닛, 같은 병종, 대기열 순으로 둘을 골라요).</li>
       <li>「잠금」(L)한 유닛은 합성 재료로 쓰이지 않아요. 「판매」(X)하면 등급에 따라 {SELL_VALUE.join('·')}금을 돌려받아요. 장수(희귀 이상)는 실수로 팔지 않게 한 번 더 눌러야 팔려요.</li>
       <li>격자의 유닛을 고르고 「병영으로」(B)를 누르면 대기열 빈칸으로 내려요.</li>
       <li>등급이 하나 오를 때마다 공격력이 세 배쯤 뛰어요. 전설·고대 장수는 특급 스킬을 함께 써요(관우의 「과오관참육장」, 항우의 「역발산」…).</li>
-      <li>「강화」(1·2·3)는 금으로 등급 묶음({UPGRADE_GROUPS.map(g => g.name).join(' / ')})의 공격력을 한 단계에 {Math.round(UPGRADE_ATK * 100)}%씩, {UPGRADE_MAX}단계까지 올려요. 값은 단계마다 올라가요. 강한 유닛이 많이 선 묶음일수록 뽑기보다 이득이에요.</li>
+      <li>「강화」(1·2·3)는 금으로 등급 묶음({UPGRADE_GROUPS.map(g => g.name).join(' / ')})의 공격력을 한 단계에 {Math.round(UPGRADE_ATK * 100)}%씩 올려요. 상한은 없고 값은 단계마다 올라가요({UPGRADE_STEEP}단계부터는 훨씬 가파르게). 강한 유닛이 많이 선 묶음일수록 뽑기보다 이득이에요.</li>
       <li>강화 칸의 되돌리기(↶, Shift+1·2·3)는 한 단계를 내리고 그 단계에 낸 금의 {Math.round(UPGRADE_REFUND * 100)}%(내림)를 돌려줘요.</li>
     </ul>,
   },
@@ -361,7 +362,7 @@ function UnitTip({ tip, buff, awake, id }: { tip: Tip; buff?: Required<Buff>; aw
   const up = (a: number, b: number) => (Math.abs(a - b) > 1e-6 ? '' : undefined);
   return (
     <div ref={ref} id={id} role="tooltip" className="td-tip" style={{ '--td-faction': unitColor(tip.id), left: pos?.left ?? -9999, top: pos?.top ?? 0 } as CSSProperties}>
-      <p className="td-tip-name"><b>{def.name}</b><GradeTag grade={tip.grade} /><small className="td-tip-next">판매 {SELL_VALUE[tip.grade]}금</small></p>
+      <p className="td-tip-name"><b>{def.name}</b><GradeTag grade={tip.grade} /><small className="td-tip-next">판매 {unitValue(tip)}금</small></p>
       {troop
         ? <p className="td-tip-bio">이름 없는 병사예요. 같은 등급 셋을 합성하면 위 등급이 되고, 희귀부터는 장수가 나와요.</p>
         : <p className="td-tip-bio"><b>{BIOS[tip.id][0]}</b> {BIOS[tip.id][1]}</p>}
@@ -600,13 +601,15 @@ function ArriveBanner({ id, grade }: { id: string; grade: number }) {
       style={{ '--td-faction': unitColor(id), '--td-grade': GRADES[grade].color, '--td-arrive': `${arriveMs(grade)}ms` } as CSSProperties}>
       <span className="td-awaken-art"><span className="td-awaken-rays" aria-hidden="true" /><Portrait id={id} star={lookStar(grade)} className="td-awaken-face" /></span>
       <div className="td-awaken-body">
-        <p className="td-awaken-head"><span className="td-awaken-seal" lang="zh-Hant" aria-hidden="true">登場</span><b>{def.name} 등장</b><GradeTag grade={grade} /></p>
+        <p className="td-awaken-head"><span className="td-awaken-seal" lang="zh-Hant" aria-hidden="true">{grade === MYTH_GRADE ? '神話' : '登場'}</span><b>{def.name} {grade === MYTH_GRADE ? '신화 탄생' : '등장'}</b><GradeTag grade={grade} /></p>
         <p className="td-arrive-tags td-info-tags">
           {def.faction && <span><Seal k={def.faction} plain />{FACTIONS[def.faction].name}</span>}
           <span><Seal k={def.role} plain />{ROLES[def.role].name}</span>
           <span>{keyStatOf(def.role) === 'wit' ? `지력 ${def.wit}` : `무력 ${def.might}`}</span>
         </p>
-        <p className="td-awaken-text"><b>{skill.name}</b> {describeSkill(skill)}</p>
+        {grade === MYTH_GRADE
+          ? <p className="td-awaken-text"><b>★7</b> 같은 장수 {MYTH_COUNT}명이 하나로 · 공격력 ×{MYTH_ATK}, 사거리 ×{MYTH_RANGE}{def.grade < ULT_GRADE && ` · 특급 「${ULTIMATES[id].name}」`}</p>
+          : <p className="td-awaken-text"><b>{skill.name}</b> {describeSkill(skill)}</p>}
         <p className="td-awaken-lore">{BIOS[id][1]}</p>
       </div>
     </div>
@@ -1476,7 +1479,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const moved = sameLoc(at, loc) ? '' : at.kind === 'bench' ? ' · 가장자리가 꽉 차 대기열로 갔어요' : ' · 근접 병과라 가까운 가장자리 칸으로 갔어요';
     cue('merge');
     pop('rise', at, made.grade);
-    say(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${moved}`);
+    if (made.grade === MYTH_GRADE) setArrive({ id: made.id, grade: made.grade, n: made.uid });
+    else say(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${moved}`);
     setTip(null);
     refresh();
     return at;
@@ -1488,7 +1492,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (!cur || !selected) return;
     const unit = unitAt(cur, selected);
     if (!unit || !canManage(cur)) return;
-    if (unit.grade >= MAX_GRADE) { say(unit.grade > MAX_GRADE ? '신화는 가장 높은 등급이에요.' : `고대는 합성하지 않아요. 같은 고대 ${MYTH_COUNT}명이 모이면 신화가 돼요.`); return; }
+    if (unit.grade >= MAX_GRADE) { say(unit.grade > MAX_GRADE ? '신화는 가장 높은 등급이에요.' : `고대는 합성하지 않아요. 같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요.`); return; }
     if (unit.keep) { say('잠근 유닛은 합성할 수 없어요. 잠금을 풀어 주세요.'); return; }
     const at = mergeAt(selected);
     if (!at) say(`같은 ${GRADES[unit.grade].name} 등급 유닛이 ${MERGE_COUNT}명 있어야 해요(잠근 유닛은 빼고).`);
@@ -1507,6 +1511,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     cue('merge');
     for (const u of made) pop('rise', locOf(cur, u), u.grade);
     say(`${made.length === 1 ? '합성!' : `합성 ${made.length}번!`} ${made.length === 1 ? '' : '가장 높은 것은 '}${gradedName(best)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${benched ? ` · ${benched}명은 대기열에` : ''}`);
+    const myth = made.find(u => u.grade === MYTH_GRADE);
+    if (myth) setArrive({ id: myth.id, grade: myth.grade, n: myth.uid });
     setMergeHover(null);
     setTip(null);
     if (selected && !unitAt(cur, selected)) setSelected(null);
@@ -1518,7 +1524,6 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur || !canManage(cur)) return;
     const cost = upgradeCost(cur, group);
-    if (cost === null) { say(`${UPGRADE_GROUPS[group].name} 강화는 끝까지 올렸어요.`); return; }
     if (!upgrade(cur, group)) { cue('deny'); say('금이 모자라요.'); return; }
     cue('upgrade');
     showGold(-cost);
@@ -1759,7 +1764,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const selStats = selUnit ? statsOf(selUnit, analysis.buffs.get(selUnit.uid) ?? NO_BUFF) : null;
   const selBase = selUnit ? statsOf(selUnit) : null;
   // 강화 단계는 등급 묶음마다 하나라, 이 유닛이 든 묶음의 단계를 보여 준다.
-  const selGroup = selUnit ? upgradeGroupOf(selUnit.grade) : -1;
+  const selGroup = selUnit ? upgradeGroupOf(baseGrade(selUnit)) : -1;
   const selLv = selGroup >= 0 ? s.upgrades[selGroup] : null;
   /** 버프로 기본값과 달라진 능력치는 금색으로. */
   const upOf = (a: number, b: number) => (Math.abs(a - b) > 1e-6 ? '' : undefined);
@@ -1768,15 +1773,18 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const selSkill = selUnit && !selTroop ? skillOf(selUnit.id, selAwake) : null;
   const selMerge = selected && selUnit ? canMerge(s, selected) : false;
   // 강화·합성 정보 한 줄: 이 등급 묶음의 강화로 오른 공격력, 합성까지 같은 등급(잠금 뺌)이 몇 명 모였나.
-  const selSame = selUnit ? [...s.grid, ...s.bench].filter(u => u && !u.keep && u.grade === selUnit.grade && (selUnit.grade < MAX_GRADE || u.id === selUnit.id)).length : 0;
+  const selSame = selUnit ? [...s.grid, ...s.bench].filter(u => u && !u.keep && u.grade === selUnit.grade).length : 0;
+  // 같은 장수가 몇 명 모였나(셋이면 신화).
+  const selTwins = selUnit && !selTroop && selUnit.grade <= MAX_GRADE ? [...s.grid, ...s.bench].filter(u => u && !u.keep && u.id === selUnit.id && u.grade === selUnit.grade).length : 0;
   const selGrow = !selUnit ? '' : [
     selLv ? `강화 +${Math.round(UPGRADE_ATK * selLv * 100)}%` : '강화 전',
     !manage ? null
       : selUnit.grade > MAX_GRADE ? '가장 높은 등급'
       : selUnit.keep ? '잠금 · 합성 재료로 쓰지 않아요'
-      : selUnit.grade === MAX_GRADE ? `같은 고대 ${Math.min(selSame, MYTH_COUNT)}/${MYTH_COUNT}명이면 신화`
+      : selUnit.grade === MAX_GRADE ? null
       : selMerge ? `합성 가능 · ${GRADES[selUnit.grade + 1].name} 이상으로`
       : `합성 ${Math.min(selSame, MERGE_COUNT)}/${MERGE_COUNT}명`,
+    manage && selTwins > 0 && !selUnit.keep ? `같은 장수 ${selTwins}/${MYTH_COUNT}명이면 신화` : null,
   ].filter(Boolean).join(' · ');
   // 진형 안에 서 있으면 그 진형이 올려 주는 몫을 상태창에 적는다(사거리가 왜 늘었는지 보이게).
   const selForms = selected?.kind === 'grid' ? analysis.formations.filter(f => f.cells.some(([r, c]) => r === selected.r && c === selected.c)) : [];
@@ -1934,7 +1942,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <p className="td-info-name">
                   <b>{selDef.name}</b>
                   <GradeTag grade={selUnit.grade} />
-                  {selLv !== null && <span className="td-info-lv" title={`${UPGRADE_GROUPS[upgradeGroupOf(selUnit.grade)].name} 강화 단계`}>Lv.{selLv}</span>}
+                  {selLv !== null && <span className="td-info-lv" title={`${UPGRADE_GROUPS[upgradeGroupOf(baseGrade(selUnit))].name} 강화 단계`}>Lv.{selLv}</span>}
                   {selUnit.keep && <LockSimpleIcon className="td-info-keep" size={13} weight="fill" aria-label="잠금" />}
                 </p>
                 <p className="td-info-tags">
@@ -2009,11 +2017,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               return (
                 <div key={g.name} className="td-upwrap">
                 <button type="button" className="td-up" disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
-                  title={cost === null ? `${g.name} 공격력 +${now}% (끝까지 올림)` : `${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
-                  aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%${cost === null ? ', 끝까지 올림' : `, 금 ${cost}`}`}>
+                  title={`${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
+                  aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%, 금 ${cost}`}>
                   <b>{g.name}</b>
                   {lv > 0 && <em>+{now}%</em>}
-                  <small>{cost === null ? '최고 단계' : <><span className="td-up-lv">Lv.{lv}</span> <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</>}</small>
+                  <small><span className="td-up-lv">Lv.{lv}</span> <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</small>
                   <kbd className="td-key">{i + 1}</kbd>
                 </button>
                 {back !== null && (
@@ -2083,7 +2091,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                     {fresh && <span className="td-slot-burst" aria-hidden="true" />}
                     <Portrait id={unit.id} star={lookStar(unit.grade)} />
                     <span className="td-slot-grade" aria-hidden="true">{GRADES[unit.grade].name}</span>
-                    {s.upgrades[upgradeGroupOf(unit.grade)] > 0 && <span className="td-slot-lv" aria-hidden="true">Lv.{s.upgrades[upgradeGroupOf(unit.grade)]}</span>}
+                    {s.upgrades[upgradeGroupOf(baseGrade(unit))] > 0 && <span className="td-slot-lv" aria-hidden="true">Lv.{s.upgrades[upgradeGroupOf(baseGrade(unit))]}</span>}
                     <span className="td-slot-label"><b>{UNIT_BY_ID[unit.id].name}</b><small>{GRADES[unit.grade].name}</small></span>
                     {unit.keep && <span className="td-slot-keep" aria-hidden="true"><LockSimpleIcon size={10} weight="fill" /></span>}
                     {!unit.keep && mergeOpts.some(o => o.grade === unit.grade) && <span className="td-slot-ready" aria-hidden="true">합성</span>}
@@ -2123,7 +2131,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <div ref={popRef} className="td-pop" role="group" aria-label={`${gradedName(selUnit)} 명령`} style={{ left: -9999, top: 0 }}>
           <button type="button" className="td-pop-merge" onClick={doMerge} disabled={!selMerge}
             aria-label={selMerge ? `합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로` : undefined}
-            title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade > MAX_GRADE ? '가장 높은 등급' : selUnit.grade === MAX_GRADE ? `같은 고대 ${MYTH_COUNT}명이 모이면 신화가 돼요` : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
+            title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade > MAX_GRADE ? '가장 높은 등급' : selUnit.grade === MAX_GRADE ? `같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요` : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
             <ArrowsMergeIcon size={18} weight="bold" aria-hidden="true" />합성<kbd className="td-key">C</kbd>
           </button>
           <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>

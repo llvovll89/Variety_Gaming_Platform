@@ -1,7 +1,7 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
-  START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_MAX, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
@@ -164,7 +164,7 @@ const setAt = (s: RunState, loc: Loc, unit: Unit | null) => {
 };
 export const onGrid = (s: RunState) => s.grid.filter((x): x is Unit => x !== null);
 /** 팔 때 돌려받는 금(등급으로 정해진다). */
-export const unitValue = (unit: Pick<Unit, 'grade'>) => SELL_VALUE[unit.grade];
+export const unitValue = (unit: Pick<Unit, 'id' | 'grade'>) => (unit.grade === MYTH_GRADE ? SELL_VALUE[baseGrade(unit)] * MYTH_COUNT : SELL_VALUE[unit.grade]);
 
 /** 판을 새로 연다. */
 export function newRun(difficulty: Difficulty, seed: number): RunState {
@@ -229,7 +229,7 @@ const survivor = (s: RunState, unit: Unit, myths: Unit[]) =>
   (allLocs().some(l => unitAt(s, l)?.uid === unit.uid) ? unit : myths.find(m => m.id === unit.id) ?? unit);
 
 /**
- * 신화: 같은 고대 장수가 MYTH_COUNT명(잠근 유닛 빼고) 모이면 저절로 신화 하나가 된다. 격자에 선 자리(없으면 대기열)를 먼저 쓴다.
+ * 신화: 같은 장수(희귀~고대)가 MYTH_COUNT명(잠근 유닛 빼고) 모이면 저절로 신화 하나가 된다. 격자에 선 자리(없으면 대기열)를 먼저 쓴다.
  * 만든 신화를 돌려준다(없으면 빈 배열). 뽑기·합성·전리품 뒤에 부른다.
  */
 export function formMyths(s: RunState): Unit[] {
@@ -237,7 +237,7 @@ export function formMyths(s: RunState): Unit[] {
   for (;;) {
     const locs = [...allLocs().filter(l => l.kind === 'grid'), ...allLocs().filter(l => l.kind === 'bench')];
     const byId = new Map<string, Loc[]>();
-    for (const l of locs) { const u = unitAt(s, l); if (u && u.grade === MAX_GRADE && !u.keep) byId.set(u.id, [...(byId.get(u.id) ?? []), l]); }
+    for (const l of locs) { const u = unitAt(s, l); if (u && u.grade >= GENERAL_GRADE && u.grade <= MAX_GRADE && !u.keep) byId.set(u.id, [...(byId.get(u.id) ?? []), l]); }
     const group = [...byId.values()].find(g => g.length >= MYTH_COUNT);
     if (!group) return made;
     const [at, ...rest] = group.slice(0, MYTH_COUNT);
@@ -248,7 +248,7 @@ export function formMyths(s: RunState): Unit[] {
     if (s.phase === 'battle' && at.kind === 'grid') warmUp(s, myth, 0.5);
     s.stats.bestGrade = Math.max(s.stats.bestGrade, MYTH_GRADE);
     const name = UNIT_BY_ID[id].name;
-    s.notes.push(`신화 탄생! 고대 ${name} 넷이 신화 ${name}${subjectParticle(name)} 되었어요`);
+    s.notes.push(`신화 탄생! ${name} 셋이 ★7 신화 ${name}${subjectParticle(name)} 되었어요`);
     made.push(myth);
   }
 }
@@ -261,13 +261,16 @@ const allLocs = (): Loc[] => [
 
 /**
  * 이 자리 유닛과 함께 합성될 재료 둘(MERGE_COUNT - 1). 같은 등급이고 잠그지 않은 유닛 가운데
- * 같은 장수·병사, 같은 병종, 대기열 순으로 먼저 고른다. 모자라거나 고대·잠금이면 null.
+ * 같은 병사, 같은 병종, 대기열 순으로 먼저 고른다(장수는 짝이 있는 유닛을 아낀다). 모자라거나 고대·잠금이면 null.
  */
 export function mergePartners(s: RunState, loc: Loc): Loc[] | null {
   const base = unitAt(s, loc);
   if (!base || base.keep || base.grade >= MAX_GRADE) return null;
   const role = UNIT_BY_ID[base.id].role;
-  const rank = (u: Unit, l: Loc) => (u.id === base.id ? 0 : 4) + (UNIT_BY_ID[u.id].role === role ? 0 : 2) + (l.kind === 'bench' ? 0 : 1);
+  // 장수는 같은 장수 셋이면 신화라, 같은 장수가 또 있는 유닛(신화까지 한 걸음)은 재료로 맨 나중에 쓴다.
+  const twins = new Map<string, number>();
+  if (base.grade >= GENERAL_GRADE) for (const l of allLocs()) { const u = unitAt(s, l); if (u && !u.keep && u.grade === base.grade) twins.set(u.id, (twins.get(u.id) ?? 0) + 1); }
+  const rank = (u: Unit, l: Loc) => ((twins.get(u.id) ?? 0) > 1 ? 8 : 0) + (u.id === base.id ? 0 : 4) + (UNIT_BY_ID[u.id].role === role ? 0 : 2) + (l.kind === 'bench' ? 0 : 1);
   const found = allLocs()
     .map(l => ({ l, u: unitAt(s, l) }))
     .filter((x): x is { l: Loc; u: Unit } => !!x.u && x.u.uid !== base.uid && x.u.grade === base.grade && !x.u.keep)
@@ -319,22 +322,21 @@ export function merge(s: RunState, loc: Loc): Unit | null {
   return survivor(s, unit, formMyths(s));
 }
 
-/** 이 묶음을 한 단계 강화하는 값. 다 올렸으면 null. */
-export const upgradeCost = (s: RunState, group: number) =>
-  (s.upgrades[group] >= UPGRADE_MAX ? null : UPGRADE_GROUPS[group].base + UPGRADE_GROUPS[group].perLevel * s.upgrades[group]);
-export const canUpgrade = (s: RunState, group: number) => { const cost = upgradeCost(s, group); return canManage(s) && cost !== null && s.gold >= cost; };
+/** 이 묶음을 한 단계 강화하는 값(상한은 없다). */
+export const upgradeCost = (s: RunState, group: number) => upgradePrice(group, s.upgrades[group]);
+export const canUpgrade = (s: RunState, group: number) => canManage(s) && s.gold >= upgradeCost(s, group);
 
 /** 강화: 금을 내고 그 묶음(병사 / 희귀·전설 / 고대)의 기본 공격력을 UPGRADE_ATK만큼 올린다. 올렸으면 true. */
 export function upgrade(s: RunState, group: number): boolean {
   if (!canUpgrade(s, group)) return false;
-  s.gold -= upgradeCost(s, group)!;
+  s.gold -= upgradeCost(s, group);
   s.upgrades[group]++;
   return true;
 }
 
 /** 강화를 한 단계 되돌리면 돌려받는 금(그 단계에 낸 값의 UPGRADE_REFUND, 내림). 되돌릴 단계가 없으면 null. */
 export const upgradeRefund = (s: RunState, group: number) =>
-  (s.upgrades[group] <= 0 ? null : Math.floor((UPGRADE_GROUPS[group].base + UPGRADE_GROUPS[group].perLevel * (s.upgrades[group] - 1)) * UPGRADE_REFUND));
+  (s.upgrades[group] <= 0 ? null : Math.floor(upgradePrice(group, s.upgrades[group] - 1) * UPGRADE_REFUND));
 
 /** 강화 되돌리기: 한 단계 내리고 upgradeRefund만큼 돌려받는다. 되돌렸으면 true. */
 export function undoUpgrade(s: RunState, group: number): boolean {
@@ -372,7 +374,7 @@ export function toggleKeep(s: RunState, loc: Loc): boolean {
   const unit = unitAt(s, loc);
   if (!unit) return false;
   unit.keep = !unit.keep;
-  // 잠금을 풀어 고대 넷이 모였으면 신화가 된다.
+  // 잠금을 풀어 같은 장수 셋이 모였으면 신화가 된다.
   if (!unit.keep) formMyths(s);
   return true;
 }
@@ -475,7 +477,7 @@ export function analyze(s: RunState): Analysis {
   const buffs = new Map<number, Required<Buff>>();
   for (const { unit, r, c } of placed) {
     const def = UNIT_BY_ID[unit.id];
-    const b: Required<Buff> = { ...NO_BUFF, atk: (isAwake(s, unit.id) ? AWAKEN_ATK[unit.grade] : 0) + UPGRADE_ATK * s.upgrades[upgradeGroupOf(unit.grade)] };
+    const b: Required<Buff> = { ...NO_BUFF, atk: (isAwake(s, unit.id) ? AWAKEN_ATK[baseGrade(unit)] : 0) + UPGRADE_ATK * s.upgrades[upgradeGroupOf(baseGrade(unit))] };
     b.atk += map('atk'); b.speed += map('speed'); b.crit += map('crit'); b.haste += map('haste'); b.boss += map('boss');
     b.range += ROLES[def.role].range * map('range');
     b.execute = Math.max(b.execute, map('execute'));
@@ -682,12 +684,14 @@ export interface Stats { dmg: number; power: number; interval: number; range: nu
  */
 export function statsOf(unit: Pick<Unit, 'id' | 'grade'>, buff: Required<Buff> = NO_BUFF, boost?: Partial<Buff>): Stats {
   const def = UNIT_BY_ID[unit.id];
-  const grade = GRADE_ATK[unit.grade] * GRADE_SPEED[unit.grade], atk = 1 + buff.atk + (boost?.atk ?? 0);
+  // 신화는 제 등급의 MYTH_ATK배로 친다(속도는 제 등급 그대로).
+  const g = baseGrade(unit), myth = unit.grade === MYTH_GRADE;
+  const grade = GRADE_ATK[g] * (myth ? MYTH_ATK : 1) * GRADE_SPEED[g], atk = 1 + buff.atk + (boost?.atk ?? 0);
   return {
     dmg: def.atk * grade * atk,
     power: SKILL_UNIT * statPower(keyStat(def)) * grade * atk,
-    interval: def.interval / (GRADE_HASTE[unit.grade] * (1 + buff.speed + (boost?.speed ?? 0))),
-    range: ROLES[def.role].range * (unit.grade === MYTH_GRADE ? MYTH_RANGE : 1) + buff.range + (boost?.range ?? 0),
+    interval: def.interval / (GRADE_HASTE[g] * (1 + buff.speed + (boost?.speed ?? 0))),
+    range: ROLES[def.role].range * (myth ? MYTH_RANGE : 1) + buff.range + (boost?.range ?? 0),
     crit: Math.min(1, buff.crit + (boost?.crit ?? 0)),
     boss: buff.boss, execute: buff.execute, haste: Math.min(0.6, buff.haste),
   };
@@ -748,7 +752,7 @@ function damage(s: RunState, enemy: Enemy, amount: number, goldChance: number, f
   // 쓰러뜨린 장수가 제 각성 확률로 각성한다(참고 게임과 같다). 사건 기술(여럿이 나눈 피해)로는 각성하지 않는다.
   if (typeof by === 'string' && !isAwake(s, by)) {
     const killer = onGrid(s).find(u => u.id === by);
-    if (killer && rand(s) < AWAKEN_CHANCE[killer.grade]) awaken(s, by);
+    if (killer && rand(s) < AWAKEN_CHANCE[baseGrade(killer)]) awaken(s, by);
   }
   if (gold > 0) { s.gold += gold; s.fx.push({ kind: 'text', x: p.x, y: p.y, text: `+${gold}`, at: s.time, tone: 'gold' }); }
   return dealt;
@@ -1013,7 +1017,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[], goldChance
         .sort((p, q) => p.gap - q.gap).slice(0, role.pierce - 1);
       for (const { e } of near) hits.push(e);
     }
-    for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, at.unit.grade, goldChance, at.unit.id);
+    for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, baseGrade(at.unit) as Grade, goldChance, at.unit.id);
     // N번째 공격마다(춘추전국 시너지만큼 덜 세고), 맞힐 때 확률로(그만큼 자주) 터지는 스킬.
     // 공격 N번마다 터진 스킬의 자기 강화가 걸려 있는 동안은 공격 수를 세지 않는다(강화가 끝나야 다음을 센다).
     if (trigger?.kind === 'every') {

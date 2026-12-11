@@ -297,7 +297,7 @@ test('difficulty sets the length of the run, the castle and the toughness of the
   // 후반 가중은 LATE_FROM 뒤에만 붙는다.
   const plain = w => D.DIFFICULTIES.hard.hp * (1 + 0.32 * (w - 1) + 0.018 * (w - 1) ** 2 + 0.0009 * (w - 1) ** 3);
   assert.ok(Math.abs(D.hpScale(D.LATE_FROM, 'hard') / plain(D.LATE_FROM) - 1) < 1e-9);
-  assert.ok(Math.abs(D.hpScale(110, 'hard') / plain(110) - 2.6) < 1e-9, 'the last wave is 1 + late times tougher');
+  assert.ok(Math.abs(D.hpScale(110, 'hard') / plain(110) - (1 + D.DIFFICULTIES.hard.late)) < 1e-9, 'the last wave is 1 + late times tougher');
   assert.equal(hard.maxHp, easy.maxHp, 'the castle is the same; difficulty comes from the waves');
   // 성이 15이던 때 저장한 판은 남은 비율을 지켜 100으로 늘린다.
   const saved = S.loadRun(JSON.stringify({ v: 7, run: { ...E.newRun('hard', 3), hp: 6, maxHp: 15 } })).run;
@@ -327,7 +327,7 @@ test('a wave brings ten enemies sent twice (a solo run) and two more every four 
   assert.equal(plain(40), 19, 'a boss wave brings about half as many');
 });
 
-test('upgrades raise a grade group by 40% a level for gold that climbs each level, twenty levels at most', () => {
+test('upgrades raise a grade group by 40% a level for gold that climbs each level, with no cap but a steeper price from level twenty', () => {
   const s = E.newRun('easy', 1);
   s.gold = 9999;
   const troop = place(s, 'troop-spear', 0, 0, 1), rare = place(s, 'huanggai', 0, 1), ancient = place(s, 'caocao', 3, 3);
@@ -344,9 +344,14 @@ test('upgrades raise a grade group by 40% a level for gold that climbs each leve
   assert.ok(Math.abs(atk(rare) - 2 * D.UPGRADE_ATK) < 1e-9);
   assert.equal(atk(ancient), 0);
   assert.equal(D.upgradeGroupOf(4), 1, 'rare and legendary share a group');
-  for (let i = 0; i < 30; i++) E.upgrade(s, 2);
-  assert.equal(s.upgrades[2], D.UPGRADE_MAX);
-  assert.equal(E.upgradeCost(s, 2), null);
+  s.gold = 1e6;
+  for (let i = 0; i < 30; i++) assert.ok(E.upgrade(s, 2), 'no cap');
+  assert.equal(s.upgrades[2], 30);
+  const g = D.UPGRADE_GROUPS[2];
+  assert.equal(D.upgradePrice(2, D.UPGRADE_STEEP - 1), g.base + g.perLevel * (D.UPGRADE_STEEP - 1), 'plain up to the steep level');
+  assert.equal(D.upgradePrice(2, D.UPGRADE_STEEP), g.base + g.perLevel * (D.UPGRADE_STEEP + 1));
+  assert.equal(E.upgradeCost(s, 2), g.base + g.perLevel * (30 + 11 * 11), 'far steeper past it');
+  s.gold = 0;
   assert.equal(E.upgrade(s, 2), false);
   const poor = E.newRun('easy', 1);
   poor.gold = 4;
@@ -354,7 +359,7 @@ test('upgrades raise a grade group by 40% a level for gold that climbs each leve
   // 저장본에 강화 단계가 남는다.
   assert.deepEqual(S.loadRun(JSON.stringify({ v: 7, run: s })).run.upgrades, s.upgrades);
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, upgrades: [0, 0] } })), null);
-  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, upgrades: [0, 0, 99] } })), null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, upgrades: [0, 0, -1] } })), null);
 });
 
 test('formations are found by shape anywhere on the grid', () => {
@@ -1038,16 +1043,16 @@ test('the faction synergies: Warring States skills come sooner, Chu hits bosses 
   assert.ok(s.enemies[0].hp < 5e4);
 });
 
-test('four of the same ancient general become one myth on their own; locked ones stay out', () => {
+test('three of the same general become one myth on their own; locked ones stay out', () => {
   const s = E.newRun('easy', 1);
   const ancient = D.generalsOf(5)[0];
   place(s, ancient.id, 0, 3);
-  for (const i of [0, 1]) s.bench[i] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0 };
+  s.bench[0] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0 };
   s.bench[2] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0, keep: true };
-  assert.deepEqual(E.formMyths(s), [], 'three free and one locked are not enough');
+  assert.deepEqual(E.formMyths(s), [], 'two free and one locked are not enough');
   s.bench[3] = { uid: s.nextUid++, id: ancient.id, grade: 5, cd: 0 };
   const [myth] = E.formMyths(s);
-  assert.ok(myth, 'the fourth makes a myth');
+  assert.ok(myth, 'the third makes a myth');
   assert.equal(myth.grade, D.MYTH_GRADE);
   assert.equal(s.grid[E.gridIndex(0, 3)], myth, 'it stands where the one on the grid stood');
   assert.equal(s.bench.filter(Boolean).length, 1, 'only the locked one is left on the bench');
@@ -1055,7 +1060,7 @@ test('four of the same ancient general become one myth on their own; locked ones
   const st = E.statsOf(myth), old = E.statsOf({ id: ancient.id, grade: 5 });
   assert.ok(Math.abs(st.range - old.range * D.MYTH_RANGE) < 1e-9, 'reach ×1.3');
   assert.ok(Math.abs(st.dmg - old.dmg * 4) < 1e-6, 'hits like four ancients');
-  assert.equal(D.SELL_VALUE[D.MYTH_GRADE], 200);
+  assert.equal(E.unitValue(myth), D.SELL_VALUE[5] * D.MYTH_COUNT, 'sells for the three it took');
   assert.equal(E.mergePartners(s, grid(0, 3)), null, 'a myth merges no further');
   assert.ok(S.loadRun(JSON.stringify({ v: 7, run: s })), 'a myth saves and loads');
 });
@@ -1595,11 +1600,11 @@ test("a myth's strategist keeps the ancient grade's vulnerability, and a draw or
   const s = E.newRun('easy', 1);
   s.gold = 999;
   const anc = D.UNITS.find(u => u.grade === D.MAX_GRADE).id;
-  for (let i = 0; i < 3; i++) s.bench[i] = { uid: s.nextUid++, id: anc, grade: D.MAX_GRADE, cd: 0 };
+  for (let i = 0; i < 2; i++) s.bench[i] = { uid: s.nextUid++, id: anc, grade: D.MAX_GRADE, cd: 0 };
   s.bench[3] = { uid: s.nextUid++, id: anc, grade: D.MAX_GRADE, cd: 0, keep: true };
   assert.ok(E.toggleKeep(s, bench(3)));
   const myth = E.onGrid(s).concat(s.bench.filter(Boolean)).find(u => u.grade === D.MYTH_GRADE);
-  assert.ok(myth, 'unlocking the fourth makes a myth');
+  assert.ok(myth, 'unlocking the third makes a myth');
   assert.equal(s.bench.filter(u => u?.grade === D.MAX_GRADE).length, 0);
 });
 
@@ -1711,4 +1716,39 @@ test('카드게임 초상을 빌리는 장수는 카드게임 장수와 이름·
     const t = P.atlasTile(atlas, tile);
     assert.ok(t.x >= 0 && t.y >= 0 && t.w > 0 && t.h > 0 && t.x + t.w <= 1.0001 && t.y + t.h <= 1.0001, id);
   }
+});
+
+test('three of the same rare general make a myth that is four times its own grade, keeps its own upgrade group and opens the ultimate', () => {
+  const s = E.newRun('easy', 1);
+  const rare = D.generalsOf(3)[0];
+  place(s, rare.id, 0, 0);
+  for (const i of [0, 1]) s.bench[i] = { uid: s.nextUid++, id: rare.id, grade: 3, cd: 0 };
+  const [myth] = E.formMyths(s);
+  assert.ok(myth && myth.grade === D.MYTH_GRADE && myth.id === rare.id);
+  assert.equal(D.baseGrade(myth), 3);
+  const st = E.statsOf(myth), old = E.statsOf({ id: rare.id, grade: 3 });
+  assert.ok(Math.abs(st.dmg - old.dmg * D.MYTH_ATK) < 1e-6, 'four times a rare, not an ancient myth');
+  assert.ok(Math.abs(st.interval - old.interval) < 1e-9, 'attack speed stays its own grade');
+  assert.ok(Math.abs(st.range - old.range * D.MYTH_RANGE) < 1e-9);
+  assert.equal(E.unitValue(myth), D.SELL_VALUE[3] * D.MYTH_COUNT);
+  assert.ok(E.ultOpen(myth.id, myth.grade, false), 'a myth opens the ultimate whatever its grade');
+  s.gold = 999;
+  assert.ok(E.upgrade(s, 1));
+  assert.ok(Math.abs(E.analyze(s).buffs.get(myth.uid).atk - D.UPGRADE_ATK) < 1e-9, 'the rare group lifts it');
+  assert.ok(E.upgrade(s, 2));
+  assert.ok(Math.abs(E.analyze(s).buffs.get(myth.uid).atk - D.UPGRADE_ATK) < 1e-9, 'the ancient group does not');
+  assert.ok(S.loadRun(JSON.stringify({ v: 7, run: s })), 'a rare myth saves and loads');
+});
+
+test('merging generals spares one that has a twin, so a pair can still become a myth', () => {
+  const s = E.newRun('easy', 1);
+  const [a, b, c] = D.generalsOf(3);
+  s.bench[0] = { uid: s.nextUid++, id: a.id, grade: 3, cd: 0 };
+  s.bench[1] = { uid: s.nextUid++, id: a.id, grade: 3, cd: 0 };
+  s.bench[2] = { uid: s.nextUid++, id: b.id, grade: 3, cd: 0 };
+  s.bench[3] = { uid: s.nextUid++, id: c.id, grade: 3, cd: 0 };
+  const used = E.mergePartners(s, bench(2)).map(l => s.bench[l.i].id);
+  assert.deepEqual(used.sort(), [a.id, c.id].sort(), 'only one of the twins is spent when there is no other choice');
+  s.bench[4] = { uid: s.nextUid++, id: D.generalsOf(3)[3].id, grade: 3, cd: 0 };
+  assert.ok(!E.mergePartners(s, bench(2)).some(l => s.bench[l.i].id === a.id), 'with enough others, the twins are left alone');
 });
