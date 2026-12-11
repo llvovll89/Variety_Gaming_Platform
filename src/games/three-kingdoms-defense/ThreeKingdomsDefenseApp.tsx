@@ -113,7 +113,7 @@ const HELP_PAGES = [
   {
     title: '성문 앞에 장수를 세워요',
     body: <ul className="td-help">
-      <li>황건적은 오른쪽 진영에서 들어와 진지를 감은 길을 한 바퀴 반 돌고, 왼쪽 성문으로 들어가 성 HP를 깎고 사라져요.</li>
+      <li>적은 오른쪽 진영에서 들어와 진지를 감은 길을 한 바퀴 반 돌고, 왼쪽 성문으로 들어가 성 HP를 깎고 사라져요.</li>
       <li>{HOLD_WAVE}웨이브와 마지막 웨이브는 시간 제한이 없어요. 적을 모두 쓰러뜨려야 넘어가요. {CLEAR_WAVE}웨이브를 넘기면 클리어로 기록돼요.</li>
       <li>「뽑기」(금 {DRAW_COST})로 유닛을 하나 뽑아 대기열에 두고, 격자로 끌어다 세워요. 대기열은 {BENCH}칸, 격자에는 {FIELD_MAX}명까지 설 수 있어요.</li>
       <li>격자 위 유닛도 끌어서 자리를 옮기거나 맞바꿔요. 끄는 동안 닿는 길이 금빛으로 보여요.</li>
@@ -168,7 +168,7 @@ const HELP_PAGES = [
       <li>성에 닿은 적은 성 HP를 일반 {ENEMY_TIERS[0].leak} · {ENEMY_TIERS.slice(1).map(t => `${t.name} ${t.leak}`).join(' · ')} · 우두머리 {BOSS_LEAK}만큼 깎고 사라져요.</li>
       <li>웨이브마다 {ROUND_TIME}초예요. 다 되면 남은 적이 있어도 다음 웨이브가 겹쳐 와요. 그 전에 다 쓰러뜨리면 {ADVANCE_DELAY}초 뒤에 넘어가요.</li>
       <li>「다음 웨이브」(Space)를 누를 때마다 다음 웨이브가 바로 와요(금은 더 주지 않아요). 아직 나오지 않은 적은 이어서 나오니, 많이 부르면 여러 웨이브가 겹쳐 와요.</li>
-      <li>마지막 웨이브의 장각은 쓰러뜨려야 평정이에요. 성에 닿아도 사라지지 않고 계속 돌아요.</li>
+      <li>마지막 웨이브의 맹획은 쓰러뜨려야 평정이에요. 성에 닿아도 사라지지 않고 계속 돌아요.</li>
     </ul>,
   },
   {
@@ -190,8 +190,8 @@ const HELP_PAGES = [
   {
     title: '우두머리와 각성 무기',
     body: <ul className="td-help">
-      <li>{BOSS_EVERY}웨이브마다 황건의 우두머리가 나와요. 쓰러뜨리면 전리품으로 금 {BOSS_GOLD}과 유닛 하나(정예 60% · 희귀 30% · 전설 10%, 40웨이브부터는 고대도)를 대기열에 받아요.</li>
-      <li>장각을 쓰러뜨려 평정하면 「추가 웨이브」로 이어 싸울 수 있어요. 성이 뚫릴 때까지 적은 계속 단단해져요.</li>
+      <li>{BOSS_EVERY}웨이브마다 우두머리가 나와요. 웨이브가 깊어지면 황건적, 동탁군, 원소군, 남만군 순으로 적이 바뀌어요. 쓰러뜨리면 전리품으로 금 {BOSS_GOLD}과 유닛 하나(정예 60% · 희귀 30% · 전설 10%, 40웨이브부터는 고대도)를 대기열에 받아요.</li>
+      <li>맹획을 쓰러뜨려 평정하면 「추가 웨이브」로 이어 싸울 수 있어요. 성이 뚫릴 때까지 적은 계속 단단해져요.</li>
       <li>장수마다 하나뿐인 각성 무기(관우의 청룡언월도, 여포의 방천화극…)가 있어요. 장수가 적을 쓰러뜨릴 때 드물게 그 장수의 무기가 나와요(희귀 {chancePct(AWAKEN_CHANCE[3])} · 전설 {chancePct(AWAKEN_CHANCE[4])} · 고대 {chancePct(AWAKEN_CHANCE[5])}).</li>
       <li>각성한 장수는 공격력이 오르고 스킬이 강해져요. 희귀 장수도 각성하면 특급 스킬을 써요. 발밑이 금빛으로 빛나요.</li>
     </ul>,
@@ -1638,9 +1638,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <main className="td-menu">
           <MenuScene />
           <section className="td-hero">
-            <p className="td-chapter"><span lang="zh-Hant" aria-hidden="true">黃巾</span>제1장 황건적의 난</p>
+            <p className="td-chapter"><span lang="zh-Hant" aria-hidden="true">亂世</span>제1장 난세 평정</p>
             <h1 className="td-title"><span>삼국</span><span>진형 디펜스</span></h1>
-            <p className="td-lead">뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{chosen.waves}차례 몰려오는 황건적에게서 성을 지켜요.</p>
+            <p className="td-lead">뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{chosen.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.</p>
           </section>
           <section className="td-pick">
             {/* 공용 DifficultyPicker는 단추마다 글 한 줄과 작은 메모만 받는다. 易·難 인장과 설명이 있는 카드라 직접 짠다. */}
@@ -2102,8 +2102,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <GameDialog labelledBy={resultTitle} onClose={toMenu} className={s.phase === 'won' ? 'td-result' : s.endless ? 'td-result td-result-end' : 'td-result td-result-lose'}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제1장 황건적의 난`}
-            headline={s.phase === 'won' ? '장각을 쓰러뜨렸습니다. 황건 평정!'
+            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제1장 난세 평정`}
+            headline={s.phase === 'won' ? '맹획을 쓰러뜨렸습니다. 난세 평정!'
               : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
               : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
             score={{ value: scoreOf(s), unit: '점' }}

@@ -20,14 +20,16 @@
 
 `--density=6`을 빼면 옛 도트로 잘린다. 꼭 붙인다.
 
-### 2. 적 32종을 Gemini 그림으로 (24종 ✅ 2026-12-11, 남만군 8종 남음)
+### 2. 적 32종을 Gemini 그림으로 (✅ 2026-12-11, 32종 모두)
 
 **넣은 것(2026-12-11)**: 황건적 8종, 동탁군 8종, 원소군 8종. 사용자 PC `Downloads/적군/`의 판을 id 이름으로 복사해(한글 이름이 data.ts와 달라서: 「이곽」→ `enemy-lijue`, 「원소순 도부수」→ `enemy-yuan-brute` 등) `gemini.mjs --density=6`으로 잘랐다.
 게임은 1~30웨이브 황건적, 31~60 동탁군, 61~90 원소군이 나온다. **91~110웨이브는 남만군 판을 받을 때까지 황건적이 다시 나온다**(100웨이브 장보·장량, 110웨이브 장각은 예전 그대로).
 
 **남만군 첫 판(2026-12-11)**: 8장이 모두 대기·공격 구성(아군 판)으로 나와 적으로는 못 썼다. 그중 맹획·축융·올돌골 세 장은 아군 장수로 넣었다(군웅, 83명). 축융은 창을 세워 들어 대기 0의 키가 창끝까지라 `--height=206`으로 잘랐다(기본 184로 자르면 인물이 작아진다). 사용자가 걷기·쓰러지기 판을 다시 받는 중이다(받은 그림을 둘째로 첨부하고 「자세는 무시」라고 적은 프롬프트).
 
-**남은 것**: 남만군 8종(`Downloads/적-프롬프트/25~32번`). 받으면: 판을 id 이름으로 → `gemini.mjs --dir=<폴더> --density=6` → `units.mjs` → data.ts의 `EnemyFaction`·`EnemyKind`·`ENEMIES`·`ENEMY_FACTIONS`에 남만을 더하고(91웨이브부터, 100웨이브 축융·올돌골, 110웨이브 맹획) `bossesOf`의 마지막 두 우두머리 웨이브와 결과·메뉴의 「장각」 문구를 고친다.
+**남만군 다시 받은 판(2026-12-11, `Downloads/적군/*_1.png`)**: 8장 모두 걷기·쓰러지기로 맞게 나와 넣었다. 91~110웨이브가 남만군이고 100웨이브 축융·올돌골, 110웨이브 맹획(마지막). 장각은 30웨이브 우두머리가 됐다. 창을 세워 든 둘은 키를 보정해 잘랐다: 맹수기병 `--height=232`, 축융 `--height=193`(기본값으로 자르면 창끝까지를 키로 봐 인물이 작아진다). 축융은 걷기 2번째 칸만 창을 내려 들어 걸을 때 창이 한 번 흔들린다.
+
+**남은 것(이제 없음, 아래는 기록)**: 남만군 8종(`Downloads/적-프롬프트/25~32번`). 받으면: 판을 id 이름으로 → `gemini.mjs --dir=<폴더> --density=6` → `units.mjs` → data.ts의 `EnemyFaction`·`EnemyKind`·`ENEMIES`·`ENEMY_FACTIONS`에 남만을 더하고(91웨이브부터, 100웨이브 축융·올돌골, 110웨이브 맹획) `bossesOf`의 마지막 두 우두머리 웨이브와 결과·메뉴의 「장각」 문구를 고친다.
 
 아래는 처음 계획(기록).
 
@@ -684,7 +686,7 @@ Character: Zhang Liang, Yellow Turban general. Dull bronze lamellar armor over a
 Character: Zhang Jiao, leader of the Yellow Turbans, the Great Teacher. Bright golden-yellow robe with dark red trim, dark red cape, golden crown-like headdress, old stern face, long white beard. Weapon: tall wooden staff with a talisman. The most ornate and imposing of all.
 ```
 
-### 적 세력 넷 (2026-12-11 사용자 결정) — 동탁군·원소군 ✅, 남만군은 아직 판 없음
+### 적 세력 넷 (2026-12-11 사용자 결정) — ✅ 넷 모두
 
 사용자: 「웨이브별 적군 캐릭터 추가」. 110웨이브를 네 세력으로 나눈다. 세력마다 일반 5종(병과는 그대로 창·검·기병·궁·책사)과 우두머리 3명.
 우두머리는 아군 장수에 없는 인물만 쓴다(동탁·원소·화웅·안량·문추는 아군에 있다).

@@ -23,7 +23,7 @@ export const meta: GameMeta = {
     { id: 'star5', title: '고대 장수', description: '고대 장수를 얻어 특급 스킬 펼치기', tier: 3, rule: { kind: 'peak', stat: 'grade', atLeast: 5 } },
     { id: 'formations', title: '진형의 달인', description: '한 판에 진형 세 가지 모두 펼치기', tier: 2, rule: { kind: 'peak', stat: 'formations', atLeast: 3 } },
     { id: 'events', title: '연의 재현', description: '한 판에 연의 사건 세 가지 일으키기', tier: 2, rule: { kind: 'peak', stat: 'events', atLeast: 3 } },
-    // 이긴 판(wins)에는 90웨이브 클리어도 든다(참고 게임과 같다). 평정은 110웨이브를 모두 넘긴 판(장각을 쓰러뜨린 판)으로 센다.
-    { id: 'clear', title: '황건 평정', description: '장각을 쓰러뜨리고 1장 평정', tier: 3, rule: { kind: 'peak', stat: 'waves', atLeast: 110 } },
+    // 이긴 판(wins)에는 90웨이브 클리어도 든다(참고 게임과 같다). 평정은 110웨이브를 모두 넘긴 판(맹획을 쓰러뜨린 판)으로 센다.
+    { id: 'clear', title: '난세 평정', description: '맹획을 쓰러뜨리고 1장 평정', tier: 3, rule: { kind: 'peak', stat: 'waves', atLeast: 110 } },
   ],
 };

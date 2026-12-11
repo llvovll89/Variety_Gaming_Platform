@@ -192,7 +192,7 @@ export const GAMES: GameDefinition[] = [
     id: "three-kingdoms-defense",
     meta: ThreeKingdomsDefenseMeta,
     title: "삼국 진형 디펜스",
-    description: "죽간에서 장수를 뽑아 진형을 짜고, 연의의 장면을 재현해 황건적에게서 성을 지키는 랜덤 디펜스",
+    description: "죽간에서 장수를 뽑아 진형을 짜고, 연의의 장면을 재현해 난세의 적에게서 성을 지키는 랜덤 디펜스",
     thumbnail: '/art/hub/three-kingdoms-defense.jpg',
     cover: '/art/hub/three-kingdoms-defense-large.jpg',
     previewThumbnail: '/art/hub/three-kingdoms-defense-small.jpg',
