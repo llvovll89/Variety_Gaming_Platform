@@ -1,0 +1,25 @@
+{
+  "id": "zhurong",
+  "name": "축융",
+  "role": "spear",
+  "grade": 3,
+  "density": 6,
+  "cell": [228, 240],
+  "render": [32, 40],
+  "pivot": [114, 239],
+  "placed": true,
+  "source": {
+    "pixel": 1,
+    "background": "transparent",
+    "smooth": true
+  },
+  "anims": {
+    "idle": {
+      "frames": 4,
+      "fps": 4
+    },
+    "attack": {
+      "frames": 4
+    }
+  }
+}

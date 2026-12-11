@@ -963,12 +963,12 @@ test('the planning clock runs down and starts the wave by itself, but never with
   assert.equal(s.wave, 2);
   assert.equal(s.phase, 'battle', 'only the first wave has a planning clock; after that the waves keep coming');
 });
-test('80 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
-  assert.equal(D.UNITS.length, 80);
-  // 세력마다 열 명: 고대 하나, 전설 셋, 희귀 여섯(이름난 정도로 나눴다).
+test('83 generals from eight factions, each with stats grounded in might or wit and a look of its own', () => {
+  assert.equal(D.UNITS.length, 83);
+  // 세력마다 열 명: 고대 하나, 전설 셋, 희귀 여섯(이름난 정도로 나눴다). 군웅만 남만 셋(맹획 전설, 축융·올돌골 희귀)이 더 있다.
   for (const f of D.ALL_FACTIONS) {
     const own = D.UNITS.filter(u => u.faction === f);
-    assert.deepEqual([3, 4, 5].map(g => own.filter(u => u.grade === g).length), [6, 3, 1], f);
+    assert.deepEqual([3, 4, 5].map(g => own.filter(u => u.grade === g).length), f === 'qun' ? [8, 4, 1] : [6, 3, 1], f);
   }
   const glyphs = D.UNITS.map(u => L.LOOKS[u.id].glyph);
   assert.equal(new Set(glyphs).size, glyphs.length, 'every general has a glyph of its own');
@@ -990,7 +990,7 @@ test('80 generals from eight factions, each with stats grounded in might or wit 
   for (const role of D.ROLE_CYCLE) assert.ok(D.UNITS.filter(u => u.role === role).length >= 13, role);
 });
 
-test('every one of the 80 generals can come out of a draw', () => {
+test('every one of the 83 generals can come out of a draw', () => {
   const s = E.newRun('easy', 5);
   const seen = new Set();
   for (let i = 0; i < 60000 && seen.size < D.UNITS.length; i++) {
@@ -998,7 +998,7 @@ test('every one of the 80 generals can come out of a draw', () => {
     const u = E.draw(s);
     if (!D.isTroop(u.id)) seen.add(u.id);
   }
-  assert.equal(seen.size, 80, 'no general is left out');
+  assert.equal(seen.size, 83, 'no general is left out');
 });
 
 test('the faction synergies: Warring States skills come sooner, Chu hits bosses harder, the West reaches farther, legends finish the weak — for every unit', () => {

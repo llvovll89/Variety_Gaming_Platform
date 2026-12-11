@@ -119,6 +119,10 @@ export const LOOKS: Record<string, Look> = {
   chengong: { glyph: '宮', build: 'robe', robe: '#4a3a5a', trim: '#d6a548', hat: 'scholar', hatColor: '#2a2230', weapon: 'scroll', face: 'old', beard: 'long', beardColor: INK },
   gaoshun: { glyph: '順', build: 'armor', robe: '#3a2a3e', trim: '#8a5cc2', armor: '#4a4a52', hat: 'helmet', hatColor: '#3a3a42', weapon: 'spear', gear: ['shield'], face: 'fierce', beard: 'mustache', beardColor: INK, mail: 'plate' },
   wenchou: { glyph: '醜', build: 'armor', robe: '#6a2a3a', trim: '#e2b04a', armor: '#5a4040', hat: 'horned', hatColor: '#4a3a40', weapon: 'spear', horse: '#2e2420', bulk: 1.15, face: 'bold', beard: 'wild', beardColor: INK, mail: 'scale', tassel: '#1b1512' },
+  // 남만: 생성기 그림은 시트를 못 읽을 때만 쓰인다(전장 그림은 units/의 Gemini 시트).
+  menghuo: { glyph: '獲', build: 'armor', robe: '#8a2a1e', trim: '#e2b04a', armor: '#b8862e', hat: 'horned', hatColor: '#d6a548', weapon: 'axe', bulk: 1.3, gear: ['cape'], cape: '#a02a20', face: 'fierce', beard: 'full', beardColor: INK, mail: 'plate' },
+  zhurong: { glyph: '融', build: 'light', robe: '#a02a20', trim: '#e2b04a', armor: '#7a4a2a', hat: 'ponytail', hatColor: '#e2423a', weapon: 'spear', face: 'female', beard: 'none', mail: 'scale' },
+  wutugu: { glyph: '兀', build: 'armor', robe: '#5a3a22', trim: '#3a2a1a', armor: '#6a4a2a', hat: 'helmet', hatColor: '#5a3e24', weapon: 'mallet', bulk: 1.4, gear: ['cape'], cape: '#7a2a20', face: 'bold', beard: 'wild', beardColor: INK, mail: 'scale' },
   gongsunzan: { glyph: '瓚', build: 'light', robe: '#e8e6e0', trim: '#8a5cc2', armor: '#9aa4b0', hat: 'helmet', hatColor: '#c9ced6', weapon: 'bow', horse: '#f2f0ea', gear: ['quiver'], face: 'fierce', beard: 'goatee', beardColor: INK, caparison: '#e8e6e0' },
   // 춘추전국: 청록과 먹빛. 오래된 갑주는 무두질한 가죽빛.
   lianpo: { glyph: '廉', build: 'armor', robe: '#355a58', trim: '#2a9a96', armor: '#6e6250', hat: 'helmet', hatColor: '#5a5448', weapon: 'glaive', bulk: 1.15, face: 'old', beard: 'full', beardColor: '#e8e4da', mail: 'leather' },
