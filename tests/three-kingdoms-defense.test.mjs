@@ -178,7 +178,7 @@ test('merge buttons: one per grade with three free units, merging onto the grid 
   place(s, 'troop-spear', 0, 0, 1); place(s, 'troop-spear', 0, 1, 1);
   const kept = place(s, 'troop-spear', 0, 2, 1);
   E.toggleKeep(s, grid(0, 2));
-  assert.deepEqual(E.mergeOptions(s), [{ grade: 0, loc: grid(4, 2), times: 2 }], 'six commons merge twice; two free skilled do not');
+  assert.deepEqual(E.mergeOptions(s), [{ grade: 0, loc: grid(4, 2), times: 2, cost: 0, short: false }], 'six commons merge twice; two free skilled do not');
   E.toggleKeep(s, grid(0, 2));
   assert.equal(kept.keep, false);
   assert.deepEqual(E.mergeOptions(s).map(o => o.grade), [0, 1]);
@@ -331,7 +331,7 @@ test('upgrades raise a grade group by 40% a level for gold that climbs each leve
   const s = E.newRun('easy', 1);
   s.gold = 9999;
   const troop = place(s, 'troop-spear', 0, 0, 1), rare = place(s, 'huanggai', 0, 1), ancient = place(s, 'caocao', 3, 3);
-  const atk = u => E.analyze(s).buffs.get(u.uid).atk;
+  const atk = u => { const a = E.analyze(s); return a.buffs.get(u.uid).atk - a.host; }; // 군세는 빼고 본다
   assert.deepEqual(s.upgrades, [0, 0, 0]);
   assert.deepEqual([0, 1, 2].map(g => E.upgradeCost(s, g)), [5, 10, 20]);
   const gold = s.gold;
@@ -339,10 +339,10 @@ test('upgrades raise a grade group by 40% a level for gold that climbs each leve
   assert.equal(s.gold, gold - 5);
   assert.equal(E.upgradeCost(s, 0), 7, 'the next level costs more');
   assert.ok(Math.abs(atk(troop) - D.UPGRADE_ATK) < 1e-9);
-  assert.equal(atk(rare), 0, 'only that group');
+  assert.ok(Math.abs(atk(rare)) < 1e-9, 'only that group');
   assert.ok(E.upgrade(s, 1) && E.upgrade(s, 1));
   assert.ok(Math.abs(atk(rare) - 2 * D.UPGRADE_ATK) < 1e-9);
-  assert.equal(atk(ancient), 0);
+  assert.ok(Math.abs(atk(ancient)) < 1e-9);
   assert.equal(D.upgradeGroupOf(4), 1, 'rare and legendary share a group');
   s.gold = 1e6;
   for (let i = 0; i < 30; i++) assert.ok(E.upgrade(s, 2), 'no cap');
@@ -382,8 +382,8 @@ test('a formation strengthens only the generals standing in it', () => {
   place(s, 'xuchu', 1, 3); place(s, 'xuchu', 0, 2); place(s, 'xuchu', 2, 2); place(s, 'xuchu', 3, 0);
   const a = E.analyze(s);
   const [tip, , , outside] = [s.grid[E.gridIndex(1, 3)], s.grid[E.gridIndex(0, 2)], s.grid[E.gridIndex(2, 2)], s.grid[E.gridIndex(3, 0)]];
-  assert.equal(a.buffs.get(tip.uid).atk, 0.3);
-  assert.equal(a.buffs.get(outside.uid).atk, 0);
+  assert.ok(Math.abs(a.buffs.get(tip.uid).atk - a.host - 0.3) < 1e-9);
+  assert.ok(Math.abs(a.buffs.get(outside.uid).atk - a.host) < 1e-9);
 });
 
 test('synergies count distinct generals, not copies, and lift every unit on the grid', () => {
@@ -1734,9 +1734,10 @@ test('three of the same rare general make a myth that is four times its own grad
   assert.ok(E.ultOpen(myth.id, myth.grade, false), 'a myth opens the ultimate whatever its grade');
   s.gold = 999;
   assert.ok(E.upgrade(s, 1));
-  assert.ok(Math.abs(E.analyze(s).buffs.get(myth.uid).atk - D.UPGRADE_ATK) < 1e-9, 'the rare group lifts it');
+  const lift = () => { const a = E.analyze(s); return a.buffs.get(myth.uid).atk - a.host; };
+  assert.ok(Math.abs(lift() - D.UPGRADE_ATK) < 1e-9, 'the rare group lifts it');
   assert.ok(E.upgrade(s, 2));
-  assert.ok(Math.abs(E.analyze(s).buffs.get(myth.uid).atk - D.UPGRADE_ATK) < 1e-9, 'the ancient group does not');
+  assert.ok(Math.abs(lift() - D.UPGRADE_ATK) < 1e-9, 'the ancient group does not');
   assert.ok(S.loadRun(JSON.stringify({ v: 7, run: s })), 'a rare myth saves and loads');
 });
 
@@ -1857,4 +1858,30 @@ test('gold from skills is capped per wave, and the count starts again on the nex
   for (let i = 0; i < 200 && t.phase === 'battle'; i++) { E.step(t, 1); assert.ok(!t.skillGold || t.skillGold.got <= D.SKILL_GOLD_CAP, 'never over the cap'); }
   assert.ok(t.skillGold && t.skillGold.got > 0, 'Yuan Shao still earns gold');
   assert.ok(gold >= 0);
+});
+
+test('merging generals costs gold; troops merge for free; the host lifts everyone by the number standing', () => {
+  const s = E.newRun('easy', 6);
+  const [a, b, c] = D.generalsOf(3);
+  for (const [i, g] of [a, b, c].entries()) s.bench[i] = { uid: s.nextUid++, id: g.id, grade: 3, cd: 0 };
+  s.gold = D.MERGE_COST[3] - 1;
+  assert.equal(E.canMerge(s, bench(0)), false, 'not enough gold');
+  assert.deepEqual(E.mergeOptions(s).map(o => [o.grade, o.cost, o.short]), [[3, D.MERGE_COST[3], true]], 'the button shows, but short');
+  assert.equal(E.merge(s, bench(0)), null);
+  s.gold = D.MERGE_COST[3] + 3;
+  const made = E.merge(s, bench(0));
+  assert.ok(made && made.grade >= 4);
+  assert.equal(s.gold, 3, 'the price is paid');
+  assert.equal(D.MERGE_COST[0] + D.MERGE_COST[1] + D.MERGE_COST[2], 0, 'troops merge for free');
+  const t2 = E.newRun('easy', 6);
+  const u = place(t2, 'guanyu', 0, 0);
+  const one = E.analyze(t2).buffs.get(u.uid).atk;
+  place(t2, 'troop-archer', 2, 2, 0); place(t2, 'troop-archer', 2, 3, 0);
+  assert.ok(Math.abs(E.analyze(t2).buffs.get(u.uid).atk - one - 2 * D.HOST_ATK) < 1e-9, 'two more on the grid, two more shares');
+  assert.equal(E.analyze(t2).host, 3 * D.HOST_ATK);
+  const r = E.newRun('easy', 6);
+  r.offers = [['repair', 'funds', 'might']];
+  r.hp = r.maxHp - 5;
+  E.chooseBoon(r, 0);
+  assert.equal(r.hp, r.maxHp, 'repairs stop at a full castle');
 });

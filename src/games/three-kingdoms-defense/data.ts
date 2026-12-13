@@ -782,6 +782,17 @@ export const DRAW_COST = 5;
 export const DRAW_WEIGHTS = [40, 30, 20, 8.6, 1.1, 0.3] as const;
 export const MERGE_COUNT = 3;
 export const MERGE_STEP = [92, 7.2, 0.8] as const;
+/**
+ * 장수 합성에 드는 금(재료의 등급별, 2026-12-13). 병사 합성은 거저다.
+ * 사용자: 「고대·전설이 너무 많이 나온다」. 아무 생각 없이 뜨는 합성을 다 눌러도 어려움 22웨이브에 고대가 나왔다(뽑기 한 번이 희귀 0.28명분이고 합성은 값이 없었다).
+ * 금을 뽑기에 쓸지, 장수를 올리는 데 쓸지, 강화에 쓸지 고르게 한다.
+ */
+export const MERGE_COST: readonly number[] = [0, 0, 0, 25, 75, 0, 0];
+/**
+ * 군세(軍勢, 2026-12-13): 격자에 선 유닛 한 명마다 모든 유닛 공격력 +HOST_ATK. 합성은 셋을 하나로 줄이므로 군세가 깎인다.
+ * 예전에는 합성이 늘 이득이라 25웨이브에 격자 35칸 가운데 6명만 서고 가장 높은 장수 하나가 피해의 97%를 냈다.
+ */
+export const HOST_ATK = 0.02;
 /** 팔면 돌려받는 금(등급별). 신화는 제 등급 값의 MYTH_COUNT배다(unitValue). */
 export const SELL_VALUE = [1, 2, 3, 8, 20, 50, 200] as const;
 /**
@@ -819,7 +830,7 @@ export const BOONS: readonly Boon[] = [
   { id: 'behead', name: '참수', hanja: '斬', text: '우두머리에게 주는 피해 +20%', buff: { boss: 0.2 } },
   { id: 'reach', name: '원사', hanja: '遠', text: '모든 유닛 사거리 +0.3칸', buff: { range: 0.3 } },
   { id: 'funds', name: '군자금', hanja: '金', text: '바로 금 +40', gold: 40 },
-  { id: 'repair', name: '성벽 보수', hanja: '城', text: '성 HP +20(가득이면 넘겨서 쌓인다)', heal: 20 },
+  { id: 'repair', name: '성벽 보수', hanja: '城', text: '성 HP를 30 되찾는다(가득까지만)', heal: 30 },
   { id: 'recruit', name: '초현', hanja: '賢', text: '전설 장수 한 명이 찾아온다', recruit: 4 },
   { id: 'drill', name: '조련', hanja: '鍊', text: '세 강화 묶음을 한 단계씩 거저 올린다', drill: 1 },
 ];
@@ -1011,9 +1022,9 @@ export interface DifficultyDef { id: Difficulty; name: string; seal: string; wav
  * 1.45: 7×5 진지·한 겹 길(3단계)에서 궁병·책사가 가운데서도 길에 닿아 1.3이면 봇 평정이 32%로 뛰었다. 1.45로 13%(60판).
  * 0.85: 4단계에서 병과 시너지(병사도 한 명씩 세던 +45% 따위)와 사건 버프가 빠지고 스킬 대기가 사거리 안에서만 흘러 1.45면 봇 평정이 0%가 되었다. 0.85로 어려움 13%, 쉬움 31%(100판). 리뷰 뒤 스킬 강화가 겹치지 않게 고치자 어려움 6%로 떨어져 0.79로 내렸다: 어려움 13%, 쉬움 49%(100판). 지도를 참고 게임과 같게(진지 안 길 53 → 42칸, 걸음 1.8 → 2) 바꾸자 적이 진지 안에 머무는 시간이 29초에서 21초로 줄어 어려움 6%가 되어 0.67로 내렸다: 어려움 12%, 쉬움 44%(100판).
  */
-const HARD_HP = 0.6;
-const EASY_HP = 0.469;
-const QUICK_HP = 0.9;
+const HARD_HP = 0.75;
+const EASY_HP = 0.6;
+const QUICK_HP = 1.5;
 const CURVE = { growth: 0.32, quad: 0.018, cube: 0.0009 };
 /**
  * 후반 가중(2026-12-11): 이 웨이브부터 마지막 웨이브까지 적 체력이 곧게 더 붙어 마지막에 (1 + late)배가 된다.
@@ -1026,8 +1037,8 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 참고작처럼 판이 길다. 수입이 웨이브마다 금 ALLOWANCE로 고정이라 아군은 뽑기·합성·강화로 꾸준히(대략 웨이브에 비례해) 세지므로,
   // 적 체력도 지수가 아니라 다항식으로 붙인다(참고작도 1차 위주의 곡선이다).
   // 성 HP는 두 난이도 모두 100이다(2026-12-08, 사용자: 「성 HP가 너무 낮음」 → 「100으로 고정, 난이도로 밸런스 조절」). 예전 25·15.
-  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 2, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
-  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 2.3, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
+  easy: { id: 'easy', name: '쉬움', seal: '易', waves: 110, castle: 100, hp: EASY_HP, ...CURVE, late: 0.4, count: 2, score: 1, text: '110웨이브 · 적 체력이 낮아요. 처음엔 여기서.', minutes: '40~70' },
+  hard: { id: 'hard', name: '어려움', seal: '難', waves: 110, castle: 100, hp: HARD_HP, ...CURVE, late: 0.7, count: 2, score: 2, text: '110웨이브 · 적이 제 체력 그대로 와요.', minutes: '40~70' },
   // 단판(2026-12-11, 사용자: 한 판 40~70분은 휴대폰에서 끝까지 가기 어렵다): 황건적 구간 30웨이브만. 20웨이브에 장보·장량, 30웨이브에 장각.
   // 본편 곡선으로는 30웨이브가 너무 쉬워 바탕 체력을 올렸다(QUICK_HP, 봇으로 맞춘다). 후반 가중은 쓰지 않는다(LATE_FROM보다 짧다).
   quick: { id: 'quick', name: '단판', seal: '速', waves: 30, castle: 100, hp: QUICK_HP, ...CURVE, late: 0, count: 2, score: 1, text: '30웨이브 · 황건적 장각까지. 짧게 한 판.', minutes: '10~15', finale: { boss: 'zhangjiao', pair: ['zhangbao', 'zhangliang'] } },

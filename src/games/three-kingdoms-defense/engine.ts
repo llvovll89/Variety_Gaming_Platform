@@ -1,6 +1,6 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
-  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
+  BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
@@ -287,19 +287,23 @@ export function mergePartners(s: RunState, loc: Loc): Loc[] | null {
   return found.length === MERGE_COUNT - 1 ? found.map(x => x.l) : null;
 }
 
-export const canMerge = (s: RunState, loc: Loc) => canManage(s) && mergePartners(s, loc) !== null;
+/** 이 자리 유닛을 합성하는 데 드는 금(장수만 든다). */
+export const mergeCost = (s: RunState, loc: Loc) => MERGE_COST[unitAt(s, loc)?.grade ?? 0] ?? 0;
+export const canMerge = (s: RunState, loc: Loc) => canManage(s) && mergePartners(s, loc) !== null && s.gold >= mergeCost(s, loc);
 
 /**
  * 지금 합칠 수 있는 등급마다 합성 자리와 몇 번 합칠 수 있는지(전장 위 합성 단추).
  * 자리는 격자 유닛을 먼저 골라 새 유닛이 격자에 서게 한다. 재료는 mergePartners대로 대기열부터 쓴다.
  */
-export function mergeOptions(s: RunState): { grade: Grade; loc: Loc; times: number }[] {
+export function mergeOptions(s: RunState): { grade: Grade; loc: Loc; times: number; cost: number; short: boolean }[] {
   if (!canManage(s)) return [];
-  const out: { grade: Grade; loc: Loc; times: number }[] = [];
+  const out: { grade: Grade; loc: Loc; times: number; cost: number; short: boolean }[] = [];
   for (let g = 0; g < MAX_GRADE; g++) {
     const locs = allLocs().filter(l => { const u = unitAt(s, l); return !!u && u.grade === g && !u.keep; });
     if (locs.length < MERGE_COUNT) continue;
-    out.push({ grade: g as Grade, loc: locs.find(l => l.kind === 'grid') ?? locs[0], times: Math.floor(locs.length / MERGE_COUNT) });
+    // 장수 합성은 금이 든다: 금이 되는 만큼만 합칠 수 있고, 한 번 값도 모자라면 short(단추는 보이되 못 누른다).
+    const cost = MERGE_COST[g], can = Math.floor(locs.length / MERGE_COUNT), afford = cost > 0 ? Math.floor(s.gold / cost) : can;
+    out.push({ grade: g as Grade, loc: locs.find(l => l.kind === 'grid') ?? locs[0], times: Math.max(1, Math.min(can, afford)), cost, short: afford < 1 });
   }
   return out;
 }
@@ -311,7 +315,8 @@ export function mergeOptions(s: RunState): { grade: Grade; loc: Loc; times: numb
  */
 export function merge(s: RunState, loc: Loc): Unit | null {
   const partners = canManage(s) ? mergePartners(s, loc) : null;
-  if (!partners) return null;
+  if (!partners || s.gold < mergeCost(s, loc)) return null;
+  s.gold -= mergeCost(s, loc);
   const base = unitAt(s, loc)!;
   const roles = [base, ...partners.map(l => unitAt(s, l)!)].map(u => UNIT_BY_ID[u.id].role);
   const role = roles.find(r => roles.filter(x => x === r).length >= 2) ?? roles[0];
@@ -450,6 +455,8 @@ export interface Analysis {
   /** 군웅 시너지: 적을 쓰러뜨리면 금 +1이 나올 확률. */
   /** 군웅 시너지의 크기(synergyAmount). 웨이브를 넘길 때 synergyGold만큼 금이 된다(이름은 처치 금 확률이던 때의 것). */
   goldChance: number;
+  /** 군세: 격자에 선 유닛 수 × HOST_ATK(모든 유닛 공격력에 이미 들어 있다). */
+  host: number;
 }
 
 export function analyze(s: RunState): Analysis {
@@ -484,13 +491,14 @@ export function analyze(s: RunState): Analysis {
   const active = events.filter(id => !EVENTS.find(e => e.id === id)!.blockedBy || !events.includes(EVENTS.find(e => e.id === id)!.blockedBy!));
 
   const boon = boonBuff(s);
+  const host = placed.length * HOST_ATK;
   const buffs = new Map<number, Required<Buff>>();
   for (const { unit, r, c } of placed) {
     const def = UNIT_BY_ID[unit.id];
     const b: Required<Buff> = { ...NO_BUFF, atk: (isAwake(s, unit.id) ? AWAKEN_ATK[baseGrade(unit)] : 0) + UPGRADE_ATK * s.upgrades[upgradeGroupOf(baseGrade(unit))] };
     b.atk += map('atk'); b.speed += map('speed'); b.crit += map('crit'); b.haste += map('haste'); b.boss += map('boss');
     b.range += ROLES[def.role].range * map('range') + boon.range;
-    b.atk += boon.atk; b.speed += boon.speed; b.crit += boon.crit; b.haste += boon.haste; b.boss += boon.boss;
+    b.atk += boon.atk + host; b.speed += boon.speed; b.crit += boon.crit; b.haste += boon.haste; b.boss += boon.boss;
     b.execute = Math.max(b.execute, map('execute'));
     for (const f of formations) {
       if (!f.cells.some(([rr, cc]) => rr === r && cc === c)) continue;
@@ -499,7 +507,7 @@ export function analyze(s: RunState): Analysis {
     }
     buffs.set(unit.uid, b);
   }
-  return { synergies, formations, events: active, buffs, goldChance: map('gold') };
+  return { synergies, formations, events: active, buffs, goldChance: map('gold'), host };
 }
 
 /** 웨이브 구성. 같은 씨앗이면 같은 적이 같은 순서로 온다. */
@@ -807,7 +815,8 @@ export function chooseBoon(s: RunState, i: number) {
   s.offers!.shift();
   (s.boons ??= {})[boon.id] = (s.boons[boon.id] ?? 0) + 1;
   if (boon.gold) s.gold += boon.gold;
-  if (boon.heal) s.hp += boon.heal;
+  // 가득까지만 되찾는다(예전 저장본의 넘친 HP는 깎지 않는다).
+  if (boon.heal) s.hp = Math.max(s.hp, Math.min(s.maxHp, s.hp + boon.heal));
   if (boon.drill) s.upgrades = s.upgrades.map(n => n + boon.drill!);
   if (boon.recruit !== undefined) {
     const unit = makeUnit(s, boon.recruit);
