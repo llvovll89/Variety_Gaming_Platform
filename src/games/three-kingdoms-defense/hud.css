@@ -909,3 +909,43 @@
   .td-premium .td-play:has(.td-info) .td-bench-count { display: none; }
 }
 @media (max-width: 760px), (max-height: 500px) { .td-premium .td-go-left { display: none; } }
+
+/* ── 2026-12-13 화면 다듬기 ── */
+/* 등장 알림은 전장을 어둡게 하지 않는다(첫 뽑기에 전설이 나오면 정비 5초 동안 격자가 가려졌다). 어둡게 하는 것은 각성뿐. */
+.td-premium .td-arrive[data-tier='legend'] { box-shadow: var(--p-shadow), 0 0 60px rgb(216 189 124 / 0.5); }
+.td-premium .td-arrive[data-tier='ancient'] { box-shadow: var(--p-shadow), 0 0 70px color-mix(in srgb, var(--td-grade) 60%, transparent); }
+/* 보통 웨이브는 큰 알림 대신 현판의 웨이브 수가 한 번 튄다. */
+.td-premium .td-wave-n { display: inline-block; animation: td-p-wave-n 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes td-p-wave-n { 0% { transform: scale(1.5); color: var(--p-gold-hi); } 100% { transform: none; } }
+/* 책략을 고르는 동안 ×1로 묶인 빠르기 단추. */
+.td-premium .td-speed[data-held] { opacity: 0.55; }
+/* 합성 단추의 값, 금이 모자란 단추. */
+.td-premium .td-mergeopt-cost { display: inline-flex; align-items: center; font: 700 11.5px var(--p-sans); color: var(--p-gold-hi); }
+.td-premium .td-mergebar .td-mergeopt:disabled { cursor: default; border-color: var(--p-metal); background: var(--p-panel); filter: none; opacity: 0.7; }
+.td-premium .td-mergebar .td-mergeopt:disabled .td-mergeopt-cost { color: #f0a090; }
+/* 상태창: 이번 웨이브 피해의 몫. */
+.td-premium .td-info-share { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 11px var(--p-sans); color: var(--p-text2); }
+.td-premium .td-info-share b { color: var(--p-gold-hi); font-weight: 700; }
+.td-premium .td-info-share span { flex: 0 0 64px; height: 4px; border-radius: 2px; background: #0e0f0c; overflow: hidden; }
+.td-premium .td-info-share span i { display: block; height: 100%; background: linear-gradient(90deg, var(--p-gold), var(--p-gold-hi)); }
+/* 세력 칩: 몇 명인지 숫자로, 군세 칩. */
+.td-premium .td-sig { grid-template-columns: auto auto auto auto; }
+.td-premium .td-sig-n { font: 600 11px var(--p-sans); color: var(--p-text2); font-variant-numeric: tabular-nums; }
+.td-premium .td-syn[data-on] .td-sig-n { color: var(--p-gold-hi); }
+.td-premium .td-host b { color: var(--p-gold-hi); }
+/* 강화 카드: 받는 유닛 수. 아무도 없는 묶음은 흐리게. */
+.td-premium .td-up-n { margin-left: 6px; font: 600 11px var(--p-sans); font-style: normal; color: var(--p-text2); }
+.td-premium .td-up[data-none] b { opacity: 0.55; }
+@media (max-width: 1000px), (max-height: 620px) { .td-premium .td-up-n { display: none; } }
+@media (min-width: 1001px) and (min-height: 621px) {
+  /* 꺼진 세력도 다음 단계가 무엇인지 늘 적는다(흐리게). */
+  .td-premium .td-sig { grid-template-columns: auto auto auto auto minmax(0, 1fr); max-width: 19rem; box-sizing: border-box; }
+  .td-premium .td-sig em, .td-premium .td-sig:hover em {
+    position: static; grid-column: auto; width: auto; height: auto; max-width: none; margin: 0; clip: auto;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 11px var(--p-sans); color: var(--p-text2);
+  }
+  .td-premium .td-syn:not([data-on]) em { opacity: 0.7; }
+  .td-premium .td-sig:hover em { white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) { .td-premium .td-wave-n { animation: none; } }
+:root[data-kit-motion='reduce'] .td-premium .td-wave-n { animation: none; }
