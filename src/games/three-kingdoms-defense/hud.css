@@ -1240,3 +1240,41 @@
 .td-premium .td-risk-foot :is(.td-primary, .td-secondary) { width: auto; min-height: 40px; padding: 0 16px; font-size: 14px; }
 @media (max-width: 420px) { .td-premium .td-risk-foot { flex-wrap: wrap; } .td-premium .td-risk-foot p { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .td-premium :is(.td-risk-item, .td-risk-open) { transition: none; } }
+
+/* ── 연의 사건 알림(v2.0 12단계): 사건이 판에서 처음 설 때 한 번. 왼쪽에 세로 두 글자 도장, 오른쪽에 이름·함께 선 장수·효과.
+   웨이브 알림과 같은 자리(전장 위쪽)에 뜨고, 웨이브 알림·각성·등장 알림이 떠 있는 동안은 숨어서 기다린다(data-hold). ── */
+.td-eventcall {
+  position: absolute; left: 50%; top: 18%; z-index: 4; transform: translateX(-50%); pointer-events: none;
+  display: flex; align-items: stretch; gap: 12px; width: max-content; max-width: min(30rem, calc(100% - 24px)); box-sizing: border-box;
+  padding: 10px 16px 10px 10px; text-align: left;
+  animation: td-wavecall 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.td-eventcall[data-hold] { animation-play-state: paused; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .td-eventcall { animation-name: td-wavecall-still; } }
+:root[data-kit-motion='reduce'] .td-eventcall { animation-name: td-wavecall-still; animation-timing-function: linear; }
+.td-premium .td-eventcall {
+  border-radius: 12px; color: var(--p-text); background: var(--p-panel);
+  box-shadow: 0 0 0 1px var(--p-gold), var(--p-shadow), 0 0 30px rgb(183 149 83 / 0.3);
+}
+.td-premium .td-eventcall[data-risky] { box-shadow: 0 0 0 1px var(--p-crimson-hi), var(--p-shadow), 0 0 34px rgb(142 41 41 / 0.7); }
+.td-premium .td-eventcall-seal {
+  flex: none; display: grid; place-items: center; width: 46px; padding: 6px 0; border-radius: 4px; writing-mode: vertical-rl;
+  font: 800 22px/1.1 var(--p-display); letter-spacing: 0.12em; color: #f6ecd2;
+  background: #6b4a2e; box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.35), inset 0 0 0 3px rgb(216 189 124 / 0.45);
+}
+.td-premium .td-eventcall[data-risky] .td-eventcall-seal { background: var(--p-crimson); }
+.td-premium .td-eventcall-body { display: grid; align-content: center; gap: 3px; min-width: 0; }
+.td-premium .td-eventcall-kind { margin: 0; font: 700 11.5px var(--p-sans); color: var(--p-gold-hi); letter-spacing: 0.08em; }
+.td-premium .td-eventcall[data-risky] .td-eventcall-kind { color: #e88a78; }
+.td-premium .td-eventcall b { font: 800 26px/1.15 var(--p-display); color: #f1e6c8; text-shadow: 0 2px 8px rgb(0 0 0 / 0.7); }
+.td-premium .td-eventcall-faces { display: flex; gap: 4px; margin: 2px 0; }
+.td-premium .td-eventcall-face { width: 34px; height: 34px; border-radius: 4px; background: rgb(0 0 0 / 0.3); box-shadow: inset 0 0 0 1px var(--p-metal); }
+.td-premium .td-eventcall-text { margin: 0; font: 500 12.5px/1.4 var(--p-sans); color: var(--p-text2); word-break: keep-all; }
+/* 좁은 화면: 도장과 글을 줄이고, 효과 글은 두 줄까지. */
+@media (max-width: 760px) {
+  .td-eventcall { top: 14%; gap: 9px; padding: 8px 12px 8px 8px; }
+  .td-premium .td-eventcall-seal { width: 36px; font-size: 18px; }
+  .td-premium .td-eventcall b { font-size: 21px; }
+  .td-premium .td-eventcall-face { width: 28px; height: 28px; }
+  .td-premium .td-eventcall-text { font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}

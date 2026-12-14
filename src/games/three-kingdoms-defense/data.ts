@@ -1295,31 +1295,32 @@ export const FORMATIONS: Formation[] = [
  * 기술의 「공격력」은 함께 선 장수들 공격력의 합이다. 협천자는 기술 대신 웨이브마다 금을 준다.
  * risky는 이득과 함께 대가가 있는 조합이다(양부의 칼). 예전에는 사건마다 그 장수들의 공격력·공격 속도를 올렸다.
  */
-export interface StoryEvent { id: string; name: string; members: string[]; text: string; risky?: boolean; blockedBy?: string; tech?: SkillDef; every?: number }
+/** hanja는 사건이 처음 설 때 전장에 뜨는 알림(EventCall)의 두 글자 도장. */
+export interface StoryEvent { id: string; name: string; hanja: string; members: string[]; text: string; risky?: boolean; blockedBy?: string; tech?: SkillDef; every?: number }
 /** 사건 기술의 이름표 글자(SkillDef의 name·hanja·lore·cd는 기술에서 쓰지 않는다). */
 const tech = (t: Omit<SkillDef, 'name' | 'hanja' | 'lore' | 'cd'>): SkillDef => ({ name: '', hanja: '', lore: '', cd: 0, ...t });
 export const EVENTS: StoryEvent[] = [
-  { id: 'peach', name: '도원결의', members: ['liubei', 'guanyu', 'zhangfei'], text: '12초마다 모든 적에게 공격력 합의 1.5배 피해', every: 12, tech: tech({ area: 'all', dmg: 1.5 }) },
-  { id: 'cottage', name: '삼고초려', members: ['liubei', 'zhugeliang'], text: '15초마다 모든 적 4초 동안 이동 속도 -40%', every: 15, tech: tech({ area: 'all', slow: { amount: 0.4, time: 4 } }) },
-  { id: 'redcliff', name: '적벽대전', members: ['zhouyu', 'huanggai', 'zhugeliang'], text: '10초마다 화공: 모든 적에게 공격력 합의 3배 불 피해', every: 10, tech: tech({ area: 'all', dmg: 3 }) },
-  { id: 'chain', name: '연환계', members: ['diaochan', 'lubu', 'dongzhuo'], text: '15초마다 성에 가장 가까운 적 5명 2초 기절. 양부의 칼(배신)을 막는다', every: 15, tech: tech({ area: 'all', pick: 'front', count: 5, stun: 2 }) },
-  { id: 'emperor', name: '협천자', members: ['caocao', 'guojia'], text: '웨이브를 넘길 때마다 금 +3' },
-  { id: 'tigers', name: '오호대장군', members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'], text: '12초마다 일제 사격: 전장의 적 10명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 10, dmg: 2 }) },
-  { id: 'guards', name: '조조의 호위', members: ['caocao', 'dianwei', 'xuchu'], text: '15초마다 모든 적 5초 동안 받는 피해 +20%', every: 15, tech: tech({ area: 'all', vuln: { amount: 0.2, time: 5 } }) },
-  { id: 'yiling', name: '이릉대전', members: ['luxun', 'liubei'], text: '15초마다 성에 가장 가까운 적 6명에게 4초 동안 불 피해(초당 공격력 합의 0.6배)', every: 15, tech: tech({ area: 'all', pick: 'front', count: 6, burn: { dps: 0.6, time: 4 } }) },
-  { id: 'betrayal', name: '양부의 칼', members: ['lubu', 'dongzhuo'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 6배 피해. 단, 웨이브마다 30% 확률로 여포가 동탁을 베고 그 재산(판 값)을 금으로 챙긴다', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 6 }), risky: true, blockedBy: 'chain' },
+  { id: 'peach', name: '도원결의', hanja: '桃園', members: ['liubei', 'guanyu', 'zhangfei'], text: '12초마다 모든 적에게 공격력 합의 1.5배 피해', every: 12, tech: tech({ area: 'all', dmg: 1.5 }) },
+  { id: 'cottage', name: '삼고초려', hanja: '三顧', members: ['liubei', 'zhugeliang'], text: '15초마다 모든 적 4초 동안 이동 속도 -40%', every: 15, tech: tech({ area: 'all', slow: { amount: 0.4, time: 4 } }) },
+  { id: 'redcliff', name: '적벽대전', hanja: '赤壁', members: ['zhouyu', 'huanggai', 'zhugeliang'], text: '10초마다 화공: 모든 적에게 공격력 합의 3배 불 피해', every: 10, tech: tech({ area: 'all', dmg: 3 }) },
+  { id: 'chain', name: '연환계', hanja: '連環', members: ['diaochan', 'lubu', 'dongzhuo'], text: '15초마다 성에 가장 가까운 적 5명 2초 기절. 양부의 칼(배신)을 막는다', every: 15, tech: tech({ area: 'all', pick: 'front', count: 5, stun: 2 }) },
+  { id: 'emperor', name: '협천자', hanja: '挾天', members: ['caocao', 'guojia'], text: '웨이브를 넘길 때마다 금 +3' },
+  { id: 'tigers', name: '오호대장군', hanja: '五虎', members: ['guanyu', 'zhangfei', 'zhaoyun', 'machao', 'huangzhong'], text: '12초마다 일제 사격: 전장의 적 10명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 10, dmg: 2 }) },
+  { id: 'guards', name: '조조의 호위', hanja: '虎衛', members: ['caocao', 'dianwei', 'xuchu'], text: '15초마다 모든 적 5초 동안 받는 피해 +20%', every: 15, tech: tech({ area: 'all', vuln: { amount: 0.2, time: 5 } }) },
+  { id: 'yiling', name: '이릉대전', hanja: '夷陵', members: ['luxun', 'liubei'], text: '15초마다 성에 가장 가까운 적 6명에게 4초 동안 불 피해(초당 공격력 합의 0.6배)', every: 15, tech: tech({ area: 'all', pick: 'front', count: 6, burn: { dps: 0.6, time: 4 } }) },
+  { id: 'betrayal', name: '양부의 칼', hanja: '弑父', members: ['lubu', 'dongzhuo'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 6배 피해. 단, 웨이브마다 30% 확률로 여포가 동탁을 베고 그 재산(판 값)을 금으로 챙긴다', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 6 }), risky: true, blockedBy: 'chain' },
   // 남만(2026-12-11): 제갈량의 남정과 남만의 세 우두머리.
-  { id: 'sevenfold', name: '칠종칠금', members: ['zhugeliang', 'menghuo'], text: '14초마다 성에 가장 가까운 적 7명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 7, stun: 1.5 }) },
-  { id: 'nanman', name: '남만 삼군', members: ['menghuo', 'zhurong', 'wutugu'], text: '14초마다 전장의 적 8명에게 공격력 합의 2.5배 피해', every: 14, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 2.5 }) },
+  { id: 'sevenfold', name: '칠종칠금', hanja: '七擒', members: ['zhugeliang', 'menghuo'], text: '14초마다 성에 가장 가까운 적 7명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 7, stun: 1.5 }) },
+  { id: 'nanman', name: '남만 삼군', hanja: '南蠻', members: ['menghuo', 'zhurong', 'wutugu'], text: '14초마다 전장의 적 8명에게 공격력 합의 2.5배 피해', every: 14, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 2.5 }) },
   // 고금의 장면: 시대를 넘어 함께 선 장수들.
-  { id: 'farewell', name: '패왕별희', members: ['xiangyu', 'yuji'], text: '15초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 5배 피해', every: 15, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 5 }) },
-  { id: 'hongmen', name: '홍문연', members: ['liubang', 'fankuai', 'xiangyu'], text: '18초마다 모든 적 4초 동안 받는 피해 +25%', every: 18, tech: tech({ area: 'all', vuln: { amount: 0.25, time: 4 } }) },
-  { id: 'peerless', name: '고금무쌍', members: ['lubu', 'xiangyu'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 8배 피해', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 8 }) },
-  { id: 'artofwar', name: '병법가의 자리', members: ['sunwu', 'hanxin', 'zhugeliang'], text: '18초마다 모든 적 4초 동안 이동 속도 -30%, 받는 피해 +15%', every: 18, tech: tech({ area: 'all', slow: { amount: 0.3, time: 4 }, vuln: { amount: 0.15, time: 4 } }) },
-  { id: 'rubicon', name: '루비콘을 건너', members: ['caesar', 'cleopatra'], text: '14초마다 성에 가장 가까운 적 5명에게 공격력 합의 2배 피해', every: 14, tech: tech({ area: 'all', pick: 'front', count: 5, dmg: 2 }) },
-  { id: 'pillars', name: '조나라의 두 기둥', members: ['lianpo', 'limu'], text: '14초마다 성에 가장 가까운 적 4명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 4, stun: 1.5 }) },
-  { id: 'troy', name: '트로이 전쟁', members: ['achilles', 'odysseus'], text: '12초마다 전장의 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 6, dmg: 2 }) },
-  { id: 'archers', name: '명궁의 내기', members: ['williamtell', 'robinhood'], text: '10초마다 일제 사격: 전장의 적 8명에게 공격력 합의 1.2배 피해', every: 10, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 1.2 }) },
-  { id: 'conquerors', name: '정복왕', members: ['alexander', 'genghis'], text: '12초마다 성에 가장 가까운 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'front', count: 6, dmg: 2 }) },
+  { id: 'farewell', name: '패왕별희', hanja: '別姬', members: ['xiangyu', 'yuji'], text: '15초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 5배 피해', every: 15, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 5 }) },
+  { id: 'hongmen', name: '홍문연', hanja: '鴻門', members: ['liubang', 'fankuai', 'xiangyu'], text: '18초마다 모든 적 4초 동안 받는 피해 +25%', every: 18, tech: tech({ area: 'all', vuln: { amount: 0.25, time: 4 } }) },
+  { id: 'peerless', name: '고금무쌍', hanja: '無雙', members: ['lubu', 'xiangyu'], text: '12초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 8배 피해', every: 12, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 8 }) },
+  { id: 'artofwar', name: '병법가의 자리', hanja: '兵法', members: ['sunwu', 'hanxin', 'zhugeliang'], text: '18초마다 모든 적 4초 동안 이동 속도 -30%, 받는 피해 +15%', every: 18, tech: tech({ area: 'all', slow: { amount: 0.3, time: 4 }, vuln: { amount: 0.15, time: 4 } }) },
+  { id: 'rubicon', name: '루비콘을 건너', hanja: '渡河', members: ['caesar', 'cleopatra'], text: '14초마다 성에 가장 가까운 적 5명에게 공격력 합의 2배 피해', every: 14, tech: tech({ area: 'all', pick: 'front', count: 5, dmg: 2 }) },
+  { id: 'pillars', name: '조나라의 두 기둥', hanja: '雙柱', members: ['lianpo', 'limu'], text: '14초마다 성에 가장 가까운 적 4명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 4, stun: 1.5 }) },
+  { id: 'troy', name: '트로이 전쟁', hanja: '木馬', members: ['achilles', 'odysseus'], text: '12초마다 전장의 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 6, dmg: 2 }) },
+  { id: 'archers', name: '명궁의 내기', hanja: '神弓', members: ['williamtell', 'robinhood'], text: '10초마다 일제 사격: 전장의 적 8명에게 공격력 합의 1.2배 피해', every: 10, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 1.2 }) },
+  { id: 'conquerors', name: '정복왕', hanja: '征服', members: ['alexander', 'genghis'], text: '12초마다 성에 가장 가까운 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'front', count: 6, dmg: 2 }) },
 ];
 
