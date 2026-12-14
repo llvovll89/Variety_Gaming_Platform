@@ -3,9 +3,23 @@ import { enemyPos, FX_SKILL_LIFE, gridIndex, isAwake, type Analysis, type Enemy,
 import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
 import { hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
-import { drawSkillFx, stepSkillFx, type FxScene } from './fxLayer';
+import type { FxScene } from './fxLayer';
 import { MAP_CELL, paintMapRegion, type MapGeo, type MapRect } from './mapArt';
 import type { MapJob, MapJobResult } from './mapWorker';
+
+/**
+ * 스킬 연출 층(fxLayer.ts와 pixelfx 이펙트, 압축 전 250KB쯤)은 처음 그릴 때 따로 받아 온다.
+ * 메뉴·첫 화면을 띄우는 데는 필요 없어서 게임 묶음에서 뺐다. 받기 전(메뉴가 뜬 직후 잠깐)에 생긴 스킬은 연출 없이 지나간다.
+ */
+let fxLayer: typeof import('./fxLayer') | null = null;
+let fxAsked = false;
+function skillFxLayer() {
+  if (!fxLayer && !fxAsked) {
+    fxAsked = true;
+    import('./fxLayer').then(m => { fxLayer = m; }, () => { fxAsked = false; });
+  }
+  return fxLayer;
+}
 
 /**
  * 24×24 도트 타일 전장. 가운데 7×5 진지, 그 둘레를 한 겹으로 감는 흙길(바깥쪽에 목책), 왼쪽에 성.
@@ -846,7 +860,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   // 장수가 지금 선 칸(전투 중에도 옮길 수 있어서 효과는 칸이 아니라 장수를 따라간다).
   const where = cellsByUid(s);
   // 스킬 연출: 평소에는 pixelfx 층(fxLayer.ts)이 장수 위에 그린다. 움직임 줄이기(calm)에서는 아래의 옛 점 고리만.
-  stepSkillFx(s, bt, fxScene(v, s), input.calm);
+  skillFxLayer()?.stepSkillFx(s, bt, fxScene(v, s), input.calm);
   // 스킬을 펼친 장수 둘레에 번쩍이는 테(움직임 줄이기).
   if (input.calm) for (const f of s.fx) {
     const at = f.kind === 'skill' ? where.get(f.uid) : undefined;
@@ -882,7 +896,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   if (!input.calm) for (const f of s.fx) if (f.kind === 'poof' && f.foe && bt - f.at < FALL + FADE) actors.push({ y: gy(v, f.y) + 7, draw: () => drawFallen(ctx, v, f, bt - f.at) });
   actors.sort((p, q) => p.y - q.y).forEach(a => a.draw());
   // pixelfx 스킬 연출: 인물 위, 손에 든 장수·합성 효과·글자 아래. 길 바깥까지 번지는 이펙트가 있어 진지 둘레로 넉넉히 잡는다.
-  drawSkillFx(ctx, s, { x: gx(v, -PAD - 3), y: gy(v, -PAD - 4), w: (COLS + PAD * 2 + 6) * T, h: (ROWS + PAD * 2 + 6) * T });
+  fxLayer?.drawSkillFx(ctx, s, { x: gx(v, -PAD - 3), y: gy(v, -PAD - 4), w: (COLS + PAD * 2 + 6) * T, h: (ROWS + PAD * 2 + 6) * T });
   if (input.pops?.length) drawPops(ctx, v, input.pops);
 
   if (drag) {
