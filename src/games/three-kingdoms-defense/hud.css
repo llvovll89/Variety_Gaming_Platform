@@ -1162,3 +1162,27 @@
   .td-premium .kit-dialog:has(.kit-setting) .kit-setting small { font-size: 11px; }
   .td-premium .kit-dialog:has(.kit-setting) .kit-setting input[type='checkbox'] { width: 18px; height: 18px; }
 }
+
+/* 결과 창(평정·패배) 휴대폰 세로: 360×640에서 내용이 화면의 1.7배라 「다시 출진」이 스크롤 밑에 있었다.
+   인장·점수를 줄이고, 「없음」뿐인 줄(각성·사건·진형·책략)은 감추고, 단추 줄을 창 아래에 붙인다. */
+@media (max-width: 560px), (max-width: 760px) and (min-height: 501px) {
+  .td-premium .td-result { --kit-pad: 12px; }
+  .td-premium .td-result::before { width: 48px; height: 48px; margin: 0 auto 4px; font-size: 26px; }
+  .td-premium .td-result .kit-eyebrow { font-size: 11.5px; }
+  .td-premium .td-result .kit-title { margin-top: 0; font-size: 16px; }
+  .td-premium .td-result .kit-score { margin-top: 0; font-size: 34px; }
+  .td-premium .td-result .kit-score small { font-size: 15px; }
+  .td-premium .td-result .kit-stats { margin-top: 8px; gap: 4px; }
+  .td-premium .td-result .kit-stats > div { padding: 5px 4px; }
+  .td-premium .td-result .kit-stats dt { font-size: 11px; }
+  .td-premium .td-result .kit-stats dd { font-size: 1rem; }
+  .td-premium .td-result .kit-stats > [data-wide] { padding: 5px 8px; }
+  .td-premium .td-result .kit-stats > [data-wide]:has(> dd > .td-res-none) { display: none; }
+  .td-premium .td-res-face { width: 30px; height: 30px; }
+  .td-premium .td-result .kit-section { margin-top: 8px; }
+  .td-premium .td-result .kit-rewards { gap: 4px; margin-top: 0; }
+  .td-premium .td-result .kit-rewards-badges li { padding: 5px 10px; font-size: 13px; }
+  .td-premium .td-result .kit-rewards-badges small { font-size: 11px; }
+  .td-premium .td-result .kit-actions { position: sticky; bottom: -12px; z-index: 1; gap: 6px; margin: 10px -12px -12px; padding: 8px 12px 12px; background: #1b1f1b; box-shadow: 0 -1px 0 var(--p-metal); }
+  .td-premium .td-result .kit-actions :is(button, a) { min-height: 40px; }
+}
