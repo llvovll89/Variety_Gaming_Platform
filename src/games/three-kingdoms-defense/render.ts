@@ -4,7 +4,8 @@ import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
 import { hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 import { drawSkillFx, stepSkillFx, type FxScene } from './fxLayer';
-import { MAP_CELL, paintBattlefield, type MapGeo } from './mapArt';
+import { MAP_CELL, paintMapRegion, type MapGeo, type MapRect } from './mapArt';
+import type { MapJob, MapJobResult } from './mapWorker';
 
 /**
  * 24×24 도트 타일 전장. 가운데 7×5 진지, 그 둘레를 한 겹으로 감는 흙길(바깥쪽에 목책), 왼쪽에 성.
@@ -159,17 +160,18 @@ function castleBox(v: View) {
   return { left: right - CASTLE_W * T, right, top: gy(v, -0.7), bottom: gy(v, ROWS + 0.7), doorY: gy(v, pathPoint(CASTLE_D).y) };
 }
 
-let mapCache: { key: string; canvas: HTMLCanvasElement } | null = null;
-
 /** 배경 그림의 해상도: 전장 한 칸(T)의 몇 배로 그릴지. 화면에는 부드럽게 줄이거나 늘려 올린다. */
 const MAP_K = 3;
-/** 전장 배경(지형·숲·성·목책)을 한 장으로 그린다. 그림은 mapArt.ts가 맡고, 여기서는 게임의 자리(진지·길·성문)만 넘긴다. */
-function buildMap(v: View): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = v.cols * T * MAP_K; canvas.height = v.rows * T * MAP_K;
-  const ctx = canvas.getContext('2d')!;
-  const k = (T * MAP_K) / MAP_CELL;
-  ctx.scale(k, k);
+/** 배경 캔버스에서 한 칸의 화소. */
+const MAP_PX = T * MAP_K;
+/** 아직 그리지 못한 곳에 깔아 두는 풀빛(지형의 평균 빛깔). 그림이 채워질 때 덜 튄다. */
+const MAP_BLANK = '#46582e';
+
+/**
+ * 전장의 자리(진지·길·성문). 그림은 mapArt.ts가 맡고, 여기서는 게임의 자리만 넘긴다.
+ * 모두 진지 칸 (0,0) 기준이라 화면 크기와 무관하다(성은 castleBox와 같은 자리).
+ */
+const MAP_GEO: MapGeo = (() => {
   // 길 위 방향 표시: 곧은 구간에만(모퉁이는 앞뒤 방향이 달라 건너뛴다).
   const arrows: MapGeo['arrows'] = [];
   for (let d = 2.5; d < LAP; d += 4) {
@@ -177,13 +179,130 @@ function buildMap(v: View): HTMLCanvasElement {
     if (Math.abs((p.x - a.x) - (b.x - p.x)) > 0.01 || Math.abs((p.y - a.y) - (b.y - p.y)) > 0.01) continue;
     arrows.push({ x: p.x, y: p.y, dx: Math.sign(b.x - p.x), dy: Math.sign(b.y - p.y) });
   }
-  const cb = castleBox(v);
-  paintBattlefield(ctx, {
-    cols: v.cols, rows: v.rows, ox: v.bx + PAD, oy: v.by + PAD, gcols: COLS, grows: ROWS,
-    entryY: pathPoint(0).y, doorY: pathPoint(CASTLE_D).y,
-    castle: { left: cb.left / T, right: cb.right / T, top: cb.top / T, bottom: cb.bottom / T }, arrows,
-  });
-  return canvas;
+  const right = -PAD - 2 / T;
+  return {
+    gcols: COLS, grows: ROWS, entryY: pathPoint(0).y, doorY: pathPoint(CASTLE_D).y,
+    castle: { left: right - CASTLE_W, right, top: -0.7, bottom: ROWS + 0.7 }, arrows,
+  };
+})();
+
+/**
+ * 전장 배경(지형·숲·성·목책). 그리는 데 1.5초쯤 걸려 워커(mapWorker.ts)에서 그리고, 그동안은 풀빛 바탕 위에 인물과 UI를 먼저 보여 준다.
+ * 그림이 자리만으로 정해지므로(mapArt.ts) 한 번 그린 곳은 다시 그리지 않는다: 화면 크기가 바뀌어 더 넓은 세계가 필요해지면
+ * (메뉴 → 전장, 창 크기 조절) 그린 부분을 새 캔버스에 옮기고 모자란 가장자리만 더 그린다.
+ * rect는 이 캔버스가 담는 세계(진지 칸 (0,0) 기준 칸). 그 안은 다 그렸거나 그리는 중이다.
+ */
+let mapStore: { rect: MapRect; canvas: HTMLCanvasElement } | null = null;
+/** 그려 달라고 한 네모(끝나면 지운다). */
+const mapJobs = new Map<number, MapRect>();
+let mapJobId = 0;
+/** 배경 워커. undefined: 아직 안 만듦, null: 쓸 수 없음(화면 스레드에서 끊어 그린다). */
+let mapWorker: Worker | null | undefined;
+/** 화면 스레드에서 끊어 그리는 일감(워커를 못 쓸 때). */
+const localJobs: { id: number; canvas: HTMLCanvasElement; steps: Generator<boolean> }[] = [];
+let localTimer = 0;
+
+const areaOf = (r: MapRect) => (r.x1 - r.x0) * (r.y1 - r.y0);
+const covers = (a: MapRect, b: MapRect) => a.x0 <= b.x0 && a.y0 <= b.y0 && a.x1 >= b.x1 && a.y1 >= b.y1;
+/** 이 화면이 보는 세계(진지 칸 (0,0) 기준 칸). */
+const mapRectOf = (v: View): MapRect => ({ x0: -(v.bx + PAD), y0: -(v.by + PAD), x1: v.cols - (v.bx + PAD), y1: v.rows - (v.by + PAD) });
+
+/** 배경이 더 채워질 때마다 부를 곳(한 장만 그리고 멈춰 있는 화면이 다시 그리게). */
+const mapWatchers = new Set<() => void>();
+/** 배경이 더 채워지면 cb를 부른다. 돌려준 함수를 부르면 그만 부른다. 늘 다시 그리는 화면(전투)은 필요 없다. */
+export function onMapPainted(cb: () => void) {
+  mapWatchers.add(cb);
+  return () => { mapWatchers.delete(cb); };
+}
+
+/** 그린 네모(또는 그리는 중간 모습)를 배경 캔버스의 제자리에 올린다. */
+function placeMap(id: number, image: CanvasImageSource, done: boolean) {
+  const rect = mapJobs.get(id);
+  if (rect && mapStore) mapStore.canvas.getContext('2d')!.drawImage(image, (rect.x0 - mapStore.rect.x0) * MAP_PX, (rect.y0 - mapStore.rect.y0) * MAP_PX);
+  if (done) mapJobs.delete(id);
+  for (const cb of mapWatchers) cb();
+}
+
+/** 화면 스레드에서 한 번에 몇 ms씩만 그린다(그리는 동안에도 게임이 돌게). */
+function pumpLocalMap() {
+  localTimer = 0;
+  const job = localJobs[0];
+  if (!job) return;
+  const until = performance.now() + 6;
+  for (;;) {
+    const step = job.steps.next();
+    if (step.done) { placeMap(job.id, job.canvas, true); localJobs.shift(); break; }
+    if (step.value) placeMap(job.id, job.canvas, false);
+    if (performance.now() >= until) break;
+  }
+  if (localJobs.length) localTimer = window.setTimeout(pumpLocalMap, 0);
+}
+function paintMapLocally(id: number) {
+  const rect = mapJobs.get(id);
+  if (!rect) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = (rect.x1 - rect.x0) * MAP_PX; canvas.height = (rect.y1 - rect.y0) * MAP_PX;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(MAP_PX / MAP_CELL, MAP_PX / MAP_CELL);
+  localJobs.push({ id, canvas, steps: paintMapRegion(ctx, MAP_GEO, rect) });
+  if (!localTimer) localTimer = window.setTimeout(pumpLocalMap, 0);
+}
+
+/** 워커를 쓸 수 없게 됐다: 남은 네모를 모두 화면 스레드에서 그린다. */
+function dropMapWorker() {
+  mapWorker?.terminate();
+  mapWorker = null;
+  for (const id of mapJobs.keys()) if (!localJobs.some(j => j.id === id)) paintMapLocally(id);
+}
+function mapWorkerOf(): Worker | null {
+  if (mapWorker !== undefined) return mapWorker;
+  mapWorker = null;
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return null;
+  try {
+    const w = new Worker(new URL('./mapWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (event: MessageEvent<MapJobResult>) => {
+      const { id, done, bitmap } = event.data;
+      if (!bitmap) { dropMapWorker(); return; }
+      placeMap(id, bitmap, done);
+      bitmap.close();
+    };
+    w.onerror = dropMapWorker;
+    mapWorker = w;
+  } catch { /* 모듈 워커를 못 만드는 브라우저: 화면 스레드에서 그린다 */ }
+  return mapWorker;
+}
+
+function requestMap(rect: MapRect) {
+  if (rect.x1 <= rect.x0 || rect.y1 <= rect.y0) return;
+  const id = ++mapJobId;
+  mapJobs.set(id, rect);
+  const w = mapWorkerOf();
+  if (w) w.postMessage({ id, geo: MAP_GEO, rect, px: MAP_PX } satisfies MapJob);
+  else paintMapLocally(id);
+}
+
+/** 이 화면이 보는 세계가 배경 캔버스에 다 들어 있게 한다. 모자라면 캔버스를 넓히고 새로 드러난 곳만 그려 달라고 한다. */
+function ensureMap(v: View) {
+  const need = mapRectOf(v), old = mapStore;
+  if (old && covers(old.rect, need)) return;
+  // 전에 그린 곳을 함께 담아 두면 화면을 오가도 다시 그리지 않는다. 다만 지나치게 커지면(화면을 돌린 휴대폰 등) 지금 보는 곳만 남긴다.
+  const both: MapRect = old ? { x0: Math.min(need.x0, old.rect.x0), y0: Math.min(need.y0, old.rect.y0), x1: Math.max(need.x1, old.rect.x1), y1: Math.max(need.y1, old.rect.y1) } : need;
+  const rect = areaOf(both) <= areaOf(need) * 1.5 ? both : need;
+  const canvas = document.createElement('canvas');
+  canvas.width = (rect.x1 - rect.x0) * MAP_PX; canvas.height = (rect.y1 - rect.y0) * MAP_PX;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = MAP_BLANK; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  mapStore = { rect, canvas };
+  // 옮겨 온 곳(전 캔버스와 겹치는 네모)은 다 그렸거나 그리는 중이다. 그 바깥의 네 띠만 새로 그린다.
+  const kept: MapRect = old
+    ? { x0: Math.max(rect.x0, old.rect.x0), y0: Math.max(rect.y0, old.rect.y0), x1: Math.min(rect.x1, old.rect.x1), y1: Math.min(rect.y1, old.rect.y1) }
+    : { x0: rect.x0, y0: rect.y0, x1: rect.x0, y1: rect.y0 };
+  if (!old || kept.x1 <= kept.x0 || kept.y1 <= kept.y0) { requestMap(rect); return; }
+  ctx.drawImage(old.canvas, (old.rect.x0 - rect.x0) * MAP_PX, (old.rect.y0 - rect.y0) * MAP_PX);
+  requestMap({ x0: rect.x0, y0: rect.y0, x1: kept.x0, y1: rect.y1 });
+  requestMap({ x0: kept.x1, y0: rect.y0, x1: rect.x1, y1: rect.y1 });
+  requestMap({ x0: kept.x0, y0: rect.y0, x1: kept.x1, y1: kept.y0 });
+  requestMap({ x0: kept.x0, y0: kept.y1, x1: kept.x1, y1: rect.y1 });
 }
 
 // ───────────────────────── 인물 ─────────────────────────
@@ -655,8 +774,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   const t = input.calm ? 0 : input.t;
   const plan = s.phase === 'plan';
   const bt = s.time;
-  const key = `${v.cols}x${v.rows}:${v.bx}:${v.by}`;
-  if (mapCache?.key !== key) mapCache = { key, canvas: buildMap(v) };
+  ensureMap(v);
   const res = resOf(v, screen.getTransform().a);
   if (!world || world.width !== v.cols * T * res || world.height !== v.rows * T * res) {
     world = document.createElement('canvas');
@@ -878,7 +996,11 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   screen.fillStyle = '#1a2a14';
   screen.fillRect(0, 0, v.w, v.h);
   screen.imageSmoothingEnabled = true; screen.imageSmoothingQuality = 'high';
-  screen.drawImage(mapCache.canvas, Math.round(v.offX), Math.round(v.offY), v.cols * T * v.scale, v.rows * T * v.scale);
+  if (mapStore) {
+    const seen = mapRectOf(v);
+    screen.drawImage(mapStore.canvas, (seen.x0 - mapStore.rect.x0) * MAP_PX, (seen.y0 - mapStore.rect.y0) * MAP_PX, v.cols * MAP_PX, v.rows * MAP_PX,
+      Math.round(v.offX), Math.round(v.offY), v.cols * T * v.scale, v.rows * T * v.scale);
+  }
   screen.drawImage(world, Math.round(v.offX), Math.round(v.offY), v.cols * T * v.scale, v.rows * T * v.scale);
 
   // 글자 덧쓰기

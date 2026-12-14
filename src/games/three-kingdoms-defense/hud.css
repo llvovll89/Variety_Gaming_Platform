@@ -949,3 +949,81 @@
 }
 @media (prefers-reduced-motion: reduce) { .td-premium .td-wave-n { animation: none; } }
 :root[data-kit-motion='reduce'] .td-premium .td-wave-n { animation: none; }
+/* ══ 4차: 위 HUD 시각화 (2026-12-14) ══
+   숫자를 읽기 전에 모양으로 먼저 알아보게 한다. 강조는 성 체력 하나(성벽 모양 막대)에만 쓰고 나머지는 조용히 둔다.
+   - 성: 성루 문장 + 성가퀴(凸凹)가 난 성벽 막대. 맞으면 뒤의 옅은 막대가 한 박자 늦게 줄어 방금 잃은 만큼이 보인다.
+   - 금: 엽전 + 값, 옆에 「뽑기 몇 번」(금을 뽑기 횟수로 바꿔 읽는다).
+   - 배치: 칩 아래 가는 줄이 정원을 채운 만큼 찬다.
+   - 웨이브: 다음 우두머리까지의 열 걸음을 길 위의 점으로. 지나온 길은 금빛, 우두머리는 해골 패.
+   - 게이지: 왼쪽에 무엇인지(아이콘 + 이름), 오른쪽에 큰 숫자. */
+.td-premium .td-res-emblem {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-left: -2px; border-radius: 6px;
+  color: #f4dcd4; background: linear-gradient(180deg, #a8392f, #6c1e1e); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 1px 0 rgb(0 0 0 / 0.5);
+}
+.td-premium .td-res-hp[data-warn] .td-res-emblem { color: #2a2212; background: linear-gradient(180deg, var(--p-gold-hi), var(--p-gold)); }
+/* 그림이 대신 말하는 이름(성·금)은 화면에서만 숨긴다(읽어 주는 기기에는 남는다). */
+.td-premium :is(.td-res-hp, .td-res-gold) .td-chip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.td-premium .td-res-hp b { font-size: 19px; }
+.td-premium .td-hpbar i { position: absolute; inset: 0 auto 0 0; }
+.td-premium .td-res-hp .td-hpbar i.td-hpbar-lag { background: #f0c8b4; opacity: 0.75; transition: width 0.8s ease-in 0.25s; }
+.td-premium .td-res-sub { display: none; font: 600 11px var(--p-sans); font-style: normal; color: var(--p-text2); white-space: nowrap; }
+.td-premium .td-capbar { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; border-radius: 1px; background: rgb(255 255 255 / 0.08); overflow: hidden; }
+.td-premium .td-capbar i { display: block; height: 100%; background: var(--p-text2); transition: width 0.25s ease-out; }
+.td-premium .td-res-units[data-full] .td-capbar i { background: var(--p-gold-hi); }
+.td-premium .td-speed small { font-size: 12px; }
+/* 빠르기: 넓으면 「2배속」, 좁으면 「×2」. */
+.td-premium .td-speed-x { display: none; }
+@media (max-width: 760px) {
+  .td-premium .td-speed-x { display: inline; }
+  .td-premium .td-speed-word { display: none; }
+  .td-premium .td-res-emblem { width: 20px; height: 20px; border-radius: 5px; }
+  .td-premium .td-res-emblem svg { width: 14px; height: 14px; }
+  .td-premium .td-res-hp b { font-size: 15px; }
+}
+
+/* 웨이브 길: 점 열 개를 잇는 길. 지나온 만큼(--td-march) 금빛으로 찬다. */
+.td-premium .td-scroll { position: relative; gap: 0; justify-content: space-between; align-items: center; height: 12px; padding: 0 2px; box-sizing: border-box; }
+.td-premium .td-scroll::before, .td-premium .td-scroll::after { content: ''; position: absolute; left: 6px; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; }
+.td-premium .td-scroll::before { right: 10px; background: var(--p-metal); }
+.td-premium .td-scroll::after { width: calc((100% - 16px) * var(--td-march, 0)); background: linear-gradient(90deg, #7b6a45, var(--p-gold-hi)); }
+.td-premium .td-scroll li {
+  position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 8px; min-width: 0; height: 8px; border-radius: 50%; transform: none;
+  background: #171a17; box-shadow: inset 0 0 0 1px #5b6259;
+}
+.td-premium .td-scroll li[data-done] { background: #8a7a52; box-shadow: none; }
+.td-premium .td-scroll li[data-now] { width: 12px; height: 12px; background: var(--td-foe, var(--p-gold-hi)); box-shadow: 0 0 0 3px rgb(216 189 124 / 0.22), 0 0 10px rgb(216 189 124 / 0.65); }
+.td-premium .td-scroll li[data-boss] { flex: none; width: 16px; height: 16px; margin: -2px 0; transform: none; border-radius: 4px; color: #f4dcd4; background: linear-gradient(180deg, #a8392f, #6c1e1e); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+.td-premium .td-scroll li[data-boss][data-done] { color: #8d7770; background: #332624; box-shadow: none; }
+.td-premium .td-scroll li[data-boss][data-now] { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2), 0 0 0 2px rgb(178 58 50 / 0.45), 0 0 12px rgb(214 80 66 / 0.75); }
+
+/* 게이지: [아이콘 이름 ········ 큰 숫자] */
+.td-premium .td-gauge {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 20px; padding: 0 8px; box-sizing: border-box; overflow: hidden;
+  border-radius: 5px; background: #0e100d; box-shadow: inset 0 0 0 1px var(--p-metal);
+}
+.td-premium .td-gauge::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgb(0 0 0 / 0.22) calc(10% - 1px) 10%); }
+.td-premium .td-gauge span { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 4px; padding: 0; font: 600 11px/1 var(--p-sans); color: #f3ead6; text-shadow: 0 1px 2px rgb(0 0 0 / 0.75); white-space: nowrap; }
+.td-premium .td-gauge .td-gauge-value { align-items: baseline; gap: 1px; }
+.td-premium .td-gauge .td-gauge-value b { font: 700 15px/1 var(--p-sans); letter-spacing: -0.01em; }
+.td-premium .td-gauge .td-gauge-note { margin: 0 auto; }
+
+/* 강화 단추의 「강화」: 자리가 넉넉할 때만 붙인다(좁은 군막에서는 묶음 이름만). */
+.td-premium .td-up-what { display: none; }
+
+@media (min-width: 1001px) {
+  .td-premium .td-up-what { display: inline; }
+  .td-premium .td-res-sub { display: inline; padding-left: 8px; border-left: 1px solid var(--p-metal); }
+  /* 성벽 막대: 위쪽 4px이 성가퀴(7px 여장, 4px 타구), 돌 이음매가 11px마다. */
+  .td-premium .td-hpbar {
+    position: relative; width: clamp(110px, 11vw, 198px); height: 14px; margin-left: 2px; background: #241512; box-shadow: none;
+    -webkit-mask: linear-gradient(#000 0 0) bottom / 100% calc(100% - 4px) no-repeat, repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 11px) top / 100% 4px no-repeat;
+    mask: linear-gradient(#000 0 0) bottom / 100% calc(100% - 4px) no-repeat, repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 11px) top / 100% 4px no-repeat;
+  }
+  .td-premium .td-hpbar i { background: linear-gradient(180deg, #d9584a 0 30%, #b23a32 30% 100%); }
+  .td-premium .td-res-hp[data-warn] .td-hpbar i { background: linear-gradient(180deg, #ecd59a 0 30%, var(--p-gold) 30% 100%); }
+  .td-premium .td-hpbar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 10px, rgb(0 0 0 / 0.3) 10px 11px), linear-gradient(transparent 0 8px, rgb(0 0 0 / 0.22) 8px 9px, transparent 9px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td-premium .td-res-hp .td-hpbar i.td-hpbar-lag, .td-premium .td-capbar i { transition: none; }
+}
+:root[data-kit-motion='reduce'] .td-premium :is(.td-res-hp .td-hpbar i.td-hpbar-lag, .td-capbar i) { transition: none; }

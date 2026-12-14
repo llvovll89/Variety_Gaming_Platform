@@ -17,6 +17,9 @@ import { SwordIcon } from '@phosphor-icons/react/dist/icons/Sword';
 import { HandFistIcon } from '@phosphor-icons/react/dist/icons/HandFist';
 import { TimerIcon } from '@phosphor-icons/react/dist/icons/Timer';
 import { CrosshairIcon } from '@phosphor-icons/react/dist/icons/Crosshair';
+import { CastleTurretIcon } from '@phosphor-icons/react/dist/icons/CastleTurret';
+import { SkullIcon } from '@phosphor-icons/react/dist/icons/Skull';
+import { HourglassMediumIcon } from '@phosphor-icons/react/dist/icons/HourglassMedium';
 import { useRecords } from '../../platform/meta/api';
 import { hasRewards, RewardStrip } from '../../platform/meta/RewardStrip';
 import { useMeta } from '../../platform/meta/store';
@@ -48,7 +51,7 @@ import {
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
 import { allSheetIds, onPreload, preloadLeft, preloadSheets } from './art';
-import { cellAt, cellBox, draw, drawBust, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
+import { cellAt, cellBox, draw, drawBust, NO_CAMERA, onMapPainted, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
 import './defense.css';
 import './hud.css';
 
@@ -283,9 +286,11 @@ function MenuScene() {
     };
     const loop = (now: number) => { paint(now); frame = requestAnimationFrame(loop); };
     // 움직임 줄이기: 한 장만 그리되, 시트가 늦게 읽혀도 채워지도록 잠깐 다시 그린다.
-    if (calm) { paint(0); timer = window.setInterval(() => paint(0), 600); window.setTimeout(() => window.clearInterval(timer), 6000); }
+    // 배경은 워커에서 조금씩 채워지므로(render.ts), 채워질 때마다 다시 그린다.
+    let unwatch = () => {};
+    if (calm) { paint(0); timer = window.setInterval(() => paint(0), 600); window.setTimeout(() => window.clearInterval(timer), 6000); unwatch = onMapPainted(() => paint(0)); }
     else frame = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(frame); window.clearInterval(timer); };
+    return () => { cancelAnimationFrame(frame); window.clearInterval(timer); unwatch(); };
   }, []);
   return <canvas ref={ref} className="td-menu-scene" aria-hidden="true" />;
 }
@@ -1960,14 +1965,19 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <div className="td-top-left" role="status">
           <button type="button" className="td-icon td-back" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
           <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined} data-warn={(s.hp > s.maxHp * 0.2 && s.hp <= s.maxHp * 0.5) || undefined}>
+            <span className="td-res-emblem" aria-hidden="true"><CastleTurretIcon size={18} weight="fill" /></span>
             <span className="td-chip-label">성</span>
             <b>{s.hp}</b><small>/{s.maxHp}</small>
-            <span className="td-hpbar" aria-hidden="true"><i style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /></span>
+            {/* 성벽 막대: 뒤의 옅은 막대(lag)가 한 박자 늦게 줄어, 방금 잃은 체력이 잠깐 보인다. */}
+            <span className="td-hpbar" aria-hidden="true"><i className="td-hpbar-lag" style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /><i style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /></span>
           </span>
-          <span className="td-res td-res-gold"><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>
+          <span className="td-res td-res-gold" title={`뽑기 한 번에 금 ${DRAW_COST}`}><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>
+            <em className="td-res-sub">뽑기 {Math.floor(s.gold / DRAW_COST)}번</em>
             {goldDelta && <small key={goldDelta.key} className="td-gold-delta" data-up={goldDelta.d > 0 || undefined} aria-hidden="true">{goldDelta.d > 0 ? '+' : '−'}{Math.abs(goldDelta.d)}</small>}
           </span>
-          <span className="td-res td-res-units" data-full={onGrid(s).length >= FIELD_MAX || undefined} title={`격자에 ${FIELD_MAX}명까지`}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">배치</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small></span>
+          <span className="td-res td-res-units" data-full={onGrid(s).length >= FIELD_MAX || undefined} title={`격자에 ${FIELD_MAX}명까지`}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">배치</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small>
+            <span className="td-capbar" aria-hidden="true"><i style={{ width: `${(onGrid(s).length / FIELD_MAX) * 100}%` }} /></span>
+          </span>
           {s.daily && (
             <span className="td-res td-res-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={`${dailyName(s.daily)} 목표. 판이 끝나야 기록돼요`}>
               <CalendarCheckIcon size={14} weight={clearedOf(s) >= s.daily.goal ? 'fill' : 'regular'} aria-hidden="true" />
@@ -1982,21 +1992,25 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty)}</span></h1>
             : <h1><b key={s.wave} className="td-wave-n">{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span>{nowTrait && <em className="td-wave-trait" title={nowTrait.text}>{nowTrait.name}</em>}</h1>}
           {/* 판이 길어(110웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
-          <ol className="td-scroll" aria-hidden="true">
+          <ol className="td-scroll" aria-hidden="true" style={{ '--td-march': ((inExtra(s) ? s.wave - s.waves - 1 : s.wave - 1) % BOSS_EVERY) / (BOSS_EVERY - 1) } as CSSProperties}>
             {Array.from({ length: BOSS_EVERY }, (_, i) => (inExtra(s) ? s.wave - ((s.wave - s.waves - 1) % BOSS_EVERY) : s.wave - ((s.wave - 1) % BOSS_EVERY)) + i).map(w => (
-              <li key={w} data-done={w < s.wave || undefined} data-now={w === s.wave || undefined} data-boss={bossesOf(w, s.difficulty).length > 0 || undefined} />
+              <li key={w} data-done={w < s.wave || undefined} data-now={w === s.wave || undefined} data-boss={bossesOf(w, s.difficulty).length > 0 || undefined}>
+                {bossesOf(w, s.difficulty).length > 0 && <SkullIcon size={11} weight="fill" />}
+              </li>
             ))}
           </ol>
           {plan && (
             <p className="td-gauge td-gauge-plan" data-soon={planLeft <= 5 || undefined} aria-live="off">
               <i style={{ width: `${Math.min(1, s.planLeft / PREP_TIME) * 100}%` }} />
-              <span>{planLeft === 0 && fieldEmpty ? '장수를 세우면 바로 출진해요' : <>출진까지 <b>{planLeft}</b>초</>}</span>
+              {planLeft === 0 && fieldEmpty
+                ? <span className="td-gauge-note">장수를 세우면 바로 출진해요</span>
+                : <><span className="td-gauge-label"><HourglassMediumIcon size={12} weight="fill" aria-hidden="true" />출진까지</span><span className="td-gauge-value"><b>{planLeft}</b>초</span></>}
             </p>
           )}
           {battling && (
             <p className="td-gauge" aria-live="off">
               <i style={{ width: `${(remaining / remainingOf) * 100}%` }} />
-              <span><em>남은 적</em><b>{remaining}</b></span>
+              <span className="td-gauge-label"><SkullIcon size={12} weight="fill" aria-hidden="true" />남은 적</span><span className="td-gauge-value"><b>{remaining}</b></span>
             </p>
           )}
           {/* 빈 줄이어도 늘 둔다. 출진할 때 현판 높이가 바뀌면 전장이 줄며 판이 다시 맞춰져 흔들린다. */}
@@ -2013,7 +2027,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
         <div className="td-top-right">
           <button type="button" className="td-icon td-speed" aria-pressed={speed > 1} onClick={cycleSpeed} aria-label={`빠르기 ×${speed}, 눌러서 바꾸기${offer && speed > 1 ? '. 책략을 고르는 동안은 ×1' : ''}`} title={offer && speed > 1 ? '책략을 고르는 동안은 ×1로 돌아요' : '빠르기 (F)'} data-held={(offer && speed > 1) || undefined}>
-            <FastForwardIcon size={16} weight={speed > 1 ? 'fill' : 'regular'} /><small>×{speed}</small>
+            <FastForwardIcon size={16} weight={speed > 1 ? 'fill' : 'regular'} /><small><span className="td-speed-x">×</span>{speed}<span className="td-speed-word">배속</span></small>
           </button>
           <button type="button" className="td-icon td-help-btn" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
           <button type="button" className="td-icon" onClick={() => setPaused(true)} aria-label="잠시 멈추기" title="잠시 멈추기 (P)"><PauseIcon size={20} weight="fill" /></button>
@@ -2178,7 +2192,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <button type="button" className="td-up" data-none={standing === 0 || undefined} data-ok={(canUpgrade(s, i) && standing > 0) || undefined} disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
                   title={`${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
                   aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%, 금 ${cost}`}>
-                  <b>{g.name}<i className="td-up-n" title="이 강화를 받는 격자 유닛">{standing}명</i></b>
+                  <b>{g.name}<span className="td-up-what"> 강화</span><i className="td-up-n" title="이 강화를 받는 격자 유닛">{standing}명</i></b>
                   {lv > 0 && <em>+{now}%</em>}
                   <small><span className="td-up-lv">Lv.{lv}</span> <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</small>
                   <kbd className="td-key">{i + 1}</kbd>
