@@ -870,7 +870,7 @@ export const upgradeGroupOf = (grade: number) => UPGRADE_GROUPS.findIndex(g => g
 export type EnemyFaction = 'huangjin' | 'dong' | 'yuan' | 'nanman';
 type Rank = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer';
 export type EnemyKind = Rank | 'zhangbao' | 'zhangliang' | 'zhangjiao'
-  | `dong-${Rank}` | 'guosi' | 'lijue' | 'liru'
+  | `dong-${Rank}` | 'guosi' | 'lijue' | 'liru' | 'huaxiong' | 'lubu' | 'dongzhuo'
   | `yuan-${Rank}` | 'chunyuqiong' | 'gaolan' | 'shenpei'
   | `nanman-${Rank}` | 'zhurong' | 'wutugu' | 'menghuo';
 /**
@@ -908,7 +908,11 @@ export const counterOf = (role: Role, cls: EnemyClass | undefined, boss = false)
  * 우리 성은 진지 바로 왼쪽에 붙어 있어 빠져나가면 곧 성을 친다. 3단계까지는 55칸을 1.8칸/초로 걸었다.
  */
 const WALK = 2;
-export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; boss?: boolean; cls?: EnemyClass }> = {
+/**
+ * stand: 적 시트(enemy-<kind>)가 아직 없는 우두머리가 대신 쓰는 아군 장수 시트(2장의 화웅·여포·동탁). 걷는 줄이 없어 대기 동작으로 걷는다.
+ * enemy-<kind> 그림을 넣으면 저절로 그쪽을 쓴다(art.ts enemySheetId).
+ */
+export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; boss?: boolean; cls?: EnemyClass; stand?: string }> = {
   // 참고 게임처럼 병과가 달라도 체력·걸음이 같다(기병만 조금 빠르다). hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).
   // 성에 닿으면 깎는 양은 등급으로 정한다(ENEMY_TIERS, BOSS_LEAK).
   soldier: { name: '황건 창병', hp: 100, speed: WALK, cls: 'spear' },
@@ -932,6 +936,10 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
   guosi: { name: '곽사', hp: 1150, speed: WALK * 0.65, boss: true },
   lijue: { name: '이각', hp: 1000, speed: WALK * 0.65, boss: true },
   liru: { name: '이유', hp: 1150, speed: WALK * 0.65, boss: true },
+  // 2장 우두머리(v2.0 9단계). 체력은 같은 자리의 1장 우두머리와 맞춘다(20웨이브 장량 1150, 마지막 웨이브 1300). 여포는 말을 타 조금 빠르다.
+  huaxiong: { name: '화웅', hp: 1150, speed: WALK * 0.65, boss: true, stand: 'huaxiong' },
+  lubu: { name: '여포', hp: 1300, speed: WALK * 0.75, boss: true, stand: 'lubu' },
+  dongzhuo: { name: '동탁', hp: 1300, speed: WALK * 0.6, boss: true, stand: 'dongzhuo' },
   // 원소군(하북군).
   'yuan-soldier': { name: '하북 창병', hp: 100, speed: WALK, cls: 'spear' },
   'yuan-brute': { name: '하북 대극사', hp: 100, speed: WALK, cls: 'sword' },
@@ -956,17 +964,32 @@ export const FINAL_BOSS: EnemyKind = 'menghuo';
 export const FINAL_PAIR: readonly EnemyKind[] = ['zhurong', 'wutugu'];
 
 /** 세력이 오는 웨이브 구간(from부터 다음 구간 앞까지)과 그 구간 우두머리(열 웨이브마다 차례로). */
-export const ENEMY_FACTIONS: readonly { id: EnemyFaction; name: string; from: number; bosses?: readonly EnemyKind[] }[] = [
+export interface WaveSection { id: EnemyFaction; name: string; from: number; bosses?: readonly EnemyKind[] }
+export const ENEMY_FACTIONS: readonly WaveSection[] = [
   { id: 'huangjin', name: '황건적', from: 1, bosses: ['zhangbao', 'zhangliang', 'zhangjiao'] },
   { id: 'dong', name: '동탁군', from: 31, bosses: ['guosi', 'lijue', 'liru'] },
   { id: 'yuan', name: '원소군', from: 61, bosses: ['chunyuqiong', 'gaolan', 'shenpei'] },
   { id: 'nanman', name: '남만군', from: 91 },
 ];
-/** 그 웨이브에 오는 세력. 추가 웨이브(마지막 웨이브 뒤)도 마지막 구간의 세력이다. */
-export const factionOf = (wave: number) => [...ENEMY_FACTIONS].reverse().find(f => wave >= f.from) ?? ENEMY_FACTIONS[0];
+/**
+ * 장마다 웨이브 구간(CHAPTER_SECTIONS, 없으면 1장의 ENEMY_FACTIONS). 2장은 모두 동탁군이고 자리 이름으로 나뉜다.
+ * 2장 우두머리: 10 곽사, 20 화웅(사수관), 30 이유, 40 여포(호뢰관), 50 이각·곽사, 60 동탁. 50·60은 finale(CHAPTER_FINALES)가 정한다.
+ */
+const CHAPTER_SECTIONS: Partial<Record<number, readonly WaveSection[]>> = {
+  2: [
+    { id: 'dong', name: '사수관', from: 1, bosses: ['guosi', 'huaxiong'] },
+    { id: 'dong', name: '호뢰관', from: 21, bosses: ['liru', 'lubu'] },
+    { id: 'dong', name: '낙양', from: 41 },
+  ],
+};
+/** 그 웨이브의 구간(세력·이름). 추가 웨이브(마지막 웨이브 뒤)도 마지막 구간이다. */
+export const factionOf = (wave: number, chapter = 1): WaveSection => {
+  const list = CHAPTER_SECTIONS[chapter] ?? ENEMY_FACTIONS;
+  return [...list].reverse().find(f => wave >= f.from) ?? list[0];
+};
 /** 그 웨이브에 그 병과로 나오는 적. */
-export const enemyKindOf = (cls: EnemyClass, wave: number): EnemyKind => {
-  const f = factionOf(wave).id, rank = ENEMY_CLASSES[cls].kind;
+export const enemyKindOf = (cls: EnemyClass, wave: number, chapter = 1): EnemyKind => {
+  const f = factionOf(wave, chapter).id, rank = ENEMY_CLASSES[cls].kind;
   return f === 'huangjin' ? rank : `${f}-${rank}`;
 };
 
@@ -1056,7 +1079,13 @@ export interface ChapterDef {
   id: ChapterId; name: string; hanja: string; ready: boolean; after?: ChapterId;
   /** 메뉴 소개(1장은 난이도의 웨이브 수를 넣어 메뉴가 쓴다). */ lead?: string;
   /** 길 위의 관문(2장 호뢰관). 없으면 길이 막힘 없이 성문까지 이어진다. */ gate?: GateDef;
+  /** 난이도마다 웨이브 수·메뉴 설명·걸리는 시간·마지막 우두머리(없으면 DIFFICULTIES 그대로, 1장). */
+  modes?: Record<Difficulty, ChapterMode>;
+  /** 평정 알림(결과 창 머리글): 본편과 단판. 우두머리 이름표(waveName)에 쓸 칭호. */
+  win: { full: string; quick: string };
+  titles?: Partial<Record<EnemyKind, string>>;
 }
+export interface ChapterMode { waves: number; text: string; minutes: string; finale: { boss: EnemyKind; pair: readonly EnemyKind[] } }
 /**
  * 관문(v2.0 8단계, 2장 호뢰관): 순환로 위 거리 d(바퀴마다 같은 자리)에 선다. 관문이 서 있는 동안 적은 그 앞에 줄지어 멈춰
  * 관문을 친다(성에 닿을 때 깎는 양 × GATE_HIT를 1초마다). HP가 다하면 무너져 적이 지나가고, 다음 웨이브가 열릴 때 다시 세운다.
@@ -1070,9 +1099,27 @@ export const GATE_GAP = 0.45;
 export const GATE_QUEUE = 0.3;
 export const GATE_SLOTS = 8;
 export const CHAPTERS: Record<ChapterId, ChapterDef> = {
-  1: { id: 1, name: '난세 평정', hanja: '亂世', ready: true },
+  1: { id: 1, name: '난세 평정', hanja: '亂世', ready: true, win: { full: '맹획을 쓰러뜨렸습니다. 난세 평정!', quick: '장각을 쓰러뜨렸습니다. 황건 토벌!' }, titles: { menghuo: '남만왕 맹획', zhangjiao: '천공장군 장각' } },
   // 호뢰관은 위쪽 변 한가운데(첫 바퀴 7칸, 둘째 바퀴 35칸). 오른쪽에서 들어와 위로 꺾은 적이 처음 만나는 곧은길이다.
-  2: { id: 2, name: '반동탁 연합', hanja: '討董', ready: false, after: 1, lead: '호뢰관을 지켜 동탁군을 막고, 제후들과 함께 낙양으로 가요.', gate: { name: '호뢰관', hanja: '虎牢', d: 7, hp: 100 } },
+  // 2장은 60웨이브(1장 110의 절반 남짓, 한 판 25~40분), 단판은 사수관 화웅까지 20웨이브.
+  2: {
+    id: 2, name: '반동탁 연합', hanja: '討董', ready: false, after: 1, lead: '호뢰관을 지켜 동탁군을 막고, 제후들과 함께 낙양으로 가요.',
+    gate: { name: '호뢰관', hanja: '虎牢', d: 7, hp: 100 },
+    modes: {
+      easy: { waves: 60, text: '60웨이브 · 적 체력이 낮아요. 동탁까지.', minutes: '25~40', finale: { boss: 'dongzhuo', pair: ['lijue', 'guosi'] } },
+      hard: { waves: 60, text: '60웨이브 · 적이 제 체력 그대로 와요.', minutes: '25~40', finale: { boss: 'dongzhuo', pair: ['lijue', 'guosi'] } },
+      quick: { waves: 20, text: '20웨이브 · 사수관 화웅까지. 짧게 한 판.', minutes: '8~12', finale: { boss: 'huaxiong', pair: ['lijue', 'guosi'] } },
+    },
+    win: { full: '동탁을 쓰러뜨렸습니다. 반동탁 연합 승리!', quick: '화웅을 베었습니다. 사수관 돌파!' },
+    titles: { huaxiong: '사수관의 화웅', lubu: '호뢰관의 여포', dongzhuo: '상국 동탁' },
+  },
+};
+/** 그 장·난이도의 웨이브 수·설명·시간·마지막 우두머리. */
+export const modeOf = (diff: Difficulty, chapter = 1): ChapterMode => {
+  const m = CHAPTERS[chapter as ChapterId]?.modes?.[diff];
+  if (m) return m;
+  const d = DIFFICULTIES[diff];
+  return { waves: d.waves, text: d.text, minutes: d.minutes, finale: d.finale ?? { boss: FINAL_BOSS, pair: FINAL_PAIR } };
 };
 export const CHAPTER_IDS = Object.keys(CHAPTERS).map(Number) as ChapterId[];
 /** 판의 장. 장이 생기기 전에 저장한 판에는 없어 1장이다. */
@@ -1091,13 +1138,19 @@ export const chapterOpen = (chapter: ChapterId, peaks: Readonly<Record<string, n
   return after === undefined || chapterCleared(after, peaks);
 };
 
-/** 그 난이도의 마지막 우두머리와, 그 앞 우두머리 웨이브에 함께 나오는 둘. */
-export const finaleOf = (diff: Difficulty) => DIFFICULTIES[diff].finale ?? { boss: FINAL_BOSS, pair: FINAL_PAIR };
+/** 그 난이도(와 장)의 마지막 우두머리와, 그 앞 우두머리 웨이브에 함께 나오는 둘. */
+export const finaleOf = (diff: Difficulty, chapter = 1) => modeOf(diff, chapter).finale;
 
-/** 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다. */
-export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
-  const d = DIFFICULTIES[diff], n = wave - 1;
-  const late = d.waves > LATE_FROM ? Math.max(0, wave - LATE_FROM) / (d.waves - LATE_FROM) : 0;
+/**
+ * 웨이브 n의 적 체력 배수. 장수 성장(뽑기·합성·강화·시너지·각성)이 대략 이 곡선을 따라잡아야 한다.
+ * 곡선은 장이 달라도 같고, 후반 가중만 그 장의 웨이브 수에 맞춰 마지막 웨이브에서 (1 + late)배가 된다(2장 60웨이브는 50~60웨이브에 붙는다).
+ * 마지막 웨이브 뒤(추가 웨이브)에는 1장과 같은 기울기로 잇는다. 짧은 장의 가파른 기울기를 그대로 이으면 추가 웨이브가 곧 막힌다.
+ */
+export const hpScale = (wave: number, diff: Difficulty = 'easy', chapter = 1) => {
+  const d = DIFFICULTIES[diff], n = wave - 1, waves = modeOf(diff, chapter).waves;
+  const late = waves > LATE_FROM
+    ? Math.max(0, Math.min(wave, waves) - LATE_FROM) / (waves - LATE_FROM) + Math.max(0, wave - waves) / (d.waves - LATE_FROM)
+    : 0;
   return d.hp * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n) * (1 + d.late * late);
 };
 
@@ -1107,8 +1160,8 @@ export const hpScale = (wave: number, diff: Difficulty = 'easy') => {
  * 평정한 뒤 이어 싸우는 추가 웨이브(마지막 웨이브보다 뒤)는 열째마다 형제가 함께, 스무째마다 장각까지 셋이 나온다.
  */
 export const BOSS_EVERY = 10;
-export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
-  const waves = DIFFICULTIES[diff].waves, { boss, pair } = finaleOf(diff);
+export function bossesOf(wave: number, diff: Difficulty, chapter = 1): EnemyKind[] {
+  const { waves, finale: { boss, pair } } = modeOf(diff, chapter);
   if (wave > waves) {
     const extra = wave - waves;
     if (extra % (2 * BOSS_EVERY) === 0) return [...pair, boss];
@@ -1118,21 +1171,25 @@ export function bossesOf(wave: number, diff: Difficulty): EnemyKind[] {
   if (wave % BOSS_EVERY !== 0) return [];
   if (wave === waves - BOSS_EVERY) return [...pair];
   // 세력 구간의 우두머리: 구간 안 첫 우두머리 웨이브부터 차례로.
-  const f = factionOf(wave);
+  const f = factionOf(wave, chapter);
   if (f.bosses) return [f.bosses[Math.floor((wave - f.from) / BOSS_EVERY) % f.bosses.length]];
   return (wave / BOSS_EVERY) % 2 === 1 ? ['zhangbao'] : ['zhangliang'];
 }
 
-export function waveName(wave: number, diff: Difficulty) {
-  const bosses = bossesOf(wave, diff);
-  const extra = wave - DIFFICULTIES[diff].waves;
+export function waveName(wave: number, diff: Difficulty, chapter = 1) {
+  const bosses = bossesOf(wave, diff, chapter);
+  const extra = wave - modeOf(diff, chapter).waves;
   const names = (list: readonly EnemyKind[]) => list.map(k => ENEMIES[k].name).join('·');
-  if (extra > 0) return bosses.length === 3 ? (bosses.includes(FINAL_BOSS) ? '남만 세 우두머리 재기' : '황건 삼형제 재기') : bosses.length ? `${names(bosses)} 재기` : `잔당 ${extra}진`;
-  if (bosses.includes(FINAL_BOSS)) return `남만왕 ${ENEMIES[FINAL_BOSS].name}`;
-  if (bosses.includes('zhangjiao')) return '천공장군 장각';
+  if (extra > 0) {
+    if (bosses.length === 3 && chapter === 1) return bosses.includes(FINAL_BOSS) ? '남만 세 우두머리 재기' : '황건 삼형제 재기';
+    return bosses.length ? `${names(bosses)} 재기` : `잔당 ${extra}진`;
+  }
+  // 칭호가 있는 우두머리(1장 맹획·장각, 2장 화웅·여포·동탁)는 칭호로. 형제·짝이 함께 오면 이름을 잇는다.
+  const titled = bosses.find(k => CHAPTERS[chapter as ChapterId]?.titles?.[k]);
+  if (titled && bosses.length === 1) return CHAPTERS[chapter as ChapterId].titles![titled]!;
   if (bosses.length === 2) return `${names(bosses)} 출진`;
   if (bosses.length === 1) return `${ENEMIES[bosses[0]].name} 출진`;
-  return `${factionOf(wave).name} ${wave}진`;
+  return `${factionOf(wave, chapter).name} ${wave}진`;
 }
 
 /** atk·speed·range·crit 말고도 세력 시너지가 주는 것: 스킬 대기 감소(haste), 우두머리 추가 피해(boss), 처형 기준(execute). */

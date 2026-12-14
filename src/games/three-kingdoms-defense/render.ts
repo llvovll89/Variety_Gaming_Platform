@@ -1,7 +1,7 @@
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GENERAL_GRADE, GRADES, LAP, lookStar, MAX_GRADE, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, ULTIMATES, unitColor, UNIT_BY_ID, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gateOf, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
-import { hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
+import { enemySheetId, hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
 import type { FxScene } from './fxLayer';
 import { MAP_CELL, paintMapRegion, type MapGeo, type MapRect } from './mapArt';
@@ -322,7 +322,7 @@ function ensureMap(v: View) {
 // ───────────────────────── 인물 ─────────────────────────
 
 /** 황건적 시트 id: 황건병은 둘 중 하나가 몽둥이를 든다. */
-const enemyId = (e: Enemy) => `enemy-${e.kind}`;
+const enemyId = (e: Enemy) => enemySheetId(e.kind);
 
 interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number; keep?: boolean }[]; names: { x: number; y: number; text: string }[]; tags: { x: number; y: number; text: string; color: string }[] }
 
@@ -640,7 +640,7 @@ type Fallen = Extract<RunState['fx'][number], { kind: 'poof' }>;
 /** 쓰러진 적 하나(poof에 foe가 있을 때). 시트가 없으면 그리지 않는다(먼지만 남는다). */
 function drawFallen(ctx: Ctx, v: View, f: Fallen, age: number) {
   if (!f.foe || f.d === undefined) return;
-  const id = `enemy-${f.foe}`;
+  const id = enemySheetId(f.foe);
   const frame = sheetFrame(id, enemyStar(id), 'death', Math.min(3, Math.floor((age / FALL) * 4)));
   if (!frame) return;
   const k = (f.boss ? 1.4 : 1 + (f.tier ?? 0) * 0.07) * ENEMY_K;

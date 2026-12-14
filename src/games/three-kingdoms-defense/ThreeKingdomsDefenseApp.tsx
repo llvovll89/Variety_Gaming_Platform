@@ -42,7 +42,7 @@ import {
   COLS, BENCH, BIOS, bossesOf, CLASS_ORDER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MYTH_COUNT, ROLES, skillOf, describeSynergy, synergyAmount, UNIFY_MIN, ULTIMATES,
   UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, BOON_BY_ID, MYTH_GRADE, baseGrade, upgradeGroupOf, waveName, type Difficulty, type EnemyKind, type Grade,
-  CHAPTERS, CHAPTER_IDS, chapterMode, chapterOf, chapterOpen, type ChapterId,
+  CHAPTERS, CHAPTER_IDS, chapterMode, chapterOf, chapterOpen, modeOf, type ChapterId,
 } from './data';
 import {
   analyze, chooseBoon, waveTrait, mergeCost, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, draw as drawUnit, extraOf, fieldFull,
@@ -51,7 +51,7 @@ import {
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
-import { allSheetIds, onPreload, preloadLeft, preloadSheets } from './art';
+import { allSheetIds, enemySheetId, onPreload, preloadLeft, preloadSheets } from './art';
 import { cellAt, cellBox, draw, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
 import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, BOSS_AHEAD, GradeTag, Meter, Portrait, ResultChips, ResultRanks, Seal, Tip, UnitTip, WaveCall, rangeText, rolesAgainst } from './hudParts';
 import { HELP_PAGES } from './helpPages';
@@ -160,11 +160,11 @@ const savedText = (run: RunState) => runSummary(run, DIFFICULTIES[run.difficulty
 /** 판의 씨앗. */
 const newSeed = () => (Math.random() * 2 ** 31) | 0;
 /** 그 웨이브 언저리에 나오는 적의 시트(그 웨이브와 다섯 웨이브 뒤의 다섯 병과, 다음 우두머리). 세력이 바뀌기 전에 미리 읽는다. */
-function foesAround(wave: number, difficulty: Difficulty): string[] {
+function foesAround(wave: number, difficulty: Difficulty, chapter = 1): string[] {
   const kinds = new Set<EnemyKind>();
-  for (const w of [wave, wave + 5]) for (const cls of CLASS_ORDER) kinds.add(enemyKindOf(cls, w));
-  for (let w = wave; w <= wave + BOSS_EVERY; w++) for (const k of bossesOf(w, difficulty)) kinds.add(k);
-  return [...kinds].map(k => `enemy-${k}`);
+  for (const w of [wave, wave + 5]) for (const cls of CLASS_ORDER) kinds.add(enemyKindOf(cls, w, chapter));
+  for (let w = wave; w <= wave + BOSS_EVERY; w++) for (const k of bossesOf(w, difficulty, chapter)) kinds.add(k);
+  return [...kinds].map(enemySheetId);
 }
 /** 같은 단계 안에서는 이만큼(ms)마다 저장한다. 단계가 바뀌는 때는 곧바로, 그 사이의 변화는 간격 끝에 한 번 더. */
 const SAVE_EVERY_MS = 1000;
@@ -181,9 +181,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   useEffect(() => {
     const cur = resumed?.run ?? saved?.run;
     const onRun = cur ? [...cur.grid, ...cur.bench].flatMap(u => (u ? [u.id] : [])) : [];
-    preloadSheets([...onRun, ...(cur ? foesAround(cur.wave, cur.difficulty) : []), ...MENU_ARMY.map(a => a[0]), ...MENU_FOES.map(f => `enemy-${f[0]}`), ...Object.values(TROOPS).map(t => t.id), ...foesAround(1, 'easy')]);
+    preloadSheets([...onRun, ...(cur ? foesAround(cur.wave, cur.difficulty, cur.chapter) : []), ...MENU_ARMY.map(a => a[0]), ...MENU_FOES.map(f => `enemy-${f[0]}`), ...Object.values(TROOPS).map(t => t.id), ...foesAround(1, 'easy')]);
     // 장수는 흔한 등급(희귀)부터, 적은 나오는 순서대로.
-    preloadSheets([...Object.keys(ENEMIES).map(k => `enemy-${k}`), ...[...UNITS].sort((a, b) => a.grade - b.grade).map(u => u.id), ...allSheetIds()], true);
+    preloadSheets([...(Object.keys(ENEMIES) as EnemyKind[]).map(enemySheetId), ...[...UNITS].sort((a, b) => a.grade - b.grade).map(u => u.id), ...allSheetIds()], true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 들어올 때 한 번만
   /** 메뉴 전장과 첫 웨이브의 그림을 아직 읽는 중인가(캐시가 빈 첫 방문). */
   const artLeft = useSyncExternalStore(onPreload, preloadLeft, preloadLeft);
@@ -300,8 +300,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     }
   });
   // 웨이브가 넘어갈 때마다 곧 나올 적(다섯 웨이브 뒤 세력, 다음 우두머리)의 그림을 먼저 읽을 줄에 올린다.
-  const waveNow = s?.wave, diffNow = s?.difficulty;
-  useEffect(() => { if (waveNow && diffNow) preloadSheets(foesAround(waveNow, diffNow)); }, [waveNow, diffNow]);
+  const waveNow = s?.wave, diffNow = s?.difficulty, chapterNow = s?.chapter;
+  useEffect(() => { if (waveNow && diffNow) preloadSheets(foesAround(waveNow, diffNow, chapterNow)); }, [waveNow, diffNow, chapterNow]);
   const over = s?.phase === 'won' || s?.phase === 'lost';
   const battling = s?.phase === 'battle';
   const running = screen === 'playing' && !paused && !help && !over;
@@ -460,12 +460,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (battleWave === null) { setWaveCall(null); return; }
     // 큰 알림은 우두머리나 전황이 있는 웨이브에만 띄운다(×3에서는 전장 가운데를 거의 내내 가렸다). 나머지는 현판의 숫자가 튄다.
     const cur = run.current;
-    const big = !!cur && (bossesOf(battleWave, cur.difficulty).length > 0 || waveTrait(cur, battleWave) !== null);
+    const big = !!cur && (bossesOf(battleWave, cur.difficulty, cur.chapter).length > 0 || waveTrait(cur, battleWave) !== null);
     setWaveCall(big ? battleWave : null);
   }, [battleWave]);
   const endWaveCall = useCallback(() => setWaveCall(null), []);
   // 배경음: 메뉴·정비는 잔잔하게, 전투는 북, 우두머리 웨이브는 어둡고 빠르게. 판이 끝나면 멈춘다(승패 신호음만).
-  const bossFight = battleWave !== null && s ? bossesOf(battleWave, s.difficulty).length > 0 : false;
+  const bossFight = battleWave !== null && s ? bossesOf(battleWave, s.difficulty, s.chapter).length > 0 : false;
   // 멈춘 동안(일시정지·도움말)은 북을 내려놓고 잔잔한 곡으로.
   const musicMode = screen === 'menu' ? 'calm' : over || !s ? null : battleWave === null || paused || help ? 'calm' : bossFight ? 'boss' : 'battle';
   useEffect(() => { setMusic(musicMode); }, [musicMode]);
@@ -1234,6 +1234,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
   if (screen === 'menu' || !s || !analysis) {
     const chosen = DIFFICULTIES[difficulty];
+    // 고른 장의 웨이브 수·설명·걸리는 시간(1장은 난이도 그대로).
+    const mode = modeOf(difficulty, chapter);
     const career = meta.games[GAME_ID];
     const ch = CHAPTERS[chapter];
     // 고른 장에 출진할 수 있나: 앞 장을 평정했고(open) 웨이브가 준비된 장(ready).
@@ -1270,7 +1272,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               })}
             </div>
             <h1 className="td-title"><span>삼국</span><span>진형 디펜스</span></h1>
-            <p className="td-lead">{ch.lead ?? <>뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{chosen.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.</>}</p>
+            <p className="td-lead">{ch.lead ?? <>뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{mode.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.</>}</p>
           </section>
           <section className="td-pick">
             {!live && (
@@ -1296,7 +1298,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 );
               })}
               {/* 고른 난이도의 설명 한 줄(타일에는 이름만 둔다). */}
-              <p className="td-diff-note" aria-live="polite">{chosen.text}</p>
+              <p className="td-diff-note" aria-live="polite">{mode.text}</p>
             </fieldset>}
             {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>이어하기<small>{savedText(saved.run)}</small></button>}
             {live && <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? '새로 출진' : '출진'}</button>}
@@ -1313,7 +1315,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 </span>
               </button>
             )}
-            {live && <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>}
+            {live && <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${mode.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>}
             {artLeft > 0 && <p className="td-note td-loading" role="status">전장 그림을 불러오고 있어요. 바로 출진해도 돼요.</p>}
             {career && career.runs > 0 && (
               <dl className="td-career" aria-label="나의 전적">
@@ -1344,7 +1346,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const nextCls = plan || !lastWave ? waveClass(s, nextWave) : null;
   const against = nextCls ? rolesAgainst(nextCls) : null;
   // 우두머리 웨이브면 우두머리가 받는 상성(두 배로 세다)을 알린다.
-  const nextBoss = nextCls !== null && bossesOf(nextWave, s.difficulty).length > 0;
+  const nextBoss = nextCls !== null && bossesOf(nextWave, s.difficulty, s.chapter).length > 0;
   // 자정을 넘겨 끝난 오늘의 출진 판이면 「다시 출진」은 그 판이 아니라 오늘 도전을 연다. 이름으로 알려 준다.
   const todayCh = s.daily ? records.daily() : null;
   const againLabel = !s.daily || s.daily.id === todayCh?.id ? '다시 출진' : todayCh ? '오늘의 출진 시작' : '새로 출진';
@@ -1428,8 +1430,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   // 우두머리가 지금 웨이브에서 BOSS_AHEAD웨이브 뒤까지 오면 오른쪽에 미리 알린다(참고 게임과 같다).
   // 정비 중이면 곧 열릴 이번 웨이브도 보고, 싸우는 중이면 이번 웨이브 우두머리는 이미 전장에 있어 다음 웨이브부터 본다.
   let bossWave = plan ? s.wave : s.wave + 1;
-  while (bossWave < s.wave + BOSS_AHEAD && bossesOf(bossWave, s.difficulty).length === 0) bossWave++;
-  const bosses = bossWave <= s.waves || s.endless ? bossesOf(bossWave, s.difficulty) : [];
+  while (bossWave < s.wave + BOSS_AHEAD && bossesOf(bossWave, s.difficulty, s.chapter).length === 0) bossWave++;
+  const bosses = bossWave <= s.waves || s.endless ? bossesOf(bossWave, s.difficulty, s.chapter) : [];
   const nextTrait = nextCls ? waveTrait(s, nextWave) : null;
   const nowTrait = battling ? waveTrait(s, s.wave) : null;
   const nextChip = (cls: string) => nextCls && against && (
@@ -1494,15 +1496,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           {s.awakened.length > 0 && <span className="td-res td-res-awake" title="각성한 장수"><span className="td-chip-label">각성</span><b>{s.awakened.length}</b></span>}
         </div>
 
-        <div className="td-wave" data-faction={factionOf(s.wave).id} data-phase={battling ? 'battle' : 'plan'}>
+        <div className="td-wave" data-faction={factionOf(s.wave, s.chapter).id} data-phase={battling ? 'battle' : 'plan'}>
           {inExtra(s)
-            ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty)}</span></h1>
-            : <h1><b key={s.wave} className="td-wave-n">{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty)}</span>{nowTrait && <em className="td-wave-trait" title={nowTrait.text}>{nowTrait.name}</em>}</h1>}
+            ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty, s.chapter)}</span></h1>
+            : <h1><b key={s.wave} className="td-wave-n">{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty, s.chapter)}</span>{nowTrait && <em className="td-wave-trait" title={nowTrait.text}>{nowTrait.name}</em>}</h1>}
           {/* 판이 길어(110웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
           <ol className="td-scroll" aria-hidden="true" style={{ '--td-march': ((inExtra(s) ? s.wave - s.waves - 1 : s.wave - 1) % BOSS_EVERY) / (BOSS_EVERY - 1) } as CSSProperties}>
             {Array.from({ length: BOSS_EVERY }, (_, i) => (inExtra(s) ? s.wave - ((s.wave - s.waves - 1) % BOSS_EVERY) : s.wave - ((s.wave - 1) % BOSS_EVERY)) + i).map(w => (
-              <li key={w} data-done={w < s.wave || undefined} data-now={w === s.wave || undefined} data-boss={bossesOf(w, s.difficulty).length > 0 || undefined}>
-                {bossesOf(w, s.difficulty).length > 0 && <SkullIcon size={11} weight="fill" />}
+              <li key={w} data-done={w < s.wave || undefined} data-now={w === s.wave || undefined} data-boss={bossesOf(w, s.difficulty, s.chapter).length > 0 || undefined}>
+                {bossesOf(w, s.difficulty, s.chapter).length > 0 && <SkullIcon size={11} weight="fill" />}
               </li>
             ))}
           </ol>
@@ -1560,7 +1562,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             </div>
           ) : hint && !dragging && <p className="td-hint">{hint}</p>}
           {waveCall !== null && (
-            <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty).map(k => ENEMIES[k].name)}
+            <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty, s.chapter).map(k => ENEMIES[k].name)}
               trait={(t => (t ? `전황 「${t.name}」 · ${t.text}` : undefined))(waveTrait(s, waveCall))}
               hold={paused || help || awakenQueue.length > 0 || arrive !== null} onDone={endWaveCall} />
           )}
@@ -1844,7 +1846,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           <ResultPanel
             titleId={resultTitle}
             eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제${chapterOf(s).id}장 ${chapterOf(s).name}`}
-            headline={s.phase === 'won' ? (s.difficulty === 'quick' ? '장각을 쓰러뜨렸습니다. 황건 토벌!' : '맹획을 쓰러뜨렸습니다. 난세 평정!')
+            headline={s.phase === 'won' ? chapterOf(s).win[s.difficulty === 'quick' ? 'quick' : 'full']
               : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
               : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
             score={{ value: scoreOf(s), unit: '점' }}

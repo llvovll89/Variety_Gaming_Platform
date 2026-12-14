@@ -114,8 +114,15 @@ test('what can be merged: three of one grade, never a locked unit or an ancient 
 });
 
 test('every enemy kind has a generated sheet with as many stars as it is drawn in', async () => {
-  const { readFileSync } = await import('node:fs');
+  const { existsSync, readFileSync } = await import('node:fs');
   for (const kind of Object.keys(D.ENEMIES)) {
+    // 적 시트가 아직 없는 우두머리(2장 화웅·여포·동탁)는 같은 인물의 아군 시트(대기·공격 두 줄)를 빌린다. 적 시트가 생기면 아래 검사를 받는다.
+    const stand = D.ENEMIES[kind].stand;
+    if (stand && !existsSync(`public/art/three-kingdoms-defense/units/enemy-${kind}.webp`)) {
+      const borrowed = readFileSync(`public/art/three-kingdoms-defense/units/${stand}.webp`);
+      assert.equal(((borrowed.readUInt32LE(21) >>> 14) & 0x3fff) + 1, 2 * 240, `${kind} borrows the ${stand} sheet`);
+      continue;
+    }
     // 모든 적은 따로 그린 시트(걷기 4 · 맞기 1 · 쓰러지기 3, 줄마다 240)가 있고, 못 읽을 때 쓸 코드 도트 차림도 있다.
     // 손실 없는 WebP(VP8L): 서명(0x2f) 뒤 14비트 너비, 14비트 높이.
     const drawn = readFileSync(`public/art/three-kingdoms-defense/units/enemy-${kind}.webp`);
@@ -914,6 +921,53 @@ test('the Hulao gate (chapter 2) holds enemies in a queue until it breaks, then 
   for (const e of old) assert.ok(e.d <= def.d + D.LAP - D.GATE_GAP + 1e-9, 'held again on the second lap');
   assert.equal(E.gateAhead(def.d, def.d), def.d + D.LAP, 'standing on the gate counts as past it');
   assert.equal(E.gateAhead(-2, def.d), def.d);
+});
+
+test('chapter 2 is 60 waves of Dong Zhuo troops: Hua Xiong at Sishui, Lü Bu at Hulao, Dong Zhuo last; the short run ends at Hua Xiong', () => {
+  for (const diff of ['easy', 'hard']) {
+    const s = E.newRun(diff, 1, 2);
+    assert.equal(s.waves, 60);
+    const bosses = [10, 20, 30, 40, 50, 60].map(w => D.bossesOf(w, diff, 2));
+    assert.deepEqual(bosses, [['guosi'], ['huaxiong'], ['liru'], ['lubu'], ['lijue', 'guosi'], ['dongzhuo']]);
+    for (let w = 1; w < 60; w++) assert.equal(D.bossesOf(w, diff, 2).length > 0, w % 10 === 0, `${diff} wave ${w}`);
+  }
+  assert.equal(E.newRun('quick', 1, 2).waves, 20);
+  assert.deepEqual([D.bossesOf(10, 'quick', 2), D.bossesOf(20, 'quick', 2)], [['lijue', 'guosi'], ['huaxiong']]);
+  // 모든 웨이브가 동탁군이고, 자리 이름으로 불린다.
+  for (let w = 1; w <= 70; w++) assert.equal(D.factionOf(w, 2).id, 'dong');
+  for (const cls of D.CLASS_ORDER) assert.match(D.enemyKindOf(cls, 1, 2), /^dong-/);
+  assert.equal(D.waveName(5, 'easy', 2), '사수관 5진');
+  assert.equal(D.waveName(25, 'easy', 2), '호뢰관 25진');
+  assert.equal(D.waveName(45, 'easy', 2), '낙양 45진');
+  assert.equal(D.waveName(20, 'easy', 2), '사수관의 화웅');
+  assert.equal(D.waveName(40, 'easy', 2), '호뢰관의 여포');
+  assert.equal(D.waveName(60, 'easy', 2), '상국 동탁');
+  assert.equal(D.waveName(50, 'easy', 2), '이각·곽사 출진');
+  assert.equal(D.waveName(20, 'quick', 2), '사수관의 화웅');
+  // 추가 웨이브: 열째마다 이각·곽사, 스무째마다 동탁까지.
+  assert.deepEqual(D.bossesOf(70, 'easy', 2), ['lijue', 'guosi']);
+  assert.deepEqual(D.bossesOf(80, 'easy', 2), ['lijue', 'guosi', 'dongzhuo']);
+  assert.equal(D.waveName(80, 'easy', 2), '이각·곽사·동탁 재기');
+  // 후반 가중은 그 장의 마지막 웨이브에서 (1 + late)배가 된다. 곡선은 1장과 같다.
+  assert.equal(D.hpScale(30, 'hard', 2), D.hpScale(30, 'hard'));
+  assert.ok(Math.abs(D.hpScale(60, 'hard', 2) / D.hpScale(60, 'hard') - (1 + D.DIFFICULTIES.hard.late) / (1 + D.DIFFICULTIES.hard.late * (10 / 60))) < 1e-9, 'the late weight is full on wave 60');
+  // 마지막 웨이브 뒤에는 1장과 같은 기울기로 잇는다: 2장 61→70웨이브의 늘어남이 1장 같은 웨이브와 비슷하다(1/10씩 이어 오르지 않는다).
+  for (const diff of ['easy', 'hard']) {
+    const ch2 = D.hpScale(70, diff, 2) / D.hpScale(60, diff, 2), ch1 = D.hpScale(70, diff) / D.hpScale(60, diff);
+    assert.ok(ch2 < ch1 * 1.1, `${diff}: extra waves of chapter 2 grow ${ch2.toFixed(2)}x, chapter 1 ${ch1.toFixed(2)}x`);
+    assert.ok(D.hpScale(61, diff, 2) > D.hpScale(60, diff, 2));
+  }
+  // 1장은 그대로다.
+  for (const w of [1, 50, 80, 110, 130]) assert.equal(D.hpScale(w, 'hard', 1), D.hpScale(w, 'hard'));
+  assert.equal(D.waveName(110, 'easy'), '남만왕 맹획');
+  assert.equal(D.waveName(30, 'quick'), '천공장군 장각');
+  assert.equal(D.modeOf('easy', 2).text.startsWith('60웨이브'), true);
+  assert.equal(D.modeOf('easy').text, D.DIFFICULTIES.easy.text);
+  // 2장 우두머리 셋은 적 시트가 생길 때까지 같은 인물의 아군 시트를 쓴다.
+  for (const k of ['huaxiong', 'lubu', 'dongzhuo']) assert.ok(D.ENEMIES[k].boss && D.UNIT_BY_ID[D.ENEMIES[k].stand], k);
+  // 한 판을 돌리면 그 장의 적만 나온다.
+  const s = E.newRun('easy', 9, 2);
+  for (const w of [1, 20, 40, 60]) for (const sp of E.makeWave(s, w)) assert.ok(sp.kind.startsWith('dong-') || D.ENEMIES[sp.kind].boss, `${w}: ${sp.kind}`);
 });
 
 test('a saved chapter 2 run keeps its gate, and a gate on a chapter without one is refused', () => {
