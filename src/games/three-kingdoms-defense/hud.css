@@ -1194,3 +1194,49 @@
 @media (pointer: coarse) { .td-premium .td-chapter { min-height: 34px; } }
 @media (max-width: 420px) { .td-premium .td-chapter-je { display: none; } .td-premium .td-chapter { padding-right: 7px; } }
 @media (prefers-reduced-motion: reduce) { .td-premium .td-chapter { transition: none; } }
+
+/* ── 위험 조건(v2.0 11단계): 난이도 설명 밑 한 줄 단추와 고르는 창. 평정해 본 사람에게만 보인다. ── */
+.td-premium .td-diffs legend:has(.td-risk-open) { display: flex; align-items: center; width: 100%; padding: 0; }
+.td-premium .td-risk-open {
+  position: relative; margin: -4px 0 -4px auto; letter-spacing: 0; display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 2px;
+  font: 600 12px/1 var(--p-sans); color: var(--p-text2); background: rgb(14 13 9 / 0.45); border: 1px dashed var(--p-metal); border-radius: 4px; cursor: pointer;
+}
+.td-premium .td-risk-open > span {
+  flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 2px; font: 800 11px var(--p-display);
+  color: #d9c9a0; background: #5b2a22; filter: saturate(0.4) brightness(0.8);
+}
+.td-premium .td-risk-open b { font: 700 12px var(--p-sans); color: var(--p-gold-hi); }
+.td-premium .td-risk-open[data-on] { color: var(--p-text); border-style: solid; border-color: rgb(178 58 50 / 0.6); }
+.td-premium .td-risk-open[data-on] > span { filter: none; }
+.td-premium .td-risk-open:hover { color: var(--p-text); border-color: var(--p-gold); }
+.td-premium .td-risk-open:focus-visible { outline: 2px solid var(--p-gold-hi); outline-offset: 2px; }
+/* 손가락 화면: 보이는 크기는 두고 누르는 자리만 위아래로 넓힌다. */
+@media (pointer: coarse) { .td-premium .td-risk-open::after { content: ''; position: absolute; inset: -7px -4px; } }
+
+.td-risk { --kit-dialog-width: 460px; --kit-pad: 16px; }
+.td-premium .td-risk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.td-premium .td-risk-head .kit-title { margin: 0; font: 700 21px var(--p-serif); color: var(--p-gold-hi); }
+.td-premium .td-risk-lead { margin: 6px 0 12px; font: 500 13px/1.5 var(--p-sans); color: var(--p-text2); word-break: keep-all; }
+.td-premium .td-risk-list { display: grid; gap: 6px; }
+.td-premium .td-risk-item {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px 6px 6px; text-align: left; cursor: pointer; color: var(--p-text);
+  background: var(--p-grain), linear-gradient(180deg, #2c2a22, #1b1c17); border: 1px solid var(--p-metal); border-radius: 4px; box-shadow: var(--p-edge);
+}
+.td-premium .td-risk-item[aria-pressed='true'] { border-color: var(--p-crimson-hi); box-shadow: var(--p-edge), 0 0 0 1px var(--p-crimson-hi), 0 0 14px rgb(178 58 50 / 0.25); }
+.td-premium .td-risk-item:focus-visible { outline: 2px solid var(--p-gold-hi); outline-offset: 2px; }
+.td-premium .td-risk-seal {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 3px; font: 800 15px var(--p-display); letter-spacing: 1px;
+  color: #d9c9a0; background: #5b2a22; box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.35), inset 0 0 0 3px rgb(216 189 124 / 0.3); filter: saturate(0.35) brightness(0.75);
+}
+.td-premium .td-risk-item[aria-pressed='true'] .td-risk-seal { filter: none; }
+.td-premium .td-risk-text { display: grid; gap: 2px; min-width: 0; }
+.td-premium .td-risk-text b { font: 700 14.5px var(--p-sans); }
+.td-premium .td-risk-text span { font: 500 12.5px var(--p-sans); color: var(--p-text2); }
+.td-premium .td-risk-score { margin-left: auto; flex: none; font: 700 12.5px var(--p-sans); color: var(--p-text2); }
+.td-premium .td-risk-item[aria-pressed='true'] .td-risk-score { color: var(--p-gold-hi); }
+.td-premium .td-risk-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.td-premium .td-risk-foot p { margin: 0 auto 0 0; font: 500 13px var(--p-sans); color: var(--p-text2); }
+.td-premium .td-risk-foot p b { color: var(--p-gold-hi); font-size: 15px; }
+.td-premium .td-risk-foot :is(.td-primary, .td-secondary) { width: auto; min-height: 40px; padding: 0 16px; font-size: 14px; }
+@media (max-width: 420px) { .td-premium .td-risk-foot { flex-wrap: wrap; } .td-premium .td-risk-foot p { flex-basis: 100%; } }
+@media (prefers-reduced-motion: reduce) { .td-premium :is(.td-risk-item, .td-risk-open) { transition: none; } }

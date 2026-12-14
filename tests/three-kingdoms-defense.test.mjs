@@ -979,6 +979,67 @@ test('chapter 2 is 60 waves of Dong Zhuo troops: Hua Xiong at Sishui, Lü Bu at 
   for (const w of [1, 20, 40, 60]) for (const sp of E.makeWave(s, w)) assert.ok(sp.kind.startsWith('dong-') || D.ENEMIES[sp.kind].boss, `${w}: ${sp.kind}`);
 });
 
+test('risks make the run harder and score more: castle, wave gold, enemy hp and speed, boss hp; saves keep them, the daily run never has them', async () => {
+  const R = await load('src/games/three-kingdoms-defense/resume.ts');
+  const plain = E.newRun('easy', 3);
+  assert.equal(plain.risks, undefined, 'a run without risks stores none');
+  assert.equal(D.riskScore(undefined), 1);
+  const all = E.newRun('easy', 3, 1, D.RISK_IDS);
+  assert.deepEqual(all.risks, D.RISK_IDS);
+  // 허물어진 성: 성 HP 절반.
+  assert.equal(all.maxHp, Math.round(plain.maxHp * D.RISK_CASTLE));
+  assert.equal(all.hp, all.maxHp);
+  // 점수: 켠 조건의 몫을 더한 배수.
+  assert.equal(D.riskScore(['armor', 'ruin']), 1 + D.RISKS.armor.score + D.RISKS.ruin.score);
+  assert.equal(D.riskMultText(['armor', 'ruin']), `×${(1 + D.RISKS.armor.score + D.RISKS.ruin.score).toFixed(2).replace(/0$/, '')}`);
+  for (const s of [plain, all]) { s.wave = 12; s.stats.kills = 345; }
+  assert.equal(E.scoreOf(all), Math.round(E.scoreOf(plain) * D.riskScore(D.RISK_IDS)));
+  // 군량난: 웨이브 군자금이 줄어든다. 두 판을 2웨이브로 넘겨 견준다.
+  const income = risks => {
+    const s = E.newRun('easy', 3, 1, risks);
+    E.startBattle(s);
+    E.step(s, 0.5);
+    const before = s.gold;
+    assert.equal(E.callNext(s), true);
+    return s.gold - before;
+  };
+  const full = D.waveIncome(2);
+  assert.ok(full > 0);
+  assert.equal(income([]) - income(['famine']), full - Math.round(full * D.RISK_INCOME));
+  // 6웨이브부터 적이 나눠 들고 오는 웨이브 수당도 줄어든다.
+  const carried = risks => E.makeWave(E.newRun('easy', 3, 1, risks), 12).reduce((n, sp) => n + (sp.gold ?? 0), 0);
+  assert.ok(carried([]) > 0);
+  assert.equal(carried(['famine']), Math.round(carried([]) * D.RISK_INCOME));
+  // 철갑·폭군·강행군: 나온 적의 체력과 걸음.
+  const spawned = risks => {
+    const s = E.newRun('easy', 3, 1, risks);
+    s.wave = 10; s.phase = 'battle'; s.spawns = [{ kind: 'soldier', at: 0 }, { kind: 'zhangbao', at: 0 }]; s.spawnIdx = 0;
+    E.step(s, 0.01);
+    return s.enemies;
+  };
+  const [a, ab] = spawned([]), [b, bb] = spawned(['armor', 'tyrant', 'march']);
+  assert.ok(Math.abs(b.maxHp / a.maxHp - D.RISK_ENEMY_HP) < 1e-9, 'armor raises every enemy');
+  assert.ok(Math.abs(bb.maxHp / ab.maxHp - D.RISK_ENEMY_HP * D.RISK_BOSS_HP) < 1e-9, 'the tyrant raises bosses on top');
+  assert.equal(b.spx, D.RISK_SPEED);
+  assert.equal(a.spx, undefined, 'no speed change without a forced march');
+  // 저장본: 아는 조건만, 겹치지 않게, 오늘의 출진에는 없다.
+  assert.deepEqual(S.loadRun(JSON.stringify({ v: 7, run: all })).run.risks, D.RISK_IDS);
+  // 허물어진 성을 켠 판은 이어 해도 성이 절반 그대로다(옛 성 크기를 늘리는 이전 규칙에 걸리지 않는다).
+  const hurt = { ...all, hp: 30 };
+  const back = S.loadRun(JSON.stringify({ v: 7, run: hurt })).run;
+  assert.deepEqual([back.hp, back.maxHp], [30, all.maxHp]);
+  assert.ok(S.loadRun(JSON.stringify({ v: 7, run: plain })), 'a run without risks loads');
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...all, risks: ['armor', 'armor'] } })), null, 'no doubles');
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...all, risks: ['curse'] } })), null, 'no unknown risks');
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...all, risks: [] } })), null, 'an empty list is not stored');
+  const daily = E.newDailyRun({ id: 'd', seed: 1, goal: 20 });
+  assert.equal(daily.risks, undefined);
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...daily, risks: ['armor'] } })), null, 'the daily run has no risks');
+  // 이어하기 글.
+  assert.match(R.runSummary(all, '쉬움'), /^쉬움 · 위험 5 · /);
+  assert.doesNotMatch(R.runSummary(plain, '쉬움'), /위험/);
+});
+
 test('a saved chapter 2 run keeps its gate, and a gate on a chapter without one is refused', () => {
   const two = E.newRun('easy', 5, 2);
   const one = E.newRun('easy', 5);

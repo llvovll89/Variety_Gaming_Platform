@@ -9,6 +9,7 @@
 //   ... --chhp=1.2,1.3,1      그 장의 쉬움·어려움·단판 체력 배수(CHAPTERS[n].modes[*].hp)를 잠깐 바꿔 재 본다
 //   ... --chlate=1,1.5        그 장의 쉬움·어려움 후반 가중(CHAPTERS[n].modes[*].late)
 //   ... --gate=100            그 장 관문의 HP를 잠깐 바꿔 재 본다
+//   ... --risks=armor,ruin    위험 조건을 켜고 잰다(RISKS의 id)
 //   ... --hist                판이 끝난 웨이브를 열 웨이브 묶음으로 센다(어디서 지는지 보기)
 // 테스트의 밸런스 기준(씨앗 1~8 쉬움 1~5승, 1~6 어려움 2승 이하)은 표본이 작아 흔들리므로, 바꿀 땐 이걸로 60판 이상 본다.
 import { build } from 'esbuild';
@@ -58,6 +59,8 @@ const chhp = flag('chhp')?.split(',').map(Number);
 if (chhp) ['easy', 'hard', 'quick'].forEach((d, i) => { const m = D.CHAPTERS[chapter].modes?.[d]; if (m && chhp[i]) m.hp = chhp[i]; });
 const chlate = flag('chlate')?.split(',').map(Number);
 if (chlate) ['easy', 'hard'].forEach((d, i) => { const m = D.CHAPTERS[chapter].modes?.[d]; if (m && chlate[i] !== undefined) m.late = chlate[i]; });
+const risks = flag('risks')?.split(',').filter(Boolean) ?? [];
+for (const r of risks) if (!D.RISKS[r]) throw new Error(`모르는 위험 조건: ${r}`);
 const gateHp = flag('gate');
 if (gateHp && D.CHAPTERS[chapter].gate) D.CHAPTERS[chapter].gate.hp = Number(gateHp);
 for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
@@ -65,7 +68,7 @@ for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
   let wins = 0;
   const reached = [], minutes = [];
   for (let seed = 1; seed <= n; seed++) {
-    const s = bot(diff, seed, chapter);
+    const s = bot(diff, seed, chapter, risks);
     if (s.phase === 'won') { wins++; minutes.push(s.time / 60); } // 웨이브가 쉬지 않고 이어져 s.time이 곧 ×1 전투 시간
     reached.push(s.phase === 'won' ? s.waves + 1 : s.wave);
   }
@@ -75,5 +78,5 @@ for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
     for (const w of reached) { const k = Math.floor((w - 1) / 10) * 10 + 1; bins[k] = (bins[k] ?? 0) + 1; }
     console.log(`  ${diff} 끝난 웨이브: ${Object.entries(bins).map(([k, c]) => `${k}~${Number(k) + 9}: ${c}`).join(' · ')}`);
   }
-  console.log(`${chapter > 1 ? `${chapter}장 ` : ""}${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 바탕 ${D.DIFFICULTIES[diff].hp} · 증가 ${D.DIFFICULTIES[diff].growth}+${D.DIFFICULTIES[diff].quad}n²+${D.DIFFICULTIES[diff].cube}n³${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
+  console.log(`${chapter > 1 ? `${chapter}장 ` : ""}${risks.length ? `[${risks.join('+')}] ` : ''}${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 바탕 ${D.DIFFICULTIES[diff].hp} · 증가 ${D.DIFFICULTIES[diff].growth}+${D.DIFFICULTIES[diff].quad}n²+${D.DIFFICULTIES[diff].cube}n³${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
 }

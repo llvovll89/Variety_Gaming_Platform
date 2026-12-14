@@ -42,7 +42,7 @@ import {
   COLS, BENCH, BIOS, bossesOf, CLASS_ORDER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MYTH_COUNT, ROLES, skillOf, describeSynergy, synergyAmount, UNIFY_MIN, ULTIMATES,
   UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, BOON_BY_ID, MYTH_GRADE, baseGrade, upgradeGroupOf, waveName, type Difficulty, type EnemyKind, type Grade,
-  CHAPTERS, CHAPTER_IDS, chapterMode, chapterOf, chapterOpen, modeOf, type ChapterId,
+  CHAPTERS, CHAPTER_IDS, chapterMode, chapterOf, chapterOpen, modeOf, type ChapterId, RISK_IDS, RISKS, riskMultText, type RiskId,
 } from './data';
 import {
   analyze, chooseBoon, waveTrait, mergeCost, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, draw as drawUnit, extraOf, fieldFull,
@@ -57,6 +57,7 @@ import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, BOSS_AHEAD, 
 import { HELP_PAGES } from './helpPages';
 /** 도감은 처음 열 때 받아 온다(메뉴·판을 그리는 데는 필요 없다). */
 const Codex = lazy(() => import('./Codex').then(m => ({ default: m.Codex })));
+const RiskDialog = lazy(() => import('./RiskDialog').then(m => ({ default: m.RiskDialog })));
 import { MENU_ARMY, MENU_FOES, MenuScene } from './MenuScene';
 import './defense.css';
 import './hud.css';
@@ -70,6 +71,9 @@ const COACH_STEPS = 4;
 const AUTO_KEY = gameStorageKey(GAME_ID, 'autoMerge');
 /** 자동 합성이 합치는 등급(병사: 일반·숙련·정예). 장수는 사람이 고른다. */
 const AUTO_GRADES: Grade[] = [0, 1, 2];
+const RISK_KEY = gameStorageKey(GAME_ID, 'risks');
+/** 지난번에 켠 위험 조건(쉼표로 이은 id). 모르는 id는 버린다. */
+const readRisks = (): RiskId[] => { const ids = (safeGetItem(RISK_KEY) ?? '').split(','); return RISK_IDS.filter(r => ids.includes(r)); };
 const readDifficulty = (): Difficulty => { const d = safeGetItem(DIFF_KEY); return d === 'hard' || d === 'quick' ? d : 'easy'; };
 /** 빠르기: F나 단추를 누를 때마다 돈다. */
 const SPEEDS = [1, 2, 3] as const;
@@ -190,6 +194,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [difficulty, setDifficulty] = useState<Difficulty>(() => (resumed && !resumed.run.daily ? resumed.run.difficulty : readDifficulty()));
   /** 메뉴에서 고른 장. 난이도처럼 이어 한 판의 장을 따른다(「다시 출진」이 같은 장으로 열리게). */
   const [chapter, setChapter] = useState<ChapterId>(() => (resumed && !resumed.run.daily ? resumed.run.chapter ?? 1 : 1));
+  /** 켠 위험 조건. 한 번이라도 평정해야 메뉴에 보이고 붙는다(riskOpen). 지난번 고른 것을 기억한다. */
+  const [risks, setRisks] = useState<RiskId[]>(() => (resumed && !resumed.run.daily ? resumed.run.risks ?? [] : readRisks()));
+  const [riskPick, setRiskPick] = useState(false);
+  const riskOpen = (meta.games[GAME_ID]?.wins ?? 0) > 0;
   const [screen, setScreen] = useState<'menu' | 'playing'>(resumed ? 'playing' : 'menu');
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion(v => v + 1), []);
@@ -363,15 +371,16 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (challenge) run.current = newDailyRun(challenge);
     else {
       // 아직 열 수 없는 장(준비 중)은 메뉴가 출진을 막지만, 혹시 들어와도 1장으로 연다.
-      run.current = newRun(difficulty, newSeed(), CHAPTERS[chapter].ready ? chapter : 1);
+      run.current = newRun(difficulty, newSeed(), CHAPTERS[chapter].ready ? chapter : 1, riskOpen ? risks : []);
       safeSetItem(DIFF_KEY, difficulty);
+      safeSetItem(RISK_KEY, risks.join(','));
     }
     setDailyArmed(false);
     setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
     refresh();
-  }, [difficulty, chapter, play, refresh]);
+  }, [difficulty, chapter, risks, riskOpen, play, refresh]);
   /** 결과 창의 「다시 출진」: 오늘의 출진이었으면 오늘의 판을 처음부터. */
   const again = useCallback(() => start(run.current?.daily ? records.daily() ?? undefined : undefined), [start, records]);
 
@@ -387,7 +396,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (got.run.daily && clearedOf(got.run) >= got.run.daily.goal) goalSaid.current = got.run;
     if (got.run.phase === 'won') reported.current = { run: got.run, endless: false };
     // 오늘의 출진은 그날 정한 난이도(1장)라 메뉴에서 고른 난이도·장을 바꾸지 않는다
-    if (!got.run.daily) { setDifficulty(got.run.difficulty); setChapter(got.run.chapter ?? 1); }
+    if (!got.run.daily) { setDifficulty(got.run.difficulty); setChapter(got.run.chapter ?? 1); setRisks(got.run.risks ?? []); }
     setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
@@ -1286,8 +1295,18 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               </div>
             )}
             {/* 공용 DifficultyPicker는 단추마다 글 한 줄과 작은 메모만 받는다. 易·難 인장과 설명이 있는 카드라 직접 짠다. */}
-            {live && <fieldset className="td-diffs">
-              <legend>난이도</legend>
+            {live && <fieldset className="td-diffs" aria-label="난이도">
+              <legend>
+                난이도
+                {/* 위험 조건: 평정해 본 사람에게만. 「난이도」 줄 오른쪽 끝에 작게 둔다(메뉴 높이를 늘리지 않게). 켠 것이 있으면 수와 점수 배수. */}
+                {riskOpen && (
+                  <button type="button" className="td-risk-open" data-on={risks.length > 0 || undefined} onClick={() => setRiskPick(true)}
+                    aria-label={risks.length ? `위험 조건 ${risks.map(r => RISKS[r].name).join(', ')}, 점수 ${riskMultText(risks)}. 바꾸기` : '위험 조건 켜기'}>
+                    <span lang="zh-Hant" aria-hidden="true">險</span>
+                    {risks.length ? <>위험 {risks.length} <b>{riskMultText(risks)}</b></> : '위험 조건'}
+                  </button>
+                )}
+              </legend>
               {(Object.keys(DIFFICULTIES) as Difficulty[]).map(id => {
                 const d = DIFFICULTIES[id];
                 return (
@@ -1329,6 +1348,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         </main>
         {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
         {codex && <Suspense fallback={null}><Codex onClose={() => setCodex(false)} /></Suspense>}
+        {riskPick && <Suspense fallback={null}><RiskDialog risks={risks} onChange={setRisks} onClose={() => setRiskPick(false)} /></Suspense>}
       </div>
     );
   }
@@ -1845,7 +1865,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <GameDialog labelledBy={resultTitle} onClose={toMenu} className={s.phase === 'won' ? 'td-result' : s.endless ? 'td-result td-result-end' : 'td-result td-result-lose'}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제${chapterOf(s).id}장 ${chapterOf(s).name}`}
+            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제${chapterOf(s).id}장 ${chapterOf(s).name}${s.risks?.length ? ` · 위험 ${s.risks.length}` : ''}`}
             headline={s.phase === 'won' ? chapterOf(s).win[s.difficulty === 'quick' ? 'quick' : 'full']
               : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
               : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
@@ -1859,6 +1879,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               { label: '각성 장수', wide: true, value: <ResultChips items={s.awakened.map(id => UNIT_BY_ID[id].name)} /> },
               { label: '연의 사건', wide: true, value: <ResultChips items={s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name)} /> },
               { label: '펼친 진형', wide: true, value: <ResultChips items={s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name)} /> },
+              ...(s.risks?.length ? [{ label: `위험 조건 · 점수 ${riskMultText(s.risks)}`, wide: true, value: <ResultChips items={s.risks.map(r => RISKS[r].name)} /> }] : []),
               { label: '고른 책략', wide: true, value: <ResultChips items={Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`)} /> },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}

@@ -1070,6 +1070,32 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   quick: { id: 'quick', name: '단판', seal: '速', waves: 30, castle: 100, hp: QUICK_HP, ...CURVE, late: 0, count: 2, score: 1, text: '30웨이브 · 황건적 장각까지. 짧게 한 판.', minutes: '10~15', finale: { boss: 'zhangjiao', pair: ['zhangbao', 'zhangliang'] } },
 };
 /**
+ * 위험 조건(v2.0 11단계, 리스크 조합): 판을 열 때 골라 켜고, 켠 만큼 점수를 더 받는다(점수 × (1 + 켠 것들의 score 합)).
+ * 평정한 뒤 다시 할 이유를 주려는 것이라 한 번이라도 평정한 사람에게만 메뉴에 보인다. 오늘의 출진에는 붙지 않는다.
+ * 값과 점수 몫은 봇으로 잰 승률 하락에 맞췄다(1장 쉬움 100판, 끈 판 24%): 철갑 13%·강행군 12%·폭군 12%·군량난 10%는 +25%,
+ * 허물어진 성 16%는 +15%. 다섯을 다 켜면 점수 ×2.15.
+ */
+export type RiskId = 'armor' | 'march' | 'ruin' | 'famine' | 'tyrant';
+export interface RiskDef { id: RiskId; name: string; hanja: string; text: string; score: number }
+export const RISKS: Record<RiskId, RiskDef> = {
+  armor: { id: 'armor', name: '철갑', hanja: '鐵甲', text: '적 체력 +15%', score: 0.25 },
+  march: { id: 'march', name: '강행군', hanja: '強行', text: '적 걸음 +15%', score: 0.25 },
+  tyrant: { id: 'tyrant', name: '폭군', hanja: '暴君', text: '우두머리 체력 +60%', score: 0.25 },
+  ruin: { id: 'ruin', name: '허물어진 성', hanja: '廢城', text: '성 HP 절반', score: 0.15 },
+  famine: { id: 'famine', name: '군량난', hanja: '兵糧', text: '웨이브 군자금 −25%', score: 0.25 },
+};
+export const RISK_IDS = Object.keys(RISKS) as RiskId[];
+/** 위험 조건의 세기(엔진이 쓴다). */
+export const RISK_ENEMY_HP = 1.15;
+export const RISK_SPEED = 1.15;
+export const RISK_CASTLE = 0.5;
+export const RISK_INCOME = 0.75;
+export const RISK_BOSS_HP = 1.6;
+/** 켠 위험 조건들의 점수 배수. */
+export const riskScore = (risks: readonly RiskId[] | undefined) => 1 + (risks ?? []).reduce((n, r) => n + RISKS[r].score, 0);
+/** 점수 배수 글: 「×1.5」, 「×1.25」. */
+export const riskMultText = (risks: readonly RiskId[] | undefined) => `×${riskScore(risks).toFixed(2).replace(/0$/, '')}`;
+/**
  * 장(章, v2.0). 장마다 적·우두머리·전장이 다르고 기록(최고 점수)도 따로 남는다. 1장은 예전 기록 이름('campaign'·'endless')을 그대로 쓴다.
  * 앞 장(after)을 평정해야 열린다. ready가 false인 장은 아직 웨이브가 없어 메뉴에 「준비 중」으로만 보이고 출진할 수 없다.
  * 2장 반동탁 연합은 v2.0 10단계(밸런스)에서 열었다.
