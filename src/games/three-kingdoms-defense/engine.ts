@@ -2,7 +2,7 @@ import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
   START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
-  type Buff, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
+  type Buff, type ChapterId, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
 
@@ -71,6 +71,8 @@ export type Phase = 'plan' | 'battle' | 'won' | 'lost';
 export interface RunState {
   seed: number;
   difficulty: Difficulty;
+  /** 장(CHAPTERS). 장이 생기기 전(2026-12-14)에 저장한 판에는 없어 1장이다. */
+  chapter?: ChapterId;
   /** 이 판의 마지막 웨이브(난이도가 정한다). 평정한 뒤 추가 웨이브를 이어 가면 wave가 이보다 커진다. */
   waves: number;
   /** 평정한 뒤 추가 웨이브를 이어 가는 중인가. */
@@ -175,10 +177,10 @@ export const onGrid = (s: RunState) => s.grid.filter((x): x is Unit => x !== nul
 export const unitValue = (unit: Pick<Unit, 'id' | 'grade'>) => (unit.grade === MYTH_GRADE ? SELL_VALUE[baseGrade(unit)] * MYTH_COUNT : SELL_VALUE[unit.grade]);
 
 /** 판을 새로 연다. */
-export function newRun(difficulty: Difficulty, seed: number): RunState {
+export function newRun(difficulty: Difficulty, seed: number, chapter: ChapterId = 1): RunState {
   const d = DIFFICULTIES[difficulty];
   return {
-    seed, difficulty, waves: d.waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
+    seed, difficulty, chapter, waves: d.waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), awakened: [], drops: [], upgrades: UPGRADE_GROUPS.map(() => 0),
     time: 0, spawns: [], spawnIdx: 0, enemies: [], techAt: {}, fx: [], boosts: [], notes: [],
     nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestGrade: 0, bosses: 0 }, dealt: {},

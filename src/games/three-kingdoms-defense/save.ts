@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BOON_BY_ID, BENCH, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
+import { BOON_BY_ID, BENCH, CHAPTERS, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -58,6 +58,8 @@ const validTier = (x: unknown) => {
   return (tier === undefined || (Number.isInteger(tier) && (tier as number) >= 0 && (tier as number) < ENEMY_TIERS.length))
     && (cls === undefined || (typeof cls === 'string' && has(ROLES, cls)));
 };
+/** 장. 없으면 1장(장이 생기기 전 저장본). 아직 열리지 않은 장(ready가 아닌 장)의 판은 버린다. */
+const validChapter = (x: unknown) => x === undefined || Object.values(CHAPTERS).some(c => c.id === x && c.ready);
 const slots = (x: unknown, length: number) => Array.isArray(x) && x.length === length && x.every(u => u === null || validUnit(u));
 
 /** 저장본을 읽는다. 없거나 깨졌거나 성이 뚫린 판이면 null. */
@@ -71,7 +73,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   delete (run as { factions?: unknown }).factions;
   // 대기열이 6칸이던 때(2026-12-07 이전) 저장한 판은 빈 칸을 붙여 9칸으로 늘린다.
   if (Array.isArray(run.bench) && run.bench.length < BENCH) run.bench = [...run.bench, ...Array(BENCH - run.bench.length).fill(null)];
-  const ok = has(DIFFICULTIES, run.difficulty) && typeof run.phase === 'string' && PHASES.has(run.phase)
+  const ok = has(DIFFICULTIES, run.difficulty) && validChapter(run.chapter) && typeof run.phase === 'string' && PHASES.has(run.phase)
     && num(run.seed) && num(run.wave) && num(run.waves) && run.wave >= 1 && (run.wave <= run.waves || run.endless === true)
     && (run.endless === undefined || typeof run.endless === 'boolean') && (run.cleared === undefined || typeof run.cleared === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))
     && num(run.gold) && num(run.hp) && num(run.maxHp) && run.hp > 0 && num(run.planLeft) && num(run.time)

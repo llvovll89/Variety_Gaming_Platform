@@ -1046,6 +1046,34 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   // 본편 곡선으로는 30웨이브가 너무 쉬워 바탕 체력을 올렸다(QUICK_HP, 봇으로 맞춘다). 후반 가중은 쓰지 않는다(LATE_FROM보다 짧다).
   quick: { id: 'quick', name: '단판', seal: '速', waves: 30, castle: 100, hp: QUICK_HP, ...CURVE, late: 0, count: 2, score: 1, text: '30웨이브 · 황건적 장각까지. 짧게 한 판.', minutes: '10~15', finale: { boss: 'zhangjiao', pair: ['zhangbao', 'zhangliang'] } },
 };
+/**
+ * 장(章, v2.0). 장마다 적·우두머리·전장이 다르고 기록(최고 점수)도 따로 남는다. 1장은 예전 기록 이름('campaign'·'endless')을 그대로 쓴다.
+ * 앞 장(after)을 평정해야 열린다. ready가 false인 장은 아직 웨이브가 없어 메뉴에 「준비 중」으로만 보이고 출진할 수 없다.
+ * 2장 반동탁 연합은 호뢰관 관문·화웅·여포·동탁을 얹는 다음 단계에서 ready를 켠다.
+ */
+export type ChapterId = 1 | 2;
+export interface ChapterDef { id: ChapterId; name: string; hanja: string; ready: boolean; after?: ChapterId; /** 메뉴 소개(1장은 난이도의 웨이브 수를 넣어 메뉴가 쓴다). */ lead?: string }
+export const CHAPTERS: Record<ChapterId, ChapterDef> = {
+  1: { id: 1, name: '난세 평정', hanja: '亂世', ready: true },
+  2: { id: 2, name: '반동탁 연합', hanja: '討董', ready: false, after: 1, lead: '제후들과 연합군을 꾸려 호뢰관을 지키는 동탁군을 깨뜨리고 낙양으로 가요.' },
+};
+export const CHAPTER_IDS = Object.keys(CHAPTERS).map(Number) as ChapterId[];
+/** 판의 장. 장이 생기기 전에 저장한 판에는 없어 1장이다. */
+export const chapterOf = (run: { chapter?: ChapterId }): ChapterDef => CHAPTERS[run.chapter ?? 1];
+/** 기록 이름. 본편은 'campaign', 평정 뒤 추가 웨이브는 'endless'이고, 2장부터는 뒤에 장 번호를 붙인다(예: 'campaign-2'). */
+export const chapterMode = (chapter: ChapterId, kind: 'campaign' | 'endless') => (chapter === 1 ? kind : `${kind}-${chapter}`);
+/**
+ * 그 장을 평정했나. 지금은 1장뿐이라 기록의 최고 넘긴 웨이브(peaks.waves)로 본다: 쉬움·어려움 110웨이브를 모두 넘긴 판이 있으면 평정이다
+ * (단판은 30웨이브라 들지 않는다). 업적 「난세 평정」과 같은 기준이라, 장 고르기가 생기기 전에 평정한 사람도 2장이 열린다.
+ */
+export const chapterCleared = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) =>
+  chapter === 1 && (peaks?.waves ?? 0) >= DIFFICULTIES.easy.waves;
+/** 그 장에 들어갈 수 있나(앞 장을 평정했나). */
+export const chapterOpen = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) => {
+  const after = CHAPTERS[chapter].after;
+  return after === undefined || chapterCleared(after, peaks);
+};
+
 /** 그 난이도의 마지막 우두머리와, 그 앞 우두머리 웨이브에 함께 나오는 둘. */
 export const finaleOf = (diff: Difficulty) => DIFFICULTIES[diff].finale ?? { boss: FINAL_BOSS, pair: FINAL_PAIR };
 
