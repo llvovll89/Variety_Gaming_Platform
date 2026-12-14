@@ -486,7 +486,9 @@ export function analyze(s: RunState): Analysis {
   const map = (stat: SynergyStat) => synergies.filter(x => x.stat === stat).reduce((sum, x) => sum + x.amount, 0);
 
   const formations: Analysis['formations'] = [];
+  const chapter = s.chapter ?? 1;
   for (const f of FORMATIONS) {
+    if (f.chapter && f.chapter !== chapter) continue;
     search: for (let c = COLS - 1; c >= 0; c--) for (let r = 0; r < ROWS; r++) {
       const cells = f.cells.map(([dr, dc]) => [r + dr, c + dc] as [number, number]);
       if (cells.every(([rr, cc]) => rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && s.grid[gridIndex(rr, cc)])) {
@@ -496,7 +498,7 @@ export function analyze(s: RunState): Analysis {
     }
   }
 
-  const events = EVENTS.filter(e => e.members.every(id => ids.has(id))).map(e => e.id);
+  const events = EVENTS.filter(e => (!e.chapter || e.chapter === chapter) && e.members.every(id => ids.has(id))).map(e => e.id);
   const active = events.filter(id => !EVENTS.find(e => e.id === id)!.blockedBy || !events.includes(EVENTS.find(e => e.id === id)!.blockedBy!));
 
   const boon = boonBuff(s);
@@ -512,7 +514,7 @@ export function analyze(s: RunState): Analysis {
     for (const f of formations) {
       if (!f.cells.some(([rr, cc]) => rr === r && cc === c)) continue;
       const buff = FORMATIONS.find(x => x.id === f.id)!.buff;
-      b.atk += buff.atk ?? 0; b.speed += buff.speed ?? 0; b.range += buff.range ?? 0;
+      b.atk += buff.atk ?? 0; b.speed += buff.speed ?? 0; b.range += buff.range ?? 0; b.boss += buff.boss ?? 0;
     }
     buffs.set(unit.uid, b);
   }

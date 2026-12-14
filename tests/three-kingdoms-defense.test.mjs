@@ -425,10 +425,37 @@ test('story events: the oath, and the chain stratagem calming the betrayal', () 
   assert.deepEqual(E.analyze(t).events, ['chain'], 'with Diaochan the betrayal never fires');
 });
 
+test('chapter 2 events and the square formation happen only in chapter 2', () => {
+  const stand = (chapter, ids) => {
+    const s = E.newRun('easy', 1, chapter);
+    ids.forEach((id, i) => place(s, id, Math.floor(i / 2), 5 + (i % 2)));
+    return s;
+  };
+  // 관우·조조(온주참화웅), 원소·조조·손견(반동탁 연합), 유비·관우·장비(삼영전여포)는 2장에서만.
+  for (const ev of D.EVENTS.filter(e => e.chapter === 2)) {
+    assert.ok(ev.text.startsWith('2장에서만'), ev.id);
+    assert.ok(!E.analyze(stand(1, ev.members)).events.includes(ev.id), `${ev.id} not in chapter 1`);
+    assert.ok(E.analyze(stand(2, ev.members)).events.includes(ev.id), `${ev.id} in chapter 2`);
+  }
+  // 유비·관우·장비는 1장에서도 도원결의는 선다.
+  assert.ok(E.analyze(stand(1, ['liubei', 'guanyu', 'zhangfei'])).events.includes('peach'));
+  // 방진: 2×2 네모. 2장에서만 서고, 네 칸의 유닛이 우두머리에게 피해 +30%.
+  const square = D.FORMATIONS.find(f => f.id === 'square');
+  // 화면은 text의 마지막 조각을 효과로 쓴다.
+  for (const f of D.FORMATIONS) assert.match(f.text.split(' · ').at(-1), /[+-]\d+%/, f.id);
+  assert.equal(square.chapter, 2);
+  const four = ['troop-spear', 'troop-sword', 'troop-archer', 'troop-cavalry'];
+  const one = E.analyze(stand(1, four)), two = E.analyze(stand(2, four));
+  assert.ok(!one.formations.some(f => f.id === 'square'));
+  assert.ok(two.formations.some(f => f.id === 'square'));
+  const s2 = stand(2, four), boss = u => E.analyze(s2).buffs.get(u.uid).boss;
+  for (const u of E.onGrid(s2)) assert.ok(Math.abs(boss(u) - square.buff.boss) < 1e-9, `${u.id} boss buff`);
+});
+
 test('every story event but the emperor\'s favour casts a technique on its own clock while all its generals stand', async () => {
   const touched = e => e.hp < e.maxHp || e.stunUntil > 0 || e.slowUntil > 0 || (e.vulnUntil ?? 0) > 0 || e.burnUntil > 0;
-  const fire = members => {
-    const s = E.newRun('easy', 1);
+  const fire = (members, chapter = 1) => {
+    const s = E.newRun('easy', 1, chapter);
     s.betrayWave = s.wave; // 양부의 칼: 여포가 동탁을 베는 추첨은 이 웨이브에 이미 했다고 두어 동탁이 남게 한다
     members.forEach((m, i) => place(s, m, i < 7 ? 0 : D.ROWS - 1, i % 7));
     E.startBattle(s);
@@ -444,10 +471,10 @@ test('every story event but the emperor\'s favour casts a technique on its own c
   for (const ev of D.EVENTS) {
     if (ev.id === 'emperor') { assert.equal(ev.tech, undefined); continue; }
     assert.ok(ev.tech && ev.every >= 10 && ev.every <= 20, `${ev.id}: a technique every 10–20 s`);
-    assert.ok(fire(ev.members), `${ev.id}: the technique fires`);
+    assert.ok(fire(ev.members, ev.chapter), `${ev.id}: the technique fires`);
     // 연환계에서 초선을 빼면 양부의 칼이 켜지므로 다른 구성원을 뺀다.
     const fewer = ev.id === 'chain' ? ev.members.filter(m => m !== 'lubu') : ev.members.slice(1);
-    assert.ok(!fire(fewer), `${ev.id}: not without all its generals`);
+    assert.ok(!fire(fewer, ev.chapter), `${ev.id}: not without all its generals`);
   }
   // 사건마다 인장 글자가 있다(없으면 사건 목록에 빈 인장이 뜬다).
   const { readFileSync } = await import('node:fs');
