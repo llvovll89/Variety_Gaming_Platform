@@ -1052,10 +1052,27 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
  * 2장 반동탁 연합은 호뢰관 관문·화웅·여포·동탁을 얹는 다음 단계에서 ready를 켠다.
  */
 export type ChapterId = 1 | 2;
-export interface ChapterDef { id: ChapterId; name: string; hanja: string; ready: boolean; after?: ChapterId; /** 메뉴 소개(1장은 난이도의 웨이브 수를 넣어 메뉴가 쓴다). */ lead?: string }
+export interface ChapterDef {
+  id: ChapterId; name: string; hanja: string; ready: boolean; after?: ChapterId;
+  /** 메뉴 소개(1장은 난이도의 웨이브 수를 넣어 메뉴가 쓴다). */ lead?: string;
+  /** 길 위의 관문(2장 호뢰관). 없으면 길이 막힘 없이 성문까지 이어진다. */ gate?: GateDef;
+}
+/**
+ * 관문(v2.0 8단계, 2장 호뢰관): 순환로 위 거리 d(바퀴마다 같은 자리)에 선다. 관문이 서 있는 동안 적은 그 앞에 줄지어 멈춰
+ * 관문을 친다(성에 닿을 때 깎는 양 × GATE_HIT를 1초마다). HP가 다하면 무너져 적이 지나가고, 다음 웨이브가 열릴 때 다시 세운다.
+ * 적이 한곳에 모이므로 관문 둘레에 광역(책사)·관통(창)을 세우는 판이 된다. 우리 편이 지키는 관문이라 장수가 관문 위에 서지는 않는다.
+ */
+export interface GateDef { name: string; hanja: string; d: number; hp: number }
+/** 관문 앞에 선 적이 1초에 깎는 관문 HP: 그 적이 성에 닿으면 깎는 양(등급 2·4·4·8, 우두머리 BOSS_LEAK)의 이만큼. */
+export const GATE_HIT = 0.5;
+/** 관문 한가운데에서 이만큼(칸) 앞에 첫 적이 서고, 뒤로 GATE_QUEUE칸씩 GATE_SLOTS명까지 줄을 선다(그 뒤는 겹쳐 선다). */
+export const GATE_GAP = 0.45;
+export const GATE_QUEUE = 0.3;
+export const GATE_SLOTS = 8;
 export const CHAPTERS: Record<ChapterId, ChapterDef> = {
   1: { id: 1, name: '난세 평정', hanja: '亂世', ready: true },
-  2: { id: 2, name: '반동탁 연합', hanja: '討董', ready: false, after: 1, lead: '제후들과 연합군을 꾸려 호뢰관을 지키는 동탁군을 깨뜨리고 낙양으로 가요.' },
+  // 호뢰관은 위쪽 변 한가운데(첫 바퀴 7칸, 둘째 바퀴 35칸). 오른쪽에서 들어와 위로 꺾은 적이 처음 만나는 곧은길이다.
+  2: { id: 2, name: '반동탁 연합', hanja: '討董', ready: false, after: 1, lead: '호뢰관을 지켜 동탁군을 막고, 제후들과 함께 낙양으로 가요.', gate: { name: '호뢰관', hanja: '虎牢', d: 7, hp: 100 } },
 };
 export const CHAPTER_IDS = Object.keys(CHAPTERS).map(Number) as ChapterId[];
 /** 판의 장. 장이 생기기 전에 저장한 판에는 없어 1장이다. */

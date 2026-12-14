@@ -1,7 +1,7 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
-  START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
+  CHAPTERS, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type ChapterId, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
@@ -73,6 +73,8 @@ export interface RunState {
   difficulty: Difficulty;
   /** 장(CHAPTERS). 장이 생기기 전(2026-12-14)에 저장한 판에는 없어 1장이다. */
   chapter?: ChapterId;
+  /** 그 장의 관문(CHAPTERS[chapter].gate)이 남은 HP. hp가 0이면 무너진 채(다음 웨이브에 다시 선다). hitAt은 마지막으로 맞은 전투 시각(그리기만 쓴다). */
+  gate?: { hp: number; maxHp: number; hitAt?: number };
   /** 이 판의 마지막 웨이브(난이도가 정한다). 평정한 뒤 추가 웨이브를 이어 가면 wave가 이보다 커진다. */
   waves: number;
   /** 평정한 뒤 추가 웨이브를 이어 가는 중인가. */
@@ -178,8 +180,9 @@ export const unitValue = (unit: Pick<Unit, 'id' | 'grade'>) => (unit.grade === M
 
 /** 판을 새로 연다. */
 export function newRun(difficulty: Difficulty, seed: number, chapter: ChapterId = 1): RunState {
-  const d = DIFFICULTIES[difficulty];
+  const d = DIFFICULTIES[difficulty], gate = CHAPTERS[chapter].gate;
   return {
+    ...(gate ? { gate: { hp: gate.hp, maxHp: gate.hp } } : {}),
     seed, difficulty, chapter, waves: d.waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), awakened: [], drops: [], upgrades: UPGRADE_GROUPS.map(() => 0),
     time: 0, spawns: [], spawnIdx: 0, enemies: [], techAt: {}, fx: [], boosts: [], notes: [],
@@ -591,6 +594,11 @@ function openWave(s: RunState) {
   // 1웨이브 몫은 판을 열 때(START_GOLD) 받았다.
   const income = s.wave >= 2 ? waveIncome(s.wave) : 0;
   if (income > 0) { s.gold += income; s.notes.push(`${s.wave}웨이브 군자금 +${income}`); }
+  // 관문은 웨이브가 열릴 때마다 다시 선다(무너졌으면 새로, 깎였으면 가득).
+  if (s.gate) {
+    if (s.gate.hp <= 0 && s.wave > 1) s.notes.push(`${gateOf(s)?.name ?? '관문'}을 다시 세웠어요`);
+    s.gate.hp = s.gate.maxHp;
+  }
   const spawns = makeWave(s, s.wave);
   // 앞 웨이브를 다 나오기 전에 불렀으면 그 남은 적도 제 웨이브 표를 달고 함께 나온다.
   const rest = s.spawns.slice(s.spawnIdx).map(sp => ({ ...sp, wave: sp.wave ?? s.wave - 1 }));
@@ -1033,11 +1041,27 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
 
+  // 서 있는 관문 앞에서는 줄지어 멈춰 관문을 친다(앞에 온 적부터 앞자리). 기절한 적은 제자리에 서 있을 뿐 치지 않는다.
+  const gateD = s.gate && s.gate.hp > 0 ? gateOf(s)?.d : undefined;
+  let queued = 0, pound = 0;
   for (const e of s.enemies) {
     if (e.burnUntil > s.time) damage(s, e, e.burnDps * dt, false, e.burnBy);
     if (e.hp <= 0 || e.stunUntil > s.time) continue;
     const v = ENEMIES[e.kind].speed * ENEMY_TIERS[e.tier ?? 0].speed * (e.spx ?? 1) * (1 - (e.slowUntil > s.time ? e.slowAmt : 0));
+    const before = e.d;
     e.d = e.charmUntil > s.time ? Math.max(-SPAWN_LEAD, e.d - v * CHARM_WALK * dt) : e.d + v * dt;
+    if (gateD === undefined || e.d <= before) continue;
+    const g = gateAhead(before, gateD);
+    const hold = g - GATE_GAP - (queued % GATE_SLOTS) * GATE_QUEUE;
+    if (g >= e.nextHit || e.d < hold) continue;
+    e.d = Math.max(before, hold);
+    queued++;
+    pound += (ENEMIES[e.kind].boss ? BOSS_LEAK : ENEMY_TIERS[e.tier ?? 0].leak) * GATE_HIT;
+  }
+  if (pound > 0 && s.gate) {
+    s.gate.hp = Math.max(0, s.gate.hp - pound * dt);
+    s.gate.hitAt = s.time;
+    if (s.gate.hp <= 0) s.notes.push(`${gateOf(s)?.name ?? '관문'}이 무너졌어요! 다음 웨이브에 다시 세워요`);
   }
   const pos: Pos = new Map(s.enemies.map(e => [e, pathPoint(e.d)]));
   const boosted = s.boosts.length ? boostMap(s) : null;
@@ -1153,6 +1177,11 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
   s.waveLeft = Math.max(0, s.waveLeft - dt);
   if (s.waveLeft <= 0) endWave(s, a);
 }
+
+/** 판의 관문(그 장에 관문이 있을 때). */
+export const gateOf = (s: Pick<RunState, 'chapter' | 'gate'>) => (s.gate ? CHAPTERS[s.chapter ?? 1].gate : undefined);
+/** 길 위 거리 d보다 앞(같은 자리는 지난 것으로 친다)에 있는 첫 관문 자리. 관문은 바퀴마다 같은 자리라 gd + LAP × n. */
+export const gateAhead = (d: number, gd: number) => gd + LAP * Math.max(0, Math.ceil((d - gd + 1e-9) / LAP));
 
 /** 협천자(조조·곽가)가 서 있으면 웨이브를 넘길 때마다 받는 금. */
 export const EMPEROR_GOLD = 3;

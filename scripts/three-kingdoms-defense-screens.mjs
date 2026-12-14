@@ -151,7 +151,8 @@ for (const [w, h] of sizes) {
         await page.waitForTimeout(120);
       }
     });
-    await page.keyboard.press('Space');
+    // 정비 시계(5초)가 먼저 다 되면 저절로 출진하고, 그 뒤의 Space는 「다음 웨이브」가 된다. 기계 빠르기에 따라 찍히는 웨이브가 달라지지 않게 정비 중일 때만 누른다.
+    if (await page.locator('.td-gauge-plan').count()) await page.keyboard.press('Space');
     await tryStep('battle', async () => { await page.waitForSelector('.td-gauge:not(.td-gauge-plan)', { timeout: 15000 }); await page.waitForTimeout(1500); await record('battle'); });
     if (scenes.has('pause') || scenes.has('result')) await tryStep('pause', async () => { await page.keyboard.press('p'); await page.waitForSelector('.kit-dialog'); await record('pause'); });
     if (scenes.has('result')) await tryStep('result', async () => {

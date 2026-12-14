@@ -877,6 +877,54 @@ test('chapters: chapter 2 opens after clearing all 110 waves of chapter 1, keeps
   assert.match(R.runSummary(two, '쉬움'), /^2장 · 쉬움/);
 });
 
+test('the Hulao gate (chapter 2) holds enemies in a queue until it breaks, then lets them through and stands again next wave', () => {
+  assert.equal(E.newRun('easy', 1).gate, undefined, 'chapter 1 has no gate');
+  const def = D.CHAPTERS[2].gate;
+  const s = E.newRun('easy', 3, 2);
+  assert.deepEqual(s.gate, { hp: def.hp, maxHp: def.hp });
+  // 막는 장수 없이 적만 걷게 한다: 서 있는 유닛이 없으면 아무도 치지 않는다.
+  s.phase = 'battle';
+  s.spawns = [0, 0.5, 1].map(at => ({ at, kind: 'brute' }));
+  s.waveLeft = 999;
+  E.step(s, 8);
+  const front = def.d - D.GATE_GAP;
+  assert.equal(s.enemies.length, 3);
+  for (const e of s.enemies) assert.ok(e.d <= front + 1e-9 && e.d > front - D.GATE_SLOTS * D.GATE_QUEUE, `queued in front of the gate: ${e.d}`);
+  assert.ok(Math.abs(Math.max(...s.enemies.map(e => e.d)) - front) < 1e-9, 'the first one stands right at the gate');
+  assert.equal(new Set(s.enemies.map(e => e.d.toFixed(3))).size, 3, 'they line up instead of stacking');
+  assert.ok(s.gate.hp < def.hp, 'and pound the gate');
+  assert.equal(s.hp, s.maxHp, 'the castle is untouched while the gate holds');
+  // 일반 적 셋이 1초에 깎는 양: 성에 닿을 때 깎는 2 × GATE_HIT씩.
+  const before = s.gate.hp;
+  E.step(s, 1);
+  assert.ok(Math.abs(before - s.gate.hp - 3 * D.ENEMY_TIERS[0].leak * D.GATE_HIT) < 0.05);
+  // 무너지면 지나간다.
+  s.gate.hp = 0.01;
+  E.step(s, 0.1);
+  assert.equal(s.gate.hp, 0);
+  assert.ok(s.notes.some(n => n.includes('무너졌')));
+  E.step(s, 3);
+  assert.ok(s.enemies.every(e => e.d > def.d), 'through the broken gate');
+  // 다음 웨이브가 열리면 다시 선다. 이미 지난 적은 둘째 바퀴의 같은 자리(d + LAP)에서 다시 막힌다.
+  assert.ok(E.callNext(s));
+  assert.equal(s.gate.hp, def.hp);
+  assert.ok(s.notes.some(n => n.includes('다시 세웠')));
+  E.step(s, 20);
+  const old = s.enemies.filter(e => e.d > def.d + 1 && e.d < def.d + D.LAP);
+  for (const e of old) assert.ok(e.d <= def.d + D.LAP - D.GATE_GAP + 1e-9, 'held again on the second lap');
+  assert.equal(E.gateAhead(def.d, def.d), def.d + D.LAP, 'standing on the gate counts as past it');
+  assert.equal(E.gateAhead(-2, def.d), def.d);
+});
+
+test('a saved chapter 2 run keeps its gate, and a gate on a chapter without one is refused', () => {
+  const two = E.newRun('easy', 5, 2);
+  const one = E.newRun('easy', 5);
+  const keep = S.loadRun(JSON.stringify({ v: 7, run: two }));
+  if (D.CHAPTERS[2].ready) assert.deepEqual(keep.run.gate, two.gate); else assert.equal(keep, null);
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...one, gate: { hp: 50, maxHp: 100 } } })), null, 'chapter 1 has no gate');
+  assert.ok(S.loadRun(JSON.stringify({ v: 7, run: one })));
+});
+
 test('every general has a unique awakening weapon that strengthens attack and skill', () => {
   assert.equal(new Set(D.UNITS.map(u => D.AWAKEN[u.id]?.weapon)).size, D.UNITS.length);
   for (const def of D.UNITS) {

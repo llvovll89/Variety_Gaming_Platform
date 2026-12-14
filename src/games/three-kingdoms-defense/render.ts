@@ -1,5 +1,5 @@
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GENERAL_GRADE, GRADES, LAP, lookStar, MAX_GRADE, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, ULTIMATES, unitColor, UNIT_BY_ID, type Role, type SkillDef } from './data';
-import { enemyPos, FX_SKILL_LIFE, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
+import { enemyPos, FX_SKILL_LIFE, gateOf, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
 import { hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
@@ -681,6 +681,60 @@ function castleFlags(ctx: Ctx, v: View, t: number, ov: Overlay) {
   }
 }
 
+/**
+ * 관문(2장 호뢰관): 길을 가로지르는 돌 성벽과 나무 문, 그 위 누각. 길 위 관문 자리(위쪽 변)의 한가운데에 선다.
+ * 적은 오른쪽에서 와 문 앞에 줄을 선다. 깎이면 금이 가고, 무너지면 누각과 문이 없어지고 돌무더기만 남아 길이 열린다.
+ * 그림 도구가 없어 코드로 그린 도트다(T = 24화소가 한 칸).
+ */
+function drawGate(ctx: Ctx, v: View, s: RunState, bt: number, ov: Overlay) {
+  const def = gateOf(s);
+  if (!def || !s.gate) return;
+  const p = pathPoint(def.d);
+  // 길 위쪽은 화면 위 끝과 가까워(목책 한 줄) 누각을 낮게 얹는다: 길 위로 12화소까지만.
+  const X = Math.round(gx(v, p.x)), roadTop = Math.round(gy(v, p.y - 0.5)), roadBot = Math.round(gy(v, p.y + 0.5));
+  const k = s.gate.hp / s.gate.maxHp, down = s.gate.hp <= 0;
+  const top = roadTop - 2, bot = roadBot + 3, HW = 8;
+  const STONE = '#8a8376', MORTAR = '#6b655a', SHADE = '#5f594f', LIGHT = '#a59e90';
+  // 성벽 몸통: 길을 가로지르는 돌벽. 무너지면 길 띠만 비우고 위아래 밑동만 남는다.
+  const wall = (y0: number, y1: number) => {
+    rect(ctx, X - HW, y0, HW * 2, y1 - y0, STONE);
+    for (let y = y0 + 3; y < y1; y += 4) rect(ctx, X - HW, y, HW * 2, 1, MORTAR);
+    for (let y = y0, row = 0; y < y1; y += 4, row++) for (let x = X - HW + (row % 2 ? 2 : 0); x < X + HW; x += 5) rect(ctx, x, y, 1, Math.min(3, y1 - y), MORTAR);
+    rect(ctx, X + HW - 2, y0, 2, y1 - y0, SHADE);
+    rect(ctx, X - HW, y0, 1, y1 - y0, LIGHT);
+  };
+  if (down) {
+    wall(top, roadTop + 3);
+    wall(roadBot - 3, bot);
+    // 길에 흩어진 돌무더기(자리는 고정, 깜빡이지 않게).
+    for (let i = 0; i < 16; i++) {
+      const rx = X - 12 + Math.floor(hash(i, 3, 7) * 24), ry = roadTop + 4 + Math.floor(hash(i, 5, 9) * (roadBot - roadTop - 8));
+      rect(ctx, rx, ry, 2 + (i % 2), 2, i % 3 ? STONE : SHADE);
+    }
+    return;
+  }
+  wall(top, bot);
+  // 성가퀴(위 끝의 톱니).
+  for (let x = X - HW; x < X + HW; x += 4) rect(ctx, x, top - 2, 2, 2, STONE);
+  // 문: 길 띠에 박힌 나무 문짝과 쇠 띠·못. 맞는 동안은 느리게 깜빡인다(늘 맞으면 늘 하얗지 않게).
+  const d0 = roadTop + 7, d1 = roadBot - 2;
+  rect(ctx, X - 6, d0, 12, d1 - d0, '#6e4122');
+  rect(ctx, X - 6, d0, 1, d1 - d0, '#8c5a32');
+  rect(ctx, X, d0, 1, d1 - d0, '#4a2a14');
+  for (const y of [d0 + 3, d1 - 4]) { rect(ctx, X - 6, y, 12, 1, '#3a3632'); for (let x = X - 5; x < X + 6; x += 3) dot(ctx, x, y, '#c9c2b4'); }
+  if (s.gate.hitAt !== undefined && bt - s.gate.hitAt < 0.12 && Math.floor(bt * 6) % 2 === 0) { ctx.globalAlpha = 0.3; rect(ctx, X - 6, d0, 12, d1 - d0, '#ffffff'); ctx.globalAlpha = 1; }
+  // 금: 절반 아래로 깎이면 하나, 4분의 1 아래로 둘.
+  if (k < 0.5) { line(ctx, X - 7, top + 2, X - 3, top + 7, '#3a3530'); line(ctx, X - 3, top + 7, X - 5, d0 - 1, '#3a3530'); }
+  if (k < 0.25) { line(ctx, X + 7, bot - 2, X + 3, bot - 7, '#3a3530'); line(ctx, X + 2, top + 1, X + 6, top + 5, '#3a3530'); }
+  // 현판(虎牢): 문 위. 글자는 덧쓰기로.
+  rect(ctx, X - 7, top + 1, 14, 6, '#2a1e10'); rect(ctx, X - 7, top + 6, 14, 1, '#b8962c');
+  ov.glyphs.push({ x: X, y: top + 4, text: def.hanja, size: 4.6 });
+  // 누각: 붉은 기둥 둘과 처마가 들린 낮은 기와지붕.
+  rect(ctx, X - 6, top - 6, 2, 4, '#9a2c22'); rect(ctx, X + 4, top - 6, 2, 4, '#9a2c22');
+  for (let i = 0; i < 4; i++) rect(ctx, X - 10 + i, top - 7 - i, 21 - i * 2, 1, i ? '#3c3a40' : '#2a282d');
+  dot(ctx, X - 11, top - 8, '#3c3a40'); dot(ctx, X + 11, top - 8, '#3c3a40');
+}
+
 // ───────────────────────── 진형 ─────────────────────────
 
 function formationLines(ctx: Ctx, v: View, a: Analysis, t: number) {
@@ -892,6 +946,8 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     } });
   }
   for (const e of s.enemies) actors.push({ y: gy(v, enemyPos(e).y) + 8, draw: () => drawEnemy(ctx, v, e, input.calm ? 0 : bt, bt, ov) });
+  // 관문은 길 아래 끝을 발로 삼는다: 문 앞에 줄 선 적보다 나중에(앞에), 진지 첫 줄 장수보다 먼저 그린다.
+  if (s.gate) { const gp = pathPoint(gateOf(s)?.d ?? 0); actors.push({ y: gy(v, gp.y + 0.5) + 3, draw: () => drawGate(ctx, v, s, bt, ov) }); }
   // 움직임 줄이기(calm)에서는 쓰러지는 동작 없이 먼지만 남긴다.
   if (!input.calm) for (const f of s.fx) if (f.kind === 'poof' && f.foe && bt - f.at < FALL + FADE) actors.push({ y: gy(v, f.y) + 7, draw: () => drawFallen(ctx, v, f, bt - f.at) });
   actors.sort((p, q) => p.y - q.y).forEach(a => a.draw());
@@ -1056,26 +1112,38 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       screen.fillStyle = INK; screen.fillRect(lx + Math.floor(2.5 * u), ly + 4 * u, u, Math.max(u, h - 6 * u));
     }
   }
-  // 성 체력: 북쪽 성벽 위에 막대와 숫자. 성이 화면 밖으로 잘리면(좁은 화면) 왼쪽 가장자리에 붙인다.
-  {
-    const cb = castleBox(v), k = Math.max(0, Math.min(1, s.hp / s.maxHp));
-    const bw = Math.round(Math.max(84, Math.min(170, v.scale * 44))), bh = Math.round(Math.max(13, Math.min(20, v.scale * 5)));
-    const cx = Math.max(bw / 2 + 8, sx(v, (cb.left + cb.right) / 2)), cy = Math.max(bh, sy(v, cb.top) - bh * 0.2);
+  /** 체력 알약: 어두운 바탕에 남은 만큼 채운 막대와 가운데 글자. 성과 관문이 같이 쓴다. */
+  const hpPill = (cx: number, cy: number, bw: number, bh: number, k: number, fill: string, label: string) => {
     const x0 = Math.round(cx - bw / 2) + 0.5, y0 = Math.round(cy - bh / 2) + 0.5;
-    const hurt = bt - lastLeak < 0.3 && !plan;
     screen.beginPath(); screen.roundRect(x0, y0, bw, bh, bh / 2); screen.fillStyle = 'rgba(14,16,14,0.86)'; screen.fill();
     if (k > 0) {
       screen.save(); screen.beginPath(); screen.roundRect(x0 + 2, y0 + 2, bw - 4, bh - 4, (bh - 4) / 2); screen.clip();
-      screen.fillStyle = hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e';
+      screen.fillStyle = fill;
       screen.fillRect(x0 + 2, y0 + 2, (bw - 4) * k, bh - 4);
       screen.fillStyle = 'rgba(255,255,255,0.16)'; screen.fillRect(x0 + 2, y0 + 2, (bw - 4) * k, (bh - 4) / 2);
       screen.restore();
     }
     screen.beginPath(); screen.roundRect(x0, y0, bw, bh, bh / 2); screen.strokeStyle = 'rgba(233,220,184,0.6)'; screen.lineWidth = 1; screen.stroke();
     screen.font = `700 ${Math.max(10, Math.round(bh * 0.68))}px ${UI_FONT}`;
-    const label = `성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`;
     screen.lineJoin = 'round'; screen.lineWidth = 3; screen.strokeStyle = 'rgba(14,16,14,0.85)'; screen.strokeText(label, cx, cy + 0.5);
     screen.fillStyle = '#fbf2dc'; screen.fillText(label, cx, cy + 0.5);
+  };
+  // 성 체력: 북쪽 성벽 위에 막대와 숫자. 성이 화면 밖으로 잘리면(좁은 화면) 왼쪽 가장자리에 붙인다.
+  {
+    const cb = castleBox(v), k = Math.max(0, Math.min(1, s.hp / s.maxHp));
+    const bw = Math.round(Math.max(84, Math.min(170, v.scale * 44))), bh = Math.round(Math.max(13, Math.min(20, v.scale * 5)));
+    const cx = Math.max(bw / 2 + 8, sx(v, (cb.left + cb.right) / 2)), cy = Math.max(bh, sy(v, cb.top) - bh * 0.2);
+    const hurt = bt - lastLeak < 0.3 && !plan;
+    hpPill(cx, cy, bw, bh, k, hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e', `성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`);
+  }
+  // 관문 체력: 누각 왼쪽, 길 위 목책 자리(누각 위는 화면 위 끝에 붙어 자리가 없다). 무너지면 빈 막대에 「무너짐」.
+  const gateDef = gateOf(s);
+  if (gateDef && s.gate) {
+    const gp = pathPoint(gateDef.d), k = Math.max(0, Math.min(1, s.gate.hp / s.gate.maxHp));
+    const bw = Math.round(Math.max(76, Math.min(130, v.scale * 32))), bh = Math.round(Math.max(12, Math.min(17, v.scale * 4.2)));
+    const cx = sx(v, gx(v, gp.x) - 14) - bw / 2, cy = Math.max(bh, sy(v, gy(v, gp.y - 0.5) - 9));
+    const hit = s.gate.hitAt !== undefined && bt - s.gate.hitAt < 0.12;
+    hpPill(cx, cy, bw, bh, k, hit ? '#fff3c4' : '#c9a54a', k > 0 ? `${gateDef.name} ${Math.ceil(s.gate.hp)} / ${s.gate.maxHp}` : `${gateDef.name} 무너짐`);
   }
   // 장수 이름: 발밑, 등급 빛깔 글자에 어두운 테.
   const tfs = Math.max(9, Math.round(v.scale * 3.3));
