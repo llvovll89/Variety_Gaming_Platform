@@ -1147,3 +1147,20 @@
   .td-premium .td-result .kit-actions { position: sticky; bottom: -12px; z-index: 1; gap: 6px; margin: 10px -12px -12px; padding: 8px 12px 12px; background: #1b1f1b; box-shadow: 0 -1px 0 var(--p-metal); }
   .td-premium .td-result .kit-actions :is(button, a) { min-height: 40px; }
 }
+
+/* ── v1.5 화면 다듬기(2026-12-14) ──
+   세로 태블릿·가로 휴대폰(761~1000px): 합성 줄이 전장 아래 가장자리에 겹쳐 떠서(약 40px) 그 자리의 안내 말풍선·알림 글을 가렸다.
+   안내·알림을 합성 줄 위로 올리고, 그 위에 뜨는 짧은 알림(토스트)도 함께 올린다. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .td-premium .td-arena .td-hint { bottom: 46px; }
+  /* 정보 창이 열려 있으면 토스트는 위쪽(defense.css)이라 그때는 건드리지 않는다. */
+  .td-premium .td-arena:not(:has(.td-info)) .td-toast { bottom: 50px; }
+  .td-premium .td-arena:has(.td-hint):not(:has(.td-info)) .td-toast { bottom: 96px; }
+}
+/* 휴대폰 세로: 장수를 눌러 정보 창을 열면 그 위에 떠 있던 등장·각성 알림을 감춘다(알림이 정보 창의 이름·능력치를 덮었다).
+   display가 아니라 visibility로 감춰 알림 시계(애니메이션)는 그대로 흐른다. 정보 창을 일찍 닫으면 남은 시간만큼 다시 보인다. */
+@media (max-width: 560px), (max-width: 760px) and (min-height: 501px) {
+  .td-premium .td-arena:has(.td-info) :is(.td-arrive, .td-awaken) { visibility: hidden; }
+}
+/* 결과 창: 「없음」뿐인 줄(각성·사건·진형·책략)은 넓은 화면에서도 감춘다. 1280×720에서 다섯 줄이 둘째 단추를 스크롤 밑으로 밀었다. */
+.td-premium .td-result .kit-stats > [data-wide]:has(> dd > .td-res-none) { display: none; }
