@@ -60,6 +60,14 @@ const validTier = (x: unknown) => {
 };
 /** 장. 없으면 1장(장이 생기기 전 저장본). 아직 열리지 않은 장(ready가 아닌 장)의 판은 버린다. */
 const validChapter = (x: unknown) => x === undefined || Object.values(CHAPTERS).some(c => c.id === x && c.ready);
+/** 관문 HP. 관문이 없는 장(1장)이면 없어야 한다. */
+const validGate = (x: unknown, chapter: unknown) => {
+  const def = Object.values(CHAPTERS).find(c => c.id === (chapter ?? 1))?.gate;
+  if (x === undefined) return !def;
+  if (!def || x === null || typeof x !== 'object') return false;
+  const g = x as { hp?: unknown; maxHp?: unknown; hitAt?: unknown };
+  return num(g.hp) && num(g.maxHp) && g.hp >= 0 && g.hp <= g.maxHp && (g.hitAt === undefined || num(g.hitAt));
+};
 const slots = (x: unknown, length: number) => Array.isArray(x) && x.length === length && x.every(u => u === null || validUnit(u));
 
 /** 저장본을 읽는다. 없거나 깨졌거나 성이 뚫린 판이면 null. */
@@ -73,7 +81,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   delete (run as { factions?: unknown }).factions;
   // 대기열이 6칸이던 때(2026-12-07 이전) 저장한 판은 빈 칸을 붙여 9칸으로 늘린다.
   if (Array.isArray(run.bench) && run.bench.length < BENCH) run.bench = [...run.bench, ...Array(BENCH - run.bench.length).fill(null)];
-  const ok = has(DIFFICULTIES, run.difficulty) && validChapter(run.chapter) && typeof run.phase === 'string' && PHASES.has(run.phase)
+  const ok = has(DIFFICULTIES, run.difficulty) && validChapter(run.chapter) && validGate(run.gate, run.chapter) && typeof run.phase === 'string' && PHASES.has(run.phase)
     && num(run.seed) && num(run.wave) && num(run.waves) && run.wave >= 1 && (run.wave <= run.waves || run.endless === true)
     && (run.endless === undefined || typeof run.endless === 'boolean') && (run.cleared === undefined || typeof run.cleared === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))
     && num(run.gold) && num(run.hp) && num(run.maxHp) && run.hp > 0 && num(run.planLeft) && num(run.time)

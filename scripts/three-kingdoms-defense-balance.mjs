@@ -5,6 +5,7 @@
 //   ... --cube=0.0014,0.00035 쉬움·어려움 적 체력 3차 증가(DIFFICULTIES.cube)
 //   ... --hp=4.8,4            쉬움·어려움 적 체력 바탕(DIFFICULTIES.hp)을 잠깐 바꿔 재 본다
 //   ... --without=id,id       그 장수들을 빼고 잰다(장수 수가 승률에 주는 영향 보기)
+//   ... --chapter=2           그 장으로 잰다(2장은 호뢰관 관문이 선다)
 // 테스트의 밸런스 기준(씨앗 1~8 쉬움 1~5승, 1~6 어려움 2승 이하)은 표본이 작아 흔들리므로, 바꿀 땐 이걸로 60판 이상 본다.
 import { build } from 'esbuild';
 import { dirname, join } from 'node:path';
@@ -47,15 +48,17 @@ for (const id of flag('without')?.split(',') ?? []) {
 }
 
 const bot = makeBot(E, D);
+const chapter = Number(flag('chapter') ?? 1);
+if (!D.CHAPTERS[chapter]) throw new Error(`모르는 장: ${chapter}`);
 for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
   if (!n) continue;
   let wins = 0;
   const reached = [], minutes = [];
   for (let seed = 1; seed <= n; seed++) {
-    const s = bot(diff, seed);
+    const s = bot(diff, seed, chapter);
     if (s.phase === 'won') { wins++; minutes.push(s.time / 60); } // 웨이브가 쉬지 않고 이어져 s.time이 곧 ×1 전투 시간
     reached.push(s.phase === 'won' ? s.waves + 1 : s.wave);
   }
   reached.sort((a, b) => a - b);
-  console.log(`${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 바탕 ${D.DIFFICULTIES[diff].hp} · 증가 ${D.DIFFICULTIES[diff].growth}+${D.DIFFICULTIES[diff].quad}n²+${D.DIFFICULTIES[diff].cube}n³${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
+  console.log(`${chapter > 1 ? `${chapter}장 ` : ""}${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 바탕 ${D.DIFFICULTIES[diff].hp} · 증가 ${D.DIFFICULTIES[diff].growth}+${D.DIFFICULTIES[diff].quad}n²+${D.DIFFICULTIES[diff].cube}n³${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
 }

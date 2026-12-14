@@ -72,8 +72,8 @@ export function makeBot(E, D) {
     }
     place(s);
   }
-  return function playBot(difficulty, seed) {
-    const s = E.newRun(difficulty, seed);
+  return function playBot(difficulty, seed, chapter = 1) {
+    const s = E.newRun(difficulty, seed, chapter);
     plan(s);
     E.startBattle(s);
     // 어려움 100웨이브는 ×1로 한 시간 넘게 걸린다. 넉넉히 세 시간까지 돌린다.
