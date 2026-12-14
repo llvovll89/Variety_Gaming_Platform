@@ -117,8 +117,10 @@ test('every enemy kind has a generated sheet with as many stars as it is drawn i
   const { readFileSync } = await import('node:fs');
   for (const kind of Object.keys(D.ENEMIES)) {
     // 모든 적은 따로 그린 시트(걷기 4 · 맞기 1 · 쓰러지기 3, 줄마다 240)가 있고, 못 읽을 때 쓸 코드 도트 차림도 있다.
-    const drawn = readFileSync(`public/art/three-kingdoms-defense/units/enemy-${kind}.png`);
-    assert.equal(drawn.readUInt32BE(20), 3 * 240, `enemy-${kind} drawn sheet height`);
+    // 손실 없는 WebP(VP8L): 서명(0x2f) 뒤 14비트 너비, 14비트 높이.
+    const drawn = readFileSync(`public/art/three-kingdoms-defense/units/enemy-${kind}.webp`);
+    assert.equal(drawn.toString('latin1', 12, 16), 'VP8L', `enemy-${kind} is lossless WebP`);
+    assert.equal(((drawn.readUInt32LE(21) >>> 14) & 0x3fff) + 1, 3 * 240, `enemy-${kind} drawn sheet height`);
     assert.ok(L.enemyLook(`enemy-${kind}`), `enemy-${kind} has a fallback look`);
   }
   // 황건적 여덟은 생성기 시트도 그대로 있다.

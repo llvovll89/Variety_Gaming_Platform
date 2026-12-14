@@ -13,7 +13,7 @@
 ## 한눈에
 
 - 장수 한 명의 원본은 `assets/three-kingdoms-defense/units/<id>/`에 둔다(게임이 바로 읽지 않는 원본 폴더).
-- `node scripts/three-kingdoms-defense-art/units.mjs`가 원본을 정리해 `public/art/three-kingdoms-defense/units/<id>.png`(시트)와 `src/games/three-kingdoms-defense/unitArt.ts`(목록)를 만든다. 두 생성물은 손으로 고치지 않는다.
+- `node scripts/three-kingdoms-defense-art/units.mjs`가 원본을 정리해 `public/art/three-kingdoms-defense/units/<id>.webp`(시트, 손실 없는 WebP. 2026-12-14부터 PNG 대신이며 화소는 같고 17%쯤 작다. 변환에 `sharp`를 쓴다)와 `src/games/three-kingdoms-defense/unitArt.ts`(목록)를 만든다. 두 생성물은 손으로 고치지 않는다.
 - 목록에 있는 장수는 게임이 생성기 시트 대신 이 시트를 쓴다(`art.ts`). 없는 장수는 지금처럼 생성기 그림을 쓴다. 그래서 한 명씩 바꿔 나갈 수 있다.
 - 게임 규칙·능력치·배치 좌표·UI는 이 작업과 상관없다. 장수 이름·병종·등급은 `data.ts`가 정하고, `metadata.json`은 그것과 맞는지만 검사받는다.
 

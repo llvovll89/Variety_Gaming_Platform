@@ -218,7 +218,7 @@ UI 리뉴얼 1~8단계(PR #71)에서 이미 정했다. PC는 정보 창이 왼�
 | 에셋 | 원본 | 게임용 | 규격 |
 |---|---|---|---|
 | 전투 시트(생성) | `looks.ts` + 생성기 | `public/art/three-kingdoms-defense/<id>.png` | 96×120 프레임, 가로 4프레임, 성급마다 7줄(장수) 또는 6줄(적) |
-| 전투 시트(따로 그림) | `assets/three-kingdoms-defense/units/<id>/` | `public/art/three-kingdoms-defense/units/<id>.png` + `unitArt.ts` | [unit-art 문서](three-kingdoms-defense-unit-art.md) |
+| 전투 시트(따로 그림) | `assets/three-kingdoms-defense/units/<id>/` | `public/art/three-kingdoms-defense/units/<id>.webp`(손실 없는 WebP) + `unitArt.ts` | [unit-art 문서](three-kingdoms-defense-unit-art.md) |
 | 초상화 | 전투 시트에서 잘라 씀(`sheetBust`) | 같은 시트 | 카드·정보 창이 같은 인물을 보이게 |
 
 생성물은 손으로 고치지 않는다. `looks.ts`나 생성기를 고친 뒤 `node scripts/three-kingdoms-defense-art/build.mjs`로 다시 만든다.

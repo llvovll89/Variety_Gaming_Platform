@@ -5,7 +5,7 @@
  * 채색 장수(looks.ts paint)는 프레임이 192×240(여섯 배)인 부드러운 그림이고(★마다 한 장, <id>-<★>.png), 따로 고해상도 초상화(portraits/<id>.png)가 있다.
  * 같은 장수의 도트 시트(<id>.png)도 그대로 두어, paint를 끄면 바로 도트로 돌아간다.
  * 손으로 그리거나 AI로 만든 도트(unitArt.ts, scripts/three-kingdoms-defense-art/units.mjs가 묶는다)가 있는 장수는 생성기 시트 대신 그것을 쓴다:
- * units/<id>.png 한 장(★ 구분 없음), 있는 동작 줄만, 프레임 = 장수 칸 × density. 없는 동작은 앞모습·대기로 대신한다.
+ * units/<id>.webp 한 장(★ 구분 없음), 있는 동작 줄만, 프레임 = 장수 칸 × density. 없는 동작은 앞모습·대기로 대신한다.
  * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌린다. 읽는 중(sheetLoading)이면 그리는 쪽은 몸을 비워 두고 기다리고,
  * 읽지 못했을 때만 코드 도트(sprites.ts)로 그린다(예전 그림이 보였다가 새 그림으로 바뀌지 않게). 메뉴에서 미리 읽는다(preloadSheets).
  */
@@ -106,7 +106,8 @@ function image(id: string, star = 1): HTMLImageElement | null {
     const ready = () => { decoded.add(key); settle(); };
     el.onload = () => { if (typeof el.decode === 'function') el.decode().then(ready, ready); else ready(); };
     el.onerror = () => { images.set(key, 'failed'); everFailed.add(key); settle(); setTimeout(() => images.delete(key), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
-    el.src = `/art/three-kingdoms-defense/${key}.png?v=${customOf(id)?.v ?? SHEET_VERSION}`;
+    // 따로 그린 시트(units/)는 손실 없는 WebP, 생성기 시트는 PNG.
+    el.src = `/art/three-kingdoms-defense/${key}.${customOf(id) ? 'webp' : 'png'}?v=${customOf(id)?.v ?? SHEET_VERSION}`;
     images.set(key, el);
     img = el;
   }
@@ -179,7 +180,7 @@ function portraitImage(id: string, owner?: object, cb?: () => void): HTMLImageEl
     el.onerror = () => { portraits.set(id, 'failed'); portraitEverFailed.add(id); settle(); setTimeout(() => portraits.delete(id), 10_000); };
     const c = customOf(id);
     const card = c ? null : cardFace(id);
-    el.src = c ? `/art/three-kingdoms-defense/units/${id}-portrait.png?v=${c.v}` : card ? atlasTile(card[1], card[2]).src : `/art/three-kingdoms-defense/portraits/${id}.png?v=${SHEET_VERSION}`;
+    el.src = c ? `/art/three-kingdoms-defense/units/${id}-portrait.webp?v=${c.v}` : card ? atlasTile(card[1], card[2]).src : `/art/three-kingdoms-defense/portraits/${id}.png?v=${SHEET_VERSION}`;
     portraits.set(id, el);
     img = el;
   }
