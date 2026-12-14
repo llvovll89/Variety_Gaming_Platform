@@ -1,7 +1,7 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
-  CHAPTERS, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
+  CHAPTERS, modeOf, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type ChapterId, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
@@ -180,10 +180,10 @@ export const unitValue = (unit: Pick<Unit, 'id' | 'grade'>) => (unit.grade === M
 
 /** 판을 새로 연다. */
 export function newRun(difficulty: Difficulty, seed: number, chapter: ChapterId = 1): RunState {
-  const d = DIFFICULTIES[difficulty], gate = CHAPTERS[chapter].gate;
+  const d = DIFFICULTIES[difficulty], gate = CHAPTERS[chapter].gate, waves = modeOf(difficulty, chapter).waves;
   return {
     ...(gate ? { gate: { hp: gate.hp, maxHp: gate.hp } } : {}),
-    seed, difficulty, chapter, waves: d.waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
+    seed, difficulty, chapter, waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), awakened: [], drops: [], upgrades: UPGRADE_GROUPS.map(() => 0),
     time: 0, spawns: [], spawnIdx: 0, enemies: [], techAt: {}, fx: [], boosts: [], notes: [],
     nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestGrade: 0, bosses: 0 }, dealt: {},
@@ -526,8 +526,8 @@ export function waveClass(s: Pick<RunState, 'classSeed'>, wave: number): EnemyCl
   return open[(h >>> 0) % open.length];
 }
 /** 그 웨이브의 전황(없으면 null). 판 난수를 쓰지 않아 미리 알 수 있다. 우두머리 웨이브와 TRAIT_FROM 앞에는 없다. */
-export function waveTrait(s: Pick<RunState, 'classSeed' | 'difficulty'>, wave: number): WaveTrait | null {
-  if (wave < TRAIT_FROM || bossesOf(wave, s.difficulty).length > 0) return null;
+export function waveTrait(s: Pick<RunState, 'classSeed' | 'difficulty' | 'chapter'>, wave: number): WaveTrait | null {
+  if (wave < TRAIT_FROM || bossesOf(wave, s.difficulty, s.chapter).length > 0) return null;
   let h = Math.imul((s.classSeed ?? 0) ^ 0x51ed270b ^ Math.imul(wave, 0x7feb352d), 0x846ca68b);
   h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
   h >>>= 0;
@@ -545,7 +545,7 @@ const HP_PER_SPAWN = 100;
  */
 export function makeWave(s: RunState, wave: number): Spawn[] {
   const spawns: Spawn[] = [];
-  const bosses = bossesOf(wave, s.difficulty);
+  const bosses = bossesOf(wave, s.difficulty, s.chapter);
   const boss = bosses.length > 0;
   const trait = waveTrait(s, wave);
   const count = Math.round((10 + Math.floor((wave - 1) / 4)) * (boss ? 0.5 : 1) * DIFFICULTIES[s.difficulty].count * (trait?.count ?? 1));
@@ -554,7 +554,7 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
   const kinds: EnemyKind[] = [];
   for (let budget = count * HP_PER_SPAWN; budget > 0;) {
     const cls = rand(s) < MAIN_SHARE ? main : pick(s, open);
-    const kind = enemyKindOf(cls, wave);
+    const kind = enemyKindOf(cls, wave, s.chapter);
     kinds.push(kind);
     budget -= ENEMIES[kind].hp;
   }
@@ -1032,7 +1032,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
   while (s.spawnIdx < s.spawns.length && s.spawns[s.spawnIdx].at <= s.time) {
     const sp = s.spawns[s.spawnIdx++];
     const wave = sp.wave ?? s.wave;
-    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty) * ENEMY_TIERS[sp.tier ?? 0].hp * (sp.hpx ?? 1);
+    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty, s.chapter) * ENEMY_TIERS[sp.tier ?? 0].hp * (sp.hpx ?? 1);
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
       stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave, gold: sp.gold,

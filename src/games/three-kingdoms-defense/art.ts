@@ -9,6 +9,7 @@
  * 시트를 아직 못 읽었거나 읽지 못하면 null을 돌린다. 읽는 중(sheetLoading)이면 그리는 쪽은 몸을 비워 두고 기다리고,
  * 읽지 못했을 때만 코드 도트(sprites.ts)로 그린다(예전 그림이 보였다가 새 그림으로 바뀌지 않게). 메뉴에서 미리 읽는다(preloadSheets).
  */
+import { ENEMIES, type EnemyKind } from './data';
 import { ENEMY_LOOKS, LOOKS } from './looks';
 import { SPRITE_H, SPRITE_W } from './sprites';
 import { UNIT_ART, type UnitArt } from './unitArt';
@@ -21,6 +22,14 @@ const lookOf = (id: string) => LOOKS[id] ?? ENEMY_LOOKS[id];
 const customOf = (id: string): UnitArt | undefined => (Object.hasOwn(UNIT_ART, id) ? UNIT_ART[id] : undefined);
 /** 생성기 시트 대신 따로 그린 도트를 쓰는 장수인가. */
 export const isCustom = (id: string) => !!customOf(id);
+/**
+ * 적이 쓰는 시트 id. 보통 enemy-<kind>이고, 적 시트가 아직 없는 우두머리(2장 화웅·여포·동탁)는 같은 인물의 아군 시트를 빌린다(ENEMIES.stand).
+ * 적 시트를 넣으면(units/enemy-<kind>.webp) 그쪽을 쓴다.
+ */
+export const enemySheetId = (kind: EnemyKind) => {
+  const id = `enemy-${kind}`, stand = ENEMIES[kind].stand;
+  return stand && !customOf(id) ? stand : id;
+};
 
 type FrontAnim = 'idle' | 'walk' | 'attack' | 'hit' | 'death';
 /** 뒷모습(등을 보이며 오른쪽 위를 본다). 장수는 대기·공격, 황건적은 걷기만 있다. */
