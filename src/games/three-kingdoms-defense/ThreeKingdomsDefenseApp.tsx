@@ -40,7 +40,7 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
 import {
   ALL_FACTIONS, ALLOWANCE, COLS, AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BIOS, BOSS_GOLD, bossesOf, CLASS_ORDER, COUNTER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, ENEMY_TIERS, BOSS_LEAK, OPENING_GOLD, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FLAT_ALLOWANCE_WAVES, FORMATIONS,
-  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, BOON_BY_ID, MERGE_COST, HOST_ATK, SKILL_GOLD_CAP, TRAIT_FROM, WAVE_TRAITS, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
+  BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, generalsOf, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_COUNT, ROLES, SELL_VALUE, ROLE_CYCLE, skillOf, skillTrigger, describeTrigger, describeSynergy, synergyAmount, SYNERGY_LABEL, SYNERGY_MIN, SYNERGY_PER, UNIFY_MIN, UNIFY_BONUS, SYNERGIES, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_STEEP, BOON_BY_ID, HOST_ATK, SKILL_GOLD_CAP, TRAIT_FROM, WAVE_TRAITS, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, baseGrade, UPGRADE_REFUND, upgradeGroupOf, waveName,
   type Buff, type Difficulty, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role,
 } from './data';
 import {
@@ -146,7 +146,6 @@ const HELP_PAGES = [
       <li>같은 등급 유닛 {MERGE_COUNT}명을 합성하면 위 등급 하나가 돼요({MERGE_STEP[0]}%는 한 단계, {MERGE_STEP[1]}%는 두 단계, {MERGE_STEP[2]}%는 세 단계 위). 병종은 셋 중 많은 쪽을 따르고, 장수 등급이면 그 등급 장수가 무작위로 나와요.</li>
       <li>같은 장수 {MYTH_COUNT}명이 모이면(잠근 유닛 빼고) 저절로 ★7 신화가 돼요. 희귀·전설·고대 모두 되고, 공격력이 제 등급의 {MYTH_ATK}배, 사거리가 {MYTH_RANGE}배가 되며 특급 스킬이 열려요. 아끼는 장수는 잠가 두면 합성 재료로 쓰이지 않아요.</li>
       <li>같은 등급이 {MERGE_COUNT}명 모이면 전장 오른쪽 위에 「合 일반×3 → 숙련」 같은 단추가 떠요. 누르면 그 등급을 합칠 수 있는 만큼 한꺼번에 합쳐요. 그 등급이 격자에도 있으면 새 유닛은 격자 자리에 서요.</li>
-      <li>장수 합성에는 금이 들어요: 희귀 셋 → 전설 금 {MERGE_COST[3]}, 전설 셋 → 고대 금 {MERGE_COST[4]}. 병사 합성은 거저예요.</li>
       <li>「군세」: 격자에 선 유닛 한 명마다 모든 유닛의 공격력이 +{Math.round(HOST_ATK * 100)}% 올라요. 합성하면 셋이 하나가 되어 군세가 줄어드니, 빈 칸을 채우는 것도 힘이에요.</li>
       <li>합성대의 「자동」을 켜면 뽑을 때마다 같은 등급 병사 셋을 알아서 합쳐요. 장수와 잠근 유닛은 건드리지 않아요.</li>
       <li>{TRAIT_FROM}웨이브부터는 가끔 「전황」이 붙어요: {WAVE_TRAITS.map(x => `${x.name}(${x.text})`).join(', ')}. 다음 웨이브 예고에 미리 보이고, 전황 웨이브는 금을 더 들고 와요.</li>

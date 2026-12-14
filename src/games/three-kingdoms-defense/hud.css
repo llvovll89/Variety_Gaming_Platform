@@ -1118,3 +1118,47 @@
 }
 /* 아주 좁은 휴대폰: 능력치 이름이 그림과 겹친다. 그림을 뺀다. */
 @media (max-width: 430px) { .td-premium .td-info-stats dt svg { display: none; } }
+
+/* ── 5차 보탬(2026-12-14, 사용자: 「모바일에서 너무 커」) ──
+   세로 휴대폰에서 아래 단추 줄, 책략 석 장, 멈춤 창을 줄이고, 웨이브 알림이 글자 중간에서 꺾이던 것을 고쳤다. */
+@media (max-width: 560px), (max-width: 760px) and (min-height: 501px) {
+  /* 아래 단추 줄: 한 높이는 지키되 52~60px로(누르는 자리 48px 이상). */
+  .td-premium .td-dock { --td-cmd: clamp(52px, 14.5vw, 60px); }
+  .td-premium .td-up { row-gap: 2px; padding: 2px; }
+  .td-premium .td-up b { font-size: 11.5px; }
+  .td-premium .td-up small { font-size: 11px; }
+  .td-premium .td-go { width: clamp(64px, 18vw, 80px); gap: 1px; padding: 0 4px; }
+  .td-premium .td-go b { font-size: 13px; line-height: 1.15; }
+  .td-premium .td-go:not([data-call]):not(:disabled) b { font-size: 17px; }
+  .td-premium .td-go small, .td-premium .td-go-left { margin-top: 0; font-size: 10.5px; }
+  .td-premium .td-draw-btn { gap: 1px; padding-top: 0; box-shadow: inset 0 0 0 2px #5a1616, inset 0 0 0 3.5px var(--p-gold), inset 0 0 0 5px #4a1212, 0 0 0 2px #1a0e0a, 0 6px 16px rgb(142 41 41 / 0.45); }
+  .td-premium .td-draw-seal { font-size: 16px; letter-spacing: 0.04em; }
+  .td-premium .td-draw-text { font-size: 11.5px; gap: 3px; }
+  .td-premium .td-draw-why { display: none; }
+
+  /* 책략 석 장: 인장·이름 한 줄, 설명은 작게 두 줄까지. 제목 알약은 뺀다(카드가 곧 물음이다). */
+  .td-premium .td-boons { top: 4px; gap: 3px; }
+  .td-premium .td-boons > p { display: none; }
+  .td-premium .td-boons > div { gap: 3px; }
+  .td-premium .td-boons button { gap: 4px; padding: 3px 4px 4px; border-radius: 6px; }
+  .td-premium .td-boon-seal { width: 18px; height: 18px; border-radius: 3px; font-size: 11px; }
+  .td-premium .td-boon-text { gap: 1px; }
+  .td-premium .td-boon-text b { font-size: 11.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .td-premium .td-boon-text > small { margin-left: -22px; font-size: 10.5px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* 웨이브 알림: 가운데 놓느라(left 50%) 폭이 반으로 잡혀 「30웨이 / 브」로 꺾였다. 제 글 폭만큼 잡고 한 줄로. */
+  .td-premium .td-wavecall { width: max-content; max-width: calc(100% - 16px); padding: 3px 14px 5px; gap: 2px; }
+  .td-premium .td-wavecall b { font-size: 22px; white-space: nowrap; }
+  .td-premium .td-wavecall-sub { font-size: 12px; }
+
+  /* 멈춤 창: 단추·설정 줄을 낮추고 폭을 줄인다(화면을 다 덮었다). 설정 줄이 든 창만 고른다(도감·결과·도움말은 그대로). */
+  .td-premium .kit-dialog:has(.kit-setting) { --kit-dialog-width: 320px; font-size: 13px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-title { font-size: 18px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-summary { margin-top: 2px; font-size: 12px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-actions { gap: 6px; margin-top: 10px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-actions :is(button, a) { min-height: 38px; padding: 6px 12px; font-size: 13px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-settings { gap: 2px; margin-top: 8px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-setting { min-height: 36px; gap: 10px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-setting small { font-size: 11px; }
+  .td-premium .kit-dialog:has(.kit-setting) .kit-setting input[type='checkbox'] { width: 18px; height: 18px; }
+}
