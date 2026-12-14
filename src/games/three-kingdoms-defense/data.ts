@@ -1281,13 +1281,17 @@ export function describeSynergy(stat: SynergyStat, amount: number): string {
 }
 /**
  * 진형: 격자 위 모양. (행, 열) 오프셋이고, 열이 클수록 적 쪽(앞)이다.
+ * text는 「모양 · 효과」(장 한정이면 「2장에서만 · 모양 · 효과」). 화면은 마지막 조각을 효과로 쓴다.
  * 같은 진형은 한 번만 친다. 장수 한 명이 여러 진형에 들어가도 된다.
  */
-export interface Formation { id: string; name: string; cells: [number, number][]; buff: Buff; text: string }
+/** chapter가 있으면 그 장에서만 선다(v2.0 2장의 방진). */
+export interface Formation { id: string; name: string; cells: [number, number][]; buff: Buff; text: string; chapter?: number }
 export const FORMATIONS: Formation[] = [
   { id: 'fish', name: '어린진', cells: [[0, 0], [-1, -1], [1, -1]], buff: { atk: 0.3 }, text: '오른쪽을 향한 삼각형 · 공격력 +30%' },
   { id: 'crane', name: '학익진', cells: [[0, 0], [1, -1], [2, -1], [3, 0]], buff: { atk: 0.15, range: 1 }, text: '양 날개를 편 V · 공격력 +15%, 사거리 +1' },
   { id: 'snake', name: '장사진', cells: [[0, 0], [1, 0], [2, 0], [3, 0]], buff: { speed: 0.3 }, text: '세로로 넷 한 줄 · 공격 속도 +30%' },
+  // 2장(반동탁 연합): 화웅·여포·동탁을 상대로 굳게 뭉친 네모.
+  { id: 'square', name: '방진', cells: [[0, 0], [1, 0], [1, -1], [0, -1]], buff: { boss: 0.3 }, text: '2장에서만 · 2×2 네모 · 우두머리에게 피해 +30%', chapter: 2 },
 ];
 
 /**
@@ -1296,7 +1300,8 @@ export const FORMATIONS: Formation[] = [
  * risky는 이득과 함께 대가가 있는 조합이다(양부의 칼). 예전에는 사건마다 그 장수들의 공격력·공격 속도를 올렸다.
  */
 /** hanja는 사건이 처음 설 때 전장에 뜨는 알림(EventCall)의 두 글자 도장. */
-export interface StoryEvent { id: string; name: string; hanja: string; members: string[]; text: string; risky?: boolean; blockedBy?: string; tech?: SkillDef; every?: number }
+/** chapter가 있으면 그 장에서만 일어난다(v2.0 2장 반동탁 연합의 사건). 글(text)은 「2장에서만」으로 시작한다. */
+export interface StoryEvent { id: string; name: string; hanja: string; members: string[]; text: string; risky?: boolean; blockedBy?: string; tech?: SkillDef; every?: number; chapter?: number }
 /** 사건 기술의 이름표 글자(SkillDef의 name·hanja·lore·cd는 기술에서 쓰지 않는다). */
 const tech = (t: Omit<SkillDef, 'name' | 'hanja' | 'lore' | 'cd'>): SkillDef => ({ name: '', hanja: '', lore: '', cd: 0, ...t });
 export const EVENTS: StoryEvent[] = [
@@ -1321,6 +1326,10 @@ export const EVENTS: StoryEvent[] = [
   { id: 'pillars', name: '조나라의 두 기둥', hanja: '雙柱', members: ['lianpo', 'limu'], text: '14초마다 성에 가장 가까운 적 4명 1.5초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 4, stun: 1.5 }) },
   { id: 'troy', name: '트로이 전쟁', hanja: '木馬', members: ['achilles', 'odysseus'], text: '12초마다 전장의 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'random', count: 6, dmg: 2 }) },
   { id: 'archers', name: '명궁의 내기', hanja: '神弓', members: ['williamtell', 'robinhood'], text: '10초마다 일제 사격: 전장의 적 8명에게 공격력 합의 1.2배 피해', every: 10, tech: tech({ area: 'all', pick: 'random', count: 8, dmg: 1.2 }) },
+  // 2장(반동탁 연합)에서만: 화웅을 벤 술잔, 호뢰관의 세 영웅, 제후들의 맹약.
+  { id: 'wine', name: '온주참화웅', hanja: '溫酒', members: ['guanyu', 'caocao'], text: '2장에서만 · 14초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 6배 피해', every: 14, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 6 }), chapter: 2 },
+  { id: 'heroes', name: '삼영전여포', hanja: '三英', members: ['liubei', 'guanyu', 'zhangfei'], text: '2장에서만 · 15초마다 모든 적 4초 동안 받는 피해 +20%', every: 15, tech: tech({ area: 'all', vuln: { amount: 0.2, time: 4 } }), chapter: 2 },
+  { id: 'alliance', name: '반동탁 연합', hanja: '會盟', members: ['yuanshao', 'caocao', 'sunjian'], text: '2장에서만 · 16초마다 성에 가장 가까운 적 6명 1.5초 기절', every: 16, tech: tech({ area: 'all', pick: 'front', count: 6, stun: 1.5 }), chapter: 2 },
   { id: 'conquerors', name: '정복왕', hanja: '征服', members: ['alexander', 'genghis'], text: '12초마다 성에 가장 가까운 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'front', count: 6, dmg: 2 }) },
 ];
 

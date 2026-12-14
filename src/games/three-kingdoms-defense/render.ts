@@ -741,7 +741,7 @@ function formationLines(ctx: Ctx, v: View, a: Analysis, t: number) {
   const on = Math.floor(t * 3) % 2 === 0;
   for (const f of a.formations) {
     const pts = f.cells.map(([r, c]) => [gx(v, c + 0.5), gy(v, r + 0.75)] as const);
-    const segs = pts.map((p, i) => [p, pts[(i + 1) % pts.length]] as const).slice(0, f.id === 'fish' ? pts.length : pts.length - 1);
+    const segs = pts.map((p, i) => [p, pts[(i + 1) % pts.length]] as const).slice(0, f.id === 'fish' || f.id === 'square' ? pts.length : pts.length - 1); // 닫힌 모양(삼각형·네모)은 처음으로 돌아온다
     for (const [[x0, y0], [x1, y1]] of segs) {
       line(ctx, x0, y0 + 1, x1, y1 + 1, '#3a2410');
       line(ctx, x0, y0, x1, y1, on ? '#ffd76a' : '#e2b04a');

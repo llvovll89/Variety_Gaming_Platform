@@ -1667,7 +1667,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />공격 간격</dt><dd data-up={upOf(selStats.interval, selBase.interval)}>{selStats.interval.toFixed(2)}초</dd></div>
                   <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />사거리</dt><dd data-up={upOf(selStats.range, selBase.range)}>{rangeText(selDef.role, selStats.range)}</dd></div>
                 </dl>
-                {selForms.map(f => <p key={f.id} className="td-info-form"><Seal k="formation" plain /><b>{f.name}</b> {FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</p>)}
+                {selForms.map(f => <p key={f.id} className="td-info-form"><Seal k="formation" plain /><b>{f.name}</b> {FORMATIONS.find(x => x.id === f.id)!.text.split(' · ').at(-1)}</p>)}
                 {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b>{selAwake ? '각성 ' : ''}{selSkill.name}</b> {describeSkill(selSkill)}</p>}
                 {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b>특급 {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
                 <p className="td-info-grow" data-ready={selMerge || undefined}>{selGrow}</p>
@@ -1699,7 +1699,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   const e = EVENTS.find(x => x.id === id)!;
                   return <li key={id} className="td-sig td-event" data-risky={e.risky || undefined}><Seal k={e.risky ? 'risky' : 'event'} plain /><b>{e.name}</b><em>{e.text}</em></li>;
                 })}
-                {analysis.formations.map(f => <li key={f.id} className="td-sig td-formation"><Seal k="formation" plain /><b>{f.name}</b><em>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ')[1]}</em></li>)}
+                {analysis.formations.map(f => <li key={f.id} className="td-sig td-formation"><Seal k="formation" plain /><b>{f.name}</b><em>{FORMATIONS.find(x => x.id === f.id)!.text.split(' · ').at(-1)}</em></li>)}
                 {activeSyn.map(x => {
                   const goal = x.next ?? Math.max(UNIFY_MIN, x.count);
                   const on = x.amount > 0;

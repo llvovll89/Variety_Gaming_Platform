@@ -27,7 +27,8 @@ export const SEAL: Record<string, string> = {
   host: '勢', might: '猛', swift: '速', lethal: '必', scheme: '奇', behead: '斬', reach: '遠', funds: '金', repair: '城', recruit: '賢', drill: '鍊',
   farewell: '別', hongmen: '宴', peerless: '霸', artofwar: '兵', rubicon: '渡', conquerors: '征',
   pillars: '柱', troy: '馬', archers: '箭',
-  fish: '魚', crane: '鶴', snake: '蛇',
+  fish: '魚', crane: '鶴', snake: '蛇', square: '方',
+  wine: '酒', heroes: '英', alliance: '盟',
 };
 export const sealColor = (key: string) => (key in FACTIONS ? FACTIONS[key as keyof typeof FACTIONS].color : key === 'risky' ? '#b8322a' : '#6b4a2e');
 
