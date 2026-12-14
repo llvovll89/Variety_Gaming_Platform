@@ -856,7 +856,7 @@ test('a cleared run stays saved so a reload can still go on to the extra waves',
   assert.match(R.runSummary(s, '쉬움'), /평정/);
 });
 
-test('chapters: chapter 2 opens after clearing all 110 waves of chapter 1, keeps its own records, and is not playable until ready', async () => {
+test('chapters: chapter 2 opens after clearing all 110 waves of chapter 1, keeps its own records, and saves its runs once ready', async () => {
   const R = await load('src/games/three-kingdoms-defense/resume.ts');
   assert.equal(E.newRun('easy', 1).chapter, 1, 'a new run starts in chapter 1 by default');
   assert.equal(D.chapterOf({}).id, 1, 'runs saved before chapters are chapter 1');
@@ -949,13 +949,22 @@ test('chapter 2 is 60 waves of Dong Zhuo troops: Hua Xiong at Sishui, Lü Bu at 
   assert.deepEqual(D.bossesOf(80, 'easy', 2), ['lijue', 'guosi', 'dongzhuo']);
   assert.equal(D.waveName(80, 'easy', 2), '이각·곽사·동탁 재기');
   // 후반 가중은 그 장의 마지막 웨이브에서 (1 + late)배가 된다. 곡선은 1장과 같다.
+  // 2장은 체력 바탕이 1장과 같고(단판만 배수), 후반 가중만 장의 값(late)을 쓴다.
   assert.equal(D.hpScale(30, 'hard', 2), D.hpScale(30, 'hard'));
-  assert.ok(Math.abs(D.hpScale(60, 'hard', 2) / D.hpScale(60, 'hard') - (1 + D.DIFFICULTIES.hard.late) / (1 + D.DIFFICULTIES.hard.late * (10 / 60))) < 1e-9, 'the late weight is full on wave 60');
+  const late2 = D.modeOf('hard', 2).late ?? D.DIFFICULTIES.hard.late;
+  assert.ok(Math.abs(D.hpScale(60, 'hard', 2) / D.hpScale(60, 'hard') - (1 + late2) / (1 + D.DIFFICULTIES.hard.late * (10 / 60))) < 1e-9, 'the late weight is full on wave 60');
+  assert.ok(Math.abs(D.hpScale(10, 'quick', 2) / D.hpScale(10, 'quick') - (D.modeOf('quick', 2).hp ?? 1)) < 1e-9, 'the short run of chapter 2 scales its whole curve');
   // 마지막 웨이브 뒤에는 1장과 같은 기울기로 잇는다: 2장 61→70웨이브의 늘어남이 1장 같은 웨이브와 비슷하다(1/10씩 이어 오르지 않는다).
   for (const diff of ['easy', 'hard']) {
     const ch2 = D.hpScale(70, diff, 2) / D.hpScale(60, diff, 2), ch1 = D.hpScale(70, diff) / D.hpScale(60, diff);
     assert.ok(ch2 < ch1 * 1.1, `${diff}: extra waves of chapter 2 grow ${ch2.toFixed(2)}x, chapter 1 ${ch1.toFixed(2)}x`);
     assert.ok(D.hpScale(61, diff, 2) > D.hpScale(60, diff, 2));
+  }
+  // 추가 웨이브에는 장의 후반 가중이 아니라 난이도 본래의 가중이 붙는다: 61웨이브부터 늘어나는 몫이 1장 기울기 그대로다.
+  for (const diff of ['easy', 'hard']) {
+    const d = D.DIFFICULTIES[diff], at = w => D.hpScale(w, diff, 2) / D.hpScale(w, diff);
+    const own = 1 + (D.modeOf(diff, 2).late ?? d.late), ch1 = w => 1 + d.late * (w - 50) / 60;
+    assert.ok(Math.abs(at(70) - (own + d.late * 10 / 60) / ch1(70)) < 1e-9, `${diff} wave 70`);
   }
   // 1장은 그대로다.
   for (const w of [1, 50, 80, 110, 130]) assert.equal(D.hpScale(w, 'hard', 1), D.hpScale(w, 'hard'));
