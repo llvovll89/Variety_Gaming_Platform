@@ -439,8 +439,8 @@ test('every story event but the emperor\'s favour casts a technique on its own c
   }
   // 사건마다 인장 글자가 있다(없으면 사건 목록에 빈 인장이 뜬다).
   const { readFileSync } = await import('node:fs');
-  const app = readFileSync('src/games/three-kingdoms-defense/ThreeKingdomsDefenseApp.tsx', 'utf8');
-  const seal = app.slice(app.indexOf('const SEAL'), app.indexOf('};', app.indexOf('const SEAL')));
+  const parts = readFileSync('src/games/three-kingdoms-defense/hudParts.tsx', 'utf8');
+  const seal = parts.slice(parts.indexOf('const SEAL'), parts.indexOf('};', parts.indexOf('const SEAL')));
   for (const e of D.EVENTS) assert.match(seal, new RegExp(`\\b${e.id}: '`), `${e.id} has a seal`);
 });
 
