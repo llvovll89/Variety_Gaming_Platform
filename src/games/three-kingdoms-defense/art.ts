@@ -81,20 +81,36 @@ const starOf = (star: number) => Math.max(1, Math.min(5, Math.round(star) || 1))
  */
 const fileOf = (id: string, star: number) => (customOf(id) ? `units/${id}` : isPainted(id) ? `${id}-${starOf(star)}` : id);
 
+/** 다 읽어 풀어 둔(디코딩한) 시트(fileOf). 여기 든 것만 그린다. */
+const decoded = new Set<string>();
+/** 지금 화면이 기다리는(그리는 쪽이 부른) 시트 가운데 아직 읽는 중인 수. 0이 될 때까지 미리 읽기는 새로 시작하지 않는다. */
+let urgent = 0;
+/** 지금 누가 부르는가: 0 그리는 쪽(급하다), 1 먼저 읽을 줄, 2 나중에 읽을 줄. */
+let asking: 0 | 1 | 2 = 0;
+
 function image(id: string, star = 1): HTMLImageElement | null {
   if (!hasSheet(id) || typeof Image === 'undefined') return null;
   const key = fileOf(id, star);
   let img = images.get(key);
   if (!img) {
     const el = new Image();
-    const settle = () => { const cbs = waiting.get(key); waiting.delete(key); for (const cb of cbs?.values() ?? []) cb(); };
-    el.onload = settle;
+    // 화면이 기다리는 시트는 먼저, 미리 읽는 시트는 나중에 받는다(캐시가 없는 첫 방문에 대역폭을 화면에 보이는 장수에게 몰아준다).
+    const hurry = asking === 0;
+    if (hurry) urgent++;
+    el.fetchPriority = hurry ? 'high' : asking === 1 ? 'auto' : 'low';
+    const settle = () => {
+      const cbs = waiting.get(key); waiting.delete(key); for (const cb of cbs?.values() ?? []) cb();
+      if (hurry && --urgent === 0) pumpPreload();
+    };
+    // 받은 그림을 미리 풀어 둔다. 그러지 않으면 처음 그리는 순간 화면 스레드에서 풀어 그 프레임이 끊긴다(여러 장이 한꺼번에 오면 눈에 띈다).
+    const ready = () => { decoded.add(key); settle(); };
+    el.onload = () => { if (typeof el.decode === 'function') el.decode().then(ready, ready); else ready(); };
     el.onerror = () => { images.set(key, 'failed'); everFailed.add(key); settle(); setTimeout(() => images.delete(key), 10_000); }; // 잠깐 끊긴 것이면 10초 뒤 다시 읽는다
     el.src = `/art/three-kingdoms-defense/${key}.png?v=${customOf(id)?.v ?? SHEET_VERSION}`;
     images.set(key, el);
     img = el;
   }
-  return img !== 'failed' && img.complete && img.naturalWidth > 0 ? img : null;
+  return img !== 'failed' && decoded.has(key) ? img : null;
 }
 
 /**
@@ -227,13 +243,16 @@ function pumpPreload() {
   for (;;) {
     const first = preloadQueue.length > 0;
     // 나머지는 먼저 읽을 것이 다 끝난 뒤에만, 한 번에 두 장까지.
-    if (!first && (firstLeft > 0 || laterQueue.length === 0)) return;
+    // 화면이 기다리는 시트가 있으면 그것부터 다 받는다(다 받으면 image가 다시 부른다).
+    if (!first && (firstLeft > 0 || urgent > 0 || laterQueue.length === 0)) return;
     if (preloading >= (first ? PRELOAD_AT_ONCE : LATER_AT_ONCE)) return;
     const [id, star] = (first ? preloadQueue : laterQueue).shift()!;
     const done = () => { if (first) { firstLeft--; for (const f of [...listeners]) f(); } };
     if (images.has(fileOf(id, star))) { whenSheet(id, {}, done, star); continue; } // 그리는 쪽이 이미 읽기 시작했다
     preloading++;
+    asking = first ? 1 : 2;
     image(id, star);
+    asking = 0;
     whenSheet(id, {}, () => queueMicrotask(() => { preloading--; done(); pumpPreload(); }), star);
   }
 }
@@ -249,7 +268,9 @@ export function preloadSheets(ids: Iterable<string>, later = false) {
     const stars = isPainted(id) ? [1, 2, 3, 4, 5] : [1]; // 도트·따로 그린 도트는 한 장
     for (const st of stars) { (later ? laterQueue : preloadQueue).push([id, st]); if (!later) firstLeft++; }
   }
-  pumpPreload();
+  // 첫 화면이 제 장수들을 먼저 부르도록 두 프레임 기다렸다 시작한다(그 시트들이 다 오면 이어서 읽는다).
+  if (typeof requestAnimationFrame === 'undefined') pumpPreload();
+  else requestAnimationFrame(() => requestAnimationFrame(pumpPreload));
 }
 /** 먼저 읽을 그림 가운데 아직 못 읽은 장 수(메뉴의 「그림을 불러오는 중」). */
 export const preloadLeft = () => firstLeft;

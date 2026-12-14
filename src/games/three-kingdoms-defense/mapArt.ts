@@ -4,27 +4,42 @@
  *       채도는 낮게(깊은 녹색·흙색·석회색·바랜 목재), 빛은 왼쪽 위 한 방향, 모든 개체가 난수로 달라진다(복제 없음).
  * 단위: 한 칸 = C(84). 부르는 쪽이 캔버스 배율을 맞춘다. 화소를 직접 계산하는 재질은 임시 캔버스에 만든 뒤 그려 넣는다.
  * 규칙·길·격자 위치는 render.ts가 넘긴 값을 그대로 쓴다(게임 로직과 무관한 그림일 뿐이다).
+ *
+ * 좌표는 진지 칸 (0,0)의 왼쪽 위가 원점이고, 그림은 자리만으로 정해진다(2026-12-14): 지형 잡음은 좌표로, 풀·나무는 칸마다 따로 낸 난수로 그린다.
+ * 그래서 세계의 어느 네모(MapRect)를 따로 그려도 이웃한 네모와 이음매 없이 맞는다. 화면 크기가 바뀌어도(메뉴 → 전장) 이미 그린 곳은 그대로 두고
+ * 모자란 가장자리만 더 그린다(render.ts). 그리기는 오래 걸려(한 화면에 1.5초쯤) 워커(mapWorker.ts)에서 돌리고, 화면이 멈추지 않게 잘게 끊을 수 있도록 제너레이터로 짰다.
+ * 문서(document)가 없는 워커에서도 돌아야 하므로 임시 캔버스는 scratch로만 만든다.
  */
-type Ctx = CanvasRenderingContext2D;
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type Rng = () => number;
 interface Pt { x: number; y: number }
 export const MAP_CELL = 84;
 const C = MAP_CELL;
+/** 전장의 자리(모두 진지 칸 (0,0) 기준 칸). 화면 크기와 무관하게 늘 같다. */
 export interface MapGeo {
-  /** 세계 크기(칸). */ cols: number; rows: number;
-  /** 진지 칸 (0,0)의 왼쪽 위(칸). */ ox: number; oy: number;
   /** 진지 크기(칸). */ gcols: number; grows: number;
-  /** 적이 들어오는 줄의 가운데(진지 기준 칸)와 성문 높이. */ entryY: number; doorY: number;
-  /** 성 상자(세계 칸). */ castle: { left: number; right: number; top: number; bottom: number };
-  /** 길 위 방향 표시(진지 기준 칸과 방향). */ arrows: { x: number; y: number; dx: number; dy: number }[];
+  /** 적이 들어오는 줄의 가운데와 성문 높이. */ entryY: number; doorY: number;
+  /** 성 상자. */ castle: { left: number; right: number; top: number; bottom: number };
+  /** 길 위 방향 표시(자리와 방향). */ arrows: { x: number; y: number; dx: number; dy: number }[];
 }
+/** 그릴 네모(진지 칸 (0,0) 기준 정수 칸, x1·y1은 포함하지 않는다). */
+export interface MapRect { x0: number; y0: number; x1: number; y1: number }
 function rng(seed: number): Rng { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-let W = 0, H = 0;
+/** 칸 (tx, ty)의 난수 씨앗. 칸마다 따로 내야 어느 네모를 그리든 그 칸의 풀·나무가 같다. */
+const tileSeed = (tx: number, ty: number, salt: number) => (Math.imul(tx, 73856093) ^ Math.imul(ty, 19349663) ^ Math.imul(salt, 83492791) ^ 20261210) >>> 0;
+// 아래 자리 값은 MapGeo에서만 나온다(그리는 네모와 무관). 한 판에서 늘 같아 여러 네모를 번갈아 그려도 섞이지 않는다.
 let G = { x: 0, y: 0, c: C, cols: 0, rows: 0, w: 0, h: 0 };
 let RING = { x0: 0, y0: 0, x1: 0, y1: 0, w: 70 };
 let ENTRY_Y = 0, DOOR_Y = 0;
 let CASTLE = { x0: 0, y0: 0, x1: 0, y1: 0 };
-const scratch = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+type Scratch = HTMLCanvasElement | OffscreenCanvas;
+/** 임시 캔버스. 워커에는 document가 없어 OffscreenCanvas로 만든다. */
+const scratch = (w: number, h: number): Scratch => {
+  const cw = Math.max(1, Math.ceil(w)), ch = Math.max(1, Math.ceil(h));
+  if (typeof document === 'undefined') return new OffscreenCanvas(cw, ch);
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch; return c;
+};
+const ctxOf = (c: Scratch) => (c as HTMLCanvasElement).getContext('2d') as Ctx;
 
 // ── 잡음 ──
 const hash = (x: number, y: number) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -33,55 +48,74 @@ function fbm(x: number, y: number, o: number) { let s = 0, a = 0.5, n = 0; for (
 const sstep = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function roadPath() {
+/** 길: 진지를 감는 고리와, 오른쪽 황건 진영으로 끝없이 뻗는 들어오는 길(right까지 긋는다). */
+function roadPath(right: number) {
   const p = new Path2D();
   p.roundRect(RING.x0, RING.y0, RING.x1 - RING.x0, RING.y1 - RING.y0, 34);
-  p.moveTo(RING.x1, ENTRY_Y); p.lineTo(W + 60, ENTRY_Y);
+  p.moveTo(RING.x1, ENTRY_Y); p.lineTo(Math.max(RING.x1, right), ENTRY_Y);
   return p;
 }
+/** 네모(화소). */
+interface Box { x0: number; y0: number; x1: number; y1: number }
 /**
  * 지형: 풀밭(짙은 풀·마른 풀·맨흙이 섞임)과 흙길을 화소마다 계산한다. 길 가장자리는 잡음으로 흐트러뜨린다.
  * 부드러운 재질이라 절반 해상도로 계산해 늘리고(지도를 짓는 시간을 줄인다), 풀잎·자갈은 제 해상도로 덧그린다.
+ * b만 그린다(잘라 내기는 부르는 쪽). 화소 값은 좌표로만 정해지고 풀잎은 칸마다 따로 낸 난수로 그려, 이웃한 네모와 그대로 이어진다.
  */
-function terrain(ctx: Ctx, r: Rng) {
-  const hw = Math.ceil(W / 2), hh = Math.ceil(H / 2);
-  const m = scratch(hw, hh), mc = m.getContext('2d')!;
-  mc.scale(0.5, 0.5); mc.filter = 'blur(7px)'; mc.strokeStyle = '#fff'; mc.lineJoin = 'round'; mc.lineCap = 'round'; mc.lineWidth = RING.w; mc.stroke(roadPath());
-  const mask = mc.getImageData(0, 0, hw, hh).data;
-  const tcv = scratch(hw, hh), tc = tcv.getContext('2d')!, img = tc.createImageData(hw, hh), d = img.data;
-  for (let py = 0; py < hh; py++) for (let px = 0; px < hw; px++) {
-    const i = (py * hw + px) * 4, x = px * 2, y = py * 2;
-    const big = fbm(x / 240, y / 240, 4), mid = fbm(x / 46 + 40, y / 46, 3), fine = hash(x, y), bare = fbm(x / 130 + 90, y / 130 + 30, 3);
-    // 풀: 짙은 숲빛 ↔ 풀빛 ↔ 마른 풀빛.
-    const g1 = sstep(0.3, 0.6, big), g2 = sstep(0.6, 0.85, big);
-    let R = mix(mix(44, 78, g1), 108, g2), Gc = mix(mix(62, 96, g1), 106, g2), B = mix(mix(36, 50, g1), 58, g2);
-    const bt = sstep(0.58, 0.7, bare + (mid - 0.5) * 0.3) * 0.8;
-    R = mix(R, 112, bt); Gc = mix(Gc, 96, bt); B = mix(B, 66, bt);
-    // 길: 번진 마스크에 잡음을 더해 경계를 불규칙하게.
-    const a = mask[i + 3] / 255;
-    if (a > 0.02) {
-      const e = a + (fbm(x / 20, y / 20, 3) - 0.5) * 0.6, t = sstep(0.4, 0.6, e);
-      if (t > 0) {
-        const dn = fbm(x / 70 + 7, y / 70 + 3, 3), rut = fbm(x / 9, y / 90 + 5, 2);
-        const worn = sstep(0.75, 1, a), damp = (1 - sstep(0.6, 0.95, e)) * 26, rr = (rut - 0.5) * 14;
-        R = mix(R, mix(128, 158, dn) + worn * 10 - damp + rr, t); Gc = mix(Gc, mix(108, 136, dn) + worn * 9 - damp + rr, t); B = mix(B, mix(76, 98, dn) + worn * 6 - damp * 0.8 + rr, t);
+function* terrain(ctx: Ctx, b: Box): Generator<boolean> {
+  // 길 마스크는 한 칸 넉넉히(이웃 칸에서 넘어오는 풀잎도 길 위인지 본다), 화소 계산은 늘릴 때 가장자리가 번지지 않을 만큼만 넉넉히.
+  const M = C, E = 8, mx0 = b.x0 - M, my0 = b.y0 - M;
+  const mw = (b.x1 - b.x0 + M * 2) / 2, mh = (b.y1 - b.y0 + M * 2) / 2;
+  const m = scratch(mw, mh), mc = ctxOf(m);
+  mc.scale(0.5, 0.5); mc.translate(-mx0, -my0); mc.filter = 'blur(7px)'; mc.strokeStyle = '#fff'; mc.lineJoin = 'round'; mc.lineCap = 'round'; mc.lineWidth = RING.w; mc.stroke(roadPath(b.x1 + M + 80));
+  const mask = mc.getImageData(0, 0, mw, mh).data;
+  /** 길인 정도(0~1). 마스크 안쪽 좌표만 묻는다. */
+  const road = (x: number, y: number) => mask[(((y - my0) >> 1) * mw + ((x - mx0) >> 1)) * 4 + 3] / 255;
+  const hw = (b.x1 - b.x0 + E * 2) / 2, hh = (b.y1 - b.y0 + E * 2) / 2, tx0 = b.x0 - E, ty0 = b.y0 - E;
+  const tcv = scratch(hw, hh), tc = ctxOf(tcv), img = tc.createImageData(hw, hh), d = img.data;
+  for (let py = 0; py < hh; py++) {
+    for (let px = 0; px < hw; px++) {
+      const i = (py * hw + px) * 4, x = tx0 + px * 2, y = ty0 + py * 2;
+      const big = fbm(x / 240, y / 240, 4), mid = fbm(x / 46 + 40, y / 46, 3), fine = hash(x, y), bare = fbm(x / 130 + 90, y / 130 + 30, 3);
+      // 풀: 짙은 숲빛 ↔ 풀빛 ↔ 마른 풀빛.
+      const g1 = sstep(0.3, 0.6, big), g2 = sstep(0.6, 0.85, big);
+      let R = mix(mix(44, 78, g1), 108, g2), Gc = mix(mix(62, 96, g1), 106, g2), B = mix(mix(36, 50, g1), 58, g2);
+      const bt = sstep(0.58, 0.7, bare + (mid - 0.5) * 0.3) * 0.8;
+      R = mix(R, 112, bt); Gc = mix(Gc, 96, bt); B = mix(B, 66, bt);
+      // 길: 번진 마스크에 잡음을 더해 경계를 불규칙하게.
+      const a = road(x, y);
+      if (a > 0.02) {
+        const e = a + (fbm(x / 20, y / 20, 3) - 0.5) * 0.6, t = sstep(0.4, 0.6, e);
+        if (t > 0) {
+          const dn = fbm(x / 70 + 7, y / 70 + 3, 3), rut = fbm(x / 9, y / 90 + 5, 2);
+          const worn = sstep(0.75, 1, a), damp = (1 - sstep(0.6, 0.95, e)) * 26, rr = (rut - 0.5) * 14;
+          R = mix(R, mix(128, 158, dn) + worn * 10 - damp + rr, t); Gc = mix(Gc, mix(108, 136, dn) + worn * 9 - damp + rr, t); B = mix(B, mix(76, 98, dn) + worn * 6 - damp * 0.8 + rr, t);
+        }
       }
+      const k = 0.84 + mid * 0.32, gr = (fine - 0.5) * 16;
+      d[i] = R * k + gr; d[i + 1] = Gc * k + gr; d[i + 2] = B * k + gr * 0.8; d[i + 3] = 255;
     }
-    const k = 0.84 + mid * 0.32, gr = (fine - 0.5) * 16;
-    d[i] = R * k + gr; d[i + 1] = Gc * k + gr; d[i + 2] = B * k + gr * 0.8; d[i + 3] = 255;
+    if (py % 48 === 47) yield false;
   }
   tc.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(tcv, 0, 0, hw * 2, hh * 2);
-  // 풀잎 붓자국(길 위는 드물게)과 길 위 자갈.
+  ctx.drawImage(tcv, tx0, ty0, hw * 2, hh * 2);
+  // 풀잎 붓자국(길 위는 드물게)과 길 위 자갈. 풀잎이 칸 밖으로 조금 넘치므로 둘레 한 칸까지 그린다.
   ctx.lineCap = 'round';
-  for (let i = 0, n = Math.round(W * H / 55); i < n; i++) {
-    const x = r() * W, y = r() * H, on = mask[((y >> 1) * hw + (x >> 1)) * 4 + 3] / 255;
-    if (on > 0.55) { if (r() < 0.08) { const s = 0.8 + r() * 2.2; ctx.fillStyle = r() < 0.5 ? `rgba(70,58,40,${0.25 + r() * 0.3})` : `rgba(200,188,160,${0.25 + r() * 0.3})`; ctx.beginPath(); ctx.ellipse(x, y, s * 1.3, s, r() * 3, 0, 7); ctx.fill(); } continue; }
-    const l = 3 + r() * 7, lean = (r() - 0.5) * 4, v = r();
-    ctx.strokeStyle = v < 0.45 ? `rgba(24,40,22,${0.2 + r() * 0.3})` : v < 0.85 ? `rgba(120,140,76,${0.14 + r() * 0.24})` : `rgba(160,150,90,${0.14 + r() * 0.2})`;
-    ctx.lineWidth = 0.8 + r() * 0.8;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.4, y - l * 0.6, x + lean, y - l); ctx.stroke();
+  const per = Math.round(C * C / 55);
+  for (let ty = b.y0 / C - 1; ty < b.y1 / C + 1; ty++) {
+    for (let tx = b.x0 / C - 1; tx < b.x1 / C + 1; tx++) {
+      const r = rng(tileSeed(tx, ty, 1));
+      for (let i = 0; i < per; i++) {
+        const x = (tx + r()) * C, y = (ty + r()) * C, on = road(x, y);
+        if (on > 0.55) { if (r() < 0.08) { const s = 0.8 + r() * 2.2; ctx.fillStyle = r() < 0.5 ? `rgba(70,58,40,${0.25 + r() * 0.3})` : `rgba(200,188,160,${0.25 + r() * 0.3})`; ctx.beginPath(); ctx.ellipse(x, y, s * 1.3, s, r() * 3, 0, 7); ctx.fill(); } continue; }
+        const l = 3 + r() * 7, lean = (r() - 0.5) * 4, v = r();
+        ctx.strokeStyle = v < 0.45 ? `rgba(24,40,22,${0.2 + r() * 0.3})` : v < 0.85 ? `rgba(120,140,76,${0.14 + r() * 0.24})` : `rgba(160,150,90,${0.14 + r() * 0.2})`;
+        ctx.lineWidth = 0.8 + r() * 0.8;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.4, y - l * 0.6, x + lean, y - l); ctx.stroke();
+      }
+    }
+    yield false;
   }
 }
 
@@ -91,7 +125,7 @@ function terrain(ctx: Ctx, r: Rng) {
  */
 function board(ctx: Ctx, r: Rng) {
   const m = 10, tex = scratch(G.w + m * 2, G.h + m * 2);
-  const tc = tex.getContext('2d')!, img = tc.createImageData(tex.width, tex.height), d = img.data;
+  const tc = ctxOf(tex), img = tc.createImageData(tex.width, tex.height), d = img.data;
   for (let y = 0; y < tex.height; y++) for (let x = 0; x < tex.width; x++) {
     const i = (y * tex.width + x) * 4, n = fbm(x / 34, y / 34, 4), big = 0.84 + fbm(x / 170 + 3, y / 170 + 9, 3) * 0.32, f = (hash(x + 900, y) - 0.5) * 16, p = fbm(x / 6, y / 6, 2) * 14;
     d[i] = (mix(120, 152, n) + f + p) * big; d[i + 1] = (mix(106, 134, n) + f + p) * big; d[i + 2] = (mix(82, 104, n) + f * 0.8 + p) * big; d[i + 3] = 255;
@@ -492,7 +526,7 @@ function hall(ctx: Ctx, r: Rng, cx: number, baseY: number, w: number, tiers: num
  * 빗물 자국이 세로로 흐르고, 밑은 다듬은 돌 두 켜가 받친다.
  */
 function wallFace(ctx: Ctx, r: Rng, x: number, y: number, w: number, h: number) {
-  const sc = scratch(w, h), sx = sc.getContext('2d')!, img = sx.createImageData(sc.width, sc.height), d = img.data;
+  const sc = scratch(w, h), sx = ctxOf(sc), img = sx.createImageData(sc.width, sc.height), d = img.data;
   for (let py = 0; py < img.height; py++) for (let px = 0; px < img.width; px++) {
     const i = (py * img.width + px) * 4, layer = Math.sin((py + fbm((px + x) / 70, 3, 2) * 5) * 1.15) * 7, n = fbm((px + x) / 26, (py + y) / 9, 3), streak = fbm((px + x) / 5, (py + y) / 80, 2), shade = 1 - (py / img.height) * 0.22, f = (hash(px + x, py + y) - 0.5) * 14;
     const v = layer + (n - 0.5) * 34 - sstep(0.62, 0.8, streak) * 20 + f;
@@ -524,7 +558,7 @@ function tower(ctx: Ctx, r: Rng, cx: number, baseY: number) {
 function castle(ctx: Ctx, r: Rng) {
   const c = CASTLE, wh = 50, tk = 24, cw = c.x1 - c.x0, ch = c.y1 - c.y0;
   // 안마당: 다진 흙. 성문으로 이어지는 박석 길.
-  const sc = scratch(cw, ch), sx = sc.getContext('2d')!, img = sx.createImageData(sc.width, sc.height), d = img.data;
+  const sc = scratch(cw, ch), sx = ctxOf(sc), img = sx.createImageData(sc.width, sc.height), d = img.data;
   for (let y = 0; y < sc.height; y++) for (let x = 0; x < sc.width; x++) { const i = (y * sc.width + x) * 4, n = fbm(x / 60, y / 60, 4), f = (hash(x + 400, y + 77) - 0.5) * 14, p = fbm(x / 7, y / 7, 2) * 12; d[i] = mix(146, 176, n) + f + p; d[i + 1] = mix(128, 156, n) + f + p; d[i + 2] = mix(96, 118, n) + f * 0.8 + p; d[i + 3] = 255; }
   sx.putImageData(img, 0, 0); ctx.drawImage(sc, c.x0, c.y0);
   for (let x = c.x0 + 96; x < c.x1; x += 21) for (let k = 0; k < 2; k++) { const v = r() * 22; ctx.fillStyle = `rgb(${128 + v},${124 + v},${112 + v})`; ctx.fillRect(x + r() * 2, DOOR_Y - 15 + k * 16, 19, 14); ctx.fillStyle = 'rgba(20,16,10,0.3)'; ctx.fillRect(x + r() * 2, DOOR_Y - 2 + k * 16, 19, 1.5); }
@@ -573,48 +607,86 @@ function arrow(ctx: Ctx, x: number, y: number, dx: number, dy: number) {
   ctx.strokeStyle = 'rgba(226,208,170,0.3)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a.x + 1.5, a.y + 2); ctx.lineTo(tip.x + 1.5, tip.y + 2); ctx.lineTo(b.x + 1.5, b.y + 2); ctx.stroke();
 }
 
-/** 전장 한 장을 그린다. ctx는 (cols×C)×(rows×C) 좌표계(부르는 쪽이 배율을 건다). 같은 geo면 늘 같은 그림이다. */
-export function paintBattlefield(ctx: Ctx, geo: MapGeo) {
-  const r = rng(20261210);
-  W = geo.cols * C; H = geo.rows * C;
-  G = { x: geo.ox * C, y: geo.oy * C, c: C, cols: geo.gcols, rows: geo.grows, w: geo.gcols * C, h: geo.grows * C };
+/** 두 네모가 겹치나. */
+const meets = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+const grown = (b: Box, by: number): Box => ({ x0: b.x0 - by, y0: b.y0 - by, x1: b.x1 + by, y1: b.y1 + by });
+/** 한 방향 빛의 기준 네모(칸): 보통 화면에 보이는 세계쯤. 이 대각선을 따라 따뜻한 빛에서 서늘한 그늘로 넘어간다. */
+const LIGHT = { x0: -14, y0: -6, x1: 18, y1: 11 };
+
+/**
+ * 전장의 한 네모를 그린다. ctx는 한 칸 = C 좌표계이고 네모의 왼쪽 위가 캔버스 원점에 온다(부르는 쪽이 배율만 건다).
+ * 같은 geo면 어느 네모를 그려도 그 자리는 늘 같은 그림이라, 따로 그린 네모들을 붙이면 한 장이 된다.
+ * 제너레이터: next()마다 조금씩 그린다. 돌려주는 값이 true면 그때까지 그린 것을 보여 줄 만하다(바닥이 다 깔렸다).
+ */
+export function* paintMapRegion(ctx: Ctx, geo: MapGeo, rect: MapRect): Generator<boolean> {
+  G = { x: 0, y: 0, c: C, cols: geo.gcols, rows: geo.grows, w: geo.gcols * C, h: geo.grows * C };
   RING = { x0: G.x - C / 2, y0: G.y - C / 2, x1: G.x + G.w + C / 2, y1: G.y + G.h + C / 2, w: 70 };
   ENTRY_Y = G.y + geo.entryY * C; DOOR_Y = G.y + geo.doorY * C;
   const tk = 24;
   CASTLE = { x0: Math.round(geo.castle.left * C) + tk, y0: Math.round(geo.castle.top * C) + tk, x1: Math.round(geo.castle.right * C) - tk, y1: Math.round(geo.castle.bottom * C) - tk };
-  terrain(ctx, r);
+  const b: Box = { x0: rect.x0 * C, y0: rect.y0 * C, x1: rect.x1 * C, y1: rect.y1 * C };
+  ctx.save();
+  ctx.translate(-b.x0, -b.y0);
+  ctx.beginPath(); ctx.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.clip();
+  yield* terrain(ctx, b);
   for (const a of geo.arrows) arrow(ctx, G.x + a.x * C, G.y + a.y * C, a.dx, a.dy);
-  board(ctx, r);
+  if (meets(b, grown({ x0: G.x, y0: G.y, x1: G.x + G.w, y1: G.y + G.h }, 40))) board(ctx, rng(tileSeed(0, 0, 10)));
+  yield true;
   const P = { x0: G.x - C, y0: G.y - C, x1: G.x + G.w + C, y1: G.y + G.h + C };
-  const props: { y: number; draw: () => void }[] = [];
+  type Prop = { x: number; y: number; draw: () => void };
+  /** 숲(나무·덤불·바위)과 지은 것(성·목책·군막). 지은 것을 먼저 그려 판의 뼈대가 일찍 보이게 한다. */
+  const props: Prop[] = [], built: Prop[] = [];
   // tall: 그 자리에 서는 것의 키. 키 큰 나무가 길·목책·성을 가리지 않게 그만큼 더 비운다.
   const blocked = (x: number, y: number, tall = 0) => (x > P.x0 - 40 && x < P.x1 + 46 && y > P.y0 - 60 && y < P.y1 + 34 + tall)
     || (x > CASTLE.x0 - 100 && x < CASTLE.x1 + 80 && y > CASTLE.y0 - 130 && y < CASTLE.y1 + 130 + tall * 0.6)
     || (x > P.x1 && y > ENTRY_Y - 80 && y < ENTRY_Y + 60 + tall);
+  /** (x, y)에 선 것이 사방 reach 안에서 이 네모에 닿나(안 닿으면 그리지 않는다). */
+  const near = (x: number, y: number, reach: number) => meets(b, { x0: x - reach, y0: y - reach, x1: x + reach, y1: y + reach });
   // 숲은 고르게 뿌리지 않고 잡음이 짙은 곳에 무리 짓는다(숲과 빈터가 생긴다).
-  for (let i = 0, n = Math.round(W * H / 860); i < n; i++) {
-    const x = r() * W, y = 30 + r() * (H + 60), dens = fbm(x / 170 + 5, y / 170 + 11, 3), k = r();
-    if (blocked(x, y)) continue;
-    if (dens > 0.5 && k < 0.3) {
-      // 수종은 땅마다 무리 짓고(솔밭·잡목 숲), 숲 한가운데일수록 크고 가장자리는 어린 나무다.
-      const stand = fbm(x / 260 + 50, y / 260 + 7, 2), t = r(), s = Math.min(1.3, 0.55 + (dens - 0.5) * 3.2 + r() * 0.5), kind = r() < 0.55 ? 'oak' : r() < 0.7 ? 'elm' : 'dry';
-      if (blocked(x, y, 80 * s)) continue;
-      const conifer = t < sstep(0.42, 0.62, stand) * 0.8 + 0.1;
-      props.push({ y, draw: !conifer ? () => broadleaf(ctx, r, x, y, 44 * s, kind) : r() < 0.78 ? () => pine(ctx, r, x, y, 36 * s) : () => cypress(ctx, r, x, y, 30 * s) });
-    } else if (k > 0.93) {
-      const t = r(), s = r();
-      props.push({ y, draw: t < 0.5 ? () => shrub(ctx, r, x, y, 8 + s * 9) : t < 0.6 ? () => reeds(ctx, r, x, y) : () => rock(ctx, r, x, y, 6 + s * 11) });
+  // 칸마다 후보 자리를 뽑는다. 키 큰 나무와 그림자가 이웃 칸으로 넘어오므로 둘레 세 칸의 나무까지 본다.
+  const REACH = 3, per = Math.round(C * C / 860);
+  for (let ty = rect.y0 - REACH; ty < rect.y1 + REACH; ty++) for (let tx = rect.x0 - REACH; tx < rect.x1 + REACH; tx++) {
+    const r = rng(tileSeed(tx, ty, 2));
+    for (let i = 0; i < per; i++) {
+      const x = (tx + r()) * C, y = (ty + r()) * C, dens = fbm(x / 170 + 5, y / 170 + 11, 3), k = r();
+      if (blocked(x, y)) continue;
+      // 나무마다 제 난수로 그린다(그리는 순서·네모와 무관하게 같은 나무가 나온다).
+      const pr = rng(tileSeed(tx, ty, 20 + i));
+      if (dens > 0.5 && k < 0.3) {
+        // 수종은 땅마다 무리 짓고(솔밭·잡목 숲), 숲 한가운데일수록 크고 가장자리는 어린 나무다.
+        const stand = fbm(x / 260 + 50, y / 260 + 7, 2), t = r(), s = Math.min(1.3, 0.55 + (dens - 0.5) * 3.2 + r() * 0.5), kind = r() < 0.55 ? 'oak' : r() < 0.7 ? 'elm' : 'dry';
+        if (blocked(x, y, 80 * s)) continue;
+        const conifer = t < sstep(0.42, 0.62, stand) * 0.8 + 0.1, tall = r() < 0.78;
+        if (!conifer) { if (near(x, y, 44 * s * 3.3)) props.push({ x, y, draw: () => broadleaf(ctx, pr, x, y, 44 * s, kind) }); }
+        else if (tall) { if (near(x, y, 36 * s * 2.4)) props.push({ x, y, draw: () => pine(ctx, pr, x, y, 36 * s) }); }
+        else if (near(x, y, 30 * s * 2.6)) props.push({ x, y, draw: () => cypress(ctx, pr, x, y, 30 * s) });
+      } else if (k > 0.93) {
+        const t = r(), s = r();
+        if (near(x, y, 60)) props.push({ x, y, draw: t < 0.5 ? () => shrub(ctx, pr, x, y, 8 + s * 9) : t < 0.6 ? () => reeds(ctx, pr, x, y) : () => rock(ctx, pr, x, y, 6 + s * 11) });
+      }
     }
   }
-  for (const [dx, dy] of [[96, -88], [164, -58], [108, 106], [184, 136]]) props.push({ y: ENTRY_Y + dy, draw: () => tent(ctx, P.x1 + dx, ENTRY_Y + dy, 26) });
-  props.push({ y: CASTLE.y1 + 90, draw: () => castle(ctx, r) });
+  for (const [dx, dy] of [[96, -88], [164, -58], [108, 106], [184, 136]]) {
+    const x = P.x1 + dx, y = ENTRY_Y + dy;
+    if (near(x, y, 70)) built.push({ x, y, draw: () => tent(ctx, x, y, 26) });
+  }
+  if (meets(b, { x0: CASTLE.x0 - 120, y0: CASTLE.y0 - 170, x1: CASTLE.x1 + 120, y1: CASTLE.y1 + 170 })) built.push({ x: CASTLE.x0, y: CASTLE.y1 + 90, draw: () => castle(ctx, rng(tileSeed(0, 0, 11))) });
   // 목책: 위·아래·오른쪽. 적이 들어오는 오른쪽 가운데만 트이고, 왼쪽은 성벽이 막는다.
-  props.push({ y: P.y0, draw: () => palisadeRun(ctx, r, P.x0, P.y0, P.x1, P.y0) });
-  props.push({ y: P.y1, draw: () => palisadeRun(ctx, r, P.x0, P.y1, P.x1, P.y1) });
-  props.push({ y: P.y0 + 1, draw: () => palisadeRun(ctx, r, P.x1, P.y0 + 8, P.x1, ENTRY_Y - C / 2 - 8) });
-  props.push({ y: ENTRY_Y + C / 2 + 9, draw: () => palisadeRun(ctx, r, P.x1, ENTRY_Y + C / 2 + 8, P.x1, P.y1 - 4) });
-  props.sort((a, b) => a.y - b.y).forEach(p => p.draw());
+  const runs: [number, number, number, number, number][] = [
+    [P.y0, P.x0, P.y0, P.x1, P.y0], [P.y1, P.x0, P.y1, P.x1, P.y1],
+    [P.y0 + 1, P.x1, P.y0 + 8, P.x1, ENTRY_Y - C / 2 - 8], [ENTRY_Y + C / 2 + 9, P.x1, ENTRY_Y + C / 2 + 8, P.x1, P.y1 - 4],
+  ];
+  runs.forEach(([y, x0, y0, x1, y1], i) => {
+    if (meets(b, grown({ x0, y0, x1, y1 }, 80))) built.push({ x: x0, y, draw: () => palisadeRun(ctx, rng(tileSeed(0, 0, 12 + i)), x0, y0, x1, y1) });
+  });
+  // 위에 선 것부터 그린다. 높이가 같으면 왼쪽부터(어느 네모를 그려도 같은 순서가 되게).
+  // 지은 것 둘레에는 나무가 서지 않아(blocked) 숲보다 먼저 그려도 겹침이 어긋나지 않는다.
+  const byDepth = (p: Prop, q: Prop) => p.y - q.y || p.x - q.x;
+  for (const p of built.sort(byDepth)) { p.draw(); yield false; }
+  if (built.length) yield true;
+  for (const [i, p] of props.sort(byDepth).entries()) { p.draw(); if (i % 4 === 3) yield false; }
   // 한 방향 빛: 왼쪽 위는 따뜻하게, 오른쪽 아래는 서늘하게.
-  const lg = ctx.createLinearGradient(0, 0, W, H); lg.addColorStop(0, 'rgba(255,226,160,0.12)'); lg.addColorStop(0.5, 'rgba(255,226,160,0)'); lg.addColorStop(1, 'rgba(10,20,34,0.22)');
-  ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+  const lg = ctx.createLinearGradient(LIGHT.x0 * C, LIGHT.y0 * C, LIGHT.x1 * C, LIGHT.y1 * C); lg.addColorStop(0, 'rgba(255,226,160,0.12)'); lg.addColorStop(0.5, 'rgba(255,226,160,0)'); lg.addColorStop(1, 'rgba(10,20,34,0.22)');
+  ctx.fillStyle = lg; ctx.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  ctx.restore();
 }
