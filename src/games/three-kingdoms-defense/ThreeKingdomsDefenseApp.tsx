@@ -2209,8 +2209,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
           </div>
 
           <div className="td-bench" role="group" aria-label="대기열" data-holding={((selUnit || dragging) && manage) || undefined}>
-            {/* 대기열이 몇 칸 찼는지(꽉 차면 뽑지 못한다). 넓은 화면에서만 대기열 왼쪽 위에 적는다. */}
-            <span className="td-bench-count" data-full={benchFull || undefined} aria-hidden="true">대기열 <b>{s.bench.filter(Boolean).length}</b>/{BENCH}</span>
+            {/* 대기열이 몇 칸 찼는지(꽉 차면 뽑지 못한다). 넓은 화면은 대기열 왼쪽 위에, 휴대폰 세로는 다섯 칸 두 줄의 남는 열째 칸에 적는다. */}
+            <span className="td-bench-count" data-full={benchFull || undefined} aria-hidden="true"><span>대기열</span> <b>{s.bench.filter(Boolean).length}</b><small>/{BENCH}</small></span>
             {/* 합성대: 재료가 모이는 대기열 바로 위에 늘 붙어 있다. 모이면 단추가 켜지고, 아니면 규칙과 가장 가까운 등급을 적는다. */}
             {manage && (
               <div className="td-mergebar" role="group" aria-label="합성" data-coach={(coachStep === 3 && readyOpts.length > 0) || undefined} data-ready={readyOpts.length > 0 || undefined} data-hide={dragging || undefined}>
