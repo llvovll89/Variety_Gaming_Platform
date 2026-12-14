@@ -23,6 +23,9 @@ function place(s, id, r, c, grade = D.UNIT_BY_ID[id].grade) {
 test('every unit, event member and formation cell refers to something real', () => {
   assert.equal(new Set(D.UNITS.map(u => u.id)).size, D.UNITS.length);
   for (const e of D.EVENTS) for (const id of e.members) assert.ok(D.UNIT_BY_ID[id] && !D.isTroop(id), `${e.id}: ${id}`);
+  // 사건이 처음 설 때 뜨는 알림의 두 글자 도장. 사건마다 다르다.
+  for (const e of D.EVENTS) assert.match(e.hanja, /^[\u4e00-\u9fff]{2}$/, e.id);
+  assert.equal(new Set(D.EVENTS.map(e => e.hanja)).size, D.EVENTS.length);
   for (const f of D.FORMATIONS) for (const [r] of f.cells) assert.ok(Math.abs(r) < D.ROWS, f.id);
   for (const grade of [3, 4, 5]) assert.ok(D.generalsOf(grade).length >= 4, `grade ${grade} has a choice`);
   for (const role of Object.keys(D.ROLES)) assert.ok(D.isTroop(D.TROOPS[role].id) && L.LOOKS[D.TROOPS[role].id], `${role} troops have a look`);

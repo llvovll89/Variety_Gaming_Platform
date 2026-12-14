@@ -6,7 +6,7 @@ import { HandFistIcon } from '@phosphor-icons/react/dist/icons/HandFist';
 import { TimerIcon } from '@phosphor-icons/react/dist/icons/Timer';
 import { CrosshairIcon } from '@phosphor-icons/react/dist/icons/Crosshair';
 import {
-  AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BIOS, COUNTER, ENEMY_CLASSES, describeSkill, FACTIONS, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MYTH_COUNT, ROLES, ROLE_CYCLE, skillOf, skillTrigger,
+  AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BIOS, COUNTER, EVENTS, ENEMY_CLASSES, describeSkill, FACTIONS, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MYTH_COUNT, ROLES, ROLE_CYCLE, skillOf, skillTrigger,
   describeTrigger, ULT_GRADE, ULTIMATES, UNIT_BY_ID, unitColor, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, type Buff, type EnemyClass, type Grade, type Role,
 } from './data';
 import { dealtRanking, NO_BUFF, statsOf, ultOpen, unitValue, type Dealt, type RunState } from './engine';
@@ -240,6 +240,30 @@ export function WaveCall({ wave, cls, bosses, trait, hold, onDone }: { wave: num
       <b>{wave}웨이브</b>
       <span className="td-wavecall-sub">{bosses.length > 0 ? `우두머리 ${bosses.join('·')} 등장!` : `${cls} 부대가 몰려옵니다`}</span>
       {trait && <span className="td-wavecall-trait">{trait}</span>}
+    </div>
+  );
+}
+
+/**
+ * 연의 사건 알림(v2.0 12단계): 사건이 판에서 처음 설 때 한 번, 전장 위쪽에 두 글자 도장·이름·함께 선 장수·효과가 뜬다.
+ * 그 뒤로 펼칠 때마다는 펼친 장수 머리 위 이름표만(전장을 자주 가리지 않게). 위험한 사건(양부의 칼)은 붉은 테.
+ * 웨이브 알림처럼 CSS 애니메이션(2.6초)이 끝나면 onDone, 가려진 동안(hold)은 멈춰 둔다. 누를 수 없다.
+ */
+export function EventCall({ id, hold, onDone }: { id: string; hold: boolean; onDone: () => void }) {
+  const ev = EVENTS.find(e => e.id === id);
+  if (!ev) return null;
+  return (
+    <div className="td-eventcall" role="status" data-risky={ev.risky || undefined} data-hold={hold || undefined}
+      onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
+      <span className="td-eventcall-seal" lang="zh-Hant" aria-hidden="true">{ev.hanja}</span>
+      <div className="td-eventcall-body">
+        <p className="td-eventcall-kind">{ev.risky ? '위험한 연의 사건' : '연의 사건'}</p>
+        <b>{ev.name}</b>
+        <p className="td-eventcall-faces" aria-label={ev.members.map(m => UNIT_BY_ID[m]?.name ?? m).join('·')}>
+          {ev.members.map(m => <Portrait key={m} id={m} star={lookStar(UNIT_BY_ID[m]?.grade ?? 1)} className="td-eventcall-face" />)}
+        </p>
+        <p className="td-eventcall-text">{ev.text}</p>
+      </div>
     </div>
   );
 }

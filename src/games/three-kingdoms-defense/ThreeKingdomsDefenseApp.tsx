@@ -53,7 +53,7 @@ import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
 import { allSheetIds, enemySheetId, onPreload, preloadLeft, preloadSheets } from './art';
 import { cellAt, cellBox, draw, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
-import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, BOSS_AHEAD, GradeTag, Meter, Portrait, ResultChips, ResultRanks, Seal, Tip, UnitTip, WaveCall, rangeText, rolesAgainst } from './hudParts';
+import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, EventCall, BOSS_AHEAD, GradeTag, Meter, Portrait, ResultChips, ResultRanks, Seal, Tip, UnitTip, WaveCall, rangeText, rolesAgainst } from './hudParts';
 import { HELP_PAGES } from './helpPages';
 /** 도감은 처음 열 때 받아 온다(메뉴·판을 그리는 데는 필요 없다). */
 const Codex = lazy(() => import('./Codex').then(m => ({ default: m.Codex })));
@@ -236,6 +236,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 아직 띄우지 않은 각성 알림(장수 id). 맨 앞 것이 떠 있다. */
   const [awakenQueue, setAwakenQueue] = useState<{ id: string; n: number }[]>([]);
   const awakenCount = useRef(0);
+  /** 처음 선 연의 사건 알림 줄. eventsSeen은 판의 사건 기록(stats.events) 가운데 이미 알린 수(이어 한 판은 알리지 않고 시작). */
+  const [eventQueue, setEventQueue] = useState<{ id: string; n: number }[]>([]);
+  const eventsSeen = useRef(resumed?.run.stats.events.length ?? 0);
   const [arrive, setArrive] = useState<{ id: string; grade: number; n: number } | null>(null);
   const [toast, setToast] = useState<{ text: string; key: number; grade?: number } | null>(null);
   /**
@@ -376,7 +379,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       safeSetItem(RISK_KEY, risks.join(','));
     }
     setDailyArmed(false);
-    setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
+    setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]); setEventQueue([]); eventsSeen.current = run.current?.stats.events.length ?? 0;
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
     refresh();
@@ -397,7 +400,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (got.run.phase === 'won') reported.current = { run: got.run, endless: false };
     // 오늘의 출진은 그날 정한 난이도(1장)라 메뉴에서 고른 난이도·장을 바꾸지 않는다
     if (!got.run.daily) { setDifficulty(got.run.difficulty); setChapter(got.run.chapter ?? 1); setRisks(got.run.risks ?? []); }
-    setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
+    setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]); setEventQueue([]); eventsSeen.current = run.current?.stats.events.length ?? 0;
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
     refresh();
@@ -458,7 +461,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       cur.drops = [];
       setAwakenQueue(q => [...q, ...items]);
     }
+    // 판에서 처음 선 사건(엔진이 stats.events에 더한다)을 큰 알림 줄에 올린다.
+    const events = cur.stats.events;
+    if (events.length > eventsSeen.current) {
+      const items = events.slice(eventsSeen.current).map(id => ({ id, n: ++awakenCount.current }));
+      eventsSeen.current = events.length;
+      setEventQueue(q => [...q, ...items]);
+    }
   }, [say]);
+  const endEventCall = useCallback(() => setEventQueue(q => q.slice(1)), []);
   // 맨 앞 알림이 바뀔 때만 시간을 잰다(뒤에 새 알림이 붙어도 지금 알림을 다시 띄우지 않게).
   const awakenHead = awakenQueue[0]?.n;
   // 웨이브 알림: 전투 중 웨이브 번호가 바뀔 때(정비 → 출진 포함) 한 번.
@@ -1611,6 +1622,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             </section>
           )}
           {awakenQueue.length > 0 && !paused && !help && <AwakenBanner key={awakenQueue[0].n} id={awakenQueue[0].id} />}
+          {/* 처음 선 사건: 웨이브 알림·격퇴 알림·책략 고르기·각성·등장 알림이 떠 있는 동안은 멈춰 기다렸다가 이어 뜬다(같은 자리라 겹친다). */}
+          {eventQueue.length > 0 && !over && (
+            <EventCall key={eventQueue[0].n} id={eventQueue[0].id} onDone={endEventCall}
+              hold={paused || help || waveCall !== null || (advancing && !lastWave) || offer !== undefined || awakenQueue.length > 0 || arrive !== null} />
+          )}
           {arrive && awakenQueue.length === 0 && !paused && !help && <ArriveBanner key={arrive.n} id={arrive.id} grade={arrive.grade} />}
 
           {group.length > 1 && !dragging && managing && (() => {
