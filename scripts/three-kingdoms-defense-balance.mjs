@@ -6,6 +6,10 @@
 //   ... --hp=4.8,4            쉬움·어려움 적 체력 바탕(DIFFICULTIES.hp)을 잠깐 바꿔 재 본다
 //   ... --without=id,id       그 장수들을 빼고 잰다(장수 수가 승률에 주는 영향 보기)
 //   ... --chapter=2           그 장으로 잰다(2장은 호뢰관 관문이 선다)
+//   ... --chhp=1.2,1.3,1      그 장의 쉬움·어려움·단판 체력 배수(CHAPTERS[n].modes[*].hp)를 잠깐 바꿔 재 본다
+//   ... --chlate=1,1.5        그 장의 쉬움·어려움 후반 가중(CHAPTERS[n].modes[*].late)
+//   ... --gate=100            그 장 관문의 HP를 잠깐 바꿔 재 본다
+//   ... --hist                판이 끝난 웨이브를 열 웨이브 묶음으로 센다(어디서 지는지 보기)
 // 테스트의 밸런스 기준(씨앗 1~8 쉬움 1~5승, 1~6 어려움 2승 이하)은 표본이 작아 흔들리므로, 바꿀 땐 이걸로 60판 이상 본다.
 import { build } from 'esbuild';
 import { dirname, join } from 'node:path';
@@ -50,6 +54,12 @@ for (const id of flag('without')?.split(',') ?? []) {
 const bot = makeBot(E, D);
 const chapter = Number(flag('chapter') ?? 1);
 if (!D.CHAPTERS[chapter]) throw new Error(`모르는 장: ${chapter}`);
+const chhp = flag('chhp')?.split(',').map(Number);
+if (chhp) ['easy', 'hard', 'quick'].forEach((d, i) => { const m = D.CHAPTERS[chapter].modes?.[d]; if (m && chhp[i]) m.hp = chhp[i]; });
+const chlate = flag('chlate')?.split(',').map(Number);
+if (chlate) ['easy', 'hard'].forEach((d, i) => { const m = D.CHAPTERS[chapter].modes?.[d]; if (m && chlate[i] !== undefined) m.late = chlate[i]; });
+const gateHp = flag('gate');
+if (gateHp && D.CHAPTERS[chapter].gate) D.CHAPTERS[chapter].gate.hp = Number(gateHp);
 for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
   if (!n) continue;
   let wins = 0;
@@ -60,5 +70,10 @@ for (const [diff, n] of [['easy', easyN], ['hard', hardN], ['quick', quickN]]) {
     reached.push(s.phase === 'won' ? s.waves + 1 : s.wave);
   }
   reached.sort((a, b) => a - b);
+  if (args.includes('--hist')) {
+    const bins = {};
+    for (const w of reached) { const k = Math.floor((w - 1) / 10) * 10 + 1; bins[k] = (bins[k] ?? 0) + 1; }
+    console.log(`  ${diff} 끝난 웨이브: ${Object.entries(bins).map(([k, c]) => `${k}~${Number(k) + 9}: ${c}`).join(' · ')}`);
+  }
   console.log(`${chapter > 1 ? `${chapter}장 ` : ""}${diff}: ${wins}/${n} 평정 (${Math.round((wins / n) * 100)}%), 도달 웨이브 가운데 ${reached[Math.floor(n / 2)]} · 장수 ${D.UNITS.length}명 · 바탕 ${D.DIFFICULTIES[diff].hp} · 증가 ${D.DIFFICULTIES[diff].growth}+${D.DIFFICULTIES[diff].quad}n²+${D.DIFFICULTIES[diff].cube}n³${minutes.length ? ` · 평정 판 ×1 길이 가운데 ${Math.round(minutes.sort((a, b) => a - b)[Math.floor(minutes.length / 2)])}분` : ''}`);
 }

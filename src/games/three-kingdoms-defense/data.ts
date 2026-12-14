@@ -1072,7 +1072,7 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
 /**
  * 장(章, v2.0). 장마다 적·우두머리·전장이 다르고 기록(최고 점수)도 따로 남는다. 1장은 예전 기록 이름('campaign'·'endless')을 그대로 쓴다.
  * 앞 장(after)을 평정해야 열린다. ready가 false인 장은 아직 웨이브가 없어 메뉴에 「준비 중」으로만 보이고 출진할 수 없다.
- * 2장 반동탁 연합은 호뢰관 관문·화웅·여포·동탁을 얹는 다음 단계에서 ready를 켠다.
+ * 2장 반동탁 연합은 v2.0 10단계(밸런스)에서 열었다.
  */
 export type ChapterId = 1 | 2;
 export interface ChapterDef {
@@ -1085,7 +1085,11 @@ export interface ChapterDef {
   win: { full: string; quick: string };
   titles?: Partial<Record<EnemyKind, string>>;
 }
-export interface ChapterMode { waves: number; text: string; minutes: string; finale: { boss: EnemyKind; pair: readonly EnemyKind[] } }
+export interface ChapterMode {
+  waves: number; text: string; minutes: string; finale: { boss: EnemyKind; pair: readonly EnemyKind[] };
+  /** 적 체력 곡선 전체에 곱하는 배수(없으면 1). 같은 난이도라도 장마다 판의 결이 달라(관문 등) 장마다 맞춘다. */ hp?: number;
+  /** 후반 가중(마지막 웨이브에서 1 + late배). 없으면 난이도의 late. */ late?: number;
+}
 /**
  * 관문(v2.0 8단계, 2장 호뢰관): 순환로 위 거리 d(바퀴마다 같은 자리)에 선다. 관문이 서 있는 동안 적은 그 앞에 줄지어 멈춰
  * 관문을 친다(성에 닿을 때 깎는 양 × GATE_HIT를 1초마다). HP가 다하면 무너져 적이 지나가고, 다음 웨이브가 열릴 때 다시 세운다.
@@ -1102,13 +1106,15 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
   1: { id: 1, name: '난세 평정', hanja: '亂世', ready: true, win: { full: '맹획을 쓰러뜨렸습니다. 난세 평정!', quick: '장각을 쓰러뜨렸습니다. 황건 토벌!' }, titles: { menghuo: '남만왕 맹획', zhangjiao: '천공장군 장각' } },
   // 호뢰관은 위쪽 변 한가운데(첫 바퀴 7칸, 둘째 바퀴 35칸). 오른쪽에서 들어와 위로 꺾은 적이 처음 만나는 곧은길이다.
   // 2장은 60웨이브(1장 110의 절반 남짓, 한 판 25~40분), 단판은 사수관 화웅까지 20웨이브.
+  // 관문이 무너질 때 몰리는 탓에 21~40웨이브에서 지는 판이 1장보다 많고, 넘긴 판은 짧은 곡선이라 쉽게 이겼다.
+  // 그래서 체력 바탕은 1장과 같게 두고 후반 가중(50~60웨이브, 동탁 앞)을 올려 1장과 비슷한 평정률로 맞췄다(10단계).
   2: {
-    id: 2, name: '반동탁 연합', hanja: '討董', ready: false, after: 1, lead: '호뢰관을 지켜 동탁군을 막고, 제후들과 함께 낙양으로 가요.',
+    id: 2, name: '반동탁 연합', hanja: '討董', ready: true, after: 1, lead: '호뢰관을 지켜 동탁군을 막고, 제후들과 함께 낙양으로 가요.',
     gate: { name: '호뢰관', hanja: '虎牢', d: 7, hp: 100 },
     modes: {
-      easy: { waves: 60, text: '60웨이브 · 적 체력이 낮아요. 동탁까지.', minutes: '25~40', finale: { boss: 'dongzhuo', pair: ['lijue', 'guosi'] } },
-      hard: { waves: 60, text: '60웨이브 · 적이 제 체력 그대로 와요.', minutes: '25~40', finale: { boss: 'dongzhuo', pair: ['lijue', 'guosi'] } },
-      quick: { waves: 20, text: '20웨이브 · 사수관 화웅까지. 짧게 한 판.', minutes: '8~12', finale: { boss: 'huaxiong', pair: ['lijue', 'guosi'] } },
+      easy: { waves: 60, text: '60웨이브 · 적 체력이 낮아요. 동탁까지.', minutes: '25~40', late: 1, finale: { boss: 'dongzhuo', pair: ['lijue', 'guosi'] } },
+      hard: { waves: 60, text: '60웨이브 · 적이 제 체력 그대로 와요.', minutes: '25~40', late: 1.4, finale: { boss: 'dongzhuo', pair: ['lijue', 'guosi'] } },
+      quick: { waves: 20, text: '20웨이브 · 사수관 화웅까지. 짧게 한 판.', minutes: '8~12', hp: 1.12, finale: { boss: 'huaxiong', pair: ['lijue', 'guosi'] } },
     },
     win: { full: '동탁을 쓰러뜨렸습니다. 반동탁 연합 승리!', quick: '화웅을 베었습니다. 사수관 돌파!' },
     titles: { huaxiong: '사수관의 화웅', lubu: '호뢰관의 여포', dongzhuo: '상국 동탁' },
@@ -1147,11 +1153,11 @@ export const finaleOf = (diff: Difficulty, chapter = 1) => modeOf(diff, chapter)
  * 마지막 웨이브 뒤(추가 웨이브)에는 1장과 같은 기울기로 잇는다. 짧은 장의 가파른 기울기를 그대로 이으면 추가 웨이브가 곧 막힌다.
  */
 export const hpScale = (wave: number, diff: Difficulty = 'easy', chapter = 1) => {
-  const d = DIFFICULTIES[diff], n = wave - 1, waves = modeOf(diff, chapter).waves;
-  const late = waves > LATE_FROM
-    ? Math.max(0, Math.min(wave, waves) - LATE_FROM) / (waves - LATE_FROM) + Math.max(0, wave - waves) / (d.waves - LATE_FROM)
-    : 0;
-  return d.hp * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n) * (1 + d.late * late);
+  const d = DIFFICULTIES[diff], n = wave - 1, mode = modeOf(diff, chapter), waves = mode.waves;
+  // 본편(LATE_FROM~마지막 웨이브)에는 장의 후반 가중, 추가 웨이브 몫에는 난이도 본래의 가중을 곱한다(1장은 둘이 같다).
+  const late = waves > LATE_FROM ? Math.max(0, Math.min(wave, waves) - LATE_FROM) / (waves - LATE_FROM) : 0;
+  const extra = waves > LATE_FROM ? Math.max(0, wave - waves) / (d.waves - LATE_FROM) : 0;
+  return d.hp * (mode.hp ?? 1) * (1 + d.growth * n + d.quad * n * n + d.cube * n * n * n) * (1 + (mode.late ?? d.late) * late + d.late * extra);
 };
 
 /**
