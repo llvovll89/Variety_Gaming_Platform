@@ -1,5 +1,5 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
-import { BOON_BY_ID, BENCH, CHAPTERS, COLS, DIFFICULTIES, ENEMY_TIERS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
+import { BOON_BY_ID, BENCH, CHAPTERS, COLS, DIFFICULTIES, ENEMY_TIERS, RISK_CASTLE, RISKS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
 import type { RunState, Unit } from './engine';
 import { RUN_KEY } from './resume';
 
@@ -60,6 +60,9 @@ const validTier = (x: unknown) => {
 };
 /** 장. 없으면 1장(장이 생기기 전 저장본). 아직 열리지 않은 장(ready가 아닌 장)의 판은 버린다. */
 const validChapter = (x: unknown) => x === undefined || Object.values(CHAPTERS).some(c => c.id === x && c.ready);
+/** 위험 조건. 없거나, 아는 조건이 겹치지 않고 하나 이상. 오늘의 출진에는 붙지 않는다. */
+const validRisks = (x: unknown, daily: unknown) => x === undefined
+  || (daily === undefined && Array.isArray(x) && x.length > 0 && new Set(x).size === x.length && x.every(r => typeof r === 'string' && has(RISKS, r)));
 /** 관문 HP. 관문이 없는 장(1장)이면 없어야 한다. */
 const validGate = (x: unknown, chapter: unknown) => {
   const def = Object.values(CHAPTERS).find(c => c.id === (chapter ?? 1))?.gate;
@@ -81,7 +84,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   delete (run as { factions?: unknown }).factions;
   // 대기열이 6칸이던 때(2026-12-07 이전) 저장한 판은 빈 칸을 붙여 9칸으로 늘린다.
   if (Array.isArray(run.bench) && run.bench.length < BENCH) run.bench = [...run.bench, ...Array(BENCH - run.bench.length).fill(null)];
-  const ok = has(DIFFICULTIES, run.difficulty) && validChapter(run.chapter) && validGate(run.gate, run.chapter) && typeof run.phase === 'string' && PHASES.has(run.phase)
+  const ok = has(DIFFICULTIES, run.difficulty) && validChapter(run.chapter) && validGate(run.gate, run.chapter) && validRisks(run.risks, run.daily) && typeof run.phase === 'string' && PHASES.has(run.phase)
     && num(run.seed) && num(run.wave) && num(run.waves) && run.wave >= 1 && (run.wave <= run.waves || run.endless === true)
     && (run.endless === undefined || typeof run.endless === 'boolean') && (run.cleared === undefined || typeof run.cleared === 'boolean') && !(run.phase === 'won' && run.endless) && (run.betrayWave === undefined || num(run.betrayWave))
     && num(run.gold) && num(run.hp) && num(run.maxHp) && run.hp > 0 && num(run.planLeft) && num(run.time)
@@ -94,7 +97,9 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
     && validStats(run.stats) && validDealt(run.dealt) && validDaily(run.daily) && validBoons(run.boons) && validOffers(run.offers);
   if (!ok) return null;
   // 성 HP가 25·15이던 때(2026-12-08 이전) 저장한 판은 남은 비율을 지켜 지금 성 크기로 늘린다. 적 체력은 그 뒤로 올랐다.
-  const castle = DIFFICULTIES[run.difficulty as keyof typeof DIFFICULTIES].castle;
+  // 허물어진 성(위험 조건)을 켠 판은 성이 절반이라 그 크기와 견준다.
+  const full = DIFFICULTIES[run.difficulty as keyof typeof DIFFICULTIES].castle;
+  const castle = run.risks?.includes('ruin') ? Math.round(full * RISK_CASTLE) : full;
   if (run.maxHp !== castle) { run.hp = Math.max(1, Math.round(((run.hp as number) / (run.maxHp as number)) * castle)); run.maxHp = castle; }
   // 전공은 기록일 뿐이라, 모르는 장수(이름이 바뀐 장수 등)의 칸과 불 붙인 장수 표시는 지우고 판은 살린다.
   for (const id of Object.keys(run.dealt ?? {})) if (!has(UNIT_BY_ID, id)) delete run.dealt![id];

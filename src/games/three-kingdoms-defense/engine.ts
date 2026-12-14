@@ -1,7 +1,7 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
-  CHAPTERS, modeOf, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
+  CHAPTERS, modeOf, RISK_BOSS_HP, RISK_CASTLE, RISK_ENEMY_HP, RISK_INCOME, RISK_SPEED, riskScore, type RiskId, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
   type Buff, type ChapterId, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
@@ -73,6 +73,8 @@ export interface RunState {
   difficulty: Difficulty;
   /** 장(CHAPTERS). 장이 생기기 전(2026-12-14)에 저장한 판에는 없어 1장이다. */
   chapter?: ChapterId;
+  /** 켠 위험 조건(RISKS). 없으면 켜지 않은 판. 판을 연 뒤로는 바뀌지 않는다. */
+  risks?: RiskId[];
   /** 그 장의 관문(CHAPTERS[chapter].gate)이 남은 HP. hp가 0이면 무너진 채(다음 웨이브에 다시 선다). hitAt은 마지막으로 맞은 전투 시각(그리기만 쓴다). */
   gate?: { hp: number; maxHp: number; hitAt?: number };
   /** 이 판의 마지막 웨이브(난이도가 정한다). 평정한 뒤 추가 웨이브를 이어 가면 wave가 이보다 커진다. */
@@ -178,12 +180,14 @@ export const onGrid = (s: RunState) => s.grid.filter((x): x is Unit => x !== nul
 /** 팔 때 돌려받는 금(등급으로 정해진다). */
 export const unitValue = (unit: Pick<Unit, 'id' | 'grade'>) => (unit.grade === MYTH_GRADE ? SELL_VALUE[baseGrade(unit)] * MYTH_COUNT : SELL_VALUE[unit.grade]);
 
-/** 판을 새로 연다. */
-export function newRun(difficulty: Difficulty, seed: number, chapter: ChapterId = 1): RunState {
+/** 판을 새로 연다. risks는 켠 위험 조건(없으면 빈 칸은 저장하지 않는다). */
+export function newRun(difficulty: Difficulty, seed: number, chapter: ChapterId = 1, risks: readonly RiskId[] = []): RunState {
   const d = DIFFICULTIES[difficulty], gate = CHAPTERS[chapter].gate, waves = modeOf(difficulty, chapter).waves;
+  const castle = risks.includes('ruin') ? Math.round(d.castle * RISK_CASTLE) : d.castle;
   return {
     ...(gate ? { gate: { hp: gate.hp, maxHp: gate.hp } } : {}),
-    seed, difficulty, chapter, waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: d.castle, maxHp: d.castle,
+    ...(risks.length ? { risks: [...risks] } : {}),
+    seed, difficulty, chapter, waves, phase: 'plan', wave: 1, planLeft: PREP_TIME, gold: START_GOLD, hp: castle, maxHp: castle,
     grid: Array(ROWS * COLS).fill(null), bench: Array(BENCH).fill(null), awakened: [], drops: [], upgrades: UPGRADE_GROUPS.map(() => 0),
     time: 0, spawns: [], spawnIdx: 0, enemies: [], techAt: {}, fx: [], boosts: [], notes: [],
     nextUid: 1, nextEid: 1, stats: { kills: 0, leaked: 0, events: [], formations: [], bestGrade: 0, bosses: 0 }, dealt: {},
@@ -568,7 +572,8 @@ export function makeWave(s: RunState, wave: number): Spawn[] {
     for (let t = ENEMY_TIERS.length - 1; t >= 1; t--) if (rand(s) < tierChance(t, wave)) { sp.tier = t; break; }
   }
   // 6웨이브부터는 웨이브 수입을 적들이 나눠 들고 온다(쓰러뜨려야 받는다). 금 1씩 고르게 흩어 둔다. 전황 웨이브는 더 들고 온다.
-  const carried = ALLOWANCE + (trait ? trait.gold ?? TRAIT_GOLD : 0);
+  // 군량난이면 이것도 줄어든다(openWave가 주는 앞 웨이브 몫과 같은 배수).
+  const carried = Math.round((ALLOWANCE + (trait ? trait.gold ?? TRAIT_GOLD : 0)) * (s.risks?.includes('famine') ? RISK_INCOME : 1));
   if (wave > FLAT_ALLOWANCE_WAVES) for (let k = 0; k < carried; k++) {
     const sp = spawns[Math.floor(((k + 0.5) * spawns.length) / carried)];
     sp.gold = (sp.gold ?? 0) + 1;
@@ -592,7 +597,7 @@ const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
  */
 function openWave(s: RunState) {
   // 1웨이브 몫은 판을 열 때(START_GOLD) 받았다.
-  const income = s.wave >= 2 ? waveIncome(s.wave) : 0;
+  const income = s.wave >= 2 ? Math.round(waveIncome(s.wave) * (s.risks?.includes('famine') ? RISK_INCOME : 1)) : 0;
   if (income > 0) { s.gold += income; s.notes.push(`${s.wave}웨이브 군자금 +${income}`); }
   // 관문은 웨이브가 열릴 때마다 다시 선다(무너졌으면 새로, 깎였으면 가득).
   if (s.gate) {
@@ -1032,11 +1037,14 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
   while (s.spawnIdx < s.spawns.length && s.spawns[s.spawnIdx].at <= s.time) {
     const sp = s.spawns[s.spawnIdx++];
     const wave = sp.wave ?? s.wave;
-    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty, s.chapter) * ENEMY_TIERS[sp.tier ?? 0].hp * (sp.hpx ?? 1);
+    const boss = !!ENEMIES[sp.kind].boss, risks = s.risks;
+    const riskHp = risks ? (risks.includes('armor') ? RISK_ENEMY_HP : 1) * (boss && risks.includes('tyrant') ? RISK_BOSS_HP : 1) : 1;
+    const hp = ENEMIES[sp.kind].hp * hpScale(wave, s.difficulty, s.chapter) * ENEMY_TIERS[sp.tier ?? 0].hp * (sp.hpx ?? 1) * riskHp;
+    const spx = (sp.spx ?? 1) * (risks?.includes('march') ? RISK_SPEED : 1);
     s.enemies.push({
       eid: s.nextEid++, kind: sp.kind, d: -SPAWN_LEAD, nextHit: CASTLE_D, hp, maxHp: hp, hitAt: -1,
       stunUntil: 0, slowUntil: 0, slowAmt: 0, charmUntil: 0, burnUntil: 0, burnDps: 0, wave, gold: sp.gold,
-      ...(sp.tier ? { tier: sp.tier } : {}), ...(sp.cls ? { cls: sp.cls } : {}), ...(sp.spx ? { spx: sp.spx } : {}),
+      ...(sp.tier ? { tier: sp.tier } : {}), ...(sp.cls ? { cls: sp.cls } : {}), ...(spx !== 1 ? { spx } : {}),
     });
   }
   if (s.boosts.length) s.boosts = s.boosts.filter(b => b.until > s.time);
@@ -1227,8 +1235,8 @@ export const clearedOf = (s: RunState) => (s.phase === 'won' ? s.waves : Math.mi
 /** 평정한 뒤 넘긴 추가 웨이브 수. */
 export const extraOf = (s: RunState) => Math.max(0, clearedOf(s) - s.waves);
 
-/** 기록에 남기는 점수: 넘긴 웨이브가 기본, 평정하면 남은 성 HP를 더한다. 어려움은 배로 쳐 준다. */
+/** 기록에 남기는 점수: 넘긴 웨이브가 기본, 평정하면 남은 성 HP를 더한다. 어려움은 배로 쳐 주고, 위험 조건은 켠 만큼 더 쳐 준다. */
 export function scoreOf(s: RunState) {
   const base = clearedOf(s) * 100 + s.stats.kills + (s.phase === 'won' ? Math.round((s.hp / s.maxHp) * CASTLE_SCORE) : 0);
-  return Math.round(base * DIFFICULTIES[s.difficulty].score);
+  return Math.round(base * DIFFICULTIES[s.difficulty].score * riskScore(s.risks));
 }
