@@ -1860,19 +1860,18 @@ test('gold from skills is capped per wave, and the count starts again on the nex
   assert.ok(gold >= 0);
 });
 
-test('merging generals costs gold; troops merge for free; the host lifts everyone by the number standing', () => {
+test('merging costs no gold, generals included; the host lifts everyone by the number standing', () => {
   const s = E.newRun('easy', 6);
   const [a, b, c] = D.generalsOf(3);
   for (const [i, g] of [a, b, c].entries()) s.bench[i] = { uid: s.nextUid++, id: g.id, grade: 3, cd: 0 };
-  s.gold = D.MERGE_COST[3] - 1;
-  assert.equal(E.canMerge(s, bench(0)), false, 'not enough gold');
-  assert.deepEqual(E.mergeOptions(s).map(o => [o.grade, o.cost, o.short]), [[3, D.MERGE_COST[3], true]], 'the button shows, but short');
-  assert.equal(E.merge(s, bench(0)), null);
-  s.gold = D.MERGE_COST[3] + 3;
+  assert.ok(D.MERGE_COST.every(v => v === 0), 'no grade charges for a merge');
+  s.gold = 0;
+  assert.equal(E.canMerge(s, bench(0)), true, 'an empty purse still merges');
+  assert.deepEqual(E.mergeOptions(s).map(o => [o.grade, o.cost, o.short]), [[3, 0, false]], 'the button is lit and shows no price');
+  s.gold = 3;
   const made = E.merge(s, bench(0));
   assert.ok(made && made.grade >= 4);
-  assert.equal(s.gold, 3, 'the price is paid');
-  assert.equal(D.MERGE_COST[0] + D.MERGE_COST[1] + D.MERGE_COST[2], 0, 'troops merge for free');
+  assert.equal(s.gold, 3, 'gold is untouched');
   const t2 = E.newRun('easy', 6);
   const u = place(t2, 'guanyu', 0, 0);
   const one = E.analyze(t2).buffs.get(u.uid).atk;
