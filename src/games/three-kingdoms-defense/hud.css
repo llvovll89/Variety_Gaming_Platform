@@ -886,6 +886,7 @@
 
 /* ── 군막(2026-12-11): 강화 카드를 읽히게 키우고(살 수 있으면 금테), 되돌리기는 카드 밖 왼쪽으로, 대기열에는 찬 칸 수, 다음 웨이브 단추에는 남은 시간. ── */
 .td-premium .td-bench-count { display: none; }
+.td-premium .td-bench-count small { font-size: inherit; }
 .td-premium .td-go-left { display: block; margin-top: 2px; font: 600 11px var(--p-sans); color: var(--p-text2); }
 @media (min-width: 1001px) and (min-height: 621px) {
   .td-premium .td-ups { gap: 5px; }
@@ -1027,3 +1028,93 @@
   .td-premium .td-res-hp .td-hpbar i.td-hpbar-lag, .td-premium .td-capbar i { transition: none; }
 }
 :root[data-kit-motion='reduce'] .td-premium :is(.td-res-hp .td-hpbar i.td-hpbar-lag, .td-capbar i) { transition: none; }
+
+/* ══ 5차: 휴대폰 세로 (2026-12-14) ══
+   세로로 든 휴대폰(가로로 눕힌 낮은 창은 위의 (max-height: 500px) 배치가 맡는다).
+   - 위: 첫 줄에 자원(성·금·배치)과 단추, 둘째 줄에 웨이브 현판을 폭 가득. 세 칩을 왼쪽에 쌓던 때는 현판 아래가 비고 칩이 작았다.
+     현판은 두 줄: [웨이브 수·이름 | 우두머리까지의 길] / [게이지 | 다음 웨이브 시계].
+   - 아래 군막: 강화 셋·출진·뽑기가 한 높이(--td-cmd)로 선다. 대기열 다섯 칸 두 줄의 남는 열째 칸에는 찬 칸 수.
+   - 창(도움말): 넘기는 단추 줄을 아래에 붙여, 글이 길어도 제목과 단추가 밀려나지 않는다.
+   위 두 줄 배치는 세로 태블릿(1000px까지)에도 쓴다. 한 줄에 세우면 768px쯤에서 오른쪽 단추가 화면 밖으로 밀렸다. */
+@media (max-width: 560px), (max-width: 1000px) and (min-height: 501px) {
+  .td-premium .td-top-play { flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 6px 4px; }
+  .td-premium .td-top-left { flex: 1 1 0; min-width: 0; flex-direction: row; align-items: center; gap: 5px; }
+  .td-premium .td-top-play .td-top-right { flex: none; flex-direction: row; gap: 5px; }
+  .td-premium .td-top-left .td-res { flex: none; height: 36px; }
+  .td-premium .td-top-left .td-res-hp { flex: 0 1 auto; min-width: 0; }
+  .td-premium .td-top-play .td-icon { width: 40px; height: 36px; }
+  .td-premium .td-top-play .td-speed { width: auto; min-width: 52px; }
+  .td-premium .td-res-units .td-chip-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .td-premium .td-res b, .td-premium .td-res-hp b { font-size: 16px; }
+  /* 금 변화: 첫 줄이라 위로 띄우면 화면 밖이다. 칩 아래 모서리에. */
+  .td-premium .td-gold-delta { top: auto; bottom: -8px; right: 2px; }
+
+  .td-premium .td-wave {
+    order: 3; flex: 1 0 100%; box-sizing: border-box; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'n track track' 'gauge gauge timer'; align-items: center; gap: 6px 0; padding: 2px 4px 3px; border-width: 6px;
+  }
+  .td-premium .td-wave h1 { grid-area: n; min-width: 0; margin: 0; justify-content: flex-start; white-space: nowrap; }
+  .td-premium .td-wave h1 b { font-size: 21px; line-height: 1; }
+  .td-premium .td-wave h1 span { display: inline; max-width: 8.5em; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; padding-left: 8px; font-size: 13px; }
+  .td-premium .td-wave .td-scroll { grid-area: track; min-width: 0; margin-left: 12px; }
+  .td-premium .td-wave .td-gauge { grid-area: gauge; height: 22px; }
+  .td-premium .td-wave .td-timer { grid-area: timer; min-height: 0; max-width: 9rem; margin: 0 0 0 10px; font: 600 11px/1.2 var(--p-sans); text-align: right; white-space: normal; }
+  .td-premium .td-wave .td-timer:empty { display: none; }
+}
+@media (max-width: 560px), (max-width: 760px) and (min-height: 501px) {
+  .td-premium .td-next-down { display: inline; }
+  /* 확대·축소는 위 오른쪽으로: 아래에는 안내 글과 정보 창이 올라온다. */
+  .td-premium .td-zoom { top: 4px; bottom: auto; }
+
+  .td-premium .td-bench-count {
+    order: 1; position: static; display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; justify-content: center; gap: 0 1px; min-width: 0; padding: 0;
+    border: 1px dashed var(--p-metal); border-radius: 6px; background: none; box-shadow: none; font: 600 11px/1.3 var(--p-sans); color: var(--p-text2);
+  }
+  .td-premium .td-bench-count span { flex: 0 0 100%; text-align: center; }
+  .td-premium .td-bench-count b { font-size: 17px; color: var(--p-text); }
+  .td-premium .td-bench-count small { font-size: 11px; }
+  .td-premium .td-bench-count[data-full] { border-color: var(--p-crimson-hi); color: #f0a090; }
+  .td-premium .td-bench-count[data-full] b { color: #f0a090; }
+
+  .td-premium .td-dock { --td-cmd: clamp(68px, 20vw, 80px); align-items: stretch; }
+  .td-premium .td-ups { align-content: stretch; }
+  .td-premium .td-up { height: var(--td-cmd); min-height: 0; row-gap: 4px; padding: 4px 2px; }
+  .td-premium .td-up b { font-size: 12px; }
+  .td-premium .td-up small { font-size: 11.5px; }
+  .td-premium .td-go { width: clamp(72px, 21vw, 96px); height: var(--td-cmd); }
+  .td-premium .td-draw-btn { width: var(--td-cmd); height: var(--td-cmd); }
+
+  /* 정보 창: 능력치와 명령 줄은 닫기 단추 아래까지 폭을 다 쓴다(좁으면 「0.8…」처럼 값이 잘렸다). */
+  .td-premium .td-info { padding-right: 0; }
+  .td-premium .td-info-name { padding-right: 108px; }
+  .td-premium .td-info-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  /* 도감: 그림 옆에 이름·소개·세력을 붙이고, 능력치부터는 폭을 다 쓴다(그림만 한 줄을 차지해 옆이 비었다). */
+  .td-premium .td-codex-detail { grid-template-columns: 116px minmax(0, 1fr); gap: 8px 12px; align-content: start; }
+  .td-premium .td-codex-info { display: contents; }
+  .td-premium .td-codex-info > * { grid-column: 1 / -1; }
+  .td-premium .td-codex-info > :is(.td-codex-name, .td-tip-bio, .td-tip-tags, .td-tip-attrs) { grid-column: 2; }
+  .td-premium .td-codex-stage { grid-column: 1; grid-row: 1 / span 4; align-self: start; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
+  .td-premium .td-codex-figure { width: 112px; height: 140px; }
+  .td-premium .td-codex-info .td-tip-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  /* 스킬 제목: 언제 쓰는지(작은 글)가 길면 한자·이름을 세로로 찌그러뜨렸다. 아랫줄로 내린다. */
+  .td-premium .td-codex .td-tip-skill-head { flex-wrap: wrap; }
+  .td-premium .td-codex .td-tip-skill-head :is(.td-tip-hanja, b) { white-space: nowrap; }
+  .td-premium .td-codex .td-tip-skill-head small { flex: 1 0 100%; margin-left: 0; padding-left: 0; text-align: left; }
+
+  .td-premium .td-help { font-size: 14px; line-height: 1.55; gap: 5px; }
+  .td-premium .kit-dialog { width: min(calc(100% - 20px), var(--kit-dialog-width, 440px)); max-height: calc(100dvh - 20px); border-width: 8px; }
+  .td-premium .kit-pager { position: sticky; bottom: -10px; z-index: 1; margin: 10px -10px -10px; padding: 8px 10px 10px; background: #1b1f1b; box-shadow: 0 -1px 0 var(--p-metal); }
+}
+/* 폭이 400px을 넘으면 성 칩에 성벽 막대가 들어간다(그보다 좁으면 칩 아래 가는 줄). */
+@media (min-width: 400px) and (max-width: 560px), (min-width: 400px) and (max-width: 1000px) and (min-height: 501px) {
+  .td-premium .td-top-left .td-hpbar {
+    display: block; position: relative; left: auto; right: auto; bottom: auto; flex: 0 1 auto; min-width: 0; width: clamp(40px, 24vw, 198px); height: 12px; background: #241512; box-shadow: none;
+    -webkit-mask: linear-gradient(#000 0 0) bottom / 100% calc(100% - 4px) no-repeat, repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 11px) top / 100% 4px no-repeat;
+    mask: linear-gradient(#000 0 0) bottom / 100% calc(100% - 4px) no-repeat, repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 11px) top / 100% 4px no-repeat;
+  }
+  .td-premium .td-top-left .td-hpbar i { background: linear-gradient(180deg, #d9584a 0 30%, #b23a32 30% 100%); }
+  .td-premium .td-res-hp[data-warn] .td-hpbar i { background: linear-gradient(180deg, #ecd59a 0 30%, var(--p-gold) 30% 100%); }
+}
+/* 아주 좁은 휴대폰: 능력치 이름이 그림과 겹친다. 그림을 뺀다. */
+@media (max-width: 430px) { .td-premium .td-info-stats dt svg { display: none; } }
