@@ -176,7 +176,16 @@ node scripts/three-kingdoms-defense-balance.mjs 120 48 --growth=1.415,1.34 --wit
 
 ### 실제 게임 화면
 
-이 PC는 메모리가 넉넉하지 않아 `npm run dev` 서버를 띄우지 않는다. 대신 이렇게 한다.
+화면 점검 스크립트가 한 번에 찍는다(2026-12-14). 7가지 화면 크기(휴대폰 세로 360·390·430, 세로 태블릿 768×1024, 가로 휴대폰 844×390, 1280×720, 1900×900)에서 메뉴·도감·도움말·정비·정보 창·전투·멈춤·결과(지는 판을 만들어서)를 찍고, 주요 요소의 자리·크기·글꼴을 `layout.json`에 적는다.
+
+```
+node scripts/three-kingdoms-defense-screens.mjs <저장소 밖>/before
+node scripts/three-kingdoms-defense-screens.mjs <저장소 밖>/after --base=<저장소 밖>/before
+```
+
+둘째 줄은 예전 값과 견줘 달라진 곳을 `diff.txt`에 적고, 달라진 게 있으면 종료 코드 1을 낸다. 판은 정해진 씨앗으로 시작해(`Math.random` 고정) 같은 코드를 두 번 돌리면 「예전과 같다」가 나온다. CSS를 크게 고칠 때 고치기 전후로 돌린다. 한 번에 4~5분, `--only=390x844`·`--scenes=plan,battle`로 줄일 수 있다. 화면이 옆으로 넘치거나 페이지 오류가 나면 「살펴볼 것」에 적힌다. CI에는 브라우저가 없어 넣지 않았다.
+
+장수를 원하는 칸에 직접 세워 찍어야 할 때는 예전처럼 한다. 이 PC는 메모리가 넉넉하지 않아 `npm run dev` 서버를 오래 띄우지 않는다.
 
 1. 개발 빌드를 저장소 밖에 만든다.
    `npx vite build --mode development --minify false --outDir <저장소 밖>/devdist --emptyOutDir`
