@@ -849,6 +849,34 @@ test('a cleared run stays saved so a reload can still go on to the extra waves',
   assert.match(R.runSummary(s, '쉬움'), /평정/);
 });
 
+test('chapters: chapter 2 opens after clearing all 110 waves of chapter 1, keeps its own records, and is not playable until ready', async () => {
+  const R = await load('src/games/three-kingdoms-defense/resume.ts');
+  assert.equal(E.newRun('easy', 1).chapter, 1, 'a new run starts in chapter 1 by default');
+  assert.equal(D.chapterOf({}).id, 1, 'runs saved before chapters are chapter 1');
+  // 2장은 1장 평정(110웨이브)으로 열린다. 단판(30웨이브)이나 90웨이브 클리어는 들지 않는다.
+  assert.equal(D.chapterOpen(1, undefined), true);
+  assert.equal(D.chapterOpen(2, undefined), false);
+  assert.equal(D.chapterOpen(2, { waves: 30 }), false);
+  assert.equal(D.chapterOpen(2, { waves: 109 }), false);
+  assert.equal(D.chapterOpen(2, { waves: 110 }), true);
+  // 1장은 예전 기록 이름을 그대로 쓰고, 2장은 따로 남는다.
+  assert.equal(D.chapterMode(1, 'campaign'), 'campaign');
+  assert.equal(D.chapterMode(1, 'endless'), 'endless');
+  assert.equal(D.chapterMode(2, 'campaign'), 'campaign-2');
+  // 저장본: 장이 없는 예전 판은 1장으로 살리고, 모르는 장이나 아직 준비되지 않은 장의 판은 버린다.
+  const s = E.newRun('easy', 5);
+  const legacy = { ...s }; delete legacy.chapter;
+  assert.ok(S.loadRun(JSON.stringify({ v: 7, run: legacy })), 'a save without a chapter is chapter 1');
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, chapter: 9 } })), null, 'an unknown chapter');
+  assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, chapter: '1' } })), null, 'a chapter must be a number');
+  const two = E.newRun('easy', 5, 2);
+  assert.equal(two.chapter, 2);
+  assert.equal(Boolean(S.loadRun(JSON.stringify({ v: 7, run: two }))), D.CHAPTERS[2].ready, 'a chapter 2 run is kept only once chapter 2 is ready');
+  // 이어하기 글: 1장은 예전 그대로, 2장부터 장 번호가 붙는다.
+  assert.doesNotMatch(R.runSummary(s, '쉬움'), /장 ·/);
+  assert.match(R.runSummary(two, '쉬움'), /^2장 · 쉬움/);
+});
+
 test('every general has a unique awakening weapon that strengthens attack and skill', () => {
   assert.equal(new Set(D.UNITS.map(u => D.AWAKEN[u.id]?.weapon)).size, D.UNITS.length);
   for (const def of D.UNITS) {

@@ -1164,3 +1164,33 @@
 }
 /* 결과 창: 「없음」뿐인 줄(각성·사건·진형·책략)은 넓은 화면에서도 감춘다. 1280×720에서 다섯 줄이 둘째 단추를 스크롤 밑으로 밀었다. */
 .td-premium .td-result .kit-stats > [data-wide]:has(> dd > .td-res-none) { display: none; }
+
+/* ── 장 고르기(v2.0, 2026-12-14): 제목 위 한 줄 탭. 고른 장은 금빛 테, 고르지 않은 장은 흐린 글과 잿빛 인장, 닫힌 장은 자물쇠.
+   닫힌 장을 고르면 난이도·출진 자리에 「어떻게 여는지」 판(td-sealed)이 선다. ── */
+.td-premium .td-chapters { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-left: -5px; }
+.td-premium .td-chapter {
+  min-height: 26px; padding: 1px 9px 1px 3px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer;
+  color: var(--p-text2); text-shadow: inherit; transition: color 120ms, border-color 120ms, background-color 120ms;
+}
+.td-premium .td-chapter[aria-pressed='true'] { color: var(--p-gold-hi); border-color: rgb(183 149 83 / 0.55); background: rgb(14 13 9 / 0.55); }
+.td-premium .td-chapter:not([aria-pressed='true']) span { filter: grayscale(1) brightness(0.7); }
+.td-premium .td-chapter:hover:not([aria-pressed='true']) { color: var(--p-text); border-color: var(--p-metal); }
+.td-premium .td-chapter svg { opacity: 0.8; }
+.td-premium .td-sealed { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px dashed var(--p-metal); border-radius: 8px; background: rgb(14 13 9 / 0.45); }
+.td-premium .td-sealed-seal {
+  flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 4px; font: 800 19px var(--p-display); letter-spacing: 1px;
+  color: #d9c9a0; background: #5b2a22; box-shadow: inset 0 0 0 2px rgb(0 0 0 / 0.35), inset 0 0 0 3px rgb(216 189 124 / 0.35); filter: saturate(0.55);
+}
+.td-premium .td-sealed p { margin: 0; display: grid; gap: 4px; }
+.td-premium .td-sealed b { font: 700 15px var(--p-sans); color: var(--p-text); }
+.td-premium .td-sealed span:not(.td-sealed-seal) { font: 500 12.5px/1.5 var(--p-sans); color: var(--p-text2); }
+/* 탭이 「제1장 난세 평정」 한 줄 자리에 들어오도록 제목을 그만큼 당긴다(넓은 화면 메뉴가 한 화면에 들어오게). */
+.td-premium .td-chapters + .td-title { margin-top: 2px; }
+.td-premium .td-chapter b { font: inherit; }
+.td-premium .td-chapter-je { font-style: normal; }
+/* 한글 소개 글은 낱말 중간에서 끊지 않는다. */
+.td-premium :is(.td-lead, .td-sealed p) { word-break: keep-all; }
+/* 손가락으로 누르는 화면은 탭을 키우고, 좁은 휴대폰은 「제」를 빼 두 장이 한 줄에 선다. */
+@media (pointer: coarse) { .td-premium .td-chapter { min-height: 34px; } }
+@media (max-width: 420px) { .td-premium .td-chapter-je { display: none; } .td-premium .td-chapter { padding-right: 7px; } }
+@media (prefers-reduced-motion: reduce) { .td-premium .td-chapter { transition: none; } }

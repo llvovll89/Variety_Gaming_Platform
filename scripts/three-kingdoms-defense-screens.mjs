@@ -28,7 +28,7 @@ mkdirSync(OUT, { recursive: true });
 
 /** 화면 크기: 휴대폰 세로 셋, 세로 태블릿, 가로 휴대폰, 노트북, 넓은 모니터. */
 const SIZES = [[360, 640], [390, 844], [430, 932], [768, 1024], [844, 390], [1280, 720], [1900, 900]];
-const SCENES = ['menu', 'codex', 'help', 'plan', 'info', 'battle', 'pause', 'result'];
+const SCENES = ['menu', 'chapter', 'codex', 'help', 'plan', 'info', 'battle', 'pause', 'result'];
 const only = flag('only')?.split(',');
 const pick = flag('scenes')?.split(',');
 const sizes = SIZES.filter(([w, h]) => !only || only.includes(`${w}x${h}`));
@@ -39,7 +39,7 @@ const WATCH = [
   '.td-top-play', '.td-top-left', '.td-top-right', '.td-res', '.td-hpbar', '.td-wave', '.td-wave h1', '.td-scroll', '.td-gauge', '.td-timer', '.td-icon',
   '.td-arena', '.td-side', '.td-next-strip', '.td-zoom', '.td-hint', '.td-coach', '.td-mergebar', '.td-bench', '.td-slot', '.td-bench-count',
   '.td-dock', '.td-ups', '.td-up', '.td-go', '.td-draw-btn', '.td-info', '.td-info-stats', '.td-info-cmds',
-  '.td-menu', '.td-hero', '.td-pick', '.td-diff', '.td-start', '.td-title',
+  '.td-menu', '.td-hero', '.td-pick', '.td-diff', '.td-start', '.td-title', '.td-chapters', '.td-chapter', '.td-sealed',
   '.kit-dialog', '.kit-title', '.kit-actions', '.kit-pager', '.td-codex-list', '.td-codex-detail', '.td-codex-stage', '.kit-stats', '.kit-score',
 ];
 const STYLE = ['display', 'fontSize', 'fontWeight', 'fontFamily', 'color', 'backgroundColor', 'borderRadius'];
@@ -115,6 +115,14 @@ for (const [w, h] of sizes) {
   await page.waitForSelector('.td-start');
   await page.waitForTimeout(600);
   await record('menu');
+  // 닫힌 2장을 고른 메뉴(난이도·출진 자리에 여는 법이 선다). 다시 1장으로 돌려 둔다.
+  if (scenes.has('chapter')) await tryStep('chapter', async () => {
+    await page.locator('.td-chapter').nth(1).click();
+    await page.waitForSelector('.td-sealed');
+    await record('chapter');
+    await page.locator('.td-chapter').first().click();
+    await page.waitForSelector('.td-start');
+  });
   if (scenes.has('codex')) await tryStep('codex', async () => { await page.click('[aria-label="장수 도감"]'); await record('codex'); await page.keyboard.press('Escape'); });
   if (scenes.has('help')) await tryStep('help', async () => { await page.click('[aria-label="게임 방법"]'); await record('help'); await page.keyboard.press('Escape'); });
 

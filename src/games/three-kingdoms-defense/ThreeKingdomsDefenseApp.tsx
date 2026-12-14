@@ -42,6 +42,7 @@ import {
   COLS, BENCH, BIOS, bossesOf, CLASS_ORDER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MYTH_COUNT, ROLES, skillOf, describeSynergy, synergyAmount, UNIFY_MIN, ULTIMATES,
   UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, BOON_BY_ID, MYTH_GRADE, baseGrade, upgradeGroupOf, waveName, type Difficulty, type EnemyKind, type Grade,
+  CHAPTERS, CHAPTER_IDS, chapterMode, chapterOf, chapterOpen, type ChapterId,
 } from './data';
 import {
   analyze, chooseBoon, waveTrait, mergeCost, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, draw as drawUnit, extraOf, fieldFull,
@@ -187,6 +188,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 메뉴 전장과 첫 웨이브의 그림을 아직 읽는 중인가(캐시가 빈 첫 방문). */
   const artLeft = useSyncExternalStore(onPreload, preloadLeft, preloadLeft);
   const [difficulty, setDifficulty] = useState<Difficulty>(() => (resumed && !resumed.run.daily ? resumed.run.difficulty : readDifficulty()));
+  /** 메뉴에서 고른 장. 난이도처럼 이어 한 판의 장을 따른다(「다시 출진」이 같은 장으로 열리게). */
+  const [chapter, setChapter] = useState<ChapterId>(() => (resumed && !resumed.run.daily ? resumed.run.chapter ?? 1 : 1));
   const [screen, setScreen] = useState<'menu' | 'playing'>(resumed ? 'playing' : 'menu');
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion(v => v + 1), []);
@@ -359,7 +362,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     playedBefore.current = { ms: 0, reported: 0 };
     if (challenge) run.current = newDailyRun(challenge);
     else {
-      run.current = newRun(difficulty, newSeed());
+      // 아직 열 수 없는 장(준비 중)은 메뉴가 출진을 막지만, 혹시 들어와도 1장으로 연다.
+      run.current = newRun(difficulty, newSeed(), CHAPTERS[chapter].ready ? chapter : 1);
       safeSetItem(DIFF_KEY, difficulty);
     }
     setDailyArmed(false);
@@ -367,7 +371,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
     refresh();
-  }, [difficulty, play, refresh]);
+  }, [difficulty, chapter, play, refresh]);
   /** 결과 창의 「다시 출진」: 오늘의 출진이었으면 오늘의 판을 처음부터. */
   const again = useCallback(() => start(run.current?.daily ? records.daily() ?? undefined : undefined), [start, records]);
 
@@ -382,7 +386,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     // 이미 목표를 넘긴 오늘의 출진 판을 이어 하면 「목표 달성」을 다시 알리지 않는다.
     if (got.run.daily && clearedOf(got.run) >= got.run.daily.goal) goalSaid.current = got.run;
     if (got.run.phase === 'won') reported.current = { run: got.run, endless: false };
-    if (!got.run.daily) setDifficulty(got.run.difficulty); // 오늘의 출진은 그날 정한 난이도라 메뉴에서 고른 난이도를 바꾸지 않는다
+    // 오늘의 출진은 그날 정한 난이도(1장)라 메뉴에서 고른 난이도·장을 바꾸지 않는다
+    if (!got.run.daily) { setDifficulty(got.run.difficulty); setChapter(got.run.chapter ?? 1); }
     setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]);
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
@@ -1214,7 +1219,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     // 오늘의 출진은 'daily'로 따로 남긴다(본편 최고 점수와 섞지 않는다). 평정 뒤 추가 웨이브는 어느 판이든 'endless'.
     const daily = endless ? undefined : cur.daily;
     setRewards(records.reportRun({
-      mode: endless ? 'endless' : daily ? 'daily' : 'campaign', difficulty: cur.difficulty, dailyId: daily?.id,
+      mode: daily ? 'daily' : chapterMode(cur.chapter ?? 1, endless ? 'endless' : 'campaign'), difficulty: cur.difficulty, dailyId: daily?.id,
       score: scoreOf(cur),
       durationMs: playedBefore.current.ms + clock.elapsed(), reportedMs: playedBefore.current.reported + play.reportedMs(),
       // 90웨이브를 넘긴 판은 그 뒤 져도 클리어(이긴 판)다(참고 게임과 같다). 추가 웨이브는 이미 평정을 보고한 판이라 진 판으로 둔다.
@@ -1229,9 +1234,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
   if (screen === 'menu' || !s || !analysis) {
     const chosen = DIFFICULTIES[difficulty];
-    const best = records.best('campaign', difficulty);
-    const today = records.daily();
     const career = meta.games[GAME_ID];
+    const ch = CHAPTERS[chapter];
+    // 고른 장에 출진할 수 있나: 앞 장을 평정했고(open) 웨이브가 준비된 장(ready).
+    const open = chapterOpen(chapter, career?.peaks);
+    const live = open && ch.ready;
+    const best = records.best(chapterMode(chapter, 'campaign'), difficulty);
+    const today = records.daily();
     const todayEntry = today ? meta.daily[today.date]?.[GAME_ID] : undefined;
     const todaySaved = !!today && saved?.run.daily?.id === today.id;
     return (
@@ -1247,13 +1256,35 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <main className="td-menu">
           <MenuScene />
           <section className="td-hero">
-            <p className="td-chapter"><span lang="zh-Hant" aria-hidden="true">亂世</span>제1장 난세 평정</p>
+            {/* 장 고르기. 닫힌 장도 눌러서 무엇이 오는지, 어떻게 여는지 볼 수 있다(출진만 막는다). */}
+            <div className="td-chapters" role="group" aria-label="장 고르기">
+              {CHAPTER_IDS.map(id => {
+                const c = CHAPTERS[id], locked = !c.ready || !chapterOpen(id, career?.peaks);
+                return (
+                  <button key={id} type="button" className="td-chapter" aria-pressed={chapter === id} data-locked={locked || undefined} onClick={() => setChapter(id)}
+                    aria-label={`제${id}장 ${c.name}${locked ? ' · 아직 출진할 수 없어요' : ''}`}>
+                    <span lang="zh-Hant" aria-hidden="true">{c.hanja}</span><b><i className="td-chapter-je">제</i>{id}장 {c.name}</b>
+                    {locked && <LockSimpleIcon size={13} weight="bold" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
             <h1 className="td-title"><span>삼국</span><span>진형 디펜스</span></h1>
-            <p className="td-lead">뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{chosen.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.</p>
+            <p className="td-lead">{ch.lead ?? <>뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{chosen.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.</>}</p>
           </section>
           <section className="td-pick">
+            {!live && (
+              <div className="td-sealed" role="status">
+                <span className="td-sealed-seal" lang="zh-Hant" aria-hidden="true">{ch.hanja}</span>
+                <p>
+                  <b>{open ? '준비 중이에요' : `제${ch.after}장을 평정하면 열려요`}</b>
+                  <span>{open ? `제${ch.after}장을 평정했어요. ${ch.name}은 다음 업데이트에서 열려요.`
+                    : `제${ch.after}장을 쉬움이나 어려움으로 ${DIFFICULTIES.easy.waves}웨이브까지 지키면 열려요(단판은 들지 않아요).${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
+                </p>
+              </div>
+            )}
             {/* 공용 DifficultyPicker는 단추마다 글 한 줄과 작은 메모만 받는다. 易·難 인장과 설명이 있는 카드라 직접 짠다. */}
-            <fieldset className="td-diffs">
+            {live && <fieldset className="td-diffs">
               <legend>난이도</legend>
               {(Object.keys(DIFFICULTIES) as Difficulty[]).map(id => {
                 const d = DIFFICULTIES[id];
@@ -1266,9 +1297,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               })}
               {/* 고른 난이도의 설명 한 줄(타일에는 이름만 둔다). */}
               <p className="td-diff-note" aria-live="polite">{chosen.text}</p>
-            </fieldset>
+            </fieldset>}
             {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>이어하기<small>{savedText(saved.run)}</small></button>}
-            <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? '새로 출진' : '출진'}</button>
+            {live && <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? '새로 출진' : '출진'}</button>}
             {today && (
               <button type="button" className="td-secondary td-daily" data-done={todayEntry?.done || undefined}
                 // 오늘의 출진 판을 저장해 두었으면 이어 한다. 메뉴를 연 채 자정을 넘길 수 있어 누를 때 도전을 다시 읽는다.
@@ -1282,7 +1313,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 </span>
               </button>
             )}
-            <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>
+            {live && <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${chosen.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>}
             {artLeft > 0 && <p className="td-note td-loading" role="status">전장 그림을 불러오고 있어요. 바로 출진해도 돼요.</p>}
             {career && career.runs > 0 && (
               <dl className="td-career" aria-label="나의 전적">
@@ -1812,7 +1843,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <GameDialog labelledBy={resultTitle} onClose={toMenu} className={s.phase === 'won' ? 'td-result' : s.endless ? 'td-result td-result-end' : 'td-result td-result-lose'}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제1장 난세 평정`}
+            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제${chapterOf(s).id}장 ${chapterOf(s).name}`}
             headline={s.phase === 'won' ? (s.difficulty === 'quick' ? '장각을 쓰러뜨렸습니다. 황건 토벌!' : '맹획을 쓰러뜨렸습니다. 난세 평정!')
               : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
               : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
