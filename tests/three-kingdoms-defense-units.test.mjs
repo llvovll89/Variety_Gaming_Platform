@@ -205,13 +205,22 @@ test('game manifest (unitArt.ts) matches the source folders and the built files'
   for (const [id, e] of Object.entries(UNIT_ART)) {
     assert.ok(defs[id], `${id} is a general`);
     assert.ok(existsSync(`assets/three-kingdoms-defense/units/${id}/metadata.json`), `${id} source`);
-    const sheet = readFileSync(`public/art/three-kingdoms-defense/units/${id}.png`);
-    const portrait = e.portrait ? readFileSync(`public/art/three-kingdoms-defense/units/${id}-portrait.png`) : '';
+    const sheet = readFileSync(`public/art/three-kingdoms-defense/units/${id}.webp`);
+    const portrait = e.portrait ? readFileSync(`public/art/three-kingdoms-defense/units/${id}-portrait.webp`) : '';
     assert.equal(e.v, createHash('sha1').update(sheet).update(portrait).digest('hex').slice(0, 8), `${id} manifest is stale: run units.mjs`);
-    assert.deepEqual([sheet.readUInt32BE(16), sheet.readUInt32BE(20)], [Math.max(...Object.values(e.anims).map(a => a.frames)) * e.width * e.density, e.rows.length * 40 * e.density]);
+    assert.deepEqual(losslessWebpSize(sheet), [Math.max(...Object.values(e.anims).map(a => a.frames)) * e.width * e.density, e.rows.length * 40 * e.density]);
   }
   assert.match(manifestTs({}), /export const UNIT_ART: Record<string, UnitArt> = \{\n\};/);
 });
+
+/** 손실 없는 WebP(VP8L)의 [너비, 높이]. RIFF 머리 뒤 VP8L 덩이의 서명(0x2f) 다음 14비트씩. */
+function losslessWebpSize(buf) {
+  assert.equal(buf.toString('latin1', 0, 4), 'RIFF');
+  assert.equal(buf.toString('latin1', 8, 16), 'WEBPVP8L', 'lossless WebP');
+  assert.equal(buf[20], 0x2f);
+  const bits = buf.readUInt32LE(21);
+  return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+}
 
 /** Gemini 판 흉내: 마젠타 바탕 2줄×4칸에 인물 8명, 공격 2번은 창이 길게, 왼쪽 위에 글자 덩어리. */
 function geminiSheet({ skip = -1 } = {}) {

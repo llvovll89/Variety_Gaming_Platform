@@ -1,5 +1,5 @@
 // 손으로 그리거나 AI로 만든 장수 도트를 게임 시트로 묶는다(생성기 rig3 대신 쓰는 그림).
-//   node scripts/three-kingdoms-defense-art/units.mjs                 → 원본 폴더 전체를 묶어 public/art/three-kingdoms-defense/units/<id>.png와
+//   node scripts/three-kingdoms-defense-art/units.mjs                 → 원본 폴더 전체를 묶어 public/art/three-kingdoms-defense/units/<id>.webp와
 //                                                                       src/games/three-kingdoms-defense/unitArt.ts(목록)를 쓴다
 //   ... --check                                                       → 검사만(아무것도 쓰지 않는다). 문제가 있으면 끝 코드 1
 //   ... --preview=<폴더>                                              → 검토용 확대 그림 <id>.units.png를 그 폴더에(저장소 밖)
@@ -242,14 +242,14 @@ function smallPng(w, h, rgba) {
 export function manifestTs(entries) {
   const body = Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)).map(([id, e]) => `  ${JSON.stringify(id)}: ${JSON.stringify(e)},`).join('\n');
   return `// 생성물: scripts/three-kingdoms-defense-art/units.mjs가 assets/three-kingdoms-defense/units/를 묶어 만든다. 손으로 고치지 말 것.
-// 여기 있는 장수는 생성기(rig3) 시트 대신 public/art/three-kingdoms-defense/units/<id>.png를 쓴다(art.ts).
+// 여기 있는 장수는 생성기(rig3) 시트 대신 public/art/three-kingdoms-defense/units/<id>.webp를 쓴다(art.ts).
 
 export interface UnitArt {
   /** 시트 화소 / 장수 칸(프레임 = 32·density × 40·density). */
   density: number;
   /** 프레임 너비(장수 칸 단위). 보통 32, 긴 무기 장수는 더 넓고 칸 가운데에 맞춰 좌우로 칸 밖까지 그린다. */
   width: number;
-  /** 파일 버전(내용 해시). 주소에 붙여 옛 캐시를 쓰지 않게. */
+  /** 파일 버전(게임이 받는 WebP의 내용 해시). 주소에 붙여 옛 캐시를 쓰지 않게. */
   v: string;
   /** 시트 줄 순서(동작 이름). */
   rows: string[];
@@ -258,7 +258,7 @@ export interface UnitArt {
   headTop: number;
   /** 머리·가슴 초상 자리(시트 화소). */
   bust: { x: number; y: number; w: number; h: number };
-  /** 따로 그린 초상(units/<id>-portrait.png)이 있는가. */
+  /** 따로 그린 초상(units/<id>-portrait.webp)이 있는가. */
   portrait: boolean;
 }
 
@@ -269,6 +269,10 @@ ${body}${body ? '\n' : ''}};
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const check = process.argv.includes('--check');
+  // 게임이 받는 파일은 손실 없는 WebP(같은 화소, PNG보다 17%쯤 작다, 2026-12-14). 묶기·검사는 PNG로 하고 쓸 때만 바꾼다.
+  // 압축 강도는 기본(quality 80)으로 둔다. 100이면 4% 더 작지만 120장에 8분 넘게 걸린다.
+  const { default: sharp } = await import('sharp');
+  const webp = buf => sharp(buf).webp({ lossless: true, effort: 6, exact: true }).toBuffer();
   const prev = process.argv.find(a => a.startsWith('--preview='))?.slice(10);
   const defs = await loadDefs();
   // _로 시작하는 폴더(_template 등)는 본보기라 묶지 않는다.
@@ -286,9 +290,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(`  시트 ${r.sheet.W}×${r.sheet.H} (${r.entry.rows.map(k => `${k} ${r.entry.anims[k].frames}`).join(', ')}), ${Math.round(r.sheetPng.length / 1024)}KB${r.notes.portrait ? `, 초상 ${r.notes.portrait}` : ''}`);
     entries[r.id] = r.entry;
     if (check) continue;
+    const sheetWebp = await webp(r.sheetPng), portraitWebp = r.portraitPng ? await webp(r.portraitPng) : null;
+    // 버전은 게임이 받는 파일(WebP)의 해시라야 옛 캐시를 버린다.
+    r.entry.v = createHash('sha1').update(sheetWebp).update(portraitWebp ?? '').digest('hex').slice(0, 8);
+    console.log(`  WebP ${Math.round(sheetWebp.length / 1024)}KB`);
     mkdirSync(OUT, { recursive: true });
-    writeFileSync(join(OUT, `${r.id}.png`), r.sheetPng);
-    if (r.portraitPng) writeFileSync(join(OUT, `${r.id}-portrait.png`), r.portraitPng);
+    writeFileSync(join(OUT, `${r.id}.webp`), sheetWebp);
+    if (portraitWebp) writeFileSync(join(OUT, `${r.id}-portrait.webp`), portraitWebp);
     if (prev) {
       mkdirSync(prev, { recursive: true });
       writeFileSync(join(prev, `${r.id}.units.png`), preview(r.sheet, 6, undefined, undefined, r.meta.cell));
@@ -299,10 +307,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (bad) { console.log('오류가 있어 unitArt.ts를 고치지 않았어요'); process.exit(1); }
   if (!check) {
     writeFileSync(MANIFEST, manifestTs(entries));
-    // 원본이 없어진 장수의 묶음 파일은 지운다(생성물이라 원본에서 다시 만든다).
+    // 원본이 없어진 장수의 묶음 파일과 예전 PNG 묶음은 지운다(생성물이라 원본에서 다시 만든다).
     for (const f of existsSync(OUT) ? readdirSync(OUT) : []) {
-      const id = f.replace(/(-portrait)?\.png$/, '');
-      if (!entries[id] || (f.endsWith('-portrait.png') && !entries[id].portrait)) { rmSync(join(OUT, f)); console.log(`지움: units/${f}`); }
+      const id = f.replace(/(-portrait)?\.webp$/, '');
+      if (!f.endsWith('.webp') || !entries[id] || (f.endsWith('-portrait.webp') && !entries[id].portrait)) { rmSync(join(OUT, f)); console.log(`지움: units/${f}`); }
     }
   }
 }
