@@ -1,8 +1,8 @@
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
-  CHAPTERS, modeOf, RISK_BOSS_HP, RISK_CASTLE, RISK_ENEMY_HP, RISK_INCOME, RISK_SPEED, riskScore, type RiskId, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
-  type Buff, type ChapterId, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
+  CHAPTERS, modeOf, RISK_BOSS_HP, RISK_CASTLE, RISK_ENEMY_HP, RISK_INCOME, RISK_SPEED, riskScore, type RiskId, GATE_GAP, GATE_HIT, GATE_QUEUE, GATE_SLOTS, RIVER_MELEE, START_GOLD, SYNERGIES, tierChance, TROOPS, ULT_GRADE, ULTIMATES, UNIT_BY_ID, UPGRADE_ATK, UPGRADE_GROUPS, UPGRADE_REFUND, upgradeGroupOf, waveIncome,
+  type Buff, type ChapterId, type RiverDef, type Difficulty, type SynergyStat, type EnemyClass, type EnemyKind, type Faction, type Grade, type Role, type RoleDef, type SkillDef, type Spawn,
 } from './data';
 import { subjectParticle } from '../../shared/korean';
 
@@ -908,6 +908,16 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
   const by = tech?.share ?? at.unit.id;
   const hurt = (e: Enemy, amount: number) => damage(s, e, amount, true, by);
   const hit = new Set(targets);
+  // 불: 더 센 불이 덮으면 그 불을 놓은 장수(사건 기술이면 함께 선 장수들)의 전공이 된다.
+  const ignite = (e: Enemy, dps: number, time: number) => {
+    const burning = e.burnUntil > s.time ? e.burnDps : 0;
+    if (dps >= burning) e.burnBy = by;
+    e.burnDps = Math.max(burning, dps);
+    e.burnUntil = Math.max(e.burnUntil, s.time + time);
+  };
+  // 연환선(3장 장강): 강 위의 적에게 불이 붙으면 강 위의 모든 적에게 번진다.
+  const river = riverOf(s);
+  let chained = false;
   if (sk.splash) for (const t of targets) {
     const tp = pos.get(t)!;
     for (const e of live) { const p = pos.get(e)!; if (Math.hypot(p.x - tp.x, p.y - tp.y) <= sk.splash) hit.add(e); }
@@ -917,7 +927,8 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
     const resist = boss ? BOSS_RESIST : 1;
     if (sk.execute && !boss && e.hp <= e.maxHp * sk.execute) { hurt(e, e.hp); continue; }
     // 사건 기술은 펼친 장수 하나의 병과가 아니라 여럿의 힘이라 병과 상성을 타지 않는다.
-    const counter = tech ? 1 : counterOf(UNIT_BY_ID[at.unit.id].role, enemyClass(e), boss);
+    const role = UNIT_BY_ID[at.unit.id].role;
+    const counter = tech ? 1 : counterOf(role, enemyClass(e), boss) * riverMelee(s, e, role);
     if (sk.dmg) hurt(e, st.power * sk.dmg * (boss ? 1 + st.boss : 1) * counter);
     if (e.hp <= 0) continue;
     if (sk.stun) e.stunUntil = Math.max(e.stunUntil, s.time + sk.stun * resist);
@@ -934,11 +945,8 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
       e.vulnUntil = Math.max(e.vulnUntil ?? 0, s.time + sk.vuln.time);
     }
     if (sk.burn) {
-      const dps = st.power * sk.burn.dps, burning = e.burnUntil > s.time ? e.burnDps : 0;
-      // 더 센 불이 덮으면 그 불을 놓은 장수(사건 기술이면 함께 선 장수들)의 전공이 된다.
-      if (dps >= burning) e.burnBy = by;
-      e.burnDps = Math.max(burning, dps);
-      e.burnUntil = Math.max(e.burnUntil, s.time + sk.burn.time);
+      ignite(e, st.power * sk.burn.dps, sk.burn.time);
+      if (onRiver(river, e.d)) chained = true;
     }
     // 뒤로 밀려 성 앞을 거꾸로 지나도 nextHit는 그대로라 성을 두 번 치지 않는다.
     if (sk.push) {
@@ -947,6 +955,7 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
       pos.set(e, pathPoint(e.d));
     }
   }
+  if (chained && sk.burn) for (const e of live) if (e.hp > 0 && !hit.has(e) && onRiver(river, e.d)) ignite(e, st.power * sk.burn.dps, sk.burn.time);
 
   // 같은 장수의 같은 스킬이 건 강화는 겹치지 않고 시간만 새로 건다(N번째 공격마다 터지는 스킬이 강화로 더 빨리 치며 쌓여 가지 않게).
   const src = boostSrc(at.unit.uid, ult, tech?.id);
@@ -986,9 +995,9 @@ function castSkill(s: RunState, at: Attacker, st: Stats, team: Attacker[], pos: 
  * 한 번 칠 때 들어가는 피해: 병종 상성을 곱하고, 우두머리면 초한 시너지만큼 더,
  * 처형 기준 아래로 떨어질 일반 적이면 남은 체력 전부.
  */
-function hitFor(e: Enemy, base: number, st: Stats, role: Role) {
+function hitFor(s: RunState, e: Enemy, base: number, st: Stats, role: Role) {
   const boss = !!ENEMIES[e.kind].boss;
-  const dmg = base * counterOf(role, enemyClass(e), boss);
+  const dmg = base * counterOf(role, enemyClass(e), boss) * riverMelee(s, e, role);
   if (boss) return dmg * (1 + st.boss);
   return st.execute > 0 && e.hp - dmg <= e.maxHp * st.execute ? Math.max(dmg, e.hp) : dmg;
 }
@@ -1113,7 +1122,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
     const tp = pos.get(target)!;
     if (Math.abs(tp.x - cx) > 0.25) at.unit.face = tp.x < cx ? -1 : 1;
     at.unit.faceUp = Math.abs(tp.y - cy) > 0.25 && tp.y < cy;
-    s.fx.push({ kind: 'shot', uid: at.unit.uid, role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit, dmg: Math.round(shownHit(s, target, hitFor(target, dmg, st, def.role))) });
+    s.fx.push({ kind: 'shot', uid: at.unit.uid, role: def.role, r: at.r, c: at.c, tx: tp.x, ty: tp.y, at: s.time, crit, dmg: Math.round(shownHit(s, target, hitFor(s, target, dmg, st, def.role))) });
     const hits = [target];
     // 책사: 과녁 둘레의 적도 같은 피해로.
     if (role.splash) for (const e of s.enemies) { const p = pos.get(e)!; if (e !== target && e.hp > 0 && Math.hypot(p.x - tp.x, p.y - tp.y) <= role.splash) hits.push(e); }
@@ -1125,7 +1134,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
         .sort((p, q) => p.gap - q.gap).slice(0, role.pierce - 1);
       for (const { e } of near) hits.push(e);
     }
-    for (const e of hits) strike(s, e, hitFor(e, dmg, st, def.role), role, baseGrade(at.unit) as Grade, at.unit.id);
+    for (const e of hits) strike(s, e, hitFor(s, e, dmg, st, def.role), role, baseGrade(at.unit) as Grade, at.unit.id);
     // N번째 공격마다(춘추전국 시너지만큼 덜 세고), 맞힐 때 확률로(그만큼 자주) 터지는 스킬.
     // 공격 N번마다 터진 스킬의 자기 강화가 걸려 있는 동안은 공격 수를 세지 않는다(강화가 끝나야 다음을 센다).
     if (trigger?.kind === 'every') {
@@ -1190,6 +1199,12 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
 
 /** 판의 관문(그 장에 관문이 있을 때). */
 export const gateOf = (s: Pick<RunState, 'chapter' | 'gate'>) => (s.gate ? CHAPTERS[s.chapter ?? 1].gate : undefined);
+/** 그 판의 강(3장 장강). */
+export const riverOf = (s: Pick<RunState, 'chapter'>) => CHAPTERS[s.chapter ?? 1].river;
+/** 걸은 거리 d의 적이 강 위(배)에 있나. 바퀴마다 같은 구간(성을 치고도 계속 도는 마지막 우두머리도 바퀴마다 강을 건넌다). */
+export const onRiver = (river: RiverDef | undefined, d: number) => !!river && d >= 0 && d % LAP >= river.from && d % LAP <= river.to;
+/** 배 위의 적이 검병·창병에게 받는 피해 배수(RIVER_MELEE). */
+const riverMelee = (s: RunState, e: Enemy, role: Role) => ((role === 'sword' || role === 'spear') && onRiver(riverOf(s), e.d) ? RIVER_MELEE : 1);
 /** 길 위 거리 d보다 앞(같은 자리는 지난 것으로 친다)에 있는 첫 관문 자리. 관문은 바퀴마다 같은 자리라 gd + LAP × n. */
 export const gateAhead = (d: number, gd: number) => gd + LAP * Math.max(0, Math.ceil((d - gd + 1e-9) / LAP));
 

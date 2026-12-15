@@ -1100,11 +1100,12 @@ export const riskMultText = (risks: readonly RiskId[] | undefined) => `×${riskS
  * 앞 장(after)을 평정해야 열린다. ready가 false인 장은 아직 웨이브가 없어 메뉴에 「준비 중」으로만 보이고 출진할 수 없다.
  * 2장 반동탁 연합은 v2.0 10단계(밸런스)에서 열었다.
  */
-export type ChapterId = 1 | 2;
+export type ChapterId = 1 | 2 | 3;
 export interface ChapterDef {
   id: ChapterId; name: string; hanja: string; ready: boolean; after?: ChapterId;
   /** 메뉴 소개(1장은 난이도의 웨이브 수를 넣어 메뉴가 쓴다). */ lead?: string;
   /** 길 위의 관문(2장 호뢰관). 없으면 길이 막힘 없이 성문까지 이어진다. */ gate?: GateDef;
+  /** 길 위의 강(3장 장강). 그 구간의 적은 배를 타고 쇠사슬로 묶여 온다(RiverDef). */ river?: RiverDef;
   /** 난이도마다 웨이브 수·메뉴 설명·걸리는 시간·마지막 우두머리(없으면 DIFFICULTIES 그대로, 1장). */
   modes?: Record<Difficulty, ChapterMode>;
   /** 평정 알림(결과 창 머리글): 본편과 단판. 우두머리 이름표(waveName)에 쓸 칭호. */
@@ -1128,6 +1129,14 @@ export const GATE_HIT = 0.5;
 export const GATE_GAP = 0.45;
 export const GATE_QUEUE = 0.3;
 export const GATE_SLOTS = 8;
+/**
+ * 강(v3.0 13단계, 3장 장강): 순환로 위 거리 from~to(바퀴마다 같은 자리, 위쪽 변)가 강이다. 그 구간의 적은 배를 탄다.
+ * - 연환선: 조조의 배는 쇠사슬로 묶여 있어, 강 위의 적 하나에 불이 붙으면 강 위의 모든 적에게 같은 불이 번진다(번진 불도 붙인 장수 몫).
+ * - 배 위의 적은 검병·창병(길가 칸에 서는 근접 병과)에게 받는 피해가 RIVER_MELEE배다. 칼과 창이 배에 잘 닿지 않는다.
+ * 그래서 위쪽 길가에는 궁병·책사·불을 쓰는 장수를 세우고, 근접 병과는 다른 변에 세우는 판이 된다.
+ */
+export interface RiverDef { name: string; hanja: string; from: number; to: number }
+export const RIVER_MELEE = 0.6;
 export const CHAPTERS: Record<ChapterId, ChapterDef> = {
   1: { id: 1, name: '난세 평정', hanja: '亂世', ready: true, win: { full: '맹획을 쓰러뜨렸습니다. 난세 평정!', quick: '장각을 쓰러뜨렸습니다. 황건 토벌!' }, titles: { menghuo: '남만왕 맹획', zhangjiao: '천공장군 장각' } },
   // 호뢰관은 위쪽 변 한가운데(첫 바퀴 7칸, 둘째 바퀴 35칸). 오른쪽에서 들어와 위로 꺾은 적이 처음 만나는 곧은길이다.
@@ -1144,6 +1153,12 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
     },
     win: { full: '동탁을 쓰러뜨렸습니다. 반동탁 연합 승리!', quick: '화웅을 베었습니다. 사수관 돌파!' },
     titles: { huaxiong: '사수관의 화웅', lubu: '호뢰관의 여포', dongzhuo: '상국 동탁' },
+  },
+  // 3장 적벽대전(v3.0). 13단계는 장강(위쪽 변, 첫 바퀴 3~11칸·둘째 바퀴 31~39칸)만 넣었다. 웨이브·우두머리는 14단계, 여는 것은 15단계.
+  3: {
+    id: 3, name: '적벽대전', hanja: '赤壁', ready: false, after: 2, lead: '장강을 건너오는 조조의 연환선을 불태우고 강동을 지켜요.',
+    river: { name: '장강', hanja: '長江', from: 3, to: 11 },
+    win: { full: '조조를 물리쳤습니다. 적벽대전 승리!', quick: '조조의 선봉을 꺾었습니다!' },
   },
 };
 /** 그 장·난이도의 웨이브 수·설명·시간·마지막 우두머리. */

@@ -1,5 +1,5 @@
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GENERAL_GRADE, GRADES, LAP, lookStar, MAX_GRADE, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, ULTIMATES, unitColor, UNIT_BY_ID, type Role, type SkillDef } from './data';
-import { enemyPos, FX_SKILL_LIFE, gateOf, gridIndex, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
+import { enemyPos, FX_SKILL_LIFE, gateOf, gridIndex, onRiver, riverOf, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
 import { enemySheetId, hasPortrait, isCustom, isPainted, portraitFrame, portraitLoading, sheetBust, sheetDensity, sheetFps, sheetFrame, sheetFrames, sheetHeadTop, sheetLoading, sheetPending, whenSheet, type SheetAnim } from './art';
 import { BUST, FEET_Y, FLAG_GLYPH, FLAG_GLYPH_MOUNTED, HEAD_TOP, sprite, SPRITE_H, SPRITE_W, type Frame } from './sprites';
@@ -525,7 +525,7 @@ function statusMarks(ctx: Ctx, e: Enemy, cx: number, top: number, feet: number, 
   if (e.slowUntil > bt) { rect(ctx, cx - 6, feet + 1, 12, 1, '#7ac8ff'); dot(ctx, cx - 7, feet, '#7ac8ff'); dot(ctx, cx + 6, feet, '#7ac8ff'); }
 }
 
-function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overlay) {
+function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overlay, boat = false) {
   const info = ENEMIES[e.kind];
   const id = enemyId(e), look = enemyLook(id);
   // 시트: 걷는 네 프레임(기절하면 선 채로). 못 읽었으면 예전 코드 도트로.
@@ -548,7 +548,7 @@ function drawEnemy(ctx: Ctx, v: View, e: Enemy, t: number, bt: number, ov: Overl
   const cx = gx(v, p.x) + (flinch && sheet ? (faceLeft ? 1 : -1) : 0), feet = gy(v, p.y) + 8;
   const w = SPRITE_W * k, h = SPRITE_H * k;
   const x = Math.round(cx - w / 2), y = Math.round(feet - FEET_Y * k);
-  footShadow(ctx, Math.round(cx - 7 * k), Math.round(14 * k), feet);
+  if (boat) drawBoat(ctx, cx, feet, k, t); else footShadow(ctx, Math.round(cx - 7 * k), Math.round(14 * k), feet);
   if (tier.color) tierRing(ctx, cx, feet, k, tier.color, t);
   if (img || sheet) {
     ctx.save();
@@ -735,6 +735,52 @@ function drawGate(ctx: Ctx, v: View, s: RunState, bt: number, ov: Overlay) {
   dot(ctx, X - 11, top - 8, '#3c3a40'); dot(ctx, X + 11, top - 8, '#3c3a40');
 }
 
+/**
+ * 강(3장 장강): 위쪽 길(첫 줄 바깥 한 칸, 모퉁이 나루까지)을 물로 덮는다. 잔물결은 흐르고(움직임 줄이기에서는 멈춘다),
+ * 위아래 끝은 모래톱. 강 위의 적은 배를 타고(drawBoat), 이웃한 배는 쇠사슬로 이어진다(연환선).
+ * 그림 도구가 없어 코드로 그린 도트다. 강 구간은 엔진의 onRiver와 같은 RiverDef(from~to)를 따른다.
+ */
+function drawRiver(ctx: Ctx, v: View, s: RunState, t: number) {
+  const river = riverOf(s);
+  if (!river) return;
+  const a = pathPoint(river.from), b = pathPoint(river.to);
+  const x0 = Math.round(gx(v, Math.min(a.x, b.x) - 0.5)), x1 = Math.round(gx(v, Math.max(a.x, b.x) + 0.5));
+  const y0 = Math.round(gy(v, a.y - 0.5)), y1 = Math.round(gy(v, a.y + 0.5));
+  rect(ctx, x0, y0, x1 - x0, y1 - y0, '#2f5d70');
+  rect(ctx, x0, y0 + 3, x1 - x0, y1 - y0 - 6, '#2a5466');
+  rect(ctx, x0, y0 + 8, x1 - x0, y1 - y0 - 16, '#264c5d');
+  // 모래톱: 위아래 끝 한두 줄.
+  rect(ctx, x0, y0, x1 - x0, 1, '#b9a678'); rect(ctx, x0, y0 + 1, x1 - x0, 1, '#8f8a6a');
+  rect(ctx, x0, y1 - 1, x1 - x0, 1, '#b9a678'); rect(ctx, x0, y1 - 2, x1 - x0, 1, '#8f8a6a');
+  // 잔물결: 강물은 오른쪽(동쪽)에서 왼쪽으로 흐른다(적이 오는 쪽). 자리는 고정, 시간만 민다.
+  const flow = Math.floor(t * 6);
+  for (let i = 0; i < 40; i++) {
+    const w = 3 + Math.floor(hash(i, 2, 11) * 4), y = y0 + 3 + Math.floor(hash(i, 4, 13) * (y1 - y0 - 7));
+    const span = x1 - x0 - w, x = x0 + ((Math.floor(hash(i, 6, 17) * span) - flow) % span + span) % span;
+    rect(ctx, x, y, w, 1, i % 3 ? '#4f8394' : '#7fb0bb');
+  }
+  // 연환: 강 위의 배를 앞뒤로 쇠사슬로 잇는다(두 칸 안의 이웃만).
+  const boats = s.enemies.filter(e => e.hp > 0 && onRiver(river, e.d)).map(e => enemyPos(e)).sort((p, q) => p.x - q.x);
+  for (let i = 1; i < boats.length; i++) {
+    const p = boats[i - 1], q = boats[i];
+    if (q.x - p.x > 2 || q.x - p.x < 0.15) continue;
+    const px = gx(v, p.x), qx = gx(v, q.x), py = gy(v, p.y) + 8, qy = gy(v, q.y) + 8;
+    const n = Math.max(2, Math.round((qx - px) / 3));
+    for (let j = 1; j < n; j++) { const k = j / n; rect(ctx, px + (qx - px) * k - 1, py + (qy - py) * k - 1 + (j % 2), 2, 1, j % 2 ? '#3d3a38' : '#6b6560'); }
+  }
+}
+
+/** 배(3장 장강의 적): 발밑에 낮은 나무 배와 뱃전의 물보라. 조금씩 흔들린다(움직임 줄이기에서는 t가 0이라 멈춘다). */
+function drawBoat(ctx: Ctx, cx: number, feet: number, k: number, t: number) {
+  const bob = Math.floor(t * 2 + cx * 0.05) % 2, w = Math.round(9 * k), y = feet - 2 + bob;
+  rect(ctx, cx - w - 1, y + 4, w * 2 + 2, 1, '#1e3e4c');
+  rect(ctx, cx - w, y - 1, w * 2, 2, '#8a5a32');
+  rect(ctx, cx - w + 1, y + 1, w * 2 - 2, 2, '#5c3a1f');
+  rect(ctx, cx - w + 3, y + 3, w * 2 - 6, 1, '#3e2714');
+  dot(ctx, cx - w - 1, y - 1, '#a87445'); dot(ctx, cx + w, y - 1, '#a87445');
+  dot(ctx, cx - w - 2, y + 3, '#cfe3e6'); dot(ctx, cx + w + 1, y + 3, '#cfe3e6');
+}
+
 // ───────────────────────── 진형 ─────────────────────────
 
 function formationLines(ctx: Ctx, v: View, a: Analysis, t: number) {
@@ -855,6 +901,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
   // 배경은 고해상도 그림을 화면에 바로 올린다(아래). 이 캔버스는 인물·효과만 담아 그 위에 겹친다.
   ctx.clearRect(0, 0, v.cols * T, v.rows * T);
   const ov: Overlay = { glyphs: [], stars: [], names: [], tags: [] };
+  drawRiver(ctx, v, s, t);
   castleFlags(ctx, v, t, ov);
 
   // 성이 맞으면 성벽이 붉게 번쩍인다.
@@ -945,7 +992,8 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       ctx.globalAlpha = 1;
     } });
   }
-  for (const e of s.enemies) actors.push({ y: gy(v, enemyPos(e).y) + 8, draw: () => drawEnemy(ctx, v, e, input.calm ? 0 : bt, bt, ov) });
+  const river = riverOf(s);
+  for (const e of s.enemies) actors.push({ y: gy(v, enemyPos(e).y) + 8, draw: () => drawEnemy(ctx, v, e, input.calm ? 0 : bt, bt, ov, onRiver(river, e.d)) });
   // 관문은 길 아래 끝을 발로 삼는다: 문 앞에 줄 선 적보다 나중에(앞에), 진지 첫 줄 장수보다 먼저 그린다.
   if (s.gate) { const gp = pathPoint(gateOf(s)?.d ?? 0); actors.push({ y: gy(v, gp.y + 0.5) + 3, draw: () => drawGate(ctx, v, s, bt, ov) }); }
   // 움직임 줄이기(calm)에서는 쓰러지는 동작 없이 먼지만 남긴다.

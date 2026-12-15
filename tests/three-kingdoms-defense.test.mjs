@@ -2116,3 +2116,50 @@ test('merging costs no gold, generals included; the host lifts everyone by the n
   E.chooseBoon(r, 0);
   assert.equal(r.hp, r.maxHp, 'repairs stop at a full castle');
 });
+
+test('chapter 3: the Yangtze runs along the top road and only there', () => {
+  const river = D.CHAPTERS[3].river;
+  assert.ok(river && !D.CHAPTERS[1].river && !D.CHAPTERS[2].river);
+  // 셋째 바퀴(성을 치고도 도는 마지막 우두머리)도 강을 건넌다.
+  for (const d of [river.from, 7, river.to, river.from + D.LAP, river.to + D.LAP, 7 + 2 * D.LAP]) assert.ok(E.onRiver(river, d), `on the river at ${d}`);
+  for (const d of [-1, 0, river.from - 0.1, river.to + 0.1, 20, D.CASTLE_D + 7]) assert.ok(!E.onRiver(river, d), `not on the river at ${d}`);
+  // 강은 위쪽 변: 그 구간의 길은 모두 y = -0.5.
+  for (let d = river.from; d <= river.to; d += 0.5) assert.equal(D.pathPoint(d).y, -0.5);
+  assert.deepEqual(E.riverOf(E.newRun('easy', 1, 3)), river);
+  assert.equal(E.riverOf(E.newRun('easy', 1, 1)), undefined);
+});
+
+test('chapter 3: swords and spears reach boats badly, archers as well as ever', () => {
+  const hitOnce = (chapter, id, x) => {
+    const s = E.newRun('easy', 1, chapter);
+    const u = place(s, id, 0, 3);
+    E.startBattle(s);
+    s.spawns = []; s.waveLeft = undefined;
+    s.enemies = [{ ...enemyAt('brute', dAt(x, -0.5), FAR), stunUntil: 99 }];
+    u.cd = 0; u.sk = 99; u.ult = 99;
+    E.step(s, 0.01);
+    return 1e6 - s.enemies[0].hp;
+  };
+  for (const id of ['troop-sword', 'troop-spear']) {
+    const land = hitOnce(1, id, 3.5), boat = hitOnce(3, id, 3.5);
+    assert.ok(land > 0, `${id} hits`);
+    assert.ok(Math.abs(boat / land - D.RIVER_MELEE) < 1e-6, `${id} on a boat: ×${D.RIVER_MELEE}`);
+  }
+  const land = hitOnce(1, 'troop-archer', 3.5), boat = hitOnce(3, 'troop-archer', 3.5);
+  assert.ok(land > 0 && Math.abs(boat - land) < 1e-6, 'archers are not hindered');
+});
+
+test('chapter 3: fire on one chained ship spreads to every ship on the river', () => {
+  const burn = chapter => {
+    const s = E.newRun('easy', 1, chapter);
+    const u = place(s, 'huanggai', 0, 0);
+    E.startBattle(s);
+    s.spawns = []; s.waveLeft = undefined;
+    // 황개 곁 강 위의 배 하나, 멀리 강 위의 배 둘, 강 밖(오른쪽 변)의 적 하나.
+    s.enemies = [[0.5, -0.5], [5.5, -0.5], [6.5, -0.5], [7.5, 3.5]].map(([x, y], i) => ({ ...enemyAt('soldier', dAt(x, y) + i * 1e-4, FAR), stunUntil: 99 }));
+    for (let i = 0; i < 40 && !s.enemies[0].burnUntil; i++) { u.cd = 99; u.ult = 99; E.step(s, 0.25); }
+    return s.enemies.map(e => e.burnUntil > s.time);
+  };
+  assert.deepEqual(burn(3), [true, true, true, false]);
+  assert.deepEqual(burn(1), [true, false, false, false]);
+});

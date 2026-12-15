@@ -1283,9 +1283,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               {CHAPTER_IDS.map(id => {
                 const c = CHAPTERS[id], locked = !c.ready || !chapterOpen(id, career?.peaks);
                 return (
-                  <button key={id} type="button" className="td-chapter" aria-pressed={chapter === id} data-locked={locked || undefined} onClick={() => setChapter(id)}
+                  <button key={id} type="button" className="td-chapter" aria-pressed={chapter === id} data-locked={locked || undefined} onClick={() => setChapter(id)} title={`제${id}장 ${c.name}`}
                     aria-label={`제${id}장 ${c.name}${locked ? ' · 아직 출진할 수 없어요' : ''}`}>
-                    <span lang="zh-Hant" aria-hidden="true">{c.hanja}</span><b><i className="td-chapter-je">제</i>{id}장 {c.name}</b>
+                    <span lang="zh-Hant" aria-hidden="true">{c.hanja}</span><b><i className="td-chapter-je">제</i>{id}장<i className="td-chapter-name"> {c.name}</i></b>
                     {locked && <LockSimpleIcon size={13} weight="bold" aria-hidden="true" />}
                   </button>
                 );
@@ -1301,7 +1301,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <p>
                   <b>{open ? '준비 중이에요' : `제${ch.after}장을 평정하면 열려요`}</b>
                   <span>{open ? `제${ch.after}장을 평정했어요. ${ch.name}은 다음 업데이트에서 열려요.`
-                    : `제${ch.after}장을 쉬움이나 어려움으로 ${DIFFICULTIES.easy.waves}웨이브까지 지키면 열려요(단판은 들지 않아요).${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
+                    : `제${ch.after}장을 쉬움이나 어려움으로 ${modeOf('easy', ch.after).waves}웨이브까지 지키면 열려요(단판은 들지 않아요).${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
                 </p>
               </div>
             )}
