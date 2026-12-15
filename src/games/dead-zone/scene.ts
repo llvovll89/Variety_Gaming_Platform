@@ -1,0 +1,230 @@
+import * as T from 'three';
+import { CAMERA } from './config';
+import type { Player } from './engine';
+import { makeSurvivor, poseSurvivor, type Survivor } from './survivor';
+import type { Solid, World } from './world';
+import { buildingTextures, house, shed, store, tower } from './art/buildings';
+import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
+import { clearMaterials, mergeStatic, PALETTE } from './art/kit';
+import { barrel, barrier, bin, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
+import { buildDecals, buildNature } from './art/scatter';
+
+/** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체. */
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed']);
+
+/**
+ * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
+ *
+ * 그리는 비용: 건물·차·울타리 같은 정적 물체는 재질별로 합쳐(건물은 건물마다) 그리기 호출을 줄이고,
+ * 나무·잡초·쓰레기·바닥 자국은 종류마다 InstancedMesh 하나로 그린다. 그림자는 해 하나만 드리우고,
+ * 그림자 범위는 플레이어 둘레만 잡아 해와 함께 옮긴다. 작은 소품과 바닥 자국은 그림자를 드리우지 않는다.
+ */
+export class DeadZoneScene {
+  readonly renderer: T.WebGLRenderer;
+  readonly scene = new T.Scene();
+  readonly camera = new T.PerspectiveCamera(CAMERA.fov, 1, 1, 220);
+  private readonly sun = new T.DirectionalLight('#fff1dc', 2.1);
+  private readonly survivor: Survivor;
+  private readonly reticle: T.Group;
+  private readonly focus = new T.Vector3();
+  private readonly ray = new T.Raycaster();
+  private readonly ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
+  private readonly hit = new T.Vector3();
+  private readonly surface: (x: number, z: number) => number;
+  private width = 0;
+  private height = 0;
+  private placed = false;
+  private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number }[] = [];
+
+  constructor(canvas: HTMLCanvasElement, world: World) {
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // 휴대폰의 높은 화면 배율을 다 쓰면 픽셀 수가 너무 많다.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.renderer.outputColorSpace = T.SRGBColorSpace;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
+
+    // 흐린 낮: 희뿌연 회녹색 하늘과 안개. 멀수록 흐려져 끝없이 이어진 폐허처럼 보인다.
+    this.scene.background = new T.Color(PALETTE.sky);
+    this.scene.fog = new T.Fog(PALETTE.sky, 36, 105);
+    // 하늘빛을 넉넉히 줘서 그늘에서도 물체 모양이 보이게(그림자가 새까매지지 않게).
+    this.scene.add(new T.HemisphereLight('#d9dfdb', '#4f5044', 1.75));
+    // 반대편에서 오는 약한 보조광(그림자 없음): 해를 등진 면이 평평한 검정이 되지 않게.
+    const fill = new T.DirectionalLight('#c9d4dc', 0.45);
+    fill.position.set(18, 14, -10);
+    this.scene.add(fill);
+    // 해: 남남서쪽 높이(이른 오후). 카메라에 보이는 남쪽 벽이 밝고, 그림자는 적당히 짧게 화면 위쪽으로 진다.
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.035;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.surface = surfaceAt(world.strips);
+    buildGround(this.scene, world);
+    buildPavement(this.scene, world.strips);
+    buildRoadLines(this.scene, world.strips, world.solids);
+
+    const tx = buildingTextures();
+    const statics = new T.Group();
+    buildSidewalks(statics, world.strips);
+    for (const s of world.solids) {
+      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock') continue;
+      const g = new T.Group();
+      g.position.set(s.x, this.surface(s.x, s.z), s.z);
+      this.buildSolid(g, s, tx);
+      if (OCCLUDERS.has(s.kind)) {
+        // 가림 건물은 건물마다 따로 합쳐 재질을 복제한다(그 건물만 흐리게).
+        const merged = mergeStatic(g);
+        this.scene.add(merged);
+        this.addOccluder(merged, s);
+      } else statics.add(g);
+    }
+    this.scene.add(mergeStatic(statics));
+    buildNature(this.scene, world.solids, world.half);
+    buildDecals(this.scene, world.decals, this.surface);
+
+    this.survivor = makeSurvivor();
+    this.scene.add(this.survivor.root);
+    this.reticle = this.makeReticle();
+    this.scene.add(this.reticle);
+  }
+
+  private buildSolid(g: T.Group, s: Solid, tx: ReturnType<typeof buildingTextures>) {
+    switch (s.kind) {
+      case 'house': case 'shelter': house(g, tx, s, s.kind === 'shelter'); break;
+      case 'shed': shed(g, tx, s); break;
+      case 'store': store(g, tx, s); break;
+      case 'tower': tower(g, s); break;
+      case 'car': case 'van': case 'bus': vehicle(g, s); break;
+      case 'barrier': barrier(g, tx, s); break;
+      case 'fence': fence(g, tx, s); break;
+      case 'wall': wall(g, tx, s); break;
+      case 'dumpster': dumpster(g, s); break;
+      case 'crate': crate(g, tx, s); break;
+      case 'sandbag': sandbags(g, s); break;
+      case 'barrel': barrel(g, s); break;
+      case 'pole': pole(g, s); break;
+      case 'log': log(g, s); break;
+      case 'pallet': pallet(g, tx, s); break;
+      case 'rubble': rubble(g, s); break;
+      case 'bin': bin(g, s); break;
+      case 'woodpile': woodpile(g, s); break;
+      case 'tree': case 'pine': case 'rock': break;
+    }
+  }
+
+  /**
+   * 높은 건물이 카메라와 플레이어 사이에 서면 반투명하게 만든다. 이 건물만 재질을 따로 복제해
+   * 다른 건물은 그대로 둔다. 높이(지붕·탱크 포함)로 화면에서 가리는 범위를 잡는다.
+   */
+  private addOccluder(g: T.Object3D, s: Solid) {
+    const clones = new Map<T.Material, T.MeshStandardMaterial>();
+    g.traverse(o => {
+      if (!(o instanceof T.Mesh)) return;
+      const base = o.material as T.MeshStandardMaterial;
+      let c = clones.get(base);
+      if (!c) { c = base.clone(); c.transparent = true; clones.set(base, c); }
+      o.material = c;
+    });
+    const top = s.kind === 'tower' ? (s.h ?? 10) : (s.h ?? 3) * 1.6;
+    this.occluders.push({ x: s.x, z: s.z, radius: s.r ?? Math.max(s.w ?? 1, s.d ?? 1) / 2, top, materials: [...clones.values()], opacity: 1 });
+  }
+
+  /** 플레이어가 건물 뒤(카메라 반대쪽)에서 그 건물이 화면에 드리우는 범위 안에 있으면 흐리게. */
+  private fadeOccluders(px: number, pz: number, dt: number) {
+    // 카메라에서 플레이어 쪽(바닥 위 방향)
+    const fx = -Math.sin(CAMERA.yaw), fz = -Math.cos(CAMERA.yaw);
+    const reach = 1 / Math.tan(CAMERA.pitch);
+    for (const o of this.occluders) {
+      const dx = px - o.x, dz = pz - o.z;
+      const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+      // along > 0: 건물 가운데보다 카메라에서 먼 쪽에 있을 때만. 앞(카메라 쪽) 벽을 따라 걸을 때는 흐리지 않는다.
+      const behind = along > 0 && along < o.radius + o.top * reach + 0.6 && side < o.radius + 0.9;
+      const want = behind ? 0.28 : 1;
+      if (Math.abs(want - o.opacity) < 1e-3) continue;
+      o.opacity += (want - o.opacity) * Math.min(1, dt * 8);
+      if (Math.abs(want - o.opacity) < 0.01) o.opacity = want;
+      for (const m of o.materials) { m.opacity = o.opacity; m.depthWrite = o.opacity > 0.99; }
+    }
+  }
+
+  /** 마우스 조준점 표시: 바닥에 눕힌 고리와 가운데 점. */
+  private makeReticle() {
+    const g = new T.Group();
+    const m = new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.85, depthWrite: false });
+    const ring = new T.Mesh(new T.RingGeometry(0.42, 0.5, 28), m);
+    const dot = new T.Mesh(new T.CircleGeometry(0.07, 10), m);
+    for (const part of [ring, dot]) { part.rotation.x = -Math.PI / 2; part.position.y = 0.06; g.add(part); }
+    g.visible = false;
+    return g;
+  }
+
+  /** 화면 좌표(캔버스 기준 px)가 가리키는 바닥 지점. 하늘을 가리키면 null. */
+  pick(px: number, py: number): { x: number; z: number } | null {
+    if (!this.width || !this.height) return null;
+    this.ray.setFromCamera(new T.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1), this.camera);
+    return this.ray.ray.intersectPlane(this.ground, this.hit) ? { x: this.hit.x, z: this.hit.z } : null;
+  }
+
+  private resize() {
+    const canvas = this.renderer.domElement, w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h || (w === this.width && h === this.height)) return;
+    this.width = w; this.height = h;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    // 세로로 긴 화면(휴대폰)은 좌우가 좁아지므로, 가로로 보이는 폭이 화면비 1.3일 때만큼 되도록 시야각을 넓힌다.
+    const minAspect = 1.3, half = (CAMERA.fov / 2) * (Math.PI / 180);
+    this.camera.fov = this.camera.aspect >= minAspect ? CAMERA.fov : Math.min(64, (2 * Math.atan(Math.tan(half) * (minAspect / this.camera.aspect)) * 180) / Math.PI);
+    this.camera.updateProjectionMatrix();
+  }
+
+  render(player: Player, aim: { x: number; z: number } | null, dt: number) {
+    this.resize();
+    poseSurvivor(this.survivor, player, dt);
+    // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다).
+    const ground = this.surface(player.x, player.z), root = this.survivor.root;
+    root.position.y = this.placed ? root.position.y + (ground - root.position.y) * Math.min(1, dt * 14) : ground;
+
+    // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
+    const ahead = CAMERA.lookAhead;
+    const tx = player.x + Math.sin(player.facing) * ahead, tz = player.z + Math.cos(player.facing) * ahead;
+    const k = this.placed ? 1 - Math.exp(-CAMERA.follow * dt) : 1;
+    this.focus.x += (tx - this.focus.x) * k;
+    this.focus.z += (tz - this.focus.z) * k;
+    this.placed = true;
+    const flat = Math.cos(CAMERA.pitch) * CAMERA.distance;
+    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat, Math.sin(CAMERA.pitch) * CAMERA.distance, this.focus.z + Math.cos(CAMERA.yaw) * flat);
+    this.camera.lookAt(this.focus.x, 0.8, this.focus.z);
+
+    // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
+    this.sun.position.set(this.focus.x - 10, 30, this.focus.z + 17);
+    this.sun.target.position.set(this.focus.x, 0, this.focus.z);
+
+    this.fadeOccluders(player.x, player.z, dt);
+    this.reticle.visible = !!aim;
+    if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() {
+    const textures = new Set<T.Texture>();
+    this.scene.traverse(o => {
+      if (o instanceof T.Mesh) {
+        o.geometry.dispose();
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of list) { const map = (m as T.MeshStandardMaterial).map; if (map) textures.add(map); m.dispose(); }
+      }
+    });
+    textures.forEach(t => t.dispose());
+    clearMaterials();
+    this.sun.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}

@@ -17,6 +17,9 @@
   - [docs/three-kingdoms-defense-character-art-bible.md](docs/three-kingdoms-defense-character-art-bible.md): 캐릭터 그림 규칙(기준 조운의 그리기 원리, 판 갑옷, 병과별 실루엣)과 시험 기록.
   - [docs/three-kingdoms-defense-portrait-prompts.md](docs/three-kingdoms-defense-portrait-prompts.md): 카드게임에 없는 장수 40명의 초상 아틀라스 프롬프트(AI 이미지 생성용)와 넣는 법.
   - [docs/three-kingdoms-defense-renewal.md](docs/three-kingdoms-defense-renewal.md): 2026-12-09 전면 리뉴얼. 2차 도트(기본, 조운만 `rig: 'v1'`로 보존, 말 포함), 애니메이션·전투 연출, 스킬 연출(pixelfx: `skillFx.ts`·`fxLayer.ts`), 효과음(`sound.ts`)·배경음(`music.ts`), 카드게임 초상 함께 쓰기(`CARD_FACES`), 인물 배율, 여럿 고르기, 아직 안 한 것.
+- 데드 존: 라스트 쉘터(`src/games/dead-zone/`)
+  - [docs/dead-zone-context.md](docs/dead-zone-context.md): 사용자가 준 전체 기획·개발 지침(원문). 단계(Phase)별로 하나씩 만든다.
+  - [docs/dead-zone-dev.md](docs/dead-zone-dev.md): 기술 선택(three.js 명령형, R3F·Rapier 안 씀), 파일 구성, 좌표·카메라, 에셋 규격, **진행 상황과 다음 단계**.
 - 그 밖의 게임은 `docs/`의 해당 문서(`*-redesign.md`, `*-art-refresh.md` 등)를 본다.
 
 ## 주의

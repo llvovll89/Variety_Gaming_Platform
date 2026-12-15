@@ -1,0 +1,141 @@
+import * as T from 'three';
+import { PLAYER } from './config';
+import type { Player } from './engine';
+
+/**
+ * 임시 생존자 모델(키 약 1.78m, 화면에서는 1.12배로 키워 그린다). 기본 도형으로 만들었지만
+ * 쿼터뷰에서 머리·상체·다리가 따로 읽히도록 마디마다 폭과 색을 달리했다.
+ * - 바랜 데님 재킷(누런 잔디·흙과 반대색), 앞섶 사이로 밝은 셔츠, 붉은 스카프(멀리서도 플레이어 표시)
+ * - 덮개·옆주머니가 달린 큰 배낭과 침낭, 어깨끈, 탄띠와 주머니, 무릎 보호대, 장갑, 쇠지렛대
+ * 나중에 GLB 모델로 바꿀 때는 makeSurvivor·poseSurvivor만 바꾸면 된다(규격은 docs/dead-zone-dev.md).
+ */
+export interface Survivor {
+  root: T.Group;
+  body: T.Group;
+  legs: [T.Group, T.Group];
+  arms: [T.Group, T.Group];
+  /** 걸음 흔들림의 세기(0~1). 멈추면 서서히 0이 된다. */
+  swing: number;
+}
+
+/** 화면에서 알아보기 좋게 실제보다 조금 크게 그린다(충돌 반지름은 그대로). */
+export const SURVIVOR_SCALE = 1.12;
+
+const m = (color: string, roughness = 0.85, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
+
+function part(parent: T.Object3D, geometry: T.BufferGeometry, material: T.Material, x: number, y: number, z: number) {
+  const mesh = new T.Mesh(geometry, material);
+  mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+  return mesh;
+}
+const cube = (w: number, h: number, d: number) => new T.BoxGeometry(w, h, d);
+
+/** 발밑의 부드러운 그림자(가운데가 진한 원). 실제 그림자가 건물 그늘에 묻혀도 발 위치가 보인다. */
+function blobTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(0,0,0,.55)'); grad.addColorStop(0.6, 'rgba(0,0,0,.25)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  return new T.CanvasTexture(c);
+}
+
+export function makeSurvivor(): Survivor {
+  const root = new T.Group(), body = new T.Group();
+  root.add(body);
+  root.scale.setScalar(SURVIVOR_SCALE);
+  const jacket = m('#4a6274'), jacketDark = m('#3a4f5e'), shirt = m('#c2b593'), pants = m('#4a4a3c'), pads = m('#2f302b');
+  const boots = m('#33281f'), skin = m('#b78f70'), glove = m('#2b2622'), beanie = m('#2d2f2c');
+  const pack = m('#6f5d40'), packDark = m('#57492f'), strap = m('#2d2a24'), roll = m('#4f5b48'), scarf = m('#9a3426');
+  const steel = m('#7b8285', 0.45, 0.6), tape = m('#2a2724');
+
+  // 다리: 엉덩이에서 매단 묶음(회전하면 앞뒤로 흔들린다). 허벅지 바깥 주머니, 무릎 보호대, 부츠.
+  const legs = [-1, 1].map(side => {
+    const leg = new T.Group();
+    leg.position.set(side * 0.12, 0.9, 0);
+    part(leg, cube(0.18, 0.44, 0.21), pants, 0, -0.22, 0);
+    part(leg, cube(0.06, 0.16, 0.15), pads, side * 0.11, -0.24, 0.01);
+    part(leg, cube(0.16, 0.38, 0.19), pants, 0, -0.62, 0);
+    part(leg, cube(0.17, 0.12, 0.05), pads, 0, -0.47, 0.11);
+    part(leg, cube(0.19, 0.12, 0.31), boots, 0, -0.85, 0.04);
+    part(leg, cube(0.18, 0.08, 0.2), boots, 0, -0.76, 0);
+    body.add(leg);
+    return leg;
+  }) as [T.Group, T.Group];
+
+  // 허리: 탄띠와 주머니
+  part(body, cube(0.44, 0.16, 0.27), pants, 0, 0.94, 0);
+  part(body, cube(0.46, 0.06, 0.29), strap, 0, 1.0, 0);
+  for (const x of [-0.17, 0.17]) part(body, cube(0.1, 0.12, 0.08), packDark, x, 0.96, 0.14);
+  // 상체: 허리보다 어깨가 넓다. 앞섶 사이로 셔츠, 깃.
+  part(body, cube(0.44, 0.24, 0.28), jacket, 0, 1.12, 0);
+  part(body, cube(0.54, 0.3, 0.32), jacket, 0, 1.36, 0);
+  part(body, cube(0.12, 0.42, 0.02), shirt, 0, 1.25, 0.16);
+  for (const x of [-0.09, 0.09]) part(body, cube(0.07, 0.42, 0.02), jacketDark, x, 1.25, 0.165);
+  part(body, cube(0.38, 0.08, 0.3), jacketDark, 0, 1.53, -0.01);
+  // 어깨끈(앞에서 보이는 두 줄)
+  for (const x of [-0.17, 0.17]) part(body, cube(0.06, 0.4, 0.02), strap, x, 1.32, 0.165);
+
+  // 배낭: 몸통, 덮개, 옆주머니, 위에 묶은 침낭
+  part(body, cube(0.44, 0.56, 0.24), pack, 0, 1.24, -0.28);
+  part(body, cube(0.46, 0.14, 0.27), packDark, 0, 1.47, -0.27);
+  for (const x of [-0.27, 0.27]) part(body, cube(0.08, 0.26, 0.16), packDark, x, 1.12, -0.28);
+  const bedroll = part(body, new T.CylinderGeometry(0.11, 0.11, 0.52, 8), roll, 0, 1.62, -0.3);
+  bedroll.rotation.z = Math.PI / 2;
+
+  // 목과 머리: 붉은 스카프, 얼굴, 짧은 수염, 비니
+  part(body, cube(0.34, 0.1, 0.3), scarf, 0, 1.58, 0.01);
+  const tail = part(body, cube(0.1, 0.24, 0.03), scarf, 0.08, 1.46, -0.15);
+  tail.rotation.x = 0.2;
+  part(body, cube(0.12, 0.08, 0.12), skin, 0, 1.64, 0);
+  part(body, new T.SphereGeometry(0.14, 10, 8), skin, 0, 1.76, 0.01);
+  part(body, cube(0.2, 0.08, 0.06), m('#3a302a'), 0, 1.69, 0.1);
+  const cap = part(body, new T.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), beanie, 0, 1.79, -0.005);
+  cap.scale.y = 0.95;
+  part(body, cube(0.3, 0.05, 0.3), beanie, 0, 1.79, -0.005).scale.set(0.98, 1, 0.98);
+
+  // 팔: 어깨에서 매단다. 윗팔(재킷), 팔뚝(걷어 올린 소매), 장갑.
+  const arms = [-1, 1].map(side => {
+    const arm = new T.Group();
+    arm.position.set(side * 0.33, 1.47, 0);
+    part(arm, cube(0.15, 0.32, 0.16), jacket, 0, -0.15, 0);
+    part(arm, cube(0.13, 0.26, 0.14), jacketDark, 0, -0.42, 0.01);
+    part(arm, cube(0.11, 0.11, 0.12), glove, 0, -0.6, 0.01);
+    body.add(arm);
+    return arm;
+  }) as [T.Group, T.Group];
+  // 오른손의 쇠지렛대(손잡이에 테이프)
+  const bar = part(arms[1], new T.CylinderGeometry(0.028, 0.028, 0.9, 6), steel, 0, -0.62, 0.2);
+  bar.rotation.x = Math.PI / 2.4;
+  const grip = part(arms[1], new T.CylinderGeometry(0.034, 0.034, 0.2, 6), tape, 0, -0.63, 0.04);
+  grip.rotation.x = Math.PI / 2.4;
+  const hook = part(arms[1], cube(0.04, 0.04, 0.16), steel, 0, -0.48, 0.58);
+  hook.rotation.x = -0.6;
+
+  // 발밑: 부드러운 그림자와 옅은 앰버 고리(어두운 곳에서도 자리를 알아보게)
+  const blob = new T.Mesh(new T.PlaneGeometry(1.3, 1.3), new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02;
+  root.add(blob);
+  const marker = new T.Mesh(new T.RingGeometry(0.44, 0.52, 32), new T.MeshBasicMaterial({ color: '#e2b04f', transparent: true, opacity: 0.6, depthWrite: false }));
+  marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03;
+  root.add(marker);
+  return { root, body, legs, arms, swing: 0 };
+}
+
+/** 방향을 맞추고, 움직인 거리에 맞춰 팔다리를 흔든다(발이 미끄러져 보이지 않게). 높이는 장면이 정한다. */
+export function poseSurvivor(s: Survivor, p: Player, dt: number) {
+  s.root.position.x = p.x; s.root.position.z = p.z;
+  s.root.rotation.y = p.facing;
+  const speed = Math.hypot(p.vx, p.vz);
+  const target = Math.min(1, speed / PLAYER.walkSpeed);
+  s.swing += (target - s.swing) * Math.min(1, dt * 10);
+  // 한 걸음(다리 한 번 앞으로)에 약 1.3m. 달리면 보폭이 커진다.
+  const phase = p.stride * (Math.PI / 1.3);
+  const amp = (p.running ? 0.75 : 0.5) * s.swing;
+  const a = Math.sin(phase) * amp;
+  s.legs[0].rotation.x = a; s.legs[1].rotation.x = -a;
+  s.arms[0].rotation.x = -a * 0.8; s.arms[1].rotation.x = a * 0.5 - 0.15;
+  // 걸음마다 몸이 살짝 오르내리고, 달리면 앞으로 기운다.
+  s.body.position.y = Math.abs(Math.cos(phase)) * 0.05 * s.swing;
+  s.body.rotation.x = (p.running ? 0.14 : 0.04) * s.swing;
+}

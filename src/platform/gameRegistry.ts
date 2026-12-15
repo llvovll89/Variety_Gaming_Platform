@@ -17,8 +17,10 @@ const ThreeKingdomsApp = lazy(() => import('../games/three-kingdoms/ThreeKingdom
 const ThreeKingdomsCardApp = lazy(() => import('../games/three-kingdoms-card/ThreeKingdomsCardApp'));
 const ThreeKingdomsDefenseApp = lazy(() => import('../games/three-kingdoms-defense/ThreeKingdomsDefenseApp'));
 const NightTrainApp = lazy(() => import('../games/night-train/NightTrainApp'));
+const DeadZoneApp = lazy(() => import('../games/dead-zone/DeadZoneApp'));
 // Records data is tiny and code-free, so it loads with the registry (unlike the games themselves).
 import { meta as NightTrainMeta } from '../games/night-train/meta';
+import { meta as DeadZoneMeta } from '../games/dead-zone/meta';
 import { meta as KitchenFighterMeta } from '../games/kitchen-fighter/meta';
 import { meta as GhostMoversMeta } from '../games/ghost-movers/meta';
 import { meta as TenSecondsMeta } from '../games/ten-seconds/meta';
@@ -40,6 +42,22 @@ import type { GameDefinition } from "./types";
 
 /** Every playable game on the platform. Add a new entry here to list a new game on the hub. */
 export const GAMES: GameDefinition[] = [
+  {
+    id: 'dead-zone',
+    meta: DeadZoneMeta,
+    title: '데드 존: 라스트 쉘터',
+    description: '무너진 주택가를 탐험하는 3D 쿼터뷰 좀비 생존 게임 · 개발 1단계 시험판(이동과 지형)',
+    thumbnail: '/art/hub/dead-zone.jpg',
+    cover: '/art/hub/dead-zone-large.jpg',
+    previewThumbnail: '/art/hub/dead-zone-small.jpg',
+    spotlightText: '남서쪽 마당의 단층집이 임시 쉘터입니다. 지금은 걸어서 주택가를 둘러볼 수 있어요.',
+    accentColor: '#d9a441',
+    genres: ['액션'],
+    tags: ['3D', '좀비', '생존', '탐험', '쿼터뷰', '개발 중'],
+    featuredText: '탐험하고, 파밍하고, 쉘터를 지어 밤을 버티는 좀비 생존 게임을 단계별로 만들고 있어요. 1단계는 쿼터뷰 이동과 주택가 지형입니다.',
+    play: { duration: '자유 탐험', minutes: 10, controls: 'WASD · 마우스 · 터치', experience: '탐험 · 생존(개발 중)', save: '아직 저장 없음' },
+    Component: DeadZoneApp,
+  },
   {
     id: 'night-train',
     meta: NightTrainMeta,
