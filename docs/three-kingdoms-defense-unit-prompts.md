@@ -48,7 +48,7 @@
 - **특징이 약해 다시 받은 것(2026-12-10 사용자 결정, 6차)**: 허저(웃통 벗은 모습), 여몽(흰 망토·깃), 문추(소뿔 투구), 화웅(보라 갑옷·털 망토), 오기·영포·안량(말 색을 회색 얼룩·누런 말·흑백 얼룩으로 나눔, 영포는 투구를 벗겨 문신), 한니발(외눈 안대). 아래 두 줄이 다시 받을 때 쓴 프롬프트다. 화웅은 호피 망토 대신 주황 털 깃, 보라 대신 회색 갑옷으로 나와 반만 맞았다(병사보다는 낫다). 이때 판정을 미룬 장합·손빈·형가는 7차에서 다시 받았다.
 - **다시 받은 것(7차, 2026-12-10 사용자 결정)**: 전체 재검토에서 특징이 빠지거나 밋밋한 13명. 꼭: 하후돈(안대 없음), 항우(병사처럼 보임), 황개(쇠채찍 대신 칼), 고순(병사와 같은 둥근 방패), 화웅(호피 망토 반만), 장합(파랑인데 보라로 나옴), 손빈(고증대로 바퀴 의자), 형가(대기에 단검 없음). 밋밋함: 위연(뿔 투구·밤색 말), 계포(주황 옷), 왕전(진나라 검정+붉은 끈), 염파(맨머리 노장, 진홍 옷), 양유기(긴 활, 버들잎). 아래 두 줄이 새 프롬프트다. 받은 판은 모두 넣었다. 하후돈 안대와 화웅 어깨의 호랑이 머리는 원본에선 또렷하지만 게임 크기에선 작게 보인다. 손빈은 바퀴 의자째 키를 맞춰 다른 장수보다 조금 넓다.
 - **남은 것**: 없음. 아군 85명은 모두 Gemini 그림·density 6이다(마지막 7명은 2026-12-10 집 PC에서). 적 32종(황건적·동탁군·원소군·남만군)도 2026-12-11에 모두 넣었다(위 「집 PC에서 이어 하기」 2번).
-- **받는 중(2026-12-15, v2.0·v3.0)**: 2·3장 적 우두머리 10명의 적 판(걷기·맞기·쓰러지기). 지금은 같은 인물의 아군 시트를 빌려 대기 동작으로 걷고 선 채로 흐려진다(`ENEMIES[k].stand`). 적 판을 넣으면 저절로 그쪽을 쓴다. 프롬프트는 아래 「2·3장 우두머리」.
+- **✅ 넣음(2026-12-15, v2.0·v3.0)**: 2·3장 적 우두머리 10명의 적 판(걷기·맞기·쓰러지기). 사용자가 `Downloads/tkd-bosses/<이름>_적군.png`로 받아 왔고, `enemy-<id>.png`로 이름을 바꿔 `gemini.mjs --density=6`로 잘랐다(경고 없음, 말 탄 넷은 기병 키 210점). 그 전에는 같은 인물의 아군 시트를 빌려 대기 동작으로 걸었다(`ENEMIES[k].stand`, 시트가 없을 때를 위해 남겨 둠). 프롬프트는 아래 「2·3장 우두머리」.
 - **다음 차례**: 없음. 더 바꿀 장수가 생기면 그 장수 두 줄을 고쳐 다시 받고, 같은 폴더에 원래 이름으로 넣는다(가장 최근 판이 쓰인다).
 - **공통 프롬프트 바꿈(2026-12-10)**: 서황·책사에서 숨쉬기 칸 무기가 빠져서 「The character holds the same weapon (or held item) in all 4 idle frames.」 줄을 더했다. 그 뒤에 준 프롬프트(군웅 8명, 서황·책사 다시 받기)부터 들어 있다.
 - **사용자에게 주는 방식**: 5명씩, 장수마다 「공통 프롬프트」 + 그 장수의 두 줄을 합친 완성본을 코드 블록 하나로. 기병은 공통 프롬프트에 `- The horse stays in place facing right, only small leg and head movement.`를 넣고 끝에 `He MUST be riding the horse in all 8 frames (whole horse visible).`를 덧붙인다(Gemini가 말을 빼먹은 적이 있다).
@@ -839,7 +839,7 @@ Character: Wutugu, giant king of the rattan-armor tribe. Extremely tall and thic
 Character: Meng Huo, king of the Nanman, the final boss. Massive muscular body, golden crown with two large curved horns and red feathers, jeweled gold collar, red and gold lion-headed chest armor over a tiger-pelt kilt, big red cape, bronze skin, broad fierce face with a thick black beard. Weapon: two heavy battle axes, one in each hand. The most ornate and imposing of all.
 ```
 
-#### 2·3장 우두머리 (아군 장수의 적 판) · 2026-12-15
+#### 2·3장 우두머리 (아군 장수의 적 판) · 2026-12-15 — ✅ 10명 모두
 
 2장 반동탁 연합과 3장 적벽대전의 우두머리 10명은 아군에도 있는 장수다. 지금은 아군 시트를 빌려 쓰므로(대기 동작으로 걷고, 맞거나 쓰러지는 동작이 없다) 적 판(`enemy-<id>`)을 따로 받는다.
 게임에서 같은 인물로 알아보게 **아군 그림과 똑같은 차림**으로 그린다.

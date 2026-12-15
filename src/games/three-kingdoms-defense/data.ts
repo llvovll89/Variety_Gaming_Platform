@@ -910,8 +910,8 @@ export const counterOf = (role: Role, cls: EnemyClass | undefined, boss = false)
  */
 const WALK = 2;
 /**
- * stand: 적 시트(enemy-<kind>)가 아직 없는 우두머리가 대신 쓰는 아군 장수 시트(2장의 화웅·여포·동탁). 걷는 줄이 없어 대기 동작으로 걷는다.
- * enemy-<kind> 그림을 넣으면 저절로 그쪽을 쓴다(art.ts enemySheetId).
+ * stand: 아군에도 있는 우두머리(2·3장)의 같은 인물 아군 시트. 적 시트(enemy-<kind>)가 없을 때 대신 쓰고(걷는 줄이 없어 대기 동작으로 걷는다),
+ * 적 판을 자를 때 그 장수의 병과로 키를 맞춘다(units.mjs). 2026-12-15부터 10명 모두 적 시트가 있어 그쪽을 쓴다(art.ts enemySheetId).
  */
 export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: number; boss?: boolean; cls?: EnemyClass; stand?: string }> = {
   // 참고 게임처럼 병과가 달라도 체력·걸음이 같다(기병만 조금 빠르다). hp는 1웨이브 기준이고 웨이브마다 hpScale만큼 는다(우두머리도).

@@ -23,8 +23,8 @@ const customOf = (id: string): UnitArt | undefined => (Object.hasOwn(UNIT_ART, i
 /** 생성기 시트 대신 따로 그린 도트를 쓰는 장수인가. */
 export const isCustom = (id: string) => !!customOf(id);
 /**
- * 적이 쓰는 시트 id. 보통 enemy-<kind>이고, 적 시트가 아직 없는 우두머리(2장 화웅·여포·동탁)는 같은 인물의 아군 시트를 빌린다(ENEMIES.stand).
- * 적 시트를 넣으면(units/enemy-<kind>.webp) 그쪽을 쓴다.
+ * 적이 쓰는 시트 id. 보통 enemy-<kind>이고, 적 시트가 없는 우두머리(ENEMIES.stand)는 같은 인물의 아군 시트를 빌린다.
+ * 2·3장 우두머리 10명은 2026-12-15에 적 시트(units/enemy-<kind>.webp)를 넣어 모두 그쪽을 쓴다.
  */
 export const enemySheetId = (kind: EnemyKind) => {
   const id = `enemy-${kind}`, stand = ENEMIES[kind].stand;
