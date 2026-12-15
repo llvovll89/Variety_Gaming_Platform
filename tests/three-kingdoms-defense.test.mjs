@@ -896,6 +896,10 @@ test('chapters: chapter 2 opens after clearing all 110 waves of chapter 1, keeps
   assert.equal(D.chapterOpen(2, { waves: 30 }), false);
   assert.equal(D.chapterOpen(2, { waves: 109 }), false);
   assert.equal(D.chapterOpen(2, { waves: 110 }), true);
+  // 3장은 2장을 쉬움·어려움으로 평정한 판이 남긴 값으로 열린다(2장은 60웨이브라 peaks.waves로는 가릴 수 없다).
+  assert.equal(D.chapterOpen(3, { waves: 110 }), false);
+  assert.equal(D.chapterOpen(3, { waves: 60, [D.chapterWinStat(2)]: 0 }), false);
+  assert.equal(D.chapterOpen(3, { waves: 60, [D.chapterWinStat(2)]: 1 }), true);
   // 1장은 예전 기록 이름을 그대로 쓰고, 2장은 따로 남는다.
   assert.equal(D.chapterMode(1, 'campaign'), 'campaign');
   assert.equal(D.chapterMode(1, 'endless'), 'endless');

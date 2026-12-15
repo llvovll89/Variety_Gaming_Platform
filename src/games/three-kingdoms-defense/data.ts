@@ -1172,14 +1172,16 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
     titles: { huaxiong: '사수관의 화웅', lubu: '호뢰관의 여포', dongzhuo: '상국 동탁' },
   },
   // 3장 적벽대전(v3.0). 13단계는 장강(위쪽 변, 첫 바퀴 3~11칸·둘째 바퀴 31~39칸)만 넣었다. 웨이브·우두머리는 14단계, 여는 것은 15단계.
-  // 웨이브 수와 후반 가중은 2장 값으로 시작한다(15단계에서 봇으로 맞춘다).
+  // 15단계(봇, 맞추기 전 쉬움 16%·어려움 7%·단판 64%): 장강에서 검·창이 약해져 본편은 2장보다 어렵고,
+  // 단판(20웨이브)은 연환선 불 번짐이 일찍 먹혀 쉬웠다. 후반 가중을 낮추고(쉬움 1 → 0.9, 어려움 1.4 → 1.25) 단판 체력을 올렸다(1.12 → 1.32).
+  // 봇: 쉬움 23%·어려움 10%·단판 56%(200판). 1장 18%·13%, 2장 21%·11%·58%와 비슷하다.
   3: {
-    id: 3, name: '적벽대전', hanja: '赤壁', ready: false, after: 2, lead: '장강을 건너오는 조조의 연환선을 불태우고 강동을 지켜요.',
+    id: 3, name: '적벽대전', hanja: '赤壁', ready: true, after: 2, lead: '장강을 건너오는 조조의 연환선을 불태우고 강동을 지켜요.',
     river: { name: '장강', hanja: '長江', from: 3, to: 11 },
     modes: {
-      easy: { waves: 60, text: '60웨이브 · 적 체력이 낮아요. 조조까지.', minutes: '25~40', late: 1, finale: { boss: 'caocao', pair: ['xuchu', 'xiahouyuan'] } },
-      hard: { waves: 60, text: '60웨이브 · 적이 제 체력 그대로 와요.', minutes: '25~40', late: 1.4, finale: { boss: 'caocao', pair: ['xuchu', 'xiahouyuan'] } },
-      quick: { waves: 20, text: '20웨이브 · 장판파 장합까지. 짧게 한 판.', minutes: '8~12', hp: 1.12, finale: { boss: 'zhanghe', pair: ['xuchu', 'xiahouyuan'] } },
+      easy: { waves: 60, text: '60웨이브 · 적 체력이 낮아요. 조조까지.', minutes: '25~40', late: 0.9, finale: { boss: 'caocao', pair: ['xuchu', 'xiahouyuan'] } },
+      hard: { waves: 60, text: '60웨이브 · 적이 제 체력 그대로 와요.', minutes: '25~40', late: 1.25, finale: { boss: 'caocao', pair: ['xuchu', 'xiahouyuan'] } },
+      quick: { waves: 20, text: '20웨이브 · 장판파 장합까지. 짧게 한 판.', minutes: '8~12', hp: 1.32, finale: { boss: 'zhanghe', pair: ['xuchu', 'xiahouyuan'] } },
     },
     win: { full: '조조를 물리쳤습니다. 적벽대전 승리!', quick: '장합을 물리쳤습니다. 장판파를 지켰어요!' },
     titles: { zhanghe: '장판파의 장합', zhangliao: '삼강구의 장료', caocao: '승상 조조' },
@@ -1198,11 +1200,17 @@ export const chapterOf = (run: { chapter?: ChapterId }): ChapterDef => CHAPTERS[
 /** 기록 이름. 본편은 'campaign', 평정 뒤 추가 웨이브는 'endless'이고, 2장부터는 뒤에 장 번호를 붙인다(예: 'campaign-2'). */
 export const chapterMode = (chapter: ChapterId, kind: 'campaign' | 'endless') => (chapter === 1 ? kind : `${kind}-${chapter}`);
 /**
- * 그 장을 평정했나. 지금은 1장뿐이라 기록의 최고 넘긴 웨이브(peaks.waves)로 본다: 쉬움·어려움 110웨이브를 모두 넘긴 판이 있으면 평정이다
+ * 2장부터 그 장을 쉬움·어려움으로 평정하면 판 기록에 남기는 값의 이름(peaks에 1로 남는다. 단판·오늘의 출진·추가 웨이브는 남기지 않는다).
+ */
+export const chapterWinStat = (chapter: ChapterId) => `chapter${chapter}`;
+/**
+ * 그 장을 평정했나.
+ * 1장은 기록의 최고 넘긴 웨이브(peaks.waves)로 본다: 쉬움·어려움 110웨이브를 모두 넘긴 판이 있으면 평정이다
  * (단판은 30웨이브라 들지 않는다). 업적 「난세 평정」과 같은 기준이라, 장 고르기가 생기기 전에 평정한 사람도 2장이 열린다.
+ * 2장부터는 웨이브 수가 장마다 달라 peaks.waves로 가릴 수 없어, 그 장을 쉬움·어려움으로 평정한 판이 남긴 값(chapterWinStat)으로 본다(v3.0 15단계).
  */
 export const chapterCleared = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) =>
-  chapter === 1 && (peaks?.waves ?? 0) >= DIFFICULTIES.easy.waves;
+  chapter === 1 ? (peaks?.waves ?? 0) >= DIFFICULTIES.easy.waves : (peaks?.[chapterWinStat(chapter)] ?? 0) >= 1;
 /** 그 장에 들어갈 수 있나(앞 장을 평정했나). */
 export const chapterOpen = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) => {
   const after = CHAPTERS[chapter].after;

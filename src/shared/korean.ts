@@ -12,3 +12,10 @@ export function subjectParticle(word: string): string {
   if (code < 0 || code > 11171) return '이(가)';
   return code % 28 === 0 ? '가' : '이';
 }
+
+/** 목적격 조사 '을'인가 '를'인가: 받침이 있으면 '을', 없으면 '를'이다 ('동탁을', '조조를'). */
+export function objectParticle(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return '을(를)';
+  return code % 28 === 0 ? '를' : '을';
+}
