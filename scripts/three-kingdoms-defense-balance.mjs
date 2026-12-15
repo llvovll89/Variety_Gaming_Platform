@@ -10,6 +10,7 @@
 //   ... --chlate=1,1.5        그 장의 쉬움·어려움 후반 가중(CHAPTERS[n].modes[*].late)
 //   ... --gate=100            그 장 관문의 HP를 잠깐 바꿔 재 본다
 //   ... --risks=armor,ruin    위험 조건을 켜고 잰다(RISKS의 id)
+//   ... --drop=camp,feint     그 진형·사건(FORMATIONS·EVENTS의 id)을 빼고 잰다(새 진형·사건이 승률에 주는 영향 보기)
 //   ... --hist                판이 끝난 웨이브를 열 웨이브 묶음으로 센다(어디서 지는지 보기)
 // 테스트의 밸런스 기준(씨앗 1~8 쉬움 1~5승, 1~6 어려움 2승 이하)은 표본이 작아 흔들리므로, 바꿀 땐 이걸로 60판 이상 본다.
 import { build } from 'esbuild';
@@ -59,6 +60,12 @@ const chhp = flag('chhp')?.split(',').map(Number);
 if (chhp) ['easy', 'hard', 'quick'].forEach((d, i) => { const m = D.CHAPTERS[chapter].modes?.[d]; if (m && chhp[i]) m.hp = chhp[i]; });
 const chlate = flag('chlate')?.split(',').map(Number);
 if (chlate) ['easy', 'hard'].forEach((d, i) => { const m = D.CHAPTERS[chapter].modes?.[d]; if (m && chlate[i] !== undefined) m.late = chlate[i]; });
+const drop = flag('drop')?.split(',').filter(Boolean) ?? [];
+for (const id of drop) {
+  const list = [D.FORMATIONS, D.EVENTS].find(l => l.some(x => x.id === id));
+  if (!list) throw new Error(`모르는 진형·사건: ${id}`);
+  list.splice(list.findIndex(x => x.id === id), 1);
+}
 const risks = flag('risks')?.split(',').filter(Boolean) ?? [];
 for (const r of risks) if (!D.RISKS[r]) throw new Error(`모르는 위험 조건: ${r}`);
 const gateHp = flag('gate');

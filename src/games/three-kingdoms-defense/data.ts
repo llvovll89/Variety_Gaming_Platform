@@ -1377,6 +1377,10 @@ export const EVENTS: StoryEvent[] = [
   { id: 'wine', name: '온주참화웅', hanja: '溫酒', members: ['guanyu', 'caocao'], text: '2장에서만 · 14초마다 전장에서 체력이 가장 많은 적에게 공격력 합의 6배 피해', every: 14, tech: tech({ area: 'all', pick: 'strongest', count: 1, dmg: 6 }), chapter: 2 },
   { id: 'heroes', name: '삼영전여포', hanja: '三英', members: ['liubei', 'guanyu', 'zhangfei'], text: '2장에서만 · 15초마다 모든 적 4초 동안 받는 피해 +20%', every: 15, tech: tech({ area: 'all', vuln: { amount: 0.2, time: 4 } }), chapter: 2 },
   { id: 'alliance', name: '반동탁 연합', hanja: '會盟', members: ['yuanshao', 'caocao', 'sunjian'], text: '2장에서만 · 16초마다 성에 가장 가까운 적 6명 1.5초 기절', every: 16, tech: tech({ area: 'all', pick: 'front', count: 6, stun: 1.5 }), chapter: 2 },
+  // 3장(적벽대전)에서만: 제갈량이 빈 바람, 황개의 거짓 항복과 불배, 장판교의 호통.
+  { id: 'eastwind', name: '동남풍', hanja: '東風', members: ['zhugeliang', 'zhouyu'], text: '3장에서만 · 15초마다 모든 적에게 4초 동안 불 피해(초당 공격력 합의 0.4배)', every: 15, tech: tech({ area: 'all', burn: { dps: 0.4, time: 4 } }), chapter: 3 },
+  { id: 'feint', name: '고육지계', hanja: '苦肉', members: ['huanggai', 'zhouyu'], text: '3장에서만 · 16초마다 성에 가장 가까운 적 3명에게 공격력 합의 2.5배 피해와 5초 불(초당 0.6배)', every: 16, tech: tech({ area: 'all', pick: 'front', count: 3, dmg: 2.5, burn: { dps: 0.6, time: 5 } }), chapter: 3 },
+  { id: 'changban', name: '장판교', hanja: '長坂', members: ['zhaoyun', 'zhangfei'], text: '3장에서만 · 14초마다 성에 가장 가까운 적 6명 2초 기절', every: 14, tech: tech({ area: 'all', pick: 'front', count: 6, stun: 2 }), chapter: 3 },
   { id: 'conquerors', name: '정복왕', hanja: '征服', members: ['alexander', 'genghis'], text: '12초마다 성에 가장 가까운 적 6명에게 공격력 합의 2배 피해', every: 12, tech: tech({ area: 'all', pick: 'front', count: 6, dmg: 2 }) },
 ];
 
