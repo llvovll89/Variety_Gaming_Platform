@@ -1,0 +1,164 @@
+import * as T from 'three';
+import type { Solid, Strip, World } from '../world';
+import { seeded } from '../world';
+import { box, fbm, mat, noise, PALETTE } from './kit';
+import { asphalt, concrete, grassDetail } from './textures';
+
+/** 땅 높이: 보도는 연석만큼(15cm) 높고, 아스팔트는 땅보다 2cm 위. 사람·소품을 올려놓을 때 쓴다. */
+export const SIDEWALK_TOP = 0.15;
+const ROAD_TOP = 0.02;
+
+export function surfaceAt(strips: Strip[]) {
+  const sidewalks = strips.filter(s => s.kind === 'sidewalk');
+  const paved = strips.filter(s => s.kind === 'road' || s.kind === 'lot');
+  const inside = (s: Strip, x: number, z: number) => Math.abs(x - s.x) <= s.w / 2 && Math.abs(z - s.z) <= s.d / 2;
+  return (x: number, z: number) => sidewalks.some(s => inside(s, x, z)) ? SIDEWALK_TOP : paved.some(s => inside(s, x, z)) ? ROAD_TOP : 0;
+}
+
+const linear = (hex: string) => new T.Color(hex);
+const GRASS = { green: linear('#6c754f'), dark: linear('#535c3e'), straw: linear('#8f8862'), olive: linear('#7a7a56') };
+const DIRT = { dry: linear('#71685a'), dark: linear('#5c5449'), oily: linear('#4a4540') };
+
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+/** 직사각형 바깥으로 떨어진 거리(안쪽은 음수). */
+function rectDistance(x: number, z: number, cx: number, cz: number, hw: number, hd: number) {
+  const dx = Math.abs(x - cx) - hw, dz = Math.abs(z - cz) - hd;
+  return dx > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) : Math.max(dx, dz);
+}
+
+/** 땅의 꼭짓점 색(선형 RGB). 땅 한 장을 칠할 때와 테스트에서 쓴다. */
+export function groundColor(world: World) {
+  const dirtStrips = world.strips.filter(s => s.kind === 'dirt');
+  const footprints = world.solids.filter(s => ['house', 'shelter', 'shed', 'store', 'woodpile', 'pallet', 'dumpster'].includes(s.kind) && s.r === undefined);
+  const c = new T.Color(), dirt = new T.Color();
+  return (x: number, z: number): T.Color => {
+    const big = fbm(x * 0.035 + 11, z * 0.035 - 7), mid = fbm(x * 0.12 - 3, z * 0.12 + 5), small = noise(x * 0.6, z * 0.6);
+    c.copy(GRASS.green).lerp(GRASS.dark, smooth(0.38, 0.18, big) * 0.3);
+    c.lerp(GRASS.straw, smooth(0.52, 0.72, big) * 0.85);
+    c.lerp(GRASS.olive, smooth(0.45, 0.7, mid) * 0.5);
+    c.multiplyScalar(0.92 + small * 0.16);
+
+    // 흙의 몫(0~1)
+    const wobble = (noise(x * 0.35 + 40, z * 0.35) - 0.5) * 2.4 + (noise(x * 1.1, z * 1.1 - 9) - 0.5) * 0.8;
+    let m = 0;
+    for (const s of dirtStrips) m = Math.max(m, smooth(0.9, -0.7, rectDistance(x, z, s.x, s.z, s.w / 2, s.d / 2) + wobble));
+    for (const s of footprints) {
+      const d = rectDistance(x, z, s.x, s.z, (s.w ?? 1) / 2, (s.d ?? 1) / 2);
+      m = Math.max(m, smooth(1.8, 0.1, d + wobble * 0.5) * 0.75);
+    }
+    if (m > 0) {
+      const stain = fbm(x * 0.22 + 70, z * 0.22);
+      dirt.copy(DIRT.dry).lerp(DIRT.dark, smooth(0.4, 0.7, fbm(x * 0.09, z * 0.09 + 30)) * 0.4);
+      dirt.lerp(DIRT.oily, smooth(0.7, 0.85, stain) * 0.4);
+      dirt.multiplyScalar(0.94 + small * 0.12);
+      c.lerp(dirt, m);
+    }
+    return c;
+  };
+}
+
+/**
+ * 땅 한 장: 1m 격자의 꼭짓점마다 색을 다르게 칠한다.
+ * - 잔디: 큰 얼룩(마른 곳·짙은 곳)과 작은 얼룩을 겹쳐, 잔무늬 질감이 반복돼도 눈에 띄지 않게.
+ * - 흙: 마당·진입로·숲길은 잡음으로 가장자리를 흔들어 네모 띠처럼 보이지 않게, 건물 밑동은 닳은 흙.
+ */
+export function buildGround(scene: T.Scene, world: World) {
+  const size = world.half * 2 + 70, segs = Math.round(size);
+  const geometry = new T.PlaneGeometry(size, size, segs, segs);
+  geometry.rotateX(-Math.PI / 2);
+  const pos = geometry.attributes.position, colors = new Float32Array(pos.count * 3);
+  const colorAt = groundColor(world);
+  for (let i = 0; i < pos.count; i++) {
+    const c = colorAt(pos.getX(i), pos.getZ(i));
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+  const texture = grassDetail();
+  texture.repeat.set(size / 5, size / 5);
+  const ground = new T.Mesh(geometry, new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 1 }));
+  ground.receiveShadow = true;
+  ground.matrixAutoUpdate = false;
+  scene.add(ground);
+}
+
+/**
+ * 아스팔트(큰길·주차장): 잘게 나눈 판에 월드 좌표 UV(8m 한 장)를 주고, 꼭짓점 색으로 넓게
+ * 바랜 곳·짙은 곳을 섞는다. 같은 질감이 되풀이돼도 밝기가 달라 무늬가 드러나지 않는다.
+ */
+export function buildPavement(scene: T.Scene, strips: Strip[]) {
+  const texture = asphalt();
+  const material = new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 0.95 });
+  for (const s of strips) {
+    if (s.kind !== 'road' && s.kind !== 'lot') continue;
+    const g = new T.PlaneGeometry(s.w, s.d, Math.ceil(s.w / 2), Math.ceil(s.d / 2));
+    g.rotateX(-Math.PI / 2);
+    g.translate(s.x, s.kind === 'lot' ? ROAD_TOP - 0.002 : ROAD_TOP, s.z);
+    const pos = g.attributes.position, uv = g.attributes.uv, colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      uv.setXY(i, x / 8, z / 8);
+      // 주차장은 조금 더 밝고 바랬다.
+      const v = (s.kind === 'lot' ? 1.06 : 1) * (0.78 + fbm(x * 0.07 + 5, z * 0.07) * 0.32);
+      colors[i * 3] = v; colors[i * 3 + 1] = v; colors[i * 3 + 2] = v * 0.98;
+    }
+    g.setAttribute('color', new T.BufferAttribute(colors, 3));
+    const m = new T.Mesh(g, material);
+    m.receiveShadow = true; m.matrixAutoUpdate = false;
+    scene.add(m);
+  }
+}
+
+/** 보도: 연석 높이의 콘크리트 판(1.5m 이음줄). 정적 묶음에 넣어 합친다. */
+export function buildSidewalks(parent: T.Object3D, strips: Strip[]) {
+  const material = mat(PALETTE.concrete, { map: concrete(), tile: [1.5, 1.5], roughness: 0.95 });
+  for (const s of strips) {
+    if (s.kind !== 'sidewalk') continue;
+    box(parent, s.w, SIDEWALK_TOP, s.d, s.x, SIDEWALK_TOP / 2, s.z, material, false);
+  }
+}
+
+/**
+ * 길의 선: 가운데 바랜 노란 점선, 양쪽 가장자리 흰 실선(군데군데 닳아 끊겼다), 주차 칸.
+ * 모두 InstancedMesh 하나에 담는다.
+ */
+export function buildRoadLines(scene: T.Scene, strips: Strip[], solids: Solid[]) {
+  const rand = seeded(77);
+  const yellow: [number, number, number, number][] = [], white: [number, number, number, number][] = [];
+  for (const s of strips) {
+    if (s.kind !== 'road') continue;
+    const along = s.w > s.d, length = along ? s.w : s.d;
+    for (let t = -length / 2 + 2; t < length / 2 - 2; t += 4.5) {
+      const x = along ? s.x + t : s.x, z = along ? s.z : s.z + t;
+      if (Math.abs(x) < 6 && Math.abs(z) < 6) continue;
+      if (rand() < 0.12) continue;
+      yellow.push([x, z, along ? 0 : Math.PI / 2, 2.2]);
+    }
+    for (const side of [-1, 1]) {
+      for (let t = -length / 2; t < length / 2; t += 3) {
+        const x = along ? s.x + t + 1.5 : s.x + side * 4.1, z = along ? s.z + side * 4.1 : s.z + t + 1.5;
+        if (Math.abs(x) < 5.5 && Math.abs(z) < 5.5) continue;
+        if (rand() < 0.3) continue;
+        white.push([x, z, along ? 0 : Math.PI / 2, 2.2 + rand() * 0.8]);
+      }
+    }
+  }
+  // 주차 칸: 편의점 앞 주차장 북쪽 줄
+  const lot = strips.find(s => s.kind === 'lot');
+  if (lot) for (let x = lot.x - lot.w / 2 + 2; x < lot.x + lot.w / 2 - 1; x += 2.8) white.push([x, lot.z - lot.d / 2 + 2.6, Math.PI / 2, 4.8]);
+  const blocked = (x: number, z: number) => solids.some(s => s.r === undefined && Math.abs(x - s.x) < (s.w ?? 0) / 2 && Math.abs(z - s.z) < (s.d ?? 0) / 2 && (s.kind === 'bus' || s.kind === 'van'));
+  const o = new T.Object3D();
+  for (const [list, color, width] of [[yellow, '#bca865', 0.16], [white, '#c9c6b8', 0.14]] as const) {
+    const keep = list.filter(([x, z]) => !blocked(x, z));
+    const mesh = new T.InstancedMesh(new T.PlaneGeometry(1, width), new T.MeshStandardMaterial({ color, roughness: 0.85, transparent: true, opacity: 0.78, depthWrite: false }), keep.length);
+    keep.forEach(([x, z, ry, len], i) => {
+      o.position.set(x, ROAD_TOP + 0.004, z); o.rotation.set(-Math.PI / 2, 0, ry); o.scale.set(len, 1, 1); o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    });
+    mesh.receiveShadow = true; mesh.renderOrder = 1;
+    scene.add(mesh);
+  }
+}

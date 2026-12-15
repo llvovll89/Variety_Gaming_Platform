@@ -1,0 +1,166 @@
+/*
+ * DEAD ZONE: 생존 장비·군용 단말기에서 따온 절제된 화면(기획 문서 12.1).
+ * 각진 모서리(2px), 얇은 선, 장식용 그라데이션 없음. 강조는 앰버 하나, 위험은 녹슨 빨강.
+ * 분위기는 좀비 드라마의 늦여름 남부 교외: 누렇게 바랜 색, 필름 입자, 어두운 가장자리.
+ */
+.dz-app {
+  --dz-ink: #e4e1d6;
+  --dz-muted: #a19e92;
+  --dz-line: rgba(228, 225, 214, .16);
+  --dz-panel: rgba(20, 19, 14, .8);
+  --dz-accent: #d9a441;
+  --dz-danger: #c2543d;
+  --dz-stamina: #9db86f;
+  --kit-surface: #1d1c16;
+  --kit-ink: #e4e1d6;
+  --kit-muted: #a19e92;
+  --kit-accent: #d9a441;
+  --kit-on-accent: #1b1a14;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: #8b8a70;
+  color: var(--dz-ink);
+  font-family: Pretendard, system-ui, sans-serif;
+  color-scheme: dark;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dz-app *, .dz-app *::before, .dz-app *::after { box-sizing: border-box; }
+.dz-app button { font: inherit; color: inherit; cursor: pointer; }
+.dz-app button:focus-visible { outline: 2px solid var(--dz-accent); outline-offset: 3px; }
+.dz-app button:disabled { opacity: .45; cursor: default; }
+
+.dz-stage { position: absolute; inset: 0; }
+.dz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.dz-app[data-screen='play'] .dz-canvas { cursor: crosshair; }
+
+/*
+ * 필름 느낌: 가장자리를 어둡게(비네트), 화면 전체에 옅은 입자. 3D 장면을 다시 그리지 않고 위에 얹기만
+ * 하므로 비용이 거의 없다. 입자는 0.5초마다 자리만 바꿔 살아 있는 필름처럼 보이게 한다.
+ */
+.dz-film { position: absolute; inset: 0; pointer-events: none; }
+.dz-film::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 80% 75% at 50% 48%, transparent 58%, rgba(12, 14, 13, .28) 84%, rgba(8, 9, 9, .55) 100%);
+}
+.dz-film::after {
+  content: '';
+  position: absolute;
+  inset: -60px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .35 0 0 0 1.6 -.55'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: .1;
+  mix-blend-mode: overlay;
+  animation: dz-grain .5s steps(1) infinite;
+}
+@keyframes dz-grain {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-23px, 17px); }
+  50% { transform: translate(19px, -31px); }
+  75% { transform: translate(-11px, -13px); }
+}
+
+/* ── 처음 화면: 월드가 그대로 배경으로 보이고, 왼쪽 아래에 한 덩어리로 정보를 둔다. */
+.dz-app[data-screen='menu']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(18, 16, 10, .88) 0, rgba(18, 16, 10, .58) 38%, rgba(18, 16, 10, 0) 70%);
+  pointer-events: none;
+}
+.dz-menu {
+  position: absolute;
+  left: clamp(20px, 6vw, 88px);
+  bottom: clamp(24px, 9vh, 96px);
+  width: min(460px, calc(100% - 40px));
+}
+.dz-kicker { margin: 0 0 6px; color: var(--dz-accent); font-size: 13px; font-weight: 700; letter-spacing: .32em; }
+.dz-menu h1 {
+  margin: 0; font-size: clamp(48px, 8vw, 92px); line-height: .9; font-weight: 900; letter-spacing: -.02em; color: #ebe4d0;
+  /* 벗겨진 페인트처럼 군데군데 이가 빠진 글자: 잡음을 문턱값으로 잘라 마스크로 쓴다. */
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06 .5' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 7.4'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23c)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06 .5' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 7.4'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23c)'/%3E%3C/svg%3E");
+}
+.dz-lede { margin: 18px 0 0; max-width: 34em; color: var(--dz-ink); font-size: 15px; line-height: 1.65; }
+.dz-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.dz-primary, .dz-secondary {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 48px; padding: 0 22px; border-radius: 2px; font-size: 15px; font-weight: 700;
+}
+.dz-primary { border: 0; background: var(--dz-accent); color: #1b1a14; }
+.dz-primary:hover:not(:disabled) { background: #e6b458; }
+.dz-secondary { border: 1px solid var(--dz-line); background: rgba(17, 19, 17, .5); color: var(--dz-ink); }
+.dz-secondary:hover { border-color: rgba(228, 225, 214, .4); }
+.dz-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; margin: 28px 0 0; padding: 16px 0 0; border-top: 1px solid var(--dz-line); }
+.dz-keys div { display: flex; align-items: baseline; gap: 10px; }
+.dz-keys dt { flex-shrink: 0; min-width: 52px; color: var(--dz-accent); font-size: 12px; font-weight: 700; }
+.dz-keys dd { margin: 0; color: var(--dz-muted); font-size: 13px; }
+.dz-build { margin: 18px 0 0; color: var(--dz-muted); font-size: 12px; line-height: 1.6; }
+
+/* ── 플레이 HUD: 왼쪽 위 생존 상태, 오른쪽 위 위치와 일시정지. 화면 가운데는 비운다. */
+.dz-hud {
+  position: absolute; inset: 0 0 auto 0;
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.dz-hud > * { pointer-events: auto; }
+.dz-vitals {
+  display: grid; gap: 7px; width: 228px; padding: 10px 12px 10px 10px;
+  border: 1px solid rgba(228, 225, 214, .1); border-left: 2px solid var(--dz-accent); border-radius: 3px;
+  background: linear-gradient(90deg, rgba(14, 15, 13, .74), rgba(14, 15, 13, .5));
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.dz-meter { display: grid; grid-template-columns: 18px 1fr 30px; align-items: center; gap: 8px; }
+.dz-meter-icon { display: grid; place-items: center; color: var(--dz-danger); font-size: 15px; }
+.dz-meter[data-tone='stamina'] .dz-meter-icon { color: var(--dz-stamina); }
+.dz-meter[data-tone='winded'] .dz-meter-icon { color: var(--dz-accent); }
+.dz-meter[data-tone='low'] .dz-meter-icon { color: #e0644a; }
+.dz-meter b { color: var(--dz-ink); font-size: 14px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+/* 막대: 열 칸(사이 틈은 마스크로 뚫는다). 빈 칸도 옅게 보여 최대치를 가늠할 수 있다. */
+.dz-meter-bar {
+  position: relative; height: 9px; background: rgba(228, 225, 214, .14);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+}
+.dz-meter-bar i { display: block; height: 100%; background: var(--dz-danger); transition: width .12s linear; }
+.dz-meter[data-tone='stamina'] .dz-meter-bar i { background: var(--dz-stamina); }
+.dz-meter[data-tone='winded'] .dz-meter-bar i { background: var(--dz-accent); }
+.dz-meter[data-tone='low'] .dz-meter-bar i { background: #e0644a; }
+.dz-meter-note { grid-column: 2 / 4; margin-top: -3px; color: var(--dz-accent); font-size: 11px; }
+.dz-where {
+  display: flex; align-items: center; gap: 6px; margin-left: auto; height: 40px; padding: 0 12px;
+  border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.dz-where svg { color: var(--dz-accent); font-size: 15px; }
+.dz-where strong { font-size: 14px; font-weight: 700; }
+.dz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.dz-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+
+/* 업적 알림: 위쪽 가운데에 잠깐 떴다가 사라진다(애니메이션이 끝나면 React가 지운다). */
+.dz-toast { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 10px 16px; border: 1px solid rgba(217, 164, 65, .55); border-radius: 2px; background: var(--dz-panel); font-size: 14px; font-weight: 700; white-space: nowrap; animation: dz-toast 3.2s ease forwards; pointer-events: none; }
+.dz-toast span { color: var(--dz-accent); font-size: 12px; }
+@keyframes dz-toast { 0% { opacity: 0; transform: translate(-50%, -8px); } 10%, 82% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+
+/* ── 휴대폰 조작 */
+.dz-touch { position: absolute; inset: auto 0 0 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 max(22px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); pointer-events: none; }
+.dz-stick { position: relative; width: 132px; height: 132px; border: 1px solid rgba(228, 225, 214, .28); border-radius: 50%; background: rgba(17, 19, 17, .35); pointer-events: auto; touch-action: none; }
+.dz-stick span { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(228, 225, 214, .55); }
+.dz-run { display: grid; place-items: center; gap: 2px; width: 84px; height: 84px; border: 1px solid var(--dz-line); border-radius: 50%; background: var(--dz-panel); font-size: 12px !important; font-weight: 700; pointer-events: auto; }
+.dz-run[aria-pressed='true'] { background: var(--dz-accent); color: #1b1a14; border-color: transparent; }
+
+.dz-error { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 420px; padding: 16px 18px; border: 1px solid var(--dz-danger); background: var(--dz-panel); line-height: 1.6; }
+
+@media (max-width: 640px) {
+  .dz-app[data-screen='menu']::before { background: linear-gradient(0deg, rgba(14, 16, 14, .9) 0, rgba(14, 16, 14, .6) 55%, rgba(14, 16, 14, .1) 100%); }
+  .dz-menu { left: 20px; bottom: max(20px, env(safe-area-inset-bottom)); }
+  .dz-lede { font-size: 14px; }
+  .dz-vitals { width: 176px; padding: 8px 10px 8px 8px; }
+  .dz-where { padding: 0 10px; }
+  .dz-where strong { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .dz-meter-bar i { transition: none; } .dz-film::after { animation: none; } .dz-toast { animation-name: dz-toast-fade; } }
+@keyframes dz-toast-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }

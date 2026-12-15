@@ -1,0 +1,165 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/**
+ * 장면을 만드는 공용 도구: 색, 재질 캐시, 기본 도형, 면 기준 UV, 정적 물체 합치기.
+ *
+ * 색은 "버려지고 몇 달 지난 교외의 흐린 낮"을 기준으로 한다. 채도는 낮게 두되 잔디·흙·아스팔트·
+ * 콘크리트가 서로 다른 밝기와 색 쪽을 갖게 해서, 한눈에 땅의 종류가 갈리도록 했다.
+ */
+export const PALETTE = {
+  sky: '#a3aaa6',
+  paint: ['#b9b5a6', '#8e9a98', '#a99a82', '#9ba08c', '#a8a49b'],
+  trim: ['#e0dccf', '#3b3a35', '#d2c9b4', '#5a4b3d'],
+  roof: ['#5b4a42', '#454b4f', '#5e5346', '#4a3f38'],
+  door: ['#5a3a2c', '#3b4a4d', '#6d5b45', '#2f3a33'],
+  glass: '#1d2629',
+  interior: '#0f1211',
+  board: '#8a7558',
+  wood: ['#77654f', '#6a5946', '#837057'],
+  concrete: '#9e9b92',
+  foundation: '#7d7a72',
+  car: ['#6e3d32', '#3f5361', '#a5a294', '#5a5e45', '#7b7468'],
+  rust: '#7a4a2e',
+  tire: '#1e1f1d',
+  steel: '#6c7274',
+  bark: '#4d4033',
+  leaf: ['#56633f', '#4b5838', '#66693f', '#5b6141'],
+  pine: ['#33402f', '#384530', '#2e3a2d', '#3d4834'],
+  rock: '#7c7a72',
+  sand: '#988a6a',
+  accent: '#d9a441',
+} as const;
+
+export interface MatOptions {
+  roughness?: number;
+  metalness?: number;
+  /** 질감(캔버스 텍스처). 면 기준 UV를 쓰므로 tile로 한 장이 덮는 크기(m)를 준다. */
+  map?: T.Texture;
+  tile?: [number, number];
+  emissive?: string;
+  emissiveIntensity?: number;
+}
+
+const cache = new Map<string, T.MeshStandardMaterial>();
+
+/** 같은 설정의 재질은 하나를 나눠 쓴다(합치기·그리기 호출을 줄인다). */
+export function mat(color: string, o: MatOptions = {}) {
+  const key = `${color}|${o.roughness ?? 0.9}|${o.metalness ?? 0}|${o.map?.uuid ?? ''}|${o.tile ?? ''}|${o.emissive ?? ''}`;
+  let m = cache.get(key);
+  if (!m) {
+    m = new T.MeshStandardMaterial({
+      color, roughness: o.roughness ?? 0.9, metalness: o.metalness ?? 0, flatShading: true, map: o.map ?? null,
+      emissive: o.emissive ?? '#000000', emissiveIntensity: o.emissiveIntensity ?? 0,
+    });
+    if (o.map) m.userData.tile = o.tile ?? [1, 1];
+    cache.set(key, m);
+  }
+  return m;
+}
+
+export function clearMaterials() { cache.clear(); }
+
+export function box(parent: T.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, material: T.Material, shadow = true) {
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m);
+  return m;
+}
+
+export function cylinder(parent: T.Object3D, rTop: number, rBottom: number, h: number, x: number, y: number, z: number, material: T.Material, segments = 10, shadow = true) {
+  const m = new T.Mesh(new T.CylinderGeometry(rTop, rBottom, h, segments), material);
+  m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; parent.add(m);
+  return m;
+}
+
+/** 옆모습(x = 앞뒤, y = 위) 다각형을 폭 width만큼 밀어낸 도형. 가운데가 원점이다. */
+export function prism(points: [number, number][], width: number) {
+  const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)));
+  const g = new T.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
+  g.translate(0, 0, -width / 2);
+  return g;
+}
+
+/** 간단한 값 잡음(0~1). 같은 좌표는 늘 같은 값. 여러 배율을 겹쳐 자연스러운 얼룩을 만든다. */
+function hash(x: number, y: number) {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export function noise(x: number, y: number) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export function fbm(x: number, y: number, octaves = 3) {
+  let sum = 0, amp = 0.5, f = 1, norm = 0;
+  for (let i = 0; i < octaves; i++) { sum += noise(x * f, y * f) * amp; norm += amp; amp *= 0.5; f *= 2.03; }
+  return sum / norm;
+}
+
+/**
+ * 면 기준 UV: 삼각형마다 면의 가로(수평) 방향과 세로(면을 따라 위) 방향으로 좌표를 잰다.
+ * 벽은 v가 땅에서부터의 높이, 경사 지붕은 처마에서 용마루 쪽, 바닥면은 x·z가 된다.
+ * 월드 좌표로 재므로 상자가 커도 질감이 늘어나지 않고, 이웃한 벽끼리 무늬가 이어진다.
+ */
+export function faceUV(geometry: T.BufferGeometry, tileU: number, tileV: number) {
+  const pos = geometry.attributes.position, count = pos.count;
+  const uv = new Float32Array(count * 2);
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3(), t = new T.Vector3(), bt = new T.Vector3();
+  const up = new T.Vector3(0, 1, 0);
+  for (let i = 0; i < count; i += 3) {
+    a.fromBufferAttribute(pos, i); b.fromBufferAttribute(pos, i + 1); c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b).cross(a.clone().sub(b)).normalize();
+    const flat = Math.abs(n.y) > 0.97;
+    if (!flat) { t.crossVectors(up, n).normalize(); bt.crossVectors(n, t).normalize(); }
+    for (let k = 0; k < 3; k++) {
+      const p = k === 0 ? a : k === 1 ? b : c;
+      uv[(i + k) * 2] = (flat ? p.x : p.dot(t)) / tileU;
+      uv[(i + k) * 2 + 1] = (flat ? p.z : p.dot(bt)) / tileV;
+    }
+  }
+  geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
+}
+
+/**
+ * 움직이지 않는 물체 묶음을 재질별로 한 덩어리씩 합친다(그리기 호출 수백 번 → 수십 번).
+ * 질감이 있는 재질은 여기서 월드 좌표로 면 기준 UV를 다시 잰다. 불빛(PointLight)은 따로 옮겨 둔다.
+ */
+export function mergeStatic(group: T.Object3D): T.Group {
+  group.updateMatrixWorld(true);
+  const buckets = new Map<string, { material: T.Material; cast: boolean; parts: T.BufferGeometry[] }>();
+  const out = new T.Group();
+  group.traverse(o => {
+    if (o instanceof T.Light) {
+      const light = o.clone();
+      o.getWorldPosition(light.position);
+      out.add(light);
+      return;
+    }
+    if (!(o instanceof T.Mesh) || o instanceof T.InstancedMesh) return;
+    const material = o.material as T.MeshStandardMaterial;
+    let g = (o.geometry as T.BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+    if (g.index) g = g.toNonIndexed();
+    for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const tile = material.userData.tile as [number, number] | undefined;
+    if (tile) faceUV(g, tile[0], tile[1]);
+    else if (!g.attributes.uv) g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    const key = `${material.uuid}|${o.castShadow}`;
+    let bucket = buckets.get(key);
+    if (!bucket) { bucket = { material, cast: o.castShadow, parts: [] }; buckets.set(key, bucket); }
+    bucket.parts.push(g);
+  });
+  for (const { material, cast, parts } of buckets.values()) {
+    const merged = mergeGeometries(parts, false);
+    parts.forEach(p => p.dispose());
+    if (!merged) continue;
+    const mesh = new T.Mesh(merged, material);
+    mesh.castShadow = cast; mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    out.add(mesh);
+  }
+  group.traverse(o => { if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) o.geometry.dispose(); });
+  return out;
+}
