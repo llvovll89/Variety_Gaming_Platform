@@ -42,8 +42,9 @@ import {
   COLS, BENCH, BIOS, bossesOf, CLASS_ORDER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MYTH_COUNT, ROLES, skillOf, describeSynergy, synergyAmount, UNIFY_MIN, ULTIMATES,
   UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, BOON_BY_ID, MYTH_GRADE, baseGrade, upgradeGroupOf, waveName, type Difficulty, type EnemyKind, type Grade,
-  CHAPTERS, CHAPTER_IDS, chapterMode, chapterOf, chapterOpen, modeOf, type ChapterId, RISK_IDS, RISKS, riskMultText, type RiskId,
+  CHAPTERS, CHAPTER_IDS, chapterMode, chapterWinStat, chapterOf, chapterOpen, modeOf, type ChapterId, RISK_IDS, RISKS, riskMultText, type RiskId,
 } from './data';
+import { objectParticle } from '../../shared/korean';
 import {
   analyze, chooseBoon, waveTrait, mergeCost, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, draw as drawUnit, extraOf, fieldFull,
   gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf,
@@ -1247,6 +1248,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       stats: {
         waves: clearedOf(cur), kills: cur.stats.kills, grade: cur.stats.bestGrade, events: cur.stats.events.length, formations: cur.stats.formations.length,
         awakened: cur.awakened.length, bosses: cur.stats.bosses, extra: extraOf(cur), cleared: cur.cleared ? 1 : 0,
+        // 2장부터: 쉬움·어려움으로 그 장을 평정하면 다음 장이 열린다(chapterCleared).
+        ...((cur.chapter ?? 1) > 1 && !daily && !endless && cur.difficulty !== 'quick' && cur.phase === 'won' ? { [chapterWinStat(cur.chapter!)]: 1 } : {}),
       },
     }));
     persistRef.current(true); // 이제 평정 판을 둔다(새로고침해도 추가 웨이브를 고를 수 있게)
@@ -1261,6 +1264,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     // 고른 장에 출진할 수 있나: 앞 장을 평정했고(open) 웨이브가 준비된 장(ready).
     const open = chapterOpen(chapter, career?.peaks);
     const live = open && ch.ready;
+    // 닫힌 장 안내: 앞 장(2장부터)의 마지막 우두머리를 쓰러뜨리면 열린다.
+    const lastBoss = ch.after ? ENEMIES[modeOf('easy', ch.after).finale.boss].name : '';
     const best = records.best(chapterMode(chapter, 'campaign'), difficulty);
     const today = records.daily();
     const todayEntry = today ? meta.daily[today.date]?.[GAME_ID] : undefined;
@@ -1301,7 +1306,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <p>
                   <b>{open ? '준비 중이에요' : `제${ch.after}장을 평정하면 열려요`}</b>
                   <span>{open ? `제${ch.after}장을 평정했어요. ${ch.name}은 다음 업데이트에서 열려요.`
-                    : `제${ch.after}장을 쉬움이나 어려움으로 ${modeOf('easy', ch.after).waves}웨이브까지 지키면 열려요(단판은 들지 않아요).${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
+                    : `${ch.after === 1 ? `제1장을 쉬움이나 어려움으로 ${modeOf('easy', 1).waves}웨이브까지 지키면` : `제${ch.after}장 마지막 웨이브의 ${lastBoss}${objectParticle(lastBoss)} 쉬움이나 어려움으로 쓰러뜨리면`} 열려요(단판은 들지 않아요).${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
                 </p>
               </div>
             )}
