@@ -112,6 +112,8 @@
 .dz-side { display: flex; align-items: flex-start; gap: 8px; margin-left: auto; }
 .dz-buttons { display: grid; gap: 8px; }
 .dz-bagbtn { position: relative; }
+.dz-tally { position: relative; margin: 0; color: var(--dz-muted); }
+.dz-tally small { position: absolute; right: -6px; bottom: -7px; padding: 1px 4px; border-radius: 2px; background: #14150f; color: var(--dz-ink); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
 .dz-bagbtn small { position: absolute; right: -6px; bottom: -7px; padding: 1px 4px; border-radius: 2px; background: #14150f; color: var(--dz-muted); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
 
 /* 미니맵: 화면과 같은 방향(위 = 화면 위). 누르면 전체 지도. 아래에 지금 구역 이름. */
@@ -124,6 +126,7 @@
 .dz-feed { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .dz-feed li { justify-self: start; padding: 4px 10px; border-left: 2px solid var(--dz-stamina); background: rgba(14, 15, 13, .66); font-size: 13px; font-weight: 600; animation: dz-feed 3.6s ease forwards; }
 .dz-feed li[data-tone='info'] { border-left-color: var(--dz-muted); color: var(--dz-muted); }
+.dz-feed li[data-tone='kill'] { border-left-color: var(--dz-danger); color: #ebc7bd; }
 .dz-feed li[data-tone='warn'] { border-left-color: var(--dz-accent); color: #f0d39a; }
 @keyframes dz-feed { 0% { opacity: 0; transform: translateX(-6px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
@@ -158,6 +161,10 @@
 .dz-meter[data-tone='stamina'] .dz-meter-bar i { background: var(--dz-stamina); }
 .dz-meter[data-tone='winded'] .dz-meter-bar i { background: var(--dz-accent); }
 .dz-meter[data-tone='low'] .dz-meter-bar i { background: #e0644a; }
+/* 숨이 차서 휘두르지 못했다: 스태미나 막대가 짧게 좌우로 흔들린다. */
+.dz-meter[data-denied] { animation: dz-denied .32s ease-out; }
+@keyframes dz-denied-calm { 0%, 70% { outline: 1px solid var(--dz-accent); } 100% { outline: 1px solid transparent; } }
+@keyframes dz-denied { 0%, 100% { transform: none; } 20% { transform: translateX(-4px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 .dz-meter-note { grid-column: 2 / 4; margin-top: -3px; color: var(--dz-accent); font-size: 11px; }
 .dz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dz-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
@@ -172,9 +179,24 @@
 .dz-stick { position: relative; width: 132px; height: 132px; border: 1px solid rgba(228, 225, 214, .28); border-radius: 50%; background: rgba(17, 19, 17, .35); pointer-events: auto; touch-action: none; }
 .dz-stick span { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(228, 225, 214, .55); }
 .dz-touch-right { display: grid; justify-items: end; gap: 12px; }
+/* 공격이 가장 크고 엄지 바로 밑, 달리기는 그 왼쪽 위. */
+.dz-touch-row { display: flex; align-items: flex-end; gap: 12px; }
+.dz-attack { display: grid; place-items: center; gap: 2px; width: 104px; height: 104px; border: 2px solid rgba(194, 84, 61, .85); border-radius: 50%; background: rgba(60, 22, 16, .72); color: #f1ddd6 !important; font-size: 12px !important; font-weight: 700; pointer-events: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.dz-attack:active { background: var(--dz-danger); transform: scale(.96); }
+.dz-attack[data-tired] { border-color: rgba(217, 164, 65, .55); background: rgba(30, 28, 22, .62); color: #b5ad98 !important; }
+.dz-attack[data-tired]:active { background: rgba(30, 28, 22, .62); transform: none; }
+.dz-touch-row .dz-run { width: 72px; height: 72px; margin-bottom: 40px; }
 .dz-act { display: grid; place-items: center; gap: 2px; width: 84px; height: 84px; border: 0; border-radius: 50%; background: var(--dz-accent); color: #1b1a14 !important; font-size: 12px !important; font-weight: 700; pointer-events: auto; }
 .dz-run { display: grid; place-items: center; gap: 2px; width: 84px; height: 84px; border: 1px solid var(--dz-line); border-radius: 50%; background: var(--dz-panel); font-size: 12px !important; font-weight: 700; pointer-events: auto; }
 .dz-run[aria-pressed='true'] { background: var(--dz-accent); color: #1b1a14; border-color: transparent; }
+
+/* 맞았을 때 화면 가장자리가 붉게 번쩍이고, 체력이 낮으면 옅게 남아 뛴다. */
+.dz-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(150, 22, 12, .55) 100%); }
+.dz-hurt[data-hit] { animation: dz-hurt .55s ease-out; }
+.dz-hurt[data-low] { opacity: .55; animation: dz-low 1.4s ease-in-out infinite; }
+.dz-hurt[data-low][data-hit] { animation: dz-hurt .55s ease-out, dz-low 1.4s ease-in-out .55s infinite; }
+@keyframes dz-hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes dz-low { 0%, 100% { opacity: .35; } 50% { opacity: .65; } }
 
 .dz-error { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 420px; padding: 16px 18px; border: 1px solid var(--dz-danger); background: var(--dz-panel); line-height: 1.6; }
 
@@ -187,7 +209,7 @@
   .dz-mini strong { font-size: 11px; }
   .dz-prompt { top: 58%; font-size: 13px; }
 }
-@media (prefers-reduced-motion: reduce) { .dz-meter-bar i { transition: none; } .dz-film::after { animation: none; } .dz-toast { animation-name: dz-toast-fade; } }
+@media (prefers-reduced-motion: reduce) { .dz-meter[data-denied] { animation: dz-denied-calm .5s linear; } .dz-hurt[data-hit] { animation-duration: .3s; } .dz-hurt[data-low] { animation: none; } .dz-meter-bar i { transition: none; } .dz-film::after { animation: none; } .dz-toast { animation-name: dz-toast-fade; } }
 @keyframes dz-toast-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ── 창(가방·지도·쪽지): 공용 kit-dialog 위에 이 게임의 결 */
@@ -226,6 +248,15 @@
 .dz-zones li { display: flex; align-items: center; gap: 6px; }
 .dz-zones svg { color: #9db86f; }
 .dz-zones-left { margin: 8px 0 0; color: #8a877c; font-size: 12px; }
+
+/* 쓰러졌을 때: 붉은 제목, 원인, 이번 탐험의 기록 셋. */
+.dz-death { --kit-dialog-width: 440px; }
+.dz-death h2 { margin: 0; color: #e0644a; font-size: 26px; letter-spacing: .02em; }
+.dz-death-cause { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: 14px; line-height: 1.6; }
+.dz-death-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 18px 0 0; }
+.dz-death-stats div { padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .12); border-radius: 2px; background: rgba(0, 0, 0, .2); }
+.dz-death-stats dt { color: var(--dz-muted, #a19e92); font-size: 12px; }
+.dz-death-stats dd { margin: 4px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .dz-note { --kit-dialog-width: 420px; }
 .dz-note-body { margin: 14px 0 0; padding: 16px 18px; border-radius: 2px; background: #d8d2c0; color: #2b2a24; font-size: 15px; line-height: 1.8; white-space: pre-line; transform: rotate(-.6deg); }

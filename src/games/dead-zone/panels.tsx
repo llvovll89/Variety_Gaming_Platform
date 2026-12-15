@@ -8,7 +8,7 @@ import type { Note } from './loot';
 import { EXPLORE_ZONES } from './zones';
 
 /**
- * 게임 위에 여는 창 셋: 가방(I), 지도(M), 쪽지. 열려 있는 동안 게임은 멈춘다(DeadZoneApp의 panel).
+ * 게임 위에 여는 창: 가방(I), 지도(M), 쪽지, 쓰러졌을 때. 열려 있는 동안 게임은 멈춘다(DeadZoneApp의 panel).
  * 공용 GameDialog(네이티브 dialog)라 Esc로 닫히고 초점이 창 안에 머문다.
  */
 
@@ -107,6 +107,27 @@ export function NoteDialog({ note, onClose }: { note: Note; onClose: () => void 
       <h2 id={titleId}>{note.title}</h2>
       <p className="dz-note-body">{note.body}</p>
       <div className="dz-dialog-actions"><button type="button" className="dz-primary" onClick={onClose} data-kit-autofocus="">다 읽었다</button></div>
+    </GameDialog>
+  );
+}
+
+/** 쓰러졌을 때. 원인과 이번 탐험의 기록을 보여 주고, 쉘터에서 다시 시작하거나 처음 화면으로 간다. */
+export function DeathDialog({ cause, seconds, kills, searched, onRestart, onQuit }: { cause: string; seconds: number; kills: number; searched: number; onRestart: () => void; onQuit: () => void }) {
+  const titleId = useId();
+  const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
+  return (
+    <GameDialog labelledBy={titleId} onClose={onQuit} dismissible={false} className="dz-dialog dz-death">
+      <h2 id={titleId}>쓰러졌다</h2>
+      <p className="dz-death-cause">{cause}에게 당했다. 다시 시작하면 가방과 지도는 처음부터다.</p>
+      <dl className="dz-death-stats">
+        <div><dt>버틴 시간</dt><dd>{m}분 {String(s).padStart(2, '0')}초</dd></div>
+        <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
+        <div><dt>뒤진 곳</dt><dd>{searched}</dd></div>
+      </dl>
+      <div className="dz-dialog-actions">
+        <button type="button" className="dz-secondary" onClick={onQuit}>처음 화면으로</button>
+        <button type="button" className="dz-primary" onClick={onRestart} data-kit-autofocus="">쉘터에서 다시 시작</button>
+      </div>
     </GameDialog>
   );
 }

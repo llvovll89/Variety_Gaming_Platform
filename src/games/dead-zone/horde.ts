@@ -1,0 +1,221 @@
+import { HORDE, MAX_STEP, PLAYER } from './config';
+import { resolveSolids, type Player, type SolidGrid } from './engine';
+import type { Stack } from './items';
+import { rollTable } from './loot';
+import type { NavGrid, Point } from './nav';
+import { NoiseBus } from './noise';
+import { hurtPlayer, swingHits, type Weapon } from './weapons';
+import type { World } from './world';
+import { seeded } from './world';
+import { hitZombie, newZombie, updateZombie, ZOMBIE_TYPES, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
+
+/**
+ * 좀비 무리(3단계): 구역별 출현 지점, 수 제한, 좀비끼리·플레이어와 몸 부딪힘, 맞히기, 떨어뜨리기.
+ * 순수 로직이다. 장면(art/zombie.ts)은 zombies 목록을 그리기만 하고, 화면(DeadZoneApp)은
+ * 나오는 사건(HordeEvent)으로 소리·알림·흔들림을 낸다.
+ */
+
+export interface SpawnPoint {
+  id: string;
+  /** 지도에 쓰는 이름(디버그·문서용). */
+  area: string;
+  x: number;
+  z: number;
+  /** 이 둘레(m) 안을 어슬렁거린다. */
+  r: number;
+  /** 러너가 나올 확률. 위험한 곳일수록 높다. */
+  runner: number;
+  /** 이 지점에 한꺼번에 있을 수 있는 수. */
+  cap: number;
+}
+
+/**
+ * 출현 지점. 위험한 곳(편의점, 버스 정류장, 공사장, 물탱크 탑)에 많고, 쉘터 둘레(HORDE.shelterSafe)
+ * 에는 없다. 모든 지점은 걸을 수 있는 땅이어야 한다(테스트가 확인한다).
+ */
+export const SPAWN_POINTS: SpawnPoint[] = [
+  { id: 'store-lot-w', area: '편의점 주차장', x: 21, z: -27, r: 5, runner: 0.35, cap: 3 },
+  { id: 'store-lot-e', area: '편의점 주차장', x: 33, z: -25, r: 5, runner: 0.35, cap: 2 },
+  { id: 'store-back', area: '편의점 뒤', x: 22, z: -44, r: 5, runner: 0.3, cap: 2 },
+  { id: 'bus-w', area: '버스 정류장', x: -5.5, z: -24, r: 3.5, runner: 0.3, cap: 2 },
+  { id: 'bus-e', area: '버스 정류장', x: 3, z: -30, r: 4, runner: 0.3, cap: 2 },
+  { id: 'site-n', area: '공사장', x: 36, z: -4.5, r: 4, runner: 0.25, cap: 2 },
+  { id: 'site-s', area: '공사장', x: 29, z: 5.5, r: 3.5, runner: 0.25, cap: 2 },
+  { id: 'crash', area: '교차로', x: 4, z: 4.5, r: 4, runner: 0.2, cap: 2 },
+  { id: 'nw-yard', area: '북서 주택가', x: -28.5, z: -18, r: 3.5, runner: 0.15, cap: 2 },
+  { id: 'nw-lane', area: '북서 주택가', x: -14, z: -27, r: 5, runner: 0.15, cap: 2 },
+  { id: 'tower', area: '물탱크 탑 아래', x: -28, z: -37, r: 4, runner: 0.3, cap: 2 },
+  { id: 'se-yard', area: '남동 주택가', x: 26.5, z: 28, r: 4, runner: 0.15, cap: 2 },
+  { id: 'se-back', area: '남동 주택가', x: 42, z: 25, r: 4, runner: 0.15, cap: 1 },
+  { id: 'park', area: '남쪽 공원', x: 15, z: 41, r: 4, runner: 0.15, cap: 1 },
+  { id: 'west-road', area: '서쪽 큰길', x: -42, z: 2, r: 5, runner: 0.2, cap: 2 },
+  { id: 'north-road', area: '북쪽 큰길', x: -2, z: -43, r: 4, runner: 0.25, cap: 1 },
+];
+
+/** 쉘터 마당 가운데(안전한 곳의 기준). */
+export const SHELTER_CENTER: Point = { x: -27, z: 27 };
+
+export type HordeEvent =
+  | { type: 'spawned'; z: Zombie }
+  | { type: 'removed'; z: Zombie }
+  | { type: 'spotted'; z: Zombie }
+  | { type: 'heard'; z: Zombie }
+  | { type: 'zombieSwing'; z: Zombie }
+  | { type: 'zombieMiss'; z: Zombie }
+  /** 플레이어가 맞았다(무적 시간에 막힌 것은 오지 않는다). */
+  | { type: 'playerHit'; z: Zombie; damage: number; killed: boolean }
+  | { type: 'zombieHit'; z: Zombie; damage: number; killed: boolean }
+  /** 쓰러진 좀비가 무언가를 떨어뜨렸다(걸을 수 있는 자리로 옮긴 위치). */
+  | { type: 'drop'; z: Zombie; x: number; zz: number; items: Stack[] };
+
+export class Horde {
+  readonly zombies: Zombie[] = [];
+  readonly noise = new NoiseBus();
+  kills = 0;
+  private nextId = 1;
+  private respawn: number = HORDE.respawnEvery;
+  private readonly rand: () => number;
+  private readonly zev: ZombieEvent[] = [];
+
+  constructor(readonly world: World, readonly grid: SolidGrid, readonly nav: NavGrid, seed = 1) {
+    this.rand = seeded(seed);
+  }
+
+  alive(): Zombie[] {
+    return this.zombies.filter(z => z.state !== 'dead');
+  }
+
+  /** 이 지점에 지금 나와도 되는가: 플레이어와 쉘터에서 멀고, 지점의 수가 차지 않았다. */
+  private canSpawnAt(sp: SpawnPoint, px: number, pz: number) {
+    if (Math.hypot(sp.x - px, sp.z - pz) < HORDE.spawnMinDist) return false;
+    if (Math.hypot(sp.x - SHELTER_CENTER.x, sp.z - SHELTER_CENTER.z) < HORDE.shelterSafe) return false;
+    const here = this.zombies.filter(z => z.state !== 'dead' && z.home.x === sp.x && z.home.z === sp.z).length;
+    return here < sp.cap;
+  }
+
+  /** 지점 하나에 한 마리. 지점 둘레의 걸을 수 있는 자리에 선다. */
+  spawnAt(sp: SpawnPoint, out: HordeEvent[], kind?: ZombieKind): Zombie | null {
+    const a = this.rand() * Math.PI * 2, r = Math.sqrt(this.rand()) * sp.r * 0.6;
+    const spot = this.nav.nearestWalkable(sp.x + Math.cos(a) * r, sp.z + Math.sin(a) * r) ?? this.nav.nearestWalkable(sp.x, sp.z);
+    if (!spot) return null;
+    const k = kind ?? (this.rand() < sp.runner ? 'runner' : 'walker');
+    const z = newZombie(this.nextId++, k, spot.x, spot.z, { x: sp.x, z: sp.z, r: sp.r }, this.rand);
+    this.zombies.push(z);
+    out.push({ type: 'spawned', z });
+    return z;
+  }
+
+  /** 탐험을 시작할 때 미리 세워 둔다. 지점마다 하나씩 돌고, 남으면 위험한 곳부터 더 세운다. */
+  populate(px: number, pz: number, out: HordeEvent[], count: number = HORDE.initial) {
+    const order = [...SPAWN_POINTS].sort((a, b) => b.runner - a.runner);
+    for (let round = 0; round < 3 && this.alive().length < count; round++)
+      for (const sp of order) {
+        if (this.alive().length >= count) break;
+        if (this.canSpawnAt(sp, px, pz)) this.spawnAt(sp, out);
+      }
+  }
+
+  /** 모자란 수를 화면 밖(먼 곳)에 하나 채운다. */
+  private refill(px: number, pz: number, out: HordeEvent[]) {
+    const options = SPAWN_POINTS.filter(sp => this.canSpawnAt(sp, px, pz));
+    if (!options.length) return;
+    this.spawnAt(options[Math.floor(this.rand() * options.length)], out);
+  }
+
+  /**
+   * 한 프레임. 좀비를 움직이고(먼 것은 몰아서), 서로·플레이어와 겹치지 않게 밀고, 덤빈 결과를
+   * 플레이어에게 준다. 쓰러진 지 오래된 것은 치우고, 수가 모자라면 먼 곳에 채운다.
+   */
+  update(dt: number, player: Player, out: HordeEvent[]) {
+    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half };
+    for (const z of this.zombies) {
+      const far = Math.hypot(z.x - player.x, z.z - player.z) > HORDE.activeDist;
+      z.sleep += dt;
+      if (far && z.sleep < 0.25) continue;
+      let h = z.sleep;
+      z.sleep = 0;
+      // 긴 시간을 한 번에 움직이면 러너(5.1m/s)가 얇은 울타리를 건너뛴다. 플레이어처럼 잘게 나눈다.
+      while (h > 1e-4) {
+        const s = Math.min(h, MAX_STEP);
+        h -= s;
+        this.zev.length = 0;
+        updateZombie(z, env, s, this.zev);
+        for (const e of this.zev) this.onZombieEvent(e, player, out);
+      }
+    }
+    this.separate(player);
+    this.noise.update(dt);
+
+    // 쓰러진 지 오래된 것은 치운다.
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      if (z.state === 'dead' && z.t > HORDE.corpseTime) { this.zombies.splice(i, 1); out.push({ type: 'removed', z }); }
+    }
+    if (this.alive().length < HORDE.maxAlive) {
+      this.respawn -= dt;
+      if (this.respawn <= 0) { this.respawn = HORDE.respawnEvery; this.refill(player.x, player.z, out); }
+    }
+  }
+
+  private onZombieEvent(e: ZombieEvent, player: Player, out: HordeEvent[]) {
+    const z = e.z;
+    if (e.type === 'spotted') out.push({ type: 'spotted', z });
+    else if (e.type === 'heard') out.push({ type: 'heard', z });
+    else if (e.type === 'swing') out.push({ type: 'zombieSwing', z });
+    else if (e.type === 'strike') {
+      const type = ZOMBIE_TYPES[z.kind];
+      if (e.hit && hurtPlayer(player, type.damage, z.x, z.z, type.name)) out.push({ type: 'playerHit', z, damage: type.damage, killed: player.dead });
+      else out.push({ type: 'zombieMiss', z });
+    }
+  }
+
+  /** 좀비끼리, 좀비와 플레이어가 겹치지 않게 민다. 플레이어는 덜 밀린다(무리에 휩쓸리지 않게). */
+  private separate(player: Player) {
+    const alive = this.zombies.filter(z => z.state !== 'dead');
+    for (let i = 0; i < alive.length; i++) {
+      const a = alive[i], ra = ZOMBIE_TYPES[a.kind].radius;
+      for (let j = i + 1; j < alive.length; j++) {
+        const b = alive[j], min = ra + ZOMBIE_TYPES[b.kind].radius;
+        const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = (min - d) / 2;
+        a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+      }
+      if (player.dead) continue;
+      const min = ra + PLAYER.radius, dx = player.x - a.x, dz = player.z - a.z, d = Math.hypot(dx, dz);
+      if (d < min) {
+        const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = min - d;
+        a.x -= nx * push * 0.7; a.z -= nz * push * 0.7;
+        player.x += nx * push * 0.3; player.z += nz * push * 0.3;
+      }
+    }
+    for (const z of alive) resolveSolids(z, ZOMBIE_TYPES[z.kind].radius, this.grid, this.world.half);
+    resolveSolids(player, PLAYER.radius, this.grid, this.world.half);
+  }
+
+  /**
+   * 플레이어의 무기가 내려치는 순간. 무기 방향(dir)과 사거리로 맞는 좀비를 찾아 피해를 주고,
+   * 휘두르는 소리(맞히면 더 큰 소리)를 낸다. 맞힌 수를 돌려준다.
+   */
+  strike(player: Player, weapon: Weapon, dir: number, out: HordeEvent[]): number {
+    const alive = this.zombies.filter(z => z.state !== 'dead');
+    const targets = alive.map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius, zombie: z }));
+    const hits = swingHits(player.x, player.z, dir, weapon, targets);
+    this.noise.emit(weapon.noise, player.x, player.z);
+    if (hits.length) this.noise.emit('hit', player.x, player.z);
+    for (const { zombie: z } of hits) {
+      const killed = hitZombie(z, weapon.damage, player.x, player.z, weapon.knockback, weapon.stagger);
+      z.lastSeen = { x: player.x, z: player.z }; z.unseen = 0;
+      out.push({ type: 'zombieHit', z, damage: weapon.damage, killed });
+      if (!killed) continue;
+      this.kills++;
+      const type = ZOMBIE_TYPES[z.kind];
+      if (this.rand() < type.dropChance) {
+        // 쓰러지며 밀려난 자리 근처의 걸을 수 있는 땅에 떨어뜨린다(벽 속에 묻히지 않게).
+        const spot = this.nav.nearestWalkable(z.x + z.vx * 0.25, z.z + z.vz * 0.25) ?? { x: z.x, z: z.z };
+        out.push({ type: 'drop', z, x: spot.x, zz: spot.z, items: rollTable(type.drop, this.rand) });
+      }
+    }
+    return hits.length;
+  }
+}

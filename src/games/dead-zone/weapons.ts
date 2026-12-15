@@ -1,0 +1,179 @@
+import { COMBAT, PLAYER } from './config';
+import type { Player } from './engine';
+import type { NoiseKind } from './noise';
+
+/**
+ * 무기(기획 9장)와 휘두르기. 3단계는 생존자가 든 쇠지렛대 하나지만, 무기는 데이터라 야구방망이·
+ * 도끼 같은 근접 무기는 한 줄씩 더하면 된다. 순수 로직이다.
+ *
+ * 휘두르기는 세 토막이다: 들어 올리기(windup) → 내려치는 순간(판정은 이때 한 번) → 거두기(recover).
+ * 거두는 동안 다시 누르면 하나만 미리 받아 두고(queued), 끝나자마자 이어 휘두른다. 그래서 마구
+ * 눌러도 공격이 한 번에 하나씩만 나가고, 그림(팔 동작)과 판정이 어긋나지 않는다.
+ */
+export interface Weapon {
+  id: string;
+  name: string;
+  damage: number;
+  /** 몸 가운데에서 닿는 거리(m). 좀비 몸 반지름만큼 더 닿는다. */
+  range: number;
+  /** 정면에서 좌우로 닿는 각(라디안, 반쪽). */
+  arc: number;
+  windup: number;
+  recover: number;
+  /** 맞은 좀비가 밀려나는 속도(m/s)와 비틀거리는 시간 배율. */
+  knockback: number;
+  stagger: number;
+  /** 한 번에 맞힐 수 있는 수(가까운 순). */
+  maxTargets: number;
+  /** 휘두를 때 쓰는 스태미나. */
+  stamina: number;
+  /** 휘두를 때 나는 소리. 맞히면 'hit' 소리가 더 난다. */
+  noise: NoiseKind;
+}
+
+export const WEAPONS = {
+  crowbar: {
+    id: 'crowbar', name: '쇠지렛대', damage: 34, range: 1.55, arc: (55 * Math.PI) / 180,
+    windup: 0.16, recover: 0.34, knockback: 3.2, stagger: 1, maxTargets: 2, stamina: 6, noise: 'swing',
+  },
+} satisfies Record<string, Weapon>;
+
+export type WeaponId = keyof typeof WEAPONS;
+
+export interface Swing {
+  weapon: Weapon;
+  /** 휘두르기 시작부터 지난 시간. */
+  t: number;
+  /** 휘두르는 방향(라디안, facing과 같은 기준). */
+  dir: number;
+  /** 내려치는 순간을 지났는가(판정은 한 번만). */
+  struck: boolean;
+  /** 거두는 동안 한 번 더 눌렀다. */
+  queued: boolean;
+}
+
+/** 거두기 끝 무렵 이 시간 안에 누른 것만 미리 받아 둔다(너무 일찍 누른 연타는 버린다). */
+const QUEUE_WINDOW = 0.2;
+
+export function swingLength(w: Weapon) { return w.windup + w.recover; }
+
+/** 스태미나 비교의 여유(회복이 소수로 쌓여 5.9999…가 되어도 화면의 6과 맞게). */
+const EPS = 1e-6;
+
+/** 지금 이 무기를 휘두를 만큼 숨이 남았는가. 모자라면 동작도 판정도 없다. */
+export function canSwing(p: Player, weapon: Weapon) {
+  return !p.dead && p.stamina + EPS >= weapon.stamina;
+}
+
+/**
+ * 공격 버튼을 눌렀을 때의 결과.
+ * - swing: 휘두르기를 시작했다(스태미나를 쓴다).
+ * - queued: 휘두르는 중이라 다음 한 번을 받아 두었다(거두기 끝 무렵에 누른 것만).
+ * - tired: 스태미나가 모자라 휘두르지 못한다(받아 두지도 않는다).
+ * - ignored: 쓰러졌거나, 휘두르는 중에 너무 일찍 눌렀다.
+ */
+export type AttackResult = 'swing' | 'queued' | 'tired' | 'ignored';
+
+/**
+ * 공격 버튼을 눌렀을 때. dir은 휘두를 방향(조준 방향, 없으면 바라보는 방향).
+ * 한 번에 weapon.stamina를 쓰고, 그래서 0이 되면 숨이 찬다(winded: 달리기는 숨을 고를 때까지 못 한다).
+ */
+export function pressAttack(p: Player, weapon: Weapon, dir: number): AttackResult {
+  if (p.dead) return 'ignored';
+  if (p.swing) {
+    if (swingLength(p.swing.weapon) - p.swing.t > QUEUE_WINDOW) return 'ignored';
+    // 휘두르는 동안 스태미나는 차지 않으므로, 다음 한 번을 할 숨이 있는지는 지금 보면 된다.
+    if (!canSwing(p, p.swing.weapon)) { p.swing.queued = false; return 'tired'; }
+    p.swing.queued = true;
+    return 'queued';
+  }
+  if (!canSwing(p, weapon)) return 'tired';
+  p.swing = { weapon, t: 0, dir, struck: false, queued: false };
+  p.facing = dir;
+  p.stamina -= weapon.stamina;
+  if (p.stamina <= EPS) { p.stamina = 0; p.winded = true; p.running = false; }
+  return 'swing';
+}
+
+/**
+ * 휘두르기를 dt만큼 진행한다. 내려치는 순간이면 'strike'(이때 맞을 대상을 찾는다), 끝나서 받아 둔
+ * 다음 휘두르기가 시작되면 'next', 받아 둔 것을 할 숨이 없으면 'tired', 그 밖에는 null.
+ */
+export function updateSwing(p: Player, dt: number, nextDir: () => number): 'strike' | 'next' | 'tired' | null {
+  const s = p.swing;
+  if (!s) return null;
+  s.t += dt;
+  if (!s.struck && s.t >= s.weapon.windup) { s.struck = true; return 'strike'; }
+  if (s.t < swingLength(s.weapon)) return null;
+  const queued = s.queued;
+  p.swing = null;
+  if (!queued || p.dead) return null;
+  const r = pressAttack(p, s.weapon, nextDir());
+  return r === 'swing' ? 'next' : r === 'tired' ? 'tired' : null;
+}
+
+export interface Target { x: number; z: number; radius: number }
+
+/**
+ * 내려치는 순간 맞는 대상(가까운 순, 최대 maxTargets). 무기가 향한 방향(dir)과 사거리로 판정한다:
+ * 몸 가운데에서 range + 대상 반지름 안이고, 정면에서 arc 안(대상 몸 폭만큼 너그럽게)이어야 한다.
+ */
+export function swingHits<T extends Target>(px: number, pz: number, dir: number, weapon: Weapon, targets: readonly T[]): T[] {
+  const fx = Math.sin(dir), fz = Math.cos(dir);
+  const hits: { t: T; d: number }[] = [];
+  for (const t of targets) {
+    const dx = t.x - px, dz = t.z - pz, d = Math.hypot(dx, dz);
+    if (d > weapon.range + t.radius) continue;
+    if (d > 1e-3) {
+      const ang = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / d)));
+      // 몸이 클수록, 가까울수록 각이 너그럽다(바로 옆에 붙은 것을 헛치지 않게).
+      if (ang > weapon.arc + Math.atan2(t.radius, d)) continue;
+    }
+    hits.push({ t, d });
+  }
+  hits.sort((a, b) => a.d - b.d);
+  return hits.slice(0, weapon.maxTargets).map(h => h.t);
+}
+
+/**
+ * 조준점이 없을 때(휴대폰·키보드만) 휘두를 방향: 둘레 COMBAT.autoAim 안의 가장 가까운 대상 쪽,
+ * 없으면 지금 바라보는 쪽.
+ */
+export function autoAimDir(p: Player, targets: readonly Target[]): number {
+  let best: Target | null = null, bestD: number = COMBAT.autoAim;
+  for (const t of targets) {
+    const d = Math.hypot(t.x - p.x, t.z - p.z) - t.radius;
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  return best ? Math.atan2(best.x - p.x, best.z - p.z) : p.facing;
+}
+
+/**
+ * 휘두를 방향: 마우스 조준점이 몸에서 충분히 떨어져 있으면 그쪽, 아니면(조준점이 없거나 몸 위를
+ * 가리키면) 가까운 대상 쪽(autoAimDir). 몸 위를 클릭했을 때 아주 짧은 벡터로 방향이 튀지 않게 한다.
+ */
+export function swingDirection(p: Player, aim: { x: number; z: number } | null, targets: readonly Target[]): number {
+  if (aim) {
+    const ax = aim.x - p.x, az = aim.z - p.z;
+    if (Math.hypot(ax, az) > PLAYER.aimDeadzone) return Math.atan2(ax, az);
+  }
+  return autoAimDir(p, targets);
+}
+
+/**
+ * 플레이어가 맞았을 때. 무적 시간이면 아무 일도 없다(false). 맞으면 체력이 줄고, 때린 쪽 반대로
+ * 밀리고, 잠깐 무적이 된다. 체력이 0이 되면 쓰러진다(dead, cause).
+ */
+export function hurtPlayer(p: Player, damage: number, fromX: number, fromZ: number, cause: string): boolean {
+  if (p.dead || p.invuln > 0) return false;
+  p.health = Math.max(0, p.health - damage);
+  p.invuln = COMBAT.invulnTime;
+  p.hurt = COMBAT.hurtFlash;
+  const dx = p.x - fromX, dz = p.z - fromZ, d = Math.hypot(dx, dz) || 1;
+  p.vx += (dx / d) * COMBAT.hurtKnockback; p.vz += (dz / d) * COMBAT.hurtKnockback;
+  if (p.health <= 0) { p.dead = true; p.cause = cause; p.swing = null; p.running = false; }
+  return true;
+}
+
+/** 휘두르는 중이 아니어도 쓸 수 있게 기본 무기를 둔다(4단계에서 장착 슬롯이 생긴다). */
+export const DEFAULT_WEAPON: Weapon = WEAPONS.crowbar;

@@ -1,0 +1,329 @@
+import { resolveSolids, turnToward, type Body, type SolidGrid } from './engine';
+import type { TableId } from './loot';
+import type { NavGrid, Point } from './nav';
+import type { NoiseBus } from './noise';
+
+/**
+ * 좀비(기획 8.2·8.3). 종류는 데이터(ZOMBIE_TYPES)이고, 행동은 하나의 상태 기계(updateZombie)가
+ * 모든 종류에 같이 쓰인다. 새 종류(브루트·헌터)는 표에 한 줄을 더하고 그림만 만들면 된다.
+ * three.js를 모르는 순수 로직이라 node 테스트로 확인한다.
+ *
+ * 상태: idle(서서 두리번) → patrol(제 구역 안을 어슬렁) ↔ investigate(소리 난 곳·놓친 곳 살피기)
+ *       → chase(쫓기) → attack(덤비기) / stagger(맞고 비틀) / dead.
+ */
+export type ZombieKind = 'walker' | 'runner';
+export type ZombieState = 'idle' | 'patrol' | 'investigate' | 'chase' | 'attack' | 'stagger' | 'dead';
+
+export interface ZombieType {
+  /** 화면에 보이는 이름(사망 화면의 원인, 처치 알림). */
+  name: string;
+  health: number;
+  /** 몸 충돌 반지름. */
+  radius: number;
+  /** 상태별 걷는 속도(m/s). 플레이어는 걷기 3.6, 달리기 6.2. */
+  speed: { patrol: number; investigate: number; chase: number };
+  /** 속도를 바꾸는 빠르기(m/s²). 클수록 방향을 홱 바꾼다. */
+  accel: number;
+  /** 몸을 돌리는 빠르기(rad/s). */
+  turnSpeed: number;
+  damage: number;
+  /** 이 거리(몸 가운데끼리) 안에 들면 덤빈다. */
+  attackRange: number;
+  /** 덤비는 순간 손이 닿는 거리. 그사이 물러서면 헛친다. */
+  attackReach: number;
+  /** 덤비기: 팔을 드는 시간(이 끝에 판정), 거두는 시간. */
+  attackWindup: number;
+  attackRecover: number;
+  /** 보는 거리, 정면에서 좌우로 보는 각(반쪽, 라디안). */
+  sight: number;
+  fov: number;
+  /** 등 뒤라도 이 거리 안은 기척으로 알아챈다. */
+  sense: number;
+  /** 듣는 힘(소리 반지름에 곱한다). */
+  hearing: number;
+  /** 놓친 뒤 이만큼(초) 지나면 쫓기를 그만두고 마지막 본 곳을 살피러 간다. */
+  memory: number;
+  /** 맞고 비틀거리는 시간(초)과 밀려나는 배율. */
+  stagger: number;
+  knockback: number;
+  /** 쓰러뜨리면 이 확률로 이 표에서 하나를 떨어뜨린다(loot.ts의 TABLES). */
+  drop: TableId;
+  dropChance: number;
+}
+
+export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
+  // 기본 감염자: 느리고 질기다. 걸어서도 떼어 낼 수 있지만, 여럿이면 길을 막는다.
+  walker: {
+    name: '감염자', health: 100, radius: 0.36,
+    speed: { patrol: 0.65, investigate: 1.15, chase: 2.05 }, accel: 7, turnSpeed: 4.5,
+    damage: 14, attackRange: 1.2, attackReach: 1.5, attackWindup: 0.55, attackRecover: 0.65,
+    sight: 13, fov: (65 * Math.PI) / 180, sense: 2.4, hearing: 1, memory: 3.5,
+    stagger: 0.6, knockback: 1, drop: 'walker', dropChance: 0.45,
+  },
+  // 러너: 빠르고 약하다. 걸어서는 못 떼어 내고, 달려야 겨우 벌어진다. 두 대면 쓰러진다.
+  runner: {
+    name: '러너', health: 60, radius: 0.32,
+    speed: { patrol: 0.9, investigate: 2.4, chase: 5.1 }, accel: 16, turnSpeed: 9,
+    damage: 10, attackRange: 1.15, attackReach: 1.45, attackWindup: 0.3, attackRecover: 0.55,
+    sight: 17, fov: (80 * Math.PI) / 180, sense: 3, hearing: 1.35, memory: 5,
+    stagger: 0.42, knockback: 1.3, drop: 'runner', dropChance: 0.35,
+  },
+};
+
+export interface Zombie extends Body {
+  id: number;
+  kind: ZombieKind;
+  facing: number;
+  health: number;
+  state: ZombieState;
+  /** 지금 상태에 든 뒤 지난 시간. */
+  t: number;
+  /** 어슬렁거리는 구역(출현 지점 둘레). */
+  home: Point & { r: number };
+  /** 가려는 곳(어슬렁·살피기), 그리로 가는 꺾이는 점들, 길을 다시 찾을 때까지 남은 시간. */
+  goal: Point | null;
+  path: Point[];
+  repath: number;
+  /** 플레이어를 마지막으로 본 곳과, 그 뒤로 못 본 시간. */
+  lastSeen: Point | null;
+  unseen: number;
+  /** 눈으로 살필 때까지 남은 시간(매 프레임 보지 않는다). */
+  senseT: number;
+  /** 서서 두리번거릴 시간. */
+  wait: number;
+  /** 덤비기의 판정을 이미 했는가. */
+  struck: boolean;
+  /** 걸음 주기(그림용). */
+  stride: number;
+  /** 끼었는지 보는 기록: 지난 확인 때 자리와 남은 시간, 끼인 횟수. */
+  check: { x: number; z: number; t: number; stuck: number };
+  /** 맞았을 때 번쩍임(그림용)과 맞은 방향. */
+  flash: number;
+  hitDir: number;
+  /** 멀리 있는 좀비는 생각을 몰아서 한다(쌓인 시간). */
+  sleep: number;
+}
+
+export interface ZombieEnv {
+  player: { x: number; z: number; dead: boolean };
+  grid: SolidGrid;
+  nav: NavGrid;
+  noise: NoiseBus;
+  rand: () => number;
+  half: number;
+}
+
+export type ZombieEvent =
+  | { type: 'spotted'; z: Zombie }
+  | { type: 'heard'; z: Zombie }
+  | { type: 'swing'; z: Zombie }
+  | { type: 'strike'; z: Zombie; hit: boolean };
+
+export function newZombie(id: number, kind: ZombieKind, x: number, z: number, home: Point & { r: number }, rand: () => number): Zombie {
+  return {
+    id, kind, x, z, vx: 0, vz: 0, facing: rand() * Math.PI * 2, health: ZOMBIE_TYPES[kind].health, state: 'idle', t: 0,
+    home, goal: null, path: [], repath: 0, lastSeen: null, unseen: 99, senseT: rand() * 0.2, wait: 1 + rand() * 3,
+    struck: false, stride: rand() * 10, check: { x, z, t: 1, stuck: 0 }, flash: 0, hitDir: 0, sleep: 0,
+  };
+}
+
+function setState(z: Zombie, s: ZombieState) {
+  z.state = s; z.t = 0; z.path = []; z.repath = 0;
+}
+
+/** 눈으로 보는가: 보는 거리 안, 정면 시야각 안(가까우면 기척으로 등 뒤도), 건물에 가리지 않음. */
+export function canSee(z: Zombie, px: number, pz: number, nav: NavGrid): boolean {
+  const type = ZOMBIE_TYPES[z.kind];
+  const dx = px - z.x, dz = pz - z.z, d = Math.hypot(dx, dz);
+  if (d > type.sight) return false;
+  if (d > type.sense) {
+    const ang = Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / (d || 1))));
+    if (ang > type.fov) return false;
+  }
+  return nav.seeLine(z.x, z.z, px, pz);
+}
+
+/** 제 구역 안의 걸을 수 있는 아무 곳. */
+function wanderPoint(z: Zombie, nav: NavGrid, rand: () => number): Point {
+  for (let i = 0; i < 8; i++) {
+    const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * z.home.r;
+    const x = z.home.x + Math.cos(a) * r, zz = z.home.z + Math.sin(a) * r;
+    if (nav.walkable(x, zz)) return { x, z: zz };
+  }
+  return { x: z.home.x, z: z.home.z };
+}
+
+/** 목표로 가려면 지금 향할 점: 곧장 갈 수 있으면 목표, 아니면 A* 길의 다음 점. */
+function steerPoint(z: Zombie, want: Point, nav: NavGrid, dt: number, rand: () => number): Point {
+  // 곧장 갈 수 있으면 길은 버리고, 막히는 순간 바로 찾게 한다.
+  if (nav.clearLine(z.x, z.z, want.x, want.z)) { z.path = []; z.repath = 0; return want; }
+  z.repath -= dt;
+  const end = z.path[z.path.length - 1];
+  // 길이 비어 있는데 대기 시간이 남았으면 방금 못 찾은 것이다. 매 프레임 다시 찾지 않고 기다린다.
+  // 목표가 옮겨 갔을 때도 너무 자주 찾지 않게 최소 간격을 둔다(못 닿는 목표면 끝점이 늘 어긋난다).
+  if (z.repath <= 0 || (end && z.repath < 0.3 && Math.hypot(end.x - want.x, end.z - want.z) > 1.5)) {
+    z.path = nav.findPath(z.x, z.z, want.x, want.z) ?? [];
+    // 여럿이 한 프레임에 몰려 길을 찾지 않게 조금씩 어긋나게 한다.
+    z.repath = 0.6 + rand() * 0.4;
+  }
+  while (z.path.length > 1 && Math.hypot(z.path[0].x - z.x, z.path[0].z - z.z) < 0.45) z.path.shift();
+  return z.path[0] ?? want;
+}
+
+/** 좀비 하나를 dt만큼. 들은 것·본 것에 따라 상태를 바꾸고, 길을 따라 움직이고, 덤빈다. */
+export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieEvent[]) {
+  const type = ZOMBIE_TYPES[z.kind];
+  z.flash = Math.max(0, z.flash - dt);
+  z.t += dt;
+  if (z.state === 'dead') {
+    z.vx *= Math.max(0, 1 - dt * 6); z.vz *= Math.max(0, 1 - dt * 6);
+    z.x += z.vx * dt; z.z += z.vz * dt;
+    resolveSolids(z, type.radius, env.grid, env.half);
+    return;
+  }
+  const p = env.player;
+  const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz);
+
+  // ── 보기(0.15~0.25초마다): 보이면 쫓는다.
+  z.unseen += dt;
+  z.senseT -= dt;
+  if (z.senseT <= 0) {
+    z.senseT = 0.15 + env.rand() * 0.1;
+    if (!p.dead && canSee(z, p.x, p.z, env.nav)) {
+      z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
+      if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') { setState(z, 'chase'); out.push({ type: 'spotted', z }); }
+    }
+  }
+
+  // ── 듣기: 쫓는 중이 아니면 가장 큰 소리 쪽을 살피러 간다. 쫓다 놓쳤을 때는 소리로 뒤를 잡는다.
+  const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, type.hearing) : null;
+  if (heard) {
+    if (z.state === 'idle' || z.state === 'patrol' || (z.state === 'investigate' && z.goal && Math.hypot(z.goal.x - heard.x, z.goal.z - heard.z) > 2)) {
+      const fresh = z.state !== 'investigate';
+      setState(z, 'investigate');
+      z.goal = { x: heard.x, z: heard.z };
+      if (fresh) out.push({ type: 'heard', z });
+    } else if (z.state === 'chase' && z.unseen > 0.4) z.lastSeen = { x: heard.x, z: heard.z };
+  }
+
+  let want: Point | null = null, speed = 0, face: number | null = null;
+  switch (z.state) {
+    case 'idle':
+      // 두리번거린다(천천히 몸을 이리저리 돌린다).
+      z.facing += Math.sin(z.t * 0.9 + z.id) * 0.5 * dt;
+      if (z.t > z.wait) { setState(z, 'patrol'); z.goal = wanderPoint(z, env.nav, env.rand); }
+      break;
+    case 'patrol':
+    case 'investigate': {
+      const goal = z.goal;
+      if (!goal || Math.hypot(goal.x - z.x, goal.z - z.z) < 0.7) {
+        // 닿으면 서서 두리번(살피러 온 곳에서는 조금 더 오래).
+        const looking = z.state === 'investigate';
+        setState(z, 'idle');
+        z.wait = looking ? 2.5 + env.rand() * 2 : 1.5 + env.rand() * 3.5;
+        break;
+      }
+      want = goal; speed = z.state === 'patrol' ? type.speed.patrol : type.speed.investigate;
+      break;
+    }
+    case 'chase': {
+      if (p.dead || z.unseen > type.memory) {
+        setState(z, 'investigate');
+        z.goal = z.lastSeen ?? { x: z.home.x, z: z.home.z };
+        break;
+      }
+      const fresh = z.unseen < 0.35;
+      if (fresh && dist <= type.attackRange) {
+        setState(z, 'attack'); z.struck = false;
+        out.push({ type: 'swing', z });
+        break;
+      }
+      want = fresh ? { x: p.x, z: p.z } : z.lastSeen;
+      speed = type.speed.chase;
+      // 다 와서 못 찾으면 그 자리를 살핀다.
+      if (!fresh && z.lastSeen && Math.hypot(z.lastSeen.x - z.x, z.lastSeen.z - z.z) < 0.8) {
+        setState(z, 'idle'); z.wait = 2.5 + env.rand() * 2;
+      }
+      break;
+    }
+    case 'attack':
+      face = Math.atan2(dx, dz);
+      if (!z.struck && z.t >= type.attackWindup) {
+        z.struck = true;
+        // 판정 순간: 손 닿는 거리 안이고 대충 정면이어야 맞는다(그사이 물러서거나 돌아가면 헛친다).
+        const ahead = dist < 1e-3 ? 1 : (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / dist;
+        out.push({ type: 'strike', z, hit: !p.dead && dist <= type.attackReach && ahead > 0.35 });
+      }
+      if (z.t >= type.attackWindup + type.attackRecover) setState(z, 'chase');
+      break;
+    case 'stagger':
+      if (z.t >= type.stagger) {
+        // 맞으면 때린 쪽을 안다(뒤에서 맞아도 돌아서 쫓는다).
+        setState(z, 'chase');
+        z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
+      }
+      break;
+  }
+
+  // ── 움직이기: 목표 속도로 가속, 비틀거릴 때는 밀린 속도가 줄어들기만 한다.
+  let tx = 0, tz = 0;
+  if (want && speed > 0) {
+    const s = steerPoint(z, want, env.nav, dt, env.rand);
+    const sx = s.x - z.x, sz = s.z - z.z, sl = Math.hypot(sx, sz);
+    if (sl > 1e-3) { tx = (sx / sl) * speed; tz = (sz / sl) * speed; }
+  }
+  if (z.state === 'stagger') {
+    z.vx *= Math.max(0, 1 - dt * 5); z.vz *= Math.max(0, 1 - dt * 5);
+  } else {
+    const rate = type.accel * dt, ddx = tx - z.vx, ddz = tz - z.vz, dv = Math.hypot(ddx, ddz);
+    if (dv <= rate) { z.vx = tx; z.vz = tz; } else { z.vx += (ddx / dv) * rate; z.vz += (ddz / dv) * rate; }
+  }
+  const ox = z.x, oz = z.z;
+  z.x += z.vx * dt; z.z += z.vz * dt;
+  resolveSolids(z, type.radius, env.grid, env.half);
+  const moved = Math.hypot(z.x - ox, z.z - oz);
+  z.stride += moved;
+
+  // 바라보는 쪽: 정해 준 쪽, 아니면 걷는 쪽.
+  if (face === null && Math.hypot(z.vx, z.vz) > 0.2) face = Math.atan2(z.vx, z.vz);
+  if (face !== null && z.state !== 'stagger') z.facing = turnToward(z.facing, face, type.turnSpeed * dt);
+
+  // ── 끼었는지: 가려는데 1초 동안 거의 못 움직였으면 길을 새로 찾고, 거듭 끼면 다른 곳으로 간다.
+  z.check.t -= dt;
+  if (z.check.t <= 0) {
+    const went = Math.hypot(z.x - z.check.x, z.z - z.check.z);
+    const trying = !!want && speed > 0;
+    if (trying && went < speed * 0.25) {
+      z.check.stuck++;
+      z.path = []; z.repath = 0;
+      if (z.check.stuck >= 3 && (z.state === 'patrol' || z.state === 'investigate')) {
+        setState(z, 'idle'); z.wait = 0.5 + env.rand();
+        z.check.stuck = 0;
+      }
+    } else z.check.stuck = 0;
+    z.check = { x: z.x, z: z.z, t: 1, stuck: z.check.stuck };
+  }
+}
+
+/**
+ * 좀비가 맞았을 때. 체력이 줄고 번쩍이고, 때린 쪽 반대로 밀리며 비틀거린다(덤비던 것도 끊긴다).
+ * 체력이 0이 되면 쓰러진다. 쓰러뜨렸으면 true.
+ */
+export function hitZombie(z: Zombie, damage: number, fromX: number, fromZ: number, knockback: number, staggerMul = 1): boolean {
+  if (z.state === 'dead') return false;
+  const type = ZOMBIE_TYPES[z.kind];
+  z.health = Math.max(0, z.health - damage);
+  z.flash = 0.18;
+  const dx = z.x - fromX, dz = z.z - fromZ, d = Math.hypot(dx, dz) || 1;
+  z.hitDir = Math.atan2(dx, dz);
+  const k = knockback * type.knockback;
+  z.vx = (dx / d) * k; z.vz = (dz / d) * k;
+  if (z.health <= 0) {
+    setState(z, 'dead');
+    z.vx *= 1.25; z.vz *= 1.25;
+    return true;
+  }
+  setState(z, 'stagger');
+  z.t = -(type.stagger * (staggerMul - 1));
+  return false;
+}

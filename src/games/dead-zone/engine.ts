@@ -1,5 +1,6 @@
-import { PLAYER } from './config';
+import { COMBAT, PLAYER } from './config';
 import type { Solid, World } from './world';
+import type { Swing } from './weapons';
 
 /**
  * 게임 규칙(렌더링과 무관한 순수 로직). three.js를 모르고, 그래서 node 테스트로 바로 검증한다.
@@ -17,10 +18,25 @@ export interface Player {
   stamina: number;
   /** 스태미나를 다 써서 숨을 고르는 중(충분히 찰 때까지 달릴 수 없다). */
   winded: boolean;
+  /** 스태미나가 다시 차기 시작하기까지 남은 시간(휘두른 직후에는 바로 차지 않는다). */
+  rest: number;
   running: boolean;
   /** 걸음 주기(애니메이션용). 움직인 거리만큼 쌓인다. */
   stride: number;
+  /** 휘두르는 중인 무기(3단계). 휘두르는 동안은 느려지고, 방향이 고정된다. */
+  swing: Swing | null;
+  /** 맞은 뒤 다시 맞지 않는 남은 시간(초). */
+  invuln: number;
+  /** 맞았을 때 몸이 붉게 번쩍이는 남은 시간(그림용). */
+  hurt: number;
+  /** 체력이 0이 되어 쓰러졌다. 이동·공격을 받지 않는다. */
+  dead: boolean;
+  /** 쓰러뜨린 것(사망 화면에 쓴다). */
+  cause: string;
 }
+
+/** 둥근 몸(플레이어·좀비). 충돌 풀이가 위치와 속도를 고친다. */
+export interface Body { x: number; z: number; vx: number; vz: number }
 
 /** 한 프레임의 입력. 이동은 화면 기준(오른쪽 = +x, 위 = −y)으로 받고, 카메라 방향은 engine이 돌린다. */
 export interface Input {
@@ -33,7 +49,10 @@ export interface Input {
 }
 
 export function newPlayer(world: World): Player {
-  return { x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina, winded: false, running: false, stride: 0 };
+  return {
+    x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina,
+    winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
+  };
 }
 
 /**
@@ -59,8 +78,8 @@ export function turnToward(a: number, b: number, step: number) {
   return a + d;
 }
 
-/** 원(플레이어)을 물체 밖으로 밀어낸다. 밀린 만큼 그 방향의 속도도 지운다(벽을 따라 미끄러진다). */
-function pushOut(p: Player, s: Solid, r: number) {
+/** 원(플레이어·좀비)을 물체 밖으로 밀어낸다. 밀린 만큼 그 방향의 속도도 지운다(벽을 따라 미끄러진다). */
+function pushOut(p: Body, s: Solid, r: number) {
   if (s.r !== undefined) {
     const dx = p.x - s.x, dz = p.z - s.z, dist = Math.hypot(dx, dz), min = s.r + r;
     if (dist >= min) return false;
@@ -114,21 +133,51 @@ export class SolidGrid {
   }
 }
 
+/**
+ * 둥근 몸을 둘레 물체와 월드 가장자리 밖으로 빼낸다. 두 번 풀면 모서리(물체 둘 사이)에 끼었을 때도
+ * 자리를 잡는다. 플레이어와 좀비가 같이 쓴다.
+ */
+export function resolveSolids(b: Body, r: number, grid: SolidGrid, half: number) {
+  const near = grid.near(b.x, b.z, r + 1);
+  for (let pass = 0; pass < 2; pass++) for (const s of near) pushOut(b, s, r);
+  // 가장자리: 숲이 먼저 막지만, 틈으로 빠지지 않게 한 번 더 붙잡는다.
+  const edge = half + 0.5;
+  if (Math.abs(b.x) > edge) { b.x = Math.sign(b.x) * edge; b.vx = 0; }
+  if (Math.abs(b.z) > edge) { b.z = Math.sign(b.z) * edge; b.vz = 0; }
+}
+
 /** 플레이어를 dt초만큼 움직인다. 물체와 월드 가장자리에 막히고, 달리면 스태미나를 쓴다. */
 export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world: World, yaw: number) {
+  p.invuln = Math.max(0, p.invuln - dt);
+  p.hurt = Math.max(0, p.hurt - dt);
+  if (p.dead) {
+    // 쓰러지면 그 자리에서 멈춘다(밀려나던 속도만 빨리 줄인다).
+    p.vx *= Math.max(0, 1 - dt * 8); p.vz *= Math.max(0, 1 - dt * 8);
+    p.x += p.vx * dt; p.z += p.vz * dt;
+    resolveSolids(p, PLAYER.radius, grid, world.half);
+    p.running = false;
+    return;
+  }
   const dir = screenToWorld(input.moveX, input.moveY, yaw);
   const moving = dir.x !== 0 || dir.z !== 0;
 
-  // 스태미나: 움직이며 달리기를 누를 때만 쓴다. 다 쓰면 숨을 고를 때까지 걷는다.
+  // 스태미나: 움직이며 달리기를 누를 때와 휘두를 때(weapons.pressAttack) 쓴다. 다 쓰면 숨을 고를 때까지 걷는다.
+  // 휘두르는 동안과 끝난 직후 잠깐은 차지 않고, 걸으면 느리게, 멈춰 서면 제 빠르기로 찬다.
   if (p.winded && p.stamina >= PLAYER.staminaRecover) p.winded = false;
-  p.running = moving && input.run && !p.winded && p.stamina > 0;
+  p.rest = p.swing ? COMBAT.staminaRestDelay : Math.max(0, p.rest - dt);
+  // 휘두르는 동안은 달리지 못한다(Shift를 누르고 있어도 스태미나를 쓰지 않고 오히려 찬다).
+  p.running = moving && input.run && !p.winded && p.stamina > 0 && !p.swing;
   if (p.running) {
     p.stamina = Math.max(0, p.stamina - PLAYER.staminaDrain * dt);
     if (p.stamina === 0) { p.winded = true; p.running = false; }
-  } else p.stamina = Math.min(PLAYER.maxStamina, p.stamina + PLAYER.staminaRegen * dt);
+  } else if (p.rest <= 0) {
+    const regen = PLAYER.staminaRegen * (moving ? PLAYER.staminaWalkRegen : 1);
+    p.stamina = Math.min(PLAYER.maxStamina, p.stamina + regen * dt);
+  }
 
   // 속도는 목표 속도로 가속·감속한다(즉시 바뀌면 딱딱하고, 너무 느리면 미끄럽다).
-  const speed = p.running ? PLAYER.runSpeed : PLAYER.walkSpeed;
+  // 휘두르는 동안은 느리게 걷는다(마구 휘두르며 도망치지 못하게).
+  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : 1);
   const tx = dir.x * speed, tz = dir.z * speed;
   const rate = (moving ? PLAYER.accel : PLAYER.decel) * dt;
   const dvx = tx - p.vx, dvz = tz - p.vz, dv = Math.hypot(dvx, dvz);
@@ -137,21 +186,16 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
 
   const ox = p.x, oz = p.z;
   p.x += p.vx * dt; p.z += p.vz * dt;
-  // 두 번 풀면 모서리(물체 둘 사이)에 끼었을 때도 자리를 잡는다.
-  const near = grid.near(p.x, p.z, PLAYER.radius + 1);
-  for (let pass = 0; pass < 2; pass++) for (const s of near) pushOut(p, s, PLAYER.radius);
-  // 가장자리: 숲이 먼저 막지만, 틈으로 빠지지 않게 한 번 더 붙잡는다.
-  const edge = world.half + 0.5;
-  if (Math.abs(p.x) > edge) { p.x = Math.sign(p.x) * edge; p.vx = 0; }
-  if (Math.abs(p.z) > edge) { p.z = Math.sign(p.z) * edge; p.vz = 0; }
+  resolveSolids(p, PLAYER.radius, grid, world.half);
 
   p.stride += Math.hypot(p.x - ox, p.z - oz);
 
-  // 바라보는 방향: 조준점이 있으면 그쪽, 없으면 움직이는 쪽.
+  // 바라보는 방향: 휘두르는 중이면 휘두르는 쪽에 고정, 조준점이 있으면 그쪽, 없으면 움직이는 쪽.
   let want: number | null = null;
-  if (input.aim) {
+  if (p.swing) want = p.swing.dir;
+  else if (input.aim) {
     const ax = input.aim.x - p.x, az = input.aim.z - p.z;
-    if (Math.hypot(ax, az) > 0.3) want = Math.atan2(ax, az);
+    if (Math.hypot(ax, az) > PLAYER.aimDeadzone) want = Math.atan2(ax, az);
   } else if (moving) want = Math.atan2(dir.x, dir.z);
   if (want !== null) p.facing = turnToward(p.facing, want, PLAYER.turnSpeed * dt);
 }
