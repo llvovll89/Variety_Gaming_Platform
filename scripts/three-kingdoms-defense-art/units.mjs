@@ -38,9 +38,10 @@ const MAX_BYTES = 1024 * 1024;
 export function loadDefs() {
   const out = buildSync({ entryPoints: [join(ROOT, 'src', 'games', 'three-kingdoms-defense', 'data.ts')], bundle: true, format: 'esm', write: false, platform: 'neutral' });
   // 적(enemy-<종류>)도 같은 길로 묶는다: 이름과 병과(우두머리는 걷는 인물이라 검병 키)만 맞춰 본다.
+  // 아군 시트를 빌려 쓰던 우두머리(stand, 2·3장의 여포·하후돈 등)는 그 장수의 병과를 따른다(말 탄 장수는 기병 키로 자른다).
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`).then(m => ({
     ...m.UNIT_BY_ID,
-    ...Object.fromEntries(Object.entries(m.ENEMIES).map(([k, e]) => [`enemy-${k}`, { name: e.name, role: e.cls ?? 'sword' }])),
+    ...Object.fromEntries(Object.entries(m.ENEMIES).map(([k, e]) => [`enemy-${k}`, { name: e.name, role: e.cls ?? (e.stand && m.UNIT_BY_ID[e.stand]?.role) ?? 'sword' }])),
   }));
 }
 
