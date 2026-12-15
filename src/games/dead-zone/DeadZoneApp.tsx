@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftIcon, BackpackIcon, BowlFoodIcon, DropIcon, HammerIcon, HandFistIcon, HandGrabbingIcon, HeartIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, BackpackIcon, BowlFoodIcon, DropIcon, FloppyDiskIcon, HammerIcon, HandFistIcon, HandGrabbingIcon, HeartIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, WarningCircleIcon, WrenchIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -8,7 +8,7 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { CAMERA, COMBAT, INTERACT, MAP, MAX_STEP, NOISE, PLAYER } from './config';
+import { CAMERA, COMBAT, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE } from './config';
 import { DiagonalLatch, keyboardMove, newPlayer, SolidGrid, step, type Player } from './engine';
 import { Expedition, type Action, type Bag, type SearchEvent } from './explore';
 import { Horde, type HordeEvent } from './horde';
@@ -16,13 +16,15 @@ import { itemInfo, ITEMS, type Stack } from './items';
 import { LOOTABLES, SEARCHABLE, type Note } from './loot';
 import { MapPainter } from './minimap';
 import { NavGrid } from './nav';
-import { BagDialog, DeathDialog, MapDialog, NoteDialog, type BagActions } from './panels';
+import { BagDialog, ConfirmDialog, DeathDialog, MapDialog, NoteDialog, type BagActions } from './panels';
+import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
+import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
 import { applyEquipment, dropFromBag, equipFromBag, newEquipment, startUse, tickUse, unequip, weaponOf, type Equipment, type Using } from './inventory';
 import { NEED_LABEL, NEED_TEXT, needLevel, staminaCap, tickSurvival, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
 import { HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
 import { canSwing, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
-import { buildWorld } from './world';
+import { buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
 import './dead-zone.css';
@@ -45,6 +47,13 @@ interface Prompt { name: string; action: Action | 'use'; busy: boolean; verb?: s
 interface FeedLine { id: number; text: string; tone: 'item' | 'info' | 'warn' | 'kill' | 'danger' }
 /** 쓰러졌을 때 보여 줄 이번 탐험의 기록. */
 interface Over { cause: string; seconds: number; kills: number; searched: number }
+/**
+ * 처음 화면에서 본 세이브(5단계). checking: 저장소를 읽는 중. ok면 이어하기를 보인다.
+ * persistent: 브라우저를 닫아도 남는 저장소인가(시크릿 모드 등에서 막히면 false).
+ */
+type SaveInfo = (LoadResult | { status: 'checking' }) & { persistent?: boolean };
+/** 확인을 받을 일: 새 탐험(저장을 지운다), 저장 지우기. */
+type Confirm = 'new' | 'clear' | null;
 
 const ACTION_LABEL: Record<Action | 'use', string> = { search: '뒤지기', read: '읽기', unlock: '열쇠로 열기', locked: '잠김', pickup: '줍기', use: '사용' };
 
@@ -71,7 +80,18 @@ function newSeed() {
   return (Date.now() ^ 0x9e3779b9) >>> 0;
 }
 
-export default function DeadZoneApp({ onExit }: GameProps) {
+/** 새 탐험의 판: 처음 자리, 새 시드, 새 좀비 무리. 이어하기(restoreRun)와 같은 모양이다. */
+function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
+  const seed = newSeed();
+  const exp = new Expedition(LOOTABLES, seed, world.half);
+  const horde = new Horde(world, grid, nav, hordeSeed(seed));
+  horde.populate(world.spawn.x, world.spawn.z, []);
+  const p = newPlayer(world), eq = newEquipment();
+  applyEquipment(p, eq);
+  return { seed, player: p, exp, horde, eq, played: 0, zones: [] };
+}
+
+export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const world = useMemo(() => buildWorld(), []);
   const grid = useMemo(() => new SolidGrid(world.solids), [world]);
   const nav = useMemo(() => new NavGrid(world.solids, world.half), [world]);
@@ -81,10 +101,21 @@ export default function DeadZoneApp({ onExit }: GameProps) {
   const player = useRef<Player>(newPlayer(world));
   /** 이번 탐험의 가방·뒤진 곳·밝힌 지도와 좀비 무리. 지도 그림(painter)은 화면이 생긴 뒤 만든다. */
   const run = useRef({
-    exp: new Expedition(LOOTABLES, newSeed(), world.half), painter: null as MapPainter | null, horde: new Horde(world, grid, nav, 1),
+    exp: new Expedition(LOOTABLES, 1, world.half), painter: null as MapPainter | null, horde: new Horde(world, grid, nav, 1),
     /** 장비(무기·방어구)와 가방에서 고른 것을 쓰는 중인 것(4단계). */
     eq: newEquipment() as Equipment, using: null as Using | null,
+    /** 판 시드(세이브에 적는다: 아직 열지 않은 상자의 내용물이 이어해도 같다). */
+    seed: 1,
   });
+  /** 세이브 저장소(열리기 전에는 null). 저장 상태는 화면에 올린다. */
+  const store = useRef<SaveStore | null>(null);
+  const [saveInfo, setSaveInfo] = useState<SaveInfo>({ status: 'checking' });
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ state: 'idle', at: null });
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  /** 처음 화면에 한 줄 알릴 것(저장을 지웠다, 읽지 못했다). */
+  const [menuNote, setMenuNote] = useState('');
+  /** 앞 저장에서 지난 게임 시간과, 그 뒤 무언가 바뀌었는지(뒤지기·먹기·장착…). 자동 저장이 본다. */
+  const saveClock = useRef({ since: 0, dirty: false });
   const keys = useRef(new Set<string>());
   /** 마우스가 캔버스 위에 있을 때의 위치(px). 없으면 움직이는 방향을 본다. */
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -144,6 +175,78 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     const id = ++feedId.current;
     setFeed(f => [...f.slice(-4), { id, text, tone }]);
   }
+  const pushFeedRef = useRef(pushFeed);
+  pushFeedRef.current = pushFeed;
+
+  /** 지금 판의 세이브. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
+  function snapshot(): SaveData | null {
+    const r = run.current;
+    return makeSave({ seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, played: clock.current.played, zones: visited.current });
+  }
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+
+  /**
+   * 저장한다(게임 중에만 부른다). 내용은 실제로 쓰기 직전에 만든다. 쓰는 중이면 저장소가 요청을 모아
+   * 끝난 뒤 한 번만 더 쓴다. manual(지금 저장)이면 성공도 알린다. 실패는 저장소 구독이 알린다.
+   */
+  function requestSave(manual = false) {
+    const st = store.current;
+    if (!st) return;
+    saveClock.current = { since: 0, dirty: false };
+    void st.save(() => snapshotRef.current()).then(ok => { if (manual && ok) pushFeedRef.current('저장했다', 'info'); });
+  }
+  const requestSaveRef = useRef(requestSave);
+  requestSaveRef.current = requestSave;
+  /** 무언가 바뀌었다(뒤지기·먹기·장착·버리기·새 구역): 잠시 뒤 자동 저장한다. */
+  const markDirty = () => { saveClock.current.dirty = true; };
+
+  // 저장소를 열고 세이브를 확인한다. 허브에서 "이어하기"로 들어왔으면 확인되는 대로 바로 이어 간다.
+  useEffect(() => {
+    let cancelled = false, off = () => {};
+    void openSaveStore().then(async st => {
+      if (cancelled) return;
+      store.current = st;
+      let failing = false;
+      off = st.subscribe(s => {
+        setSaveStatus(s);
+        // 실패는 연달아 나도 한 번만 알린다(한 번 성공하면 다시 알린다).
+        if (s.state === 'failed' && !failing) pushFeedRef.current(`저장하지 못했다 · ${s.error ?? '저장 공간을 확인해 주세요'}`, 'danger');
+        if (s.state !== 'saving') failing = s.state === 'failed';
+      });
+      const r = await st.load();
+      if (cancelled) return;
+      setSaveInfo({ ...r, persistent: st.persistent });
+      setSaveStatus(st.status);
+      if (launchIntent === 'resume' && r.status === 'ok') continueRef.current(r.data, r);
+    });
+    return () => { cancelled = true; off(); };
+  }, [launchIntent]);
+
+  // 페이지를 닫거나 새로고침하거나 다른 앱으로 갈 때: 비상 사본을 곧바로(동기로) 적고 본 저장도 시작한다.
+  // 비동기 저장이 끝나기 전에 페이지가 사라져도 비상 사본이 남고, 다음에 열면 더 새것을 고른다.
+  useEffect(() => {
+    const flush = () => {
+      const st = store.current;
+      if (!st || onScreen.current !== 'play') return;
+      const data = snapshotRef.current();
+      if (!data) return;
+      st.emergency(data);
+      void st.save(() => snapshotRef.current());
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      // 게임이 화면에서 내려갈 때(브라우저 뒤로 가기로 허브에 가는 등)도 같은 방법으로 남긴다.
+      flush();
+    };
+  }, []);
+
+  // 멈추면 저장한다(일시정지 창을 열 때, 탭을 떠나 저절로 멈출 때).
+  useEffect(() => { if (paused) requestSaveRef.current(); }, [paused]);
 
   /** F(휴대폰은 손 버튼): 손 닿는 곳을 뒤지거나 읽거나 줍는다. 잠겨 있으면 무엇이 필요한지 알린다. */
   function interact() {
@@ -243,6 +346,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     const onEvent = (ev: SearchEvent) => {
       const exp = run.current.exp;
       if (ev.type === 'cancelled') return;
+      markDirty();
       // 다 주운 떨어진 것은 땅에서 치운다.
       if (ev.loot.drop && exp.status(ev.loot.id) === 'empty') scene.removeLoot(ev.loot.id);
       else scene.setLoot(ev.loot.id, exp.status(ev.loot.id));
@@ -295,6 +399,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
           hitStop = COMBAT.hitStop;
           haptic(e.killed ? 30 : 15);
           if (e.killed) {
+            markDirty();
             scene.corpseFx(e.z.x, e.z.z, e.z.id);
             pushFeed(`${type.name}${objectParticle(type.name)} 쓰러뜨렸다`, 'kill');
             setKills(horde.kills);
@@ -305,6 +410,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
         }
         case 'drop': {
           const { loot, removed } = exp.addDrop(e.x, e.zz, e.items, `${ZOMBIE_TYPES[e.z.kind].name}의 소지품`);
+          markDirty();
           scene.addLoot(loot);
           if (removed) scene.removeLoot(removed.id);
           break;
@@ -384,10 +490,18 @@ export default function DeadZoneApp({ onExit }: GameProps) {
               const g = r.gained, parts = [['체력', g.health], ['허기', g.hunger], ['갈증', g.thirst], ['스태미나', g.stamina]] as const;
               pushFeed(`${name} · ${parts.filter(([, v]) => Math.round(v)).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${Math.round(v)}`).join(' · ')}`, 'item');
               setBag([...exp.bag]);
+              markDirty();
             } else if (!p.dead) pushFeed(`${name}: 그만두었다`, 'info');
           }
         }
         hurtNow = false;
+
+        // 자동 저장: 무언가 바뀌었으면 몇 초 뒤, 바뀐 것이 없어도 일정 시간마다. 쓰러졌으면 하지 않는다.
+        if (!p.dead) {
+          const sc = saveClock.current;
+          sc.since += sim;
+          if ((sc.dirty && sc.since >= SAVE.minGap) || sc.since >= SAVE.autoEvery) requestSaveRef.current();
+        }
 
         // 좀비가 이따금 앓는 소리를 낸다(들리는 거리 안의 하나).
         moanT -= sim;
@@ -453,13 +567,15 @@ export default function DeadZoneApp({ onExit }: GameProps) {
           // 4단계: 허기·갈증·체력·스태미나·방어 비율(소수 둘째 자리까지). 멈춤 동안 줄지 않는지 본다.
           el.dataset.vitals = `${p.hunger.toFixed(2)} ${p.thirst.toFixed(2)} ${p.health.toFixed(2)} ${p.stamina.toFixed(2)} ${p.armor}`;
           // 자동 확인 스크립트가 수치를 바꾸고 아이템을 넣어 볼 수 있게 붙인다(운영 빌드에는 없다).
-          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag };
+          // 5단계: 저장소(store)와 게임 시간(clock)도 붙여 저장·이어하기를 확인한다.
+          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, store: store.current, clock: clock.current, visited: visited.current };
         }
         if (live.current && !p.dead) {
           if (exp.explore(p.x, p.z)) painter?.refreshFog();
           if (EXPLORE_ZONES.includes(zone) && !visited.current.has(zone)) {
             visited.current.add(zone);
             setVisitedList([...visited.current]);
+            markDirty();
             const unlocked = [...recordsRef.current.reportProgress('zones', visited.current.size), ...(zone === TOWER_ZONE ? recordsRef.current.reportProgress('tower', 1) : [])];
             if (unlocked.length) setToast(unlocked.map(u => u.title).join(' · '));
           }
@@ -478,40 +594,102 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     setTouchRunOn(false);
   }
 
-  function start() {
+  /**
+   * 판 하나에 들어간다(새 탐험이든 이어하기든). 장면(상자 열림·땅의 것·옷차림)과 화면 상태를 그 판에
+   * 맞춘다. 뒤지는 중·먹는 중인 것은 없이 시작한다.
+   */
+  function enter(r: RestoredRun) {
     sound.unlock();
-    player.current = newPlayer(world);
-    // 새 탐험: 가방·뒤진 곳·지도를 처음으로, 좀비는 새 자리에.
-    const seed = newSeed();
-    const exp = new Expedition(LOOTABLES, seed, world.half);
-    const horde = new Horde(world, grid, nav, (seed ^ 0x51ed) >>> 0);
-    horde.populate(world.spawn.x, world.spawn.z, []);
-    const eq = newEquipment();
-    applyEquipment(player.current, eq);
-    run.current = { exp, horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, exp) : null, eq, using: null };
-    sceneRef.current?.dress(weaponOf(eq).id as WeaponId, !!eq.armor);
-    setEquipment({ ...eq });
-    sceneRef.current?.resetRun();
-    for (const l of LOOTABLES) sceneRef.current?.setLoot(l.id, 'closed');
-    clock.current = { played: 0, death: -1 };
+    player.current = r.player;
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed };
+    const scene = sceneRef.current;
+    scene?.resetRun();
+    scene?.dress(weaponOf(r.eq).id as WeaponId, !!r.eq.armor);
+    for (const l of LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
+    for (const d of r.exp.drops) { scene?.addLoot(d); scene?.setLoot(d.id, r.exp.status(d.id)); }
+    setEquipment({ ...r.eq });
+    clock.current = { played: r.played, death: -1 };
+    saveClock.current = { since: 0, dirty: false };
     attackPress.current = false;
-    setBag([...exp.bag]);
-    setSearched(0);
-    setKills(0);
+    setBag([...r.exp.bag]);
+    setSearched(r.exp.searched());
+    setKills(r.horde.kills);
     setHurtKey(0);
     setTiredKey(0);
     setFeed([]);
-    visited.current = new Set();
-    setVisitedList([]);
+    visited.current = new Set(r.zones);
+    setVisitedList([...visited.current]);
     setToast(null);
     resetTouch();
     setPanel(null);
     setOver(null);
     setPaused(false);
+    setConfirm(null);
     setScreen('play');
   }
 
+  /** 새 탐험: 가방·뒤진 곳·지도를 처음으로, 좀비는 새 자리에. 시작하자마자 한 번 저장한다. */
+  function startNew() {
+    enter(freshRun(world, grid, nav));
+    requestSave();
+  }
+
+  /** 세이브에서 이어 간다. 본 저장이 깨져 백업을 불렀으면 그렇다고 알린다. */
+  function continueFrom(data: SaveData, how?: { recovered?: boolean }) {
+    enter(restoreRun(data, world, grid, nav));
+    if (how?.recovered) pushFeed('저장이 손상되어 바로 전 저장에서 이어 간다', 'warn');
+    else pushFeed(`저장한 곳에서 이어 간다 · ${playedText(data.time.played)} 버팀`, 'info');
+  }
+  const continueRef = useRef(continueFrom);
+  continueRef.current = continueFrom;
+
+  /** 지운 뒤 확인할 세이브가 있는가(새 탐험을 누르면 확인을 받는다). */
+  const hasSave = saveInfo.status === 'ok' || saveInfo.status === 'corrupt' || saveInfo.status === 'future' || saveStatus.at !== null;
+
+  /** 탐험 시작·새 탐험 버튼: 세이브가 있으면 지워도 되는지 먼저 묻는다. */
+  function askNew() {
+    if (hasSave) setConfirm('new');
+    else startNew();
+  }
+
+  /** 세이브를 지운다. 지우지 못하면 새로 시작하지 않는다(남은 세이브와 섞이지 않게). */
+  async function wipe(): Promise<boolean> {
+    const st = store.current;
+    if (!st) return false;
+    const ok = await st.clear();
+    setSaveInfo(ok ? { status: 'none', persistent: st.persistent } : { status: 'corrupt', persistent: st.persistent });
+    if (!ok) setMenuNote('저장을 지우지 못했습니다. 브라우저 저장 공간 설정을 확인해 주세요.');
+    return ok;
+  }
+
+  async function confirmNew() {
+    setConfirm(null);
+    if (await wipe()) startNew();
+  }
+
+  async function confirmClear() {
+    setConfirm(null);
+    if (await wipe()) setMenuNote('저장을 지웠습니다.');
+  }
+
+  /** 쓰러진 뒤: 마지막 저장을 다시 읽어 이어 간다. 읽을 수 없으면 처음 화면으로. */
+  async function continueLatest() {
+    const st = store.current;
+    const r = st ? await st.load() : null;
+    if (st && r?.status === 'ok') { continueFrom(r.data, r); return; }
+    toMenu();
+    if (st && r) setSaveInfo({ ...r, persistent: st.persistent });
+    setMenuNote('마지막 저장을 읽을 수 없습니다.');
+  }
+
   function toMenu() {
+    // 나가기 전에 저장하고(쓰러졌으면 저장하지 않는다), 처음 화면의 이어하기를 그 저장에 맞춘다.
+    const st = store.current;
+    if (st) {
+      setSaveInfo(i => ({ status: 'checking', persistent: i.persistent }));
+      void st.save(() => snapshotRef.current()).then(() => st.load()).then(r => setSaveInfo({ ...r, persistent: st.persistent }));
+    }
+    setMenuNote('');
     // 알림은 애니메이션이 끝나야 지워지는데, 그 전에 처음 화면으로 가면 다음 판에 다시 뜬다.
     setToast(null);
     setFeed([]);
@@ -519,6 +697,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     setPanel(null);
     setOver(null);
     setPaused(false);
+    setConfirm(null);
     setScreen('menu');
   }
 
@@ -555,7 +734,8 @@ export default function DeadZoneApp({ onExit }: GameProps) {
       if (!merged) sceneRef.current?.addLoot(loot);
       if (removed) sceneRef.current?.removeLoot(removed.id);
       setBag([...exp.bag]);
-      return `${name} ${st.n}개를 발밑에 내려놓았다. F로 다시 주울 수 있다.`;
+      markDirty();
+      return `${name} ${st.n}개를 발밑에 내려놓았다. ${coarse ? '손 버튼' : 'F'}로 다시 주울 수 있다.`;
     },
     onEquip: slot => {
       const p = player.current, { exp, eq } = run.current;
@@ -566,6 +746,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
       sound.play('equip');
       setBag([...exp.bag]);
       setEquipment({ ...eq });
+      markDirty();
       const name = ITEMS[item].name;
       return `${name}${objectParticle(name)} 장착했다`;
     },
@@ -580,6 +761,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
       sound.play('equip');
       setBag([...exp.bag]);
       setEquipment({ ...eq });
+      markDirty();
       const name = ITEMS[item].name;
       return `${name}${objectParticle(name)} 가방에 넣었다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`;
     },
@@ -601,10 +783,21 @@ export default function DeadZoneApp({ onExit }: GameProps) {
           <p className="dz-kicker">LAST SHELTER</p>
           <h1 id="dz-title">DEAD ZONE</h1>
           <p className="dz-lede">문명이 무너진 뒤의 주택가. 남서쪽 마당의 단층집이 당신의 임시 쉘터입니다. 동네를 뒤져 쓸 만한 것을 모으세요. 거리에는 그것들이 돌아다닙니다.</p>
+          <SaveCard info={saveInfo} onClear={() => setConfirm('clear')} />
           <div className="dz-actions">
-            <button type="button" className="dz-primary" onClick={start} disabled={!!renderError} data-kit-autofocus="">탐험 시작</button>
+            {saveInfo.status === 'ok' ? (
+              <>
+                <button type="button" className="dz-primary" onClick={() => continueFrom(saveInfo.data, saveInfo)} disabled={!!renderError} data-kit-autofocus="">이어하기</button>
+                <button type="button" className="dz-secondary" onClick={askNew} disabled={!!renderError}>새 탐험</button>
+              </>
+            ) : (
+              <button type="button" className="dz-primary" onClick={askNew} disabled={!!renderError || saveInfo.status === 'checking'} data-kit-autofocus="">
+                {saveInfo.status === 'checking' ? '저장 확인 중…' : '탐험 시작'}
+              </button>
+            )}
             <button type="button" className="dz-secondary" onClick={onExit}><ArrowLeftIcon size={16} aria-hidden="true" />게임 허브</button>
           </div>
+          {menuNote && <p className="dz-menu-note" role="status">{menuNote}</p>}
           {coarse ? (
             <dl className="dz-keys">
               <div><dt>왼쪽 원</dt><dd>끌어서 이동</dd></div>
@@ -624,7 +817,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
               <div><dt>Esc</dt><dd>일시정지</dd></div>
             </dl>
           )}
-          <p className="dz-build">개발 4단계 시험판 · 탐험, 뒤지기, 좀비와의 싸움에 허기·갈증과 가방 쓰기가 더해졌어요. 쉘터 건설과 밤은 다음 단계에서 들어옵니다.</p>
+          <p className="dz-build">개발 5단계 시험판 · 진행은 이 브라우저에 자동으로 저장돼요. 시크릿 모드이거나 사이트 데이터를 지우면 저장도 사라집니다. 쉘터 건설과 밤은 다음 단계에서 들어옵니다.</p>
         </section>
       )}
 
@@ -657,10 +850,13 @@ export default function DeadZoneApp({ onExit }: GameProps) {
                 </button>
                 <p className="dz-icon dz-tally" role="status" aria-label={`쓰러뜨린 좀비 ${kills}`}><SkullIcon size={18} weight="fill" aria-hidden="true" /><small>{kills}</small></p>
               </div>
-              <button type="button" className="dz-mini" aria-label={`지도 열기. 현재 위치 ${hud.zone}`} onClick={() => togglePanel('map')}>
-                <canvas ref={mini} aria-hidden="true" />
-                <strong aria-live="polite">{hud.zone}</strong>
-              </button>
+              <div className="dz-mapcol">
+                <button type="button" className="dz-mini" aria-label={`지도 열기. 현재 위치 ${hud.zone}`} onClick={() => togglePanel('map')}>
+                  <canvas ref={mini} aria-hidden="true" />
+                  <strong aria-live="polite">{hud.zone}</strong>
+                </button>
+                <SaveChip status={saveStatus} />
+              </div>
             </div>
           </header>
 
@@ -680,7 +876,19 @@ export default function DeadZoneApp({ onExit }: GameProps) {
               interact={prompt && !prompt.busy ? { label: ACTION_LABEL[prompt.action], icon: prompt.action === 'read' ? 'note' : prompt.action === 'locked' ? 'lock' : 'hand', onPress: () => interactRef.current() } : null} />
           )}
           {paused && (
-            <PauseDialog title="잠시 숨을 돌려요" summary={`현재 위치 · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="처음 화면으로" />
+            <PauseDialog title="잠시 숨을 돌려요" summary={`현재 위치 · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
+              <div className="dz-pause-save">
+                <p role="status">
+                  {saveStatus.state === 'saving' ? '저장 중…'
+                    : saveStatus.state === 'blocked' ? '더 새 버전의 저장이 있어 저장하지 않는다'
+                    : saveStatus.state === 'failed' ? `저장하지 못했다${saveStatus.at ? ` · 마지막 저장 ${savedAtText(saveStatus.at)}` : ''}`
+                    : saveStatus.at ? `마지막 저장 ${savedAtText(saveStatus.at)} · ${playedText(clock.current.played)} 버팀` : '아직 저장하지 않았다'}
+                </p>
+                <button type="button" className="dz-secondary" onClick={() => requestSave(true)} disabled={saveStatus.state === 'saving' || saveStatus.state === 'blocked' || !store.current}>
+                  <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />지금 저장
+                </button>
+              </div>
+            </PauseDialog>
           )}
           {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} actions={bagActions} onClose={() => setPanel(null)} />}
           {panel === 'map' && (
@@ -688,8 +896,16 @@ export default function DeadZoneApp({ onExit }: GameProps) {
               visited={visitedList} searched={searched} total={SEARCHABLE} onClose={() => setPanel(null)} />
           )}
           {panel === 'note' && note && <NoteDialog note={note} onClose={() => setPanel(null)} />}
-          {over && <DeathDialog {...over} onRestart={start} onQuit={toMenu} />}
+          {over && !confirm && <DeathDialog {...over} lastSave={saveStatus.at} onLoad={() => void continueLatest()} onRestart={askNew} onQuit={toMenu} />}
         </>
+      )}
+      {confirm === 'new' && (
+        <ConfirmDialog title="새 탐험을 시작할까요?" confirmLabel="지우고 새로 시작" onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
+          body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${playedText(saveInfo.data.time.played)} 버팀)` : ''}이 지워집니다. 되돌릴 수 없습니다.`} />
+      )}
+      {confirm === 'clear' && (
+        <ConfirmDialog title="저장을 지울까요?" confirmLabel="저장 지우기" onConfirm={() => void confirmClear()} onCancel={() => setConfirm(null)}
+          body="이 브라우저에 저장된 탐험이 지워집니다. 되돌릴 수 없습니다." />
       )}
     </main>
   );
@@ -724,6 +940,57 @@ function NeedMeter({ label, icon, value }: { label: string; icon: React.ReactNod
       <div className="dz-need-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><i style={{ width: `${value}%` }} /></div>
       <b>{value}</b>
     </div>
+  );
+}
+
+/**
+ * 처음 화면의 세이브 카드: 저장된 탐험의 요약(어디서, 얼마나 버텼는지, 언제 저장했는지)과 지우기.
+ * 읽을 수 없거나 더 새 버전의 저장이면 그렇다고 알린다. 저장이 아예 막힌 브라우저면 미리 알린다.
+ */
+function SaveCard({ info, onClear }: { info: SaveInfo; onClear: () => void }) {
+  if (info.status === 'checking') return null;
+  if (info.status === 'none') {
+    return info.persistent === false
+      ? <p className="dz-savecard" data-tone="warn"><WarningCircleIcon size={22} weight="bold" aria-hidden="true" /><span><b>이 브라우저는 저장을 막고 있어요</b>탭을 닫으면 진행이 사라집니다. 시크릿 모드라면 일반 창에서 열어 주세요.</span></p>
+      : null;
+  }
+  const clear = <button type="button" className="dz-link" onClick={onClear}>저장 지우기</button>;
+  if (info.status === 'ok') {
+    const s = summarize(info.data);
+    return (
+      <div className="dz-savecard">
+        <FloppyDiskIcon size={22} weight="bold" aria-hidden="true" />
+        <p>
+          <b>저장된 탐험 · {s.zone}</b>
+          {playedText(s.played)} 버팀 · 체력 {s.health} · 가방 {s.items}칸
+          <small>{savedAtText(s.savedAt)} 저장{info.recovered ? ' · 손상된 저장 대신 바로 전 저장을 불러옴' : ''}</small>
+        </p>
+        {clear}
+      </div>
+    );
+  }
+  return (
+    <div className="dz-savecard" data-tone="warn">
+      <WarningCircleIcon size={22} weight="bold" aria-hidden="true" />
+      {info.status === 'future'
+        ? <p><b>더 새 버전의 게임에서 만든 저장입니다</b>페이지를 새로고침해 최신 게임을 받아 주세요. 지금 버전에서는 이 저장을 덮어쓰지 않습니다.</p>
+        : <p><b>저장을 읽을 수 없습니다</b>저장 데이터가 손상되었습니다. 새 탐험을 시작하면 새로 저장합니다.</p>}
+      {clear}
+    </div>
+  );
+}
+
+/** 계기판 오른쪽 위(미니맵 아래)의 저장 표시: 저장 중, 마지막 저장 시각, 실패. 저장한 적이 없으면 숨긴다. */
+function SaveChip({ status }: { status: SaveStatus }) {
+  if (status.state === 'idle' && !status.at) return null;
+  const bad = status.state === 'failed' || status.state === 'blocked';
+  const label = status.state === 'saving' ? '저장 중…' : status.state === 'failed' ? '저장 실패' : status.state === 'blocked' ? '저장 꺼짐'
+    : status.at ? `저장 ${savedAtText(status.at)}` : '';
+  return (
+    <p className="dz-save" data-state={status.state} role="status" aria-live="polite">
+      {bad ? <WarningCircleIcon size={14} weight="bold" aria-hidden="true" /> : <FloppyDiskIcon size={14} weight="bold" aria-hidden="true" />}
+      <span>{label}</span>
+    </p>
   );
 }
 

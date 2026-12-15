@@ -99,6 +99,28 @@
 .dz-keys dd { margin: 0; color: var(--dz-muted); font-size: 13px; }
 .dz-build { margin: 18px 0 0; color: var(--dz-muted); font-size: 12px; line-height: 1.6; }
 
+/* ── 세이브(5단계): 처음 화면의 저장 카드, 알림 한 줄, 글자 버튼 */
+.dz-savecard {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: start; gap: 4px 12px;
+  margin: 22px 0 0; padding: 12px 14px; border: 1px solid var(--dz-line); border-left: 2px solid var(--dz-accent); border-radius: 2px;
+  background: rgba(17, 19, 17, .62); color: var(--dz-muted); font-size: 13px; line-height: 1.55;
+}
+.dz-savecard > svg { margin-top: 1px; color: var(--dz-accent); }
+.dz-savecard p, .dz-savecard > span { margin: 0; }
+.dz-savecard b { display: block; color: var(--dz-ink); font-size: 14px; }
+.dz-savecard small { display: block; margin-top: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.dz-savecard[data-tone='warn'] { border-left-color: var(--dz-danger); }
+.dz-savecard[data-tone='warn'] > svg { color: #e0644a; }
+/* p 하나로 된 경고(저장이 막힌 브라우저): 아이콘과 글을 한 줄에. */
+p.dz-savecard { grid-template-columns: auto 1fr; }
+.dz-link {
+  align-self: center; min-height: 44px; padding: 0 4px; border: 0; background: none;
+  color: var(--dz-muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px;
+}
+.dz-link:hover { color: var(--dz-ink); }
+.dz-menu-note { margin: 12px 0 0; color: #f0d39a; font-size: 13px; }
+.dz-primary:disabled { opacity: .55; cursor: progress; }
+
 /* ── 플레이 HUD: 왼쪽 위 생존 상태, 오른쪽 위 위치와 일시정지. 화면 가운데는 비운다. */
 .dz-hud {
   position: absolute; inset: 0 0 auto 0;
@@ -121,6 +143,17 @@
 .dz-mini canvas { display: block; width: 100%; height: 100%; }
 .dz-mini strong { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 5px; background: linear-gradient(0deg, rgba(14, 15, 13, .86), transparent); font-size: 12px; font-weight: 700; text-align: center; }
 .dz-mini:hover { border-color: rgba(217, 164, 65, .6); }
+/* 미니맵 아래 저장 표시: 평소엔 흐리게, 저장 중엔 깜빡이고, 실패하면 붉게. */
+.dz-mapcol { display: grid; gap: 6px; justify-items: end; }
+.dz-save {
+  display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 3px 8px; border-radius: 2px;
+  background: rgba(14, 15, 13, .66); color: var(--dz-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.dz-save svg { flex-shrink: 0; }
+.dz-save[data-state='saving'] { color: var(--dz-accent); }
+.dz-save[data-state='saving'] svg { animation: dz-saving .8s ease-in-out infinite alternate; }
+.dz-save[data-state='failed'], .dz-save[data-state='blocked'] { color: #f2a58f; box-shadow: inset 2px 0 0 var(--dz-danger); }
+@keyframes dz-saving { from { opacity: 1; } to { opacity: .25; } }
 
 /* 주운 것 알림: 계기판 밑에 쌓였다가 하나씩 사라진다. */
 .dz-feed { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -234,7 +267,11 @@
   .dz-mini { width: 108px; height: 108px; }
   .dz-mini strong { font-size: 11px; }
   .dz-prompt { top: 58%; font-size: 13px; }
+  .dz-savecard { margin-top: 16px; padding: 10px 12px; gap: 2px 10px; }
+  .dz-actions { margin-top: 18px; }
+  .dz-save { padding: 2px 6px; font-size: 10px; }
 }
+@media (prefers-reduced-motion: reduce) { .dz-save[data-state='saving'] svg { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .dz-need .dz-meter-icon { animation: none !important; } .dz-need-bar i { transition: none; } .dz-meter[data-denied] { animation: dz-denied-calm .5s linear; } .dz-hurt[data-hit] { animation-duration: .3s; } .dz-hurt[data-low] { animation: none; } .dz-meter-bar i { transition: none; } .dz-film::after { animation: none; } .dz-toast { animation-name: dz-toast-fade; } }
 @keyframes dz-toast-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
@@ -308,6 +345,17 @@
 .dz-death-stats dt { color: var(--dz-muted, #a19e92); font-size: 12px; }
 .dz-death-stats dd { margin: 4px 0 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* 저장(5단계): 일시정지 창의 저장 줄, 쓰러졌을 때 버튼 셋, 지우기 확인 창. */
+.dz-pause-save { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(228, 225, 214, .12); }
+.dz-pause-save p { margin: 0; color: var(--dz-muted, #a19e92); font-size: 13px; font-variant-numeric: tabular-nums; }
+.dz-pause-save button { min-height: 44px; padding: 0 16px; font-size: 14px; }
+.dz-pause-save button:disabled { opacity: .45; cursor: not-allowed; }
+.dz-death .dz-dialog-actions { flex-wrap: wrap; }
+.dz-confirm { --kit-dialog-width: 400px; }
+.dz-confirm p { margin: 10px 0 0; color: var(--dz-muted, #a19e92); font-size: 14px; line-height: 1.6; }
+.dz-danger { border: 0; background: #b5452f; color: #f6ece6; }
+.dz-danger:hover { background: #c9523a; }
+
 .dz-note { --kit-dialog-width: 420px; }
 .dz-note-body { margin: 14px 0 0; padding: 16px 18px; border-radius: 2px; background: #d8d2c0; color: #2b2a24; font-size: 15px; line-height: 1.8; white-space: pre-line; transform: rotate(-.6deg); }
 
@@ -317,5 +365,8 @@
   .dz-slot { min-height: 64px; }
   .dz-item-actions button { flex: 1 1 40%; padding: 0 10px; }
   .dz-item-actions .dz-close { margin-left: 0; }
+  .dz-death .dz-dialog-actions button, .dz-confirm .dz-dialog-actions button { flex: 1 1 40%; min-height: 44px; padding: 0 10px; }
+  .dz-death .dz-dialog-actions .dz-primary { flex-basis: 100%; order: -1; }
+  .dz-pause-save button { flex: 1 1 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-feed li { animation-name: dz-toast-fade; } }

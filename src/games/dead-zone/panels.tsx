@@ -8,6 +8,7 @@ import type { Player } from './engine';
 import { canUse, effectText, type Equipment } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId } from './items';
 import type { Note } from './loot';
+import { savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
 
 /**
@@ -182,14 +183,24 @@ export function NoteDialog({ note, onClose }: { note: Note; onClose: () => void 
   );
 }
 
-/** 쓰러졌을 때. 원인과 이번 탐험의 기록을 보여 주고, 쉘터에서 다시 시작하거나 처음 화면으로 간다. */
-export function DeathDialog({ cause, seconds, kills, searched, onRestart, onQuit }: { cause: string; seconds: number; kills: number; searched: number; onRestart: () => void; onQuit: () => void }) {
+/**
+ * 쓰러졌을 때. 원인과 이번 탐험의 기록을 보여 준다. 저장이 있으면 마지막 저장에서 다시 하거나(기획 5.3
+ * "마지막 쉘터 또는 체크포인트에서 재시작") 새 탐험을 고른다. 저장이 없으면 쉘터에서 새로 시작한다.
+ */
+export function DeathDialog({ cause, seconds, kills, searched, lastSave, onLoad, onRestart, onQuit }: {
+  cause: string; seconds: number; kills: number; searched: number;
+  /** 마지막으로 저장한 때(ms). 없으면 null. */
+  lastSave: number | null;
+  onLoad: () => void; onRestart: () => void; onQuit: () => void;
+}) {
   const titleId = useId();
   const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
   return (
     <GameDialog labelledBy={titleId} onClose={onQuit} dismissible={false} className="dz-dialog dz-death">
       <h2 id={titleId}>쓰러졌다</h2>
-      <p className="dz-death-cause">{cause}에게 당했다. 다시 시작하면 가방과 지도는 처음부터다.</p>
+      <p className="dz-death-cause">
+        {cause}에게 당했다. {lastSave ? `마지막 저장(${savedAtText(lastSave)})에서 다시 하면 그 뒤에 얻은 것은 잃는다.` : '다시 시작하면 가방과 지도는 처음부터다.'}
+      </p>
       <dl className="dz-death-stats">
         <div><dt>버틴 시간</dt><dd>{m}분 {String(s).padStart(2, '0')}초</dd></div>
         <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
@@ -197,7 +208,27 @@ export function DeathDialog({ cause, seconds, kills, searched, onRestart, onQuit
       </dl>
       <div className="dz-dialog-actions">
         <button type="button" className="dz-secondary" onClick={onQuit}>처음 화면으로</button>
-        <button type="button" className="dz-primary" onClick={onRestart} data-kit-autofocus="">쉘터에서 다시 시작</button>
+        {lastSave ? (
+          <>
+            <button type="button" className="dz-secondary" onClick={onRestart}>새 탐험</button>
+            <button type="button" className="dz-primary" onClick={onLoad} data-kit-autofocus="">마지막 저장에서 다시</button>
+          </>
+        ) : <button type="button" className="dz-primary" onClick={onRestart} data-kit-autofocus="">쉘터에서 다시 시작</button>}
+      </div>
+    </GameDialog>
+  );
+}
+
+/** 되돌릴 수 없는 일(저장 지우기)을 하기 전에 묻는다. 처음 초점은 "취소"에 둔다. */
+export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }: { title: string; body: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {
+  const titleId = useId();
+  return (
+    <GameDialog labelledBy={titleId} onClose={onCancel} className="dz-dialog dz-confirm">
+      <h2 id={titleId}>{title}</h2>
+      <p>{body}</p>
+      <div className="dz-dialog-actions">
+        <button type="button" className="dz-secondary" onClick={onCancel} data-kit-autofocus="">취소</button>
+        <button type="button" className="dz-danger" onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </GameDialog>
   );

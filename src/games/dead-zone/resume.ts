@@ -1,0 +1,19 @@
+import { safeGetItem } from '../../shared/storage';
+
+/** saveStore.ts의 MARKER_KEY와 같다(허브가 게임 코드를 모두 받지 않고 열쇠만 보게 따로 적는다). */
+export const RESUME_KEY = 'arcade:dead-zone:save';
+
+/**
+ * 허브의 "이어하기" 라벨. 세이브 전체는 IndexedDB에 있고, 저장할 때마다 localStorage에 요약을 남긴다.
+ * 요약이 깨졌으면 라벨 없이 둔다(게임을 열면 저장소를 직접 읽어 확인한다).
+ */
+export async function resumeLabel(): Promise<string | null> {
+  try {
+    const s = JSON.parse(safeGetItem(RESUME_KEY) ?? 'null') as { played?: unknown; zone?: unknown } | null;
+    if (!s || typeof s.played !== 'number' || typeof s.zone !== 'string') return null;
+    const m = Math.floor(s.played / 60);
+    return `${s.zone} · ${m ? `${m}분` : `${Math.floor(s.played)}초`} 버팀`;
+  } catch {
+    return null;
+  }
+}

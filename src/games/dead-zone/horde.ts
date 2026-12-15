@@ -68,6 +68,13 @@ export type HordeEvent =
   /** 쓰러진 좀비가 무언가를 떨어뜨렸다(걸을 수 있는 자리로 옮긴 위치). */
   | { type: 'drop'; z: Zombie; x: number; zz: number; items: Stack[] };
 
+/**
+ * 세이브(5단계)에 적는 좀비 한 마리. 살아 있는 것만, 자리·체력·사는 곳만 적는다. 쫓던 중이었어도
+ * 이어하면 서 있는 상태로 돌아온다(가까이 있으면 금방 다시 알아챈다). 시체는 적지 않는다.
+ */
+export interface SavedZombie { id: number; kind: ZombieKind; x: number; z: number; facing: number; health: number; home: { x: number; z: number; r: number } }
+export interface HordeState { kills: number; nextId: number; zombies: SavedZombie[] }
+
 export class Horde {
   readonly zombies: Zombie[] = [];
   readonly noise = new NoiseBus();
@@ -113,6 +120,31 @@ export class Horde {
         if (this.alive().length >= count) break;
         if (this.canSpawnAt(sp, px, pz)) this.spawnAt(sp, out);
       }
+  }
+
+  /** 세이브에 적을 상태. */
+  exportState(): HordeState {
+    return {
+      kills: this.kills, nextId: this.nextId,
+      zombies: this.alive().map(z => ({ id: z.id, kind: z.kind, x: z.x, z: z.z, facing: z.facing, health: z.health, home: { ...z.home } })),
+    };
+  }
+
+  /**
+   * 세이브의 좀비를 세운다(새로 만든 무리에 부른다). 벽 속에 있으면 가까운 걸을 수 있는 자리로 옮기고,
+   * 체력은 그 종류의 최대치로 자른다.
+   */
+  importState(s: HordeState) {
+    this.zombies.length = 0;
+    for (const sz of s.zombies) {
+      const spot = this.nav.nearestWalkable(sz.x, sz.z) ?? { x: sz.x, z: sz.z };
+      const z = newZombie(sz.id, sz.kind, spot.x, spot.z, { ...sz.home }, this.rand);
+      z.facing = sz.facing;
+      z.health = Math.min(sz.health, ZOMBIE_TYPES[sz.kind].health);
+      this.zombies.push(z);
+    }
+    this.kills = s.kills;
+    this.nextId = Math.max(s.nextId, ...s.zombies.map(z => z.id + 1), 1);
   }
 
   /** 모자란 수를 화면 밖(먼 곳)에 하나 채운다. */

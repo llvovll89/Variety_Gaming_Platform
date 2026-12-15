@@ -1,0 +1,221 @@
+import { z } from 'zod';
+import { INTERACT, PLAYER } from './config';
+import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
+import { Expedition, type Bag } from './explore';
+import { Horde } from './horde';
+import { applyEquipment, type Equipment } from './inventory';
+import { ITEMS, itemInfo, type ItemId } from './items';
+import { LOOTABLES } from './loot';
+import type { NavGrid } from './nav';
+import type { World } from './world';
+import { ZOMBIE_TYPES } from './zombies';
+import { zoneAt } from './zones';
+
+/**
+ * 세이브 데이터(5단계): 무엇을 적고, 어떻게 검사하고, 옛 버전을 어떻게 올리는가. 저장소(IndexedDB·
+ * localStorage)는 saveStore.ts가 맡고, 이 파일은 three.js·브라우저를 모르는 순수 로직이라 node로 시험한다.
+ *
+ * 적는 것: 플레이어(자리·체력·스태미나·허기·갈증), 가방, 장비, 월드(뒤진 곳·남은 내용물·땅의 것·밝힌
+ * 지도·들른 구역), 좀비(살아 있는 것의 자리·체력), 게임 시간, 판 시드.
+ * 적지 않는 것: 속도·휘두르는 중·무적 시간·뒤지는 중·먹는 중(이어하면 손을 놓은 채 선다), 시체,
+ * 소리, 화면 효과. 모두 한순간의 것이라 이어할 때 없어도 어색하지 않다.
+ */
+
+/** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
+export const SAVE_VERSION = 1;
+
+// zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
+// 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
+const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.hasOwn(ITEMS, id);
+const finite = z.number().refine(Number.isFinite, '숫자가 아니다');
+const coord = finite.refine(v => Math.abs(v) <= 80, '맵 밖');
+const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId);
+/** 상자·땅의 묶음: 버린 것을 합치면 한 칸의 최대치를 넘을 수 있어 넉넉히 둔다. */
+const pile = z.object({ item: itemId, n: z.number().int().min(1).max(999) });
+/** 가방 한 칸: 그 아이템이 한 칸에 쌓이는 수까지만. */
+const slot = pile.refine(s => isItem(s.item) && s.n <= ITEMS[s.item].stack, '한 칸에 너무 많다').nullable();
+const status = z.enum(['closed', 'open', 'empty']);
+const equipOf = (which: 'weapon' | 'armor') => itemId.refine(id => isItem(id) && itemInfo(id).equip?.slot === which, '그 칸에 낄 수 없다').nullable();
+
+const zombie = z.object({
+  id: z.number().int().min(1).max(1e9),
+  kind: z.enum(['walker', 'runner']),
+  x: coord, z: coord, facing: finite,
+  health: z.number().min(1),
+  home: z.object({ x: coord, z: coord, r: z.number().min(0).max(30) }),
+});
+
+/**
+ * 쉘터(건설·수리, 다음 단계)를 위해 미리 둔 자리. 지금은 늘 비어 있다. 건설물이 생기면 이 모양에
+ * 맞춰 적고, 모양을 바꾸면 버전을 올린다.
+ */
+const structure = z.object({ id: z.string().max(64), kind: z.string().max(32), x: coord, z: coord, rot: finite, hp: z.number().min(0) });
+
+export const saveSchema = z.object({
+  version: z.literal(SAVE_VERSION),
+  /** 저장한 때(ms, Date.now()). 여러 사본 중 가장 새것을 고를 때 쓴다. */
+  savedAt: z.number().int().min(0),
+  /** 판 시드: 아직 열지 않은 상자의 내용물이 이어해도 같다. */
+  seed: z.number().int().min(0).max(2 ** 32 - 1),
+  /** 게임 시간: 이번 탐험에서 버틴 시간(초, 멈춘 동안은 세지 않는다). 낮밤이 생기면 날짜를 여기에 더한다. */
+  time: z.object({ played: z.number().min(0).max(1e8) }),
+  player: z.object({
+    x: coord, z: coord, facing: finite,
+    // 쓰러진 채로는 저장하지 않는다. 체력 0인 세이브는 잘못된 것이다.
+    health: z.number().gt(0).max(PLAYER.maxHealth),
+    stamina: z.number().min(0).max(PLAYER.maxStamina),
+    winded: z.boolean(),
+    hunger: z.number().min(0).max(100),
+    thirst: z.number().min(0).max(100),
+    warned: z.object({ hunger: z.number().int().min(0).max(4), thirst: z.number().int().min(0).max(4) }),
+  }),
+  bag: z.array(slot).length(INTERACT.bagSlots),
+  equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor') }),
+  world: z.object({
+    containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean() })).max(200),
+    drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: coord, z: coord, own: z.boolean(), status, items: z.array(pile).max(40) })).max(INTERACT.maxDrops),
+    dropCount: z.number().int().min(0).max(1e9),
+    explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
+    zones: z.array(z.string().max(40)).max(32),
+  }),
+  horde: z.object({
+    kills: z.number().int().min(0).max(1e9),
+    nextId: z.number().int().min(1).max(1e9),
+    zombies: z.array(zombie).max(40),
+  }),
+  shelter: z.object({ structures: z.array(structure).max(500) }),
+}).refine(s => s.horde.zombies.every(zz => Object.hasOwn(ZOMBIE_TYPES, zz.kind) && zz.health <= ZOMBIE_TYPES[zz.kind].health), '좀비 체력이 최대치를 넘는다')
+  .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다');
+
+export type SaveData = z.infer<typeof saveSchema>;
+
+/**
+ * 옛 버전을 한 단계 올리는 함수. MIGRATIONS[n]은 버전 n을 n+1로 바꾼다. 지금은 1이 처음 버전이라
+ * 비어 있다. 예: 2로 올릴 때 `1: old => ({ ...old, version: 2, 새칸: 기본값 })`.
+ */
+export type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
+export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+
+/**
+ * 읽은 결과. future: 이 게임보다 새 버전이 만든 것(덮어쓰면 잃으므로 저장을 막는다).
+ * outdated: 너무 옛 버전이라 올릴 길이 없다. corrupt: 깨졌거나 검사를 통과하지 못했다.
+ */
+export type ParseResult =
+  | { ok: true; data: SaveData; migrated: boolean }
+  | { ok: false; reason: 'empty' | 'corrupt' | 'future' | 'outdated' };
+
+/**
+ * 저장소에서 읽은 값(문자열이든 객체든)을 검사해 지금 버전의 세이브로 돌려준다. 옛 버전이면
+ * MIGRATIONS로 한 단계씩 올린 뒤 검사한다. 예외를 밖으로 던지지 않는다.
+ */
+export function parseSave(raw: unknown, migrations: Readonly<Record<number, Migration>> = MIGRATIONS, current = SAVE_VERSION): ParseResult {
+  if (raw === null || raw === undefined || raw === '') return { ok: false, reason: 'empty' };
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    try { value = JSON.parse(raw); } catch { return { ok: false, reason: 'corrupt' }; }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, reason: 'corrupt' };
+  let obj = value as Record<string, unknown>;
+  const version = obj.version;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 0) return { ok: false, reason: 'corrupt' };
+  if (version > current) return { ok: false, reason: 'future' };
+  let v = version;
+  try {
+    while (v < current) {
+      const up = migrations[v];
+      if (!up) return { ok: false, reason: 'outdated' };
+      obj = up(obj);
+      v++;
+      if (obj.version !== v) return { ok: false, reason: 'corrupt' };
+    }
+    // 검사 중 예외(예상 못 한 모양)도 깨진 것으로 본다. 불러오기가 게임을 멈추게 하지 않는다.
+    const parsed = saveSchema.safeParse(obj);
+    return parsed.success ? { ok: true, data: parsed.data, migrated: version !== current } : { ok: false, reason: 'corrupt' };
+  } catch { return { ok: false, reason: 'corrupt' }; }
+}
+
+/** 지금 판에서 세이브로 옮길 것. */
+export interface RunSnapshot {
+  seed: number;
+  player: Player;
+  bag: Bag;
+  eq: Equipment;
+  exp: Expedition;
+  horde: Horde;
+  played: number;
+  zones: Iterable<string>;
+}
+
+/** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
+export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
+  const p = s.player;
+  if (p.dead || p.health <= 0) return null;
+  const world = s.exp.exportState();
+  return {
+    version: SAVE_VERSION, savedAt: Math.floor(now), seed: s.seed >>> 0, time: { played: Math.max(0, s.played) },
+    player: {
+      x: p.x, z: p.z, facing: p.facing, health: p.health, stamina: p.stamina, winded: p.winded,
+      hunger: p.hunger, thirst: p.thirst, warned: { ...p.warned },
+    },
+    bag: s.bag.map(st => (st ? { item: st.item, n: st.n } : null)),
+    equipment: { weapon: s.eq.weapon, armor: s.eq.armor },
+    world: { ...world, zones: [...s.zones] },
+    horde: s.horde.exportState(),
+    shelter: { structures: [] },
+  };
+}
+
+/** 세이브에서 되살린 판. DeadZoneApp이 그대로 run에 넣는다. */
+export interface RestoredRun {
+  seed: number;
+  player: Player;
+  exp: Expedition;
+  horde: Horde;
+  eq: Equipment;
+  played: number;
+  zones: string[];
+}
+
+/** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
+export function hordeSeed(seed: number, played = 0) {
+  return (seed ^ 0x51ed ^ Math.floor(played)) >>> 0;
+}
+
+/** 검사를 통과한 세이브로 판을 되살린다. 벽 속에 서 있으면 밖으로 빼낸다. */
+export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
+  const p = newPlayer(world);
+  const sp = data.player;
+  Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned } });
+  resolveSolids(p, PLAYER.radius, grid, world.half);
+  const exp = new Expedition(LOOTABLES, data.seed, world.half);
+  data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
+  exp.importState(data.world);
+  const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
+  horde.importState(data.horde);
+  const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor };
+  applyEquipment(p, eq);
+  return { seed: data.seed, player: p, exp, horde, eq, played: data.time.played, zones: [...data.world.zones] };
+}
+
+/** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */
+export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number }
+
+export function summarize(data: SaveData): SaveSummary {
+  return {
+    version: data.version, savedAt: data.savedAt, played: data.time.played, zone: zoneAt(data.player.x, data.player.z),
+    health: Math.round(data.player.health), items: data.bag.filter(Boolean).length,
+  };
+}
+
+/** "12분 30초 버팀"처럼. */
+export function playedText(seconds: number) {
+  const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
+  return m ? `${m}분 ${String(s).padStart(2, '0')}초` : `${s}초`;
+}
+
+/** 저장 시각: 오늘이면 "14:32", 아니면 "12월 14일 14:32". */
+export function savedAtText(ms: number, now = Date.now()) {
+  const d = new Date(ms), today = new Date(now);
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return d.toDateString() === today.toDateString() ? hm : `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}`;
+}
