@@ -1,0 +1,128 @@
+import type { ItemId, Stack } from './items';
+
+/**
+ * 뒤질 수 있는 곳(기획 문서 7장)과 구역별 보상표. three.js를 모르는 데이터다.
+ * 그림은 art/loot.ts가, 뒤지는 규칙은 explore.ts가 맡는다.
+ *
+ * 2단계는 건물 안에 들어가지 않으므로(기획 3.3 "외부에서 상호작용 가능한 파밍 지점") 모두 건물
+ * 바깥에 있다: 집 밖에 내놓은 냉장고, 현관 옆 수납함, 차 트렁크, 편의점 앞 냉동고, 창고 문 등.
+ */
+export type LootKind =
+  | 'footlocker' | 'notice' | 'shedDoor' | 'fridge' | 'deckbox' | 'duffel' | 'military'
+  | 'trunk' | 'vanDoors' | 'luggage' | 'freezer' | 'rack' | 'counter' | 'pallet' | 'toolbox';
+
+export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'military' | 'survivor';
+
+export interface Note { title: string; body: string }
+
+export interface Lootable {
+  /** 고유 ID. 세이브와 업적이 이 값으로 가리킨다. */
+  id: string;
+  kind: LootKind;
+  /** 안내에 보이는 이름. */
+  name: string;
+  /** 손이 닿는 상자(가운데·폭·깊이). 이 상자에서 INTERACT.reach 안에 서면 뒤질 수 있다. */
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  /** 손을 뻗는 쪽(바깥을 향한 방향, 라디안. 0 = 남쪽 +z, π/2 = 동쪽 +x). 그림의 방향도 이것으로 정한다. */
+  face: number;
+  /** true면 이 상자가 그대로 몸을 막는다(냉장고·궤짝). 바닥의 가방이나 차 트렁크처럼 이미 다른 것이 막는 곳은 false. */
+  solid?: boolean;
+  table?: TableId;
+  /** 표와 상관없이 늘 들어 있는 것(쉘터 기본 보급, 열쇠). */
+  guaranteed?: Stack[];
+  /** 잠겨 있으면 이 아이템이 가방에 있어야 열린다. */
+  locked?: ItemId;
+  /** 읽을 거리(게시판 쪽지). 있으면 뒤지지 않고 읽는다. */
+  note?: Note;
+  /** 차 트렁크·뒷문: 그 차의 색 번호(PALETTE.car). 열린 문짝을 차와 같은 색으로 칠한다. */
+  paint?: number;
+}
+
+interface Entry { item: ItemId; weight: number; n: [number, number] }
+interface Table { rolls: [number, number]; entries: Entry[] }
+
+/**
+ * 구역마다 나오는 것이 다르다(기획 3.1: 주택가는 식량·생활용품, 상업지구는 식량·물·공구).
+ * 위험한 곳(물탱크 탑의 군용 상자)일수록 귀한 것이 나온다.
+ */
+export const TABLES: Record<TableId, Table> = {
+  shelter: { rolls: [1, 2], entries: [{ item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
+  house: { rolls: [1, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'soda', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  kitchen: { rolls: [1, 3], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 2] }] },
+  car: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  travel: { rolls: [2, 3], entries: [{ item: 'cloth', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
+  store: { rolls: [2, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'soda', weight: 3, n: [1, 3] }, { item: 'water', weight: 3, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
+  storeBack: { rolls: [2, 3], entries: [{ item: 'planks', weight: 2, n: [2, 4] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'canned', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  tools: { rolls: [2, 3], entries: [{ item: 'scrap', weight: 3, n: [2, 4] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  military: { rolls: [2, 3], entries: [{ item: 'medkit', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [2, 3] }, { item: 'canned', weight: 2, n: [2, 3] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 2] }] },
+  survivor: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
+};
+
+const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;
+
+/** 월드의 뒤질 곳. 좌표는 world.ts와 같은 기준(x 동쪽, z 남쪽, m). */
+export const LOOTABLES: Lootable[] = [
+  // ── 쉘터 마당: 처음 손에 쥐는 보급과, 다음 갈 곳을 알려 주는 쪽지
+  { id: 'shelter-locker', kind: 'footlocker', name: '쉘터 보급 궤짝', x: -26.6, z: 36.2, w: 1.1, d: 0.6, face: SOUTH, solid: true, table: 'shelter', guaranteed: [{ item: 'water', n: 2 }, { item: 'bandage', n: 1 }] },
+  {
+    id: 'shelter-notice', kind: 'notice', name: '쉘터 게시판', x: -33.4, z: 35.6, w: 0.7, d: 0.25, face: SOUTH, solid: true,
+    note: { title: '게시판에 꽂힌 쪽지', body: '남동쪽 집 뒤 공구 창고는 잠가 뒀다. 열쇠는 북동쪽 편의점 계산대 밑에 두고 왔다.\n밤에는 불을 끄고, 문은 두 번 잠글 것.\n— 먼저 떠난 사람' },
+  },
+  { id: 'yard-shed', kind: 'shedDoor', name: '마당 창고', x: -34.2, z: 23.85, w: 1.2, d: 0.5, face: SOUTH, table: 'shelter' },
+  // ── 북서 주택가: 생활용품, 무너진 담 옆에 쓰러진 사람의 짐, 탑 아래 군용 상자
+  { id: 'nw-fridge', kind: 'fridge', name: '버려진 냉장고', x: -13.9, z: -15.6, w: 0.8, d: 0.75, face: EAST, solid: true, table: 'kitchen' },
+  { id: 'nw-deckbox', kind: 'deckbox', name: '현관 옆 수납함', x: -32.5, z: -14, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'house' },
+  { id: 'nw-duffel', kind: 'duffel', name: '쓰러진 사람의 배낭', x: -28.6, z: -12.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
+  { id: 'tower-crate', kind: 'military', name: '군용 보급 상자', x: -31.1, z: -31.6, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'military' },
+  // ── 큰길: 버려진 차와 피난 버스의 짐
+  { id: 'crash-trunk', kind: 'trunk', name: '사고 차 트렁크', x: 6.75, z: -6, w: 0.6, d: 1.8, face: WEST, table: 'car', paint: 4 },
+  { id: 'south-trunk', kind: 'trunk', name: '세워 둔 차 트렁크', x: 2.2, z: 17.45, w: 1.8, d: 0.6, face: SOUTH, table: 'car', paint: 3 },
+  { id: 'van-doors', kind: 'vanDoors', name: '승합차 뒷문', x: 11.1, z: -2, w: 0.6, d: 2, face: WEST, table: 'car', paint: 0 },
+  { id: 'bus-luggage', kind: 'luggage', name: '버스 옆 여행 가방', x: 1.1, z: -21.8, w: 0.9, d: 0.6, face: EAST, table: 'travel' },
+  { id: 'site-toolbox', kind: 'toolbox', name: '공사장 공구함', x: 30.8, z: 3.6, w: 0.7, d: 0.4, face: SOUTH, table: 'tools' },
+  // ── 북동 상가: 식량과 물, 계산대 밑 열쇠
+  { id: 'store-freezer', kind: 'freezer', name: '가게 앞 냉동고', x: 31.8, z: -30.7, w: 1.6, d: 0.8, face: SOUTH, solid: true, table: 'store' },
+  { id: 'store-rack', kind: 'rack', name: '쓰러진 진열대', x: 20.8, z: -30.8, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'store' },
+  { id: 'store-counter', kind: 'counter', name: '계산대(문 안쪽)', x: 26, z: -31.25, w: 1.6, d: 0.5, face: SOUTH, table: 'store', guaranteed: [{ item: 'shedKey', n: 1 }] },
+  { id: 'store-pallet', kind: 'pallet', name: '뒷마당 짐 더미', x: 37.6, z: -34, w: 1.3, d: 1.2, face: EAST, table: 'storeBack' },
+  // ── 남동 주택가: 잠긴 공구 창고(열쇠는 편의점에)
+  { id: 'se-fridge', kind: 'fridge', name: '마당의 냉장고', x: 23.4, z: 22.3, w: 0.75, d: 0.8, face: EAST, solid: true, table: 'kitchen' },
+  { id: 'se-deckbox', kind: 'deckbox', name: '현관 앞 수납함', x: 35.4, z: 24.2, w: 1.2, d: 0.6, face: SOUTH, solid: true, table: 'house' },
+  { id: 'se-shed', kind: 'shedDoor', name: '공구 창고', x: 38.7, z: 36, w: 1.2, d: 0.5, face: SOUTH, table: 'tools', locked: 'shedKey', guaranteed: [{ item: 'wrench', n: 1 }] },
+  { id: 'tree-duffel', kind: 'duffel', name: '나무 밑 배낭', x: 11.6, z: 33.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
+];
+
+/** 뒤질 수 있는(읽을 거리가 아닌) 곳의 수. 업적·지도의 "조사한 곳"이 센다. */
+export const SEARCHABLE = LOOTABLES.filter(l => !l.note).length;
+
+/**
+ * 상자 하나의 내용물을 굴린다. 같은 판(seed)에서는 같은 상자가 늘 같은 것을 준다(기획 7.2:
+ * 재현 가능한 시드). 같은 아이템이 두 번 나오면 한 묶음으로 합친다.
+ */
+export function rollLoot(l: Lootable, rand: () => number): Stack[] {
+  const out: Stack[] = (l.guaranteed ?? []).map(s => ({ ...s }));
+  const table = l.table ? TABLES[l.table] : null;
+  if (table) {
+    const [lo, hi] = table.rolls;
+    const rolls = lo + Math.floor(rand() * (hi - lo + 1));
+    const total = table.entries.reduce((sum, e) => sum + e.weight, 0);
+    for (let i = 0; i < rolls; i++) {
+      let pick = rand() * total;
+      const e = table.entries.find(en => (pick -= en.weight) < 0) ?? table.entries[table.entries.length - 1];
+      const n = e.n[0] + Math.floor(rand() * (e.n[1] - e.n[0] + 1));
+      const same = out.find(s => s.item === e.item);
+      if (same) same.n += n; else out.push({ item: e.item, n });
+    }
+  }
+  return out;
+}
+
+/** 문자열을 32비트 수로(상자마다 다른 난수 시작점). */
+export function hashId(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}

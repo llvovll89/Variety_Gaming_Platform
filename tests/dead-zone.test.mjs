@@ -8,6 +8,9 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/config.ts';
   export * from './src/games/dead-zone/zones.ts';
   export { meta } from './src/games/dead-zone/meta.ts';
+  export * from './src/games/dead-zone/loot.ts';
+  export * from './src/games/dead-zone/explore.ts';
+  export { ITEMS } from './src/games/dead-zone/items.ts';
 `);
 
 const world = G.buildWorld();
@@ -164,4 +167,160 @@ test('letting go of a diagonal does not snap to one axis for a frame', () => {
   // 반대 방향으로 꺾는 것은 미루지 않는다.
   latch.update(1, 1, f);
   assert.deepEqual(latch.update(-1, 0, f), { x: -1, y: 0 });
+});
+
+
+// ── 2단계: 뒤지기·가방·지도
+
+const lootById = id => G.LOOTABLES.find(l => l.id === id);
+/** 뒤질 곳 옆에 서서 F를 누르고, 다 될 때까지 가만히 있는다. */
+function searchAt(exp, l) {
+  const spot = standSpot(l);
+  const begun = exp.begin(spot.x, spot.z);
+  if (!begun || begun.result !== 'started') return begun;
+  let ev = null;
+  for (let t = 0; t < 5 && !ev; t += 1 / 60) ev = exp.tick(1 / 60, spot.x, spot.z, false);
+  return ev;
+}
+/** 손이 닿는 쪽(face) 바로 앞. */
+function standSpot(l) {
+  const half = Math.abs(Math.sin(l.face)) > 0.5 ? l.w / 2 : l.d / 2;
+  const out = half + G.PLAYER.radius + 0.1;
+  return { x: l.x + Math.sin(l.face) * out, z: l.z + Math.cos(l.face) * out };
+}
+
+test('every place to search can be walked to from the shelter and reached by hand', () => {
+  // 0.5m 격자에서 몸이 들어가는 칸을 쉘터에서부터 넓혀 간다.
+  const step = 0.5, h = world.half, n = Math.round((2 * h) / step) + 1;
+  const free = (x, z) => !grid.near(x, z, 1).some(s => inside(s, x, z, G.PLAYER.radius));
+  const idx = (i, j) => i * n + j;
+  const seen = new Uint8Array(n * n);
+  const toCell = v => Math.round((v + h) / step);
+  const queue = [[toCell(world.spawn.x), toCell(world.spawn.z)]];
+  seen[idx(...queue[0])] = 1;
+  while (queue.length) {
+    const [i, j] = queue.pop();
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= n || b >= n || seen[idx(a, b)]) continue;
+      if (!free(-h + a * step, -h + b * step)) continue;
+      seen[idx(a, b)] = 1;
+      queue.push([a, b]);
+    }
+  }
+  for (const l of G.LOOTABLES) {
+    let ok = false;
+    for (let i = 0; i < n && !ok; i++) for (let j = 0; j < n && !ok; j++) {
+      if (!seen[idx(i, j)]) continue;
+      const x = -h + i * step, z = -h + j * step;
+      ok = Math.hypot(Math.max(Math.abs(x - l.x) - l.w / 2, 0), Math.max(Math.abs(z - l.z) - l.d / 2, 0)) <= G.INTERACT.reach;
+    }
+    assert.ok(ok, `${l.id} can be reached`);
+    assert.ok(free(standSpot(l).x, standSpot(l).z), `${l.id} has room to stand on its open side`);
+  }
+});
+
+test('the things you search do not sit inside walls, cars or each other', () => {
+  const ids = new Set(G.LOOTABLES.map(l => l.id));
+  assert.equal(ids.size, G.LOOTABLES.length, 'ids are unique');
+  const bodies = world.solids.filter(s => s.kind === 'loot');
+  assert.equal(bodies.length, G.LOOTABLES.filter(l => l.solid).length, 'solid ones block the way');
+  for (const b of bodies) for (const s of world.solids) {
+    if (s === b) continue;
+    const ex = s.r ?? (s.w ?? 0) / 2, ez = s.r ?? (s.d ?? 0) / 2;
+    const overlap = Math.abs(b.x - s.x) < b.w / 2 + ex - 0.01 && Math.abs(b.z - s.z) < b.d / 2 + ez - 0.01;
+    assert.ok(!overlap, `loot at ${b.x},${b.z} overlaps ${s.kind} at ${s.x},${s.z}`);
+  }
+  assert.ok(!world.solids.some(s => s.kind === 'loot' && inside(s, world.spawn.x, world.spawn.z, G.PLAYER.radius + 0.5)));
+  // 흩어 놓은 나무·바위와 바닥 장식이 뒤질 물건(바닥의 가방 포함) 위에 얹히지 않는다.
+  for (const l of G.LOOTABLES) {
+    const on = (x, z) => Math.abs(x - l.x) < l.w / 2 + 0.2 && Math.abs(z - l.z) < l.d / 2 + 0.2;
+    assert.ok(!world.solids.some(s => ['tree', 'pine', 'rock'].includes(s.kind) && Math.abs(s.x - l.x) < l.w / 2 + (s.r ?? 0) && Math.abs(s.z - l.z) < l.d / 2 + (s.r ?? 0)), `${l.id} is clear of trees`);
+    assert.ok(!world.decals.some(d => on(d.x, d.z)), `${l.id} has no clutter on it`);
+  }
+});
+
+test('the bag stacks what it can and hands back what does not fit', () => {
+  const bag = G.newBag(3);
+  let r = G.addToBag(bag, [{ item: 'water', n: 7 }]);
+  assert.deepEqual(r, { added: [{ item: 'water', n: 7 }], left: [] });
+  assert.deepEqual(bag, [{ item: 'water', n: 5 }, { item: 'water', n: 2 }, null], 'a stack holds five, the rest starts a new slot');
+  r = G.addToBag(bag, [{ item: 'water', n: 2 }, { item: 'medkit', n: 1 }, { item: 'scrap', n: 4 }]);
+  assert.deepEqual(r.added, [{ item: 'water', n: 2 }, { item: 'medkit', n: 1 }], 'water tops up the open stack first');
+  assert.deepEqual(r.left, [{ item: 'scrap', n: 4 }], 'no slot left for the scrap');
+  assert.equal(G.countItem(bag, 'water'), 9);
+});
+
+test('searching takes a moment of standing still, and walking away stops it', () => {
+  const exp = new G.Expedition(G.LOOTABLES, 7, world.half);
+  const box = lootById('shelter-locker'), spot = standSpot(box);
+  assert.equal(exp.target(spot.x, spot.z)?.loot.id, 'shelter-locker');
+  assert.equal(exp.target(spot.x + 3, spot.z), null, 'out of reach');
+  assert.equal(exp.begin(spot.x, spot.z).result, 'started');
+  assert.equal(exp.tick(0.5, spot.x, spot.z, false), null, 'not done yet');
+  assert.equal(exp.tick(0.1, spot.x + 0.2, spot.z, false), null, 'sliding to a stop after letting go is fine');
+  assert.equal(exp.tick(0.1, spot.x, spot.z, true).type, 'cancelled', 'pressing a move key cancels');
+  assert.equal(exp.status('shelter-locker'), 'closed', 'nothing taken');
+  const ev = searchAt(exp, box);
+  assert.equal(ev.type, 'looted');
+  assert.ok(ev.added.some(s => s.item === 'water' && s.n >= 2), 'the shelter always keeps water');
+  assert.equal(exp.status('shelter-locker'), 'empty');
+  assert.equal(exp.target(spot.x, spot.z), null, 'an emptied box is no longer offered');
+  assert.equal(exp.searched(), 1);
+});
+
+test('the same run always finds the same things, another run may not', () => {
+  const contents = seed => {
+    const exp = new G.Expedition(G.LOOTABLES, seed, world.half);
+    return G.LOOTABLES.filter(l => !l.note && !l.locked).map(l => searchAt(exp, l)?.added ?? []);
+  };
+  assert.deepEqual(contents(11), contents(11));
+  const runs = new Set([1, 2, 3, 4, 5].map(seed => JSON.stringify(contents(seed))));
+  assert.ok(runs.size > 1, 'the seed changes what is inside');
+  for (const id of Object.keys(G.TABLES)) for (const e of G.TABLES[id].entries) assert.ok(G.ITEMS[e.item], `${id} lists a real item`);
+});
+
+test('the note points to the key, and the key opens the locked tool shed', () => {
+  const exp = new G.Expedition(G.LOOTABLES, 3, world.half);
+  const notice = lootById('shelter-notice'), shed = lootById('se-shed'), counter = lootById('store-counter');
+  assert.equal(searchAt(exp, notice).type, 'read');
+  assert.match(notice.note.body, /편의점 계산대/);
+  const locked = exp.begin(standSpot(shed).x, standSpot(shed).z);
+  assert.equal(locked.result, 'locked', 'no key yet');
+  assert.equal(exp.status('se-shed'), 'closed');
+  assert.ok(searchAt(exp, counter).added.some(s => s.item === 'shedKey'), 'the key is under the counter');
+  assert.equal(exp.target(standSpot(shed).x, standSpot(shed).z).action, 'unlock');
+  const ev = searchAt(exp, shed);
+  assert.equal(ev.type, 'looted');
+  assert.equal(ev.unlocked, true);
+  assert.ok(ev.added.some(s => s.item === 'wrench'));
+});
+
+test('a full bag leaves the rest in the box, which stays open to come back to', () => {
+  const exp = new G.Expedition(G.LOOTABLES, 5, world.half);
+  exp.bag.fill(null);
+  for (let i = 0; i < exp.bag.length; i++) exp.bag[i] = { item: 'medkit', n: 1 };
+  const ev = searchAt(exp, lootById('shelter-locker'));
+  assert.deepEqual(ev.added, []);
+  assert.ok(ev.left.length > 0);
+  assert.equal(exp.status('shelter-locker'), 'open');
+  exp.bag[0] = null; exp.bag[1] = null; exp.bag[2] = null; exp.bag[3] = null;
+  const again = searchAt(exp, lootById('shelter-locker'));
+  assert.ok(again.added.length > 0, 'coming back with room takes the rest');
+});
+
+test('standing somewhere lights up the map around you and nowhere else', () => {
+  const exp = new G.Expedition(G.LOOTABLES, 1, world.half);
+  assert.equal(exp.isExplored(world.spawn.x, world.spawn.z), false);
+  assert.equal(exp.explore(world.spawn.x, world.spawn.z), true);
+  assert.equal(exp.explore(world.spawn.x, world.spawn.z), false, 'nothing new the second time');
+  assert.equal(exp.isExplored(world.spawn.x, world.spawn.z), true);
+  assert.equal(exp.isExplored(world.spawn.x + 10, world.spawn.z), true, 'within the reveal radius');
+  assert.equal(exp.isExplored(30, -30), false, 'the store is still dark');
+});
+
+test('the search achievements can all be earned in one run', () => {
+  const goals = G.meta.achievements.filter(a => a.rule.kind === 'progress' && a.rule.key === 'searched').map(a => a.rule.atLeast);
+  assert.ok(goals.length && Math.max(...goals) <= G.SEARCHABLE);
+  assert.ok(G.meta.achievements.some(a => a.rule.kind === 'progress' && a.rule.key === 'unlocked'));
 });

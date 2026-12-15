@@ -8,6 +8,9 @@ import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt }
 import { clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { barrel, barrier, bin, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
+import { LootLayer } from './art/loot';
+import type { LootStatus } from './explore';
+import type { Lootable } from './loot';
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체. */
 const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed']);
@@ -34,9 +37,10 @@ export class DeadZoneScene {
   private width = 0;
   private height = 0;
   private placed = false;
+  private readonly loot: LootLayer;
   private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number }[] = [];
 
-  constructor(canvas: HTMLCanvasElement, world: World) {
+  constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[]) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     // 휴대폰의 높은 화면 배율을 다 쓰면 픽셀 수가 너무 많다.
@@ -87,6 +91,7 @@ export class DeadZoneScene {
     this.scene.add(mergeStatic(statics));
     buildNature(this.scene, world.solids, world.half);
     buildDecals(this.scene, world.decals, this.surface);
+    this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
 
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
@@ -114,7 +119,7 @@ export class DeadZoneScene {
       case 'rubble': rubble(g, s); break;
       case 'bin': bin(g, s); break;
       case 'woodpile': woodpile(g, s); break;
-      case 'tree': case 'pine': case 'rock': break;
+      case 'tree': case 'pine': case 'rock': case 'loot': break;
     }
   }
 
@@ -164,6 +169,10 @@ export class DeadZoneScene {
     return g;
   }
 
+  /** 뒤질 곳의 상태(닫힘·열림·비움)와, 지금 손이 닿는 곳(바닥 고리). */
+  setLoot(id: string, status: LootStatus) { this.loot.setStatus(id, status); }
+  setLootFocus(id: string | null) { this.loot.setFocus(id); }
+
   /** 화면 좌표(캔버스 기준 px)가 가리키는 바닥 지점. 하늘을 가리키면 null. */
   pick(px: number, py: number): { x: number; z: number } | null {
     if (!this.width || !this.height) return null;
@@ -206,6 +215,7 @@ export class DeadZoneScene {
     this.sun.target.position.set(this.focus.x, 0, this.focus.z);
 
     this.fadeOccluders(player.x, player.z, dt);
+    this.loot.update(dt);
     this.reticle.visible = !!aim;
     if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
 
