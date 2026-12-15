@@ -29,6 +29,7 @@ export const SEAL: Record<string, string> = {
   pillars: '柱', troy: '馬', archers: '箭',
   fish: '魚', crane: '鶴', snake: '蛇', square: '方',
   wine: '酒', heroes: '英', alliance: '盟',
+  eastwind: '風', feint: '苦', changban: '坂',
 };
 export const sealColor = (key: string) => (key in FACTIONS ? FACTIONS[key as keyof typeof FACTIONS].color : key === 'risky' ? '#b8322a' : '#6b4a2e');
 

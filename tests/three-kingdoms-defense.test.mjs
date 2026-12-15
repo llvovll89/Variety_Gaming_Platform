@@ -2198,3 +2198,33 @@ test('chapter 3 is 60 waves of Cao Cao\'s northern army: Zhang He at Changban, Z
   assert.deepEqual(D.bossesOf(60, 'easy', 2), ['dongzhuo']);
   assert.equal(D.factionOf(65, 1).id, 'yuan');
 });
+
+test('chapter 3 events happen only in chapter 3', () => {
+  const stand = (chapter, ids) => {
+    const s = E.newRun('easy', 1, chapter);
+    ids.forEach((id, i) => place(s, id, Math.floor(i / 2), 5 + (i % 2)));
+    return s;
+  };
+  const three = D.EVENTS.filter(e => e.chapter === 3);
+  assert.deepEqual(three.map(e => e.id), ['eastwind', 'feint', 'changban']);
+  for (const ev of three) {
+    assert.ok(ev.text.startsWith('3장에서만'), ev.id);
+    for (const ch of [1, 2]) assert.ok(!E.analyze(stand(ch, ev.members)).events.includes(ev.id), `${ev.id} not in chapter ${ch}`);
+    assert.ok(E.analyze(stand(3, ev.members)).events.includes(ev.id), `${ev.id} in chapter 3`);
+  }
+  // 2장 사건은 3장에서 서지 않는다.
+  assert.ok(!E.analyze(stand(3, ['guanyu', 'caocao'])).events.includes('wine'));
+});
+
+test('the false surrender: fire on one ship near the castle spreads over the river in chapter 3', () => {
+  const s = E.newRun('easy', 1, 3);
+  place(s, 'huanggai', 2, 0); place(s, 'zhouyu', 3, 0);
+  E.startBattle(s);
+  s.spawns = []; s.waveLeft = undefined;
+  // 성에 가장 가까운 셋: 둘째 바퀴 강 위의 배 하나(가장 앞)와 그 뒤 둘. 첫 바퀴 강 위에 배 둘이 더 있다.
+  const ship = ([x, y], lap) => ({ ...enemyAt('soldier', dAt(x, y) + lap * D.LAP, FAR), nextHit: D.CASTLE_D, stunUntil: 99 });
+  s.enemies = [ship([1.5, -0.5], 1), ship([7.5, 4.5], 0), ship([7.5, 3.5], 0), ship([5.5, -0.5], 0), ship([6.5, -0.5], 0)];
+  for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; u.ult = 99; }
+  for (let i = 0; i < 40 && !s.enemies.some(e => e.burnUntil > s.time); i++) { for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; u.ult = 99; } E.step(s, 0.5); }
+  assert.ok(s.enemies.every(e => e.burnUntil > s.time), 'the front three burn and the fire runs along the chained ships');
+});
