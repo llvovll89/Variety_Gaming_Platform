@@ -93,16 +93,22 @@ export class Expedition {
     return this.lootables.filter(l => !l.note && this.status(l.id) !== 'closed').length;
   }
 
-  /** 손이 닿는 곳 중 가장 가까운 것. 다 비운 곳은 빼고, 쪽지는 다시 읽을 수 있다. */
+  /**
+   * 손이 닿는 곳 중 가장 가까운 것. 다 비운 곳은 빼고, 쪽지는 다시 읽을 수 있다. 플레이어가 버린
+   * 더미(own)는 손 닿는 곳에 다른 것이 없을 때만 고른다. 가방이 가득해 상자 옆에 물건을 버리고 F를
+   * 누르면 버린 것을 도로 줍지 않고 상자를 뒤진다.
+   */
   target(px: number, pz: number): Target | null {
-    let best: Target | null = null;
+    let best: Target | null = null, own: Target | null = null;
     for (const list of [this.lootables, this.drops]) for (const l of list) {
       if (!l.note && this.status(l.id) === 'empty') continue;
       const dist = boxDistance(px, pz, l);
-      if (dist > INTERACT.reach || (best && dist >= best.dist)) continue;
+      if (dist > INTERACT.reach) continue;
+      if (l.own) { if (!own || dist < own.dist) own = { loot: l, action: this.actionFor(l), dist }; continue; }
+      if (best && dist >= best.dist) continue;
       best = { loot: l, action: this.actionFor(l), dist };
     }
-    return best;
+    return best ?? own;
   }
 
   private actionFor(l: Lootable): Action {
@@ -169,17 +175,36 @@ export class Expedition {
    * 좀비가 떨어뜨린 것을 땅에 둔다. 주울 때까지 남고, 너무 많으면 가장 오래된 것이 사라진다
    * (removed). 내용물은 이미 정해져 있다(쓰러질 때 굴린다).
    */
-  addDrop(x: number, z: number, items: Stack[], name: string): { loot: Lootable; removed: Lootable | null } {
-    const loot: Lootable = { id: `drop-${++this.dropCount}`, kind: 'drop', name, x, z, w: 0.6, d: 0.6, face: 0, drop: true };
+  addDrop(x: number, z: number, items: Stack[], name: string, own = false): { loot: Lootable; removed: Lootable | null } {
+    const loot: Lootable = { id: `drop-${++this.dropCount}`, kind: 'drop', name, x, z, w: 0.6, d: 0.6, face: 0, drop: true, own: own || undefined };
     this.containers.set(loot.id, { status: 'closed', items: items.map(s => ({ ...s })), unlocked: true });
     this.drops.push(loot);
     let removed: Lootable | null = null;
     if (this.drops.length > INTERACT.maxDrops) {
-      removed = this.drops.shift()!;
+      // 좀비가 떨어뜨린 것부터 치운다. 플레이어가 버린 것은 그것밖에 없을 때만 사라진다.
+      const i = this.drops.findIndex(d => !d.own);
+      removed = this.drops.splice(i >= 0 ? i : 0, 1)[0];
       this.containers.get(removed.id)!.status = 'empty';
       if (this.search?.loot === removed) this.search = null;
     }
     return { loot, removed };
+  }
+
+  /**
+   * 가방에서 버린 것을 발밑에 둔다(4단계). 발밑(0.8m 안)에 이미 버린 더미가 있으면 거기에 보태
+   * 더미가 늘지 않는다(merged). 없으면 새 더미를 만든다.
+   */
+  dropHere(x: number, z: number, st: Stack, name: string): { loot: Lootable; removed: Lootable | null; merged: boolean } {
+    const pile = this.drops.find(d => d.own && this.status(d.id) !== 'empty' && Math.hypot(d.x - x, d.z - z) < 0.8);
+    const c = pile && this.containers.get(pile.id);
+    if (pile && c?.items) {
+      const same = c.items.find(s => s.item === st.item);
+      if (same) same.n += st.n; else c.items.push({ ...st });
+      // 여러 가지가 섞이면 이름을 묶어 부른다.
+      if (c.items.length > 1) pile.name = '내려놓은 물건';
+      return { loot: pile, removed: null, merged: true };
+    }
+    return { ...this.addDrop(x, z, [st], name, true), merged: false };
   }
 
   /** 서 있는 곳 둘레를 밝힌다. 새로 밝혀진 칸이 있으면 true. */

@@ -1,4 +1,5 @@
-import { COMBAT, PLAYER } from './config';
+import { COMBAT, PLAYER, SURVIVAL } from './config';
+import { staminaCap, staminaRegenMul } from './survival';
 import type { Solid, World } from './world';
 import type { Swing } from './weapons';
 
@@ -33,6 +34,13 @@ export interface Player {
   dead: boolean;
   /** 쓰러뜨린 것(사망 화면에 쓴다). */
   cause: string;
+  /** 허기·갈증(4단계, 0~100). 시간에 따라 준다(survival.ts). 세이브는 이 값을 그대로 적는다. */
+  hunger: number;
+  thirst: number;
+  /** 마지막으로 알린 허기·갈증 단계(0~4). 같은 단계를 두 번 알리지 않고, 먹어서 나아지면 내려간다. */
+  warned: { hunger: number; thirst: number };
+  /** 입은 방어구가 막는 피해 비율(0~1). 장비(inventory.ts)가 바꾸고, 맞을 때(hurtPlayer) 쓴다. */
+  armor: number;
 }
 
 /** 둥근 몸(플레이어·좀비). 충돌 풀이가 위치와 속도를 고친다. */
@@ -52,6 +60,7 @@ export function newPlayer(world: World): Player {
   return {
     x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina,
     winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
+    hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0 }, armor: 0,
   };
 }
 
@@ -171,9 +180,12 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
     p.stamina = Math.max(0, p.stamina - PLAYER.staminaDrain * dt);
     if (p.stamina === 0) { p.winded = true; p.running = false; }
   } else if (p.rest <= 0) {
-    const regen = PLAYER.staminaRegen * (moving ? PLAYER.staminaWalkRegen : 1);
+    // 굶주리면 느리게 찬다(survival.ts).
+    const regen = PLAYER.staminaRegen * (moving ? PLAYER.staminaWalkRegen : 1) * staminaRegenMul(p);
     p.stamina = Math.min(PLAYER.maxStamina, p.stamina + regen * dt);
   }
+  // 탈수면 일정 값까지만 찬다. 넘쳐 있던 것도 그만큼으로 줄인다.
+  p.stamina = Math.min(p.stamina, staminaCap(p));
 
   // 속도는 목표 속도로 가속·감속한다(즉시 바뀌면 딱딱하고, 너무 느리면 미끄럽다).
   // 휘두르는 동안은 느리게 걷는다(마구 휘두르며 도망치지 못하게).

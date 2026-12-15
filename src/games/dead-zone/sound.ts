@@ -58,6 +58,18 @@ const RECIPES = {
     { kind: 'noise', dur: 0.16, filter: 'bandpass', freq: 900, sweepTo: 600, gain: 0.12, attack: 0.04 },
     { kind: 'noise', dur: 0.2, at: 0.2, filter: 'bandpass', freq: 750, sweepTo: 480, gain: 0.1, attack: 0.05 },
   ],
+  /** 먹고 마시고 감았다(4단계): 낮은 두 음. */
+  use: [
+    { kind: 'noise', dur: 0.12, filter: 'bandpass', freq: 520, gain: 0.08 },
+    { f: 330, to: 420, dur: 0.09, at: 0.08, type: 'triangle', gain: 0.06 },
+  ],
+  /** 장비를 바꿨다: 쇠붙이가 부딪는 짧은 소리. */
+  equip: [
+    { f: 1250, to: 980, dur: 0.06, type: 'square', gain: 0.04 },
+    { kind: 'noise', dur: 0.08, filter: 'bandpass', freq: 3200, gain: 0.06 },
+  ],
+  /** 허기·갈증 경고: 배 속이 울리는 낮은 소리. */
+  need: [{ f: 110, to: 82, dur: 0.35, type: 'triangle', gain: 0.07, attack: 0.05 }],
   /** 가방에 넣었다. */
   pickup: [
     { f: 620, to: 840, dur: 0.07, type: 'triangle', gain: 0.07 },

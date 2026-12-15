@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftIcon, BackpackIcon, HammerIcon, HandGrabbingIcon, HeartIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, PersonSimpleRunIcon, SkullIcon } from '@phosphor-icons/react';
+import { ArrowLeftIcon, BackpackIcon, BowlFoodIcon, DropIcon, HammerIcon, HandFistIcon, HandGrabbingIcon, HeartIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, WrenchIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -12,14 +12,16 @@ import { CAMERA, COMBAT, INTERACT, MAP, MAX_STEP, NOISE, PLAYER } from './config
 import { DiagonalLatch, keyboardMove, newPlayer, SolidGrid, step, type Player } from './engine';
 import { Expedition, type Action, type Bag, type SearchEvent } from './explore';
 import { Horde, type HordeEvent } from './horde';
-import { ITEMS, type Stack } from './items';
+import { itemInfo, ITEMS, type Stack } from './items';
 import { LOOTABLES, SEARCHABLE, type Note } from './loot';
 import { MapPainter } from './minimap';
 import { NavGrid } from './nav';
-import { BagDialog, DeathDialog, MapDialog, NoteDialog } from './panels';
+import { BagDialog, DeathDialog, MapDialog, NoteDialog, type BagActions } from './panels';
+import { applyEquipment, dropFromBag, equipFromBag, newEquipment, startUse, tickUse, unequip, weaponOf, type Equipment, type Using } from './inventory';
+import { NEED_LABEL, NEED_TEXT, needLevel, staminaCap, tickSurvival, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
 import { HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
-import { canSwing, DEFAULT_WEAPON, pressAttack, swingDirection, updateSwing } from './weapons';
+import { canSwing, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
 import { buildWorld } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
@@ -28,19 +30,40 @@ import './dead-zone.css';
 /** 게임이 듣는 키. 이 밖의 키는 브라우저에 그대로 둔다. */
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
-/** canAttack: 한 번 휘두를 스태미나가 있는가(휴대폰 공격 버튼을 흐리게 한다). */
-interface Hud { health: number; stamina: number; winded: boolean; running: boolean; canAttack: boolean; zone: string }
+/**
+ * 화면 계기판에 올리는 값(0.1초마다, 바뀐 것이 있을 때만).
+ * canAttack: 한 번 휘두를 스태미나가 있는가(휴대폰 공격 버튼을 흐리게 한다). cap: 탈수면 스태미나 상한.
+ */
+interface Hud {
+  health: number; stamina: number; winded: boolean; running: boolean; canAttack: boolean; zone: string;
+  hunger: number; thirst: number; cap: number; weapon: string; weaponId: string; armor: string;
+}
 type Panel = 'bag' | 'map' | 'note' | null;
 /** 상호작용 안내: 무엇을(이름) 어떻게(행동) 할지, 하는 중인지. */
-interface Prompt { name: string; action: Action; busy: boolean }
-interface FeedLine { id: number; text: string; tone: 'item' | 'info' | 'warn' | 'kill' }
+/** use: 가방에서 고른 것을 쓰는 중(4단계). verb는 "먹는"·"감는" 같은 말. */
+interface Prompt { name: string; action: Action | 'use'; busy: boolean; verb?: string }
+interface FeedLine { id: number; text: string; tone: 'item' | 'info' | 'warn' | 'kill' | 'danger' }
 /** 쓰러졌을 때 보여 줄 이번 탐험의 기록. */
 interface Over { cause: string; seconds: number; kills: number; searched: number }
 
-const ACTION_LABEL: Record<Action, string> = { search: '뒤지기', read: '읽기', unlock: '열쇠로 열기', locked: '잠김', pickup: '줍기' };
+const ACTION_LABEL: Record<Action | 'use', string> = { search: '뒤지기', read: '읽기', unlock: '열쇠로 열기', locked: '잠김', pickup: '줍기', use: '사용' };
 
 function stackText(s: Stack) {
   return s.n > 1 ? `${ITEMS[s.item].name} ×${s.n}` : ITEMS[s.item].name;
+}
+
+/** 든 무기의 아이콘(계기판 장비 줄과 휴대폰 공격 버튼). */
+function weaponIcon(id: string) {
+  return id === 'wrench' ? WrenchIcon : id === 'fists' ? HandFistIcon : HammerIcon;
+}
+
+/** 계기판에 올릴 값. 허기·갈증은 올림해서 보인다(0.4가 0으로 보여 굶주림으로 착각하지 않게). */
+function hudOf(p: Player, eq: Equipment, zone: string): Hud {
+  const w = weaponOf(eq);
+  return {
+    health: Math.round(p.health), stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: canSwing(p, w), zone,
+    hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: w.name, weaponId: w.id, armor: eq.armor ? ITEMS[eq.armor].name : '',
+  };
 }
 
 /** 판마다 다른 상자 내용물·좀비 자리(같은 판 안에서는 늘 같다). */
@@ -57,7 +80,11 @@ export default function DeadZoneApp({ onExit }: GameProps) {
   const sceneRef = useRef<DeadZoneScene | null>(null);
   const player = useRef<Player>(newPlayer(world));
   /** 이번 탐험의 가방·뒤진 곳·밝힌 지도와 좀비 무리. 지도 그림(painter)은 화면이 생긴 뒤 만든다. */
-  const run = useRef({ exp: new Expedition(LOOTABLES, newSeed(), world.half), painter: null as MapPainter | null, horde: new Horde(world, grid, nav, 1) });
+  const run = useRef({
+    exp: new Expedition(LOOTABLES, newSeed(), world.half), painter: null as MapPainter | null, horde: new Horde(world, grid, nav, 1),
+    /** 장비(무기·방어구)와 가방에서 고른 것을 쓰는 중인 것(4단계). */
+    eq: newEquipment() as Equipment, using: null as Using | null,
+  });
   const keys = useRef(new Set<string>());
   /** 마우스가 캔버스 위에 있을 때의 위치(px). 없으면 움직이는 방향을 본다. */
   const pointer = useRef<{ x: number; y: number } | null>(null);
@@ -80,10 +107,11 @@ export default function DeadZoneApp({ onExit }: GameProps) {
   const onScreen = useRef(screen);
   onScreen.current = screen;
   const [renderError, setRenderError] = useState('');
-  const [hud, setHud] = useState<Hud>({ health: PLAYER.maxHealth, stamina: PLAYER.maxStamina, winded: false, running: false, canAttack: true, zone: zoneAt(world.spawn.x, world.spawn.z) });
+  const [hud, setHud] = useState<Hud>(() => hudOf(player.current, run.current.eq, zoneAt(world.spawn.x, world.spawn.z)));
   const [touchRunOn, setTouchRunOn] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [bag, setBag] = useState<Bag>(() => [...run.current.exp.bag]);
+  const [equipment, setEquipment] = useState<Equipment>(() => ({ ...run.current.eq }));
   const [note, setNote] = useState<Note | null>(null);
   const [feed, setFeed] = useState<FeedLine[]>([]);
   const [searched, setSearched] = useState(0);
@@ -121,7 +149,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
   function interact() {
     if (!live.current) return;
     const p = player.current;
-    if (p.dead || p.swing) return;
+    if (p.dead || p.swing || run.current.using) return;
     const r = run.current.exp.begin(p.x, p.z);
     if (r?.result === 'locked') {
       const key = r.target.loot.locked;
@@ -184,7 +212,8 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     let raf = 0, previous = 0, hudTime = 0;
     let last: Hud | null = null, lastPrompt = '';
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
-    let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0;
+    let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false;
+    const needEv: NeedEvent[] = [];
     const latch = new DiagonalLatch();
     const hev: HordeEvent[] = [];
 
@@ -195,6 +224,12 @@ export default function DeadZoneApp({ onExit }: GameProps) {
       sound.play('breath');
       haptic(10);
       setTiredKey(k => k + 1);
+    };
+
+    /** 허기·갈증이 한 단계 나빠졌다: 알림(10 이하·0은 붉게)과 낮은 소리. */
+    const onNeed = (e: NeedEvent) => {
+      pushFeed(`${NEED_LABEL[e.need]} · ${NEED_TEXT[e.need][e.level]}`, e.level >= 3 ? 'danger' : 'warn');
+      if (e.level >= 2) sound.play('need');
     };
 
     /** 좀비 소리: 가까우면 크게, 멀면 작게, 아주 멀면 내지 않는다. */
@@ -245,7 +280,8 @@ export default function DeadZoneApp({ onExit }: GameProps) {
           if (!calm) scene.shake(e.killed ? 0.5 : 0.3);
           scene.hitFx(p.x, p.z, Math.atan2(p.x - e.z.x, p.z - e.z.z));
           setHurtKey(k => k + 1);
-          // 맞으면 뒤지던 손을 놓는다.
+          // 맞으면 뒤지던 손을 놓고, 먹거나 감던 것도 그만둔다(아래 tickUse가 본다).
+          hurtNow = true;
           const dropped = exp.cancel();
           if (dropped) pushFeed(`${dropped.name}: 손을 놓쳤다`, 'warn');
           if (e.killed) clock.current.death = COMBAT.deathDelay;
@@ -280,7 +316,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
       const dt = previous ? Math.min((now - previous) / 1000, 0.1) : 0;
       previous = now;
       const p = player.current;
-      const { exp, painter, horde } = run.current;
+      const { exp, painter, horde, eq } = run.current;
       const pt = pointer.current;
       const aim = live.current && pt && !p.dead ? scene.pick(pt.x, pt.y) : null;
       if (live.current) {
@@ -299,7 +335,7 @@ export default function DeadZoneApp({ onExit }: GameProps) {
         if (attackPress.current) {
           attackPress.current = false;
           // 휘두르면 뒤지던 것은 그만둔다. 숨이 모자라면 휘두르지 않고 알리기만 한다.
-          const r = p.dead ? 'ignored' : pressAttack(p, DEFAULT_WEAPON, swingDir());
+          const r = p.dead ? 'ignored' : pressAttack(p, weaponOf(run.current.eq), swingDir());
           if (r === 'swing') exp.cancel();
           else if (r === 'tired') onTired();
         }
@@ -331,6 +367,28 @@ export default function DeadZoneApp({ onExit }: GameProps) {
         horde.update(sim, p, hev);
         hev.forEach(onHorde);
 
+        // 생존 수치: 게임이 돌아가는 동안만 준다(멈춤·가방·지도를 연 동안은 이 블록이 돌지 않는다).
+        needEv.length = 0;
+        tickSurvival(p, sim, needEv);
+        for (const e of needEv) onNeed(e);
+
+        // 가방에서 고른 것을 쓰는 중: 움직이거나 맞거나 휘두르면 그만둔다. 다 쓰면 그때 한 개를 뺀다.
+        const u = run.current.using;
+        if (u) {
+          const r = tickUse(u, p, exp.bag, sim, moving || hurtNow || !!p.swing);
+          if (r) {
+            run.current.using = null;
+            const name = ITEMS[r.item].name;
+            if (r.type === 'done') {
+              sound.play('use');
+              const g = r.gained, parts = [['체력', g.health], ['허기', g.hunger], ['갈증', g.thirst], ['스태미나', g.stamina]] as const;
+              pushFeed(`${name} · ${parts.filter(([, v]) => Math.round(v)).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${Math.round(v)}`).join(' · ')}`, 'item');
+              setBag([...exp.bag]);
+            } else if (!p.dead) pushFeed(`${name}: 그만두었다`, 'info');
+          }
+        }
+        hurtNow = false;
+
         // 좀비가 이따금 앓는 소리를 낸다(들리는 거리 안의 하나).
         moanT -= sim;
         if (moanT <= 0) {
@@ -350,15 +408,18 @@ export default function DeadZoneApp({ onExit }: GameProps) {
       }
 
       // 손 닿는 곳: 바닥 고리와 화면 안내. 안내는 바뀔 때만 React로 올리고, 진행 막대는 직접 늘인다.
-      const target = live.current && !exp.search && !p.dead ? exp.target(p.x, p.z) : null;
+      const using = run.current.using;
+      const target = live.current && !exp.search && !using && !p.dead ? exp.target(p.x, p.z) : null;
       const busy = exp.search;
       scene.setLootFocus(onScreen.current === 'play' ? (busy?.loot.id ?? target?.loot.id ?? null) : null);
-      const key = busy ? `b:${busy.loot.id}:${busy.action}` : target ? `t:${target.loot.id}:${target.action}` : '';
+      const key = using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : target ? `t:${target.loot.id}:${target.action}` : '';
       if (key !== lastPrompt) {
         lastPrompt = key;
-        setPrompt(busy ? { name: busy.loot.name, action: busy.action, busy: true } : target ? { name: target.loot.name, action: target.action, busy: false } : null);
+        setPrompt(using ? { name: ITEMS[using.item].name, action: 'use', busy: true, verb: itemInfo(using.item).use?.verb }
+          : busy ? { name: busy.loot.name, action: busy.action, busy: true } : target ? { name: target.loot.name, action: target.action, busy: false } : null);
       }
-      if (progress.current) progress.current.style.transform = `scaleX(${busy ? Math.min(1, busy.t / busy.total) : 0})`;
+      const doing = using ?? busy;
+      if (progress.current) progress.current.style.transform = `scaleX(${doing ? Math.min(1, doing.t / doing.total) : 0})`;
 
       scene.render(p, aim, dt, horde.zombies);
       el.dataset.x = p.x.toFixed(2);
@@ -389,6 +450,10 @@ export default function DeadZoneApp({ onExit }: GameProps) {
           const nearest = alive.reduce<Zombie | null>((b, z) => (!b || Math.hypot(z.x - p.x, z.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? z : b), null);
           el.dataset.near = nearest ? `${nearest.kind} ${nearest.state} ${Math.hypot(nearest.x - p.x, nearest.z - p.z).toFixed(1)} ${nearest.health}` : '';
           if (nearest) { const sp = scene.toScreen(nearest.x, nearest.z); el.dataset.nearPx = `${Math.round(sp.x)} ${Math.round(sp.y)}`; }
+          // 4단계: 허기·갈증·체력·스태미나·방어 비율(소수 둘째 자리까지). 멈춤 동안 줄지 않는지 본다.
+          el.dataset.vitals = `${p.hunger.toFixed(2)} ${p.thirst.toFixed(2)} ${p.health.toFixed(2)} ${p.stamina.toFixed(2)} ${p.armor}`;
+          // 자동 확인 스크립트가 수치를 바꾸고 아이템을 넣어 볼 수 있게 붙인다(운영 빌드에는 없다).
+          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag };
         }
         if (live.current && !p.dead) {
           if (exp.explore(p.x, p.z)) painter?.refreshFog();
@@ -399,8 +464,8 @@ export default function DeadZoneApp({ onExit }: GameProps) {
             if (unlocked.length) setToast(unlocked.map(u => u.title).join(' · '));
           }
         }
-        const next: Hud = { health: Math.round(p.health), stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: canSwing(p, DEFAULT_WEAPON), zone };
-        if (!last || next.health !== last.health || next.stamina !== last.stamina || next.winded !== last.winded || next.running !== last.running || next.canAttack !== last.canAttack || next.zone !== last.zone) { last = next; setHud(next); }
+        const next = hudOf(p, eq, zone);
+        if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
       }
       raf = requestAnimationFrame(frame);
     };
@@ -421,7 +486,11 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     const exp = new Expedition(LOOTABLES, seed, world.half);
     const horde = new Horde(world, grid, nav, (seed ^ 0x51ed) >>> 0);
     horde.populate(world.spawn.x, world.spawn.z, []);
-    run.current = { exp, horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, exp) : null };
+    const eq = newEquipment();
+    applyEquipment(player.current, eq);
+    run.current = { exp, horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, exp) : null, eq, using: null };
+    sceneRef.current?.dress(weaponOf(eq).id as WeaponId, !!eq.armor);
+    setEquipment({ ...eq });
     sceneRef.current?.resetRun();
     for (const l of LOOTABLES) sceneRef.current?.setLoot(l.id, 'closed');
     clock.current = { played: 0, death: -1 };
@@ -465,8 +534,60 @@ export default function DeadZoneApp({ onExit }: GameProps) {
     attack();
   };
 
+  /** 가방 창의 할 일. 게임은 멈춰 있으니 가방·장비를 바로 바꾸고 화면 상태를 따라 올린다. */
+  const bagActions: BagActions = {
+    onUse: slot => {
+      const r = run.current, u = startUse(player.current, r.exp.bag, slot);
+      if ('reason' in u) return u.reason;
+      // 가방을 닫고 그 자리에서 쓴다(뒤지던 것은 그만둔다).
+      r.exp.cancel();
+      r.using = u;
+      setPanel(null);
+      return null;
+    },
+    onDrop: (slot, n) => {
+      const p = player.current, { exp } = run.current;
+      const st = dropFromBag(exp.bag, slot, n);
+      if (!st) return '버릴 수 없는 물건이다';
+      const name = ITEMS[st.item].name;
+      // 발밑에 둔다. 좀비가 떨어뜨린 것과 같아서 F로 다시 주울 수 있다. 발밑에 버린 더미가 있으면 거기에 보탠다.
+      const { loot, removed, merged } = exp.dropHere(p.x, p.z, st, `내려놓은 ${name}`);
+      if (!merged) sceneRef.current?.addLoot(loot);
+      if (removed) sceneRef.current?.removeLoot(removed.id);
+      setBag([...exp.bag]);
+      return `${name} ${st.n}개를 발밑에 내려놓았다. F로 다시 주울 수 있다.`;
+    },
+    onEquip: slot => {
+      const p = player.current, { exp, eq } = run.current;
+      const item = exp.bag[slot]?.item;
+      if (!item || equipFromBag(exp.bag, eq, slot) === 'notEquip') return '장착할 수 없는 물건이다';
+      applyEquipment(p, eq);
+      sceneRef.current?.dress(weaponOf(eq).id as WeaponId, !!eq.armor);
+      sound.play('equip');
+      setBag([...exp.bag]);
+      setEquipment({ ...eq });
+      const name = ITEMS[item].name;
+      return `${name}${objectParticle(name)} 장착했다`;
+    },
+    onUnequip: which => {
+      const p = player.current, { exp, eq } = run.current;
+      const item = eq[which];
+      const r = unequip(exp.bag, eq, which);
+      if (r === 'bagFull') return '가방이 가득 차서 벗을 수 없다. 가방에 한 칸을 비우자.';
+      if (r === 'empty' || !item) return '';
+      applyEquipment(p, eq);
+      sceneRef.current?.dress(weaponOf(eq).id as WeaponId, !!eq.armor);
+      sound.play('equip');
+      setBag([...exp.bag]);
+      setEquipment({ ...eq });
+      const name = ITEMS[item].name;
+      return `${name}${objectParticle(name)} 가방에 넣었다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`;
+    },
+  };
+
   const used = bag.filter(Boolean).length;
   const low = hud.health <= PLAYER.maxHealth * 0.3;
+  const WeaponIcon = weaponIcon(hud.weaponId);
 
   return (
     <main className="dz-app" data-screen={screen}>
@@ -487,23 +608,23 @@ export default function DeadZoneApp({ onExit }: GameProps) {
           {coarse ? (
             <dl className="dz-keys">
               <div><dt>왼쪽 원</dt><dd>끌어서 이동</dd></div>
-              <div><dt>공격</dt><dd>쇠지렛대 휘두르기</dd></div>
+              <div><dt>공격</dt><dd>든 무기 휘두르기</dd></div>
               <div><dt>손 버튼</dt><dd>뒤지기 · 읽기 · 줍기</dd></div>
               <div><dt>달리기</dt><dd>눌러서 켜고 끄기</dd></div>
-              <div><dt>지도 · 가방</dt><dd>오른쪽 위</dd></div>
+              <div><dt>지도 · 가방</dt><dd>오른쪽 위 · 가방에서 먹기 · 장착</dd></div>
             </dl>
           ) : (
             <dl className="dz-keys">
               <div><dt>WASD</dt><dd>이동</dd></div>
               <div><dt>Q · E</dt><dd>위쪽 대각선 이동</dd></div>
               <div><dt>Shift</dt><dd>달리기</dd></div>
-              <div><dt>클릭 · Space</dt><dd>쇠지렛대 휘두르기</dd></div>
+              <div><dt>클릭 · Space</dt><dd>든 무기 휘두르기</dd></div>
               <div><dt>F</dt><dd>뒤지기 · 읽기 · 줍기</dd></div>
-              <div><dt>I · M</dt><dd>가방 · 지도</dd></div>
+              <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
               <div><dt>Esc</dt><dd>일시정지</dd></div>
             </dl>
           )}
-          <p className="dz-build">개발 3단계 시험판 · 탐험, 뒤지기, 좀비와의 싸움까지 있어요. 쉘터 건설과 밤은 다음 단계에서 들어옵니다.</p>
+          <p className="dz-build">개발 4단계 시험판 · 탐험, 뒤지기, 좀비와의 싸움에 허기·갈증과 가방 쓰기가 더해졌어요. 쉘터 건설과 밤은 다음 단계에서 들어옵니다.</p>
         </section>
       )}
 
@@ -513,8 +634,16 @@ export default function DeadZoneApp({ onExit }: GameProps) {
             <div className="dz-left">
               <div className="dz-vitals">
                 <Meter label="체력" icon={<HeartIcon weight="fill" aria-hidden="true" />} value={hud.health} max={PLAYER.maxHealth} tone={low ? 'low' : 'health'} />
-                <Meter key={`st-${tiredKey}`} label="스태미나" icon={<LightningIcon weight="fill" aria-hidden="true" />} value={hud.stamina} max={PLAYER.maxStamina} tone={hud.winded ? 'winded' : 'stamina'}
-                  denied={tiredKey > 0} note={hud.winded ? '탈진 · 멈춰서 숨 고르기' : !hud.canAttack ? '숨이 차서 휘두를 수 없다' : hud.running ? '달리는 중' : undefined} />
+                <Meter key={`st-${tiredKey}`} label="스태미나" icon={<LightningIcon weight="fill" aria-hidden="true" />} value={hud.stamina} max={PLAYER.maxStamina} cap={hud.cap} tone={hud.winded ? 'winded' : 'stamina'}
+                  denied={tiredKey > 0} note={hud.winded ? '탈진 · 멈춰서 숨 고르기' : !hud.canAttack ? '숨이 차서 휘두를 수 없다' : hud.cap < PLAYER.maxStamina ? `탈수 · 최대 ${hud.cap}까지만 찬다` : hud.running ? '달리는 중' : undefined} />
+                <div className="dz-needs">
+                  <NeedMeter label="허기" icon={<BowlFoodIcon weight="fill" aria-hidden="true" />} value={hud.hunger} />
+                  <NeedMeter label="갈증" icon={<DropIcon weight="fill" aria-hidden="true" />} value={hud.thirst} />
+                </div>
+                <p className="dz-gear" aria-label={`장비: ${hud.weapon}${hud.armor ? `, ${hud.armor}` : ''}`}>
+                  <span><WeaponIcon weight="bold" aria-hidden="true" />{hud.weapon}</span>
+                  {hud.armor && <span><ShieldIcon weight="bold" aria-hidden="true" />{hud.armor}</span>}
+                </p>
               </div>
               <ol className="dz-feed" aria-live="polite">
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
@@ -537,21 +666,23 @@ export default function DeadZoneApp({ onExit }: GameProps) {
 
           {prompt && !over && (
             <div className="dz-prompt" data-action={prompt.action} data-busy={prompt.busy || undefined} role="status">
-              {!coarse && <kbd>{prompt.action === 'locked' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
-              <span><b>{prompt.busy ? `${ACTION_LABEL[prompt.action]} 중…` : ACTION_LABEL[prompt.action]}</b> · {prompt.name}</span>
+              {/* 가방에서 고른 것을 쓰는 중이면 F로 할 일이 없으니 키 표시 대신 그 분류 기호를 둔다. */}
+              {prompt.action === 'use' ? <kbd><BackpackIcon size={14} weight="bold" aria-hidden="true" /></kbd>
+                : !coarse && <kbd>{prompt.action === 'locked' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
+              <span><b>{prompt.busy ? `${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…` : ACTION_LABEL[prompt.action]}</b> · {prompt.name}</span>
               <i aria-hidden="true"><span ref={progress} /></i>
             </div>
           )}
 
           {toast && <p className="dz-toast" role="status" key={toast} onAnimationEnd={() => setToast(null)}><span>업적 달성</span>{toast}</p>}
           {coarse && !over && (
-            <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack}
+            <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
               interact={prompt && !prompt.busy ? { label: ACTION_LABEL[prompt.action], icon: prompt.action === 'read' ? 'note' : prompt.action === 'locked' ? 'lock' : 'hand', onPress: () => interactRef.current() } : null} />
           )}
           {paused && (
-            <PauseDialog title="잠시 숨을 돌려요" summary={`현재 위치 · ${hud.zone} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="처음 화면으로" />
+            <PauseDialog title="잠시 숨을 돌려요" summary={`현재 위치 · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="처음 화면으로" />
           )}
-          {panel === 'bag' && <BagDialog bag={bag} onClose={() => setPanel(null)} />}
+          {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} actions={bagActions} onClose={() => setPanel(null)} />}
           {panel === 'map' && (
             <MapDialog draw={(ctx, size, dpr) => { const p = player.current; run.current.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, world.half * 1.45, p, true); }}
               visited={visitedList} searched={searched} total={SEARCHABLE} onClose={() => setPanel(null)} />
@@ -565,14 +696,33 @@ export default function DeadZoneApp({ onExit }: GameProps) {
 }
 
 /** 생존 계기: 아이콘, 열 칸으로 나뉜 막대, 숫자. 이름은 화면에 쓰지 않고 읽어 주는 이름으로만 둔다. */
-function Meter({ label, icon, value, max, tone, note, denied }: { label: string; icon: React.ReactNode; value: number; max: number; tone: string; note?: string; denied?: boolean }) {
+function Meter({ label, icon, value, max, tone, note, denied, cap }: { label: string; icon: React.ReactNode; value: number; max: number; tone: string; note?: string; denied?: boolean; cap?: number }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
     <div className="dz-meter" data-tone={tone} data-denied={denied || undefined}>
       <span className="dz-meter-icon" title={label}>{icon}</span>
-      <div className="dz-meter-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}><i style={{ width: `${pct}%` }} /></div>
+      <div className="dz-meter-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
+        <i style={{ width: `${pct}%` }} />
+        {/* 탈수로 상한이 내려가면 그 뒤를 빗금으로 막아 보인다. */}
+        {cap !== undefined && cap < max && <s style={{ left: `${(cap / max) * 100}%` }} />}
+      </div>
       <b>{value}</b>
       {note && <small className="dz-meter-note">{note}</small>}
+    </div>
+  );
+}
+
+/**
+ * 허기·갈증 계기: 아이콘, 가는 막대, 숫자. 단계(50·25·10·0)에 따라 색이 바뀌고, 10 이하면 아이콘이
+ * 뛰어 눈에 띈다. 경고 문장은 피드로 따로 띄운다.
+ */
+function NeedMeter({ label, icon, value }: { label: string; icon: React.ReactNode; value: number }) {
+  const level: NeedLevel = needLevel(value);
+  return (
+    <div className="dz-need" data-level={level}>
+      <span className="dz-meter-icon" title={label}>{icon}</span>
+      <div className="dz-need-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><i style={{ width: `${value}%` }} /></div>
+      <b>{value}</b>
     </div>
   );
 }
@@ -580,7 +730,8 @@ function Meter({ label, icon, value, max, tone, note, denied }: { label: string;
 interface TouchInteract { label: string; icon: 'hand' | 'note' | 'lock'; onPress: () => void }
 
 /** 휴대폰: 왼쪽 아래 가상 조이스틱으로 이동, 오른쪽 아래 버튼으로 공격·달리기·뒤지기. */
-function TouchControls({ stick, active, running, onRun, onAttack, tired, interact }: { stick: React.RefObject<{ x: number; y: number }>; active: boolean; running: boolean; onRun: (on: boolean) => void; onAttack: () => void; tired: boolean; interact: TouchInteract | null }) {
+function TouchControls({ stick, active, running, onRun, onAttack, tired, interact, weapon }: { stick: React.RefObject<{ x: number; y: number }>; active: boolean; running: boolean; onRun: (on: boolean) => void; onAttack: () => void; tired: boolean; interact: TouchInteract | null; weapon: string }) {
+  const WeaponIcon = weaponIcon(weapon);
   const base = useRef<HTMLDivElement>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   // 멈추면 손잡이도 가운데로 돌린다. 손가락이 그대로면 다시 움직일 때 새로 잡힌다.
@@ -620,7 +771,7 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, interac
           {/* 숨이 모자라면 흐려지지만 누를 수는 있다(누르면 숨소리와 막대 흔들림으로 왜 안 되는지 알린다). */}
           <button type="button" className="dz-attack" data-tired={tired || undefined} aria-label={tired ? '공격(숨이 참)' : undefined} onPointerDown={e => { e.preventDefault(); onAttack(); }}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAttack(); } }}>
-            <HammerIcon size={34} weight="bold" aria-hidden="true" />공격
+            <WeaponIcon size={34} weight="bold" aria-hidden="true" />공격
           </button>
         </div>
       </div>
