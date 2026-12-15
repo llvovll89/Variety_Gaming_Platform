@@ -36,6 +36,16 @@ export const WEAPONS = {
     id: 'crowbar', name: '쇠지렛대', damage: 34, range: 1.55, arc: (55 * Math.PI) / 180,
     windup: 0.16, recover: 0.34, knockback: 3.2, stagger: 1, maxTargets: 2, stamina: 6, noise: 'swing',
   },
+  // 4단계: 렌치는 빠르고 숨이 덜 차지만 약하고 짧다(감염자 4대, 러너 3대). 한 마리씩.
+  wrench: {
+    id: 'wrench', name: '렌치', damage: 26, range: 1.35, arc: (50 * Math.PI) / 180,
+    windup: 0.12, recover: 0.28, knockback: 2.4, stagger: 0.8, maxTargets: 1, stamina: 4, noise: 'swing',
+  },
+  // 무기를 벗으면 맨주먹. 밀쳐 내는 정도라 싸우기보다 도망칠 틈을 만든다.
+  fists: {
+    id: 'fists', name: '맨주먹', damage: 10, range: 1.05, arc: (45 * Math.PI) / 180,
+    windup: 0.1, recover: 0.3, knockback: 1.6, stagger: 0.6, maxTargets: 1, stamina: 3, noise: 'swing',
+  },
 } satisfies Record<string, Weapon>;
 
 export type WeaponId = keyof typeof WEAPONS;
@@ -166,7 +176,8 @@ export function swingDirection(p: Player, aim: { x: number; z: number } | null, 
  */
 export function hurtPlayer(p: Player, damage: number, fromX: number, fromZ: number, cause: string): boolean {
   if (p.dead || p.invuln > 0) return false;
-  p.health = Math.max(0, p.health - damage);
+  // 방어구가 막는 만큼 줄인다(p.armor는 inventory.applyEquipment가 정한다).
+  p.health = Math.max(0, p.health - damage * (1 - p.armor));
   p.invuln = COMBAT.invulnTime;
   p.hurt = COMBAT.hurtFlash;
   const dx = p.x - fromX, dz = p.z - fromZ, d = Math.hypot(dx, dz) || 1;
@@ -175,5 +186,5 @@ export function hurtPlayer(p: Player, damage: number, fromX: number, fromZ: numb
   return true;
 }
 
-/** 휘두르는 중이 아니어도 쓸 수 있게 기본 무기를 둔다(4단계에서 장착 슬롯이 생긴다). */
+/** 탐험을 시작할 때 든 무기. 4단계부터는 장비(inventory.ts의 weaponOf)가 지금 무기를 정한다. */
 export const DEFAULT_WEAPON: Weapon = WEAPONS.crowbar;

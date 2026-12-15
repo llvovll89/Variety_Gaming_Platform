@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { CAMERA } from './config';
 import type { Player } from './engine';
-import { makeSurvivor, poseSurvivor, type Survivor } from './survivor';
+import { dressSurvivor, makeSurvivor, poseSurvivor, type Survivor } from './survivor';
+import type { WeaponId } from './weapons';
 import type { Solid, World } from './world';
 import { buildingTextures, house, shed, store, tower } from './art/buildings';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
@@ -197,6 +198,8 @@ export class DeadZoneScene {
   /** 쓰러진 자리의 핏자국(key = 좀비 id, 치울 때 함께 지운다). */
   corpseFx(x: number, z: number, key: number) { this.fx.bloodPool(x, this.surface(x, z), z, key); }
   clearCorpse(key: number) { this.fx.clearPool(key); }
+  /** 장비가 바뀌었을 때 생존자의 겉모습(든 무기, 겉옷). */
+  dress(weapon: WeaponId, armored: boolean) { dressSurvivor(this.survivor, weapon, armored); }
   /** 쇠지렛대가 지나간 자국. */
   swingFx(x: number, z: number, dir: number, reach: number) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach); }
   /** 화면을 흔든다(맞았을 때 크게, 맞혔을 때 작게). */

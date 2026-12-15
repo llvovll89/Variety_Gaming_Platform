@@ -43,6 +43,8 @@ export interface Lootable {
   paint?: number;
   /** 좀비가 떨어뜨린 것. 뒤진 곳 수에 세지 않고, 다 주우면 사라진다. */
   drop?: boolean;
+  /** 플레이어가 가방에서 버린 더미(4단계). 손 닿는 곳을 고를 때 다른 것보다 뒤로 미룬다. */
+  own?: boolean;
 }
 
 interface Entry { item: ItemId; weight: number; n: [number, number] }
@@ -56,12 +58,12 @@ export const TABLES: Record<TableId, Table> = {
   shelter: { rolls: [1, 2], entries: [{ item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
   house: { rolls: [1, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'soda', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
   kitchen: { rolls: [1, 3], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 2] }] },
-  car: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
-  travel: { rolls: [2, 3], entries: [{ item: 'cloth', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
+  car: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'jacket', weight: 1, n: [1, 1] }] },
+  travel: { rolls: [2, 3], entries: [{ item: 'cloth', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'jacket', weight: 1, n: [1, 1] }] },
   store: { rolls: [2, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'soda', weight: 3, n: [1, 3] }, { item: 'water', weight: 3, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
   storeBack: { rolls: [2, 3], entries: [{ item: 'planks', weight: 2, n: [2, 4] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'canned', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
   tools: { rolls: [2, 3], entries: [{ item: 'scrap', weight: 3, n: [2, 4] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
-  military: { rolls: [2, 3], entries: [{ item: 'medkit', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [2, 3] }, { item: 'canned', weight: 2, n: [2, 3] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 2] }] },
+  military: { rolls: [2, 3], entries: [{ item: 'medkit', weight: 2, n: [1, 1] }, { item: 'ration', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [2, 3] }, { item: 'canned', weight: 2, n: [2, 3] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 2] }] },
   // 좀비가 지니고 다니던 것(3단계). 하나만 떨어뜨린다. 감염자는 먹을 것·천, 러너는 물·약.
   walker: { rolls: [1, 1], entries: [{ item: 'canned', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
   runner: { rolls: [1, 1], entries: [{ item: 'water', weight: 3, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }] },

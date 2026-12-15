@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
-import { swingLength } from './weapons';
+import { swingLength, type WeaponId } from './weapons';
 
 /**
  * 임시 생존자 모델(키 약 1.78m, 화면에서는 1.12배로 키워 그린다). 기본 도형으로 만들었지만
@@ -24,6 +24,18 @@ export interface Survivor {
   /** 숨이 찬 정도(0~1)와 헐떡임 시계. 탈진하면 몸을 숙이고 어깨가 들썩인다. */
   pant: number;
   breath: number;
+  /** 손에 든 무기 모양(4단계 장비). 맨주먹이면 둘 다 숨긴다. */
+  gear: { crowbar: T.Group; wrench: T.Group; jacket: T.MeshStandardMaterial[]; denim: T.Color[] };
+}
+
+/** 가죽 재킷을 입으면 데님 재킷을 이 색으로 바꿔 보인다(겉옷이 바뀐 것이 쿼터뷰에서도 읽힌다). */
+const LEATHER = [new T.Color('#4b3527'), new T.Color('#3a291e')];
+
+/** 장비를 겉모습에 반영한다: 든 무기(쇠지렛대·렌치·맨주먹)와 겉옷(가죽 재킷이면 갈색). */
+export function dressSurvivor(s: Survivor, weapon: WeaponId, armored: boolean) {
+  s.gear.crowbar.visible = weapon === 'crowbar';
+  s.gear.wrench.visible = weapon === 'wrench';
+  s.gear.jacket.forEach((mat, i) => mat.color.copy(armored ? LEATHER[i] : s.gear.denim[i]));
 }
 
 /** 화면에서 알아보기 좋게 실제보다 조금 크게 그린다(충돌 반지름은 그대로). */
@@ -113,12 +125,21 @@ export function makeSurvivor(): Survivor {
     return arm;
   }) as [T.Group, T.Group];
   // 오른손의 쇠지렛대(손잡이에 테이프)
-  const bar = part(arms[1], new T.CylinderGeometry(0.028, 0.028, 0.9, 6), steel, 0, -0.62, 0.2);
+  const crowbar = new T.Group();
+  arms[1].add(crowbar);
+  const bar = part(crowbar, new T.CylinderGeometry(0.028, 0.028, 0.9, 6), steel, 0, -0.62, 0.2);
   bar.rotation.x = Math.PI / 2.4;
-  const grip = part(arms[1], new T.CylinderGeometry(0.034, 0.034, 0.2, 6), tape, 0, -0.63, 0.04);
+  const grip = part(crowbar, new T.CylinderGeometry(0.034, 0.034, 0.2, 6), tape, 0, -0.63, 0.04);
   grip.rotation.x = Math.PI / 2.4;
-  const hook = part(arms[1], cube(0.04, 0.04, 0.16), steel, 0, -0.48, 0.58);
+  const hook = part(crowbar, cube(0.04, 0.04, 0.16), steel, 0, -0.48, 0.58);
   hook.rotation.x = -0.6;
+  // 렌치(4단계): 짧은 자루와 끝의 벌어진 머리. 처음에는 숨겨 둔다.
+  const wrench = new T.Group();
+  arms[1].add(wrench);
+  const shaft = part(wrench, cube(0.05, 0.02, 0.5), steel, 0, -0.64, 0.2);
+  shaft.rotation.x = -0.25;
+  part(wrench, cube(0.13, 0.04, 0.09), steel, 0, -0.58, 0.45);
+  wrench.visible = false;
 
   // 발밑: 부드러운 그림자와 옅은 앰버 고리(어두운 곳에서도 자리를 알아보게)
   const blob = new T.Mesh(new T.PlaneGeometry(1.3, 1.3), new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }));
@@ -130,7 +151,8 @@ export function makeSurvivor(): Survivor {
   root.rotation.order = 'YXZ';
   const materials = new Set<T.MeshStandardMaterial>();
   body.traverse(o => { if (o instanceof T.Mesh) materials.add(o.material as T.MeshStandardMaterial); });
-  return { root, body, legs, arms, swing: 0, materials: [...materials], down: 0, pant: 0, breath: 0 };
+  const gear = { crowbar, wrench, jacket: [jacket, jacketDark], denim: [jacket.color.clone(), jacketDark.color.clone()] };
+  return { root, body, legs, arms, swing: 0, materials: [...materials], down: 0, pant: 0, breath: 0, gear };
 }
 
 const HURT = new T.Color('#ff3a24');
