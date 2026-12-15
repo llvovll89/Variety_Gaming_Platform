@@ -872,6 +872,7 @@ type Rank = 'soldier' | 'brute' | 'rider' | 'bowman' | 'sorcerer';
 export type EnemyKind = Rank | 'zhangbao' | 'zhangliang' | 'zhangjiao'
   | `dong-${Rank}` | 'guosi' | 'lijue' | 'liru' | 'huaxiong' | 'lubu' | 'dongzhuo'
   | `yuan-${Rank}` | 'chunyuqiong' | 'gaolan' | 'shenpei'
+  | 'xiahoudun' | 'zhanghe' | 'xuhuang' | 'zhangliao' | 'xuchu' | 'xiahouyuan' | 'caocao'
   | `nanman-${Rank}` | 'zhurong' | 'wutugu' | 'menghuo';
 /**
  * 적 병과. 우리와 같은 다섯 병과로 나온다(참고 게임과 같다). 웨이브마다 한 병과가 많이 나오고(예고된다), 상성 고리(ROLE_CYCLE)를 탄다.
@@ -940,6 +941,15 @@ export const ENEMIES: Record<EnemyKind, { name: string; hp: number; speed: numbe
   huaxiong: { name: '화웅', hp: 1150, speed: WALK * 0.65, boss: true, stand: 'huaxiong' },
   lubu: { name: '여포', hp: 1300, speed: WALK * 0.75, boss: true, stand: 'lubu' },
   dongzhuo: { name: '동탁', hp: 1300, speed: WALK * 0.6, boss: true, stand: 'dongzhuo' },
+  // 3장 우두머리(v3.0 14단계): 조조와 위나라 장수. 적 그림이 없어 아군 시트를 빌린다. 체력은 2장 같은 자리 우두머리와 맞춘다
+  // (10·20·30웨이브 1150, 40 1300, 50의 둘 1000·1150, 마지막 1300). 말 탄 장수(하후돈·장료·서황)는 여포처럼 조금 빠르다.
+  xiahoudun: { name: '하후돈', hp: 1150, speed: WALK * 0.75, boss: true, stand: 'xiahoudun' },
+  zhanghe: { name: '장합', hp: 1150, speed: WALK * 0.65, boss: true, stand: 'zhanghe' },
+  xuhuang: { name: '서황', hp: 1150, speed: WALK * 0.75, boss: true, stand: 'xuhuang' },
+  zhangliao: { name: '장료', hp: 1300, speed: WALK * 0.75, boss: true, stand: 'zhangliao' },
+  xuchu: { name: '허저', hp: 1000, speed: WALK * 0.65, boss: true, stand: 'xuchu' },
+  xiahouyuan: { name: '하후연', hp: 1150, speed: WALK * 0.65, boss: true, stand: 'xiahouyuan' },
+  caocao: { name: '조조', hp: 1300, speed: WALK * 0.6, boss: true, stand: 'caocao' },
   // 원소군(하북군).
   'yuan-soldier': { name: '하북 창병', hp: 100, speed: WALK, cls: 'spear' },
   'yuan-brute': { name: '하북 대극사', hp: 100, speed: WALK, cls: 'sword' },
@@ -980,6 +990,13 @@ const CHAPTER_SECTIONS: Partial<Record<number, readonly WaveSection[]>> = {
     { id: 'dong', name: '사수관', from: 1, bosses: ['guosi', 'huaxiong'] },
     { id: 'dong', name: '호뢰관', from: 21, bosses: ['liru', 'lubu'] },
     { id: 'dong', name: '낙양', from: 41 },
+  ],
+  // 3장 적벽대전: 조조에게 넘어간 하북군(원소군 그림). 북쪽 병사들이 배멀미를 해 배를 쇠사슬로 묶었다(연의의 연환계).
+  // 10 하후돈, 20 장합(장판파), 30 서황, 40 장료(삼강구), 50 허저·하후연, 60 조조.
+  3: [
+    { id: 'yuan', name: '장판', from: 1, bosses: ['xiahoudun', 'zhanghe'] },
+    { id: 'yuan', name: '삼강구', from: 21, bosses: ['xuhuang', 'zhangliao'] },
+    { id: 'yuan', name: '적벽', from: 41 },
   ],
 };
 /** 그 웨이브의 구간(세력·이름). 추가 웨이브(마지막 웨이브 뒤)도 마지막 구간이다. */
@@ -1155,10 +1172,17 @@ export const CHAPTERS: Record<ChapterId, ChapterDef> = {
     titles: { huaxiong: '사수관의 화웅', lubu: '호뢰관의 여포', dongzhuo: '상국 동탁' },
   },
   // 3장 적벽대전(v3.0). 13단계는 장강(위쪽 변, 첫 바퀴 3~11칸·둘째 바퀴 31~39칸)만 넣었다. 웨이브·우두머리는 14단계, 여는 것은 15단계.
+  // 웨이브 수와 후반 가중은 2장 값으로 시작한다(15단계에서 봇으로 맞춘다).
   3: {
     id: 3, name: '적벽대전', hanja: '赤壁', ready: false, after: 2, lead: '장강을 건너오는 조조의 연환선을 불태우고 강동을 지켜요.',
     river: { name: '장강', hanja: '長江', from: 3, to: 11 },
-    win: { full: '조조를 물리쳤습니다. 적벽대전 승리!', quick: '조조의 선봉을 꺾었습니다!' },
+    modes: {
+      easy: { waves: 60, text: '60웨이브 · 적 체력이 낮아요. 조조까지.', minutes: '25~40', late: 1, finale: { boss: 'caocao', pair: ['xuchu', 'xiahouyuan'] } },
+      hard: { waves: 60, text: '60웨이브 · 적이 제 체력 그대로 와요.', minutes: '25~40', late: 1.4, finale: { boss: 'caocao', pair: ['xuchu', 'xiahouyuan'] } },
+      quick: { waves: 20, text: '20웨이브 · 장판파 장합까지. 짧게 한 판.', minutes: '8~12', hp: 1.12, finale: { boss: 'zhanghe', pair: ['xuchu', 'xiahouyuan'] } },
+    },
+    win: { full: '조조를 물리쳤습니다. 적벽대전 승리!', quick: '장합을 물리쳤습니다. 장판파를 지켰어요!' },
+    titles: { zhanghe: '장판파의 장합', zhangliao: '삼강구의 장료', caocao: '승상 조조' },
   },
 };
 /** 그 장·난이도의 웨이브 수·설명·시간·마지막 우두머리. */
