@@ -5,7 +5,8 @@ import { seeded } from './world';
 
 /**
  * 한 번의 탐험에서 바뀌는 것: 가방, 뒤진 곳의 상태, 밝혀진 지도. three.js·React를 모르는 순수
- * 로직이라 node 테스트로 확인한다. 판(탐험 시작)마다 새로 만든다. 저장은 5단계 세이브에서 붙인다.
+ * 로직이라 node 테스트로 확인한다. 판(탐험 시작)마다 새로 만든다. 세이브(5단계)는 exportState로 꺼내
+ * importState로 덮는다(save.ts).
  */
 
 export type Bag = (Stack | null)[];
@@ -56,6 +57,37 @@ export type SearchEvent =
   | { type: 'cancelled'; loot: Lootable };
 
 interface Container { status: LootStatus; items: Stack[] | null; unlocked: boolean }
+
+/**
+ * 세이브(5단계)에 적는 한 판의 월드 상태. 가방은 따로 적는다. 뒤지는 중인 것은 적지 않는다(이어하면
+ * 손을 놓은 채로 시작한다).
+ */
+export interface ExpeditionState {
+  /** 뒤질 곳마다: 상태, 남은 내용물(아직 열지 않았으면 null: 열 때 시드로 굴린다), 열쇠로 열었는지. */
+  containers: { id: string; status: LootStatus; items: Stack[] | null; unlocked: boolean }[];
+  /** 땅에 있는 것(좀비가 떨어뜨린 것, 플레이어가 버린 것). */
+  drops: { id: string; name: string; x: number; z: number; own: boolean; status: LootStatus; items: Stack[] }[];
+  /** 떨어뜨린 것의 다음 번호(이어한 뒤 새로 생기는 것과 ID가 겹치지 않게). */
+  dropCount: number;
+  /** 밝힌 지도: 칸 네 개를 16진수 한 글자로(900칸이면 225글자). */
+  explored: string;
+}
+
+/** 0/1 배열을 16진수 문자열로(네 칸씩). */
+export function packBits(bits: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bits.length; i += 4) out += ((bits[i] ? 8 : 0) | (bits[i + 1] ? 4 : 0) | (bits[i + 2] ? 2 : 0) | (bits[i + 3] ? 1 : 0)).toString(16);
+  return out;
+}
+
+/** packBits를 되돌린다. 길이가 모자라면 남은 칸은 0(밝히지 않음)이다. */
+export function unpackBits(hex: string, into: Uint8Array) {
+  into.fill(0);
+  for (let i = 0; i < into.length; i++) {
+    const v = parseInt(hex[i >> 2] ?? '0', 16) || 0;
+    into[i] = (v >> (3 - (i & 3))) & 1;
+  }
+}
 
 /** 점에서 상자 가장자리까지의 거리(안이면 0). */
 function boxDistance(px: number, pz: number, l: Lootable) {
@@ -205,6 +237,41 @@ export class Expedition {
       return { loot: pile, removed: null, merged: true };
     }
     return { ...this.addDrop(x, z, [st], name, true), merged: false };
+  }
+
+  /** 세이브에 적을 상태(평범한 값만, 복사본). */
+  exportState(): ExpeditionState {
+    const copy = (items: Stack[] | null) => items?.map(s => ({ ...s })) ?? null;
+    return {
+      containers: this.lootables.map(l => { const c = this.containers.get(l.id)!; return { id: l.id, status: c.status, items: copy(c.items), unlocked: c.unlocked }; }),
+      drops: this.drops.map(d => ({ id: d.id, name: d.name, x: d.x, z: d.z, own: !!d.own, status: this.status(d.id), items: (this.containers.get(d.id)?.items ?? []).map(x => ({ ...x })) })),
+      dropCount: this.dropCount,
+      explored: packBits(this.explored),
+    };
+  }
+
+  /**
+   * 세이브를 이 판에 덮는다(새로 만든 Expedition에 부른다). 지금 맵에 없는 뒤질 곳(버전이 바뀌며
+   * 빠진 것)은 건너뛰고, 세이브에 없는 곳은 손대지 않은 채로 둔다.
+   */
+  importState(s: ExpeditionState) {
+    for (const c of s.containers) {
+      const l = this.lootables.find(x => x.id === c.id);
+      if (!l) continue;
+      // 잠긴 곳이 아니면 늘 열려 있다(세이브가 잘못 적었어도 막히지 않게).
+      this.containers.set(c.id, { status: c.status, items: c.items?.map(x => ({ ...x })) ?? null, unlocked: c.unlocked || !l.locked });
+    }
+    this.drops.length = 0;
+    for (const d of s.drops) {
+      if (d.status === 'empty' || !d.items.length) continue;
+      const loot: Lootable = { id: d.id, kind: 'drop', name: d.name, x: d.x, z: d.z, w: 0.6, d: 0.6, face: 0, drop: true, own: d.own || undefined };
+      this.containers.set(d.id, { status: d.status, items: d.items.map(x => ({ ...x })), unlocked: true });
+      this.drops.push(loot);
+    }
+    // 번호가 겹치지 않게: 적힌 다음 번호와 남은 것 중 가장 큰 번호 중 큰 쪽.
+    const used = this.drops.map(d => Number(d.id.slice(5)) || 0);
+    this.dropCount = Math.max(s.dropCount, ...used, 0);
+    unpackBits(s.explored, this.explored);
   }
 
   /** 서 있는 곳 둘레를 밝힌다. 새로 밝혀진 칸이 있으면 true. */

@@ -186,8 +186,11 @@ export class DeadZoneScene {
   /** 판 중에 생기는 뒤질 곳(좀비가 떨어뜨린 것). */
   addLoot(l: Lootable) { this.loot.add(l); }
   removeLoot(id: string) { this.loot.remove(id); }
-  /** 새 탐험: 떨어진 것·핏자국·효과를 치운다. */
-  resetRun() { this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.shakeAmount = 0; }
+  /**
+   * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
+   * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
+   */
+  resetRun() { this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.shakeAmount = 0; this.placed = false; }
 
   /** 맞은 자리의 피와 고리. dir은 맞은 쪽(때린 쪽 반대) 방향. */
   hitFx(x: number, z: number, dir: number, heavy = false) {
