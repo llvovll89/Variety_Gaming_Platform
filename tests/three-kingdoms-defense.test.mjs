@@ -2163,3 +2163,34 @@ test('chapter 3: fire on one chained ship spreads to every ship on the river', (
   assert.deepEqual(burn(3), [true, true, true, false]);
   assert.deepEqual(burn(1), [true, false, false, false]);
 });
+
+test('chapter 3 is 60 waves of Cao Cao\'s northern army: Zhang He at Changban, Zhang Liao at Sanjiangkou, Cao Cao last', () => {
+  for (const diff of ['easy', 'hard']) {
+    const s = E.newRun(diff, 1, 3);
+    assert.equal(s.waves, 60);
+    const bosses = [10, 20, 30, 40, 50, 60].map(w => D.bossesOf(w, diff, 3));
+    assert.deepEqual(bosses, [['xiahoudun'], ['zhanghe'], ['xuhuang'], ['zhangliao'], ['xuchu', 'xiahouyuan'], ['caocao']]);
+    for (let w = 1; w < 60; w++) assert.equal(D.bossesOf(w, diff, 3).length > 0, w % 10 === 0, `${diff} wave ${w}`);
+  }
+  assert.equal(E.newRun('quick', 1, 3).waves, 20);
+  assert.deepEqual([D.bossesOf(10, 'quick', 3), D.bossesOf(20, 'quick', 3)], [['xuchu', 'xiahouyuan'], ['zhanghe']]);
+  // 적은 조조에게 넘어간 하북군(원소군 그림)이고, 자리 이름으로 불린다.
+  for (let w = 1; w <= 70; w++) assert.equal(D.factionOf(w, 3).id, 'yuan');
+  for (const cls of D.CLASS_ORDER) assert.match(D.enemyKindOf(cls, 1, 3), /^yuan-/);
+  assert.equal(D.waveName(5, 'easy', 3), '장판 5진');
+  assert.equal(D.waveName(25, 'easy', 3), '삼강구 25진');
+  assert.equal(D.waveName(45, 'easy', 3), '적벽 45진');
+  assert.equal(D.waveName(20, 'easy', 3), '장판파의 장합');
+  assert.equal(D.waveName(40, 'easy', 3), '삼강구의 장료');
+  assert.equal(D.waveName(60, 'easy', 3), '승상 조조');
+  assert.equal(D.waveName(50, 'easy', 3), '허저·하후연 출진');
+  assert.equal(D.waveName(20, 'quick', 3), '장판파의 장합');
+  assert.equal(D.waveName(80, 'easy', 3), '허저·하후연·조조 재기');
+  // 우두머리 일곱은 적 그림이 없어 아군 장수 시트를 빌린다(말 탄 셋은 조금 빠르다).
+  for (const k of ['xiahoudun', 'zhanghe', 'xuhuang', 'zhangliao', 'xuchu', 'xiahouyuan', 'caocao']) {
+    assert.ok(D.ENEMIES[k].boss && D.ENEMIES[k].stand === k && D.UNIT_BY_ID[k], k);
+  }
+  // 1·2장은 그대로다.
+  assert.deepEqual(D.bossesOf(60, 'easy', 2), ['dongzhuo']);
+  assert.equal(D.factionOf(65, 1).id, 'yuan');
+});
