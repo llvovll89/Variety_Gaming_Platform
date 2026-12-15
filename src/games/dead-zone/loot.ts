@@ -9,9 +9,11 @@ import type { ItemId, Stack } from './items';
  */
 export type LootKind =
   | 'footlocker' | 'notice' | 'shedDoor' | 'fridge' | 'deckbox' | 'duffel' | 'military'
-  | 'trunk' | 'vanDoors' | 'luggage' | 'freezer' | 'rack' | 'counter' | 'pallet' | 'toolbox';
+  | 'trunk' | 'vanDoors' | 'luggage' | 'freezer' | 'rack' | 'counter' | 'pallet' | 'toolbox'
+  /** 쓰러뜨린 좀비가 떨어뜨린 것(3단계). 판 중에 생겼다 주우면 사라진다. */
+  | 'drop';
 
-export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'military' | 'survivor';
+export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'military' | 'survivor' | 'walker' | 'runner';
 
 export interface Note { title: string; body: string }
 
@@ -39,6 +41,8 @@ export interface Lootable {
   note?: Note;
   /** 차 트렁크·뒷문: 그 차의 색 번호(PALETTE.car). 열린 문짝을 차와 같은 색으로 칠한다. */
   paint?: number;
+  /** 좀비가 떨어뜨린 것. 뒤진 곳 수에 세지 않고, 다 주우면 사라진다. */
+  drop?: boolean;
 }
 
 interface Entry { item: ItemId; weight: number; n: [number, number] }
@@ -58,6 +62,9 @@ export const TABLES: Record<TableId, Table> = {
   storeBack: { rolls: [2, 3], entries: [{ item: 'planks', weight: 2, n: [2, 4] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'canned', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
   tools: { rolls: [2, 3], entries: [{ item: 'scrap', weight: 3, n: [2, 4] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
   military: { rolls: [2, 3], entries: [{ item: 'medkit', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [2, 3] }, { item: 'canned', weight: 2, n: [2, 3] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 2] }] },
+  // 좀비가 지니고 다니던 것(3단계). 하나만 떨어뜨린다. 감염자는 먹을 것·천, 러너는 물·약.
+  walker: { rolls: [1, 1], entries: [{ item: 'canned', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
+  runner: { rolls: [1, 1], entries: [{ item: 'water', weight: 3, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
   survivor: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
 };
 
@@ -104,18 +111,22 @@ export const SEARCHABLE = LOOTABLES.filter(l => !l.note).length;
  */
 export function rollLoot(l: Lootable, rand: () => number): Stack[] {
   const out: Stack[] = (l.guaranteed ?? []).map(s => ({ ...s }));
-  const table = l.table ? TABLES[l.table] : null;
-  if (table) {
-    const [lo, hi] = table.rolls;
-    const rolls = lo + Math.floor(rand() * (hi - lo + 1));
-    const total = table.entries.reduce((sum, e) => sum + e.weight, 0);
-    for (let i = 0; i < rolls; i++) {
-      let pick = rand() * total;
-      const e = table.entries.find(en => (pick -= en.weight) < 0) ?? table.entries[table.entries.length - 1];
-      const n = e.n[0] + Math.floor(rand() * (e.n[1] - e.n[0] + 1));
-      const same = out.find(s => s.item === e.item);
-      if (same) same.n += n; else out.push({ item: e.item, n });
-    }
+  if (l.table) rollTable(l.table, rand, out);
+  return out;
+}
+
+/** 표 하나를 굴려 out에 더한다(같은 아이템은 한 묶음으로). 좀비가 떨어뜨리는 것도 이것으로 굴린다. */
+export function rollTable(id: TableId, rand: () => number, out: Stack[] = []): Stack[] {
+  const table = TABLES[id];
+  const [lo, hi] = table.rolls;
+  const rolls = lo + Math.floor(rand() * (hi - lo + 1));
+  const total = table.entries.reduce((sum, e) => sum + e.weight, 0);
+  for (let i = 0; i < rolls; i++) {
+    let pick = rand() * total;
+    const e = table.entries.find(en => (pick -= en.weight) < 0) ?? table.entries[table.entries.length - 1];
+    const n = e.n[0] + Math.floor(rand() * (e.n[1] - e.n[0] + 1));
+    const same = out.find(s => s.item === e.item);
+    if (same) same.n += n; else out.push({ item: e.item, n });
   }
   return out;
 }

@@ -11,6 +11,9 @@ import { buildDecals, buildNature } from './art/scatter';
 import { LootLayer } from './art/loot';
 import type { LootStatus } from './explore';
 import type { Lootable } from './loot';
+import { FxLayer } from './art/fx';
+import { ZombieLayer } from './art/zombie';
+import type { Zombie } from './zombies';
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체. */
 const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed']);
@@ -38,6 +41,11 @@ export class DeadZoneScene {
   private height = 0;
   private placed = false;
   private readonly loot: LootLayer;
+  private readonly zombies: ZombieLayer;
+  private readonly fx: FxLayer;
+  /** 화면 흔들림의 세기(m)와 시계. */
+  private shakeAmount = 0;
+  private time = 0;
   private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[]) {
@@ -92,6 +100,8 @@ export class DeadZoneScene {
     buildNature(this.scene, world.solids, world.half);
     buildDecals(this.scene, world.decals, this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
+    this.zombies = new ZombieLayer(this.scene, this.surface);
+    this.fx = new FxLayer(this.scene);
 
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
@@ -172,12 +182,37 @@ export class DeadZoneScene {
   /** 뒤질 곳의 상태(닫힘·열림·비움)와, 지금 손이 닿는 곳(바닥 고리). */
   setLoot(id: string, status: LootStatus) { this.loot.setStatus(id, status); }
   setLootFocus(id: string | null) { this.loot.setFocus(id); }
+  /** 판 중에 생기는 뒤질 곳(좀비가 떨어뜨린 것). */
+  addLoot(l: Lootable) { this.loot.add(l); }
+  removeLoot(id: string) { this.loot.remove(id); }
+  /** 새 탐험: 떨어진 것·핏자국·효과를 치운다. */
+  resetRun() { this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.shakeAmount = 0; }
+
+  /** 맞은 자리의 피와 고리. dir은 맞은 쪽(때린 쪽 반대) 방향. */
+  hitFx(x: number, z: number, dir: number, heavy = false) {
+    const y = this.surface(x, z) + 1.25;
+    this.fx.blood(x, y, z, dir, heavy ? 16 : 9);
+    this.fx.impact(x - Math.sin(dir) * 0.25, y, z - Math.cos(dir) * 0.25);
+  }
+  /** 쓰러진 자리의 핏자국(key = 좀비 id, 치울 때 함께 지운다). */
+  corpseFx(x: number, z: number, key: number) { this.fx.bloodPool(x, this.surface(x, z), z, key); }
+  clearCorpse(key: number) { this.fx.clearPool(key); }
+  /** 쇠지렛대가 지나간 자국. */
+  swingFx(x: number, z: number, dir: number, reach: number) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach); }
+  /** 화면을 흔든다(맞았을 때 크게, 맞혔을 때 작게). */
+  shake(amount: number) { this.shakeAmount = Math.max(this.shakeAmount, amount); }
 
   /** 화면 좌표(캔버스 기준 px)가 가리키는 바닥 지점. 하늘을 가리키면 null. */
   pick(px: number, py: number): { x: number; z: number } | null {
     if (!this.width || !this.height) return null;
     this.ray.setFromCamera(new T.Vector2((px / this.width) * 2 - 1, -(py / this.height) * 2 + 1), this.camera);
     return this.ray.ray.intersectPlane(this.ground, this.hit) ? { x: this.hit.x, z: this.hit.z } : null;
+  }
+
+  /** pick의 반대: 바닥(y = 0)의 한 점이 화면 어디(px)에 보이는가. 자동 확인 스크립트가 좀비를 클릭할 때 쓴다. */
+  toScreen(x: number, z: number): { x: number; y: number } {
+    const v = this.hit.set(x, 0, z).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height };
   }
 
   private resize() {
@@ -192,8 +227,9 @@ export class DeadZoneScene {
     this.camera.updateProjectionMatrix();
   }
 
-  render(player: Player, aim: { x: number; z: number } | null, dt: number) {
+  render(player: Player, aim: { x: number; z: number } | null, dt: number, zombies: readonly Zombie[] = []) {
     this.resize();
+    this.time += dt;
     poseSurvivor(this.survivor, player, dt);
     // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다).
     const ground = this.surface(player.x, player.z), root = this.survivor.root;
@@ -207,8 +243,11 @@ export class DeadZoneScene {
     this.focus.z += (tz - this.focus.z) * k;
     this.placed = true;
     const flat = Math.cos(CAMERA.pitch) * CAMERA.distance;
-    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat, Math.sin(CAMERA.pitch) * CAMERA.distance, this.focus.z + Math.cos(CAMERA.yaw) * flat);
-    this.camera.lookAt(this.focus.x, 0.8, this.focus.z);
+    // 흔들림: 짧게 덜컥이다 빠르게 잦아든다(움직임 줄이기 설정이면 장면이 0으로 둔다).
+    const sk = this.shakeAmount, jx = sk ? Math.sin(this.time * 71) * sk : 0, jz = sk ? Math.cos(this.time * 53) * sk : 0;
+    this.shakeAmount = Math.max(0, sk - dt * 1.6);
+    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(CAMERA.pitch) * CAMERA.distance, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
+    this.camera.lookAt(this.focus.x + jx, 0.8, this.focus.z + jz);
 
     // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
     this.sun.position.set(this.focus.x - 10, 30, this.focus.z + 17);
@@ -216,6 +255,8 @@ export class DeadZoneScene {
 
     this.fadeOccluders(player.x, player.z, dt);
     this.loot.update(dt);
+    this.zombies.sync(zombies, dt, this.time);
+    this.fx.update(dt, this.surface);
     this.reticle.visible = !!aim;
     if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
 
@@ -223,6 +264,8 @@ export class DeadZoneScene {
   }
 
   dispose() {
+    this.zombies.dispose();
+    this.fx.dispose();
     const textures = new Set<T.Texture>();
     this.scene.traverse(o => {
       if (o instanceof T.Mesh) {

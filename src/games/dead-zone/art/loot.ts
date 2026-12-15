@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { INTERACT } from '../config';
 import type { LootStatus } from '../explore';
 import type { Lootable, LootKind } from '../loot';
 import type { BuildingTextures } from './buildings';
@@ -171,12 +172,27 @@ function build(kind: LootKind, W: number, D: number, tx: BuildingTextures, locke
       box(open, 1.2, 2.1, 0.02, 0, 1.05, -0.24, dark(), false);
       return { closed, open, top: 2.3 };
     }
+    case 'drop': {
+      // 쓰러진 좀비가 떨어뜨린 것: 때 묻은 천 가방 하나와 굴러 나온 깡통.
+      const canvas = mat('#5d5440', { roughness: 0.95 }), strap = mat('#2d2a24', { roughness: 0.9 });
+      both(g => {
+        const bag = box(g, 0.42, 0.16, 0.3, 0, 0.08, 0, canvas);
+        bag.rotation.y = 0.4;
+        box(g, 0.44, 0.04, 0.06, 0.02, 0.17, 0.02, strap, false).rotation.y = 0.4;
+        const can = cylinder(g, 0.05, 0.05, 0.13, 0.27, 0.05, 0.14, mat('#8b8f8a', { roughness: 0.45, metalness: 0.5 }), 8, false);
+        can.rotation.z = Math.PI / 2;
+      });
+      return { closed, open, top: 0.2 };
+    }
   }
 }
 
 /** 표식: 호박색 작은 마름모와, 손 닿는 곳을 짚는 바닥 고리. */
 export class LootLayer {
   private readonly items = new Map<string, { loot: Lootable; closed: T.Group; open: T.Group; top: number; y: number }>();
+  private readonly scene: T.Scene;
+  private readonly tx: BuildingTextures;
+  private readonly surface: (x: number, z: number) => number;
   private readonly glints: T.InstancedMesh;
   private readonly order: string[] = [];
   private readonly ring: T.Mesh;
@@ -189,33 +205,57 @@ export class LootLayer {
   private time = 0;
 
   constructor(scene: T.Scene, lootables: readonly Lootable[], tx: BuildingTextures, surface: (x: number, z: number) => number) {
-    for (const l of lootables) {
-      const side = Math.abs(Math.sin(l.face)) > 0.5;
-      const W = side ? l.d : l.w, D = side ? l.w : l.d;
-      const { closed, open, top } = build(l.kind, W, D, tx, !!l.locked, l.paint);
-      const y = surface(l.x, l.z);
-      const place = (g: T.Group) => {
-        const root = new T.Group();
-        root.position.set(l.x, y, l.z); root.rotation.y = l.face; root.add(g);
-        const merged = mergeStatic(root);
-        scene.add(merged);
-        return merged;
-      };
-      const c = place(closed), o = place(open);
-      o.visible = false;
-      this.items.set(l.id, { loot: l, closed: c, open: o, top, y });
-      this.order.push(l.id);
-      this.status.set(l.id, 'closed');
-    }
+    this.scene = scene; this.tx = tx; this.surface = surface;
+    for (const l of lootables) this.add(l);
     const glint = new T.OctahedronGeometry(0.14, 0);
     glint.scale(1, 1.5, 1);
-    this.glints = new T.InstancedMesh(glint, new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.9, fog: false }), this.order.length);
+    // 좀비가 떨어뜨린 것도 같은 표식을 쓰므로 그만큼 자리를 더 잡아 둔다.
+    this.glints = new T.InstancedMesh(glint, new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.9, fog: false }), lootables.length + INTERACT.maxDrops + 2);
     this.glints.frustumCulled = false;
     scene.add(this.glints);
     this.ring = new T.Mesh(new T.RingGeometry(0.86, 1, 36), new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.75, depthWrite: false, side: T.DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
     scene.add(this.ring);
+  }
+
+  /** 뒤질 곳 하나를 짓는다. 판 중에 생긴 것(좀비가 떨어뜨린 것)도 이것으로 더한다. */
+  add(l: Lootable) {
+    const side = Math.abs(Math.sin(l.face)) > 0.5;
+    const W = side ? l.d : l.w, D = side ? l.w : l.d;
+    const { closed, open, top } = build(l.kind, W, D, this.tx, !!l.locked, l.paint);
+    const y = this.surface(l.x, l.z);
+    const place = (g: T.Group) => {
+      const root = new T.Group();
+      root.position.set(l.x, y, l.z); root.rotation.y = l.face; root.add(g);
+      const merged = mergeStatic(root);
+      this.scene.add(merged);
+      return merged;
+    };
+    const c = place(closed), o = place(open);
+    o.visible = false;
+    this.items.set(l.id, { loot: l, closed: c, open: o, top, y });
+    this.order.push(l.id);
+    this.status.set(l.id, 'closed');
+  }
+
+  /** 판 중에 생긴 것을 치운다(다 주웠거나 너무 많아 오래된 것). 재질은 함께 쓰는 것이라 두고 모양만 버린다. */
+  remove(id: string) {
+    const it = this.items.get(id);
+    if (!it) return;
+    for (const g of [it.closed, it.open]) {
+      this.scene.remove(g);
+      g.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
+    }
+    this.items.delete(id);
+    this.status.delete(id);
+    this.order.splice(this.order.indexOf(id), 1);
+    if (this.focus === id) this.focus = null;
+  }
+
+  /** 지금 있는 것을 모두(처음부터 있던 곳 제외) 치운다. 새 탐험을 시작할 때. */
+  clearDrops() {
+    for (const id of [...this.order]) if (this.items.get(id)?.loot.drop) this.remove(id);
   }
 
   /** 상태가 바뀐 곳만 닫힘/열림을 바꾼다. 열었지만 남은 것이 있으면 열린 채 표식을 남긴다. */
@@ -243,6 +283,7 @@ export class LootLayer {
       this.scale.set(k, k, k);
       this.glints.setMatrixAt(i, this.matrix.compose(this.pos, this.quat, this.scale));
     });
+    this.glints.count = this.order.length;
     this.glints.instanceMatrix.needsUpdate = true;
     const f = this.focus ? this.items.get(this.focus) : null;
     this.ring.visible = !!f;

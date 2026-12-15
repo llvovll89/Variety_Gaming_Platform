@@ -1,6 +1,7 @@
 import * as T from 'three';
-import { PLAYER } from './config';
+import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
+import { swingLength } from './weapons';
 
 /**
  * 임시 생존자 모델(키 약 1.78m, 화면에서는 1.12배로 키워 그린다). 기본 도형으로 만들었지만
@@ -16,6 +17,13 @@ export interface Survivor {
   arms: [T.Group, T.Group];
   /** 걸음 흔들림의 세기(0~1). 멈추면 서서히 0이 된다. */
   swing: number;
+  /** 맞았을 때 붉게 번쩍일 재질들. */
+  materials: T.MeshStandardMaterial[];
+  /** 쓰러진 뒤 지난 시간(넘어지는 동작). */
+  down: number;
+  /** 숨이 찬 정도(0~1)와 헐떡임 시계. 탈진하면 몸을 숙이고 어깨가 들썩인다. */
+  pant: number;
+  breath: number;
 }
 
 /** 화면에서 알아보기 좋게 실제보다 조금 크게 그린다(충돌 반지름은 그대로). */
@@ -119,13 +127,35 @@ export function makeSurvivor(): Survivor {
   const marker = new T.Mesh(new T.RingGeometry(0.44, 0.52, 32), new T.MeshBasicMaterial({ color: '#e2b04f', transparent: true, opacity: 0.6, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03;
   root.add(marker);
-  return { root, body, legs, arms, swing: 0 };
+  root.rotation.order = 'YXZ';
+  const materials = new Set<T.MeshStandardMaterial>();
+  body.traverse(o => { if (o instanceof T.Mesh) materials.add(o.material as T.MeshStandardMaterial); });
+  return { root, body, legs, arms, swing: 0, materials: [...materials], down: 0, pant: 0, breath: 0 };
 }
 
-/** 방향을 맞추고, 움직인 거리에 맞춰 팔다리를 흔든다(발이 미끄러져 보이지 않게). 높이는 장면이 정한다. */
+const HURT = new T.Color('#ff3a24');
+
+/**
+ * 방향을 맞추고, 움직인 거리에 맞춰 팔다리를 흔든다(발이 미끄러져 보이지 않게). 높이는 장면이 정한다.
+ * 휘두를 때는 오른팔(쇠지렛대)을 들어 올렸다가 내려친다: 팔이 내려오는 순간이 판정 순간과 같다.
+ * 맞으면 붉게 번쩍이고, 쓰러지면 옆으로 넘어진다.
+ */
 export function poseSurvivor(s: Survivor, p: Player, dt: number) {
   s.root.position.x = p.x; s.root.position.z = p.z;
   s.root.rotation.y = p.facing;
+  const glow = p.hurt > 0 ? (p.hurt / COMBAT.hurtFlash) * 0.45 : 0;
+  for (const m of s.materials) m.emissive.copy(HURT).multiplyScalar(glow);
+  if (p.dead) {
+    s.down += dt;
+    const f = Math.min(1, s.down / 0.5), e = 1 - (1 - f) * (1 - f);
+    s.root.rotation.x = -Math.PI / 2 * 0.92 * e;
+    s.body.position.y = 0.1 * e;
+    s.arms[0].rotation.x = -2.4 * e; s.arms[1].rotation.x = -1.8 * e;
+    s.legs[0].rotation.x = 0.25 * e; s.legs[1].rotation.x = -0.1 * e;
+    return;
+  }
+  s.down = 0;
+  s.root.rotation.x = 0;
   const speed = Math.hypot(p.vx, p.vz);
   const target = Math.min(1, speed / PLAYER.walkSpeed);
   s.swing += (target - s.swing) * Math.min(1, dt * 10);
@@ -138,4 +168,37 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number) {
   // 걸음마다 몸이 살짝 오르내리고, 달리면 앞으로 기운다.
   s.body.position.y = Math.abs(Math.cos(phase)) * 0.05 * s.swing;
   s.body.rotation.x = (p.running ? 0.14 : 0.04) * s.swing;
+  s.body.rotation.y = 0;
+  s.arms[1].rotation.z = 0;
+
+  // 탈진(숨 고르는 중): 몸을 앞으로 숙이고, 빈손을 무릎 쪽으로 내리고, 어깨가 빠르게 들썩인다.
+  // 멈춰 서 있을 때 가장 크고, 걸으면 절반쯤만 보인다.
+  s.pant += ((p.winded ? 1 - s.swing * 0.5 : 0) - s.pant) * Math.min(1, dt * 5);
+  if (s.pant > 0.01) {
+    s.breath += dt * 7.5;
+    const heave = Math.sin(s.breath) * 0.5 + 0.5;
+    s.body.rotation.x += (0.32 + heave * 0.05) * s.pant;
+    s.body.position.y -= (0.05 - heave * 0.02) * s.pant;
+    s.arms[0].rotation.x += 0.45 * s.pant;
+  }
+
+  const sw = p.swing;
+  if (sw) {
+    // 들어 올리기 → 내려치기(판정 순간 = windup 끝) → 거두기.
+    const w = sw.weapon.windup, total = swingLength(sw.weapon), t = sw.t;
+    if (t < w) {
+      const u = t / w;
+      s.arms[1].rotation.x = -0.15 - 2.5 * u; s.arms[1].rotation.z = -0.35 * u;
+      s.body.rotation.y = 0.45 * u; s.arms[0].rotation.x = -0.5 * u;
+    } else {
+      const u = Math.min(1, (t - w) / 0.07), back = Math.max(0, (t - w - 0.07) / (total - w - 0.07));
+      // 0.07초 만에 머리 위(-2.65)에서 앞 아래(0.1)로 내려치고, 남은 시간 동안 제자리(-0.15)로 거둔다.
+      const strike = -2.65 + 2.75 * u;
+      s.arms[1].rotation.x = strike * (1 - back) - 0.15 * back;
+      s.arms[1].rotation.z = -0.35 + 0.75 * u * (1 - back);
+      s.body.rotation.y = (0.45 - 0.95 * u) * (1 - back);
+      s.body.rotation.x = 0.04 + 0.18 * u * (1 - back);
+      s.arms[0].rotation.x = -0.5 * (1 - back);
+    }
+  }
 }

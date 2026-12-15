@@ -45,8 +45,8 @@ export function countItem(bag: Bag, item: ItemId): number {
 
 /** closed: 손대지 않음. open: 열었지만 가방이 차서 남은 것이 있음. empty: 다 비움(쪽지는 읽음). */
 export type LootStatus = 'closed' | 'open' | 'empty';
-/** search: 뒤지기, read: 읽기, unlock: 열쇠로 열고 뒤지기, locked: 열쇠가 없어 못 엶. */
-export type Action = 'search' | 'read' | 'unlock' | 'locked';
+/** search: 뒤지기, read: 읽기, unlock: 열쇠로 열고 뒤지기, locked: 열쇠가 없어 못 엶, pickup: 떨어진 것 줍기. */
+export type Action = 'search' | 'read' | 'unlock' | 'locked' | 'pickup';
 
 export interface Target { loot: Lootable; action: Action; dist: number }
 
@@ -72,6 +72,9 @@ export class Expedition {
   readonly cols: number;
   private readonly origin: number;
   private readonly containers = new Map<string, Container>();
+  /** 좀비가 떨어뜨린 것(3단계). 판 중에 생기고, 다 주우면 빠진다. 뒤진 곳 수에는 세지 않는다. */
+  readonly drops: Lootable[] = [];
+  private dropCount = 0;
 
   constructor(readonly lootables: readonly Lootable[] = LOOTABLES, readonly seed = 1, half = 50) {
     this.bag = newBag();
@@ -93,7 +96,7 @@ export class Expedition {
   /** 손이 닿는 곳 중 가장 가까운 것. 다 비운 곳은 빼고, 쪽지는 다시 읽을 수 있다. */
   target(px: number, pz: number): Target | null {
     let best: Target | null = null;
-    for (const l of this.lootables) {
+    for (const list of [this.lootables, this.drops]) for (const l of list) {
       if (!l.note && this.status(l.id) === 'empty') continue;
       const dist = boxDistance(px, pz, l);
       if (dist > INTERACT.reach || (best && dist >= best.dist)) continue;
@@ -104,6 +107,7 @@ export class Expedition {
 
   private actionFor(l: Lootable): Action {
     if (l.note) return 'read';
+    if (l.drop) return 'pickup';
     if (l.locked && !this.containers.get(l.id)!.unlocked) return countItem(this.bag, l.locked) ? 'unlock' : 'locked';
     return 'search';
   }
@@ -116,6 +120,7 @@ export class Expedition {
     if (target.action === 'locked') return { result: 'locked', target };
     const reopen = this.status(target.loot.id) === 'open';
     const total = target.action === 'read' ? 0.3
+      : target.action === 'pickup' ? INTERACT.pickupTime
       : reopen ? INTERACT.searchTime * 0.4
       : INTERACT.searchTime + (target.action === 'unlock' ? INTERACT.unlockTime : 0);
     this.search = { loot: target.loot, action: target.action, t: 0, total };
@@ -149,7 +154,32 @@ export class Expedition {
     const { added, left } = addToBag(this.bag, c.items);
     c.items = left;
     c.status = left.length ? 'open' : 'empty';
+    if (l.drop && c.status === 'empty') this.drops.splice(this.drops.indexOf(l), 1);
     return { type: 'looted', loot: l, added, left, unlocked };
+  }
+
+  /** 뒤지던 것을 그만둔다(맞았을 때). 그만둔 것을 돌려준다. */
+  cancel(): Lootable | null {
+    const s = this.search;
+    this.search = null;
+    return s?.loot ?? null;
+  }
+
+  /**
+   * 좀비가 떨어뜨린 것을 땅에 둔다. 주울 때까지 남고, 너무 많으면 가장 오래된 것이 사라진다
+   * (removed). 내용물은 이미 정해져 있다(쓰러질 때 굴린다).
+   */
+  addDrop(x: number, z: number, items: Stack[], name: string): { loot: Lootable; removed: Lootable | null } {
+    const loot: Lootable = { id: `drop-${++this.dropCount}`, kind: 'drop', name, x, z, w: 0.6, d: 0.6, face: 0, drop: true };
+    this.containers.set(loot.id, { status: 'closed', items: items.map(s => ({ ...s })), unlocked: true });
+    this.drops.push(loot);
+    let removed: Lootable | null = null;
+    if (this.drops.length > INTERACT.maxDrops) {
+      removed = this.drops.shift()!;
+      this.containers.get(removed.id)!.status = 'empty';
+      if (this.search?.loot === removed) this.search = null;
+    }
+    return { loot, removed };
   }
 
   /** 서 있는 곳 둘레를 밝힌다. 새로 밝혀진 칸이 있으면 true. */

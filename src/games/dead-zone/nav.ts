@@ -1,0 +1,202 @@
+import type { Solid, SolidKind } from './world';
+
+/**
+ * 좀비가 다니는 길(3단계). 월드를 0.5m 칸으로 나눠, 몸이 들어갈 수 없는 칸(물체에서 몸 반지름 안)과
+ * 눈을 가리는 칸(건물·버스 등)을 미리 적어 둔다. three.js를 모르는 순수 로직이다.
+ *
+ * - 곧장 갈 수 있으면(clearLine) 곧장 가고, 막혀 있으면 A*로 돌아가는 길을 찾는다.
+ * - 찾은 길은 칸마다 꺾이지 않도록, 곧장 이어지는 점은 건너뛰어 줄인다(줄 당기기).
+ */
+
+/** 눈을 가리는 물체. 낮은 것(차·울타리·바리케이드)은 넘어 보인다. */
+const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster']);
+
+export interface Point { x: number; z: number }
+
+export class NavGrid {
+  readonly cell = 0.5;
+  readonly cols: number;
+  private readonly origin: number;
+  /** 1이면 몸이 들어갈 수 없는 칸. */
+  private readonly blocked: Uint8Array;
+  /** 1이면 눈을 가리는 칸. */
+  private readonly sight: Uint8Array;
+  // A*에 쓰는 작업 배열(한 번 만들어 다시 쓴다).
+  private readonly g: Float32Array;
+  private readonly from: Int32Array;
+  private readonly stamp: Uint32Array;
+  private readonly closed: Uint32Array;
+  private run = 0;
+
+  /** clearance: 다니는 몸의 반지름(이만큼 물체에서 떨어진 칸만 걷는다). */
+  constructor(solids: readonly Solid[], readonly half: number, readonly clearance = 0.4) {
+    this.origin = -(half + 2);
+    this.cols = Math.ceil((2 * (half + 2)) / this.cell);
+    const n = this.cols * this.cols;
+    this.blocked = new Uint8Array(n);
+    this.sight = new Uint8Array(n);
+    this.g = new Float32Array(n);
+    this.from = new Int32Array(n);
+    this.stamp = new Uint32Array(n);
+    this.closed = new Uint32Array(n);
+    for (const s of solids) {
+      this.mark(s, clearance, this.blocked);
+      if (SIGHT_BLOCKERS.has(s.kind)) this.mark(s, 0, this.sight);
+    }
+    // 걸을 수 있는 영역 밖(숲 너머)도 막는다.
+    for (let row = 0; row < this.cols; row++) for (let col = 0; col < this.cols; col++) {
+      const { x, z } = this.center(col, row);
+      if (Math.abs(x) > half || Math.abs(z) > half) this.blocked[row * this.cols + col] = 1;
+    }
+  }
+
+  private mark(s: Solid, pad: number, into: Uint8Array) {
+    const ex = (s.r ?? (s.w ?? 0) / 2) + pad, ez = (s.r ?? (s.d ?? 0) / 2) + pad;
+    const c0 = this.col(s.x - ex), c1 = this.col(s.x + ex), r0 = this.col(s.z - ez), r1 = this.col(s.z + ez);
+    for (let row = Math.max(0, r0); row <= Math.min(this.cols - 1, r1); row++)
+      for (let col = Math.max(0, c0); col <= Math.min(this.cols - 1, c1); col++) {
+        const { x, z } = this.center(col, row);
+        const inside = s.r !== undefined
+          ? Math.hypot(x - s.x, z - s.z) < s.r + pad
+          : Math.abs(x - s.x) < (s.w ?? 0) / 2 + pad && Math.abs(z - s.z) < (s.d ?? 0) / 2 + pad;
+        if (inside) into[row * this.cols + col] = 1;
+      }
+  }
+
+  private col(v: number) { return Math.floor((v - this.origin) / this.cell); }
+  private center(col: number, row: number): Point {
+    return { x: this.origin + (col + 0.5) * this.cell, z: this.origin + (row + 0.5) * this.cell };
+  }
+  private index(x: number, z: number) {
+    const col = this.col(x), row = this.col(z);
+    if (col < 0 || row < 0 || col >= this.cols || row >= this.cols) return -1;
+    return row * this.cols + col;
+  }
+
+  walkable(x: number, z: number): boolean {
+    const i = this.index(x, z);
+    return i >= 0 && !this.blocked[i];
+  }
+
+  /** 두 점 사이를 몸이 걸리지 않고 곧장 갈 수 있는가(반 칸 간격으로 본다). */
+  clearLine(ax: number, az: number, bx: number, bz: number): boolean {
+    return this.trace(ax, az, bx, bz, this.blocked);
+  }
+
+  /** 두 점 사이에 눈을 가리는 것이 없는가. */
+  seeLine(ax: number, az: number, bx: number, bz: number): boolean {
+    return this.trace(ax, az, bx, bz, this.sight);
+  }
+
+  private trace(ax: number, az: number, bx: number, bz: number, cells: Uint8Array) {
+    const len = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(len / (this.cell * 0.5)));
+    // 양 끝(서 있는 몸)은 보지 않는다. 벽에 바짝 붙어 선 몸은 그 칸이 막힌 칸일 수 있다.
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps, k = this.index(ax + (bx - ax) * t, az + (bz - az) * t);
+      if (k < 0 || cells[k]) return false;
+    }
+    return true;
+  }
+
+  /** (x, z)에서 가장 가까운 걸을 수 있는 칸의 가운데. 둘레 r m 안에 없으면 null. */
+  nearestWalkable(x: number, z: number, r = 3): Point | null {
+    if (this.walkable(x, z)) return { x, z };
+    const c = this.col(x), rw = this.col(z), span = Math.ceil(r / this.cell);
+    let best: Point | null = null, bestD = Infinity;
+    for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
+      const col = c + dc, row = rw + dr;
+      if (col < 0 || row < 0 || col >= this.cols || row >= this.cols || this.blocked[row * this.cols + col]) continue;
+      const p = this.center(col, row), d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestD && d <= r) { bestD = d; best = p; }
+    }
+    return best;
+  }
+
+  /**
+   * A*(8방향, 모서리를 깎아 지나가지 않는다). 찾으면 출발점 다음부터 도착점까지의 꺾이는 점들,
+   * 못 찾거나 maxNodes 칸을 넘게 뒤지면 null(멀리 돌아가는 길은 포기하고 다른 행동을 한다).
+   */
+  findPath(ax: number, az: number, bx: number, bz: number, maxNodes = 6000): Point[] | null {
+    const startP = this.nearestWalkable(ax, az, 1.5), goalP = this.nearestWalkable(bx, bz, 2);
+    if (!startP || !goalP) return null;
+    const start = this.index(startP.x, startP.z), goal = this.index(goalP.x, goalP.z);
+    if (start === goal) return [{ x: bx, z: bz }];
+    const cols = this.cols;
+    const run = ++this.run;
+    const gc = goal % cols, gr = Math.floor(goal / cols);
+    const h = (i: number) => {
+      const dx = Math.abs((i % cols) - gc), dz = Math.abs(Math.floor(i / cols) - gr);
+      return (Math.max(dx, dz) + 0.4142 * Math.min(dx, dz));
+    };
+    // 이진 힙(우선순위 = g + h)
+    const heap: number[] = [], prio: number[] = [];
+    const push = (i: number, f: number) => {
+      heap.push(i); prio.push(f);
+      let k = heap.length - 1;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (prio[p] <= prio[k]) break;
+        [heap[p], heap[k]] = [heap[k], heap[p]]; [prio[p], prio[k]] = [prio[k], prio[p]];
+        k = p;
+      }
+    };
+    const pop = () => {
+      const top = heap[0];
+      const lastI = heap.pop()!, lastF = prio.pop()!;
+      if (heap.length) {
+        heap[0] = lastI; prio[0] = lastF;
+        let k = 0;
+        for (;;) {
+          const l = 2 * k + 1, r = l + 1;
+          let m = k;
+          if (l < heap.length && prio[l] < prio[m]) m = l;
+          if (r < heap.length && prio[r] < prio[m]) m = r;
+          if (m === k) break;
+          [heap[m], heap[k]] = [heap[k], heap[m]]; [prio[m], prio[k]] = [prio[k], prio[m]];
+          k = m;
+        }
+      }
+      return top;
+    };
+    this.stamp[start] = run; this.g[start] = 0; this.from[start] = -1;
+    push(start, h(start));
+    let expanded = 0, found = false;
+    while (heap.length) {
+      const cur = pop();
+      if (this.closed[cur] === run) continue;
+      this.closed[cur] = run;
+      if (cur === goal) { found = true; break; }
+      if (++expanded > maxNodes) break;
+      const cc = cur % cols, cr = Math.floor(cur / cols);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nc = cc + dx, nr = cr + dz;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= cols) continue;
+        const ni = nr * cols + nc;
+        if (this.blocked[ni] || this.closed[ni] === run) continue;
+        // 대각선은 양옆 두 칸이 모두 비어야(벽 모서리를 깎지 않게).
+        if (dx && dz && (this.blocked[cr * cols + nc] || this.blocked[nr * cols + cc])) continue;
+        const ng = this.g[cur] + (dx && dz ? 1.4142 : 1);
+        if (this.stamp[ni] === run && ng >= this.g[ni]) continue;
+        this.stamp[ni] = run; this.g[ni] = ng; this.from[ni] = cur;
+        push(ni, ng + h(ni));
+      }
+    }
+    if (!found) return null;
+    const cells: Point[] = [];
+    for (let i = goal; i !== -1 && i !== start; i = this.from[i]) cells.push(this.center(i % cols, Math.floor(i / cols)));
+    cells.reverse();
+    cells[cells.length - 1] = { x: bx, z: bz };
+    // 줄 당기기: 지금 점에서 곧장 닿는 가장 먼 점으로 건너뛴다.
+    const out: Point[] = [];
+    let ox = ax, oz = az, k = 0;
+    while (k < cells.length) {
+      let far = k;
+      for (let j = cells.length - 1; j > k; j--) if (this.clearLine(ox, oz, cells[j].x, cells[j].z)) { far = j; break; }
+      out.push(cells[far]);
+      ox = cells[far].x; oz = cells[far].z;
+      k = far + 1;
+    }
+    return out;
+  }
+}
