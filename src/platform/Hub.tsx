@@ -110,7 +110,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
   return <div className="hub" data-theme={resolvedTheme}>
     <header className="hub-top">
       <span className="hub-logo">GH ARCADE</span>
-      <button type="button" className="hub-find" onClick={jumpToSearch}><MagnifyingGlassIcon size={18} /><span>게임 찾기</span></button>
+      <button type="button" className="hub-find" onClick={jumpToSearch} aria-label="게임 찾기" title="게임 찾기"><MagnifyingGlassIcon size={18} aria-hidden="true" /><span>게임 찾기</span></button>
       <div className="hub-account">
         <button type="button" className="hub-theme" onClick={() => setSettingsOpen(true)} aria-label="설정" title="설정"><GearSixIcon size={20} /></button>
         <button type="button" className="hub-theme" onClick={cycleTheme} aria-label={`화면 테마: ${THEME_NAMES[theme]}. ${THEME_NAMES[NEXT_THEME[theme]]}으로 변경`} title={`화면 테마: ${THEME_NAMES[theme]}`}><ThemeIcon size={20} /></button>

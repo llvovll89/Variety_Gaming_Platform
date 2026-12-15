@@ -2,7 +2,7 @@
    Geometry: media 6px, controls 6px, avatar circle. Brand cobalt is reserved
    for actions, selection and focus. Cover art keeps each game's own palette. */
 @font-face{font-family:"Gasoek One";src:url('/fonts/gasoek-one-brand.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
-.hub{--page:#f4f5f7;--surface:#fcfcfd;--surface-hover:#e9ebef;--text:#242730;--muted:#626975;--line:#d9dde3;--accent:#2f4bff;--accent-ink:#fcfcfd;--skeleton:#e2e5e9;position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;background:var(--page);color:var(--text);font-family:Pretendard,system-ui,sans-serif;font-size:14px;line-height:1.55;word-break:keep-all;-webkit-text-size-adjust:100%;color-scheme:light}
+.hub{--page:#f4f5f7;--surface:#fcfcfd;--surface-hover:#e9ebef;--text:#242730;--muted:#626975;--line:#d9dde3;--accent:#2f4bff;--accent-ink:#fcfcfd;--skeleton:#e2e5e9;position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:var(--page);color:var(--text);font-family:Pretendard,system-ui,sans-serif;font-size:14px;line-height:1.55;word-break:keep-all;-webkit-text-size-adjust:100%;color-scheme:light}
 .hub[data-theme=dark]{--page:#191c22;--surface:#22262e;--surface-hover:#2c313b;--text:#eef0f4;--muted:#aeb5c1;--line:#363d48;--accent:#a4b3ff;--accent-ink:#1a2546;--skeleton:#2e3440;color-scheme:dark}
 .hub *,.hub *::before,.hub *::after{box-sizing:border-box}
 /* Kit buttons (in hub dialogs) keep the kit's own look. */
@@ -94,6 +94,8 @@
 @media(max-width:1023px){.hub-feature-stage{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.hub-feature-art .hub-image{min-height:320px}.hub-feature-info{padding:25px}.hub-feature-info h1{font-size:30px}.hub-feature-description{font-size:13px;margin-top:14px!important}.hub-play{margin-top:22px}.hub-feature-category{margin-bottom:12px!important}.hub-soon-grid{grid-template-columns:1fr}.hub-soon{grid-template-columns:112px minmax(0,1fr)}.hub-soon p{font-size:12px}}
 @media(max-width:767px){.hub-top,.hub-main,.hub-foot{width:calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))}.hub-top{height:68px;gap:18px}.hub-logo{font-size:17px}.hub-find{font-size:12px}.hub-account{gap:7px}.hub-me>span{display:none}.hub-me img{width:30px;height:30px}.hub-main{padding-top:18px}.hub-feature-stage{grid-template-columns:1fr}.hub-feature-art .hub-image{height:auto;min-height:0;aspect-ratio:16/9}.hub-feature-info{padding:22px}.hub-feature-category{font-size:11px;margin-bottom:9px!important}.hub-feature-info h1{max-width:100%;font-size:28px;letter-spacing:-.9px}.hub-feature-description{font-size:13px;line-height:1.7;margin-top:12px!important;max-width:100%}.hub-play{min-height:44px;padding:0 22px;font-size:13px!important;margin-top:20px}.hub-feature-picker{gap:6px;margin-top:10px}.hub-feature-choice{flex-basis:168px;min-height:58px;font-size:11px!important;gap:8px;padding:7px}.hub-feature-choice img{width:58px;height:36px}.hub-rail-controls{gap:0}.hub-rail-controls button{width:36px;height:44px;background:none}.hub-block{margin-top:30px}.hub-block h2{font-size:20px;margin-bottom:15px}.hub-shelf-head{flex-direction:column;align-items:stretch;gap:14px;margin-bottom:10px}.hub-shelf-head h2{margin:0}.hub-search{width:100%;min-height:44px}.hub-genres{gap:24px;margin-bottom:21px}.hub-genres button{font-size:12px!important}.hub-game-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 16px}.hub-game-caption{padding-top:11px;gap:6px}.hub-game-caption>strong{font-size:15px}.hub-game-description{font-size:11px}.hub-game-launch{font-size:11px;margin-top:4px}.hub-recent-row{gap:16px}.hub-recent{gap:9px}.hub-recent>img{width:68px;height:48px}.hub-recent strong{font-size:12px}.hub-recent>svg{display:none}.hub-recent small{font-size:10px}.hub-upcoming{padding-top:25px}.hub-soon-grid{gap:18px}.hub-foot{flex-wrap:wrap;gap:14px;margin-top:34px;padding:23px 0}.hub-foot .hub-logo{font-size:13px}.hub-foot p{font-size:10px;flex-basis:100%;order:3}}
 @media(max-width:639px){.hub-game-grid{grid-template-columns:1fr;gap:27px}.hub-game-caption{padding:13px 0 0}.hub-game-caption>strong{font-size:18px}.hub-game-description{font-size:12px}.hub-game-launch{font-size:12px}.hub-game-genre{font-size:11px}.hub-recent-row{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:8px}.hub-recent{flex:0 0 230px}.hub-recent>img{width:82px;height:52px}.hub-recent strong{font-size:13px}.hub-recent small{font-size:11px}}
+/* 좁은 폰(480px 미만): 머리글이 화면 밖으로 넘쳐 가로 스크롤이 생기지 않게, 게임 찾기는 돋보기만 두고 단추·간격을 줄인다. */
+@media(max-width:479px){.hub-top{gap:12px}.hub-find{justify-content:center;width:40px}.hub-find span{display:none}.hub-account{gap:2px}.hub-theme{width:40px}.hub-me{gap:6px}}
 @media(max-width:359px){.hub-logo{font-size:15px}.hub-top{gap:12px}.hub-find{gap:5px}.hub-theme{width:36px}.hub-account{gap:5px}.hub-feature-info{padding:19px}.hub-feature-info h1{font-size:25px}.hub-feature-description{font-size:12px}.hub-genres{gap:18px}}
 @media(prefers-reduced-motion:reduce){.hub *,.hub *::before,.hub *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.hub-game:hover .hub-image img{transform:none}}
 
@@ -107,13 +109,15 @@
 @media(max-width:767px){.hub-start{grid-template-columns:1fr;gap:22px;padding:20px;margin-bottom:20px}.hub-continue{padding:0 0 20px;border-right:0;border-bottom:1px solid var(--line)}.hub-start h2{font-size:19px}.hub-time-choices{gap:6px}.hub-time-choices button{padding:8px 10px}.hub-quick-pick{align-items:flex-start;flex-direction:column;gap:14px}.hub-play-facts{font-size:11px}}
 .hub-settings{--kit-surface:var(--surface);--kit-ink:var(--text);--kit-muted:var(--muted);--kit-line:var(--line);--kit-accent:var(--accent);--kit-on-accent:var(--accent-ink);--kit-radius:8px;--kit-backdrop:#0007}
 /* Today's challenges and this week's stamps. */
-.hub-today{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:start;margin-top:16px;padding:24px;border-radius:6px;background:var(--surface)}
+.hub-today{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:start;margin-bottom:28px;padding:24px;border-radius:6px;background:var(--surface)}
 .hub-today-head{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .hub-today-head h2{display:flex;gap:10px;align-items:baseline}
 .hub-today-head h2>span{font-size:14px;font-weight:400;color:var(--muted)}
 .hub-today-head p{color:var(--muted);font-size:13px}
-.hub-today-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:0;padding:0;list-style:none}
-.hub-today-list button:not(.kit-btn){display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--page);text-align:left}
+/* 카드는 몇 장이든 한 줄에 같은 폭으로 줄을 꽉 채우고, 글이 한 줄이든 두 줄이든 같은 높이로 선다(폰은 아래 미디어 쿼리에서 한 줄에 하나). */
+.hub-today-list{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;margin:0;padding:0;list-style:none}
+.hub-today-list li{display:flex;min-width:0}
+.hub-today-list button:not(.kit-btn){display:flex;align-items:center;gap:12px;width:100%;min-height:76px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--page);text-align:left}
 .hub-today-list button:hover{border-color:var(--accent)}
 .hub-today-list img{width:64px;height:36px;flex-shrink:0;border-radius:4px;object-fit:cover;background:var(--skeleton)}
 .hub-today-list button>span{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -129,8 +133,9 @@
 .hub-today-week li[data-today=true]>span{outline:2px solid var(--accent);outline-offset:2px}
 .hub-today-week small{color:var(--muted);font-size:11px}
 .hub-today-week p{color:var(--muted);font-size:12px}
-@media(max-width:1023px){.hub-today{grid-template-columns:1fr}.hub-today-week{grid-row:auto;grid-column:auto}.hub-today-list{grid-template-columns:1fr}}
-@media(max-width:767px){.hub-today{padding:18px}}
+/* 1280px 미만에서는 도장을 카드 아래로 내려 카드 셋이 좁아지지 않게 한다. 폰에서는 한 줄에 하나. */
+@media(max-width:1279px){.hub-today{grid-template-columns:1fr}.hub-today-week{grid-row:auto;grid-column:auto}}
+@media(max-width:767px){.hub-today{padding:18px;margin-bottom:20px}.hub-today-list{grid-auto-flow:row;grid-template-columns:1fr}}
 /* Profile: sticker book, achievements, records. */
 .hub-profile{--kit-dialog-width:640px}
 .hub-level{padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700}
