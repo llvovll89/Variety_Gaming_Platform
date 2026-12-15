@@ -12,7 +12,9 @@ export type SolidKind =
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'
   /** 뒤질 수 있는 물건(냉장고·궤짝 등)의 몸. 그림은 art/loot.ts가 따로 그린다(열리고 닫히므로). */
-  | 'loot';
+  | 'loot'
+  /** 플레이어가 지은 구조물(6단계). 월드 데이터에는 없고 shelter.ts가 판마다 만든다. 그림은 art/structures.ts. */
+  | 'structure';
 
 /** 부딪히는 물체. r가 있으면 원, 없으면 축에 맞춘 상자(w = x 폭, d = z 깊이). */
 export interface Solid {
@@ -33,6 +35,8 @@ export interface Solid {
   rot?: number;
   /** 보이기만 하는 작은 비틀림(라디안). 사고로 비스듬히 선 차처럼. 충돌 상자는 그대로다. */
   skew?: number;
+  /** 구조물(6단계)이면 그 ID. 좀비가 막혔을 때 무엇을 부술지 이것으로 안다. */
+  id?: string;
 }
 
 /** 바닥에 그리는 띠(도로·보도·흙길). 부딪히지 않는다. */

@@ -172,6 +172,38 @@ function build(kind: LootKind, W: number, D: number, tx: BuildingTextures, locke
       box(open, 1.2, 2.1, 0.02, 0, 1.05, -0.24, dark(), false);
       return { closed, open, top: 2.3 };
     }
+    case 'lumber': {
+      // 판자 더미(6단계): 굄목 위에 길이가 다른 판자를 엇갈려 쌓고 끈으로 묶었다. 뒤지면 위 판자를 걷어 가
+      // 굄목과 부러진 토막 몇 개만 남는다.
+      const planks = PALETTE.wood.map(c => mat(c, { map: tx.wood, tile: [0.6, 1.2] }));
+      both(g => { for (const sx of [-0.32, 0.32]) box(g, 0.12, 0.1, D * 0.9, sx * W, 0.05, 0, mat('#4f4130', { roughness: 0.95 })); });
+      for (let row = 0; row < 4; row++) for (let k = 0; k < 4; k++) {
+        const len = W * (0.82 + ((row * 3 + k) % 4) * 0.06);
+        const p = box(closed, len, 0.045, 0.15, ((row + k) % 3 - 1) * 0.05, 0.13 + row * 0.05, -D * 0.33 + k * D * 0.22, planks[(row + k) % 3], row === 3);
+        p.rotation.y = ((row * 5 + k) % 3 - 1) * 0.04;
+      }
+      for (const sx of [-0.25, 0.25]) box(closed, 0.03, 0.27, D * 0.95, sx * W, 0.2, 0, mat('#3a3428', { roughness: 0.9 }), false);
+      box(open, W * 0.55, 0.04, 0.14, -0.1, 0.12, -0.1, planks[0], false).rotation.y = 0.35;
+      box(open, W * 0.3, 0.04, 0.12, W * 0.25, 0.02, D * 0.45, planks[2], false).rotation.y = -0.6;
+      return { closed, open, top: 0.34 };
+    }
+    case 'scrapheap': {
+      // 고철 더미(6단계): 녹슨 철판, 구부러진 파이프, 바퀴 휠. 뒤지면 철판을 걷어 가 납작해진다.
+      const rust = mat(PALETTE.rust, { roughness: 0.85, metalness: 0.35 }), metal = mat('#6f7069', { roughness: 0.6, metalness: 0.55 });
+      const sheet1 = box(closed, W * 0.8, 0.04, D * 0.7, 0, 0.32, 0, rust); sheet1.rotation.set(0.28, 0.3, 0.15);
+      const sheet2 = box(closed, W * 0.6, 0.04, D * 0.55, -0.12, 0.18, 0.05, metal); sheet2.rotation.set(-0.2, -0.5, 0.1);
+      for (let k = 0; k < 3; k++) {
+        const pipe = cylinder(closed, 0.04, 0.04, W * (0.7 + k * 0.1), 0.05 * k, 0.1 + k * 0.08, -0.15 + k * 0.12, k % 2 ? rust : metal, 7, false);
+        pipe.rotation.set(0, 0.4 + k * 0.7, Math.PI / 2);
+      }
+      both(g => {
+        const hub = cylinder(g, 0.22, 0.22, 0.12, W * 0.32, 0.07, -D * 0.2, mat('#3a3b37', { roughness: 0.6, metalness: 0.5 }), 10);
+        hub.rotation.x = 0.1;
+        box(g, W * 0.5, 0.05, D * 0.5, -0.1, 0.03, 0, rust, false).rotation.y = 0.2;
+      });
+      const bent = cylinder(open, 0.035, 0.035, W * 0.6, -0.2, 0.06, D * 0.25, metal, 7, false); bent.rotation.set(0, 1.1, Math.PI / 2);
+      return { closed, open, top: 0.45 };
+    }
     case 'drop': {
       // 쓰러진 좀비가 떨어뜨린 것: 때 묻은 천 가방 하나와 굴러 나온 깡통.
       const canvas = mat('#5d5440', { roughness: 0.95 }), strap = mat('#2d2a24', { roughness: 0.9 });

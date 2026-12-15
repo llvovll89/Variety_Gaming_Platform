@@ -31,7 +31,19 @@ const COLORS = {
   loot: '#e7b552',
   empty: '#7c7a72',
   player: '#f1ede0',
+  /** 지은 구조물(6단계): 서 있는 것은 밝은 나무색, 부서진 것은 붉은 테. */
+  structure: '#c9a46a',
+  wreck: '#9c4636',
+  /** 감시탑 위에서 본 좀비. */
+  threat: '#d0533b',
 };
+
+/** 지도에 함께 그릴 것(6단계): 지은 구조물, 감시탑 위에서 본 좀비와 살피는 반지름. */
+export interface MapExtras {
+  structures?: readonly { x: number; z: number; w: number; d: number; broken: boolean }[];
+  threats?: readonly { x: number; z: number }[];
+  watch?: { x: number; z: number; r: number } | null;
+}
 
 /** 지도에 쓰는 지명과 자리(구역 가운데, 겹치는 큰 구역은 빼고). */
 export const MAP_LABELS: { name: string; x: number; z: number }[] = [
@@ -102,7 +114,7 @@ export class MapPainter {
    * 지도 한 장. center를 가운데 두고 radius(m)까지 보인다. labels면 지명을, 아니면 플레이어 둘레만.
    * size는 CSS 픽셀, ctx의 캔버스는 size × dpr로 잡혀 있어야 한다.
    */
-  draw(ctx: CanvasRenderingContext2D, size: number, dpr: number, center: { x: number; z: number }, radius: number, player: { x: number; z: number; facing: number }, labels: boolean) {
+  draw(ctx: CanvasRenderingContext2D, size: number, dpr: number, center: { x: number; z: number }, radius: number, player: { x: number; z: number; facing: number }, labels: boolean, extras: MapExtras = {}) {
     const s = (size / 2 / radius) * dpr, cos = Math.cos(CAMERA.yaw), sin = Math.sin(CAMERA.yaw);
     const mid = (size / 2) * dpr;
     const toScreen = (x: number, z: number) => {
@@ -130,6 +142,31 @@ export class MapPainter {
       ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       if (status === 'empty') { ctx.strokeStyle = COLORS.empty; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); }
       else { ctx.fillStyle = COLORS.loot; ctx.fill(); ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1 * dpr; ctx.stroke(); }
+    }
+
+    // 지은 구조물: 돌려 그린 사각형(지도도 화면처럼 돌아가 있으므로 네 귀퉁이를 옮겨 잇는다).
+    for (const st of extras.structures ?? []) {
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => toScreen(st.x + sx * Math.max(st.w, 0.5) / 2, st.z + sz * Math.max(st.d, 0.5) / 2));
+      ctx.beginPath();
+      pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      ctx.closePath();
+      if (st.broken) { ctx.strokeStyle = COLORS.wreck; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); }
+      else { ctx.fillStyle = COLORS.structure; ctx.fill(); }
+    }
+
+    // 감시탑 위: 살피는 반지름(점선 고리)과 그 안의 좀비(붉은 점). 안개와 상관없이 보인다.
+    if (extras.watch) {
+      const w = toScreen(extras.watch.x, extras.watch.z);
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.beginPath(); ctx.arc(w.x, w.y, extras.watch.r * s, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(217,164,65,.6)'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const t of extras.threats ?? []) {
+      const q = toScreen(t.x, t.z);
+      ctx.beginPath(); ctx.arc(q.x, q.y, (labels ? 4 : 3.2) * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = COLORS.threat; ctx.fill();
+      ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1 * dpr; ctx.stroke();
     }
 
     if (labels) {

@@ -1,4 +1,5 @@
-import { resolveSolids, turnToward, type Body, type SolidGrid } from './engine';
+import { BUILD } from './config';
+import { crossesSolid, resolveSolids, touching, turnToward, type Body, type SolidGrid } from './engine';
 import type { TableId } from './loot';
 import type { NavGrid, Point } from './nav';
 import type { NoiseBus } from './noise';
@@ -10,9 +11,10 @@ import type { NoiseBus } from './noise';
  *
  * 상태: idle(서서 두리번) → patrol(제 구역 안을 어슬렁) ↔ investigate(소리 난 곳·놓친 곳 살피기)
  *       → chase(쫓기) → attack(덤비기) / stagger(맞고 비틀) / dead.
+ *       breach(6단계): 가려는 길이 플레이어가 지은 구조물에 막히면 그것을 부순다. 부서지면 하던 일로 돌아간다.
  */
 export type ZombieKind = 'walker' | 'runner';
-export type ZombieState = 'idle' | 'patrol' | 'investigate' | 'chase' | 'attack' | 'stagger' | 'dead';
+export type ZombieState = 'idle' | 'patrol' | 'investigate' | 'chase' | 'attack' | 'stagger' | 'dead' | 'breach';
 
 export interface ZombieType {
   /** 화면에 보이는 이름(사망 화면의 원인, 처치 알림). */
@@ -102,11 +104,26 @@ export interface Zombie extends Body {
   hitDir: number;
   /** 멀리 있는 좀비는 생각을 몰아서 한다(쌓인 시간). */
   sleep: number;
+  /**
+   * 구조물 부수기(6단계): 가려는 쪽으로 구조물에 막혀 있던 시간, 부수는 구조물의 ID와 손이 닿는 점, 부수기 전에
+   * 하던 일(부서지면 그리로 돌아간다), 부수기 시작한 뒤 지난 시간(대상을 자꾸 바꾸지 않게).
+   */
+  press: number;
+  target: string | null;
+  breachAt: Point | null;
+  resume: 'chase' | 'investigate' | 'patrol';
+  breachT: number;
+  /** 습격 무리(6단계): 쉘터를 노리고 온 것. 어슬렁거리다가도 구조물에 막히면 부순다. */
+  raider: boolean;
 }
 
 export interface ZombieEnv {
   player: { x: number; z: number; dead: boolean };
   grid: SolidGrid;
+  /** 좀비를 막는 구조물(6단계). 없으면 null. */
+  blockers: SolidGrid | null;
+  /** 그 구조물이 아직 서 있는가(부서졌으면 부수기를 그만둔다). */
+  intact: (id: string) => boolean;
   nav: NavGrid;
   noise: NoiseBus;
   rand: () => number;
@@ -117,18 +134,33 @@ export type ZombieEvent =
   | { type: 'spotted'; z: Zombie }
   | { type: 'heard'; z: Zombie }
   | { type: 'swing'; z: Zombie }
-  | { type: 'strike'; z: Zombie; hit: boolean };
+  | { type: 'strike'; z: Zombie; hit: boolean }
+  /** 구조물을 한 대 쳤다(6단계). 피해는 Horde가 쉘터에 준다. */
+  | { type: 'bash'; z: Zombie; target: string; x: number; zz: number };
 
 export function newZombie(id: number, kind: ZombieKind, x: number, z: number, home: Point & { r: number }, rand: () => number): Zombie {
   return {
     id, kind, x, z, vx: 0, vz: 0, facing: rand() * Math.PI * 2, health: ZOMBIE_TYPES[kind].health, state: 'idle', t: 0,
     home, goal: null, path: [], repath: 0, lastSeen: null, unseen: 99, senseT: rand() * 0.2, wait: 1 + rand() * 3,
     struck: false, stride: rand() * 10, check: { x, z, t: 1, stuck: 0 }, flash: 0, hitDir: 0, sleep: 0,
+    press: 0, target: null, breachAt: null, resume: 'chase', breachT: 0, raider: false,
   };
 }
 
 function setState(z: Zombie, s: ZombieState) {
   z.state = s; z.t = 0; z.path = []; z.repath = 0;
+}
+
+/**
+ * 부수던 구조물이 부서졌다(6단계): 부수기 전에 하던 일로 돌아간다. 쫓던 중이었어도 오래 못 봤으면 마지막 본
+ * 곳(또는 가려던 곳)을 살피러 간다.
+ */
+function endBreach(z: Zombie, memory: number) {
+  z.target = null; z.breachAt = null; z.press = 0; z.breachT = 0;
+  const goal = z.goal;
+  if (z.resume === 'chase' && z.unseen <= memory) setState(z, 'chase');
+  else if (z.resume === 'patrol') { setState(z, 'patrol'); z.goal = goal; }
+  else { setState(z, 'investigate'); z.goal = goal ?? z.lastSeen ?? { x: z.home.x, z: z.home.z }; }
 }
 
 /** 눈으로 보는가: 보는 거리 안, 정면 시야각 안(가까우면 기척으로 등 뒤도), 건물에 가리지 않음. */
@@ -178,7 +210,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   if (z.state === 'dead') {
     z.vx *= Math.max(0, 1 - dt * 6); z.vz *= Math.max(0, 1 - dt * 6);
     z.x += z.vx * dt; z.z += z.vz * dt;
-    resolveSolids(z, type.radius, env.grid, env.half);
+    resolveSolids(z, type.radius, env.grid, env.half, env.blockers);
     return;
   }
   const p = env.player;
@@ -233,7 +265,8 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
         break;
       }
       const fresh = z.unseen < 0.35;
-      if (fresh && dist <= type.attackRange) {
+      // 구조물 너머의 플레이어는 할퀴지 못한다(벽에 막혀 밀다 보면 부수기로 넘어간다).
+      if (fresh && dist <= type.attackRange && !crossesSolid(z.x, z.z, p.x, p.z, env.blockers)) {
         setState(z, 'attack'); z.struck = false;
         out.push({ type: 'swing', z });
         break;
@@ -252,10 +285,29 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
         z.struck = true;
         // 판정 순간: 손 닿는 거리 안이고 대충 정면이어야 맞는다(그사이 물러서거나 돌아가면 헛친다).
         const ahead = dist < 1e-3 ? 1 : (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / dist;
-        out.push({ type: 'strike', z, hit: !p.dead && dist <= type.attackReach && ahead > 0.35 });
+        out.push({ type: 'strike', z, hit: !p.dead && dist <= type.attackReach && ahead > 0.35 && !crossesSolid(z.x, z.z, p.x, p.z, env.blockers) });
       }
       if (z.t >= type.attackWindup + type.attackRecover) setState(z, 'chase');
       break;
+    case 'breach': {
+      // 구조물을 덤비기와 같은 박자로 친다(팔을 들고 → 내려치고 → 거둔다). 부서졌으면 하던 일로 돌아간다.
+      if (!z.target || !env.intact(z.target)) { endBreach(z, type.memory); break; }
+      if (z.breachAt) face = Math.atan2(z.breachAt.x - z.x, z.breachAt.z - z.z);
+      if (!z.struck && z.t >= type.attackWindup) {
+        z.struck = true;
+        out.push({ type: 'bash', z, target: z.target, x: z.breachAt?.x ?? z.x, zz: z.breachAt?.z ?? z.z });
+      }
+      const cycle = type.attackWindup + type.attackRecover;
+      if (z.t >= cycle) {
+        z.breachT += z.t; z.t = 0; z.struck = false;
+        // 한동안 부순 뒤에만 다시 따진다: 플레이어가 벽 없이 곧장 닿는 곳에 보이면 그쪽으로 간다.
+        if (z.breachT >= BUILD.breachCommit && !p.dead && z.unseen < 0.5 && dist < type.sight && env.nav.clearLine(z.x, z.z, p.x, p.z)) {
+          z.target = null; z.breachAt = null;
+          setState(z, 'chase');
+        }
+      }
+      break;
+    }
     case 'stagger':
       if (z.t >= type.stagger) {
         // 맞으면 때린 쪽을 안다(뒤에서 맞아도 돌아서 쫓는다).
@@ -280,9 +332,31 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   }
   const ox = z.x, oz = z.z;
   z.x += z.vx * dt; z.z += z.vz * dt;
-  resolveSolids(z, type.radius, env.grid, env.half);
+  resolveSolids(z, type.radius, env.grid, env.half, env.blockers);
   const moved = Math.hypot(z.x - ox, z.z - oz);
   z.stride += moved;
+
+  // ── 구조물에 막혔는지(6단계): 가려는 쪽으로 구조물을 밀고 있으면 시간이 쌓이고, 쌓이면 그것을 부순다.
+  //    쫓거나 살피러 가는 좀비만(습격 무리는 어슬렁거리다가도) 부순다. 스치기만 하면 시간이 줄어든다.
+  const canBreach = z.state === 'chase' || z.state === 'investigate' || (z.raider && z.state === 'patrol');
+  if (canBreach && env.blockers && (tx || tz)) {
+    const s = touching(z, type.radius, env.blockers, 0.08);
+    if (s?.id) {
+      const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+      const cx = Math.max(s.x - hw, Math.min(z.x, s.x + hw)), cz = Math.max(s.z - hd, Math.min(z.z, s.z + hd));
+      const nx = cx - z.x, nz = cz - z.z, nl = Math.hypot(nx, nz) || 1, tl = Math.hypot(tx, tz) || 1;
+      const into = (tx * nx + tz * nz) / (nl * tl);
+      z.press = into > 0.3 ? z.press + dt : Math.max(0, z.press - dt);
+      if (z.press >= BUILD.breachPress) {
+        z.resume = z.state === 'patrol' ? 'patrol' : z.state === 'chase' ? 'chase' : 'investigate';
+        const goal = z.goal;
+        setState(z, 'breach');
+        z.goal = goal;
+        z.target = s.id; z.breachAt = { x: cx, z: cz }; z.press = 0; z.struck = false; z.breachT = 0;
+        z.vx = z.vz = 0;
+      }
+    } else z.press = Math.max(0, z.press - dt * 2);
+  } else if (z.state !== 'breach') z.press = 0;
 
   // 바라보는 쪽: 정해 준 쪽, 아니면 걷는 쪽.
   if (face === null && Math.hypot(z.vx, z.vz) > 0.2) face = Math.atan2(z.vx, z.vz);

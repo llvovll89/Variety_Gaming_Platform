@@ -6,14 +6,18 @@ import * as T from 'three';
  * - 맞은 자리의 고리: 짧게 퍼지며 사라진다(손맛).
  * - 휘두른 자국: 쇠지렛대가 지나간 부채꼴이 잠깐 보인다(어디로 휘둘렀는지 보인다).
  * - 핏자국: 쓰러진 자리 바닥에 번진다. 시체를 치울 때 함께 사라진다.
+ * - 나뭇조각(6단계): 좀비가 구조물을 칠 때·부술 때·지을 때 튀는 판자 부스러기. 바닥에 떨어져 잠깐 남는다.
  */
-const DROPS = 120, POOLS = 24;
+const DROPS = 120, POOLS = 24, CHIPS = 90;
 
 interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; size: number }
+interface Chip extends Drop { rx: number; ry: number; spin: number }
 
 export class FxLayer {
   private readonly drops: T.InstancedMesh;
   private readonly drop: Drop[] = [];
+  private readonly chips: T.InstancedMesh;
+  private readonly chip: Chip[] = [];
   private readonly pools: T.InstancedMesh;
   private readonly poolList: { x: number; z: number; y: number; t: number; max: number; rot: number; key: number }[] = [];
   private readonly rings: { mesh: T.Mesh; t: number }[] = [];
@@ -30,6 +34,12 @@ export class FxLayer {
     this.drops.frustumCulled = false;
     this.drops.count = 0;
     scene.add(this.drops);
+
+    // 나뭇조각: 길쭉한 판자 토막(가로 1 : 세로 0.25 : 깊이 0.45 비율, 크기는 조각마다).
+    this.chips = new T.InstancedMesh(new T.BoxGeometry(1, 0.25, 0.45), new T.MeshStandardMaterial({ color: '#8a7558', roughness: 0.95, flatShading: true }), CHIPS);
+    this.chips.frustumCulled = false;
+    this.chips.count = 0;
+    scene.add(this.chips);
 
     const poolGeo = new T.CircleGeometry(1, 12);
     poolGeo.rotateX(-Math.PI / 2);
@@ -64,6 +74,19 @@ export class FxLayer {
     }
   }
 
+  /** 나뭇조각을 (x, y, z)에서 dir 방향 쪽으로 튀긴다. dir이 null이면 사방으로(무너질 때). */
+  splinters(x: number, y: number, z: number, dir: number | null, n = 8) {
+    for (let i = 0; i < n; i++) {
+      if (this.chip.length >= CHIPS) this.chip.shift();
+      const a = dir === null ? Math.random() * Math.PI * 2 : dir + (Math.random() - 0.5) * 2, sp = 1.2 + Math.random() * 2.6;
+      this.chip.push({
+        x: x + (Math.random() - 0.5) * 0.4, y: y + Math.random() * 0.4, z: z + (Math.random() - 0.5) * 0.4,
+        vx: Math.sin(a) * sp, vy: 1.5 + Math.random() * 3, vz: Math.cos(a) * sp,
+        life: 1.4 + Math.random() * 1.2, size: 0.08 + Math.random() * 0.14, rx: Math.random() * 6, ry: Math.random() * 6, spin: (Math.random() - 0.5) * 18,
+      });
+    }
+  }
+
   /** 맞은 자리의 짧은 고리. */
   impact(x: number, y: number, z: number) {
     const r = this.rings.reduce((a, b) => (a.t > b.t ? a : b));
@@ -93,7 +116,7 @@ export class FxLayer {
   }
 
   clear() {
-    this.drop.length = 0; this.poolList.length = 0;
+    this.drop.length = 0; this.poolList.length = 0; this.chip.length = 0;
     for (const r of this.rings) { r.t = 1; r.mesh.visible = false; }
     this.arcT = 1; this.arc.visible = false;
   }
@@ -118,6 +141,28 @@ export class FxLayer {
     }
     this.drops.count = n;
     this.drops.instanceMatrix.needsUpdate = true;
+
+    // 나뭇조각: 돌며 떨어지다 바닥에 눕고, 끝에 가서 줄어든다.
+    n = 0;
+    for (let i = this.chip.length - 1; i >= 0; i--) {
+      const d = this.chip[i];
+      d.life -= dt;
+      if (d.life <= 0) { this.chip.splice(i, 1); continue; }
+      const floor = ground(d.x, d.z) + 0.03;
+      if (d.y > floor) {
+        d.vy -= 9.8 * dt;
+        d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
+        d.rx += d.spin * dt; d.ry += d.spin * 0.6 * dt;
+        if (d.y <= floor) { d.y = floor; d.vx = d.vz = d.vy = 0; d.rx = 0; }
+      }
+      const k = d.size * Math.min(1, d.life * 2);
+      this.p.set(d.x, d.y, d.z);
+      this.q.setFromEuler(this.e.set(d.rx, d.ry, 0));
+      this.s.set(k, k, k);
+      this.chips.setMatrixAt(n++, this.m.compose(this.p, this.q, this.s));
+    }
+    this.chips.count = n;
+    this.chips.instanceMatrix.needsUpdate = true;
 
     // 핏자국: 처음 1초 동안 번진다.
     this.poolList.forEach((p, i) => {
@@ -149,7 +194,7 @@ export class FxLayer {
   }
 
   dispose() {
-    for (const o of [this.drops, this.pools, this.arc, ...this.rings.map(r => r.mesh)]) {
+    for (const o of [this.drops, this.chips, this.pools, this.arc, ...this.rings.map(r => r.mesh)]) {
       this.scene.remove(o);
       o.geometry.dispose();
       (o.material as T.Material).dispose();

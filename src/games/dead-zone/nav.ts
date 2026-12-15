@@ -6,6 +6,8 @@ import type { Solid, SolidKind } from './world';
  *
  * - 곧장 갈 수 있으면(clearLine) 곧장 가고, 막혀 있으면 A*로 돌아가는 길을 찾는다.
  * - 찾은 길은 칸마다 꺾이지 않도록, 곧장 이어지는 점은 건너뛰어 줄인다(줄 당기기).
+ * - 플레이어가 지은 구조물(6단계)은 따로 적는다(dyn). 막힌 칸이 아니라 지나가기 비싼 칸이라, 조금 돌아가면
+ *   되는 벽은 돌아가고, 너무 멀면 벽을 지나는 길을 고른다. 그 길을 걷다 벽에 막힌 좀비가 벽을 부순다(zombies.ts).
  */
 
 /** 눈을 가리는 물체. 낮은 것(차·울타리·바리케이드)은 넘어 보인다. */
@@ -21,6 +23,10 @@ export class NavGrid {
   private readonly blocked: Uint8Array;
   /** 1이면 눈을 가리는 칸. */
   private readonly sight: Uint8Array;
+  /** 1이면 구조물이 선 칸(6단계). 판마다·구조물이 바뀔 때마다 setDynamic이 다시 적는다. */
+  private readonly dyn: Uint8Array;
+  /** 구조물 칸 하나를 지나는 값(빈 칸은 1). */
+  dynCost = 6;
   // A*에 쓰는 작업 배열(한 번 만들어 다시 쓴다).
   private readonly g: Float32Array;
   private readonly from: Int32Array;
@@ -35,6 +41,7 @@ export class NavGrid {
     const n = this.cols * this.cols;
     this.blocked = new Uint8Array(n);
     this.sight = new Uint8Array(n);
+    this.dyn = new Uint8Array(n);
     this.g = new Float32Array(n);
     this.from = new Int32Array(n);
     this.stamp = new Uint32Array(n);
@@ -48,6 +55,21 @@ export class NavGrid {
       const { x, z } = this.center(col, row);
       if (Math.abs(x) > half || Math.abs(z) > half) this.blocked[row * this.cols + col] = 1;
     }
+  }
+
+  /**
+   * 구조물 칸을 다시 적는다(6단계). 구조물을 짓거나 부수거나 새 판에 들어갈 때 부른다. 구조물은 많아야
+   * 수십 개라 통째로 다시 적어도 싸다.
+   */
+  setDynamic(solids: readonly Solid[]) {
+    this.dyn.fill(0);
+    for (const s of solids) this.mark(s, this.clearance, this.dyn);
+  }
+
+  /** 구조물이 선 칸인가. */
+  structureAt(x: number, z: number): boolean {
+    const i = this.index(x, z);
+    return i >= 0 && this.dyn[i] === 1;
   }
 
   private mark(s: Solid, pad: number, into: Uint8Array) {
@@ -73,14 +95,15 @@ export class NavGrid {
     return row * this.cols + col;
   }
 
+  /** 걸을 수 있는가. 구조물 칸도 걸을 수 없는 것으로 본다(어슬렁거릴 곳·나타날 곳·떨어뜨릴 곳을 고를 때). */
   walkable(x: number, z: number): boolean {
     const i = this.index(x, z);
-    return i >= 0 && !this.blocked[i];
+    return i >= 0 && !this.blocked[i] && !this.dyn[i];
   }
 
-  /** 두 점 사이를 몸이 걸리지 않고 곧장 갈 수 있는가(반 칸 간격으로 본다). */
+  /** 두 점 사이를 몸이 걸리지 않고 곧장 갈 수 있는가(반 칸 간격으로 본다). 구조물도 막는 것으로 본다. */
   clearLine(ax: number, az: number, bx: number, bz: number): boolean {
-    return this.trace(ax, az, bx, bz, this.blocked);
+    return this.trace(ax, az, bx, bz, this.blocked, this.dyn);
   }
 
   /** 두 점 사이에 눈을 가리는 것이 없는가. */
@@ -88,24 +111,30 @@ export class NavGrid {
     return this.trace(ax, az, bx, bz, this.sight);
   }
 
-  private trace(ax: number, az: number, bx: number, bz: number, cells: Uint8Array) {
+  private trace(ax: number, az: number, bx: number, bz: number, cells: Uint8Array, also?: Uint8Array) {
     const len = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(len / (this.cell * 0.5)));
     // 양 끝(서 있는 몸)은 보지 않는다. 벽에 바짝 붙어 선 몸은 그 칸이 막힌 칸일 수 있다.
     for (let i = 1; i < steps; i++) {
       const t = i / steps, k = this.index(ax + (bx - ax) * t, az + (bz - az) * t);
-      if (k < 0 || cells[k]) return false;
+      if (k < 0 || cells[k] || (also && also[k])) return false;
     }
     return true;
   }
 
-  /** (x, z)에서 가장 가까운 걸을 수 있는 칸의 가운데. 둘레 r m 안에 없으면 null. */
-  nearestWalkable(x: number, z: number, r = 3): Point | null {
-    if (this.walkable(x, z)) return { x, z };
+  /**
+   * (x, z)에서 가장 가까운 걸을 수 있는 칸의 가운데. 둘레 r m 안에 없으면 null. structures가 false면 구조물
+   * 칸도 걸을 수 있는 것으로 본다(길 찾기의 시작·끝: 벽 안쪽에 붙어 선 플레이어를 벽 바깥 칸으로 옮기지 않게).
+   */
+  nearestWalkable(x: number, z: number, r = 3, structures = true): Point | null {
+    const i0 = this.index(x, z);
+    if (i0 >= 0 && !this.blocked[i0] && !(structures && this.dyn[i0])) return { x, z };
     const c = this.col(x), rw = this.col(z), span = Math.ceil(r / this.cell);
     let best: Point | null = null, bestD = Infinity;
     for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
       const col = c + dc, row = rw + dr;
-      if (col < 0 || row < 0 || col >= this.cols || row >= this.cols || this.blocked[row * this.cols + col]) continue;
+      if (col < 0 || row < 0 || col >= this.cols || row >= this.cols) continue;
+      const k = row * this.cols + col;
+      if (this.blocked[k] || (structures && this.dyn[k])) continue;
       const p = this.center(col, row), d = Math.hypot(p.x - x, p.z - z);
       if (d < bestD && d <= r) { bestD = d; best = p; }
     }
@@ -117,7 +146,7 @@ export class NavGrid {
    * 못 찾거나 maxNodes 칸을 넘게 뒤지면 null(멀리 돌아가는 길은 포기하고 다른 행동을 한다).
    */
   findPath(ax: number, az: number, bx: number, bz: number, maxNodes = 6000): Point[] | null {
-    const startP = this.nearestWalkable(ax, az, 1.5), goalP = this.nearestWalkable(bx, bz, 2);
+    const startP = this.nearestWalkable(ax, az, 1.5, false), goalP = this.nearestWalkable(bx, bz, 2, false);
     if (!startP || !goalP) return null;
     const start = this.index(startP.x, startP.z), goal = this.index(goalP.x, goalP.z);
     if (start === goal) return [{ x: bx, z: bz }];
@@ -176,7 +205,8 @@ export class NavGrid {
         if (this.blocked[ni] || this.closed[ni] === run) continue;
         // 대각선은 양옆 두 칸이 모두 비어야(벽 모서리를 깎지 않게).
         if (dx && dz && (this.blocked[cr * cols + nc] || this.blocked[nr * cols + cc])) continue;
-        const ng = this.g[cur] + (dx && dz ? 1.4142 : 1);
+        // 구조물 칸은 지날 수는 있지만 비싸다(돌아갈 길이 짧으면 돌아간다).
+        const ng = this.g[cur] + (dx && dz ? 1.4142 : 1) + (this.dyn[ni] ? this.dynCost : 0);
         if (this.stamp[ni] === run && ng >= this.g[ni]) continue;
         this.stamp[ni] = run; this.g[ni] = ng; this.from[ni] = cur;
         push(ni, ng + h(ni));

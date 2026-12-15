@@ -41,6 +41,11 @@ export interface Player {
   warned: { hunger: number; thirst: number };
   /** 입은 방어구가 막는 피해 비율(0~1). 장비(inventory.ts)가 바꾸고, 맞을 때(hurtPlayer) 쓴다. */
   armor: number;
+  /**
+   * 감시탑 위에 올라선 높이(m, 6단계). 0이면 땅 위. 올라서 있는 동안은 걷지 않고, 좀비 손이 닿지 않으며,
+   * 몸을 밀어내지 않는다(탑 한가운데 서 있으므로). 세이브에는 적지 않는다(이어하면 땅에서 시작한다).
+   */
+  perch: number;
 }
 
 /** 둥근 몸(플레이어·좀비). 충돌 풀이가 위치와 속도를 고친다. */
@@ -60,7 +65,7 @@ export function newPlayer(world: World): Player {
   return {
     x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina,
     winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
-    hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0 }, armor: 0,
+    hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0 }, armor: 0, perch: 0,
   };
 }
 
@@ -144,10 +149,12 @@ export class SolidGrid {
 
 /**
  * 둥근 몸을 둘레 물체와 월드 가장자리 밖으로 빼낸다. 두 번 풀면 모서리(물체 둘 사이)에 끼었을 때도
- * 자리를 잡는다. 플레이어와 좀비가 같이 쓴다.
+ * 자리를 잡는다. 플레이어와 좀비가 같이 쓴다. extra는 판마다 바뀌는 물체(쉘터 구조물, 6단계)의 격자다.
+ * 월드 격자는 한 번 만들고 그대로 두고, 구조물이 바뀌면 extra만 새로 만든다.
  */
-export function resolveSolids(b: Body, r: number, grid: SolidGrid, half: number) {
+export function resolveSolids(b: Body, r: number, grid: SolidGrid, half: number, extra?: SolidGrid | null) {
   const near = grid.near(b.x, b.z, r + 1);
+  if (extra) near.push(...extra.near(b.x, b.z, r + 1));
   for (let pass = 0; pass < 2; pass++) for (const s of near) pushOut(b, s, r);
   // 가장자리: 숲이 먼저 막지만, 틈으로 빠지지 않게 한 번 더 붙잡는다.
   const edge = half + 0.5;
@@ -155,16 +162,73 @@ export function resolveSolids(b: Body, r: number, grid: SolidGrid, half: number)
   if (Math.abs(b.z) > edge) { b.z = Math.sign(b.z) * edge; b.vz = 0; }
 }
 
-/** 플레이어를 dt초만큼 움직인다. 물체와 월드 가장자리에 막히고, 달리면 스태미나를 쓴다. */
-export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world: World, yaw: number) {
+/**
+ * 몸이 어느 구조물에 걸려 있는가(6단계): 몸 가장자리에서 slack(m) 안에 닿은 것 중 가장 가까운 것.
+ * 좀비가 막혔을 때 무엇을 부술지 고르는 데 쓴다. 없으면 null.
+ */
+export function touching(b: { x: number; z: number }, r: number, grid: SolidGrid | null, slack = 0.12): Solid | null {
+  if (!grid) return null;
+  let best: Solid | null = null, bestD = Infinity;
+  for (const s of grid.near(b.x, b.z, r + slack + 0.5)) {
+    const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+    const cx = Math.max(s.x - hw, Math.min(b.x, s.x + hw)), cz = Math.max(s.z - hd, Math.min(b.z, s.z + hd));
+    const d = Math.hypot(b.x - cx, b.z - cz) - r;
+    if (d <= slack && d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
+
+/**
+ * 선분 a→b가 격자의 물체(축에 맞춘 상자)를 지나는가(6단계). 좀비가 울타리 너머의 플레이어를 할퀴지 못하게
+ * 한다. 두 몸 가운데를 잇는 선이라, 몸이 벽에 붙어 있어도 벽 너머가 아니면 지나지 않는다.
+ * 한쪽 몸 가운데가 들어 있는 상자(출입문 한가운데에 선 플레이어)는 너머가 아니므로 세지 않는다.
+ */
+export function crossesSolid(ax: number, az: number, bx: number, bz: number, grid: SolidGrid | null): boolean {
+  if (!grid) return false;
+  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  if (len < 1e-6) return false;
+  for (const s of grid.near((ax + bx) / 2, (az + bz) / 2, len / 2 + 1)) {
+    const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+    const holds = (x: number, z: number) => Math.abs(x - s.x) <= hw && Math.abs(z - s.z) <= hd;
+    if (holds(ax, az) || holds(bx, bz)) continue;
+    // 슬랩 방식: 선분이 x·z 두 띠에 함께 들어 있는 구간이 있으면 지난다.
+    let t0 = 0, t1 = 1;
+    for (const [o, d, lo, hi] of [[ax, dx, s.x - hw, s.x + hw], [az, dz, s.z - hd, s.z + hd]] as const) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t0 = 2; break; } continue; }
+      let a = (lo - o) / d, b = (hi - o) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) break;
+    }
+    if (t0 <= t1 && t1 > 0 && t0 < 1) return true;
+  }
+  return false;
+}
+
+/**
+ * 플레이어를 dt초만큼 움직인다. 물체와 월드 가장자리에 막히고, 달리면 스태미나를 쓴다.
+ * extra: 플레이어를 막는 구조물(6단계. 출입문은 플레이어를 막지 않으므로 빠져 있다).
+ */
+export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world: World, yaw: number, extra?: SolidGrid | null) {
   p.invuln = Math.max(0, p.invuln - dt);
   p.hurt = Math.max(0, p.hurt - dt);
   if (p.dead) {
-    // 쓰러지면 그 자리에서 멈춘다(밀려나던 속도만 빨리 줄인다).
+    // 쓰러지면 그 자리에서 멈춘다(밀려나던 속도만 빨리 줄인다). 탑 위였으면 그 자리 그대로 둔다.
     p.vx *= Math.max(0, 1 - dt * 8); p.vz *= Math.max(0, 1 - dt * 8);
     p.x += p.vx * dt; p.z += p.vz * dt;
-    resolveSolids(p, PLAYER.radius, grid, world.half);
+    if (!p.perch) resolveSolids(p, PLAYER.radius, grid, world.half, extra);
     p.running = false;
+    return;
+  }
+  // 감시탑 위(6단계): 걷지 않고 숨만 고른다. 조준하는 쪽은 둘러본다.
+  if (p.perch > 0) {
+    p.vx = p.vz = 0; p.running = false;
+    if (p.winded && p.stamina >= PLAYER.staminaRecover) p.winded = false;
+    p.stamina = Math.min(staminaCap(p), p.stamina + PLAYER.staminaRegen * staminaRegenMul(p) * dt);
+    if (input.aim) {
+      const ax = input.aim.x - p.x, az = input.aim.z - p.z;
+      if (Math.hypot(ax, az) > PLAYER.aimDeadzone) p.facing = turnToward(p.facing, Math.atan2(ax, az), PLAYER.turnSpeed * dt);
+    }
     return;
   }
   const dir = screenToWorld(input.moveX, input.moveY, yaw);
@@ -198,7 +262,7 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
 
   const ox = p.x, oz = p.z;
   p.x += p.vx * dt; p.z += p.vz * dt;
-  resolveSolids(p, PLAYER.radius, grid, world.half);
+  resolveSolids(p, PLAYER.radius, grid, world.half, extra);
 
   p.stride += Math.hypot(p.x - ox, p.z - oz);
 

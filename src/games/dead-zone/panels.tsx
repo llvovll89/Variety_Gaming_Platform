@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { objectParticle } from '../../shared/korean';
 import { INTERACT } from './config';
@@ -12,7 +12,7 @@ import { savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
 
 /**
- * 게임 위에 여는 창: 가방(I: 쓰기·버리기·장착), 지도(M), 쪽지, 쓰러졌을 때. 열려 있는 동안 게임은 멈춘다(DeadZoneApp의 panel).
+ * 게임 위에 여는 창: 가방(I: 쓰기·버리기·장착), 지도(M), 쪽지, 쉘터 창고(6단계), 쓰러졌을 때. 열려 있는 동안 게임은 멈춘다(DeadZoneApp의 panel).
  * 공용 GameDialog(네이티브 dialog)라 Esc로 닫히고 초점이 창 안에 머문다.
  */
 
@@ -106,7 +106,7 @@ export function BagDialog({ bag, equipment, player, actions, onClose }: { bag: B
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
                 : info.use ? (check?.ok ? '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.' : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
-                : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : '쓸 수 없다 · 나중에 만들기·수리에 쓰는 재료다.'}
+                : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}
             </p>
           </>
         ) : <p>{pick.kind === 'equip' ? `${SLOT_LABEL[pick.which]} 칸이 비었다. 가방에서 장착할 것을 골라 보자.` : used ? '빈 칸이다.' : '아직 빈 가방이에요. 호박색 표식이 뜬 곳에 다가가 F를 눌러 뒤져 보세요.'}</p>}
@@ -125,6 +125,92 @@ export function BagDialog({ bag, equipment, player, actions, onClose }: { bag: B
         {pick.kind === 'bag' && stack && info && !info.keep && <button type="button" className="dz-secondary" onClick={() => run(actions.onDrop(pick.slot, 1))}>{stack.n > 1 ? '1개 버리기' : '버리기'}</button>}
         {pick.kind === 'bag' && stack && info && !info.keep && stack.n > 1 && <button type="button" className="dz-secondary" onClick={() => run(actions.onDrop(pick.slot, stack.n))}>모두 버리기</button>}
         <button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기 (I)</button>
+      </div>
+    </GameDialog>
+  );
+}
+
+/** 창고에서 고른 칸: 가방 쪽인가 창고 쪽인가. */
+type StoragePick = { side: 'bag' | 'store'; slot: number };
+
+/**
+ * 쉘터 창고(6단계): 왼쪽(휴대폰은 위)에 가방, 오른쪽(아래)에 창고 칸. 칸을 고르고 1개 또는 모두를 건너편으로
+ * 옮긴다. 옮기기는 onMove가 맡고(넘치면 들어간 만큼만), 결과 문장을 돌려받아 보인다. 게임은 멈춰 있다.
+ */
+export function StorageDialog({ name, bag, store, hp, maxHp, onMove, onClose }: {
+  name: string; bag: Bag; store: Bag; hp: number; maxHp: number;
+  onMove: (from: 'bag' | 'store', slot: number, n: number) => string;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const [pick, setPick] = useState<StoragePick | null>(() => {
+    const i = bag.findIndex(Boolean);
+    return i >= 0 ? { side: 'bag', slot: i } : null;
+  });
+  const [notice, setNotice] = useState('');
+  const stored = store.filter(Boolean).length, used = bag.filter(Boolean).length;
+  const total = store.reduce((n, s) => n + (s?.n ?? 0), 0);
+  const stack = pick ? (pick.side === 'bag' ? bag : store)[pick.slot] : null;
+  const info = stack ? itemInfo(stack.item) : null;
+  const move = (n: number) => {
+    if (!pick || !stack) return;
+    setNotice(onMove(pick.side, pick.slot, n));
+  };
+  const grid = (side: 'bag' | 'store', list: Bag, label: string) => (
+    <ul className="dz-slots" data-side={side} aria-label={label}>
+      {list.map((s, i) => {
+        const on = pick?.side === side && pick.slot === i;
+        if (!s) return <li key={i}><button type="button" className="dz-slot" data-empty="" aria-pressed={on} aria-label="빈 칸" onClick={() => { setPick({ side, slot: i }); setNotice(''); }} /></li>;
+        const si = itemInfo(s.item), Icon = CATEGORY_ICON[si.category];
+        return (
+          <li key={i}>
+            <button type="button" className="dz-slot" data-rarity={si.rarity} aria-pressed={on} onClick={() => { setPick({ side, slot: i }); setNotice(''); }} data-kit-autofocus={on ? '' : undefined}>
+              <Icon size={22} weight="duotone" aria-hidden="true" />
+              <span>{si.name}</span>
+              {s.n > 1 && <b>×{s.n}</b>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const toStore = pick?.side === 'bag';
+  return (
+    <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-storage kit-wide">
+      <header className="dz-dialog-head">
+        <h2 id={titleId}><WarehouseIcon size={20} weight="bold" aria-hidden="true" />{name}</h2>
+        <span>내구도 {Math.ceil(hp)} / {maxHp}</span>
+      </header>
+      <div className="dz-storage-body">
+        <section>
+          <h3>가방 <small>{used} / {bag.length}칸</small></h3>
+          {grid('bag', bag, '가방')}
+        </section>
+        <section>
+          <h3>창고 <small>{stored} / {store.length}칸 · 보관 {total}개</small></h3>
+          {grid('store', store, '창고')}
+        </section>
+      </div>
+      <div className="dz-detail" aria-live="polite">
+        {info && stack ? (
+          <>
+            <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {stack.n}개 · {toStore ? '가방' : '창고'}에 있다</small></p>
+            <p>{info.desc}</p>
+          </>
+        ) : <p>{stored || used ? '빈 칸이다. 옮길 것을 골라 보자.' : '가방도 창고도 비었다.'}</p>}
+        {notice && <p className="dz-notice" role="status">{notice}</p>}
+      </div>
+      <div className="dz-item-actions">
+        {stack && (
+          <>
+            <button type="button" className="dz-primary" onClick={() => move(1)}>
+              {toStore ? <ArrowFatLinesDownIcon size={16} weight="bold" aria-hidden="true" /> : <ArrowFatLinesUpIcon size={16} weight="bold" aria-hidden="true" />}
+              {toStore ? '1개 넣기' : '1개 꺼내기'}
+            </button>
+            {stack.n > 1 && <button type="button" className="dz-secondary" onClick={() => move(stack.n)}>{toStore ? '모두 넣기' : '모두 꺼내기'}</button>}
+          </>
+        )}
+        <button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button>
       </div>
     </GameDialog>
   );

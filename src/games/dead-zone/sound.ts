@@ -70,6 +70,41 @@ const RECIPES = {
   ],
   /** 허기·갈증 경고: 배 속이 울리는 낮은 소리. */
   need: [{ f: 110, to: 82, dur: 0.35, type: 'triangle', gain: 0.07, attack: 0.05 }],
+  /** 좀비가 구조물을 친다(6단계): 판자가 덜컹이는 둔한 소리와 나뭇결 갈라지는 소리. */
+  bash: [
+    { f: 96, to: 60, dur: 0.16, type: 'square', gain: 0.1 },
+    { kind: 'noise', dur: 0.14, filter: 'lowpass', freq: 820, sweepTo: 240, gain: 0.3 },
+    { kind: 'noise', dur: 0.06, at: 0.03, filter: 'bandpass', freq: 1700, gain: 0.08 },
+  ],
+  bashFar: [
+    { f: 96, to: 60, dur: 0.14, type: 'square', gain: 0.04 },
+    { kind: 'noise', dur: 0.12, filter: 'lowpass', freq: 700, sweepTo: 220, gain: 0.12 },
+  ],
+  /** 구조물이 무너졌다: 길게 갈라지고 우르르 쏟아지는 소리. */
+  collapse: [
+    { kind: 'noise', dur: 0.35, filter: 'bandpass', freq: 1400, sweepTo: 500, gain: 0.2, attack: 0.01 },
+    { f: 82, to: 40, dur: 0.5, type: 'sawtooth', gain: 0.09 },
+    { kind: 'noise', dur: 0.55, at: 0.22, filter: 'lowpass', freq: 420, sweepTo: 120, gain: 0.28, attack: 0.03 },
+  ],
+  /** 지었다·고쳤다: 망치질 세 번. */
+  build: [
+    { f: 420, to: 260, dur: 0.05, type: 'square', gain: 0.06 },
+    { kind: 'noise', dur: 0.05, filter: 'bandpass', freq: 2100, gain: 0.1 },
+    { f: 420, to: 260, dur: 0.05, at: 0.16, type: 'square', gain: 0.06 },
+    { kind: 'noise', dur: 0.05, at: 0.16, filter: 'bandpass', freq: 2100, gain: 0.1 },
+    { f: 380, to: 220, dur: 0.07, at: 0.32, type: 'square', gain: 0.07 },
+    { kind: 'noise', dur: 0.07, at: 0.32, filter: 'bandpass', freq: 1800, gain: 0.12 },
+  ],
+  /** 짓지 못한다(자리·재료): 짧고 낮은 두 음. */
+  deny: [
+    { f: 190, dur: 0.07, type: 'square', gain: 0.05 },
+    { f: 150, dur: 0.09, at: 0.08, type: 'square', gain: 0.05 },
+  ],
+  /** 습격 경고: 멀리서 울리는 낮은 쇳소리. */
+  alarm: [
+    { f: 220, to: 196, dur: 0.6, type: 'triangle', gain: 0.07, attack: 0.05 },
+    { f: 165, to: 147, dur: 0.8, at: 0.45, type: 'triangle', gain: 0.07, attack: 0.05 },
+  ],
   /** 가방에 넣었다. */
   pickup: [
     { f: 620, to: 840, dur: 0.07, type: 'triangle', gain: 0.07 },

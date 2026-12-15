@@ -1,0 +1,595 @@
+import * as T from 'three';
+import { footprint, SHELTER_AREA, STRUCTURES, type Structure, type StructureKind } from '../shelter';
+import type { BuildingTextures } from './buildings';
+import { box, cylinder, mat, mergeStatic, PALETTE } from './kit';
+
+/**
+ * 쉘터 구조물의 그림(6단계). 기획 7.2(낡은 판자·녹슨 철판·모래주머니, 살아남은 사람이 손으로 덧댄 결)에
+ * 맞춰 다섯 가지를 따로 짓는다. 상자 하나가 아니라 기둥·가로대·판자·철판·볼트를 하나씩 놓고 재질별로 합친다.
+ *
+ * 좌표: 구조물 가운데가 원점, 길이는 x(−w/2~w/2), 깊이는 z, 바깥(좀비가 오는 쪽으로 놓을 면)이 +z다.
+ * rot만큼 90°씩 돌린다. 내구도에 따라 세 단계(멀쩡·상함·많이 상함)와 잔해로 다시 짓는다: 판자가 빠지고
+ * 기울고, 철판이 떨어진다. 단계가 바뀔 때만 다시 지으므로(구조물마다 많아야 네 번) 비용이 작다.
+ *
+ * 함께 그리는 것: 짓기 미리보기(초록·빨강 반투명), 바닥의 발자리 테두리, 쉘터 구역 점선(건설 모드),
+ * 상한 구조물 위의 내구도 막대, 출입문 문짝(플레이어가 다가가면 열린다).
+ */
+
+type Tier = 0 | 1 | 2 | 3;
+
+/** 내구도 단계: 0 멀쩡(⅔ 이상), 1 상함, 2 많이 상함(⅓ 미만), 3 잔해. */
+export function tierOf(s: Structure): Tier {
+  if (s.hp <= 0) return 3;
+  const k = s.hp / STRUCTURES[s.kind].maxHp;
+  return k >= 0.67 ? 0 : k >= 0.34 ? 1 : 2;
+}
+
+/** 같은 구조물은 늘 같은 모양으로(다시 지어도 판자 결이 그대로). */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface Kit {
+  rand: () => number;
+  tier: Tier;
+  woods: T.Material[];
+  post: T.Material;
+  dark: T.Material;
+  steel: T.Material;
+  rust: T.Material;
+}
+
+/** 판자가 빠졌는가, 기울었는가(상한 단계일수록 많이). */
+function wear(k: Kit): 'ok' | 'tilt' | 'gone' {
+  const miss = [0, 0.14, 0.32, 1][k.tier], tilt = [0, 0.2, 0.3, 0][k.tier];
+  const r = k.rand();
+  return r < miss ? 'gone' : r < miss + tilt ? 'tilt' : 'ok';
+}
+
+/** 모래주머니 하나(눌린 공). */
+function sandbag(g: T.Object3D, x: number, y: number, z: number, rot: number, color: string) {
+  const bag = new T.Mesh(new T.SphereGeometry(0.5, 8, 6), mat(color, { roughness: 1 }));
+  bag.scale.set(0.5, 0.2, 0.3);
+  bag.position.set(x, y, z);
+  bag.rotation.y = rot;
+  bag.castShadow = bag.receiveShadow = true;
+  g.add(bag);
+}
+
+/** 바닥에 흩어진 부러진 판자(잔해·상한 단계). */
+function debris(g: T.Object3D, k: Kit, w: number, d: number, n: number) {
+  for (let i = 0; i < n; i++) {
+    const len = 0.4 + k.rand() * 0.9;
+    const p = box(g, len, 0.05, 0.14 + k.rand() * 0.06, (k.rand() - 0.5) * w, 0.03 + (i % 3) * 0.045, (k.rand() - 0.5) * d, k.woods[i % 3], false);
+    p.rotation.set((k.rand() - 0.5) * 0.25, k.rand() * Math.PI, (k.rand() - 0.5) * 0.2);
+  }
+}
+
+/** 나무 울타리: 기둥 셋, 가로대 둘, 끝을 뾰족하게 깎은 판자, 안쪽의 빗장 받침. */
+function fence(g: T.Group, k: Kit) {
+  const L = STRUCTURES.fence.w;
+  if (k.tier === 3) {
+    for (const x of [-1.12, 0, 1.12]) box(g, 0.14, 0.3 + k.rand() * 0.4, 0.14, x, 0.25, 0, k.post);
+    debris(g, k, L, 1.2, 9);
+    return;
+  }
+  for (const x of [-1.12, 0, 1.12]) {
+    box(g, 0.14, 1.78, 0.14, x, 0.89, -0.02, k.post);
+    box(g, 0.18, 0.05, 0.18, x, 1.8, -0.02, k.post, false);
+  }
+  for (const y of [0.38, 1.3]) box(g, L, 0.09, 0.06, 0, y, -0.08, k.woods[1], false);
+  // 판자: 너비와 높이가 조금씩 다르고 사이가 벌어졌다. 끝은 45° 돌린 작은 판으로 뾰족하게.
+  for (let x = -L / 2 + 0.1; x < L / 2 - 0.08;) {
+    const pw = 0.15 + k.rand() * 0.05, ph = 1.42 + k.rand() * 0.2, wood = k.woods[Math.floor(k.rand() * 3)];
+    const state = wear(k);
+    if (state !== 'gone') {
+      const plank = new T.Group();
+      plank.position.set(x + pw / 2, 0.06, 0.03);
+      if (state === 'tilt') plank.rotation.z = (k.rand() < 0.5 ? -1 : 1) * (0.1 + k.rand() * 0.18);
+      g.add(plank);
+      const h = state === 'tilt' && k.rand() < 0.5 ? ph * 0.62 : ph;
+      box(plank, pw, h, 0.035, 0, h / 2, 0, wood);
+      if (h === ph) box(plank, pw * 0.7, pw * 0.7, 0.035, 0, h, 0, wood, false).rotation.z = Math.PI / 4;
+    }
+    x += pw + 0.03 + k.rand() * 0.03;
+  }
+  // 안쪽 빗장 받침(기둥 사이 대각선)과 못 박은 자리.
+  for (const s of [-1, 1]) {
+    const brace = box(g, 1.32, 0.08, 0.05, s * 0.56, 0.84, -0.13, k.woods[2], false);
+    brace.rotation.z = s * 0.72;
+  }
+  for (const x of [-1.12, 0, 1.12]) for (const y of [0.38, 1.3]) box(g, 0.03, 0.03, 0.02, x, y, 0.07, k.steel, false);
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.6, k.tier * 2);
+}
+
+/** 강화 바리케이드: A자 받침 둘, 가로 각목, 덧댄 철판(색이 다른 셋), 볼트, 앞의 모래주머니, 비스듬한 말뚝. */
+function barricade(g: T.Group, k: Kit) {
+  const L = STRUCTURES.barricade.w;
+  const sheets = [mat(PALETTE.rust, { roughness: 0.85, metalness: 0.35 }), mat('#6f7069', { roughness: 0.6, metalness: 0.55 }), mat('#4f5b55', { roughness: 0.7, metalness: 0.4 })];
+  if (k.tier === 3) {
+    for (let i = 0; i < 3; i++) {
+      const s = box(g, 0.8, 0.04, 0.9, -0.8 + i * 0.8 + (k.rand() - 0.5) * 0.3, 0.05 + i * 0.03, (k.rand() - 0.5) * 0.5, sheets[i]);
+      s.rotation.set((k.rand() - 0.5) * 0.3, k.rand() * 1.2, (k.rand() - 0.5) * 0.2);
+    }
+    for (let i = 0; i < 4; i++) sandbag(g, -0.9 + i * 0.6, 0.12, 0.2, (k.rand() - 0.5) * 0.5, i % 2 ? PALETTE.sand : '#8a7d60');
+    debris(g, k, L, 0.8, 5);
+    return;
+  }
+  // A자 받침: 앞뒤로 벌린 다리 둘과 위 가로대.
+  for (const x of [-0.9, 0.9]) {
+    for (const s of [-1, 1]) {
+      const leg = box(g, 0.12, 1.62, 0.12, x, 0.76, s * 0.14 - 0.04, k.post);
+      leg.rotation.x = s * 0.3;
+    }
+    box(g, 0.14, 0.12, 0.5, x, 0.45, -0.04, k.woods[0], false);
+  }
+  for (const y of [0.42, 1.12]) box(g, L, 0.14, 0.12, 0, y, 0.06, k.woods[1]);
+  // 철판: 조금씩 겹치고 비뚤다. 골(세로 줄)과 모서리 볼트.
+  const ys = [0.85, 0.82, 0.88];
+  for (let i = 0; i < 3; i++) {
+    const state = wear(k);
+    if (state === 'gone') continue;
+    const sh = new T.Group();
+    sh.position.set(-0.8 + i * 0.8, ys[i], 0.17);
+    sh.rotation.z = (k.rand() - 0.5) * 0.07 + (state === 'tilt' ? (k.rand() < 0.5 ? -0.28 : 0.28) : 0);
+    g.add(sh);
+    box(sh, 0.86, 1.06, 0.03, 0, 0, 0, sheets[i]);
+    for (let r = -3; r <= 3; r++) box(sh, 0.035, 1.04, 0.02, r * 0.11, 0, 0.022, sheets[i], false);
+    for (const [bx, by] of [[-0.37, 0.45], [0.37, 0.45], [-0.37, -0.45], [0.37, -0.45]]) box(sh, 0.04, 0.04, 0.03, bx, by, 0.03, k.dark, false);
+  }
+  // 앞쪽 아래 모래주머니 두 줄.
+  for (let i = 0; i < 4; i++) sandbag(g, -0.9 + i * 0.6, 0.12, 0.2, (k.rand() - 0.5) * 0.2, i % 2 ? PALETTE.sand : '#8a7d60');
+  for (let i = 0; i < 3; i++) sandbag(g, -0.6 + i * 0.6, 0.33, 0.18, (k.rand() - 0.5) * 0.2, i % 2 ? '#8a7d60' : PALETTE.sand);
+  // 위로 비스듬히 내민 말뚝(끝이 뾰족하다).
+  for (const x of [-0.75, 0, 0.75]) {
+    if (k.tier >= 2 && k.rand() < 0.5) continue;
+    const stake = cylinder(g, 0.0, 0.05, 0.9, x, 1.38, 0.2, k.post, 6);
+    stake.rotation.x = 0.9;
+  }
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.5, k.tier * 2);
+}
+
+/** 출입문: 문기둥 둘과 위 들보는 붙박이, 문짝(세로 판자·Z자 띠·경첩 철판·손잡이)은 따로 돌린다. */
+function gate(g: T.Group, k: Kit): T.Group | null {
+  const L = STRUCTURES.gate.w;
+  if (k.tier === 3) {
+    for (const x of [-1.13, 1.13]) box(g, 0.2, 0.7 + k.rand() * 0.6, 0.2, x, 0.5, 0, k.post);
+    debris(g, k, L, 1.2, 10);
+    box(g, 0.6, 0.04, 0.08, 0.3, 0.04, 0.4, k.rust, false).rotation.y = 0.8;
+    return null;
+  }
+  for (const x of [-1.13, 1.13]) {
+    box(g, 0.2, 2.32, 0.2, x, 1.16, 0, k.post);
+    box(g, 0.26, 0.06, 0.26, x, 2.34, 0, k.post, false);
+  }
+  box(g, L + 0.1, 0.16, 0.18, 0, 2.2, 0, k.woods[0]);
+  // 문짝: 왼쪽 기둥 안쪽(x = −1.02)이 경첩 축. 안에서 +x로 2.04m.
+  const pivot = new T.Group();
+  pivot.position.set(-1.02, 0, 0);
+  const leaf = new T.Group();
+  pivot.add(leaf);
+  const W = 2.04, H = 1.86;
+  if (k.tier >= 1) pivot.rotation.z = -0.02 * k.tier;
+  for (let i = 0, x = 0.02; i < 9; i++) {
+    const pw = W / 9 - 0.015, state = i === 0 || i === 8 ? 'ok' : wear(k);
+    if (state !== 'gone') {
+      const h = state === 'tilt' ? H * (0.6 + k.rand() * 0.2) : H - (i % 2) * 0.05;
+      box(leaf, pw, h, 0.05, x + pw / 2, 0.1 + h / 2, 0, k.woods[i % 3]);
+    }
+    x += pw + 0.015;
+  }
+  // 안쪽(−z) 띠 둘과 Z자 대각선: 문짝이 처지지 않게.
+  for (const y of [0.42, 1.62]) box(leaf, W - 0.06, 0.14, 0.05, W / 2, y, -0.05, k.woods[1], false);
+  const diag = box(leaf, 1.62, 0.12, 0.05, W / 2, 1.02, -0.05, k.woods[1], false);
+  diag.rotation.z = 0.62;
+  // 바깥(+z) 경첩 철판, 아래 녹슨 발판 철판, 손잡이와 걸쇠.
+  for (const y of [0.42, 1.62]) box(leaf, 0.62, 0.07, 0.02, 0.3, y, 0.04, k.steel, false);
+  box(leaf, W - 0.1, 0.26, 0.02, W / 2, 0.25, 0.04, k.rust, false);
+  box(leaf, 0.05, 0.24, 0.05, W - 0.18, 1.0, 0.07, k.steel, false);
+  box(leaf, 0.22, 0.05, 0.03, W - 0.08, 1.12, 0.05, k.dark, false);
+  g.add(pivot);
+  if (k.tier >= 1) debris(g, k, L * 0.7, 0.7, k.tier * 2);
+  return pivot;
+}
+
+/** 창고: 깔판 위의 판자 함, 모서리 기둥, 두 짝 문과 자물쇠, 골함석 지붕, 한쪽에 씌운 방수포, 칠한 표시. */
+function storage(g: T.Group, k: Kit) {
+  const { w: L, d: D } = STRUCTURES.storage;
+  const tarp = mat('#4e5a5c', { roughness: 0.95 }), roof = mat('#6a6c64', { roughness: 0.6, metalness: 0.5 });
+  if (k.tier === 3) {
+    box(g, L * 0.9, 0.12, D * 0.9, 0, 0.06, 0, k.woods[0]);
+    debris(g, k, L, D, 10);
+    const r = box(g, L * 0.7, 0.04, D * 0.8, 0.2, 0.3, 0, roof);
+    r.rotation.set(0.25, 0.3, 0.2);
+    const t = box(g, L * 0.5, 0.03, D * 0.6, -0.5, 0.2, 0.1, tarp, false);
+    t.rotation.set(-0.15, -0.4, 0.1);
+    return;
+  }
+  // 깔판과 받침목.
+  box(g, L, 0.1, D, 0, 0.13, 0, k.woods[0]);
+  for (const z of [-D / 2 + 0.1, 0, D / 2 - 0.1]) box(g, L, 0.08, 0.1, 0, 0.04, z, k.dark, false);
+  // 모서리 기둥.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.1, 1.62, 0.1, sx * (L / 2 - 0.05), 1.0, sz * (D / 2 - 0.05), k.post);
+  // 뒤·옆 벽: 가로 판자를 쌓았다.
+  for (let i = 0; i < 7; i++) {
+    const y = 0.3 + i * 0.2, wd = k.woods[(i + 1) % 3];
+    if (wear(k) !== 'gone') box(g, L - 0.1, 0.18, 0.035, 0, y, -D / 2 + 0.03, wd);
+    for (const sx of [-1, 1]) if (wear(k) !== 'gone') box(g, 0.035, 0.18, D - 0.1, sx * (L / 2 - 0.03), y, 0, wd);
+  }
+  // 앞문 두 짝: 세로 판자, Z자 띠, 가운데 걸쇠와 자물쇠. 많이 상하면 한 짝이 처진다.
+  for (const s of [-1, 1]) {
+    const door = new T.Group();
+    door.position.set(s * (L / 2 - 0.06), 0.2, D / 2 - 0.02);
+    if (k.tier === 2 && s === 1) door.rotation.y = 0.35;
+    g.add(door);
+    const dw = L / 2 - 0.08;
+    for (let i = 0; i < 5; i++) {
+      if (wear(k) === 'gone') continue;
+      box(door, dw / 5 - 0.012, 1.38, 0.04, -s * (dw / 10 + i * dw / 5), 0.7, 0, k.woods[(i + (s > 0 ? 1 : 0)) % 3]);
+    }
+    for (const y of [0.25, 1.15]) box(door, dw, 0.12, 0.03, -s * dw / 2, y, 0.035, k.woods[1], false);
+    const z = box(door, dw * 1.12, 0.1, 0.03, -s * dw / 2, 0.7, 0.035, k.woods[1], false);
+    z.rotation.z = s * 0.72;
+  }
+  box(g, 0.3, 0.05, 0.03, 0, 1.0, D / 2 + 0.04, k.steel, false);
+  box(g, 0.08, 0.1, 0.05, 0.02, 0.93, D / 2 + 0.06, mat('#8a7a3a', { roughness: 0.4, metalness: 0.6 }), false);
+  // 칠한 표시(흰 페인트 줄 둘): 보급품을 모은 곳.
+  box(g, 0.5, 0.06, 0.005, -0.5, 1.45, D / 2 + 0.005, mat('#cfc8b4', { roughness: 1 }), false);
+  box(g, 0.32, 0.06, 0.005, -0.59, 1.33, D / 2 + 0.005, mat('#cfc8b4', { roughness: 1 }), false);
+  // 골함석 지붕(뒤로 기울어 물이 빠진다)과 골.
+  const lid = new T.Group();
+  lid.position.set(0, 1.84, 0);
+  lid.rotation.x = -0.1;
+  if (k.tier === 2) lid.rotation.z = 0.08;
+  g.add(lid);
+  box(lid, L + 0.2, 0.04, D + 0.3, 0, 0, 0, roof);
+  for (let i = -5; i <= 5; i++) box(lid, 0.04, 0.03, D + 0.3, i * (L / 11), 0.03, 0, roof, false);
+  // 방수포: 지붕 한쪽 끝을 덮고 옆으로 늘어졌다.
+  const tp = box(lid, 0.9, 0.03, D + 0.35, L / 2 - 0.3, 0.06, 0, tarp, false);
+  tp.rotation.z = -0.05;
+  const hang = box(g, 0.03, 0.8, D * 0.9, L / 2 + 0.08, 1.45, 0, tarp, false);
+  hang.rotation.z = 0.08;
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.4, k.tier * 2);
+}
+
+/** 감시탑: 주춧돌 위 네 기둥, 엇갈린 버팀대, 판자 발판, 난간과 덧댄 철판, 앞쪽 사다리, 모서리의 깃발. */
+function watchtower(g: T.Group, k: Kit) {
+  const { w: L, perch = 3.1 } = STRUCTURES.watchtower;
+  const leg = 1.0, flag = mat('#8c3a2e', { roughness: 0.95 }), stone = mat(PALETTE.foundation, { roughness: 1 });
+  if (k.tier === 3) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      box(g, 0.36, 0.18, 0.36, sx * leg, 0.09, sz * leg, stone);
+      const h = 0.5 + k.rand() * 0.8;
+      const stump = box(g, 0.16, h, 0.16, sx * leg, h / 2 + 0.1, sz * leg, k.post);
+      stump.rotation.z = (k.rand() - 0.5) * 0.3;
+    }
+    debris(g, k, L, L, 14);
+    const lad = box(g, 0.6, 0.06, 2.4, 0.5, 0.06, 0.3, k.woods[1], false);
+    lad.rotation.y = 0.5;
+    return;
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    box(g, 0.36, 0.18, 0.36, sx * leg, 0.09, sz * leg, stone);
+    box(g, 0.16, perch + 1.05, 0.16, sx * leg, (perch + 1.05) / 2 + 0.1, sz * leg, k.post);
+  }
+  // 버팀대: 네 면에 X자로(사다리 쪽 +z 면은 아래 절반만 비운다).
+  const span = leg * 2, rise = perch - 0.5, diag = Math.hypot(span, rise), ang = Math.atan2(rise, span);
+  for (const [axis, side] of [['x', -1], ['x', 1], ['z', -1], ['z', 1]] as const) {
+    for (const s of [-1, 1]) {
+      if (axis === 'z' && side === 1 && s === 1) continue;
+      if (k.tier >= 1 && k.rand() < 0.2 * k.tier) continue;
+      const b = box(g, diag, 0.1, 0.06, 0, 0.3 + rise / 2, 0, k.woods[2], false);
+      if (axis === 'z') { b.position.z = side * (leg + 0.1); b.rotation.z = s * ang; }
+      else { b.position.x = side * (leg + 0.1); b.rotation.y = Math.PI / 2; b.rotation.x = s * ang; }
+    }
+  }
+  // 발판: 장선 위에 판자를 깔았다.
+  for (const x of [-leg, 0, leg]) box(g, 0.12, 0.14, L, x, perch - 0.12, 0, k.woods[0], false);
+  for (let i = 0; i < 10; i++) {
+    const state = k.tier >= 2 && k.rand() < 0.15 ? 'gone' : 'ok';
+    if (state === 'gone') continue;
+    box(g, L, 0.06, L / 10 - 0.015, 0, perch, -L / 2 + (i + 0.5) * (L / 10), k.woods[i % 3]);
+  }
+  // 난간: 위 가로대, 세 면의 판자 가림막(사다리 쪽 가운데는 열렸다), 바깥에 덧댄 철판.
+  const top = perch + 1.0;
+  for (const s of [-1, 1]) {
+    box(g, L, 0.08, 0.08, 0, top, s * (leg + 0.06), k.woods[1], false);
+    box(g, 0.08, 0.08, L, s * (leg + 0.06), top, 0, k.woods[1], false);
+  }
+  for (const [x, z, w, d] of [[0, -leg - 0.08, L - 0.1, 0.04], [-leg - 0.08, 0, 0.04, L - 0.1], [leg + 0.08, 0, 0.04, L - 0.1], [-leg * 0.7, leg + 0.08, 0.7, 0.04], [leg * 0.7, leg + 0.08, 0.7, 0.04]]) {
+    if (k.tier >= 1 && k.rand() < 0.15 * k.tier) continue;
+    box(g, w, 0.5, d, x, perch + 0.35, z, k.woods[Math.floor(k.rand() * 3)]);
+  }
+  box(g, 0.9, 0.55, 0.03, -0.3, perch + 0.38, -leg - 0.12, k.rust, false);
+  box(g, 0.03, 0.5, 0.8, leg + 0.12, perch + 0.36, 0.4, mat('#6f7069', { roughness: 0.6, metalness: 0.5 }), false);
+  // 앞쪽 사다리(위가 탑 쪽으로 기울었다).
+  const ladder = new T.Group();
+  ladder.position.set(0, 0, leg + 0.15);
+  ladder.rotation.x = -0.1;
+  g.add(ladder);
+  for (const s of [-1, 1]) box(ladder, 0.06, perch + 0.35, 0.06, s * 0.24, (perch + 0.35) / 2, 0, k.post);
+  for (let y = 0.3; y < perch; y += 0.32) box(ladder, 0.48, 0.04, 0.05, 0, y, 0, k.woods[1], false);
+  // 모서리 장대와 해진 깃발, 발판 구석의 모래주머니.
+  box(g, 0.05, 1.5, 0.05, -leg, top + 0.7, -leg, k.post, false);
+  const f = box(g, 0.55, 0.32, 0.01, -leg + 0.3, top + 1.25, -leg, flag, false);
+  f.rotation.y = 0.15;
+  sandbag(g, leg - 0.3, perch + 0.1, -leg + 0.3, 0.3, PALETTE.sand);
+  sandbag(g, leg - 0.3, perch + 0.25, -leg + 0.3, 0.1, '#8a7d60');
+  if (k.tier >= 1) debris(g, k, L, L, k.tier * 3);
+}
+
+/** 한 구조물을 짓는다(가운데 원점, 돌리기 전). 문짝은 따로 돌리므로 합치지 않고 돌려준다. */
+function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed: number): { body: T.Group; leaf: T.Group | null } {
+  const k: Kit = {
+    rand: seeded(seed), tier,
+    woods: PALETTE.wood.map(c => mat(c, { map: tx.wood, tile: [0.6, 1.4] })),
+    post: mat('#5c4b3a', { map: tx.wood, tile: [0.5, 1.6] }),
+    dark: mat('#2b2722', { roughness: 0.9 }),
+    steel: mat(PALETTE.steel, { roughness: 0.55, metalness: 0.5 }),
+    rust: mat(PALETTE.rust, { roughness: 0.85, metalness: 0.35 }),
+  };
+  const body = new T.Group();
+  let leaf: T.Group | null = null;
+  switch (kind) {
+    case 'fence': fence(body, k); break;
+    case 'barricade': barricade(body, k); break;
+    case 'gate': leaf = gate(body, k); break;
+    case 'storage': storage(body, k); break;
+    case 'watchtower': watchtower(body, k); break;
+  }
+  if (leaf) body.remove(leaf);
+  return { body, leaf };
+}
+
+interface Shown {
+  kind: StructureKind;
+  tier: Tier;
+  rot: number;
+  x: number;
+  z: number;
+  root: T.Group;
+  /** 출입문 문짝(경첩 축 그룹)과 지금 열린 각도. */
+  leaf: T.Group | null;
+  open: number;
+  bar: T.Group;
+  fill: T.Mesh;
+  hp: number;
+  maxHp: number;
+  /** 최근에 맞았다(막대를 잠깐 보인다). */
+  hit: number;
+}
+
+const GHOST_OK = '#7fbf6a', GHOST_BAD = '#c4503a';
+
+/** 바닥에 눕힌 사각 테두리(네 변의 띠). 크기는 scale로 맞춘다. */
+function outline(material: T.Material) {
+  const g = new T.Group();
+  for (let i = 0; i < 4; i++) {
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), material);
+    m.rotation.x = -Math.PI / 2;
+    m.renderOrder = 2;
+    g.add(m);
+  }
+  return g;
+}
+
+function fitOutline(g: T.Group, w: number, d: number, t = 0.08) {
+  const [a, b, c, e] = g.children;
+  a.position.set(0, 0, -d / 2); a.scale.set(w + t, t, 1);
+  b.position.set(0, 0, d / 2); b.scale.set(w + t, t, 1);
+  c.position.set(-w / 2, 0, 0); c.scale.set(t, d, 1);
+  e.position.set(w / 2, 0, 0); e.scale.set(t, d, 1);
+}
+
+export class StructureLayer {
+  private readonly shown = new Map<string, Shown>();
+  private readonly ghosts = new Map<StructureKind, T.Group>();
+  private readonly ghostMat = new T.MeshBasicMaterial({ color: GHOST_OK, transparent: true, opacity: 0.42, depthWrite: false });
+  private readonly lineMat = new T.MeshBasicMaterial({ color: GHOST_OK, transparent: true, opacity: 0.85, depthWrite: false, side: T.DoubleSide });
+  private readonly focusMat = new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.8, depthWrite: false, side: T.DoubleSide });
+  private readonly barBg = new T.MeshBasicMaterial({ color: '#1b1c19', transparent: true, opacity: 0.8, depthTest: false });
+  private readonly barMats = { good: new T.MeshBasicMaterial({ color: '#8fa36a', depthTest: false }), mid: new T.MeshBasicMaterial({ color: PALETTE.accent, depthTest: false }), low: new T.MeshBasicMaterial({ color: '#b2432f', depthTest: false }) };
+  private readonly barGeo = new T.PlaneGeometry(1, 1);
+  private readonly ghostLine: T.Group;
+  private readonly focusLine: T.Group;
+  private readonly area: T.InstancedMesh;
+  private ghost: T.Group | null = null;
+  private version = -1;
+  private time = 0;
+
+  constructor(private readonly scene: T.Scene, private readonly tx: BuildingTextures, private readonly surface: (x: number, z: number) => number) {
+    this.ghostLine = outline(this.lineMat);
+    this.ghostLine.visible = false;
+    scene.add(this.ghostLine);
+    this.focusLine = outline(this.focusMat);
+    this.focusLine.visible = false;
+    scene.add(this.focusLine);
+    // 쉘터 구역 점선(건설 모드에서만): 0.9m 선, 0.5m 틈.
+    const a = SHELTER_AREA, dash = 0.9, gap = 0.5;
+    const edges: [number, number, number, number][] = [[a.x0, a.z0, a.x1, a.z0], [a.x1, a.z0, a.x1, a.z1], [a.x1, a.z1, a.x0, a.z1], [a.x0, a.z1, a.x0, a.z0]];
+    const marks: { x: number; z: number; rot: number }[] = [];
+    for (const [x0, z0, x1, z1] of edges) {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      for (let t = 0; t + dash <= len; t += dash + gap) {
+        const m = (t + dash / 2) / len;
+        marks.push({ x: x0 + (x1 - x0) * m, z: z0 + (z1 - z0) * m, rot: Math.atan2(x1 - x0, z1 - z0) });
+      }
+    }
+    const geo = new T.PlaneGeometry(0.14, dash);
+    geo.rotateX(-Math.PI / 2);
+    this.area = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.55, depthWrite: false }), marks.length);
+    const m4 = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), s = new T.Vector3(1, 1, 1);
+    marks.forEach((mk, i) => {
+      q.setFromAxisAngle(T.Object3D.DEFAULT_UP, mk.rot);
+      p.set(mk.x, this.surface(mk.x, mk.z) + 0.05, mk.z);
+      this.area.setMatrixAt(i, m4.compose(p, q, s));
+    });
+    this.area.visible = false;
+    this.area.renderOrder = 1;
+    scene.add(this.area);
+  }
+
+  /** 구조물 목록에 맞춘다. version이 그대로면 아무것도 하지 않는다(매 프레임 불러도 싸다). */
+  sync(list: readonly Structure[], version: number) {
+    if (version === this.version) return;
+    this.version = version;
+    const seen = new Set<string>();
+    for (const s of list) {
+      seen.add(s.id);
+      const tier = tierOf(s), old = this.shown.get(s.id);
+      const maxHp = STRUCTURES[s.kind].maxHp;
+      if (old && old.tier === tier && old.kind === s.kind && old.rot === s.rot && old.x === s.x && old.z === s.z) {
+        if (s.hp < old.hp) old.hit = 2.5;
+        old.hp = s.hp;
+        continue;
+      }
+      const wasHit = old ? s.hp < old.hp : false;
+      if (old) this.drop(s.id);
+      this.show(s, tier, maxHp, wasHit);
+    }
+    for (const id of [...this.shown.keys()]) if (!seen.has(id)) this.drop(id);
+  }
+
+  private show(s: Structure, tier: Tier, maxHp: number, hit: boolean) {
+    const seed = (Number(s.id.slice(2)) || 1) * 7919 + Math.round(s.x * 13 + s.z * 31);
+    const { body, leaf } = buildModel(s.kind, tier, this.tx, seed);
+    const root = new T.Group();
+    root.position.set(s.x, this.surface(s.x, s.z), s.z);
+    root.rotation.y = s.rot * (Math.PI / 2);
+    root.add(body);
+    // 붙박이 부분은 재질별로 합친다(월드 좌표로).
+    const holder = new T.Group();
+    holder.add(mergeStatic(root));
+    // 문짝: 경첩 축 그룹(pivot) 안의 판자를 축 기준으로 합치고, 그 둘레로 돌릴 그룹(swing)에 단다.
+    let swing: T.Group | null = null;
+    if (leaf) {
+      const inner = new T.Group();
+      for (const c of [...leaf.children]) inner.add(c);
+      const place = new T.Group();
+      place.position.copy(root.position); place.rotation.copy(root.rotation);
+      const pivot = new T.Group();
+      pivot.position.copy(leaf.position); pivot.rotation.copy(leaf.rotation);
+      swing = new T.Group();
+      swing.add(mergeStatic(inner));
+      pivot.add(swing); place.add(pivot); holder.add(place);
+    }
+    this.scene.add(holder);
+    // 내구도 막대: 구조물 위에 떠서 카메라를 본다.
+    const bar = new T.Group();
+    const bg = new T.Mesh(this.barGeo, this.barBg);
+    bg.scale.set(1.3, 0.14, 1);
+    const fill = new T.Mesh(this.barGeo, this.barMats.good);
+    fill.position.z = 0.001;
+    bg.renderOrder = fill.renderOrder = 5;
+    bar.add(bg, fill);
+    const top = s.kind === 'watchtower' ? (STRUCTURES.watchtower.perch ?? 3) + 1.6 : STRUCTURES[s.kind].h + 0.55;
+    bar.position.set(s.x, this.surface(s.x, s.z) + top, s.z);
+    bar.visible = false;
+    this.scene.add(bar);
+    this.shown.set(s.id, { kind: s.kind, tier, rot: s.rot, x: s.x, z: s.z, root: holder, leaf: swing, open: 0, bar, fill, hp: s.hp, maxHp, hit: hit ? 2.5 : 0 });
+  }
+
+  private drop(id: string) {
+    const it = this.shown.get(id);
+    if (!it) return;
+    for (const o of [it.root, it.bar]) this.scene.remove(o);
+    it.root.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
+    this.shown.delete(id);
+  }
+
+  /**
+   * 짓기 미리보기: 그 자리에 반투명 모양과 바닥 테두리. ok가 아니면 빨갛게. null이면 감춘다.
+   * 미리보기 모양은 종류마다 한 번 지어 두고 돌려 쓴다.
+   */
+  setGhost(g: { kind: StructureKind; x: number; z: number; rot: number; ok: boolean } | null) {
+    if (this.ghost) this.ghost.visible = false;
+    this.ghostLine.visible = !!g;
+    if (!g) { this.ghost = null; return; }
+    let model = this.ghosts.get(g.kind);
+    if (!model) {
+      const { body, leaf } = buildModel(g.kind, 0, this.tx, 1);
+      if (leaf) body.add(leaf);
+      model = mergeStatic(body);
+      model.traverse(o => { if (o instanceof T.Mesh) { o.material = this.ghostMat; o.castShadow = false; o.renderOrder = 3; } });
+      this.scene.add(model);
+      this.ghosts.set(g.kind, model);
+    }
+    const y = this.surface(g.x, g.z);
+    model.position.set(g.x, y + 0.02, g.z);
+    model.rotation.y = g.rot * (Math.PI / 2);
+    model.visible = true;
+    this.ghost = model;
+    const color = g.ok ? GHOST_OK : GHOST_BAD;
+    this.ghostMat.color.set(color); this.lineMat.color.set(color);
+    const { w, d } = footprint(g.kind, g.rot);
+    fitOutline(this.ghostLine, w + 0.1, d + 0.1);
+    this.ghostLine.position.set(g.x, y + 0.04, g.z);
+  }
+
+  /** 손 닿는 구조물(수리·열기) 또는 철거할 구조물의 바닥 테두리. danger면 붉게. */
+  setFocus(id: string | null, danger = false) {
+    const it = id ? this.shown.get(id) : null;
+    this.focusLine.visible = !!it;
+    if (!it) return;
+    const { w, d } = footprint(it.kind, it.rot);
+    fitOutline(this.focusLine, w + 0.35, d + 0.35, 0.07);
+    this.focusLine.position.set(it.x, this.surface(it.x, it.z) + 0.045, it.z);
+    this.focusMat.color.set(danger ? GHOST_BAD : PALETTE.accent);
+  }
+
+  /** 건설 모드에서 쉘터 구역 점선을 보인다. */
+  showArea(on: boolean) { this.area.visible = on; }
+
+  /** 좀비가 구조물을 친 자리 위로 막대를 잠깐 띄운다. */
+  flash(id: string) { const it = this.shown.get(id); if (it) it.hit = 2.5; }
+
+  /**
+   * 매 프레임: 출입문은 플레이어가 가까우면 열리고, 상한 구조물은 가까이 있거나 맞는 중일 때 막대를 보인다.
+   * camera로 막대를 화면 쪽으로 돌린다.
+   */
+  update(dt: number, px: number, pz: number, camera: T.Camera, building: boolean) {
+    this.time += dt;
+    for (const it of this.shown.values()) {
+      it.hit = Math.max(0, it.hit - dt);
+      if (it.leaf) {
+        const near = Math.hypot(px - it.x, pz - it.z) < 1.9 && it.tier < 3;
+        const want = near ? -1.45 : 0;
+        it.open += (want - it.open) * Math.min(1, dt * 6);
+        it.leaf.rotation.y = it.open;
+      }
+      const near = Math.hypot(px - it.x, pz - it.z) < 9;
+      const show = it.tier < 3 && it.hp < it.maxHp && (near || it.hit > 0 || building);
+      it.bar.visible = show;
+      if (!show) continue;
+      const k = Math.max(0, Math.min(1, it.hp / it.maxHp));
+      it.fill.material = k >= 0.67 ? this.barMats.good : k >= 0.34 ? this.barMats.mid : this.barMats.low;
+      it.fill.scale.set(1.24 * k, 0.09, 1);
+      it.fill.position.x = -0.62 * (1 - k);
+      it.bar.quaternion.copy(camera.quaternion);
+    }
+    if (this.focusLine.visible) this.focusMat.opacity = 0.55 + Math.sin(this.time * 5) * 0.25;
+  }
+
+  clear() {
+    for (const id of [...this.shown.keys()]) this.drop(id);
+    this.version = -1;
+    this.setGhost(null);
+    this.setFocus(null);
+    this.showArea(false);
+  }
+
+  dispose() {
+    this.clear();
+    for (const g of this.ghosts.values()) { this.scene.remove(g); g.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); }); }
+    for (const o of [this.area, ...this.ghostLine.children, ...this.focusLine.children]) if (o instanceof T.Mesh) o.geometry.dispose();
+    this.barGeo.dispose();
+    for (const m of [this.ghostMat, this.lineMat, this.focusMat, this.barBg, this.area.material as T.Material, ...Object.values(this.barMats)]) m.dispose();
+  }
+}

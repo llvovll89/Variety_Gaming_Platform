@@ -10,10 +10,12 @@ import type { ItemId, Stack } from './items';
 export type LootKind =
   | 'footlocker' | 'notice' | 'shedDoor' | 'fridge' | 'deckbox' | 'duffel' | 'military'
   | 'trunk' | 'vanDoors' | 'luggage' | 'freezer' | 'rack' | 'counter' | 'pallet' | 'toolbox'
+  /** 쉘터를 지을 재료가 쌓인 곳(6단계): 판자 더미, 고철 더미. */
+  | 'lumber' | 'scrapheap'
   /** 쓰러뜨린 좀비가 떨어뜨린 것(3단계). 판 중에 생겼다 주우면 사라진다. */
   | 'drop';
 
-export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'military' | 'survivor' | 'walker' | 'runner';
+export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'military' | 'survivor' | 'walker' | 'runner' | 'salvage';
 
 export interface Note { title: string; body: string }
 
@@ -58,15 +60,18 @@ export const TABLES: Record<TableId, Table> = {
   shelter: { rolls: [1, 2], entries: [{ item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
   house: { rolls: [1, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'soda', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
   kitchen: { rolls: [1, 3], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 2] }] },
-  car: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'bandage', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'jacket', weight: 1, n: [1, 1] }] },
+  car: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'parts', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'jacket', weight: 1, n: [1, 1] }] },
   travel: { rolls: [2, 3], entries: [{ item: 'cloth', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'jacket', weight: 1, n: [1, 1] }] },
   store: { rolls: [2, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'soda', weight: 3, n: [1, 3] }, { item: 'water', weight: 3, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
-  storeBack: { rolls: [2, 3], entries: [{ item: 'planks', weight: 2, n: [2, 4] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'canned', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
-  tools: { rolls: [2, 3], entries: [{ item: 'scrap', weight: 3, n: [2, 4] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  storeBack: { rolls: [2, 3], entries: [{ item: 'planks', weight: 2, n: [2, 4] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'parts', weight: 1, n: [1, 2] }, { item: 'canned', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  tools: { rolls: [2, 3], entries: [{ item: 'scrap', weight: 3, n: [2, 4] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'parts', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
   military: { rolls: [2, 3], entries: [{ item: 'medkit', weight: 2, n: [1, 1] }, { item: 'ration', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [2, 3] }, { item: 'canned', weight: 2, n: [2, 3] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 2] }] },
   // 좀비가 지니고 다니던 것(3단계). 하나만 떨어뜨린다. 감염자는 먹을 것·천, 러너는 물·약.
-  walker: { rolls: [1, 1], entries: [{ item: 'canned', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
+  // 6단계: 감염자는 재료(목재·고철·부품)도 지닌다. 상자는 한 판에 한 번뿐이라, 다시 나타나는 좀비가 쉘터를 고칠 재료를 댄다.
+  walker: { rolls: [1, 1], entries: [{ item: 'canned', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 2] }, { item: 'planks', weight: 3, n: [1, 2] }, { item: 'parts', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
   runner: { rolls: [1, 1], entries: [{ item: 'water', weight: 3, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
+  // 재료 더미(6단계): 판자·고철·부품. 쉘터를 지을 첫 재료.
+  salvage: { rolls: [2, 3], entries: [{ item: 'planks', weight: 3, n: [1, 3] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'parts', weight: 2, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }] },
   survivor: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
 };
 
@@ -81,6 +86,8 @@ export const LOOTABLES: Lootable[] = [
     note: { title: '게시판에 꽂힌 쪽지', body: '남동쪽 집 뒤 공구 창고는 잠가 뒀다. 열쇠는 북동쪽 편의점 계산대 밑에 두고 왔다.\n밤에는 불을 끄고, 문은 두 번 잠글 것.\n— 먼저 떠난 사람' },
   },
   { id: 'yard-shed', kind: 'shedDoor', name: '마당 창고', x: -34.2, z: 23.85, w: 1.2, d: 0.5, face: SOUTH, table: 'shelter' },
+  // 바리케이드를 치려고 모아 둔 판자(6단계). 처음 울타리 한두 칸은 여기서 나온다.
+  { id: 'yard-lumber', kind: 'lumber', name: '마당의 판자 더미', x: -18.6, z: 34.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 4 }] },
   // ── 북서 주택가: 생활용품, 무너진 담 옆에 쓰러진 사람의 짐, 탑 아래 군용 상자
   { id: 'nw-fridge', kind: 'fridge', name: '버려진 냉장고', x: -13.9, z: -15.6, w: 0.8, d: 0.75, face: EAST, solid: true, table: 'kitchen' },
   { id: 'nw-deckbox', kind: 'deckbox', name: '현관 옆 수납함', x: -32.5, z: -14, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'house' },
@@ -92,11 +99,15 @@ export const LOOTABLES: Lootable[] = [
   { id: 'van-doors', kind: 'vanDoors', name: '승합차 뒷문', x: 11.1, z: -2, w: 0.6, d: 2, face: WEST, table: 'car', paint: 0 },
   { id: 'bus-luggage', kind: 'luggage', name: '버스 옆 여행 가방', x: 1.1, z: -21.8, w: 0.9, d: 0.6, face: EAST, table: 'travel' },
   { id: 'site-toolbox', kind: 'toolbox', name: '공사장 공구함', x: 30.8, z: 3.6, w: 0.7, d: 0.4, face: SOUTH, table: 'tools' },
+  // 재료(6단계): 공사장의 판자 더미, 사고 난 차에서 떨어져 나온 고철, 편의점 뒤 고철 더미.
+  { id: 'site-lumber', kind: 'lumber', name: '공사장 판자 더미', x: 34.6, z: 10.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 3 }] },
+  { id: 'crash-scrap', kind: 'scrapheap', name: '사고 차 잔해', x: -11.4, z: 3.6, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 3 }] },
   // ── 북동 상가: 식량과 물, 계산대 밑 열쇠
   { id: 'store-freezer', kind: 'freezer', name: '가게 앞 냉동고', x: 31.8, z: -30.7, w: 1.6, d: 0.8, face: SOUTH, solid: true, table: 'store' },
   { id: 'store-rack', kind: 'rack', name: '쓰러진 진열대', x: 20.8, z: -30.8, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'store' },
   { id: 'store-counter', kind: 'counter', name: '계산대(문 안쪽)', x: 26, z: -31.25, w: 1.6, d: 0.5, face: SOUTH, table: 'store', guaranteed: [{ item: 'shedKey', n: 1 }] },
   { id: 'store-pallet', kind: 'pallet', name: '뒷마당 짐 더미', x: 37.6, z: -34, w: 1.3, d: 1.2, face: EAST, table: 'storeBack' },
+  { id: 'store-scrap', kind: 'scrapheap', name: '쓰레기통 옆 고철 더미', x: 35.4, z: -28.4, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 2 }, { item: 'parts', n: 1 }] },
   // ── 남동 주택가: 잠긴 공구 창고(열쇠는 편의점에)
   { id: 'se-fridge', kind: 'fridge', name: '마당의 냉장고', x: 23.4, z: 22.3, w: 0.75, d: 0.8, face: EAST, solid: true, table: 'kitchen' },
   { id: 'se-deckbox', kind: 'deckbox', name: '현관 앞 수납함', x: 35.4, z: 24.2, w: 1.2, d: 0.6, face: SOUTH, solid: true, table: 'house' },
