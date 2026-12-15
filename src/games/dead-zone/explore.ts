@@ -1,0 +1,179 @@
+import { INTERACT, MAP } from './config';
+import { ITEMS, type ItemId, type Stack } from './items';
+import { hashId, LOOTABLES, rollLoot, type Lootable } from './loot';
+import { seeded } from './world';
+
+/**
+ * 한 번의 탐험에서 바뀌는 것: 가방, 뒤진 곳의 상태, 밝혀진 지도. three.js·React를 모르는 순수
+ * 로직이라 node 테스트로 확인한다. 판(탐험 시작)마다 새로 만든다. 저장은 5단계 세이브에서 붙인다.
+ */
+
+export type Bag = (Stack | null)[];
+
+export function newBag(slots: number = INTERACT.bagSlots): Bag {
+  return Array.from({ length: slots }, () => null);
+}
+
+/**
+ * 넣을 수 있는 만큼 넣는다. 같은 아이템의 덜 찬 칸을 먼저 채우고, 남으면 빈 칸을 쓴다.
+ * 가방을 바꾸고, 넣은 것과 못 넣고 남은 것을 돌려준다(기획 6.2: 가방이 차면 더 줍지 못한다).
+ */
+export function addToBag(bag: Bag, stacks: Stack[]): { added: Stack[]; left: Stack[] } {
+  const added: Stack[] = [], left: Stack[] = [];
+  for (const { item, n } of stacks) {
+    const max = ITEMS[item].stack;
+    let rest = n;
+    for (const slot of bag) {
+      if (!rest) break;
+      if (slot && slot.item === item && slot.n < max) { const put = Math.min(max - slot.n, rest); slot.n += put; rest -= put; }
+    }
+    for (let i = 0; i < bag.length && rest; i++) {
+      if (bag[i]) continue;
+      const put = Math.min(max, rest);
+      bag[i] = { item, n: put };
+      rest -= put;
+    }
+    if (n - rest) added.push({ item, n: n - rest });
+    if (rest) left.push({ item, n: rest });
+  }
+  return { added, left };
+}
+
+export function countItem(bag: Bag, item: ItemId): number {
+  return bag.reduce((sum, s) => sum + (s?.item === item ? s.n : 0), 0);
+}
+
+/** closed: 손대지 않음. open: 열었지만 가방이 차서 남은 것이 있음. empty: 다 비움(쪽지는 읽음). */
+export type LootStatus = 'closed' | 'open' | 'empty';
+/** search: 뒤지기, read: 읽기, unlock: 열쇠로 열고 뒤지기, locked: 열쇠가 없어 못 엶. */
+export type Action = 'search' | 'read' | 'unlock' | 'locked';
+
+export interface Target { loot: Lootable; action: Action; dist: number }
+
+export type SearchEvent =
+  | { type: 'looted'; loot: Lootable; added: Stack[]; left: Stack[]; unlocked: boolean }
+  | { type: 'read'; loot: Lootable }
+  | { type: 'cancelled'; loot: Lootable };
+
+interface Container { status: LootStatus; items: Stack[] | null; unlocked: boolean }
+
+/** 점에서 상자 가장자리까지의 거리(안이면 0). */
+function boxDistance(px: number, pz: number, l: Lootable) {
+  const dx = Math.max(Math.abs(px - l.x) - l.w / 2, 0), dz = Math.max(Math.abs(pz - l.z) - l.d / 2, 0);
+  return Math.hypot(dx, dz);
+}
+
+export class Expedition {
+  readonly bag: Bag;
+  /** 뒤지는 중: 얼마나 했는지(t)와 다 하는 데 걸리는 시간(total). */
+  search: { loot: Lootable; action: Action; t: number; total: number } | null = null;
+  /** 밝혀진 땅(MAP.cell 칸마다 0/1). 지도의 안개를 걷는다. */
+  readonly explored: Uint8Array;
+  readonly cols: number;
+  private readonly origin: number;
+  private readonly containers = new Map<string, Container>();
+
+  constructor(readonly lootables: readonly Lootable[] = LOOTABLES, readonly seed = 1, half = 50) {
+    this.bag = newBag();
+    for (const l of lootables) this.containers.set(l.id, { status: 'closed', items: null, unlocked: !l.locked });
+    this.origin = -(half + 10);
+    this.cols = Math.ceil((2 * (half + 10)) / MAP.cell);
+    this.explored = new Uint8Array(this.cols * this.cols);
+  }
+
+  status(id: string): LootStatus {
+    return this.containers.get(id)?.status ?? 'empty';
+  }
+
+  /** 뒤진(한 번이라도 연) 곳의 수. 쪽지는 세지 않는다. */
+  searched(): number {
+    return this.lootables.filter(l => !l.note && this.status(l.id) !== 'closed').length;
+  }
+
+  /** 손이 닿는 곳 중 가장 가까운 것. 다 비운 곳은 빼고, 쪽지는 다시 읽을 수 있다. */
+  target(px: number, pz: number): Target | null {
+    let best: Target | null = null;
+    for (const l of this.lootables) {
+      if (!l.note && this.status(l.id) === 'empty') continue;
+      const dist = boxDistance(px, pz, l);
+      if (dist > INTERACT.reach || (best && dist >= best.dist)) continue;
+      best = { loot: l, action: this.actionFor(l), dist };
+    }
+    return best;
+  }
+
+  private actionFor(l: Lootable): Action {
+    if (l.note) return 'read';
+    if (l.locked && !this.containers.get(l.id)!.unlocked) return countItem(this.bag, l.locked) ? 'unlock' : 'locked';
+    return 'search';
+  }
+
+  /** F를 눌렀을 때. 뒤지기를 시작하면 'started', 잠겨서 못 하면 'locked', 손 닿는 곳이 없으면 null. */
+  begin(px: number, pz: number): { result: 'started' | 'locked'; target: Target } | null {
+    if (this.search) return null;
+    const target = this.target(px, pz);
+    if (!target) return null;
+    if (target.action === 'locked') return { result: 'locked', target };
+    const reopen = this.status(target.loot.id) === 'open';
+    const total = target.action === 'read' ? 0.3
+      : reopen ? INTERACT.searchTime * 0.4
+      : INTERACT.searchTime + (target.action === 'unlock' ? INTERACT.unlockTime : 0);
+    this.search = { loot: target.loot, action: target.action, t: 0, total };
+    return { result: 'started', target };
+  }
+
+  /**
+   * 매 프레임. 이동 입력이 있거나(손을 떼고 미끄러지며 서는 것은 괜찮다) 손이 닿지 않을 만큼
+   * 멀어지면 그만두고, 시간이 다 차면 가방에 담는다.
+   */
+  tick(dt: number, px: number, pz: number, moving: boolean): SearchEvent | null {
+    const s = this.search;
+    if (!s) return null;
+    if (moving || boxDistance(px, pz, s.loot) > INTERACT.reach + 0.3) {
+      this.search = null;
+      return { type: 'cancelled', loot: s.loot };
+    }
+    s.t += dt;
+    if (s.t < s.total) return null;
+    this.search = null;
+    return this.finish(s.loot);
+  }
+
+  private finish(l: Lootable): SearchEvent {
+    const c = this.containers.get(l.id)!;
+    if (l.note) { c.status = 'empty'; return { type: 'read', loot: l }; }
+    const unlocked = !c.unlocked;
+    c.unlocked = true;
+    // 처음 열 때 굴린다(같은 판·같은 상자는 늘 같은 것).
+    c.items ??= rollLoot(l, seeded((this.seed ^ hashId(l.id)) >>> 0));
+    const { added, left } = addToBag(this.bag, c.items);
+    c.items = left;
+    c.status = left.length ? 'open' : 'empty';
+    return { type: 'looted', loot: l, added, left, unlocked };
+  }
+
+  /** 서 있는 곳 둘레를 밝힌다. 새로 밝혀진 칸이 있으면 true. */
+  explore(x: number, z: number): boolean {
+    const r = MAP.reveal, cell = MAP.cell;
+    let changed = false;
+    const c0 = Math.max(0, Math.floor((x - r - this.origin) / cell)), c1 = Math.min(this.cols - 1, Math.floor((x + r - this.origin) / cell));
+    const r0 = Math.max(0, Math.floor((z - r - this.origin) / cell)), r1 = Math.min(this.cols - 1, Math.floor((z + r - this.origin) / cell));
+    for (let row = r0; row <= r1; row++) for (let col = c0; col <= c1; col++) {
+      const cx = this.origin + (col + 0.5) * cell, cz = this.origin + (row + 0.5) * cell;
+      const i = row * this.cols + col;
+      if (!this.explored[i] && Math.hypot(cx - x, cz - z) <= r) { this.explored[i] = 1; changed = true; }
+    }
+    return changed;
+  }
+
+  isExplored(x: number, z: number): boolean {
+    const col = Math.floor((x - this.origin) / MAP.cell), row = Math.floor((z - this.origin) / MAP.cell);
+    return col >= 0 && row >= 0 && col < this.cols && row < this.cols && this.explored[row * this.cols + col] === 1;
+  }
+
+  /** 지도 그리기용: 칸 하나의 월드 좌표 범위. */
+  cellBounds(col: number, row: number) {
+    const cell = MAP.cell;
+    return { x: this.origin + col * cell, z: this.origin + row * cell, size: cell };
+  }
+}

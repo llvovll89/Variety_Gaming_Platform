@@ -4,11 +4,15 @@
  * 좌표: x는 동쪽, z는 남쪽(화면 아래쪽), 단위 m. 원점은 큰길 교차로.
  */
 
+import { LOOTABLES } from './loot';
+
 export type SolidKind =
   | 'house' | 'shed' | 'shelter' | 'store' | 'tower'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
-  | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile';
+  | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'
+  /** 뒤질 수 있는 물건(냉장고·궤짝 등)의 몸. 그림은 art/loot.ts가 따로 그린다(열리고 닫히므로). */
+  | 'loot';
 
 /** 부딪히는 물체. r가 있으면 원, 없으면 축에 맞춘 상자(w = x 폭, d = z 깊이). */
 export interface Solid {
@@ -232,7 +236,7 @@ function overlapsSolid(x: number, z: number, r: number, solids: Solid[]) {
  */
 function decals(rand: () => number, solids: Solid[]): Decal[] {
   const out: Decal[] = [];
-  const free = (x: number, z: number, r: number) => !overlapsSolid(x, z, r, solids);
+  const free = (x: number, z: number, r: number) => !overlapsSolid(x, z, r, solids) && !nearLoot(x, z, r);
   const onRoad = (x: number, z: number, r: number) => overlapsStrip(x, z, r, STRIPS.filter(s => s.kind === 'road' || s.kind === 'sidewalk'));
   const put = (kind: DecalKind, x: number, z: number, s = 1, rot = rand() * Math.PI * 2) => {
     if (free(x, z, 0.15)) out.push({ kind, x, z, s, rot });
@@ -377,9 +381,22 @@ function decals(rand: () => number, solids: Solid[]): Decal[] {
   return out;
 }
 
+/**
+ * 뒤질 곳(몸을 막지 않는 바닥의 가방·공구함 포함) 둘레 0.6m 안인지. 흩어 놓는 나무·바위와 바닥
+ * 장식이 그 위에 얹혀 물건을 가리지 않게 한다.
+ */
+function nearLoot(x: number, z: number, r: number) {
+  return LOOTABLES.some(l => Math.abs(x - l.x) < l.w / 2 + r + 0.6 && Math.abs(z - l.z) < l.d / 2 + r + 0.6);
+}
+
+/** 몸을 막는 뒤질 곳(냉장고·궤짝 등)을 충돌 상자로. */
+function lootSolids(): Solid[] {
+  return LOOTABLES.filter(l => l.solid).map(l => ({ kind: 'loot' as const, x: l.x, z: l.z, w: l.w, d: l.d }));
+}
+
 export function buildWorld(): World {
   const rand = seeded(20261215);
-  const solids = [...SOLIDS, ...boundary(rand)];
-  solids.push(...scatter(rand, (x, z, r) => overlapsStrip(x, z, r, STRIPS) || overlapsSolid(x, z, r, solids)));
+  const solids = [...SOLIDS, ...lootSolids(), ...boundary(rand)];
+  solids.push(...scatter(rand, (x, z, r) => overlapsStrip(x, z, r, STRIPS) || overlapsSolid(x, z, r, solids) || nearLoot(x, z, r)));
   return { half: HALF, spawn: { x: -18, z: 24 }, strips: STRIPS, solids, decals: decals(rand, solids) };
 }
