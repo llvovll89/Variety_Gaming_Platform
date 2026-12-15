@@ -28,6 +28,8 @@ public/1.jpg
 public/2.jpg
 public/3.jpg
 src/shared/assets/1.jpg
+# 압축 파일은 올리지 않는다(빌드·개인 사진을 묶은 zip이 루트에 있었다).
+*.zip
 src/shared/assets/2.jpg
 src/shared/assets/3.jpg
 

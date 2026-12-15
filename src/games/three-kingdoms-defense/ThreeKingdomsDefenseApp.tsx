@@ -1306,7 +1306,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                 <p>
                   <b>{open ? '준비 중이에요' : `제${ch.after}장을 평정하면 열려요`}</b>
                   <span>{open ? `제${ch.after}장을 평정했어요. ${ch.name}은 다음 업데이트에서 열려요.`
-                    : `${ch.after === 1 ? `제1장을 쉬움이나 어려움으로 ${modeOf('easy', 1).waves}웨이브까지 지키면` : `제${ch.after}장 마지막 웨이브의 ${lastBoss}${objectParticle(lastBoss)} 쉬움이나 어려움으로 쓰러뜨리면`} 열려요(단판은 들지 않아요).${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
+                    : `${ch.after === 1 ? `제1장을 ${modeOf('easy', 1).waves}웨이브까지 지키면 열려요(단판은 평정 뒤 추가 웨이브로 ${modeOf('easy', 1).waves}웨이브까지).` : `제${ch.after}장 마지막 웨이브의 ${lastBoss}${objectParticle(lastBoss)} 쉬움이나 어려움으로 쓰러뜨리면 열려요(단판은 들지 않아요).`}${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
                 </p>
               </div>
             )}

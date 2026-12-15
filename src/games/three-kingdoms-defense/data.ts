@@ -1206,7 +1206,8 @@ export const chapterWinStat = (chapter: ChapterId) => `chapter${chapter}`;
 /**
  * 그 장을 평정했나.
  * 1장은 기록의 최고 넘긴 웨이브(peaks.waves)로 본다: 쉬움·어려움 110웨이브를 모두 넘긴 판이 있으면 평정이다
- * (단판은 30웨이브라 들지 않는다). 업적 「난세 평정」과 같은 기준이라, 장 고르기가 생기기 전에 평정한 사람도 2장이 열린다.
+ * 업적 「난세 평정」과 같은 기준이라, 장 고르기가 생기기 전에 평정한 사람도 2장이 열린다. 단판(30웨이브)은 평정 뒤 추가 웨이브로 110웨이브까지 버티면 든다.
+ * 적이 계속 단단해지는 추가 웨이브 80번이라 쉬움 본편보다 어려워, 막지 않고 메뉴 글을 맞췄다(2026-12-15 사용자 결정).
  * 2장부터는 웨이브 수가 장마다 달라 peaks.waves로 가릴 수 없어, 그 장을 쉬움·어려움으로 평정한 판이 남긴 값(chapterWinStat)으로 본다(v3.0 15단계).
  */
 export const chapterCleared = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) =>
