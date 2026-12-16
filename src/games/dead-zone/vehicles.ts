@@ -614,6 +614,56 @@ export function applyRepair(v: Vehicle, bag: Bag, kind: RepairKind, wrench: bool
   return true;
 }
 
+// ── 잠긴 차
+
+/**
+ * 걸어서 다가가 F를 누르면 할 일(11단계): 잠기지 않았으면 타기, 맞는 열쇠가 있으면 열기, 쇠지렛대가 있으면(가방이나 손)
+ * 억지로 열기(창이 깨지고 차가 조금 상한다·소리가 난다), 아무것도 없으면 잠겼다고 알린다. 잠금은 문과 트렁크를 함께 막는다.
+ */
+export type CarAction = 'board' | 'unlock' | 'force' | 'locked';
+export function carAction(v: Vehicle, bag: Bag, weapon: ItemId | null): CarAction {
+  if (!v.lock) return 'board';
+  if (countItem(bag, v.lock) > 0) return 'unlock';
+  if (weapon === 'crowbar' || countItem(bag, 'crowbar') > 0) return 'force';
+  return 'locked';
+}
+
+/** 열쇠로 연다: 열쇠는 차에 꽂아 둔다(가방에서 빠진다). 열쇠가 없으면 false. */
+export function unlockCar(v: Vehicle, bag: Bag): boolean {
+  if (!v.lock || !takeItems(bag, [{ item: v.lock, n: 1 }])) return false;
+  v.lock = null;
+  return true;
+}
+
+/** 쇠지렛대로 억지로 연다: 운전석 창이 깨지고 내구도가 조금 깎인다. */
+export function forceCar(v: Vehicle) {
+  if (!v.lock) return;
+  v.lock = null;
+  v.glass = true;
+  v.dur = Math.max(0, v.dur - VEHICLE.forceDamage);
+}
+
+// ── 화면에 넘기는 값(11단계 UI). 그리는 쪽(vehicleUi.tsx)은 탈 때 받으므로 값 만들기는 여기 둔다.
+
+/** 휴대폰 운전 입력(누르고 있는 동안 켜진다). */
+export interface DriveTouch { throttle: boolean; reverse: boolean; brake: boolean; left: boolean; right: boolean }
+
+/** 탄 동안의 계기판 값(0.1초마다, 바뀐 것이 있을 때만 올린다). */
+export interface CarHud {
+  name: string; kmh: number; gear: Gear; fuel: number; maxFuel: number; low: boolean; dur: number; cond: string;
+  battery: BatteryState; engine: EngineState; reverse: boolean;
+}
+
+export function carHudOf(v: Vehicle, low: boolean): CarHud {
+  const s = specOf(v);
+  return {
+    name: s.name, kmh: Math.round(Math.abs(v.speed) * 3.6), gear: v.gear, fuel: Math.round(v.fuel * 10) / 10, maxFuel: s.maxFuel, low,
+    dur: durPct(v), cond: conditionOf(v).label, battery: batteryState(v), engine: v.engine, reverse: v.speed < -0.1,
+  };
+}
+export const sameCarHud = (a: CarHud | null, b: CarHud | null) => a === b || (!!a && !!b && (Object.keys(a) as (keyof CarHud)[]).every(k => a[k] === b[k]));
+
+
 // 아이템 이름(items.ts를 값으로 가져오면 표 전체가 따라오므로, 쓰는 것만 짧게 둔다).
 const NAMES: Partial<Record<ItemId, string>> = { scrap: '고철', parts: '부품', tape: '덕트 테이프', carBattery: '자동차 배터리' };
 function itemName(id: ItemId): string { return NAMES[id] ?? id; }
