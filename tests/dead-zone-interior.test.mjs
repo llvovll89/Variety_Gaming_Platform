@@ -633,6 +633,34 @@ test('드나드는 중에 쓰러지면 그 자리에서 그만둔다: 자리를 
   assert.ok(G.insideBuilding('house', after.p.x, after.p.z));
 });
 
+test('실내 그림(따로 묶인 모듈)이 늦으면 어두운 화면에서 기다렸다 들어가고, 너무 늦으면 바깥에서 그만둔다(10단계)', () => {
+  const o = G.INDOOR.openTime, f = G.INDOOR.fade, dt = 1 / 60;
+  const fresh = () => { const it = new G.Indoors(world, new G.Horde(world, grid, nav, 48), 48).get('house'); return { it, entering: true, t: 0, swapped: false }; };
+  // 1.5초 늦게 온다: 그동안 화면은 다 어둡고 자리를 옮기지 않는다. 온 뒤에 한 번 옮기고, 남은 밝아지기를 마친다.
+  const tr = fresh();
+  let swapAt = -1, waited = 0, t = 0, done = false;
+  for (; t < 5 && !done; t += dt) {
+    const st = G.stepTransition(tr, dt, false, t >= 1.5);
+    if (st.waiting) { waited++; assert.equal(st.fade, 1); assert.equal(st.swap, false); }
+    if (st.swap) swapAt = t;
+    done = st.done;
+    assert.equal(st.cancelled, false);
+  }
+  assert.ok(waited > 0, '기다렸다');
+  assert.ok(swapAt >= 1.5 && swapAt < 1.5 + 2 * dt, `온 뒤 바로 옮긴다 · ${swapAt}`);
+  assert.ok(done && t < 1.5 + f + 0.1, '옮긴 뒤 밝아지기만 남는다');
+  // 끝내 오지 않는다: loadWait를 넘으면 그만두고(옮기지 않음) 화면을 바로 걷는다.
+  const tr2 = fresh();
+  let last = null;
+  for (let s = 0; s < o + f + G.INDOOR.loadWait + 1; s += dt) { last = G.stepTransition(tr2, dt, false, false); assert.equal(last.swap, false); if (last.done) break; }
+  assert.equal(last.done, true); assert.equal(last.cancelled, true); assert.equal(last.timedOut, true); assert.equal(last.fade, 0);
+  // 나갈 때는 기다리지 않는다(실내 그림이 필요 없다).
+  const out = { ...fresh(), entering: false };
+  let outSwap = false;
+  for (let s = 0; s < o + 2 * f + 0.1; s += dt) { const st = G.stepTransition(out, dt, false, false); if (st.swap) outSwap = true; assert.ok(!st.waiting); }
+  assert.ok(outSwap);
+});
+
 test('따라 들어온 좀비는 출입구가 있는 방을 구역으로 삼고, 잠긴 방 문 앞을 서성이지 않는다', () => {
   const horde = new G.Horde(world, grid, nav, 47);
   const ins = new G.Indoors(world, horde, 47);

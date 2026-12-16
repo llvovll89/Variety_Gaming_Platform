@@ -75,6 +75,8 @@ export const INDOOR = {
   forceNoiseEvery: 0.6,
   openTime: 0.38,
   fade: 0.3,
+  /** 실내 그림(따로 묶인 모듈, 10단계)이 오기를 어두운 화면에서 기다리는 가장 긴 시간(초). 넘으면 들어가기를 그만둔다. */
+  loadWait: 8,
   zoom: 0.72,
   pitch: 1.05,
   /** 들어설 때 이 거리(m) 안에서 쫓던 바깥 좀비는 문 앞까지 따라온다. */
