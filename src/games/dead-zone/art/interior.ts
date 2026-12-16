@@ -27,17 +27,35 @@ const FLOOR: Record<FloorKind, (tx: BuildingTextures) => { color: string; map: T
   carpet: tx => ({ color: '#6b706e', map: tx.carpet, tile: [0.8, 0.8], roughness: 1 }),
 };
 
-/** 문 모양: 나무(집·사무실 안쪽), 유리(약국·편의점), 철(창고·편의점 창고). */
-type DoorLook = 'wood' | 'glass' | 'metal';
+/**
+ * 문 모양: 나무(집·사무실 안쪽), 유리(약국·편의점), 철(창고·무기고), 창살(10단계: 유치장). 데이터(문의 glass·metal·bars,
+ * 건물의 art.metal)로 정한다.
+ */
+type DoorLook = 'wood' | 'glass' | 'metal' | 'bars';
 function lookOf(b: BuildingDef, d: DoorDef): DoorLook {
+  if (d.bars) return 'bars';
   if (d.glass) return 'glass';
-  if (b.id === 'warehouse' || d.id === 'store-stock' || d.id === 'store-back' || d.id === 'office-front') return 'metal';
+  if (d.metal || b.art?.metal) return 'metal';
   return 'wood';
+}
+
+/** 쇠창살 한 칸(문짝·벽 공용): 가로대 위아래와 세로 창살. 앞이 z, 폭은 x(0 ~ w). */
+function barGrid(g: T.Object3D, x0: number, w: number, y0: number, h: number, m: T.Material) {
+  box(g, w, 0.06, 0.06, x0 + w / 2, y0 + 0.03, 0, m);
+  box(g, w, 0.06, 0.06, x0 + w / 2, y0 + h - 0.03, 0, m);
+  box(g, w, 0.04, 0.05, x0 + w / 2, y0 + h * 0.45, 0, m, false);
+  const n = Math.max(2, Math.round(w / 0.13));
+  for (let i = 0; i <= n; i++) box(g, 0.035, h, 0.035, x0 + (i / n) * w, y0 + h / 2, 0, m, false);
 }
 
 /** 문짝(경첩이 원점, +x로 뻗는다, 바닥 y = 0). */
 function leafModel(g: T.Object3D, w: number, h: number, look: DoorLook, tx: BuildingTextures, color: string) {
   const handle = mat('#9a9284', { metalness: 0.6, roughness: 0.4 });
+  if (look === 'bars') {
+    barGrid(g, 0, w, 0, h, mat('#4b4f50', { metalness: 0.6, roughness: 0.45 }));
+    box(g, 0.08, 0.16, 0.08, w - 0.1, 1.0, 0, mat('#3b3c37', { metalness: 0.5 }), false);
+    return;
+  }
   if (look === 'glass') {
     const frame = mat('#4b4f50', { metalness: 0.5, roughness: 0.45 });
     box(g, w, 0.1, 0.05, w / 2, h - 0.05, 0, frame);
@@ -280,10 +298,20 @@ export class InteriorView {
       const p = horizontal ? { x: t, z: c + side * 0.3 } : { x: c + side * 0.3, z: t };
       return roomAt(this.def, this.def.ox + p.x, this.def.oz + p.z, false)?.paint ?? null;
     };
+    const bars = mat('#4b4f50', { metalness: 0.6, roughness: 0.45 });
     const piece = (target: T.Group, t0: number, t1: number, y0: number, y1: number, skirting: boolean) => {
       const len = t1 - t0, mid = (t0 + t1) / 2, hh = y1 - y0;
       if (len <= 0.005 || hh <= 0.005) return;
       const at = (dx: number, dy: number, dn: number): [number, number, number] => horizontal ? [mid + dx, dy, c + dn] : [c + dn, dy, mid + dx];
+      if (line.bars) {
+        // 쇠창살 벽(10단계, 유치장): 몸은 막지만 너머가 보인다. 벽돌 대신 창살 한 칸을 세운다.
+        const unit = new T.Group();
+        unit.position.set(...at(0, 0, 0));
+        unit.rotation.y = horizontal ? 0 : Math.PI / 2;
+        target.add(unit);
+        barGrid(unit, -len / 2, len, y0, hh, bars);
+        return;
+      }
       const [x, y, z] = at(0, (y0 + y1) / 2, 0);
       box(target, horizontal ? len : WALL.t, hh, horizontal ? WALL.t : len, x, y, z, coreM);
       for (const side of [-1, 1] as const) {
@@ -415,16 +443,17 @@ export class InteriorView {
         add('glass', horizontal ? t : n, horizontal ? n : t, 0.6 + rand() * 0.6);
       }
     }
-    // 흩어진 종이(사무실·약국에 많다)와 잔해
-    const papers = this.def.id === 'office' ? 22 : this.def.id === 'pharmacy' ? 12 : 7;
+    // 흩어진 종이와 잔해: 수와 종류는 건물 데이터(art)가 정한다(사무실·병원·연구시설은 종이가 많고, 창고는 판자).
+    const art = this.def.art ?? {};
+    const papers = art.papers ?? 7;
     for (let i = 0; i < papers; i++) {
       const x = (rand() - 0.5) * (this.def.w - 0.8), z = (rand() - 0.5) * (this.def.d - 0.8);
       if (inside(x, z)) add('paper', x, z, 0.7 + rand() * 0.5);
     }
-    const debris = this.def.id === 'warehouse' ? 10 : 4;
+    const debris = art.debris ?? 4, litter = art.litter?.length ? art.litter : (['can', 'debris'] as const);
     for (let i = 0; i < debris; i++) {
       const x = (rand() - 0.5) * (this.def.w - 1), z = (rand() - 0.5) * (this.def.d - 1);
-      if (inside(x, z)) add(this.def.id === 'warehouse' ? (rand() < 0.5 ? 'plank' : 'debris') : rand() < 0.5 ? 'can' : 'debris', x, z, 0.5 + rand() * 0.4);
+      if (inside(x, z)) add(litter[Math.min(litter.length - 1, Math.floor(rand() * litter.length))], x, z, 0.5 + rand() * 0.4);
     }
     const g = new T.Group();
     this.root.add(g);
@@ -498,29 +527,26 @@ export class InteriorView {
 
 /**
  * 들어갈 수 있는 건물의 바깥 출입문(9단계): 문짝이 열리고 닫히는 모습(들어갈 때), 잠긴 문의 자물쇠·사슬,
- * 부서진 문. 문틀과 어두운 문간은 건물 그림(art/buildings.ts)이 갖고, 여기서는 문짝만 그린다.
+ * 부서진 문. 문틀과 어두운 문간은 건물 그림(art/buildings.ts, 10단계 건물은 art/regionArt.ts)이 갖고, 여기서는
+ * 문짝만 그린다. 문짝의 높이·폭·색은 건물 데이터(art.exterior)에서, 없으면 출입문 폭에 맞춘 기본값.
  */
-const EXTERIOR: Record<BuildingId, { y: number; w: number; h: number }> = {
-  house: { y: 0.45, w: 1.0, h: 2.1 },
-  pharmacy: { y: 0.18, w: 1.1, h: 2.2 },
-  store: { y: 0, w: 1.4, h: 2.3 },
-  warehouse: { y: 0.4, w: 1.1, h: 2.1 },
-  office: { y: 0.2, w: 1.1, h: 2.2 },
-};
+export function exteriorSpec(b: BuildingDef) {
+  const d = b.doors.find(x => x.entrance)!;
+  return { y: 0.2, w: d.w - 0.1, h: 2.2, color: '#4b4f50', ...b.art?.exterior };
+}
 
 export class ExteriorDoors {
   readonly doors = new Map<BuildingId, DoorVisual>();
 
-  constructor(scene: T.Scene, tx: BuildingTextures) {
+  constructor(scene: T.Object3D, tx: BuildingTextures) {
     const g = new T.Group();
     scene.add(g);
     for (const b of BUILDINGS) {
-      const d = b.doors.find(x => x.entrance)!, spec = EXTERIOR[b.id];
+      const d = b.doors.find(x => x.entrance)!, spec = exteriorSpec(b);
       const look = lookOf(b, d);
       // 바깥에서 보이는 덧붙임: 창고 쪽문의 사슬, 약국 정문의 자물쇠.
       const extra = d.kind === 'breakable' ? chainModel(spec.w, 1) : d.kind === 'locked' ? lockModel(spec.w, 1) : null;
-      const color = b.id === 'house' ? PALETTE.door[0] : '#4b4f50';
-      this.doors.set(b.id, new DoorVisual(g, b.door.x - spec.w / 2, spec.y, b.door.z - 0.08, 0, 1.45, spec.w, spec.h, look, tx, color, extra));
+      this.doors.set(b.id, new DoorVisual(g, b.door.x - spec.w / 2, spec.y, b.door.z - 0.08, 0, 1.45, spec.w, spec.h, look, tx, spec.color, extra));
     }
   }
 

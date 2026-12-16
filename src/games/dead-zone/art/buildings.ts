@@ -16,12 +16,12 @@ export const buildingTextures = (): BuildingTextures => ({
   metal: corrugated(), pharmacy: pharmacySign(), plaster: plaster(), boards: floorBoards(), tiles: floorTiles(), vinyl: floorVinyl(), carpet: carpetTex(),
 });
 
-type WindowState = 'glass' | 'broken' | 'boarded';
+export type WindowState = 'glass' | 'broken' | 'boarded';
 
 /**
  * 창 하나(벽 바깥면에 붙는다, 앞이 +z). 틀·창살·창턱, 상태에 따라 유리/깨진 유리와 어두운 속/판자.
  */
-function windowUnit(parent: T.Object3D, tx: BuildingTextures, state: WindowState, trim: string, w = 1.05, h = 1.25, shutters = false, rand = Math.random) {
+export function windowUnit(parent: T.Object3D, tx: BuildingTextures, state: WindowState, trim: string, w = 1.05, h = 1.25, shutters = false, rand = Math.random) {
   const frame = mat(trim, { roughness: 0.8 });
   // 속(어두운 방): 깨진 창은 안이 보인다.
   box(parent, w, h, 0.04, 0, 0, -0.02, mat(state === 'broken' ? PALETTE.interior : PALETTE.glass, { roughness: state === 'glass' ? 0.18 : 1, metalness: state === 'glass' ? 0.35 : 0 }), false);
@@ -78,7 +78,7 @@ function door(parent: T.Object3D, tx: BuildingTextures, color: string, trim: str
  * 박공지붕: 경사 판 둘(지붕널), 용마루, 처마 끝 판(fascia), 양 끝 삼각 벽. 용마루는 z 방향.
  * span은 벽 사이 폭(x), length는 용마루 길이(z).
  */
-function gableRoof(g: T.Object3D, tx: BuildingTextures, span: number, length: number, base: number, roofColor: string, wallMat: T.Material, trim: string) {
+export function gableRoof(g: T.Object3D, tx: BuildingTextures, span: number, length: number, base: number, roofColor: string, wallMat: T.Material, trim: string) {
   const over = 0.45, rise = span * 0.3;
   const half = span / 2 + over, angle = Math.atan2(rise, span / 2);
   const slab = Math.hypot(half, half * Math.tan(angle)) + 0.05;
@@ -294,9 +294,9 @@ export function tower(g: T.Group, s: Solid) {
 
 // ── 9단계: 들어갈 수 있는 새 건물의 겉모습. 창·문 자리는 실내(interiors.ts)와 맞춘다. 문짝은 art/interior.ts가 그린다.
 
-type Side = 'S' | 'N' | 'E' | 'W';
+export type Side = 'S' | 'N' | 'E' | 'W';
 /** 벽면 하나에 붙는 자리(앞이 바깥). t는 그 벽을 따라 잰 위치(남·북 벽은 x, 동·서 벽은 z). */
-function onWall(g: T.Object3D, w: number, d: number, side: Side, t: number, y: number) {
+export function onWall(g: T.Object3D, w: number, d: number, side: Side, t: number, y: number) {
   const unit = new T.Group();
   if (side === 'S') unit.position.set(t, y, d / 2 + 0.01);
   else if (side === 'N') { unit.position.set(t, y, -d / 2 - 0.01); unit.rotation.y = Math.PI; }
@@ -307,7 +307,7 @@ function onWall(g: T.Object3D, w: number, d: number, side: Side, t: number, y: n
 }
 
 /** 출입문 자리: 어두운 문간과 문틀(문짝은 따로). 바닥이 y = 0. */
-function doorway(parent: T.Object3D, w: number, h: number, frameColor: string, metal = false) {
+export function doorway(parent: T.Object3D, w: number, h: number, frameColor: string, metal = false) {
   const frame = mat(frameColor, { roughness: metal ? 0.5 : 0.8, metalness: metal ? 0.5 : 0 });
   box(parent, w, h, 0.03, 0, h / 2, -0.01, mat(PALETTE.interior), false);
   box(parent, w + 0.2, 0.1, 0.1, 0, h + 0.05, 0.02, frame, false);
@@ -315,7 +315,7 @@ function doorway(parent: T.Object3D, w: number, h: number, frameColor: string, m
 }
 
 /** 평지붕의 난간벽과 방수층, 옥상 실외기. */
-function flatRoof(g: T.Object3D, tx: BuildingTextures, w: number, d: number, h: number, color: string, units: [number, number][]) {
+export function flatRoof(g: T.Object3D, tx: BuildingTextures, w: number, d: number, h: number, color: string, units: [number, number][]) {
   box(g, w - 0.1, 0.1, d - 0.1, 0, h + 0.05, 0, mat('#4c4b47', { roughness: 1 }), false);
   const parapet = mat(color, { map: tx.concrete, tile: [0.9, 0.45] });
   for (const sz of [-1, 1]) box(g, w + 0.2, 0.5, 0.2, 0, h + 0.25, sz * (d / 2), parapet);

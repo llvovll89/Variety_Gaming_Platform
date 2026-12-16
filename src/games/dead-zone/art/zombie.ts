@@ -8,6 +8,7 @@ import { ZOMBIE_TYPES, type Zombie, type ZombieKind } from '../zombies';
  * 실제 사람 비율·바랜 옷·피 얼룩·움푹한 눈·벌어진 입으로 그렸다. 실루엣만으로 종류를 가른다.
  * - 감염자: 다부진 몸, 굽은 등, 두 팔을 앞으로 뻗고 한쪽 다리를 끈다. 바랜 체크 셔츠와 청바지.
  * - 러너: 마르고 길다. 몸을 앞으로 크게 숙이고 팔을 뒤로 젖혀 달린다. 찢긴 검붉은 후드, 맨발.
+ * - 방호복 감염자(10단계): 넓고 무겁다. 바랜 올리브 방호복 위에 방탄 조끼, 깨진 방독면. 팔을 반쯤 들고 버티듯 걷는다.
  *
  * 그리는 비용: 마디(몸통·머리·팔 둘·다리 둘)마다 상자를 꼭짓점 색으로 칠해 하나로 합친다. 좀비
  * 하나가 그리기 호출 6번이고, 모양은 종류마다 한 벌을 모두가 함께 쓴다. 재질은 맞았을 때 번쩍이도록
@@ -135,6 +136,50 @@ function runnerShape(): RigShape {
   };
 }
 
+function armoredShape(): RigShape {
+  // 바랜 올리브 방호복(군사시설·연구시설), 검은 고무 장화와 장갑, 위에 덧입은 회갈색 방탄 조끼, 금 간 방독면.
+  const suit = '#5d6247', suitDark = '#474b37', rubber = '#24231f', vest = '#4f4a3d', vestDark = '#3a362d', visor = '#2b3436', tape = '#8a7f3a';
+  const leg = (side: number) => limb([
+    [0.21, 0.46, 0.24, 0, -0.23, 0, suit],
+    [0.19, 0.42, 0.22, 0, -0.64, 0, side < 0 ? suitDark : suit],
+    [0.22, 0.05, 0.25, 0, -0.44, 0, tape],
+    [0.21, 0.16, 0.31, 0, -0.84, 0.04, rubber],
+    ...(side > 0 ? [[0.12, 0.14, 0.03, 0.03, -0.62, 0.115, BLOOD] as Part] : []),
+  ]);
+  const arm = (side: number) => limb([
+    [0.18, 0.32, 0.19, 0, -0.15, 0, suit],
+    [0.16, 0.3, 0.17, 0, -0.44, 0.01, suitDark],
+    [0.17, 0.05, 0.18, 0, -0.3, 0.01, tape],
+    [0.14, 0.14, 0.15, 0, -0.64, 0.02, rubber],
+    ...(side < 0 ? [[0.12, 0.12, 0.02, 0, -0.4, 0.095, BLOOD2] as Part] : []),
+  ]);
+  return {
+    torso: limb([
+      [0.5, 0.2, 0.3, 0, 0.95, 0, suitDark],
+      [0.52, 0.55, 0.32, 0, 1.3, 0, suit],
+      // 방탄 조끼(앞판·뒤판·주머니), 어깨 끈, 가슴의 피, 등의 정화통
+      [0.54, 0.42, 0.36, 0, 1.33, 0, vest],
+      [0.14, 0.12, 0.04, -0.13, 1.2, 0.19, vestDark], [0.14, 0.12, 0.04, 0.13, 1.2, 0.19, vestDark],
+      [0.1, 0.05, 0.36, -0.18, 1.56, 0, vestDark], [0.1, 0.05, 0.36, 0.18, 1.56, 0, vestDark],
+      [0.2, 0.16, 0.02, 0.06, 1.42, 0.185, BLOOD],
+      [0.22, 0.3, 0.14, 0, 1.32, -0.24, '#3d4035'],
+      [0.42, 0.08, 0.3, 0, 1.6, 0, suitDark],
+    ]),
+    head: limb([
+      [0.14, 0.1, 0.14, 0, 0.04, 0, suitDark],
+      // 두건과 방독면: 둥근 눈창 둘(하나는 깨져 어둡다), 정화통, 두건 주름
+      [0.3, 0.32, 0.3, 0, 0.23, 0, suit],
+      [0.09, 0.07, 0.03, -0.07, 0.27, 0.155, visor], [0.09, 0.07, 0.03, 0.07, 0.27, 0.155, '#121515'],
+      [0.11, 0.1, 0.1, 0, 0.13, 0.17, rubber],
+      [0.08, 0.08, 0.06, 0, 0.12, 0.24, '#4a4c44'],
+      [0.32, 0.05, 0.3, 0, 0.39, -0.01, suitDark],
+      [0.03, 0.12, 0.03, 0.1, 0.22, 0.155, BLOOD2],
+    ]),
+    arm: [arm(-1), arm(1)], leg: [leg(-1), leg(1)],
+    hip: [0.13, 0.9], shoulder: [0.35, 1.48], neck: 1.6, scale: 1.14,
+  };
+}
+
 interface View {
   root: T.Group;
   /** 걸음에 오르내리는 몸 전체. */
@@ -163,7 +208,7 @@ function blobTexture() {
 }
 
 export class ZombieLayer {
-  private readonly shapes: Record<ZombieKind, RigShape> = { walker: walkerShape(), runner: runnerShape() };
+  private readonly shapes: Record<ZombieKind, RigShape> = { walker: walkerShape(), runner: runnerShape(), armored: armoredShape() };
   private readonly views = new Map<number, View>();
   private readonly blobGeo = new T.PlaneGeometry(1.2, 1.2);
   private readonly blobMat: T.MeshBasicMaterial;
@@ -275,6 +320,15 @@ export class ZombieLayer {
         la.rotation.x = 0.15 + Math.sin(time * 3 + z.id) * 0.08; ra.rotation.x = 0.1 + Math.sin(time * 2.6 + z.id) * 0.1;
         headZ = Math.sin(time * 1.7 + z.id) * 0.25;
       }
+    } else if (z.kind === 'armored') {
+      // 방호복 감염자: 허리를 세우고 무겁게 디딘다. 팔은 반쯤 들어 앞으로, 고개는 조금 숙였다.
+      lean = 0.1;
+      ll.rotation.x = a * 0.42 * sw; rl.rotation.x = -a * 0.42 * sw;
+      la.rotation.x = -0.7 + Math.sin(phase + 0.4) * 0.1 * sw; ra.rotation.x = -0.6 - Math.sin(phase) * 0.1 * sw;
+      la.rotation.z = 0.2; ra.rotation.z = -0.2;
+      roll = a * 0.05 * sw;
+      bob = Math.abs(Math.cos(phase)) * 0.05 * sw;
+      headX = 0.12 + Math.sin(time * 0.7 + z.id) * 0.04;
     } else {
       // 굽은 등, 앞으로 뻗은 팔, 왼다리를 끈다.
       lean = 0.22;
