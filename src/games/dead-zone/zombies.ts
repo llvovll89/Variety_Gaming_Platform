@@ -13,7 +13,9 @@ import type { NoiseBus } from './noise';
  *       → chase(쫓기) → attack(덤비기) / stagger(맞고 비틀) / dead.
  *       breach(6단계): 가려는 길이 플레이어가 지은 구조물에 막히면 그것을 부순다. 부서지면 하던 일로 돌아간다.
  */
-export type ZombieKind = 'walker' | 'runner';
+export type ZombieKind = 'walker' | 'runner' | 'armored';
+/** 세이브 검사와 그림이 함께 쓰는 종류 목록(10단계: 방호복 감염자). */
+export const ZOMBIE_KINDS = ['walker', 'runner', 'armored'] as const satisfies readonly ZombieKind[];
 export type ZombieState = 'idle' | 'patrol' | 'investigate' | 'chase' | 'attack' | 'stagger' | 'dead' | 'breach';
 
 export interface ZombieType {
@@ -69,6 +71,15 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
     damage: 10, attackRange: 1.15, attackReach: 1.45, attackWindup: 0.3, attackRecover: 0.55,
     sight: 17, fov: (80 * Math.PI) / 180, sense: 3, hearing: 1.35, memory: 5,
     stagger: 0.42, knockback: 1.3, drop: 'runner', dropChance: 0.35,
+  },
+  // 10단계: 방호복 감염자(경찰서·군사시설·연구시설). 진압복·방탄복을 입은 채 감염되어 질기고 세게 때리지만, 무겁고
+  // 헬멧 때문에 잘 못 보고 못 듣는다. 걸어서도 떼어 낼 수 있다. 수를 늘리는 대신 이 한 마리가 위험한 곳을 지킨다.
+  armored: {
+    name: '방호복 감염자', health: 230, radius: 0.36,
+    speed: { patrol: 0.55, investigate: 1.0, chase: 1.8 }, accel: 6, turnSpeed: 3.8,
+    damage: 20, attackRange: 1.25, attackReach: 1.55, attackWindup: 0.7, attackRecover: 0.8,
+    sight: 11, fov: (55 * Math.PI) / 180, sense: 2.2, hearing: 0.85, memory: 4,
+    stagger: 0.3, knockback: 0.45, drop: 'armored', dropChance: 0.65,
   },
 };
 

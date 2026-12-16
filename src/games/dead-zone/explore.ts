@@ -92,6 +92,21 @@ export function unpackBits(hex: string, into: Uint8Array) {
   }
 }
 
+/**
+ * 밝힌 지도를 다른 크기의 월드 격자로 옮긴다(10단계: 월드가 ±50m에서 ±150m로 넓어졌다). 두 격자는 같은 칸 크기에
+ * 원점만 다르므로(둘 다 −(half + 10)), 옛 칸 (c, r)은 새 칸 (c + k, r + k)이다. k는 칸 수로 나누어떨어져야 한다.
+ */
+export function remapExplored(hex: string, oldHalf: number, newHalf: number): string {
+  const cols = (half: number) => Math.ceil((2 * (half + 10)) / MAP.cell);
+  const oldCols = cols(oldHalf), newCols = cols(newHalf);
+  const shift = (newHalf - oldHalf) / MAP.cell;
+  if (!Number.isInteger(shift) || shift < 0) throw new Error('격자가 맞지 않는다');
+  const from = new Uint8Array(oldCols * oldCols), to = new Uint8Array(newCols * newCols);
+  unpackBits(hex, from);
+  for (let r = 0; r < oldCols; r++) for (let c = 0; c < oldCols; c++) if (from[r * oldCols + c]) to[(r + shift) * newCols + c + shift] = 1;
+  return packBits(to);
+}
+
 /** 점에서 상자 가장자리까지의 거리(안이면 0). */
 function boxDistance(px: number, pz: number, l: Lootable) {
   const dx = Math.max(Math.abs(px - l.x) - l.w / 2, 0), dz = Math.max(Math.abs(pz - l.z) - l.d / 2, 0);
@@ -255,7 +270,13 @@ export class Expedition {
   exportState(): ExpeditionState {
     const copy = (items: Stack[] | null) => items?.map(s => ({ ...s })) ?? null;
     return {
-      containers: this.lootables.map(l => { const c = this.containers.get(l.id)!; return { id: l.id, status: c.status, items: copy(c.items), unlocked: c.unlocked }; }),
+      // 10단계: 손대지 않은 곳(처음 상태: 닫혔고 굴리지 않았고 잠금이 그대로)은 적지 않는다. 뒤질 곳이 186곳으로
+      // 늘어 모두 적으면 세이브가 비상 사본(localStorage) 한도를 넘는다. 불러올 때 없는 곳은 처음 상태로 둔다.
+      containers: this.lootables.flatMap(l => {
+        const c = this.containers.get(l.id)!;
+        if (c.status === 'closed' && c.items === null && c.unlocked === !l.locked) return [];
+        return [{ id: l.id, status: c.status, items: copy(c.items), unlocked: c.unlocked }];
+      }),
       drops: this.drops.map(d => ({ id: d.id, name: d.name, x: d.x, z: d.z, own: !!d.own, status: this.status(d.id), items: (this.containers.get(d.id)?.items ?? []).map(x => ({ ...x })) })),
       dropCount: this.dropCount,
       explored: packBits(this.explored),

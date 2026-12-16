@@ -1,15 +1,21 @@
 /**
- * 1단계 시험 월드: 쉘터가 있는 주택가 한 블록(약 100m × 100m).
- * 위치·크기만 적은 데이터다. 그리는 일은 scene.ts가, 부딪히는 일은 collision.ts가 한다.
+ * 월드: 쉘터가 있는 주택가 한 블록(1단계, 약 100m × 100m)과 그 둘레로 넓힌 바깥(10단계, ±150m, 일곱 지역은
+ * regions.ts·regionWorld.ts). 위치·크기만 적은 데이터다. 그리는 일은 scene.ts가, 부딪히는 일은 collision.ts가 한다.
  * 좌표: x는 동쪽, z는 남쪽(화면 아래쪽), 단위 m. 원점은 큰길 교차로.
  */
 
 import { LOOTABLES } from './loot';
+import { WORLD_HALF } from './regions';
+import { OLD_ROADBLOCKS, PUSHED_BARRIERS, REGION_LOOTABLES, REGION_ROOFS, REGION_SOLIDS, REGION_STRIPS, regionNature, TOWN_GAPS, type Roof } from './regionWorld';
 
 export type SolidKind =
   | 'house' | 'shed' | 'shelter' | 'store' | 'tower'
   /** 9단계: 들어갈 수 있는 건물(동네 약국, 자재 창고, 작은 사무실). 주택·편의점은 그대로 house·store. */
   | 'shop' | 'warehouse' | 'office'
+  /** 10단계: 새 지역의 들어갈 수 있는 건물(이름은 실내 건물 ID와 같다). */
+  | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab'
+  /** 10단계 소품: 주유기, 지상 연료 탱크, 간판(text), 트럭, 초소, 컨테이너, 발전기, 위성 안테나, 텐트, 피크닉 탁자. */
+  | 'pump' | 'tank' | 'sign' | 'truck' | 'booth' | 'container' | 'generator' | 'dish' | 'tent' | 'picnic'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'
@@ -41,6 +47,8 @@ export interface Solid {
   skew?: number;
   /** 구조물(6단계)이면 그 ID. 좀비가 막혔을 때 무엇을 부술지 이것으로 안다. */
   id?: string;
+  /** 간판(10단계)에 쓰는 글자. */
+  text?: string;
 }
 
 /** 바닥에 그리는 띠(도로·보도·흙길). 부딪히지 않는다. */
@@ -76,6 +84,8 @@ export interface World {
   strips: Strip[];
   solids: Solid[];
   decals: Decal[];
+  /** 부딪히지 않는 지붕(10단계: 주유소 캐노피, 진료 천막). */
+  roofs?: Roof[];
 }
 
 /** 같은 월드가 늘 같게 나오도록 하는 작은 난수기(mulberry32). */
@@ -441,5 +451,25 @@ export function buildWorld(): World {
   const kept = solids.filter(s => !(natural.has(s.kind) && clear(s.x, s.z, s.r ?? 0.5)));
   const soft = new Set<DecalKind>(['grass', 'weeds', 'bush', 'leaves']);
   const decsKept = decs.filter(d => !clear(d.x, d.z, 0.3) && !(soft.has(d.kind) && overlapsStrip(d.x, d.z, 0.3, LATE_STRIPS)));
-  return { half: HALF, spawn: { x: -18, z: 24 }, strips: [...STRIPS, ...LATE_STRIPS], solids: [...kept, ...LATE_SOLIDS], decals: decsKept };
+  // ── 10단계: 동네 밖. 큰길 끝의 옛 바리케이드는 길가로 치우고(밀어 둔 방벽), 북서 숲길 자리의 테두리 나무를 비운 뒤
+  // 지역 건물·소품·뒤질 곳과 바깥 숲을 더한다. 동네 안의 난수와 배치는 그대로다(난수는 동네 다음부터 이어 쓴다).
+  const vehicles = new Set<SolidKind>(['car', 'barrier']);
+  const inBox = (s: Solid, b: { x: number; z: number; w: number; d: number }, pad = 0) => Math.abs(s.x - b.x) < b.w / 2 + pad && Math.abs(s.z - b.z) < b.d / 2 + pad;
+  const town = [...kept, ...LATE_SOLIDS].filter(s =>
+    !(vehicles.has(s.kind) && OLD_ROADBLOCKS.some(b => inBox(s, b)))
+    && !(natural.has(s.kind) && (TOWN_GAPS.some(b => inBox(s, b)) || overlapsSolid(s.x, s.z, (s.r ?? 0.5) + 0.4, PUSHED_BARRIERS))));
+  const extra = [...REGION_SOLIDS, ...regionLootSolids(), ...PUSHED_BARRIERS];
+  const nature = regionNature(rand, (x, z, r) => overlapsSolid(x, z, r, town) || overlapsSolid(x, z, r, extra));
+  return {
+    half: WORLD_HALF, spawn: { x: -18, z: 24 },
+    strips: [...STRIPS, ...LATE_STRIPS, ...REGION_STRIPS],
+    solids: [...town, ...extra, ...nature.solids],
+    decals: [...decsKept.filter(d => !TOWN_GAPS.some(b => Math.abs(d.x - b.x) < b.w / 2 && Math.abs(d.z - b.z) < b.d / 2)), ...nature.decals],
+    roofs: REGION_ROOFS,
+  };
+}
+
+/** 새 지역의 몸을 막는 뒤질 곳(10단계). */
+function regionLootSolids(): Solid[] {
+  return REGION_LOOTABLES.filter(l => l.solid).map(l => ({ kind: 'loot' as const, x: l.x, z: l.z, w: l.w, d: l.d }));
 }

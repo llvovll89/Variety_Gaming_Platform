@@ -10,8 +10,12 @@ import type { Solid, SolidKind } from './world';
  *   되는 벽은 돌아가고, 너무 멀면 벽을 지나는 길을 고른다. 그 길을 걷다 벽에 막힌 좀비가 벽을 부순다(zombies.ts).
  */
 
-/** 눈을 가리는 물체. 낮은 것(차·울타리·바리케이드)은 넘어 보인다. */
-const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster', 'shop', 'warehouse', 'office']);
+/**
+ * 눈을 가리는 물체. 낮은 것(차·울타리·바리케이드)은 넘어 보인다. 10단계: 지역 건물 일곱 채와 트럭·컨테이너·초소·연료 탱크
+ * (총알도 여기서 멈춘다, sightReach).
+ */
+const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster', 'shop', 'warehouse', 'office',
+  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'truck', 'container', 'booth', 'tank']);
 
 export interface Point { x: number; z: number }
 

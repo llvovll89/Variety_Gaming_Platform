@@ -146,7 +146,10 @@ export class Interior implements StructureHost {
       const roll = rand(), kindRoll = rand();
       if (sp.night && night < 0.5) continue;
       if (sp.chance !== undefined && roll > sp.chance) continue;
-      const kind = sp.runner !== undefined && kindRoll < sp.runner ? 'runner' : 'walker';
+      // 방호복 감염자(10단계)를 먼저 굴리고, 아니면 러너, 아니면 감염자. 같은 난수 하나를 나눠 쓴다(옛 건물은 armored가
+      // 없어 9단계와 같은 결과가 나온다).
+      const armored = sp.armored ?? 0;
+      const kind = kindRoll < armored ? 'armored' : sp.runner !== undefined && kindRoll - armored < sp.runner * (1 - armored) ? 'runner' : 'walker';
       this.horde.place(kind, this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
     }
   }

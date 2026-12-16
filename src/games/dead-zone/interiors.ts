@@ -1,121 +1,29 @@
 import type { ItemId } from './items';
-import { LOOTABLES, type Lootable, type LootKind, type Note, type TableId } from './loot';
+import { LOOTABLES, type Lootable } from './loot';
+import { REGION_DEFS } from './regionBuildings';
+import { REGION_LOOTABLES } from './regionWorld';
 import type { Solid } from './world';
+import { EAST, F, L, memo, NORTH, origin, SOUTH, WALL, WEST, type BuildingDef, type BuildingId, type DoorDef, type RoomDef, type WallLine } from './interiorKit';
+
+export { WALL } from './interiorKit';
+export type { BuildingDef, BuildingId, DoorDef, DoorKind, DoorState, FloorKind, FurnDef, FurnKind, Lamp, Opening, RoomDef, WallLine, WindowLook, ZombieSpot } from './interiorKit';
 
 /**
  * 들어갈 수 있는 건물(9단계)의 데이터. three.js를 모르는 순수 데이터라 node로 시험한다.
  *
  * 실내는 바깥 맵과 겹치지 않는 먼 자리(x 600 둘레)에 건물마다 따로 놓는다. 그래서 뒤지기(explore.ts)·좀비
  * (horde.ts)·충돌(engine.ts)·길찾기(nav.ts)를 그대로 쓰고, 화면은 들어간 건물 하나만 짓는다(카메라가 닿는 거리
- * 220m보다 멀어 바깥에서는 보이지 않는다).
- *
- * 좌표: 건물마다 실내 가운데를 (0, 0)으로 둔 "안 좌표"로 적고, 쓸 때 원점(ox, oz)을 더한다. x 동쪽, z 남쪽.
- * 출입문은 모두 남쪽 벽(+z)에 있다: 카메라가 남동쪽에서 보므로 들어서면 문을 등지고 방을 바라본다.
+ * 220m보다 멀어 바깥에서는 보이지 않는다). 모양·짓는 도구는 interiorKit.ts, 10단계 새 지역의 일곱 채는
+ * regionBuildings.ts에 있다(같은 모양으로 여기 목록에 더한다).
  */
 
-export type BuildingId = 'house' | 'pharmacy' | 'store' | 'warehouse' | 'office';
-/** 문 종류: 보통 문, 열쇠로 여는 문, 근접 무기로 부술 수 있는 잠긴 문, 안에서 막혀 열 수 없는 문. */
-export type DoorKind = 'normal' | 'locked' | 'breakable' | 'barred';
-/** 문 상태: 열림, 닫힘, 잠김, 부서짐(늘 열려 있다). */
-export type DoorState = 'open' | 'closed' | 'locked' | 'broken';
-export type FloorKind = 'wood' | 'tile' | 'vinyl' | 'concrete' | 'carpet';
-export type WindowLook = 'glass' | 'broken' | 'boarded';
-/** 실내등: 백열등(주택), 형광등(가게·사무실), 비상등(전기가 끊긴 뒤 배터리로 켜진 붉은 등). broken이면 깜빡인다. */
-export interface Lamp { x: number; z: number; kind: 'bulb' | 'tube' | 'emergency'; broken?: boolean }
-
-/** 벽 두께·높이와 문 높이(m). 문틈은 1m 넘게 두어 좀비(반지름 0.36)도 지나간다. */
-export const WALL = { t: 0.16, h: 2.7, doorH: 2.1 } as const;
-
-/**
- * 벽 한 줄(축에 맞춘 선분)의 구멍. door: 문(그 ID), window: 창(막힌 벽으로 친다), shutter: 내려 둔 셔터(막힌 벽),
- * 아무것도 없으면 아치(뚫린 통로).
- */
-export interface Opening { at: number; w: number; door?: string; window?: WindowLook; shutter?: boolean }
-export interface WallLine { x0: number; z0: number; x1: number; z1: number; open?: Opening[] }
-
-export interface DoorDef {
-  id: string;
-  name: string;
-  /** 문 가운데(안 좌표). axis 'x'면 동서로 뻗은 벽(z가 같은 벽)에 달린 문이다. */
-  x: number; z: number; axis: 'x' | 'z'; w: number;
-  kind: DoorKind;
-  key?: ItemId;
-  start: DoorState;
-  /** 건물 출입문(바깥과 이어진다). 건물마다 하나. */
-  entrance?: boolean;
-  /** 유리문(편의점·약국). */
-  glass?: boolean;
-  /** 좀비가 부수는 데 드는 내구도. */
-  hp: number;
-}
-
-export interface RoomDef {
-  id: string;
-  name: string;
-  /** 방의 넓이(안 좌표 [x0, z0, x1, z1]). ㄱ자 방은 둘. */
-  rects: [number, number, number, number][];
-  floor: FloorKind;
-  /** 벽 색(안쪽 면). */
-  paint: string;
-  lamps?: Lamp[];
-  /** 이름만 붙이는 좁은 자리(현관·계산대). 바닥·천장 덮개는 없다. */
-  zone?: boolean;
-}
-
-/** 뒤질 수 없는 가구. 그림은 art/interior.ts. */
-export type FurnKind =
-  | 'bed' | 'sofa' | 'coffeeTable' | 'tvStand' | 'diningTable' | 'chair' | 'chairDown' | 'sink' | 'stove' | 'counterRun'
-  | 'bathtub' | 'toilet' | 'shoeRack' | 'rug' | 'plant' | 'gondola' | 'coolerUnit' | 'magRack' | 'shelfDown' | 'racking'
-  | 'boxes' | 'drums' | 'workbench' | 'officeDesk' | 'officeChair' | 'meetingTable' | 'whiteboard' | 'filing' | 'printer'
-  | 'waterCooler' | 'bookshelf' | 'mopSink' | 'smallTable' | 'palletStack';
-
-/** 가구: 가운데·폭(x)·깊이(z)는 세상 축 그대로, face는 앞이 보는 쪽(0 남, π/2 동). solid가 false면 밟고 지나간다. */
-export interface FurnDef { kind: FurnKind; x: number; z: number; w: number; d: number; face: number; solid?: boolean; v?: number }
-
-/** 처음 들어갈 때 세울 좀비. chance: 나올 확률(없으면 늘), runner: 러너일 확률, night: 밤에만 더 나온다. */
-export interface ZombieSpot { room: string; x: number; z: number; chance?: number; runner?: number; night?: boolean }
-
-export interface BuildingDef {
-  id: BuildingId;
-  name: string;
-  /** 실내 원점(세상 좌표)과 크기. */
-  ox: number; oz: number; w: number; d: number;
-  /** 바깥 출입문: 벽면 가운데(세상 좌표)와, 나올 때 서는 자리. */
-  door: { x: number; z: number; stand: { x: number; z: number } };
-  /** 들어서면 서는 자리(안 좌표). 북쪽을 본다. */
-  entry: { x: number; z: number };
-  /**
-   * 분위기: 등 색, 창으로 드는 빛의 색, 실내 기본 어둠(0~1, 클수록 어둡다). echo: 실내에서 소리가 퍼지는 배율
-   * (창고는 울린다), leak: 실내 소리가 문밖으로 새는 배율(깨진 유리가 많을수록 크다).
-   */
-  mood: { lamp: string; window: string; dark: number };
-  echo: number;
-  leak: number;
-  rooms: RoomDef[];
-  walls: WallLine[];
-  doors: DoorDef[];
-  furniture: FurnDef[];
-  /** 안 좌표의 뒤질 곳. 세상 좌표로 옮긴 것은 INTERIOR_LOOTABLES. */
-  loot: Lootable[];
-  zombies: ZombieSpot[];
-}
-
-const SOUTH = 0, EAST = Math.PI / 2, WEST = -Math.PI / 2, NORTH = Math.PI;
-
-const F = (kind: FurnKind, x: number, z: number, w: number, d: number, face = SOUTH, extra: Partial<FurnDef> = {}): FurnDef => ({ kind, x, z, w, d, face, ...extra });
-const L = (id: string, kind: LootKind, name: string, x: number, z: number, w: number, d: number, face: number, table?: TableId, extra: Partial<Lootable> = {}): Lootable =>
-  ({ id, kind, name, x, z, w, d, face, solid: kind !== 'memo' && kind !== 'toolbox', ...(table ? { table } : {}), ...extra });
-const memo = (id: string, name: string, x: number, z: number, note: Note): Lootable => ({ id, kind: 'memo', name, x, z, w: 0.36, d: 0.3, face: SOUTH, note });
-
-/** 실내 원점: 건물마다 40m씩 떨어뜨려 서로 보이지 않게(안개 너머) 둔다. */
-const origin = (i: number) => ({ ox: 600 + i * 40, oz: 600 });
-
-const DEFS: BuildingDef[] = [
+const TOWN_DEFS: BuildingDef[] = [
   // ── 남동쪽 단층집(18, 20): 현관·거실·주방·안방·욕실. 따뜻한 백열등, 살다 떠난 집.
   {
     id: 'house', name: '단층 주택', ...origin(0), w: 10, d: 8,
     door: { x: 18, z: 24.02, stand: { x: 18, z: 25.05 } }, entry: { x: 0, z: 3.15 },
     mood: { lamp: '#ffcf8a', window: '#dfe6d8', dark: 0.55 }, echo: 1, leak: 0.55,
+    art: { exterior: { y: 0.45, w: 1.0, h: 2.1, color: '#5a3a2c' }, papers: 7, debris: 4, litter: ['can', 'debris'] },
     rooms: [
       { id: 'entry', name: '현관', rects: [[-1.2, 2.7, 1.2, 4]], floor: 'tile', paint: '#a8a08c', zone: true },
       { id: 'bed', name: '안방', rects: [[-5, -4, -0.5, 0]], floor: 'wood', paint: '#8f9a92', lamps: [{ x: -2.75, z: -2, kind: 'bulb' }] },
@@ -167,6 +75,7 @@ const DEFS: BuildingDef[] = [
     id: 'pharmacy', name: '동네 약국', ...origin(1), w: 8, d: 9,
     door: { x: 33, z: 23.52, stand: { x: 33, z: 24.55 } }, entry: { x: 0, z: 3.65 },
     mood: { lamp: '#dff3ec', window: '#d6e2e0', dark: 0.5 }, echo: 1, leak: 0.7,
+    art: { exterior: { y: 0.18, w: 1.1, h: 2.2 }, papers: 12, debris: 4, litter: ['can', 'debris'] },
     rooms: [
       { id: 'sales', name: '매장', rects: [[-4, -1, 4, 4.5]], floor: 'vinyl', paint: '#c2c6bd', lamps: [{ x: 0, z: 1.8, kind: 'tube' }] },
       { id: 'disp', name: '조제실', rects: [[-4, -4.5, 1.5, -1]], floor: 'vinyl', paint: '#b5bdb8', lamps: [{ x: -1.2, z: -2.8, kind: 'emergency' }] },
@@ -207,6 +116,7 @@ const DEFS: BuildingDef[] = [
     id: 'store', name: '편의점', ...origin(2), w: 18, d: 9,
     door: { x: 26, z: -31.48, stand: { x: 26, z: -30.45 } }, entry: { x: 0, z: 3.6 },
     mood: { lamp: '#e6f1ff', window: '#d2dad8', dark: 0.45 }, echo: 1.05, leak: 0.9,
+    art: { exterior: { y: 0, w: 1.4, h: 2.3 }, papers: 7, debris: 4, litter: ['can', 'debris'] },
     rooms: [
       { id: 'counter', name: '계산대', rects: [[-5, 2.2, -1.5, 4.5]], floor: 'vinyl', paint: '#c9c5b8', zone: true },
       { id: 'sales', name: '매장', rects: [[-9, -4.5, 4, 4.5]], floor: 'vinyl', paint: '#c9c5b8', lamps: [{ x: -5, z: -0.3, kind: 'tube' }, { x: 0.6, z: 1.6, kind: 'tube', broken: true }] },
@@ -221,8 +131,8 @@ const DEFS: BuildingDef[] = [
     ],
     doors: [
       { id: 'store-front', name: '편의점 유리문', x: 0, z: 4.5, axis: 'x', w: 1.4, kind: 'normal', start: 'broken', entrance: true, glass: true, hp: 70 },
-      { id: 'store-stock', name: '창고 문', x: 4, z: -2.6, axis: 'z', w: 1.1, kind: 'locked', key: 'storeroomKey', start: 'locked', hp: 80 },
-      { id: 'store-back', name: '뒷문', x: 9, z: -1.5, axis: 'z', w: 1.0, kind: 'barred', start: 'locked', hp: 999 },
+      { id: 'store-stock', name: '창고 문', x: 4, z: -2.6, axis: 'z', w: 1.1, kind: 'locked', key: 'storeroomKey', start: 'locked', metal: true, hp: 80 },
+      { id: 'store-back', name: '뒷문', x: 9, z: -1.5, axis: 'z', w: 1.0, kind: 'barred', start: 'locked', metal: true, hp: 999 },
     ],
     furniture: [
       F('coolerUnit', -5.95, -4.05, 1.7, 0.7), F('coolerUnit', -2.65, -4.05, 1.7, 0.7, SOUTH, { v: 1 }),
@@ -250,6 +160,7 @@ const DEFS: BuildingDef[] = [
     id: 'warehouse', name: '자재 창고', ...origin(3), w: 8, d: 12,
     door: { x: 41.6, z: -17.02, stand: { x: 41.6, z: -15.95 } }, entry: { x: -2.4, z: 5.1 },
     mood: { lamp: '#ffb867', window: '#d8d6c8', dark: 0.6 }, echo: 1.3, leak: 0.5,
+    art: { exterior: { y: 0.4, w: 1.1, h: 2.1 }, metal: true, papers: 7, debris: 10, litter: ['plank', 'debris'] },
     rooms: [
       { id: 'floor', name: '적재 공간', rects: [[-4, -2, 4, 6], [0.5, -6, 4, -2]], floor: 'concrete', paint: '#8f8c84', lamps: [{ x: -1.5, z: 2.2, kind: 'bulb' }, { x: 2.2, z: -3.8, kind: 'bulb', broken: true }] },
       { id: 'tool', name: '공구실', rects: [[-4, -6, 0.5, -2]], floor: 'concrete', paint: '#8a8a80', lamps: [{ x: -1.8, z: -4, kind: 'bulb' }] },
@@ -289,6 +200,7 @@ const DEFS: BuildingDef[] = [
     id: 'office', name: '작은 사무실', ...origin(4), w: 8, d: 9,
     door: { x: 13.6, z: -34.98, stand: { x: 13.6, z: -33.95 } }, entry: { x: 1.6, z: 3.65 },
     mood: { lamp: '#e3ecff', window: '#d5dde2', dark: 0.5 }, echo: 1, leak: 0.6,
+    art: { exterior: { y: 0.2, w: 1.1, h: 2.2 }, papers: 22, debris: 4, litter: ['can', 'debris'] },
     rooms: [
       { id: 'desk', name: '안내 데스크', rects: [[2.0, 1.4, 4, 3.2]], floor: 'carpet', paint: '#b9b8b0', zone: true },
       { id: 'work', name: '업무 공간', rects: [[-4, -0.5, 4, 4.5]], floor: 'carpet', paint: '#b9b8b0', lamps: [{ x: -1.6, z: 1.8, kind: 'tube' }, { x: 2.0, z: 1.4, kind: 'tube', broken: true }] },
@@ -304,7 +216,7 @@ const DEFS: BuildingDef[] = [
       { x0: 0.5, z0: -4.5, x1: 0.5, z1: -0.5 },
     ],
     doors: [
-      { id: 'office-front', name: '사무실 출입문', x: 1.6, z: 4.5, axis: 'x', w: 1.1, kind: 'normal', start: 'closed', entrance: true, hp: 80 },
+      { id: 'office-front', name: '사무실 출입문', x: 1.6, z: 4.5, axis: 'x', w: 1.1, kind: 'normal', start: 'closed', entrance: true, metal: true, hp: 80 },
       { id: 'office-meet', name: '회의실 문', x: -2.2, z: -0.5, axis: 'x', w: 1.0, kind: 'normal', start: 'closed', hp: 60 },
       { id: 'office-boss', name: '소장실 문', x: 2.3, z: -0.5, axis: 'x', w: 1.0, kind: 'locked', key: 'officeKey', start: 'locked', hp: 90 },
     ],
@@ -336,8 +248,8 @@ function placed(b: BuildingDef): Lootable[] {
   return b.loot.map(l => ({ ...l, x: b.ox + l.x, z: b.oz + l.z }));
 }
 
-/** 들어갈 수 있는 건물 다섯. 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
-export const BUILDINGS: readonly BuildingDef[] = DEFS.map(b => ({ ...b, loot: placed(b) }));
+/** 들어갈 수 있는 건물: 동네 다섯 채와 새 지역 일곱 채(10단계). 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
+export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS].map(b => ({ ...b, loot: placed(b) }));
 export const BUILDING_IDS = BUILDINGS.map(b => b.id) as readonly BuildingId[];
 const BY_ID = new Map(BUILDINGS.map(b => [b.id, b]));
 export function building(id: BuildingId): BuildingDef { return BY_ID.get(id)!; }
@@ -346,7 +258,9 @@ export function isBuildingId(v: unknown): v is BuildingId { return typeof v === 
 /** 건물 안의 뒤질 곳(세상 좌표). */
 export const INTERIOR_LOOTABLES: readonly Lootable[] = BUILDINGS.flatMap(b => b.loot);
 /** 바깥과 안의 뒤질 곳 모두. 판의 탐험(Expedition)은 이것을 쓴다(세이브가 ID로 가리킨다). */
-export const ALL_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...INTERIOR_LOOTABLES];
+export const ALL_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...REGION_LOOTABLES, ...INTERIOR_LOOTABLES];
+/** 바깥의 뒤질 곳(동네와 새 지역). 지도가 그린다. */
+export const OUTDOOR_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...REGION_LOOTABLES];
 /** 뒤질 수 있는(읽을 거리가 아닌) 곳의 수: 바깥과 건물 안 모두. */
 export const SEARCHABLE_ALL = ALL_LOOTABLES.filter(l => !l.note).length;
 

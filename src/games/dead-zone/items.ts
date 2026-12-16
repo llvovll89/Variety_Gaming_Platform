@@ -50,6 +50,11 @@ export interface ItemInfo {
   keep?: boolean;
   /** 탄약(8단계): 이 탄을 쓰는 총. 가방에 든 수가 남은 예비 탄이다. */
   ammoFor?: GunId;
+  /**
+   * 연료(10단계, 리터). 차량을 고치는 단계를 위해 데이터만 둔다. 지금은 아무것도 이 값을 쓰지 않고, 쓰는 동작(use)도
+   * 없어서 가방에서 "쓰기"가 뜨지 않는다. 설명에도 지금은 쓸 데가 없다고 적는다(fuel.ts).
+   */
+  fuel?: number;
 }
 
 export const ITEMS = {
@@ -86,6 +91,26 @@ export const ITEMS = {
   storeroomKey: { name: '편의점 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '편의점 로고가 찍힌 플라스틱 꼬리표. "창고 — 직원 외 출입 금지".', keep: true },
   officeKey: { name: '소장실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"소장실"이라고 적힌 금속 꼬리표가 달린 열쇠. 길 건너 사무실 것이다.', keep: true },
   pharmacyKey: { name: '약국 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"동네 약국 정문"이라고 매직으로 쓴 열쇠.', keep: true },
+  // ── 10단계: 새 지역의 보상. 모두 지금 있는 규칙(먹기·치료·장착·탄약·재료)으로 쓴다.
+  jerky: { name: '육포', category: 'food', rarity: 'common', stack: 5, desc: '캠핑장 매점에서 팔던 진공 포장 육포. 짜서 목이 조금 마르다.', use: { hunger: 28, thirst: -4, stamina: 10, time: 1.2, verb: '먹는' } },
+  saline: { name: '식염수', category: 'medical', rarity: 'uncommon', stack: 3, desc: '병원용 생리 식염수 한 팩. 상처를 씻고, 급하면 마셔서 버틴다.', use: { health: 14, thirst: 22, time: 2.2, verb: '맞는' } },
+  painkillers: { name: '진통제', category: 'medical', rarity: 'uncommon', stack: 5, desc: '알약 몇 알이 남은 처방 진통제. 통증을 눌러 숨을 돌리게 해 준다.', use: { health: 10, stamina: 40, time: 0.8, verb: '삼키는' } },
+  surgicalKit: { name: '수술 도구 세트', category: 'medical', rarity: 'rare', stack: 1, desc: '봉합사와 지혈대까지 든 응급 수술 세트. 깊은 상처도 꿰맬 수 있다.', use: { health: 85, time: 5, verb: '꿰매는' } },
+  adrenaline: { name: '아드레날린 주사기', category: 'medical', rarity: 'rare', stack: 2, desc: '자가 주사형 주사기. 쓰러지기 직전에 몸을 다시 일으켜 세운다.', use: { health: 30, stamina: 100, time: 0.6, verb: '찌르는' } },
+  axe: { name: '손도끼', category: 'weapon', rarity: 'uncommon', stack: 1, desc: '장작을 패던 캠핑용 손도끼. 쇠지렛대보다 세게 내려찍지만 한 마리씩이다.', equip: { slot: 'weapon', weapon: 'axe' } },
+  baton: { name: '진압봉', category: 'weapon', rarity: 'uncommon', stack: 1, desc: '경찰 진압봉. 약하지만 빠르고 숨이 덜 차며, 맞은 것을 크게 비틀거리게 한다.', equip: { slot: 'weapon', weapon: 'baton' } },
+  policeVest: { name: '방탄조끼', category: 'armor', rarity: 'rare', stack: 1, desc: '경찰용 방탄·방검 조끼. 물리고 할퀴는 것을 꽤 막아 준다.', equip: { slot: 'armor', armor: 0.4 } },
+  combatVest: { name: '군용 방탄복', category: 'armor', rarity: 'rare', stack: 1, desc: '판을 넣은 군용 방탄복. 무겁지만 가장 단단하다.', equip: { slot: 'armor', armor: 0.5 } },
+  hazmatSuit: { name: '화학 보호복', category: 'armor', rarity: 'rare', stack: 1, desc: '연구시설의 두꺼운 고무 보호복. 이빨이 잘 들어가지 않는다.', equip: { slot: 'armor', armor: 0.35 } },
+  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 지금은 쓸 데가 없다. 언젠가 차를 고치면 필요하다.', fuel: 10 },
+  cellKey: { name: '유치장 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"유치장 2호"라고 새긴 묵직한 열쇠. 남쪽 경찰서 것이다.', keep: true },
+  armoryKey: { name: '무기고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 무기 보관실 열쇠. 반장의 열쇠고리에 달려 있었다.', keep: true },
+  dispensaryKey: { name: '약제실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"약제실 — 수간호사"라고 적힌 꼬리표가 달린 열쇠. 북쪽 병원 것이다.', keep: true },
+  stockKey: { name: '마트 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '대형 마트 직원용 열쇠. 꼬리표에 "창고·하역장"이라고 적혀 있다.', keep: true },
+  commandKey: { name: '지휘실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '군용 끈에 매단 열쇠. "지휘통제실"이라고 적혀 있다.', keep: true },
+  armsKey: { name: '군 무기고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '탄약고 표지가 찍힌 두꺼운 열쇠. 군사시설 무기 보관실 것이다.', keep: true },
+  labCard: { name: '연구소 출입 카드', category: 'special', rarity: 'rare', stack: 1, desc: '"보관실 — 3등급 이상"이라고 찍힌 출입 카드. 군이 연구시설에서 거둬 온 것이다.', keep: true },
+  controlCard: { name: '통제실 카드', category: 'special', rarity: 'rare', stack: 1, desc: '연구원 사진이 붙은 통제실 출입 카드. 모서리에 피가 말라붙어 있다.', keep: true },
 } satisfies Record<string, ItemInfo>;
 
 export type ItemId = keyof typeof ITEMS;
