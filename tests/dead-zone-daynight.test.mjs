@@ -20,6 +20,7 @@ const G = await loadBundle(`
   export { WEAPONS, swingCost, canSwing, pressAttack } from './src/games/dead-zone/weapons.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
   export { NoiseBus } from './src/games/dead-zone/noise.ts';
+  export { newQuickSlots } from './src/games/dead-zone/quickslots.ts';
 `);
 
 const world = G.buildWorld();
@@ -346,7 +347,7 @@ test('세이브 v3: 시계·피로·잠·습격이 그대로 돌아오고, 6단�
   const player = Object.assign(G.newPlayer(world), { fatigue: 63.25, asleep: true, warned: { hunger: 0, thirst: 0, fatigue: 1 } });
   const raids = new G.NightRaids(9);
   raids.importState({ night: 3, state: 'warned', at: at(3, 23, 30), size: 0, spawned: 0, kills: 0, broken: 0 });
-  const snap = (clock, sleepUntil) => G.makeSave({ seed: 9, player, bag: exp.bag, eq: G.newEquipment(), exp, horde, shelter, played: 80, zones: [], clock, sleepUntil, raids }, 1000);
+  const snap = (clock, sleepUntil) => G.makeSave({ seed: 9, player, bag: exp.bag, eq: G.newEquipment(), quick: G.newQuickSlots(G.newEquipment()), exp, horde, shelter, played: 80, zones: [], clock, sleepUntil, raids }, 1000);
   const data = snap(at(3, 23), at(4, 6));
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
@@ -370,7 +371,7 @@ test('세이브 v3: 시계·피로·잠·습격이 그대로 돌아오고, 6단�
   v2.time = { played: 80 }; v2.shelter = { ...v2.shelter, raidIn: 37 };
   const up = G.parseSave(v2);
   assert.ok(up.ok && up.migrated);
-  assert.equal(up.data.version, 3);
+  assert.equal(up.data.version, G.SAVE_VERSION, '3을 거쳐 지금 버전까지 올린다');
   assert.equal(up.data.time.clock, G.DAY.start);
   assert.equal(up.data.player.fatigue, G.FATIGUE.start);
   assert.equal(up.data.sleep, null);

@@ -17,6 +17,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/raid.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
+  export { newQuickSlots } from './src/games/dead-zone/quickslots.ts';
 `);
 
 const world = G.buildWorld();
@@ -387,7 +388,7 @@ test('세이브: 구조물·방향·내구도·잔해·창고가 그대로 돌�
   const c = firstSpot(shelter, 'barricade');
   const br = shelter.place('barricade', c.x, c.z, 0, bag, ctxOf()).structure;
   shelter.damage(br.id, 9999);
-  const data = G.makeSave({ seed: 5, player, bag: exp.bag, eq, exp, horde, shelter, played: 10, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(5) }, 1000);
+  const data = G.makeSave({ seed: 5, player, bag: exp.bag, eq, quick: G.newQuickSlots(eq), exp, horde, shelter, played: 10, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(5) }, 1000);
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
   const back = G.restoreRun(parsed.data, world, grid, nav);

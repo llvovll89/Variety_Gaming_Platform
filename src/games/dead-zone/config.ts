@@ -92,12 +92,16 @@ export const COMBAT = {
   hitStop: 0.045,
   /** 휴대폰·키보드만 쓸 때 휘두르면 이 거리 안의 가장 가까운 좀비 쪽으로 몸을 돌린다(m). */
   autoAim: 2.8,
+  /** 총을 쏜 직후(쏘는 간격 동안) 걷는 속도의 배율(8단계). */
+  fireMoveMul: 0.7,
+  /** 무기를 꺼내 드는 시간(8단계, 초). 그동안은 휘두르거나 쏘지 못한다. */
+  drawTime: 0.32,
 } as const;
 
 /**
  * 소리(기획 8.4). 행동마다 퍼지는 반지름(m)과 세기. 좀비는 듣는 힘(hearing)을 곱한 반지름 안의
  * 소리를 듣고 그 자리를 살피러 간다. every가 있는 것은 그 행동을 하는 동안 그 간격(초)마다 난다.
- * 총·폭발물은 아직 없다(나중에 여기에 한 줄씩 더한다).
+ * 8단계부터 총소리가 있다(권총 < 소총 < 산탄총). 폭발물은 아직 없다.
  */
 export const NOISE = {
   step: { radius: 4.5, strength: 1, every: 0.55 },
@@ -105,9 +109,22 @@ export const NOISE = {
   swing: { radius: 6, strength: 1.5 },
   hit: { radius: 9, strength: 2 },
   search: { radius: 6, strength: 1, every: 0.5 },
+  // 8단계: 식칼 찌르기(거의 들리지 않는다), 재장전(가까이만), 총소리. 총소리는 넓고 세서, 반지름의 절반 안에서
+  // 들은 좀비는 살피러 걷지 않고 소리 난 곳으로 달려온다(ALARM).
+  stab: { radius: 2.2, strength: 0.5 },
+  reload: { radius: 3.5, strength: 0.6 },
+  pistol: { radius: 22, strength: 4 },
+  rifle: { radius: 28, strength: 5 },
+  shotgun: { radius: 34, strength: 6 },
   /** 소리가 남아 있는 시간(초). 그동안 범위 안에 든 좀비가 듣는다. */
   ttl: 0.5,
 } as const;
+
+/**
+ * 큰 소리에 놀라 달려오기(8단계): 세기가 strength 이상인 소리를, 들리는 반지름의 near배 안에서 들으면 살피러
+ * 걷지 않고 쫓는 빠르기로 소리 난 곳까지 달려온다.
+ */
+export const ALARM = { strength: 4, near: 0.55 } as const;
 
 /** 좀비 무리(출현·수 제한). 출현 지점은 horde.ts에 있다. */
 export const HORDE = {

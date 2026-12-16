@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { WeaponIcon } from './weaponIcons';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { objectParticle } from '../../shared/korean';
 import { INTERACT } from './config';
 import type { Bag } from './explore';
 import type { Player } from './engine';
-import { canUse, effectText, type Equipment } from './inventory';
-import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId } from './items';
+import { GUNS } from './guns';
+import { canUse, durabilityOf, effectText, maxDurability, type Equipment } from './inventory';
+import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId, type Wear } from './items';
+import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import type { Note } from './loot';
 import { savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
@@ -17,8 +20,33 @@ import { EXPLORE_ZONES } from './zones';
  */
 
 const CATEGORY_ICON: Record<ItemCategory, typeof CubeIcon> = {
-  food: BowlFoodIcon, drink: DropIcon, medical: FirstAidKitIcon, weapon: HammerIcon, armor: TShirtIcon, material: CubeIcon, tool: WrenchIcon, special: KeyIcon,
+  food: BowlFoodIcon, drink: DropIcon, medical: FirstAidKitIcon, weapon: HammerIcon, ammo: CubeIcon, armor: TShirtIcon, material: CubeIcon, tool: WrenchIcon, special: KeyIcon,
 };
+
+/** 아이템 칸의 그림: 무기·탄약은 실루엣 그림(weaponIcons), 나머지는 분류 기호. */
+export function ItemIcon({ item, size = 22 }: { item: ItemId; size?: number }) {
+  const info = itemInfo(item);
+  if (info.equip?.weapon || info.equip?.gun || info.ammoFor) return <WeaponIcon item={item} size={size} />;
+  const Icon = CATEGORY_ICON[info.category];
+  return <Icon size={size} weight="duotone" aria-hidden="true" />;
+}
+
+/** 무기 한 자루의 상태 글(8단계): "내구도 120/150 · 탄창 8/12". 무기가 아니면 빈 글. */
+export function wearText(item: ItemId, w: Wear): string {
+  const max = maxDurability(item), gun = itemInfo(item).equip?.gun;
+  const parts: string[] = [];
+  if (max) parts.push(`내구도 ${durabilityOf(item, w)}/${max}`);
+  if (gun) parts.push(`탄창 ${w.mag ?? 0}/${GUNS[gun].mag}`);
+  return parts.join(' · ');
+}
+
+/** 칸 아래의 얇은 내구도 막대(무기만). 1/4 아래면 붉다. */
+function WearBar({ item, w }: { item: ItemId; w: Wear }) {
+  const max = maxDurability(item);
+  if (!max) return null;
+  const k = durabilityOf(item, w) / max;
+  return <i className="dz-wear" data-low={k <= 0.25 || undefined} style={{ transform: `scaleX(${k})` }} aria-hidden="true" />;
+}
 const RARITY_LABEL = { common: '흔함', uncommon: '드묾', rare: '귀함' } as const;
 
 /** 받침에 따라 '은'·'는'을 붙인다(을/를과 같은 규칙). */
@@ -37,13 +65,15 @@ export interface BagActions {
   onDrop: (slot: number, n: number) => string;
   onEquip: (slot: number) => string;
   onUnequip: (which: EquipSlot) => string;
+  /** 퀵슬롯 칸 i에 올린다(이미 그 칸이면 내린다, 8단계). 결과 문장을 돌려준다. */
+  onQuick: (i: number, item: ItemId) => string;
 }
 
 /**
  * 가방(I): 위에 장비 두 칸과 지금 몸 상태, 가운데 가방 열두 칸, 아래에 고른 것의 설명·효과와 할 일
  * (사용·장착·버리기·해제). 쓸 수 없는 것은 버튼을 끄고 왜 안 되는지 적는다. 게임은 멈춰 있다.
  */
-export function BagDialog({ bag, equipment, player, actions, onClose }: { bag: Bag; equipment: Equipment; player: Player; actions: BagActions; onClose: () => void }) {
+export function BagDialog({ bag, equipment, player, quick, actions, onClose }: { bag: Bag; equipment: Equipment; player: Player; quick: QuickSlots; actions: BagActions; onClose: () => void }) {
   const titleId = useId(), statusId = useId();
   const [pick, setPick] = useState<Pick>(() => ({ kind: 'bag', slot: Math.max(0, bag.findIndex(Boolean)) }));
   const [notice, setNotice] = useState('');
@@ -67,14 +97,15 @@ export function BagDialog({ bag, equipment, player, actions, onClose }: { bag: B
       </p>
       <ul className="dz-equip" aria-label="장비">
         {(['weapon', 'armor'] as const).map(which => {
-          const id = equipment[which], Icon = which === 'weapon' ? (id ? CATEGORY_ICON[itemInfo(id).category] : HandFistIcon) : ShieldIcon;
+          const id = equipment[which], Icon = which === 'weapon' ? HandFistIcon : ShieldIcon;
           const on = pick.kind === 'equip' && pick.which === which;
           return (
             <li key={which}>
               <button type="button" className="dz-slot dz-equip-slot" data-empty={id ? undefined : ''} aria-pressed={on} onClick={() => choose({ kind: 'equip', which })}>
                 <small>{SLOT_LABEL[which]}</small>
-                <Icon size={22} weight="duotone" aria-hidden="true" />
+                {id ? <ItemIcon item={id} /> : <Icon size={22} weight="duotone" aria-hidden="true" />}
                 <span>{id ? itemInfo(id).name : which === 'weapon' ? '맨주먹' : '없음'}</span>
+                {id && which === 'weapon' && <WearBar item={id} w={equipment.wear} />}
               </button>
             </li>
           );
@@ -84,13 +115,15 @@ export function BagDialog({ bag, equipment, player, actions, onClose }: { bag: B
         {bag.map((s, i) => {
           const on = pick.kind === 'bag' && pick.slot === i;
           if (!s) return <li key={i}><button type="button" className="dz-slot" data-empty="" aria-pressed={on} aria-label="빈 칸" onClick={() => choose({ kind: 'bag', slot: i })} /></li>;
-          const si = itemInfo(s.item), Icon = CATEGORY_ICON[si.category];
+          const si = itemInfo(s.item), q = quick.indexOf(s.item);
           return (
             <li key={i}>
               <button type="button" className="dz-slot" data-rarity={si.rarity} data-usable={si.use && canUse(player, s.item).ok ? '' : undefined} aria-pressed={on} onClick={() => choose({ kind: 'bag', slot: i })} data-kit-autofocus={on ? '' : undefined}>
-                <Icon size={22} weight="duotone" aria-hidden="true" />
+                <ItemIcon item={s.item} />
                 <span>{si.name}</span>
                 {s.n > 1 && <b>×{s.n}</b>}
+                {q >= 0 && <em className="dz-qtag" aria-label={`퀵슬롯 ${q + 1}`}>{q + 1}</em>}
+                <WearBar item={s.item} w={s} />
               </button>
             </li>
           );
@@ -102,6 +135,17 @@ export function BagDialog({ bag, equipment, player, actions, onClose }: { bag: B
             <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {RARITY_LABEL[info.rarity]}{pick.kind === 'bag' && stack ? ` · ${stack.n}개 (한 칸에 ${info.stack}개)` : ' · 장착 중'}</small></p>
             <p>{info.desc}</p>
             {effectText(item) && <p className="dz-effect">{effectText(item)}</p>}
+            {wearText(item, pick.kind === 'bag' ? stack ?? {} : equipment.wear) && <p className="dz-effect">{wearText(item, pick.kind === 'bag' ? stack ?? {} : equipment.wear)}</p>}
+            {canQuick(item) && (
+              <div className="dz-quickpick" role="group" aria-label="퀵슬롯에 올리기">
+                <span>퀵슬롯</span>
+                {Array.from({ length: QUICK_SLOTS }, (_, k) => (
+                  <button key={k} type="button" aria-pressed={quick[k] === item} onClick={() => run(actions.onQuick(k, item))}>
+                    {k + 1}{quick[k] && quick[k] !== item ? <small>{itemInfo(quick[k]!).name}</small> : null}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip) ? '' : undefined}>
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
                 : info.use ? (check?.ok ? '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.' : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
@@ -161,13 +205,14 @@ export function StorageDialog({ name, bag, store, hp, maxHp, onMove, onClose }: 
       {list.map((s, i) => {
         const on = pick?.side === side && pick.slot === i;
         if (!s) return <li key={i}><button type="button" className="dz-slot" data-empty="" aria-pressed={on} aria-label="빈 칸" onClick={() => { setPick({ side, slot: i }); setNotice(''); }} /></li>;
-        const si = itemInfo(s.item), Icon = CATEGORY_ICON[si.category];
+        const si = itemInfo(s.item);
         return (
           <li key={i}>
             <button type="button" className="dz-slot" data-rarity={si.rarity} aria-pressed={on} onClick={() => { setPick({ side, slot: i }); setNotice(''); }} data-kit-autofocus={on ? '' : undefined}>
-              <Icon size={22} weight="duotone" aria-hidden="true" />
+              <ItemIcon item={s.item} />
               <span>{si.name}</span>
               {s.n > 1 && <b>×{s.n}</b>}
+              <WearBar item={s.item} w={s} />
             </button>
           </li>
         );
@@ -196,6 +241,7 @@ export function StorageDialog({ name, bag, store, hp, maxHp, onMove, onClose }: 
           <>
             <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {stack.n}개 · {toStore ? '가방' : '창고'}에 있다</small></p>
             <p>{info.desc}</p>
+            {wearText(stack.item, stack) && <p className="dz-effect">{wearText(stack.item, stack)}</p>}
           </>
         ) : <p>{stored || used ? '빈 칸이다. 옮길 것을 골라 보자.' : '가방도 창고도 비었다.'}</p>}
         {notice && <p className="dz-notice" role="status">{notice}</p>}

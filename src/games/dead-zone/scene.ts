@@ -1,8 +1,9 @@
 import * as T from 'three';
 import { CAMERA } from './config';
 import type { Player } from './engine';
-import { dressSurvivor, makeSurvivor, poseSurvivor, type Survivor } from './survivor';
-import type { WeaponId } from './weapons';
+import type { GunId } from './guns';
+import type { ShotTrace } from './horde';
+import { dressSurvivor, makeSurvivor, MUZZLE, poseSurvivor, type HeldId, type HoldPose, type Survivor } from './survivor';
 import { BED, type Solid, type World } from './world';
 import type { Light } from './daynight';
 import { buildingTextures, house, shed, store, tower } from './art/buildings';
@@ -283,9 +284,36 @@ export class DeadZoneScene {
   corpseFx(x: number, z: number, key: number) { this.fx.bloodPool(x, this.surface(x, z), z, key); }
   clearCorpse(key: number) { this.fx.clearPool(key); }
   /** 장비가 바뀌었을 때 생존자의 겉모습(든 무기, 겉옷). */
-  dress(weapon: WeaponId, armored: boolean) { dressSurvivor(this.survivor, weapon, armored); }
-  /** 쇠지렛대가 지나간 자국. */
-  swingFx(x: number, z: number, dir: number, reach: number) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach); }
+  dress(held: HeldId | 'fists', armored: boolean) { dressSurvivor(this.survivor, held, armored); }
+  /** 근접 무기가 지나간 자국(width: 야구방망이는 넓게, 식칼은 좁게). */
+  swingFx(x: number, z: number, dir: number, reach: number, width = 1) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach, width); }
+  /**
+   * 총을 쐈다(8단계): 총구 불꽃, 탄피, 알마다 탄도. 꿰뚫지 못하고 벽에 닿은 알은 그 자리에 불티가 튄다.
+   * perch는 감시탑 위 높이(총구도 그만큼 높다).
+   */
+  shotFx(px: number, pz: number, perch: number, gun: GunId, traces: readonly ShotTrace[], dir: number) {
+    const mz = MUZZLE[gun], fx = Math.sin(dir), fz = Math.cos(dir), rx = Math.cos(dir), rz = -Math.sin(dir);
+    const base = this.surface(px, pz) + perch;
+    const x = px + fx * mz.ahead - rx * mz.side, z = pz + fz * mz.ahead - rz * mz.side, y = base + mz.height;
+    this.fx.muzzle(x, y, z, dir, gun === 'shotgun' ? 1.3 : gun === 'rifle' ? 0.85 : 0.7);
+    // 산탄총은 펌프를 당길 때 탄피가 나오지만, 쏜 순간에 함께 튕겨 손맛을 맞춘다.
+    this.fx.eject(px + fx * 0.45 - rx * 0.05, y - 0.05, pz + fz * 0.45 - rz * 0.05, dir, gun === 'shotgun');
+    for (const t of traces) {
+      // 탄도는 총구에서 시작한다(판정은 몸 가운데에서, 그림은 총구에서. 둘의 차이는 1m 남짓이라 보이지 않는다).
+      const len = Math.max(0.2, t.len - mz.ahead);
+      this.fx.tracerFx(x, y - 0.05, z, t.dir, len);
+      // 벽에 막힌 알은 그 자리에 불티가 튄다. 사거리 끝까지 날아간 알은 그냥 사라진다.
+      if (t.wall && !t.hit && t.len > mz.ahead + 0.3) {
+        const ex = px + Math.sin(t.dir) * t.len, ez = pz + Math.cos(t.dir) * t.len;
+        this.fx.ricochet(ex, this.surface(ex, ez) + 0.9 + perch * 0.3, ez, t.dir, gun === 'shotgun' ? 2 : 5);
+      }
+    }
+  }
+  /** 총구 앞(쏘는 순간의 소리·흔들림 기준점). */
+  muzzleAt(px: number, pz: number, dir: number, gun: GunId) {
+    const mz = MUZZLE[gun];
+    return { x: px + Math.sin(dir) * mz.ahead, z: pz + Math.cos(dir) * mz.ahead };
+  }
   /** 화면을 흔든다(맞았을 때 크게, 맞혔을 때 작게). */
   shake(amount: number) { this.shakeAmount = Math.max(this.shakeAmount, amount); }
 
@@ -315,10 +343,10 @@ export class DeadZoneScene {
   }
 
   /** building: 건설 모드(상한 구조물의 막대를 모두 보인다). */
-  render(player: Player, aim: { x: number; z: number } | null, dt: number, zombies: readonly Zombie[] = [], building = false) {
+  render(player: Player, aim: { x: number; z: number } | null, dt: number, zombies: readonly Zombie[] = [], building = false, hold?: HoldPose) {
     this.resize();
     this.time += dt;
-    poseSurvivor(this.survivor, player, dt);
+    poseSurvivor(this.survivor, player, dt, hold);
     // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다). 감시탑을 오르내릴 때는
     // 천천히(사다리를 타는 만큼) 올라가고 내려온다.
     const root = this.survivor.root;

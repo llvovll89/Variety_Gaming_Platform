@@ -176,7 +176,7 @@ export function transfer(from: Bag, slot: number, to: Bag, n: number): number {
   if (!s || n <= 0) return 0;
   const want = Math.min(n, s.n);
   const trial = to.map(x => (x ? { ...x } : null));
-  const { added } = addToBag(trial, [{ item: s.item, n: want }]);
+  const { added } = addToBag(trial, [{ ...s, n: want }]);
   const moved = added.reduce((sum, a) => sum + a.n, 0);
   if (!moved) return 0;
   trial.forEach((x, i) => { to[i] = x; });

@@ -1,13 +1,14 @@
 import * as T from 'three';
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
+import type { GunId } from './guns';
 import { swingLength, type WeaponId } from './weapons';
 
 /**
  * 임시 생존자 모델(키 약 1.78m, 화면에서는 1.12배로 키워 그린다). 기본 도형으로 만들었지만
  * 쿼터뷰에서 머리·상체·다리가 따로 읽히도록 마디마다 폭과 색을 달리했다.
  * - 바랜 데님 재킷(누런 잔디·흙과 반대색), 앞섶 사이로 밝은 셔츠, 붉은 스카프(멀리서도 플레이어 표시)
- * - 덮개·옆주머니가 달린 큰 배낭과 침낭, 어깨끈, 탄띠와 주머니, 무릎 보호대, 장갑, 쇠지렛대
+ * - 덮개·옆주머니가 달린 큰 배낭과 침낭, 어깨끈, 탄띠와 주머니, 무릎 보호대, 장갑, 든 무기(8단계: 일곱 가지)
  * 나중에 GLB 모델로 바꿀 때는 makeSurvivor·poseSurvivor만 바꾸면 된다(규격은 docs/dead-zone-dev.md).
  */
 export interface Survivor {
@@ -24,19 +25,42 @@ export interface Survivor {
   /** 숨이 찬 정도(0~1)와 헐떡임 시계. 탈진하면 몸을 숙이고 어깨가 들썩인다. */
   pant: number;
   breath: number;
-  /** 손에 든 무기 모양(4단계 장비). 맨주먹이면 둘 다 숨긴다. */
-  gear: { crowbar: T.Group; wrench: T.Group; jacket: T.MeshStandardMaterial[]; denim: T.Color[] };
+  /** 손에 든 무기 모양(4단계 장비, 8단계에 야구방망이·식칼·총 셋). 맨주먹이면 모두 숨긴다. */
+  gear: { held: Record<HeldId, T.Group>; jacket: T.MeshStandardMaterial[]; denim: T.Color[]; pump: T.Object3D };
+  /** 지금 든 것(그림 동작을 고른다). */
+  holding: HeldId | 'fists';
+  /** 총을 든 정도(0 = 내림, 1 = 겨눔). 부드럽게 바뀐다. */
+  aim: number;
 }
+
+/** 손에 들고 보이는 것: 근접 무기(맨주먹 빼고)와 총. */
+export type HeldId = Exclude<WeaponId, 'fists'> | GunId;
+
+/**
+ * 총을 든 모습(8단계): 어느 총인지, 쏜 직후 젖혀진 정도(kick 1 → 0), 재장전 진행(0~1, 안 하면 -1),
+ * 꺼내 드는 진행(0 → 1, 다 꺼냈으면 1). 근접 무기를 꺼낼 때도 draw를 쓴다.
+ */
+export interface HoldPose { gun: GunId | null; kick: number; reload: number; draw: number }
+
+const IDLE_HOLD: HoldPose = { gun: null, kick: 0, reload: -1, draw: 1 };
+const GUN_IDS: readonly string[] = ['pistol', 'shotgun', 'rifle'];
 
 /** 가죽 재킷을 입으면 데님 재킷을 이 색으로 바꿔 보인다(겉옷이 바뀐 것이 쿼터뷰에서도 읽힌다). */
 const LEATHER = [new T.Color('#4b3527'), new T.Color('#3a291e')];
 
-/** 장비를 겉모습에 반영한다: 든 무기(쇠지렛대·렌치·맨주먹)와 겉옷(가죽 재킷이면 갈색). */
-export function dressSurvivor(s: Survivor, weapon: WeaponId, armored: boolean) {
-  s.gear.crowbar.visible = weapon === 'crowbar';
-  s.gear.wrench.visible = weapon === 'wrench';
+/** 장비를 겉모습에 반영한다: 든 무기(근접 무기·총, 없으면 맨주먹)와 겉옷(가죽 재킷이면 갈색). */
+export function dressSurvivor(s: Survivor, held: HeldId | 'fists', armored: boolean) {
+  for (const [id, g] of Object.entries(s.gear.held)) g.visible = id === held;
+  s.holding = held;
   s.gear.jacket.forEach((mat, i) => mat.color.copy(armored ? LEATHER[i] : s.gear.denim[i]));
 }
+
+/** 총구가 몸 가운데에서 앞으로 얼마나 나가 있는가(m, 화면 배율 포함). 총구 불꽃·탄피·탄도가 여기서 나온다. */
+export const MUZZLE: Record<GunId, { ahead: number; side: number; height: number }> = {
+  pistol: { ahead: 0.86 * 1.12, side: 0.1, height: 1.5 },
+  shotgun: { ahead: 1.24 * 1.12, side: 0.16, height: 1.52 },
+  rifle: { ahead: 1.3 * 1.12, side: 0.16, height: 1.52 },
+};
 
 /** 화면에서 알아보기 좋게 실제보다 조금 크게 그린다(충돌 반지름은 그대로). */
 export const SURVIVOR_SCALE = 1.12;
@@ -141,6 +165,56 @@ export function makeSurvivor(): Survivor {
   part(wrench, cube(0.13, 0.04, 0.09), steel, 0, -0.58, 0.45);
   wrench.visible = false;
 
+  // ── 8단계 무기. 손(팔 끝, y −0.6)에 쥐고, 팔을 내리면 앞(+z)을, 팔을 앞으로 들면 앞을 겨누게 놓았다.
+  // 야구방망이: 알루미늄 몸통이 끝으로 갈수록 굵고, 손잡이에 검은 테이프, 끝 쪽에 박아 넣은 못.
+  const bat = new T.Group();
+  arms[1].add(bat);
+  const alu = m('#a7abab', 0.4, 0.55), batTape = m('#1d1d1f'), nail = m('#5d5f5c', 0.5, 0.5);
+  const barrel = part(bat, new T.CylinderGeometry(0.048, 0.026, 0.78, 8), alu, 0, -0.62, 0.42);
+  barrel.rotation.x = Math.PI / 2.3;
+  const knob = part(bat, new T.CylinderGeometry(0.032, 0.032, 0.18, 8), batTape, 0, -0.63, 0.05);
+  knob.rotation.x = Math.PI / 2.3;
+  for (const [x, zz] of [[0.05, 0.62], [-0.05, 0.7], [0.03, 0.76]] as const) {
+    const n = part(bat, cube(0.07, 0.012, 0.012), nail, x, -0.56 + (zz - 0.6) * 0.18, zz);
+    n.rotation.y = x > 0 ? 0.3 : -0.3;
+  }
+  bat.visible = false;
+  // 식칼: 나무 손잡이와 넓적한 날(앞으로 짧게).
+  const knife = new T.Group();
+  arms[1].add(knife);
+  part(knife, cube(0.034, 0.04, 0.12), m('#4a3324'), 0, -0.63, 0.06);
+  part(knife, cube(0.012, 0.055, 0.2), m('#c9cfd1', 0.25, 0.8), 0, -0.63, 0.22);
+  knife.visible = false;
+  // 총은 팔을 앞으로 들었을 때 팔을 따라(−y) 앞으로 뻗는다. 손잡이·탄창은 −z(그때의 아래)로.
+  const gunMetal = m('#2a2c2b', 0.45, 0.6), gunDark = m('#1b1c1c', 0.6, 0.3), wood = m('#6a4630', 0.7);
+  const pistol = new T.Group();
+  arms[1].add(pistol);
+  part(pistol, cube(0.05, 0.24, 0.07), gunMetal, 0, -0.73, 0.03);
+  part(pistol, cube(0.046, 0.07, 0.12), gunDark, 0, -0.63, -0.04);
+  part(pistol, cube(0.03, 0.03, 0.03), gunDark, 0, -0.84, 0.07);
+  pistol.visible = false;
+  const shotgun = new T.Group();
+  arms[1].add(shotgun);
+  part(shotgun, cube(0.07, 0.26, 0.11), wood, -0.06, -0.36, -0.01);
+  part(shotgun, cube(0.075, 0.26, 0.09), gunMetal, -0.06, -0.6, 0.02);
+  part(shotgun, new T.CylinderGeometry(0.024, 0.024, 0.56, 8), gunDark, -0.06, -1.0, 0.05);
+  part(shotgun, new T.CylinderGeometry(0.018, 0.018, 0.42, 6), gunDark, -0.06, -0.94, 0.0);
+  // 펌프(앞손잡이): 쏜 뒤 뒤로 당겼다 민다(pump).
+  const pump = new T.Group();
+  shotgun.add(pump);
+  part(pump, cube(0.07, 0.16, 0.08), wood, -0.06, -0.86, 0.01);
+  shotgun.visible = false;
+  const rifle = new T.Group();
+  arms[1].add(rifle);
+  const olive = m('#3e4433', 0.7);
+  part(rifle, cube(0.06, 0.22, 0.11), olive, -0.06, -0.34, -0.01);
+  part(rifle, cube(0.07, 0.36, 0.09), gunMetal, -0.06, -0.62, 0.03);
+  part(rifle, cube(0.05, 0.06, 0.17), gunDark, -0.06, -0.66, -0.1);
+  part(rifle, cube(0.072, 0.24, 0.085), olive, -0.06, -0.9, 0.03);
+  part(rifle, new T.CylinderGeometry(0.016, 0.016, 0.3, 6), gunDark, -0.06, -1.16, 0.04);
+  part(rifle, cube(0.03, 0.1, 0.05), gunDark, -0.06, -0.62, 0.1);
+  rifle.visible = false;
+
   // 발밑: 부드러운 그림자와 옅은 앰버 고리(어두운 곳에서도 자리를 알아보게)
   const blob = new T.Mesh(new T.PlaneGeometry(1.3, 1.3), new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02;
@@ -151,8 +225,9 @@ export function makeSurvivor(): Survivor {
   root.rotation.order = 'YXZ';
   const materials = new Set<T.MeshStandardMaterial>();
   body.traverse(o => { if (o instanceof T.Mesh) materials.add(o.material as T.MeshStandardMaterial); });
-  const gear = { crowbar, wrench, jacket: [jacket, jacketDark], denim: [jacket.color.clone(), jacketDark.color.clone()] };
-  return { root, body, legs, arms, swing: 0, materials: [...materials], down: 0, pant: 0, breath: 0, gear };
+  const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, pistol, shotgun, rifle };
+  const gear = { held, jacket: [jacket, jacketDark], denim: [jacket.color.clone(), jacketDark.color.clone()], pump };
+  return { root, body, legs, arms, swing: 0, materials: [...materials], down: 0, pant: 0, breath: 0, gear, holding: 'crowbar', aim: 0 };
 }
 
 const HURT = new T.Color('#ff3a24');
@@ -162,7 +237,7 @@ const HURT = new T.Color('#ff3a24');
  * 휘두를 때는 오른팔(쇠지렛대)을 들어 올렸다가 내려친다: 팔이 내려오는 순간이 판정 순간과 같다.
  * 맞으면 붉게 번쩍이고, 쓰러지면 옆으로 넘어진다.
  */
-export function poseSurvivor(s: Survivor, p: Player, dt: number) {
+export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose = IDLE_HOLD) {
   s.root.position.x = p.x; s.root.position.z = p.z;
   s.root.rotation.y = p.facing;
   const glow = p.hurt > 0 ? (p.hurt / COMBAT.hurtFlash) * 0.45 : 0;
@@ -172,7 +247,7 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number) {
     const f = Math.min(1, s.down / 0.5), e = 1 - (1 - f) * (1 - f);
     s.root.rotation.x = -Math.PI / 2 * 0.92 * e;
     s.body.position.y = 0.1 * e;
-    s.arms[0].rotation.x = -2.4 * e; s.arms[1].rotation.x = -1.8 * e;
+    s.arms[0].rotation.set(-2.4 * e, 0, 0); s.arms[1].rotation.set(-1.8 * e, 0, 0);
     s.legs[0].rotation.x = 0.25 * e; s.legs[1].rotation.x = -0.1 * e;
     return;
   }
@@ -205,6 +280,8 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number) {
   s.body.rotation.x = (p.running ? 0.14 : 0.04) * s.swing;
   s.body.rotation.y = 0;
   s.arms[1].rotation.z = 0;
+  s.arms[0].rotation.z = 0;
+  s.gear.pump.position.y = 0;
 
   // 탈진(숨 고르는 중): 몸을 앞으로 숙이고, 빈손을 무릎 쪽으로 내리고, 어깨가 빠르게 들썩인다.
   // 멈춰 서 있을 때 가장 크고, 걸으면 절반쯤만 보인다.
@@ -217,10 +294,77 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number) {
     s.arms[0].rotation.x += 0.45 * s.pant;
   }
 
+  // 총(8단계): 두 팔을 앞으로 들어 겨눈다. 쏘면 팔이 튀어 오르고 몸이 젖혀진다. 재장전 중에는 총을 내려
+  // 왼손으로 탄창(산탄총은 한 알씩)을 넣는다. 꺼낼 때(draw)는 아래에서 들어 올린다.
+  const gun = hold.gun && GUN_IDS.includes(s.holding) ? hold.gun : null;
+  s.aim += ((gun ? 1 : 0) - s.aim) * Math.min(1, dt * 12);
+  if (gun) {
+    const long = gun !== 'pistol';
+    const draw = 1 - (1 - hold.draw) * (1 - hold.draw);
+    const reloading = hold.reload >= 0 ? Math.sin(Math.min(1, hold.reload) * Math.PI) : 0;
+    const k = hold.kick * (gun === 'shotgun' ? 1 : gun === 'rifle' ? 0.55 : 0.7);
+    // 겨눈 팔(−1.5 = 앞으로 수평). 반동은 위로(더 음수), 재장전은 아래로.
+    const up = (long ? -1.42 : -1.5) - 0.32 * k + 0.75 * reloading;
+    s.arms[1].rotation.x = 0.2 + (up - 0.2) * draw;
+    s.arms[1].rotation.z = long ? -0.12 : -0.08;
+    // 왼팔: 권총은 두 손으로 감싸 쥐고, 긴 총은 앞손잡이를 받친다. 재장전 때는 총 아래로 내려 탄을 넣는다.
+    const lx = (long ? -1.38 : -1.42) - 0.2 * k;
+    s.arms[0].rotation.x = s.arms[0].rotation.x * (1 - draw) + (lx + reloading * (long ? 0.55 : 0.9)) * draw;
+    s.arms[0].rotation.z = (long ? 0.42 : 0.5) * draw + Math.sin(s.breath * 3 + hold.reload * 20) * 0.08 * reloading;
+    s.body.rotation.x = 0.04 * s.swing - 0.1 * k + 0.08 * reloading;
+    s.body.rotation.y = long ? -0.18 * draw : -0.05 * draw;
+    // 펌프: 쏜 직후 뒤로 당겼다(kick 0.6 근처가 가장 뒤) 민다.
+    if (gun === 'shotgun') s.gear.pump.position.y = Math.sin(Math.min(1, Math.max(0, (1 - hold.kick) * 1.4)) * Math.PI) * 0.09 * (hold.kick > 0 ? 1 : 0);
+    if (hold.reload >= 0) s.breath += dt * 2;
+    return;
+  }
+
   const sw = p.swing;
-  if (sw) {
-    // 들어 올리기 → 내려치기(판정 순간 = windup 끝) → 거두기.
-    const w = sw.weapon.windup, total = swingLength(sw.weapon), t = sw.t;
+  if (!sw) {
+    // 근접 무기를 꺼내 드는 중: 팔을 뒤에서 앞으로 들어 올린다.
+    if (hold.draw < 1) {
+      const d = hold.draw;
+      s.arms[1].rotation.x = 0.6 * (1 - d) + s.arms[1].rotation.x * d - Math.sin(d * Math.PI) * 0.9;
+      s.body.rotation.y = -0.2 * Math.sin(d * Math.PI);
+    }
+    return;
+  }
+  const w = sw.weapon.windup, total = swingLength(sw.weapon), t = sw.t;
+  const style = sw.weapon.style;
+  if (style === 'sweep') {
+    // 야구방망이: 오른쪽 뒤로 크게 감았다가(몸을 비틀어) 옆으로 쓸어 낸다. 끝에 몸이 왼쪽까지 돌아간다.
+    if (t < w) {
+      const u = t / w, e = u * (2 - u);
+      s.arms[1].rotation.x = -0.15 - 1.25 * e; s.arms[1].rotation.z = -1.1 * e;
+      s.arms[0].rotation.x = -0.9 * e; s.arms[0].rotation.z = 0.5 * e;
+      s.body.rotation.y = 0.85 * e; s.body.rotation.x = 0.04 - 0.05 * e;
+    } else {
+      const u = Math.min(1, (t - w) / 0.1), back = Math.max(0, (t - w - 0.1) / (total - w - 0.1));
+      const live = 1 - back;
+      s.arms[1].rotation.x = (-1.4) * live - 0.15 * back;
+      s.arms[1].rotation.z = (-1.1 + 1.8 * u) * live;
+      s.arms[0].rotation.x = -0.9 * live; s.arms[0].rotation.z = (0.5 - 0.2 * u) * live;
+      s.body.rotation.y = (0.85 - 1.85 * u) * live;
+      s.body.rotation.x = 0.04 + 0.12 * u * live;
+    }
+  } else if (style === 'stab' || style === 'punch') {
+    // 식칼·주먹: 팔을 짧게 뒤로 당겼다 앞으로 곧게 찌르고, 몸이 그쪽으로 실린다.
+    const side = style === 'punch' ? 0 : -0.15;
+    if (t < w) {
+      const u = t / w;
+      s.arms[1].rotation.x = -0.15 + 0.5 * u; s.arms[1].rotation.z = side * u;
+      s.body.rotation.y = 0.3 * u;
+    } else {
+      const u = Math.min(1, (t - w) / 0.05), back = Math.max(0, (t - w - 0.05) / (total - w - 0.05));
+      const live = 1 - back;
+      s.arms[1].rotation.x = (0.35 - 1.95 * u) * live - 0.15 * back;
+      s.arms[1].rotation.z = side * live;
+      s.body.rotation.y = (0.3 - 0.55 * u) * live;
+      s.body.rotation.x = 0.04 + 0.16 * u * live;
+      s.arms[0].rotation.x = 0.35 * u * live;
+    }
+  } else {
+    // 쇠지렛대·렌치: 들어 올리기 → 내려치기(판정 순간 = windup 끝) → 거두기.
     if (t < w) {
       const u = t / w;
       s.arms[1].rotation.x = -0.15 - 2.5 * u; s.arms[1].rotation.z = -0.35 * u;

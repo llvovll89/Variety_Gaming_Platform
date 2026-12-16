@@ -3,10 +3,12 @@ import { DAY, FATIGUE, INTERACT, PLAYER } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
 import { Expedition, type Bag } from './explore';
 import { Horde } from './horde';
-import { applyEquipment, type Equipment } from './inventory';
-import { ITEMS, itemInfo, type ItemId } from './items';
+import { GUNS } from './guns';
+import { applyEquipment, maxDurability, type Equipment } from './inventory';
+import { ITEMS, itemInfo, wearOf, type ItemId, type Wear } from './items';
 import { LOOTABLES } from './loot';
 import type { NavGrid } from './nav';
+import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import type { World } from './world';
@@ -25,10 +27,11 @@ import { zoneAt } from './zones';
  *
  * 버전 기록: 1 = 5단계(쉘터 칸은 늘 비어 있었다). 2 = 6단계(쉘터 구조물과 창고, 습격 시계).
  * 3 = 7단계(게임 시계·피로·잠·밤 습격. 6단계의 습격 시계 raidIn은 없앴다).
+ * 4 = 8단계(퀵슬롯 세 칸, 든 무기와 가방·상자·창고의 무기마다 내구도·탄창의 탄).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -36,8 +39,21 @@ const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.h
 const finite = z.number().refine(Number.isFinite, '숫자가 아니다');
 const coord = finite.refine(v => Math.abs(v) <= 80, '맵 밖');
 const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId);
+/**
+ * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
+ * 무기가 아닌 것에 적혀 있으면 잘못된 것이다.
+ */
+const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional() };
+function wearFits(item: unknown, w: Wear): boolean {
+  if (w.dur === undefined && w.mag === undefined) return true;
+  if (!isItem(item)) return false;
+  const e = itemInfo(item).equip;
+  if (w.dur !== undefined && (w.dur > maxDurability(item) || w.dur < 1)) return false;
+  if (w.mag !== undefined && (!e?.gun || w.mag > GUNS[e.gun].mag)) return false;
+  return ITEMS[item].stack === 1;
+}
 /** 상자·땅의 묶음: 버린 것을 합치면 한 칸의 최대치를 넘을 수 있어 넉넉히 둔다. */
-const pile = z.object({ item: itemId, n: z.number().int().min(1).max(999) });
+const pile = z.object({ item: itemId, n: z.number().int().min(1).max(999), ...wearFields }).refine(s => wearFits(s.item, s), '무기 상태가 맞지 않는다');
 /** 가방 한 칸: 그 아이템이 한 칸에 쌓이는 수까지만. */
 const slot = pile.refine(s => isItem(s.item) && s.n <= ITEMS[s.item].stack, '한 칸에 너무 많다').nullable();
 const status = z.enum(['closed', 'open', 'empty']);
@@ -106,7 +122,10 @@ export const saveSchema = z.object({
   sleep: z.object({ until: clockValue }).nullable(),
   raid: raidPlan,
   bag: z.array(slot).length(INTERACT.bagSlots),
-  equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor') }),
+  equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor'), wear: z.object(wearFields) })
+    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined), '든 무기의 상태가 맞지 않는다'),
+  /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
+  quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({
     containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean() })).max(200),
     drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: coord, z: coord, own: z.boolean(), status, items: z.array(pile).max(40) })).max(INTERACT.maxDrops),
@@ -148,6 +167,12 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
       player: { ...player, fatigue: FATIGUE.start, warned: { ...((player.warned ?? {}) as object), fatigue: 0 } },
       shelter, sleep: null, raid: emptyPlan(),
     };
+  },
+  // 3 → 4(8단계): 7단계 무기에는 상태가 없었다(모두 새것, 총도 없었다). 든 무기를 첫 퀵슬롯에 올린다.
+  3: old => {
+    const equipment = { ...((old.equipment ?? {}) as Record<string, unknown>) };
+    const weapon = typeof equipment.weapon === 'string' ? equipment.weapon : null;
+    return { ...old, version: 4, equipment: { ...equipment, wear: {} }, quick: [weapon, null, null] };
   },
 };
 
@@ -195,6 +220,8 @@ export interface RunSnapshot {
   player: Player;
   bag: Bag;
   eq: Equipment;
+  /** 퀵슬롯(8단계). */
+  quick: QuickSlots;
   exp: Expedition;
   horde: Horde;
   shelter: Shelter;
@@ -219,8 +246,9 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     },
     sleep: p.asleep && s.sleepUntil !== null ? { until: s.sleepUntil } : null,
     raid: s.raids.exportState(),
-    bag: s.bag.map(st => (st ? { item: st.item, n: st.n } : null)),
-    equipment: { weapon: s.eq.weapon, armor: s.eq.armor },
+    bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
+    equipment: { weapon: s.eq.weapon, armor: s.eq.armor, wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
+    quick: [...s.quick],
     world: { ...world, zones: [...s.zones] },
     horde: s.horde.exportState(),
     shelter: s.shelter.exportState(),
@@ -234,6 +262,7 @@ export interface RestoredRun {
   exp: Expedition;
   horde: Horde;
   eq: Equipment;
+  quick: QuickSlots;
   shelter: Shelter;
   played: number;
   zones: string[];
@@ -267,11 +296,12 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
   horde.host = shelter;
-  const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor };
+  const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor, wear: wearOf(data.equipment.wear) };
   applyEquipment(p, eq);
+  const quick = data.quick.length === QUICK_SLOTS ? [...data.quick] : newQuickSlots(eq);
   const raids = new NightRaids(data.seed);
   raids.importState(data.raid);
-  return { seed: data.seed, player: p, exp, horde, eq, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil, raids };
+  return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil, raids };
 }
 
 /** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */

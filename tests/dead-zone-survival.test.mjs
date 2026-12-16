@@ -16,6 +16,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/inventory.ts';
   export { TABLES, LOOTABLES } from './src/games/dead-zone/loot.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
+  export { GUNS } from './src/games/dead-zone/guns.ts';
 `);
 
 const world = G.buildWorld();
@@ -335,7 +336,8 @@ test('armor takes a share off every hit; without it the hit is the same as befor
 
 test('every equippable item points at a real weapon or a sane armor value', () => {
   for (const [id, info] of Object.entries(G.ITEMS)) {
-    if (info.equip?.slot === 'weapon') assert.ok(G.WEAPONS[info.equip.weapon], id);
+    // 총(8단계)은 근접 무기 대신 총의 수치를 가리킨다.
+    if (info.equip?.slot === 'weapon') assert.ok(info.equip.gun ? G.GUNS[info.equip.gun] : G.WEAPONS[info.equip.weapon], id);
     if (info.equip?.slot === 'armor') assert.ok(info.equip.armor > 0 && info.equip.armor < 0.6, id);
     if (info.equip) assert.equal(info.stack, 1, `${id} takes one slot each`);
     if (info.use) assert.ok(info.use.time > 0 && info.use.verb, id);

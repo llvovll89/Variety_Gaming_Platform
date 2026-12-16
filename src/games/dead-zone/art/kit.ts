@@ -19,7 +19,8 @@ export const PALETTE = {
   wood: ['#77654f', '#6a5946', '#837057'],
   concrete: '#9e9b92',
   foundation: '#7d7a72',
-  car: ['#6e3d32', '#3f5361', '#a5a294', '#5a5e45', '#7b7468'],
+  // 5번은 경찰차(8단계): 바랜 흰 차체.
+  car: ['#6e3d32', '#3f5361', '#a5a294', '#5a5e45', '#7b7468', '#d9d6cc'],
   rust: '#7a4a2e',
   tire: '#1e1f1d',
   steel: '#6c7274',

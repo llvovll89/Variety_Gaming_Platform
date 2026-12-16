@@ -1,12 +1,15 @@
+import type { GunId } from './guns';
 import type { WeaponId } from './weapons';
 
 /**
  * 아이템 정의(기획 문서 6장). 키는 고유 ID이고 이름은 보이기만 한다(이름을 키로 쓰지 않는다).
- * 2단계는 줍고 가방에 담는 데까지, 4단계부터 쓰기(use)·장착(equip)·버리기가 붙었다. 6단계부터 재료(목재·고철·\n * 부품)로 쉘터를 짓는다(비용은 shelter.ts의 STRUCTURES). 효과는 모두 이
+ * 2단계는 줍고 가방에 담는 데까지, 4단계부터 쓰기(use)·장착(equip)·버리기가 붙었다. 6단계부터 재료(목재·고철·
+ * 부품)로 쉘터를 짓는다(비용은 shelter.ts의 STRUCTURES). 8단계부터 근접 무기(야구방망이·식칼)와 총(권총·산탄총·
+ * 소총)과 탄약이 있다. 무기는 한 칸에 하나라, 칸마다 그 무기의 내구도와 탄창에 든 탄(Wear)을 함께 적는다. 효과는 모두 이
  * 표의 데이터이고, 규칙(쓸 수 있는가, 얼마나 채우는가)은 inventory.ts가 이 데이터를 읽어 정한다.
  * 그림(아이콘)은 아직 없어 분류별 기호로 보인다. 나중에 아이콘을 넣을 때도 ID는 그대로 둔다.
  */
-export type ItemCategory = 'food' | 'drink' | 'medical' | 'weapon' | 'armor' | 'material' | 'tool' | 'special';
+export type ItemCategory = 'food' | 'drink' | 'medical' | 'weapon' | 'ammo' | 'armor' | 'material' | 'tool' | 'special';
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
 /** 쓰면 채워지는 것(음수면 줄어든다: 건빵은 목이 마르다). 모두 0~100 수치에 더한다. */
@@ -26,7 +29,10 @@ export type EquipSlot = 'weapon' | 'armor';
 /** 장착할 수 있는 것. 무기는 weapons.ts의 수치를, 방어구는 막는 피해 비율을 가진다. */
 export interface ItemEquip {
   slot: EquipSlot;
+  /** 근접 무기(weapons.ts). */
   weapon?: WeaponId;
+  /** 총(guns.ts, 8단계). 무기 칸에 낀다. */
+  gun?: GunId;
   /** 맞을 때 줄어드는 피해 비율(0~1). */
   armor?: number;
 }
@@ -42,6 +48,8 @@ export interface ItemInfo {
   equip?: ItemEquip;
   /** 버릴 수 없다(열쇠처럼 잃으면 진행이 막히는 것. 땅에 둔 것은 오래되면 사라진다). */
   keep?: boolean;
+  /** 탄약(8단계): 이 탄을 쓰는 총. 가방에 든 수가 남은 예비 탄이다. */
+  ammoFor?: GunId;
 }
 
 export const ITEMS = {
@@ -63,18 +71,46 @@ export const ITEMS = {
   batteries: { name: '건전지', category: 'tool', rarity: 'uncommon', stack: 5, desc: '아직 힘이 남은 AA 건전지.' },
   flashlight: { name: '손전등', category: 'tool', rarity: 'uncommon', stack: 1, desc: '밤길과 어두운 실내를 비춘다.' },
   wrench: { name: '렌치', category: 'tool', rarity: 'uncommon', stack: 1, desc: '묵직한 렌치. 볼트를 풀고, 급하면 휘두른다. 쇠지렛대보다 약하지만 빠르고 숨이 덜 찬다.', equip: { slot: 'weapon', weapon: 'wrench' } },
+  // 8단계: 근접 무기 둘과 총 셋, 탄약 셋.
+  bat: { name: '야구방망이', category: 'weapon', rarity: 'uncommon', stack: 1, desc: '못을 몇 개 박아 넣은 알루미늄 방망이. 크게 휘둘러 셋까지 쓸어 낸다. 느리고 숨이 많이 찬다.', equip: { slot: 'weapon', weapon: 'bat' } },
+  knife: { name: '식칼', category: 'weapon', rarity: 'common', stack: 1, desc: '날이 잘 선 주방 식칼. 짧고 약하지만 빠르고 거의 소리가 나지 않는다.', equip: { slot: 'weapon', weapon: 'knife' } },
+  pistol: { name: '권총', category: 'weapon', rarity: 'rare', stack: 1, desc: '경찰용 9mm 권총. 한 발씩 정확하게. 총소리는 한 블록 너머까지 들린다.', equip: { slot: 'weapon', gun: 'pistol' } },
+  shotgun: { name: '산탄총', category: 'weapon', rarity: 'rare', stack: 1, desc: '펌프식 산탄총. 가까이서는 무엇이든 쓰러뜨리지만 멀면 흩어진다. 동네 전체가 듣는다.', equip: { slot: 'weapon', gun: 'shotgun' } },
+  rifle: { name: '소총', category: 'weapon', rarity: 'rare', stack: 1, desc: '군용 자동 소총. 멀리 곧게 나가고 두 마리를 꿰뚫는다. 누르고 있으면 이어 쏜다.', equip: { slot: 'weapon', gun: 'rifle' } },
+  ammo9: { name: '9mm 탄', category: 'ammo', rarity: 'uncommon', stack: 30, desc: '권총탄. 종이 상자에 반쯤 남았다.', ammoFor: 'pistol' },
+  shells: { name: '산탄', category: 'ammo', rarity: 'uncommon', stack: 12, desc: '붉은 플라스틱 탄피의 12게이지 산탄.', ammoFor: 'shotgun' },
+  ammo556: { name: '소총탄', category: 'ammo', rarity: 'rare', stack: 30, desc: '군용 5.56mm 소총탄. 탄띠째 묶여 있다.', ammoFor: 'rifle' },
   shedKey: { name: '공구 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"남동 창고"라고 적힌 꼬리표가 달린 열쇠.', keep: true },
 } satisfies Record<string, ItemInfo>;
 
 export type ItemId = keyof typeof ITEMS;
 
-/** 가방 한 칸, 또는 상자 속 한 묶음. */
-export interface Stack { item: ItemId; n: number }
+/**
+ * 무기 한 자루의 상태(8단계). dur: 남은 내구도(없으면 새것), mag: 탄창에 든 탄(총만, 없으면 빈 탄창).
+ * 무기는 한 칸에 하나라 가방 칸·상자 묶음·장착한 무기마다 따로 적는다.
+ */
+export interface Wear { dur?: number; mag?: number }
+
+/** 가방 한 칸, 또는 상자 속 한 묶음. 무기면 그 한 자루의 상태(Wear)도 함께. */
+export interface Stack extends Wear { item: ItemId; n: number }
 
 export const CATEGORY_LABEL: Record<ItemCategory, string> = {
-  food: '식량', drink: '음료', medical: '의료', weapon: '무기', armor: '방어구', material: '재료', tool: '도구', special: '특수',
+  food: '식량', drink: '음료', medical: '의료', weapon: '무기', ammo: '탄약', armor: '방어구', material: '재료', tool: '도구', special: '특수',
 };
 
 export function itemInfo(id: ItemId): ItemInfo {
   return ITEMS[id];
+}
+
+/** 묶음에서 무기 상태만 떼어 낸다(값이 있는 것만). 옮길 때 붙여 다닌다. */
+export function wearOf(s: Wear): Wear {
+  const w: Wear = {};
+  if (s.dur !== undefined) w.dur = s.dur;
+  if (s.mag !== undefined) w.mag = s.mag;
+  return w;
+}
+
+/** 상태를 가진 한 자루(합치면 상태를 잃는다)인가. 한 칸에 하나뿐인 것은 합치지 않는다. */
+export function isSingle(id: ItemId): boolean {
+  return ITEMS[id].stack === 1;
 }
