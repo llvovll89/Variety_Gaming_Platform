@@ -13,6 +13,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/inventory.ts';
   export * from './src/games/dead-zone/save.ts';
   export * from './src/games/dead-zone/saveStore.ts';
+  export * from './src/games/dead-zone/shelter.ts';
   export { resumeLabel } from './src/games/dead-zone/resume.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
@@ -26,12 +27,14 @@ const nav = new G.NavGrid(world.solids, world.half);
 function freshRun(seed = 12345) {
   const exp = new G.Expedition(G.LOOTABLES, seed, world.half);
   const horde = new G.Horde(world, grid, nav, G.hordeSeed(seed));
+  const shelter = new G.Shelter(nav);
+  horde.host = shelter;
   horde.populate(world.spawn.x, world.spawn.z, []);
   const player = G.newPlayer(world), eq = G.newEquipment();
   G.applyEquipment(player, eq);
-  return { seed, player, exp, horde, eq, played: 0, zones: [] };
+  return { seed, player, exp, horde, eq, shelter, played: 0, zones: [] };
 }
-const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, played: r.played, zones: r.zones }, now);
+const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones }, now);
 /** 뒤질 곳 하나를 그 자리에 서서 끝까지 뒤진다. */
 function loot(exp, l) {
   const r = exp.begin(l.x, l.z);
@@ -72,7 +75,7 @@ test('새 판을 저장하면 검사를 통과하고, 쓰러진 판은 저장하
   assert.equal(data.version, G.SAVE_VERSION);
   assert.ok(G.parseSave(data).ok, '새 판 세이브가 검사를 통과해야 한다');
   assert.ok(G.parseSave(JSON.stringify(data)).ok, '문자열(localStorage)로도 읽혀야 한다');
-  assert.deepEqual(data.shelter, { structures: [] }, '쉘터 자리는 비어 있다(다음 단계에서 쓴다)');
+  assert.deepEqual(data.shelter, { structures: [], nextId: 1, raidIn: G.RAID.first }, '새 판의 쉘터는 비어 있고 습격 시계는 처음 값');
   r.player.dead = true;
   assert.equal(snap(r), null);
   r.player.dead = false; r.player.health = 0;
@@ -179,14 +182,14 @@ test('깨지거나 잘못된 세이브는 거부한다(예외를 던지지 않�
 test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outdated, 옛 버전은 차례로 올린다', () => {
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
-  assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '지금은 1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), []);
+  assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1'], '6단계: 1 → 2(쉘터)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);
   v0.version = 0; v0.stats = v0.player; delete v0.player; delete v0.shelter; delete v0.world.explored;
   const migrations = { 0: old => { const { stats, ...rest } = old; return { ...rest, version: 1, player: stats, shelter: { structures: [] }, world: { ...old.world, explored: '' } }; } };
-  const up = G.parseSave(v0, migrations);
+  const up = G.parseSave(v0, { ...G.MIGRATIONS, ...migrations });
   assert.ok(up.ok, '0 → 1로 올린 뒤 검사를 통과한다');
   assert.equal(up.migrated, true);
   assert.equal(up.data.player.hunger, good.player.hunger);

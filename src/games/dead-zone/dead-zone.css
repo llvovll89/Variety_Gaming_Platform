@@ -370,3 +370,94 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-pause-save button { flex: 1 1 100%; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-feed li { animation-name: dz-toast-fade; } }
+
+/* ── 쉘터(6단계): 건설 버튼, 구조물 안내, 감시탑, 건설 창, 창고 창 */
+.dz-buildbtn { position: relative; }
+.dz-buildbtn[aria-pressed='true'] { border-color: transparent; background: var(--dz-accent); color: #1b1a14; }
+.dz-buildbtn small { position: absolute; right: -6px; bottom: -7px; padding: 1px 4px; border-radius: 2px; background: #14150f; color: var(--dz-muted); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.dz-prompt small { color: var(--dz-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dz-prompt[data-action='rebuild'] { border-color: rgba(194, 84, 61, .6); }
+.dz-prompt-alt { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--dz-line); color: var(--dz-muted); font-size: 12px; font-style: normal; }
+.dz-prompt-alt kbd { min-width: 20px; height: 20px; font-size: 12px; background: rgba(228, 225, 214, .2); color: var(--dz-ink); }
+
+/* 감시탑 위: 화면 위쪽 가운데의 정찰 줄과 내려가기. */
+.dz-watch {
+  position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px;
+  border: 1px solid rgba(217, 164, 65, .45); border-left: 2px solid var(--dz-accent); border-radius: 3px; background: var(--dz-panel);
+}
+.dz-watch > svg { flex-shrink: 0; color: var(--dz-accent); }
+.dz-watch p { margin: 0; font-size: 13px; line-height: 1.45; }
+.dz-watch b { display: block; font-variant-numeric: tabular-nums; }
+.dz-watch small { color: #f2b9a8; font-size: 12px; font-variant-numeric: tabular-nums; }
+.dz-watch .dz-secondary { min-height: 40px; padding: 0 12px; font-size: 13px; }
+.dz-watch kbd { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 2px; background: rgba(228, 225, 214, .16); font: 700 11px/1 Pretendard, system-ui, sans-serif; }
+
+/* 건설 창: 아래 가운데. 위 줄은 재료와 판정, 아래 줄은 구조물 칸. 모자란 재료는 녹슨 빨강. */
+.dz-buildbar {
+  position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(780px, calc(100% - 32px)); padding: 10px 10px 8px;
+  border: 1px solid rgba(228, 225, 214, .12); border-top: 2px solid var(--dz-accent); border-radius: 3px;
+  background: rgba(17, 17, 13, .86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.dz-buildbar header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 8px; }
+.dz-buildbar header p { margin: 0; }
+.dz-build-mats { display: flex; gap: 12px; color: var(--dz-muted); font-size: 12px; }
+.dz-build-mats b { color: var(--dz-ink); font-variant-numeric: tabular-nums; }
+.dz-build-state { display: inline-flex; align-items: center; gap: 5px; color: #f2b9a8; font-size: 13px; font-weight: 600; }
+.dz-build-state[data-ok] { color: #a9c98c; }
+.dz-build-keys { display: flex; align-items: center; gap: 6px; margin-left: auto !important; color: var(--dz-muted); font-size: 12px; }
+.dz-build-keys kbd { padding: 2px 5px; border-radius: 2px; background: rgba(228, 225, 214, .14); color: var(--dz-ink); font: 700 11px/1.2 Pretendard, system-ui, sans-serif; }
+.dz-build-keys .dz-link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; text-decoration: none; }
+.dz-buildbar ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dz-buildbar li button {
+  position: relative; display: grid; justify-items: center; gap: 3px; width: 100%; min-height: 84px; padding: 8px 4px 6px;
+  border: 1px solid rgba(228, 225, 214, .12); border-radius: 2px; background: rgba(228, 225, 214, .04); text-align: center;
+}
+.dz-buildbar li button > svg { color: #c9c3b0; }
+.dz-buildbar li button > span { font-size: 12px; font-weight: 700; word-break: keep-all; line-height: 1.2; }
+.dz-buildbar li button small { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 5px; color: var(--dz-muted); font-size: 10.5px; line-height: 1.35; }
+.dz-buildbar li button small i { font-style: normal; font-variant-numeric: tabular-nums; }
+.dz-buildbar li button small i[data-short] { color: #e98a72; }
+.dz-buildbar li button kbd { position: absolute; left: 4px; top: 3px; color: var(--dz-muted); font: 700 10px/1 Pretendard, system-ui, sans-serif; }
+.dz-buildbar li button[aria-pressed='true'] { border-color: var(--dz-accent); background: rgba(217, 164, 65, .12); }
+.dz-buildbar li button[aria-pressed='true'] > svg { color: var(--dz-accent); }
+.dz-buildbar li button[data-short] > svg { opacity: .55; }
+.dz-buildbar li:last-child button { border-style: dashed; }
+.dz-buildbar li:last-child button[aria-pressed='true'] { border-color: var(--dz-danger); background: rgba(194, 84, 61, .12); }
+.dz-buildbar li:last-child button[aria-pressed='true'] > svg { color: #e98a72; }
+.dz-build-desc { margin: 8px 2px 0; color: var(--dz-muted); font-size: 12px; line-height: 1.5; }
+.dz-build-desc small { margin-left: 4px; color: var(--dz-ink); font-variant-numeric: tabular-nums; }
+
+/* 휴대폰 건설 버튼: 공격 자리에 설치(망치), 달리기 자리에 돌리기·닫기. 수리는 손 버튼 옆. */
+.dz-place { border-color: rgba(217, 164, 65, .85); background: rgba(58, 44, 16, .78); color: #f3e5c2 !important; }
+.dz-place:active { background: var(--dz-accent); color: #1b1a14 !important; }
+.dz-act.dz-alt { width: 68px; height: 68px; border: 1px solid rgba(217, 164, 65, .7); background: var(--dz-panel); color: var(--dz-ink) !important; }
+
+/* 창고 창: 가방과 창고를 나란히(휴대폰은 위아래). */
+.dz-storage { --kit-dialog-width: 820px; }
+.dz-storage h2 { display: inline-flex; align-items: center; gap: 8px; }
+.dz-storage h2 svg { color: var(--dz-accent, #d9a441); }
+.dz-storage-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); gap: 16px; }
+.dz-storage-body h3 { margin: 0 0 8px; font-size: 13px; }
+.dz-storage-body h3 small { margin-left: 6px; color: #a19e92; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dz-storage .dz-slots[data-side='bag'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dz-storage .dz-slots[data-side='store'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dz-storage .dz-slot { min-height: 64px; }
+.dz-storage .dz-item-actions button { display: inline-flex; align-items: center; gap: 6px; }
+
+@media (max-width: 640px) {
+  .dz-buildbar { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 142px); width: calc(100% - 16px); padding: 8px 6px 6px; }
+  .dz-buildbar header { gap: 4px 10px; margin-bottom: 6px; }
+  .dz-buildbar ul { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .dz-buildbar li { flex: 0 0 76px; }
+  .dz-buildbar li button { min-height: 76px; padding: 6px 2px 5px; }
+  .dz-build-desc { display: none; }
+  /* 감시탑 패널: 조이스틱 위 왼쪽에. 오른쪽의 손 버튼(내려가기)을 가리지 않는다. */
+  .dz-watch { top: auto; left: 8px; transform: none; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 168px); max-width: calc(100% - 132px); padding: 7px 10px; }
+  .dz-touch[data-build] .dz-run { width: 64px; height: 64px; }
+  .dz-prompt-alt { display: none; }
+  .dz-storage-body { grid-template-columns: 1fr; gap: 10px; }
+  .dz-storage .dz-slots[data-side='bag'], .dz-storage .dz-slots[data-side='store'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dz-storage .dz-slot { min-height: 56px; padding: 6px 2px; font-size: 11px; }
+}

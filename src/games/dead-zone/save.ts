@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { INTERACT, PLAYER } from './config';
+import { INTERACT, PLAYER, RAID } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
 import { Expedition, type Bag } from './explore';
 import { Horde } from './horde';
@@ -7,6 +7,7 @@ import { applyEquipment, type Equipment } from './inventory';
 import { ITEMS, itemInfo, type ItemId } from './items';
 import { LOOTABLES } from './loot';
 import type { NavGrid } from './nav';
+import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import type { World } from './world';
 import { ZOMBIE_TYPES } from './zombies';
 import { zoneAt } from './zones';
@@ -16,13 +17,16 @@ import { zoneAt } from './zones';
  * localStorage)는 saveStore.ts가 맡고, 이 파일은 three.js·브라우저를 모르는 순수 로직이라 node로 시험한다.
  *
  * 적는 것: 플레이어(자리·체력·스태미나·허기·갈증), 가방, 장비, 월드(뒤진 곳·남은 내용물·땅의 것·밝힌
- * 지도·들른 구역), 좀비(살아 있는 것의 자리·체력), 게임 시간, 판 시드.
+ * 지도·들른 구역), 좀비(살아 있는 것의 자리·체력), 게임 시간, 판 시드, 쉘터(지은 구조물의 자리·방향·내구도·
+ * 창고 안의 것, 다음 습격까지 남은 시간, 6단계).
  * 적지 않는 것: 속도·휘두르는 중·무적 시간·뒤지는 중·먹는 중(이어하면 손을 놓은 채 선다), 시체,
- * 소리, 화면 효과. 모두 한순간의 것이라 이어할 때 없어도 어색하지 않다.
+ * 소리, 화면 효과, 감시탑 위에 올라선 것. 모두 한순간의 것이라 이어할 때 없어도 어색하지 않다.
+ *
+ * 버전 기록: 1 = 5단계(쉘터 칸은 늘 비어 있었다). 2 = 6단계(쉘터 구조물과 창고, 습격 시계).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -43,13 +47,24 @@ const zombie = z.object({
   x: coord, z: coord, facing: finite,
   health: z.number().min(1),
   home: z.object({ x: coord, z: coord, r: z.number().min(0).max(30) }),
+  /** 쉘터 습격 무리(6단계). 없으면 평소 좀비. */
+  raider: z.boolean().optional(),
 });
 
 /**
- * 쉘터(건설·수리, 다음 단계)를 위해 미리 둔 자리. 지금은 늘 비어 있다. 건설물이 생기면 이 모양에
- * 맞춰 적고, 모양을 바꾸면 버전을 올린다.
+ * 쉘터 구조물(6단계). 내구도 0은 부서진 잔해(자리는 남는다). 창고만 칸(items)을 가지며, 칸 수는 표(STRUCTURES)와
+ * 같아야 한다. 다른 구조물은 items가 null이다.
  */
-const structure = z.object({ id: z.string().max(64), kind: z.string().max(32), x: coord, z: coord, rot: finite, hp: z.number().min(0) });
+const structureKind = z.enum(Object.keys(STRUCTURES) as [StructureKind, ...StructureKind[]]);
+const structure = z.object({
+  id: z.string().regex(/^s-\d{1,9}$/),
+  kind: structureKind,
+  x: coord, z: coord,
+  rot: z.number().int().min(0).max(3),
+  hp: z.number().min(0),
+  items: z.array(slot).max(40).nullable(),
+}).refine(s => Object.hasOwn(STRUCTURES, s.kind) && s.hp <= STRUCTURES[s.kind].maxHp, '내구도가 최대치를 넘는다')
+  .refine(s => Object.hasOwn(STRUCTURES, s.kind) && (STRUCTURES[s.kind].slots ? s.items?.length === STRUCTURES[s.kind].slots : s.items === null), '창고 칸이 맞지 않는다');
 
 export const saveSchema = z.object({
   version: z.literal(SAVE_VERSION),
@@ -83,18 +98,26 @@ export const saveSchema = z.object({
     nextId: z.number().int().min(1).max(1e9),
     zombies: z.array(zombie).max(40),
   }),
-  shelter: z.object({ structures: z.array(structure).max(500) }),
+  shelter: z.object({
+    structures: z.array(structure).max(60),
+    nextId: z.number().int().min(1).max(1e9),
+    /** 다음 습격까지(초). */
+    raidIn: z.number().min(0).max(1e6),
+  }),
 }).refine(s => s.horde.zombies.every(zz => Object.hasOwn(ZOMBIE_TYPES, zz.kind) && zz.health <= ZOMBIE_TYPES[zz.kind].health), '좀비 체력이 최대치를 넘는다')
-  .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다');
+  .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다')
+  .refine(s => new Set(s.shelter.structures.map(st => st.id)).size === s.shelter.structures.length, '구조물 ID가 겹친다');
 
 export type SaveData = z.infer<typeof saveSchema>;
 
 /**
- * 옛 버전을 한 단계 올리는 함수. MIGRATIONS[n]은 버전 n을 n+1로 바꾼다. 지금은 1이 처음 버전이라
- * 비어 있다. 예: 2로 올릴 때 `1: old => ({ ...old, version: 2, 새칸: 기본값 })`.
+ * 옛 버전을 한 단계 올리는 함수. MIGRATIONS[n]은 버전 n을 n+1로 바꾼다.
  */
 export type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+export const MIGRATIONS: Readonly<Record<number, Migration>> = {
+  // 1 → 2(6단계): 5단계 세이브의 쉘터 칸은 늘 비어 있었다(지을 수 없었다). 구조물 없이, 습격 시계는 처음 값으로.
+  1: old => ({ ...old, version: 2, shelter: { structures: [], nextId: 1, raidIn: RAID.first } }),
+};
 
 /**
  * 읽은 결과. future: 이 게임보다 새 버전이 만든 것(덮어쓰면 잃으므로 저장을 막는다).
@@ -142,6 +165,7 @@ export interface RunSnapshot {
   eq: Equipment;
   exp: Expedition;
   horde: Horde;
+  shelter: Shelter;
   played: number;
   zones: Iterable<string>;
 }
@@ -161,7 +185,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     equipment: { weapon: s.eq.weapon, armor: s.eq.armor },
     world: { ...world, zones: [...s.zones] },
     horde: s.horde.exportState(),
-    shelter: { structures: [] },
+    shelter: s.shelter.exportState(),
   };
 }
 
@@ -172,6 +196,7 @@ export interface RestoredRun {
   exp: Expedition;
   horde: Horde;
   eq: Equipment;
+  shelter: Shelter;
   played: number;
   zones: string[];
 }
@@ -181,29 +206,36 @@ export function hordeSeed(seed: number, played = 0) {
   return (seed ^ 0x51ed ^ Math.floor(played)) >>> 0;
 }
 
-/** 검사를 통과한 세이브로 판을 되살린다. 벽 속에 서 있으면 밖으로 빼낸다. */
+/**
+ * 검사를 통과한 세이브로 판을 되살린다. 벽(월드 물체·구조물) 속에 서 있으면 밖으로 빼낸다. 쉘터를 먼저
+ * 되살려 좀비 길찾기 격자에 구조물 칸을 적는다(nav는 판마다 같은 것을 쓰므로 여기서 다시 적어야 한다).
+ */
 export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
+  const shelter = new Shelter(nav);
+  shelter.importState(data.shelter);
   const p = newPlayer(world);
   const sp = data.player;
   Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned } });
-  resolveSolids(p, PLAYER.radius, grid, world.half);
+  resolveSolids(p, PLAYER.radius, grid, world.half, shelter.playerGrid);
   const exp = new Expedition(LOOTABLES, data.seed, world.half);
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
   exp.importState(data.world);
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
+  horde.host = shelter;
   const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor };
   applyEquipment(p, eq);
-  return { seed: data.seed, player: p, exp, horde, eq, played: data.time.played, zones: [...data.world.zones] };
+  return { seed: data.seed, player: p, exp, horde, eq, shelter, played: data.time.played, zones: [...data.world.zones] };
 }
 
 /** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */
-export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number }
+export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number; structures?: number }
 
 export function summarize(data: SaveData): SaveSummary {
   return {
     version: data.version, savedAt: data.savedAt, played: data.time.played, zone: zoneAt(data.player.x, data.player.z),
     health: Math.round(data.player.health), items: data.bag.filter(Boolean).length,
+    structures: data.shelter.structures.filter(s => s.hp > 0).length,
   };
 }
 

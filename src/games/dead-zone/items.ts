@@ -2,7 +2,7 @@ import type { WeaponId } from './weapons';
 
 /**
  * 아이템 정의(기획 문서 6장). 키는 고유 ID이고 이름은 보이기만 한다(이름을 키로 쓰지 않는다).
- * 2단계는 줍고 가방에 담는 데까지, 4단계부터 쓰기(use)·장착(equip)·버리기가 붙었다. 효과는 모두 이
+ * 2단계는 줍고 가방에 담는 데까지, 4단계부터 쓰기(use)·장착(equip)·버리기가 붙었다. 6단계부터 재료(목재·고철·\n * 부품)로 쉘터를 짓는다(비용은 shelter.ts의 STRUCTURES). 효과는 모두 이
  * 표의 데이터이고, 규칙(쓸 수 있는가, 얼마나 채우는가)은 inventory.ts가 이 데이터를 읽어 정한다.
  * 그림(아이콘)은 아직 없어 분류별 기호로 보인다. 나중에 아이콘을 넣을 때도 ID는 그대로 둔다.
  */
@@ -55,8 +55,9 @@ export const ITEMS = {
   medkit: { name: '구급상자', category: 'medical', rarity: 'rare', stack: 1, desc: '봉인이 뜯기지 않은 구급상자. 귀하다.', use: { health: 60, time: 3.5, verb: '치료하는' } },
   crowbar: { name: '쇠지렛대', category: 'weapon', rarity: 'common', stack: 1, desc: '손잡이에 테이프를 감은 쇠지렛대. 묵직하게 두 마리까지 후려친다.', equip: { slot: 'weapon', weapon: 'crowbar' } },
   jacket: { name: '가죽 재킷', category: 'armor', rarity: 'uncommon', stack: 1, desc: '두꺼운 오토바이 가죽 재킷. 물리고 할퀴는 것을 어느 정도 막아 준다.', equip: { slot: 'armor', armor: 0.25 } },
-  planks: { name: '목재 판자', category: 'material', rarity: 'common', stack: 10, desc: '못을 뽑아낸 판자. 바리케이드와 수리에 쓴다.' },
-  scrap: { name: '금속 부품', category: 'material', rarity: 'common', stack: 10, desc: '나사, 경첩, 철판 조각.' },
+  planks: { name: '목재', category: 'material', rarity: 'common', stack: 10, desc: '못을 뽑아낸 판자와 각목. 울타리·문·창고를 짓고 고치는 데 쓴다.' },
+  scrap: { name: '고철', category: 'material', rarity: 'common', stack: 10, desc: '찌그러진 철판과 파이프 토막. 바리케이드를 덧대고 감시탑을 받친다.' },
+  parts: { name: '부품', category: 'material', rarity: 'uncommon', stack: 10, desc: '나사, 경첩, 스프링, 볼트 한 줌. 문과 창고처럼 움직이는 것을 만들 때 필요하다.' },
   cloth: { name: '천 조각', category: 'material', rarity: 'common', stack: 10, desc: '찢어 쓴 옷감. 붕대나 끈이 된다.' },
   tape: { name: '덕트 테이프', category: 'material', rarity: 'uncommon', stack: 5, desc: '무엇이든 붙여 놓는다.' },
   batteries: { name: '건전지', category: 'tool', rarity: 'uncommon', stack: 5, desc: '아직 힘이 남은 AA 건전지.' },

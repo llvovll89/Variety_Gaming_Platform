@@ -289,7 +289,8 @@ export class ZombieLayer {
       if (z.state === 'idle') { la.rotation.x = -0.55 + Math.sin(time + z.id) * 0.1; ra.rotation.x = -0.35; }
     }
 
-    if (z.state === 'attack') {
+    // 구조물 부수기(6단계)는 덤비기와 같은 박자로 되풀이한다(두 팔로 내려친다).
+    if (z.state === 'attack' || z.state === 'breach') {
       const w = type.attackWindup, k = z.t;
       if (k < w) {
         // 들어 올리기: 감염자는 두 팔을 치켜들고 젖힌다, 러너는 오른팔을 뒤로 당긴다.

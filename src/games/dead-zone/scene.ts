@@ -13,6 +13,8 @@ import { LootLayer } from './art/loot';
 import type { LootStatus } from './explore';
 import type { Lootable } from './loot';
 import { FxLayer } from './art/fx';
+import { StructureLayer } from './art/structures';
+import type { Structure, StructureKind } from './shelter';
 import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
 
@@ -44,6 +46,10 @@ export class DeadZoneScene {
   private readonly loot: LootLayer;
   private readonly zombies: ZombieLayer;
   private readonly fx: FxLayer;
+  private readonly structures: StructureLayer;
+  /** 카메라 거리 배율(감시탑 위에서 넓게 본다)과 그 목표. */
+  private zoom = 1;
+  private zoomTarget = 1;
   /** 화면 흔들림의 세기(m)와 시계. */
   private shakeAmount = 0;
   private time = 0;
@@ -103,6 +109,7 @@ export class DeadZoneScene {
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
     this.zombies = new ZombieLayer(this.scene, this.surface);
     this.fx = new FxLayer(this.scene);
+    this.structures = new StructureLayer(this.scene, tx, this.surface);
 
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
@@ -190,7 +197,24 @@ export class DeadZoneScene {
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.shakeAmount = 0; this.placed = false; }
+  resetRun() { this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.shakeAmount = 0; this.placed = false; this.zoom = this.zoomTarget = 1; }
+
+  /** 쉘터 구조물(6단계): 목록이 바뀌었을 때(version)만 다시 맞춘다. */
+  syncStructures(list: readonly Structure[], version: number) { this.structures.sync(list, version); }
+  /** 짓기 미리보기(null이면 감춘다)와 쉘터 구역 점선. */
+  setGhost(g: { kind: StructureKind; x: number; z: number; rot: number; ok: boolean } | null) { this.structures.setGhost(g); }
+  showBuildArea(on: boolean) { this.structures.showArea(on); }
+  /** 손 닿는 구조물(수리·열기·오르기)이나 철거할 구조물의 바닥 테두리. */
+  setStructureFocus(id: string | null, danger = false) { this.structures.setFocus(id, danger); }
+  /** 구조물이 맞았다: 나뭇조각이 튀고 막대가 잠깐 뜬다. 부서졌으면 사방으로 많이. */
+  structureHitFx(id: string, x: number, z: number, dir: number, destroyed: boolean) {
+    this.structures.flash(id);
+    this.fx.splinters(x, this.surface(x, z) + 0.9, z, destroyed ? null : dir, destroyed ? 26 : 7);
+  }
+  /** 지었다·고쳤다: 발밑에서 나뭇조각이 조금 튄다. */
+  buildFx(x: number, z: number) { this.fx.splinters(x, this.surface(x, z) + 0.3, z, null, 10); }
+  /** 카메라 거리 배율(1 = 평소). 감시탑 위에서 넓게 보거나 건설할 때 조금 물러선다. */
+  setZoom(k: number) { this.zoomTarget = k; }
 
   /** 맞은 자리의 피와 고리. dir은 맞은 쪽(때린 쪽 반대) 방향. */
   hitFx(x: number, z: number, dir: number, heavy = false) {
@@ -233,13 +257,16 @@ export class DeadZoneScene {
     this.camera.updateProjectionMatrix();
   }
 
-  render(player: Player, aim: { x: number; z: number } | null, dt: number, zombies: readonly Zombie[] = []) {
+  /** building: 건설 모드(상한 구조물의 막대를 모두 보인다). */
+  render(player: Player, aim: { x: number; z: number } | null, dt: number, zombies: readonly Zombie[] = [], building = false) {
     this.resize();
     this.time += dt;
     poseSurvivor(this.survivor, player, dt);
-    // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다).
-    const ground = this.surface(player.x, player.z), root = this.survivor.root;
-    root.position.y = this.placed ? root.position.y + (ground - root.position.y) * Math.min(1, dt * 14) : ground;
+    // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다). 감시탑을 오르내릴 때는
+    // 천천히(사다리를 타는 만큼) 올라가고 내려온다.
+    const ground = this.surface(player.x, player.z) + player.perch, root = this.survivor.root;
+    const climb = Math.abs(ground - root.position.y) > 0.5 ? 2.6 : 14;
+    root.position.y = this.placed ? root.position.y + (ground - root.position.y) * Math.min(1, dt * climb) : ground;
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
     const ahead = CAMERA.lookAhead;
@@ -248,11 +275,12 @@ export class DeadZoneScene {
     this.focus.x += (tx - this.focus.x) * k;
     this.focus.z += (tz - this.focus.z) * k;
     this.placed = true;
-    const flat = Math.cos(CAMERA.pitch) * CAMERA.distance;
+    this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 3);
+    const dist = CAMERA.distance * this.zoom, flat = Math.cos(CAMERA.pitch) * dist;
     // 흔들림: 짧게 덜컥이다 빠르게 잦아든다(움직임 줄이기 설정이면 장면이 0으로 둔다).
     const sk = this.shakeAmount, jx = sk ? Math.sin(this.time * 71) * sk : 0, jz = sk ? Math.cos(this.time * 53) * sk : 0;
     this.shakeAmount = Math.max(0, sk - dt * 1.6);
-    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(CAMERA.pitch) * CAMERA.distance, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
+    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(CAMERA.pitch) * dist, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
     this.camera.lookAt(this.focus.x + jx, 0.8, this.focus.z + jz);
 
     // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
@@ -263,6 +291,7 @@ export class DeadZoneScene {
     this.loot.update(dt);
     this.zombies.sync(zombies, dt, this.time);
     this.fx.update(dt, this.surface);
+    this.structures.update(dt, player.x, player.z, this.camera, building);
     this.reticle.visible = !!aim;
     if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
 
@@ -272,6 +301,7 @@ export class DeadZoneScene {
   dispose() {
     this.zombies.dispose();
     this.fx.dispose();
+    this.structures.dispose();
     const textures = new Set<T.Texture>();
     this.scene.traverse(o => {
       if (o instanceof T.Mesh) {
