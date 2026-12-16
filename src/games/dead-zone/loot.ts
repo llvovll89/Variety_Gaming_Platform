@@ -18,11 +18,21 @@ export type LootKind =
    * 건물 안의 가구(9단계): 서랍장, 옷장, 침대 옆 협탁, 주방 수납장, 약장·서류 캐비닛, 책상, 사물함, 진열대,
    * 음료 냉장고, 보급 상자, 공구 캐비닛, 책상 위 쪽지(읽을 거리).
    */
-  | 'drawer' | 'wardrobe' | 'nightstand' | 'kitchenCab' | 'cabinet' | 'desk' | 'locker' | 'shelf' | 'cooler' | 'crate' | 'toolchest' | 'memo';
+  | 'drawer' | 'wardrobe' | 'nightstand' | 'kitchenCab' | 'cabinet' | 'desk' | 'locker' | 'shelf' | 'cooler' | 'crate' | 'toolchest' | 'memo'
+  /** 10단계: 총기 거치대(경찰서·군사시설), 약품장(병원·연구시설), 연료통 선반(주유소). */
+  | 'gunrack' | 'medcab' | 'canrack';
 
 export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'shed' | 'military' | 'police' | 'survivor' | 'walker' | 'runner' | 'salvage'
   // 9단계: 건물 안. 주택(침실·욕실·거실), 약국(진열대·조제실), 편의점(음료·생활용품·창고), 창고(자재·공구실), 사무실(책상·소장실), 사물함.
-  | 'bedroom' | 'bathroom' | 'living' | 'pharmacy' | 'dispensary' | 'cooler' | 'goods' | 'storeroom' | 'warehouse' | 'toolroom' | 'office' | 'officeBoss' | 'locker';
+  | 'bedroom' | 'bathroom' | 'living' | 'pharmacy' | 'dispensary' | 'cooler' | 'goods' | 'storeroom' | 'warehouse' | 'toolroom' | 'office' | 'officeBoss' | 'locker'
+  // 10단계: 새 지역(기획 10단계 4장). 지역마다 핵심 보상이 다르고, 위험한 곳일수록 귀한 것이 나온다.
+  | 'gasShop' | 'gasStock' | 'garage' | 'campsite' | 'campOffice' | 'campKitchen' | 'campStore'
+  | 'market' | 'marketDrink' | 'marketCheckout' | 'marketCold' | 'marketStock'
+  | 'policeDesk' | 'policeEvidence' | 'policeArmory' | 'policeCells'
+  | 'hospitalEr' | 'hospitalWard' | 'hospitalPharmacy' | 'hospitalRare' | 'hospitalSupply'
+  | 'barracks' | 'command' | 'militaryArms' | 'militaryAmmo' | 'militarySupply'
+  | 'labLobby' | 'labOffice' | 'labLab' | 'labRare' | 'labVault' | 'labControl' | 'labDecon'
+  | 'roadside' | 'farm' | 'armored';
 
 export interface Note { title: string; body: string }
 
@@ -99,6 +109,50 @@ export const TABLES: Record<TableId, Table> = {
   office: { rolls: [1, 3], entries: [{ item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'soda', weight: 3, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 1, n: [1, 1] }] },
   officeBoss: { rolls: [2, 3], entries: [{ item: 'ration', weight: 2, n: [1, 2] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 3, n: [4, 8] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
   locker: { rolls: [1, 2], entries: [{ item: 'cloth', weight: 3, n: [1, 2] }, { item: 'jacket', weight: 1, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
+  // ── 10단계. 주유소: 공구·부품이 핵심, 편의점에 먹을 것·물, 창고에 연료통(쓸 데는 아직 없다).
+  gasShop: { rolls: [2, 3], entries: [{ item: 'crackers', weight: 3, n: [1, 2] }, { item: 'soda', weight: 3, n: [1, 2] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'canned', weight: 2, n: [1, 1] }, { item: 'jerky', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  gasStock: { rolls: [2, 3], entries: [{ item: 'water', weight: 3, n: [2, 3] }, { item: 'canned', weight: 2, n: [1, 2] }, { item: 'parts', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'fuelCan', weight: 1, n: [1, 1] }, { item: 'scrap', weight: 2, n: [1, 3] }] },
+  garage: { rolls: [2, 4], entries: [{ item: 'parts', weight: 4, n: [1, 3] }, { item: 'scrap', weight: 3, n: [2, 4] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 2, n: [1, 1] }, { item: 'crowbar', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  // 캠핑장: 식량·생존 장비(천·건전지·손전등), 손도끼.
+  campsite: { rolls: [1, 3], entries: [{ item: 'jerky', weight: 3, n: [1, 2] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'canned', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 3, n: [1, 3] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'bandage', weight: 1, n: [1, 1] }] },
+  campOffice: { rolls: [1, 3], entries: [{ item: 'batteries', weight: 3, n: [1, 2] }, { item: 'flashlight', weight: 2, n: [1, 1] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
+  campKitchen: { rolls: [2, 3], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'jerky', weight: 3, n: [1, 2] }, { item: 'water', weight: 3, n: [1, 3] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'knife', weight: 1, n: [1, 1] }] },
+  campStore: { rolls: [2, 3], entries: [{ item: 'axe', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 3, n: [2, 3] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  // 대형 마트: 식량·식수가 가장 많다. 창고는 더 많고 더 위험하다.
+  market: { rolls: [2, 4], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 3] }, { item: 'jerky', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 2] }] },
+  marketDrink: { rolls: [2, 4], entries: [{ item: 'water', weight: 5, n: [2, 4] }, { item: 'soda', weight: 3, n: [1, 3] }] },
+  marketCheckout: { rolls: [1, 2], entries: [{ item: 'batteries', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'painkillers', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  marketCold: { rolls: [1, 3], entries: [{ item: 'water', weight: 3, n: [1, 3] }, { item: 'soda', weight: 2, n: [1, 2] }, { item: 'canned', weight: 2, n: [1, 2] }] },
+  marketStock: { rolls: [3, 4], entries: [{ item: 'canned', weight: 4, n: [2, 4] }, { item: 'water', weight: 4, n: [2, 4] }, { item: 'ration', weight: 2, n: [1, 2] }, { item: 'crackers', weight: 2, n: [2, 3] }, { item: 'tape', weight: 1, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'parts', weight: 1, n: [1, 2] }] },
+  // 경찰서: 무기·방어 장비. 무기 보관실은 권총·산탄총·탄·방탄조끼, 사무실은 탄 조금과 진압봉.
+  policeDesk: { rolls: [1, 3], entries: [{ item: 'ammo9', weight: 3, n: [3, 8] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'baton', weight: 1, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'soda', weight: 1, n: [1, 1] }] },
+  policeEvidence: { rolls: [2, 3], entries: [{ item: 'knife', weight: 2, n: [1, 1] }, { item: 'bat', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 2, n: [4, 8] }, { item: 'shells', weight: 2, n: [2, 5] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'painkillers', weight: 1, n: [1, 2] }] },
+  policeArmory: { rolls: [2, 4], entries: [{ item: 'ammo9', weight: 4, n: [10, 20] }, { item: 'shells', weight: 3, n: [4, 8] }, { item: 'shotgun', weight: 1, n: [1, 1] }, { item: 'baton', weight: 1, n: [1, 1] }, { item: 'policeVest', weight: 1, n: [1, 1] }, { item: 'medkit', weight: 1, n: [1, 1] }] },
+  policeCells: { rolls: [1, 2], entries: [{ item: 'cloth', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 1] }, { item: 'ammo9', weight: 2, n: [2, 5] }, { item: 'bandage', weight: 1, n: [1, 1] }, { item: 'knife', weight: 1, n: [1, 1] }] },
+  // 병원: 의료용품. 약제실·냉장고에 귀한 것(수술 도구·아드레날린).
+  hospitalEr: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 4, n: [1, 3] }, { item: 'saline', weight: 3, n: [1, 2] }, { item: 'antiseptic', weight: 3, n: [1, 2] }, { item: 'painkillers', weight: 2, n: [1, 2] }, { item: 'medkit', weight: 1, n: [1, 1] }] },
+  hospitalWard: { rolls: [1, 3], entries: [{ item: 'saline', weight: 2, n: [1, 1] }, { item: 'painkillers', weight: 2, n: [1, 2] }, { item: 'bandage', weight: 3, n: [1, 2] }, { item: 'cloth', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 1, n: [1, 1] }] },
+  hospitalPharmacy: { rolls: [3, 4], entries: [{ item: 'antiseptic', weight: 3, n: [1, 3] }, { item: 'painkillers', weight: 3, n: [2, 3] }, { item: 'saline', weight: 3, n: [1, 3] }, { item: 'medkit', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [2, 4] }, { item: 'surgicalKit', weight: 1, n: [1, 1] }] },
+  hospitalRare: { rolls: [1, 2], entries: [{ item: 'adrenaline', weight: 2, n: [1, 1] }, { item: 'surgicalKit', weight: 2, n: [1, 1] }, { item: 'saline', weight: 2, n: [1, 2] }] },
+  hospitalSupply: { rolls: [2, 4], entries: [{ item: 'bandage', weight: 4, n: [2, 4] }, { item: 'saline', weight: 3, n: [1, 3] }, { item: 'antiseptic', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 2, n: [2, 3] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
+  // 군사시설: 고급 무기·탄약·방탄복·희귀 부품. 막사는 식량·소모품, 무기고에 소총과 탄.
+  barracks: { rolls: [1, 3], entries: [{ item: 'ration', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'ammo556', weight: 2, n: [5, 10] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'knife', weight: 1, n: [1, 1] }] },
+  command: { rolls: [1, 3], entries: [{ item: 'batteries', weight: 3, n: [2, 3] }, { item: 'flashlight', weight: 2, n: [1, 1] }, { item: 'ammo9', weight: 2, n: [6, 10] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'parts', weight: 2, n: [1, 2] }] },
+  militaryArms: { rolls: [2, 3], entries: [{ item: 'ammo556', weight: 4, n: [15, 30] }, { item: 'rifle', weight: 1, n: [1, 1] }, { item: 'shells', weight: 2, n: [6, 10] }, { item: 'combatVest', weight: 1, n: [1, 1] }, { item: 'pistol', weight: 1, n: [1, 1] }] },
+  militaryAmmo: { rolls: [2, 4], entries: [{ item: 'ammo556', weight: 4, n: [10, 25] }, { item: 'ammo9', weight: 3, n: [10, 20] }, { item: 'shells', weight: 3, n: [5, 10] }] },
+  militarySupply: { rolls: [2, 4], entries: [{ item: 'ration', weight: 4, n: [1, 3] }, { item: 'water', weight: 3, n: [2, 3] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'parts', weight: 3, n: [2, 3] }, { item: 'scrap', weight: 2, n: [2, 4] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'fuelCan', weight: 1, n: [1, 1] }] },
+  // 연구시설: 희귀 부품·고급 의료품·특수 장비. 이야기는 읽을 거리(쪽지)로 둔다.
+  labLobby: { rolls: [1, 2], entries: [{ item: 'batteries', weight: 3, n: [1, 2] }, { item: 'flashlight', weight: 2, n: [1, 1] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'ammo9', weight: 1, n: [3, 6] }] },
+  labOffice: { rolls: [1, 3], entries: [{ item: 'batteries', weight: 3, n: [1, 3] }, { item: 'painkillers', weight: 2, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'parts', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  labLab: { rolls: [2, 3], entries: [{ item: 'antiseptic', weight: 3, n: [1, 2] }, { item: 'saline', weight: 2, n: [1, 2] }, { item: 'parts', weight: 3, n: [2, 3] }, { item: 'batteries', weight: 2, n: [2, 3] }, { item: 'adrenaline', weight: 1, n: [1, 1] }] },
+  labRare: { rolls: [1, 2], entries: [{ item: 'adrenaline', weight: 3, n: [1, 2] }, { item: 'surgicalKit', weight: 1, n: [1, 1] }, { item: 'saline', weight: 2, n: [1, 2] }] },
+  labVault: { rolls: [2, 3], entries: [{ item: 'adrenaline', weight: 3, n: [1, 2] }, { item: 'surgicalKit', weight: 2, n: [1, 1] }, { item: 'medkit', weight: 2, n: [1, 1] }, { item: 'parts', weight: 2, n: [3, 5] }, { item: 'ammo556', weight: 1, n: [10, 20] }] },
+  labControl: { rolls: [1, 3], entries: [{ item: 'parts', weight: 3, n: [2, 4] }, { item: 'batteries', weight: 3, n: [2, 3] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'tape', weight: 2, n: [1, 2] }] },
+  labDecon: { rolls: [1, 2], entries: [{ item: 'hazmatSuit', weight: 1, n: [1, 1] }, { item: 'saline', weight: 2, n: [1, 1] }, { item: 'antiseptic', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
+  // 바깥: 국도의 버려진 차, 농가, 방호복 감염자가 떨어뜨리는 것.
+  roadside: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'parts', weight: 2, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'fuelCan', weight: 1, n: [1, 1] }] },
+  farm: { rolls: [1, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'planks', weight: 3, n: [2, 3] }, { item: 'axe', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'shells', weight: 1, n: [2, 4] }] },
+  armored: { rolls: [1, 1], entries: [{ item: 'ammo9', weight: 3, n: [3, 6] }, { item: 'ammo556', weight: 2, n: [4, 8] }, { item: 'shells', weight: 2, n: [2, 4] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'policeVest', weight: 1, n: [1, 1] }] },
 };
 
 const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;

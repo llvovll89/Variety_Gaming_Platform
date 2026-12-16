@@ -185,6 +185,20 @@ export function makeSurvivor(): Survivor {
   part(knife, cube(0.034, 0.04, 0.12), m('#4a3324'), 0, -0.63, 0.06);
   part(knife, cube(0.012, 0.055, 0.2), m('#c9cfd1', 0.25, 0.8), 0, -0.63, 0.22);
   knife.visible = false;
+  // 10단계: 손도끼(나무 자루 끝의 쐐기 날)와 진압봉(검은 고무 봉, 옆 손잡이).
+  const axe = new T.Group();
+  arms[1].add(axe);
+  const haft = part(axe, new T.CylinderGeometry(0.026, 0.03, 0.52, 6), m('#7a5a3a', 0.8), 0, -0.62, 0.25);
+  haft.rotation.x = Math.PI / 2.4;
+  part(axe, cube(0.035, 0.16, 0.1), m('#8a8f90', 0.35, 0.7), 0, -0.52, 0.5);
+  part(axe, cube(0.04, 0.05, 0.06), m('#3d3f3e', 0.5, 0.5), 0, -0.55, 0.47);
+  axe.visible = false;
+  const baton = new T.Group();
+  arms[1].add(baton);
+  const rod = part(baton, new T.CylinderGeometry(0.022, 0.026, 0.62, 8), m('#1e1f21', 0.6), 0, -0.62, 0.3);
+  rod.rotation.x = Math.PI / 2.4;
+  part(baton, cube(0.03, 0.03, 0.12), m('#1e1f21', 0.6), 0.05, -0.62, 0.08);
+  baton.visible = false;
   // 총은 팔을 앞으로 들었을 때 팔을 따라(−y) 앞으로 뻗는다. 손잡이·탄창은 −z(그때의 아래)로.
   const gunMetal = m('#2a2c2b', 0.45, 0.6), gunDark = m('#1b1c1c', 0.6, 0.3), wood = m('#6a4630', 0.7);
   const pistol = new T.Group();
@@ -225,7 +239,7 @@ export function makeSurvivor(): Survivor {
   root.rotation.order = 'YXZ';
   const materials = new Set<T.MeshStandardMaterial>();
   body.traverse(o => { if (o instanceof T.Mesh) materials.add(o.material as T.MeshStandardMaterial); });
-  const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, pistol, shotgun, rifle };
+  const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle };
   const gear = { held, jacket: [jacket, jacketDark], denim: [jacket.color.clone(), jacketDark.color.clone()], pump };
   return { root, body, legs, arms, swing: 0, materials: [...materials], down: 0, pant: 0, breath: 0, gear, holding: 'crowbar', aim: 0 };
 }

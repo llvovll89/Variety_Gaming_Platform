@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { WeaponIcon } from './weaponIcons';
 import { GameDialog } from '../../shared/kit/GameDialog';
@@ -13,6 +13,8 @@ import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import type { Note } from './loot';
 import { savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
+import { REGIONS, type RegionId } from './regions';
+import { RISK_COLOR } from './minimap';
 
 /**
  * 게임 위에 여는 창: 가방(I: 쓰기·버리기·장착), 지도(M), 쪽지, 쉘터 창고(6단계), 쓰러졌을 때. 열려 있는 동안 게임은 멈춘다(DeadZoneApp의 panel).
@@ -262,8 +264,17 @@ export function StorageDialog({ name, bag, store, hp, maxHp, onMove, onClose }: 
   );
 }
 
-/** 전체 지도: 밝힌 땅, 뒤질 곳(남은 곳·비운 곳), 둘러본 구역 목록. */
-export function MapDialog({ draw, visited, searched, total, onClose }: { draw: (ctx: CanvasRenderingContext2D, size: number, dpr: number) => void; visited: string[]; searched: number; total: number; onClose: () => void }) {
+/** 지도 보기(10단계): 내 둘레만 크게, 또는 월드 전체. */
+export type MapZoom = 'near' | 'all';
+
+/**
+ * 전체 지도: 밝힌 땅, 뒤질 곳(남은 곳·비운 곳), 지역(이름·위험도·가 봤는지), 둘러본 구역 목록.
+ * 10단계: 넓어진 월드라 "둘레"(내 둘레 70m)와 "전체"를 고른다. 건물 안이면 고르는 단추를 감춘다(평면도 하나뿐).
+ */
+export function MapDialog({ draw, visited, regions, searched, total, zoom, onZoom, onClose }: {
+  draw: (ctx: CanvasRenderingContext2D, size: number, dpr: number) => void; visited: string[]; regions: readonly RegionId[];
+  searched: number; total: number; zoom: MapZoom | null; onZoom: (z: MapZoom) => void; onClose: () => void;
+}) {
   const titleId = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -288,9 +299,26 @@ export function MapDialog({ draw, visited, searched, total, onClose }: { draw: (
         <span>뒤진 곳 {searched} / {total}</span>
       </header>
       <div className="dz-map-body">
-        <canvas ref={canvas} className="dz-map-canvas" role="img" aria-label="지금까지 밝힌 동네 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳." />
+        <canvas ref={canvas} className="dz-map-canvas" role="img" aria-label="지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳. 지역 이름 아래 막대는 위험도." />
         <div className="dz-map-side">
+          {zoom && (
+            <div className="dz-map-zoom" role="group" aria-label="지도 보기">
+              <button type="button" aria-pressed={zoom === 'near'} onClick={() => onZoom('near')}>둘레</button>
+              <button type="button" aria-pressed={zoom === 'all'} onClick={() => onZoom('all')}>전체</button>
+            </div>
+          )}
           <p className="dz-legend"><i data-k="loot" />뒤질 곳 <i data-k="empty" />비운 곳 <i data-k="me" />나</p>
+          <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
+          <ul className="dz-regions">
+            {REGIONS.map(r => (
+              <li key={r.id} data-seen={regions.includes(r.id) ? '' : undefined}>
+                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}</span>
+                <span className="dz-risk" aria-label={`위험 ${r.riskLabel}`} style={{ '--risk': RISK_COLOR[r.risk - 1] } as CSSProperties}>
+                  {[1, 2, 3, 4, 5].map(i => <i key={i} data-on={i <= r.risk ? '' : undefined} />)}
+                </span>
+              </li>
+            ))}
+          </ul>
           <h3>둘러본 구역 <small>{visited.length} / {EXPLORE_ZONES.length}</small></h3>
           <ul className="dz-zones">
             {EXPLORE_ZONES.filter(z => visited.includes(z)).map(z => <li key={z}><CheckIcon size={13} weight="bold" aria-hidden="true" />{z}</li>)}

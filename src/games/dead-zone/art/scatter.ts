@@ -11,21 +11,37 @@ import { blotDecal, crackDecal, leavesDecal, potholeDecal } from './textures';
 
 type Item = { x: number; y: number; z: number; rx?: number; ry: number; rz?: number; sx: number; sy?: number; sz?: number; color?: string };
 
-function instanced(scene: T.Object3D, geometry: T.BufferGeometry, material: T.Material, items: Item[], cast: boolean) {
+/**
+ * 어디에 넣는가: 묶음 하나, 또는 자리마다 묶음을 돌려주는 함수(10단계, art/chunks.ts의 칸). 함수면 칸마다
+ * InstancedMesh를 따로 만들어 먼 칸·화면 밖 칸의 나무는 그리지 않는다.
+ */
+export type Place = T.Object3D | ((x: number, z: number) => T.Object3D);
+
+function instanced(place: Place, geometry: T.BufferGeometry, material: T.Material, items: Item[], cast: boolean) {
   if (!items.length) return;
-  const mesh = new T.InstancedMesh(geometry, material, items.length);
+  const buckets = new Map<T.Object3D, Item[]>();
+  for (const it of items) {
+    const parent = typeof place === 'function' ? place(it.x, it.z) : place;
+    const list = buckets.get(parent);
+    if (list) list.push(it); else buckets.set(parent, [it]);
+  }
   const o = new T.Object3D(), c = new T.Color();
-  items.forEach((it, i) => {
-    o.position.set(it.x, it.y, it.z);
-    o.rotation.set(it.rx ?? 0, it.ry, it.rz ?? 0);
-    o.scale.set(it.sx, it.sy ?? it.sx, it.sz ?? it.sx);
-    o.updateMatrix();
-    mesh.setMatrixAt(i, o.matrix);
-    if (it.color) mesh.setColorAt(i, c.set(it.color));
-  });
-  mesh.castShadow = cast; mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  scene.add(mesh);
+  for (const [parent, list] of buckets) {
+    const mesh = new T.InstancedMesh(geometry, material, list.length);
+    list.forEach((it, i) => {
+      o.position.set(it.x, it.y, it.z);
+      o.rotation.set(it.rx ?? 0, it.ry, it.rz ?? 0);
+      o.scale.set(it.sx, it.sy ?? it.sx, it.sz ?? it.sx);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+      if (it.color) mesh.setColorAt(i, c.set(it.color));
+    });
+    mesh.castShadow = cast; mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    // 칸마다 나눴으니 그 칸 인스턴스만 감싸는 구로 화면 밖 칸을 건너뛴다.
+    mesh.computeBoundingSphere();
+    parent.add(mesh);
+  }
 }
 
 const pick = <V,>(list: readonly V[], r: number) => list[Math.floor(r * list.length) % list.length];
@@ -56,9 +72,9 @@ function weedGeometry() {
 
 /**
  * 나무: 활엽수(덩어리 셋), 소나무(원뿔 셋), 마른 나무(잎 없이 가지만), 바위.
- * 마른 나무는 월드 안쪽의 활엽수 일부로, 버려진 동네의 쓸쓸함을 더한다.
+ * 마른 나무는 동네(half 안쪽)의 활엽수 일부로, 버려진 동네의 쓸쓸함을 더한다.
  */
-export function buildNature(scene: T.Scene, solids: Solid[], half: number) {
+export function buildNature(scene: Place, solids: Solid[], half: number) {
   const rand = seeded(5);
   const trees = solids.filter(s => s.kind === 'tree'), pines = solids.filter(s => s.kind === 'pine'), rocks = solids.filter(s => s.kind === 'rock');
   const inside = (s: Solid) => Math.abs(s.x) < half && Math.abs(s.z) < half;
@@ -110,7 +126,7 @@ function decalMaterial(map: T.Texture, color: string, opacity: number) {
 }
 const lifted = (g: T.BufferGeometry, y: number) => { g.translate(0, y, 0); return g; };
 
-export function buildDecals(scene: T.Object3D, decals: Decal[], surfaceAt: (x: number, z: number) => number) {
+export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number, z: number) => number) {
   const blot = blotDecal();
   const can = new T.CylinderGeometry(0.05, 0.05, 0.14, 6); can.rotateZ(Math.PI / 2); can.translate(0, 0.05, 0);
   const tire = new T.TorusGeometry(0.32, 0.12, 6, 12); tire.rotateX(Math.PI / 2); tire.translate(0, 0.12, 0);

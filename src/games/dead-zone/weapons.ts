@@ -61,6 +61,16 @@ export const WEAPONS = {
     id: 'wrench', name: '렌치', damage: 26, range: 1.35, arc: (50 * Math.PI) / 180,
     windup: 0.12, recover: 0.28, knockback: 2.4, stagger: 0.8, maxTargets: 1, stamina: 4, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 120,
   },
+  // 10단계: 손도끼(캠핑장)는 세고 깊게 들어가지만 한 마리씩이고 숨이 꽤 찬다(감염자 3대). 진압봉(경찰서)은 약하지만
+  // 빠르고 숨이 덜 차며 크게 비틀거리게 해 틈을 만든다.
+  axe: {
+    id: 'axe', name: '손도끼', damage: 44, range: 1.4, arc: (42 * Math.PI) / 180,
+    windup: 0.2, recover: 0.38, knockback: 2.2, stagger: 1.1, maxTargets: 1, stamina: 7.5, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 110,
+  },
+  baton: {
+    id: 'baton', name: '진압봉', damage: 20, range: 1.45, arc: (60 * Math.PI) / 180,
+    windup: 0.1, recover: 0.24, knockback: 3.4, stagger: 1.6, maxTargets: 2, stamina: 3.5, noise: 'swing', hitNoise: 0.9, style: 'sweep', durability: 200,
+  },
   // 무기를 벗으면 맨주먹. 밀쳐 내는 정도라 싸우기보다 도망칠 틈을 만든다.
   fists: {
     id: 'fists', name: '맨주먹', damage: 10, range: 1.05, arc: (45 * Math.PI) / 180,

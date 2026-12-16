@@ -3,6 +3,8 @@ import type { Solid, Strip, World } from '../world';
 import { seeded } from '../world';
 import { box, fbm, mat, noise, PALETTE } from './kit';
 import { asphalt, concrete, grassDetail } from './textures';
+import { RENDER } from '../config';
+import type { Chunks } from './chunks';
 
 /** 땅 높이: 보도는 연석만큼(15cm) 높고, 아스팔트는 땅보다 2cm 위. 사람·소품을 올려놓을 때 쓴다. */
 export const SIDEWALK_TOP = 0.15;
@@ -30,10 +32,18 @@ function rectDistance(x: number, z: number, cx: number, cz: number, hw: number, 
   return dx > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) : Math.max(dx, dz);
 }
 
-/** 땅의 꼭짓점 색(선형 RGB). 땅 한 장을 칠할 때와 테스트에서 쓴다. */
-export function groundColor(world: World) {
-  const dirtStrips = world.strips.filter(s => s.kind === 'dirt');
-  const footprints = world.solids.filter(s => ['house', 'shelter', 'shed', 'store', 'woodpile', 'pallet', 'dumpster', 'shop', 'warehouse', 'office'].includes(s.kind) && s.r === undefined);
+/** 흙빛을 칠하는 건물 바닥 자리(건물 밑동이 닳은 흙). 10단계 지역 건물도 함께. */
+const FOOTPRINT_KINDS = new Set(['house', 'shelter', 'shed', 'store', 'woodpile', 'pallet', 'dumpster', 'shop', 'warehouse', 'office',
+  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'container', 'booth', 'tent', 'generator']);
+
+/**
+ * 땅의 꼭짓점 색(선형 RGB). 땅을 칠할 때와 테스트에서 쓴다. area를 주면 그 네모(+여유) 둘레의 흙 띠·건물만 본다
+ * (10단계: 땅을 칸마다 칠하므로, 칸마다 가까운 것만 견주면 훨씬 빠르다).
+ */
+export function groundColor(world: World, area?: { x0: number; z0: number; x1: number; z1: number }) {
+  const near = (x: number, z: number, hw: number, hd: number) => !area || (x + hw > area.x0 - 3 && x - hw < area.x1 + 3 && z + hd > area.z0 - 3 && z - hd < area.z1 + 3);
+  const dirtStrips = world.strips.filter(s => s.kind === 'dirt' && near(s.x, s.z, s.w / 2, s.d / 2));
+  const footprints = world.solids.filter(s => FOOTPRINT_KINDS.has(s.kind) && s.r === undefined && near(s.x, s.z, (s.w ?? 1) / 2, (s.d ?? 1) / 2));
   const c = new T.Color(), dirt = new T.Color();
   return (x: number, z: number): T.Color => {
     const big = fbm(x * 0.035 + 11, z * 0.035 - 7), mid = fbm(x * 0.12 - 3, z * 0.12 + 5), small = noise(x * 0.6, z * 0.6);
@@ -62,34 +72,43 @@ export function groundColor(world: World) {
 }
 
 /**
- * 땅 한 장: 1m 격자의 꼭짓점마다 색을 다르게 칠한다.
+ * 땅: 칸(chunks)마다 한 장씩. 꼭짓점마다 색을 다르게 칠한다.
  * - 잔디: 큰 얼룩(마른 곳·짙은 곳)과 작은 얼룩을 겹쳐, 잔무늬 질감이 반복돼도 눈에 띄지 않게.
  * - 흙: 마당·진입로·숲길은 잡음으로 가장자리를 흔들어 네모 띠처럼 보이지 않게, 건물 밑동은 닳은 흙.
+ * - 10단계: 동네(fine 안쪽)는 1m 격자, 그 바깥은 2m 격자(꼭짓점 수가 1/4). 먼 칸은 칸째로 감춘다.
  */
-export function buildGround(scene: T.Scene, world: World) {
-  const size = world.half * 2 + 70, segs = Math.round(size);
-  const geometry = new T.PlaneGeometry(size, size, segs, segs);
-  geometry.rotateX(-Math.PI / 2);
-  const pos = geometry.attributes.position, colors = new Float32Array(pos.count * 3);
-  const colorAt = groundColor(world);
-  for (let i = 0; i < pos.count; i++) {
-    const c = colorAt(pos.getX(i), pos.getZ(i));
-    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
-  }
-  geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+export function buildGround(chunks: Chunks, world: World, fine: number) {
+  const edge = world.half + 35, size = RENDER.chunk;
   const texture = grassDetail();
   texture.repeat.set(size / 5, size / 5);
-  const ground = new T.Mesh(geometry, new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 1 }));
-  ground.receiveShadow = true;
-  ground.matrixAutoUpdate = false;
-  scene.add(ground);
+  const material = new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 1 });
+  const from = Math.floor(-edge / size) * size;
+  for (let x0 = from; x0 < edge; x0 += size) for (let z0 = from; z0 < edge; z0 += size) {
+    const x1 = x0 + size, z1 = z0 + size;
+    const inner = Math.max(Math.abs(x0 + size / 2), Math.abs(z0 + size / 2)) - size / 2 < fine;
+    const segs = inner ? size : size / 2;
+    const geometry = new T.PlaneGeometry(size, size, segs, segs);
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(x0 + size / 2, 0, z0 + size / 2);
+    const pos = geometry.attributes.position, colors = new Float32Array(pos.count * 3);
+    const colorAt = groundColor(world, { x0, z0, x1, z1 });
+    for (let i = 0; i < pos.count; i++) {
+      const c = colorAt(pos.getX(i), pos.getZ(i));
+      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+    }
+    geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+    const ground = new T.Mesh(geometry, material);
+    ground.receiveShadow = true;
+    ground.matrixAutoUpdate = false;
+    chunks.at(x0 + size / 2, z0 + size / 2).add(ground);
+  }
 }
 
 /**
  * 아스팔트(큰길·주차장): 잘게 나눈 판에 월드 좌표 UV(8m 한 장)를 주고, 꼭짓점 색으로 넓게
  * 바랜 곳·짙은 곳을 섞는다. 같은 질감이 되풀이돼도 밝기가 달라 무늬가 드러나지 않는다.
  */
-export function buildPavement(scene: T.Scene, strips: Strip[]) {
+export function buildPavement(scene: T.Object3D, strips: Strip[]) {
   const texture = asphalt();
   const material = new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 0.95 });
   for (const s of strips) {
@@ -125,12 +144,13 @@ export function buildSidewalks(parent: T.Object3D, strips: Strip[]) {
  * 길의 선: 가운데 바랜 노란 점선, 양쪽 가장자리 흰 실선(군데군데 닳아 끊겼다), 주차 칸.
  * 모두 InstancedMesh 하나에 담는다.
  */
-export function buildRoadLines(scene: T.Scene, strips: Strip[], solids: Solid[]) {
+export function buildRoadLines(scene: T.Object3D, strips: Strip[], solids: Solid[]) {
   const rand = seeded(77);
   const yellow: [number, number, number, number][] = [], white: [number, number, number, number][] = [];
   for (const s of strips) {
     if (s.kind !== 'road') continue;
-    const along = s.w > s.d, length = along ? s.w : s.d;
+    // 가장자리 선은 길 끝에서 0.4m 안쪽(동네 큰길 9m는 4.1m, 10단계 갈림길 7m는 3.1m).
+    const along = s.w > s.d, length = along ? s.w : s.d, edge = (along ? s.d : s.w) / 2 - 0.4;
     for (let t = -length / 2 + 2; t < length / 2 - 2; t += 4.5) {
       const x = along ? s.x + t : s.x, z = along ? s.z : s.z + t;
       if (Math.abs(x) < 6 && Math.abs(z) < 6) continue;
@@ -139,7 +159,7 @@ export function buildRoadLines(scene: T.Scene, strips: Strip[], solids: Solid[])
     }
     for (const side of [-1, 1]) {
       for (let t = -length / 2; t < length / 2; t += 3) {
-        const x = along ? s.x + t + 1.5 : s.x + side * 4.1, z = along ? s.z + side * 4.1 : s.z + t + 1.5;
+        const x = along ? s.x + t + 1.5 : s.x + side * edge, z = along ? s.z + side * edge : s.z + t + 1.5;
         if (Math.abs(x) < 5.5 && Math.abs(z) < 5.5) continue;
         if (rand() < 0.3) continue;
         white.push([x, z, along ? 0 : Math.PI / 2, 2.2 + rand() * 0.8]);

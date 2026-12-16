@@ -4,6 +4,7 @@ import { damageAt, rayHits, type GunSpec } from './guns';
 import type { Stack } from './items';
 import { rollTable } from './loot';
 import type { NavGrid, Point } from './nav';
+import { regionAt, type RegionId } from './regions';
 import { NoiseBus } from './noise';
 import { hurtPlayer, swingHits, type Weapon } from './weapons';
 import type { World } from './world';
@@ -28,6 +29,9 @@ export interface SpawnPoint {
   runner: number;
   /** 이 지점에 한꺼번에 있을 수 있는 수. */
   cap: number;
+  /** 10단계: 새 지역의 지점이면 그 지역. 방호복 감염자가 나올 확률(없으면 0). */
+  region?: RegionId;
+  armored?: number;
 }
 
 /**
@@ -51,6 +55,49 @@ export const SPAWN_POINTS: SpawnPoint[] = [
   { id: 'park', area: '남쪽 공원', x: 15, z: 41, r: 4, runner: 0.15, cap: 1 },
   { id: 'west-road', area: '서쪽 큰길', x: -42, z: 2, r: 5, runner: 0.2, cap: 2 },
   { id: 'north-road', area: '북쪽 큰길', x: -2, z: -43, r: 4, runner: 0.25, cap: 1 },
+  // ── 10단계: 동네 밖. 지역마다 위험도에 맞춰 러너·방호복 비율과 수를 둔다(수만 늘리지 않고 종류로 어렵게).
+  // 플레이어에게서 HORDE.spawnMaxDist 안의 지점에서만 나오므로, 멀리 있는 지역은 다가갈 때 채워진다.
+  { id: 'gas-lot', area: '주유소', region: 'gas', x: 73, z: -6, r: 5, runner: 0.15, cap: 2 },
+  { id: 'gas-yard', area: '주유소', region: 'gas', x: 96.5, z: -31, r: 3, runner: 0.2, cap: 1 },
+  { id: 'camp-clearing', area: '캠핑장', region: 'camp', x: -112, z: -101, r: 6, runner: 0.25, cap: 2 },
+  { id: 'camp-trail', area: '캠핑장', region: 'camp', x: -60, z: -66, r: 4, runner: 0.2, cap: 1 },
+  { id: 'camp-hideout', area: '캠핑장', region: 'camp', x: -138, z: -126, r: 2.5, runner: 0.3, cap: 1 },
+  { id: 'mart-lot', area: '대형 마트', region: 'market', x: -106, z: -10, r: 6, runner: 0.3, cap: 3 },
+  { id: 'mart-dock', area: '대형 마트', region: 'market', x: -99, z: -43, r: 4, runner: 0.3, cap: 2 },
+  { id: 'police-lot', area: '경찰서', region: 'police', x: 18, z: 102, r: 5, runner: 0.35, armored: 0.12, cap: 3 },
+  { id: 'police-impound', area: '경찰서', region: 'police', x: 41, z: 83.6, r: 3, runner: 0.3, cap: 2 },
+  { id: 'hosp-lot', area: '병원', region: 'hospital', x: -22, z: -89, r: 6, runner: 0.45, cap: 3 },
+  { id: 'hosp-tent', area: '병원', region: 'hospital', x: -48.5, z: -92.5, r: 3, runner: 0.4, cap: 2 },
+  { id: 'mil-yard', area: '군사시설', region: 'military', x: 116, z: 128, r: 7, runner: 0.35, armored: 0.3, cap: 3 },
+  { id: 'mil-gate', area: '군사시설', region: 'military', x: 86, z: 128, r: 4, runner: 0.3, armored: 0.2, cap: 2 },
+  { id: 'lab-lot', area: '연구시설', region: 'lab', x: 117, z: -94, r: 5, runner: 0.45, armored: 0.25, cap: 3 },
+  { id: 'lab-gate', area: '연구시설', region: 'lab', x: 96, z: -94, r: 4, runner: 0.4, armored: 0.15, cap: 2 },
+  // 지역 가장자리(10단계): 지역 건물 정문에서 30~45m. 지역 안에 서 있어도(출현 최소 거리 28m 밖) 채울 곳이 있게.
+  // 위험한 지역일수록 지점이 많다. 모두 걸을 수 있고 쉘터까지 이어진다(시험).
+  { id: 'camp-edge-w', area: '캠핑장', region: 'camp', x: -140, z: -92, r: 3, runner: 0.3, cap: 1 },
+  { id: 'camp-edge-s', area: '캠핑장', region: 'camp', x: -92, z: -140, r: 3, runner: 0.3, cap: 1 },
+  { id: 'camp-edge-sw', area: '캠핑장', region: 'camp', x: -142, z: -145.5, r: 2.5, runner: 0.3, cap: 1 },
+  { id: 'mart-edge-w', area: '대형 마트', region: 'market', x: -136, z: -41, r: 3, runner: 0.25, cap: 1 },
+  { id: 'mart-edge-e', area: '대형 마트', region: 'market', x: -80, z: -40, r: 3, runner: 0.25, cap: 1 },
+  { id: 'mart-edge-road', area: '대형 마트', region: 'market', x: -80, z: -8, r: 3, runner: 0.25, cap: 1 },
+  { id: 'police-edge-e', area: '경찰서', region: 'police', x: 47, z: 70.5, r: 3, runner: 0.3, cap: 1 },
+  { id: 'police-edge-w', area: '경찰서', region: 'police', x: 7.5, z: 67.5, r: 3, runner: 0.3, cap: 1 },
+  { id: 'hosp-edge-w', area: '병원', region: 'hospital', x: -60, z: -124, r: 3, runner: 0.4, cap: 2 },
+  { id: 'hosp-edge-e', area: '병원', region: 'hospital', x: -10, z: -124, r: 3, runner: 0.4, cap: 2 },
+  { id: 'mil-edge-nw', area: '군사시설', region: 'military', x: 78, z: 88, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
+  { id: 'mil-edge-ne', area: '군사시설', region: 'military', x: 140, z: 88, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
+  { id: 'mil-edge-se', area: '군사시설', region: 'military', x: 142, z: 142, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
+  { id: 'mil-edge-sw', area: '군사시설', region: 'military', x: 74, z: 144, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
+  { id: 'lab-edge-sw', area: '연구시설', region: 'lab', x: 76, z: -136, r: 3, runner: 0.45, armored: 0.12, cap: 3 },
+  { id: 'lab-edge-se', area: '연구시설', region: 'lab', x: 140, z: -136, r: 3, runner: 0.45, armored: 0.12, cap: 3 },
+  { id: 'lab-edge-ne', area: '연구시설', region: 'lab', x: 142, z: -78, r: 3, runner: 0.45, armored: 0.12, cap: 3 },
+  { id: 'farm', area: '농가', x: -95, z: 86, r: 5, runner: 0.1, cap: 1 },
+  { id: 'road-east', area: '동쪽 국도', x: 122, z: 2, r: 5, runner: 0.2, cap: 1 },
+  { id: 'road-west', area: '서쪽 국도', x: -124, z: -2, r: 5, runner: 0.2, cap: 1 },
+  { id: 'road-north', area: '북쪽 국도', x: 2, z: -122, r: 5, runner: 0.2, cap: 1 },
+  { id: 'road-south', area: '남쪽 국도', x: -2, z: 122, r: 5, runner: 0.2, cap: 1 },
+  { id: 'lab-road', area: '연구소 가는 길', x: 58, z: -90, r: 4, runner: 0.25, cap: 1 },
+  { id: 'mil-road', area: '군 진입로', x: 50, z: 128, r: 4, runner: 0.25, cap: 1 },
 ];
 
 /** 살아 있는 좀비 수의 상한(평소·밤·습격·물러가다 남은 것 모두). 세이브 검사의 상한 40보다 조금 낮다. */
@@ -103,6 +150,13 @@ export class Horde {
   kills = 0;
   private nextId = 1;
   private respawn: number = HORDE.respawnEvery;
+  /**
+   * 빨리 채울 수(10단계). 멀어져 치운 좀비 수와 새로 들어선 지역의 몫만큼 쌓이고, 빨리 채울 때마다 하나씩 준다.
+   * 처치·밤으로 모자란 것은 여기에 쌓이지 않아 예전처럼 respawnEvery마다 채운다.
+   */
+  private fastFill = 0;
+  /** 마지막으로 본 지역(지역이 바뀔 때 그 몫을 fastFill에 더한다). undefined면 아직 못 봤다. */
+  private lastRegion: RegionId | null | undefined = undefined;
   private readonly rand: () => number;
   private readonly zev: ZombieEvent[] = [];
   /** 쉘터 구조물(6단계). 판마다 DeadZoneApp(또는 restoreRun)이 붙인다. 없으면 구조물이 없는 것과 같다. */
@@ -144,14 +198,25 @@ export class Horde {
     return this.zombies.filter(z => z.state !== 'dead');
   }
 
-  /** 평소 무리의 상한(밤이면 NIGHT.extraAlive까지 더). */
-  cap(): number {
-    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night)));
+  /** 마지막으로 본 플레이어 자리(10단계: 상한을 정할 때 어느 지역에 있는지 본다). */
+  private at: Point = { x: 0, z: 0 };
+
+  /**
+   * 평소 무리의 상한(밤이면 NIGHT.extraAlive까지 더). 10단계: 플레이어가 위험한 지역 안에 있으면 그 지역의
+   * extraAlive만큼 더 있다(자리를 주지 않으면 마지막으로 본 자리).
+   */
+  cap(px = this.at.x, pz = this.at.z): number {
+    const r = regionAt(px, pz);
+    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night))) + (r ? r.extraAlive : 0);
   }
 
-  /** 이 지점에 지금 나와도 되는가: 플레이어와 쉘터에서 멀고, 지점의 수가 차지 않았다. */
+  /**
+   * 이 지점에 지금 나와도 되는가: 플레이어와 쉘터에서 멀고, 지점의 수가 차지 않았다. 10단계: 플레이어에게서
+   * HORDE.spawnMaxDist보다 먼 지점에는 나오지 않는다(넓은 월드의 먼 곳에 좀비를 쌓아 두지 않는다).
+   */
   private canSpawnAt(sp: SpawnPoint, px: number, pz: number) {
-    if (Math.hypot(sp.x - px, sp.z - pz) < HORDE.spawnMinDist) return false;
+    const d = Math.hypot(sp.x - px, sp.z - pz);
+    if (d < HORDE.spawnMinDist || d > HORDE.spawnMaxDist) return false;
     if (Math.hypot(sp.x - SHELTER_CENTER.x, sp.z - SHELTER_CENTER.z) < HORDE.shelterSafe) return false;
     const here = this.zombies.filter(z => z.state !== 'dead' && z.home.x === sp.x && z.home.z === sp.z).length;
     return here < sp.cap;
@@ -162,7 +227,8 @@ export class Horde {
     const a = this.rand() * Math.PI * 2, r = Math.sqrt(this.rand()) * sp.r * 0.6;
     const spot = this.nav.nearestWalkable(sp.x + Math.cos(a) * r, sp.z + Math.sin(a) * r) ?? this.nav.nearestWalkable(sp.x, sp.z);
     if (!spot) return null;
-    const k = kind ?? (this.rand() < sp.runner ? 'runner' : 'walker');
+    // 방호복 확률이 있는 지점에서만 난수를 하나 더 쓴다(동네 지점의 난수 순서는 9단계 그대로).
+    const k = kind ?? (sp.armored && this.rand() < sp.armored ? 'armored' : this.rand() < sp.runner ? 'runner' : 'walker');
     const z = newZombie(this.nextId++, k, spot.x, spot.z, { x: sp.x, z: sp.z, r: sp.r }, this.rand);
     this.zombies.push(z);
     out.push({ type: 'spawned', z });
@@ -207,10 +273,10 @@ export class Horde {
   }
 
   /** 모자란 수를 화면 밖(먼 곳)에 하나 채운다. */
-  private refill(px: number, pz: number, out: HordeEvent[]) {
+  private refill(px: number, pz: number, out: HordeEvent[]): boolean {
     const options = SPAWN_POINTS.filter(sp => this.canSpawnAt(sp, px, pz));
-    if (!options.length) return;
-    this.spawnAt(options[Math.floor(this.rand() * options.length)], out);
+    if (!options.length) return false;
+    return this.spawnAt(options[Math.floor(this.rand() * options.length)], out) !== null;
   }
 
   /**
@@ -219,11 +285,14 @@ export class Horde {
    */
   update(dt: number, player: Player, out: HordeEvent[]) {
     const host = this.host;
+    this.at.x = player.x; this.at.z = player.z;
     const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night };
     for (const z of this.zombies) {
       const far = Math.hypot(z.x - player.x, z.z - player.z) > HORDE.activeDist;
       z.sleep += dt;
-      if (far && z.sleep < 0.25) continue;
+      // 먼 좀비는 몰아서 생각한다. 10단계: 간격을 id마다 0.25~0.33초로 달리 줘서, 수가 늘어도 같은 프레임에
+      // 한꺼번에 생각하지 않고 프레임마다 고르게 나뉜다.
+      if (far && z.sleep < 0.25 + (z.id % 5) * 0.02) continue;
       let h = z.sleep;
       z.sleep = 0;
       // 긴 시간을 한 번에 움직이면 러너(5.1m/s)가 얇은 울타리를 건너뛴다. 플레이어처럼 잘게 나눈다.
@@ -238,16 +307,40 @@ export class Horde {
     this.separate(player);
     this.noise.update(dt);
 
-    // 쓰러진 지 오래된 것은 치운다.
+    // 쓰러진 지 오래된 것은 치운다. 10단계: 플레이어에게서 아주 멀어진 평소 좀비(쫓거나 살피는 중이 아닌 것)도
+    // 치운다. 넓은 월드에서 지나온 지역의 좀비가 상한을 차지해 새 지역이 비지 않게, 먼 곳의 생각 비용도 쓰지 않게.
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
-      if (z.state === 'dead' && z.t > HORDE.corpseTime) { this.zombies.splice(i, 1); out.push({ type: 'removed', z }); }
+      const stale = z.state === 'dead' ? z.t > HORDE.corpseTime
+        : this.refills && !z.raider && (z.state === 'idle' || z.state === 'patrol') && Math.hypot(z.x - player.x, z.z - player.z) > HORDE.despawnDist;
+      if (stale) {
+        this.zombies.splice(i, 1); out.push({ type: 'removed', z });
+        if (z.state !== 'dead') this.fastFill++;
+      }
+    }
+    const region = regionAt(player.x, player.z);
+    const rid = region?.id ?? null;
+    if (rid !== this.lastRegion) {
+      // 처음 보는 것(판 시작·이어하기)은 세지 않는다. 그 뒤 지역이 바뀌면 새 지역의 몫만큼 빨리 채운다.
+      if (this.lastRegion !== undefined && region) this.fastFill += region.extraAlive;
+      this.lastRegion = rid;
     }
     // 습격 무리는 상한 위에 잠깐 더해진다. 상한은 습격 무리를 뺀 수로 센다(습격이 평소 무리의 자리를 빼앗지 않게).
     // 밤에는 상한이 조금 오른다(7단계).
-    if (this.refills && this.alive().filter(z => !z.raider).length < this.cap()) {
+    // 10단계: 멀어져 치웠거나 새 지역에 들어서 많이 모자라면 빨리 채운다(처치·밤으로 모자란 것은 예전 빠르기).
+    // 지점은 여전히 화면 밖(spawnMinDist 밖)이다.
+    const short = this.cap(player.x, player.z) - this.alive().filter(z => !z.raider).length;
+    if (short <= 0) this.fastFill = 0;
+    else this.fastFill = Math.min(this.fastFill, short);
+    if (this.refills && short > 0) {
+      const fast = short >= HORDE.refillGap && this.fastFill > 0;
+      // 빨리 채울 때는 남은 느린 시계(20초)를 기다리지 않는다.
+      if (fast) this.respawn = Math.min(this.respawn, HORDE.respawnFast);
       this.respawn -= dt;
-      if (this.respawn <= 0) { this.respawn = HORDE.respawnEvery; this.refill(player.x, player.z, out); }
+      if (this.respawn <= 0) {
+        if (this.refill(player.x, player.z, out) && fast) this.fastFill--;
+        this.respawn = HORDE.respawnEvery; // 아직 빨리 채울 것이 남았으면 다음 프레임에 respawnFast로 줄어든다
+      }
     }
   }
 

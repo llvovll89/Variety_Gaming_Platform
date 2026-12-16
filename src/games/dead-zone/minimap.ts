@@ -3,6 +3,8 @@ import type { Expedition } from './explore';
 import type { Interior } from './indoor';
 import { roomAt, WALL, wallSpans } from './interiors';
 import type { Lootable } from './loot';
+import { REGIONS, WORLD_HALF, type RegionId } from './regions';
+import { EXTRA_LABELS } from './regionWorld';
 import type { World } from './world';
 
 /**
@@ -14,7 +16,8 @@ import type { World } from './world';
  */
 
 const PX = 3;
-const EXTENT = 62;
+/** 바닥 그림이 덮는 범위(10단계: ±150m 월드와 테두리 숲). */
+const EXTENT = WORLD_HALF + 12;
 const SIZE = EXTENT * 2 * PX;
 
 const COLORS = {
@@ -45,7 +48,12 @@ export interface MapExtras {
   structures?: readonly { x: number; z: number; w: number; d: number; broken: boolean }[];
   threats?: readonly { x: number; z: number }[];
   watch?: { x: number; z: number; r: number } | null;
+  /** 들른 지역(10단계): 전체 지도에서 지역 이름 옆에 표시한다. */
+  regions?: ReadonlySet<RegionId>;
 }
+
+/** 위험도 색(10단계): 낮음 → 매우 높음. 지역 이름 옆 작은 막대와 지도 목록이 같이 쓴다. */
+export const RISK_COLOR = ['#8fae7a', '#c9b45a', '#d9a441', '#d0763b', '#d0533b'] as const;
 
 /** 지도에 쓰는 지명과 자리(구역 가운데, 겹치는 큰 구역은 빼고). */
 export const MAP_LABELS: { name: string; x: number; z: number }[] = [
@@ -61,7 +69,8 @@ export const MAP_LABELS: { name: string; x: number; z: number }[] = [
   { name: '사무실', x: 12, z: -41 },
 ];
 
-const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office']);
+const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'booth', 'container', 'tank', 'generator']);
+const VEHICLES = new Set(['car', 'van', 'bus', 'truck']);
 
 export class MapPainter {
   private readonly base: HTMLCanvasElement;
@@ -94,8 +103,13 @@ export class MapPainter {
         if (s.r !== undefined) { g.fillStyle = COLORS.building; g.beginPath(); g.arc(px(s.x), px(s.z), s.r * PX, 0, Math.PI * 2); g.fill(); }
         else rect(s.x, s.z, s.w ?? 1, s.d ?? 1, COLORS.building);
       } else if (s.kind === 'fence' || s.kind === 'wall') rect(s.x, s.z, Math.max(s.w ?? 0.4, 0.5), Math.max(s.d ?? 0.4, 0.5), COLORS.fence);
-      else if (s.kind === 'car' || s.kind === 'van' || s.kind === 'bus') rect(s.x, s.z, s.w ?? 2, s.d ?? 4, COLORS.car);
+      else if (VEHICLES.has(s.kind)) rect(s.x, s.z, s.w ?? 2, s.d ?? 4, COLORS.car);
     }
+    // 지역 둘레(10단계): 옅은 점선 테두리(안개가 걷힌 곳에서만 보인다).
+    g.setLineDash([PX * 2, PX * 2]);
+    g.strokeStyle = 'rgba(217,164,65,.35)'; g.lineWidth = 1.5;
+    for (const r of REGIONS) g.strokeRect(px(r.x - r.w / 2), px(r.z - r.d / 2), r.w * PX, r.d * PX);
+    g.setLineDash([]);
   }
 
   /** 밝혀진 칸만 안개를 걷는다(가장자리는 흐리게). */
@@ -178,11 +192,25 @@ export class MapPainter {
     if (labels) {
       ctx.font = `700 ${12 * dpr}px Pretendard, system-ui, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const lb of MAP_LABELS) {
+      const text = (name: string, x: number, y: number, color: string) => {
+        ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(14,15,13,.85)'; ctx.strokeText(name, x, y);
+        ctx.fillStyle = color; ctx.fillText(name, x, y);
+      };
+      for (const lb of [...MAP_LABELS, ...EXTRA_LABELS]) {
         if (!this.exp.isExplored(lb.x, lb.z)) continue;
         const p = toScreen(lb.x, lb.z);
-        ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(14,15,13,.85)'; ctx.strokeText(lb.name, p.x, p.y);
-        ctx.fillStyle = '#e4e1d6'; ctx.fillText(lb.name, p.x, p.y);
+        text(lb.name, p.x, p.y, '#e4e1d6');
+      }
+      // 지역(10단계): 안개와 상관없이 이름과 위험도(작은 막대 다섯)를 쓴다. 가 본 지역은 밝게, 아직이면 흐리게.
+      ctx.font = `800 ${13 * dpr}px Pretendard, system-ui, sans-serif`;
+      for (const r of REGIONS) {
+        const p = toScreen(r.label.x, r.label.z), seen = extras.regions?.has(r.id) ?? false;
+        text(r.name, p.x, p.y, seen ? '#f1ede0' : 'rgba(228,225,214,.62)');
+        const bw = 5 * dpr, gap = 2 * dpr, y = p.y + 11 * dpr, x0 = p.x - (5 * bw + 4 * gap) / 2;
+        for (let i = 0; i < 5; i++) {
+          ctx.fillStyle = i < r.risk ? RISK_COLOR[r.risk - 1] : 'rgba(228,225,214,.18)';
+          ctx.fillRect(x0 + i * (bw + gap), y, bw, 3 * dpr);
+        }
       }
     }
 

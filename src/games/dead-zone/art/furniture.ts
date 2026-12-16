@@ -380,5 +380,165 @@ export function furniture(g: T.Group, kind: FurnKind, W: number, D: number, v: n
         box(g, W / 2 - 0.03, 0.47, D / 2 - 0.03, (i - 0.5) * W / 2, 0.13 + 0.235 + l * 0.48, (k - 0.5) * D / 2, mat(tones[(i + k + l) % 3], { roughness: 0.95 }));
       break;
     }
+    // ── 10단계: 새 지역 건물의 가구.
+    case 'carLift': {
+      // 정비소 리프트: 기둥 둘과 팔, 들어 올린 녹슨 차체(바퀴 하나 빠졌다), 바닥의 기름 받이.
+      const yellow = mat('#a08a3c', { roughness: 0.6, metalness: 0.3 }), rust = mat(PALETTE.rust, { roughness: 0.9 });
+      for (const sx of [-1, 1]) {
+        box(g, 0.32, 2.6, 0.32, sx * (W / 2 - 0.2), 1.3, 0, yellow);
+        box(g, 0.12, 0.1, D * 0.7, sx * (W / 2 - 0.55), 1.05, 0, steel, false);
+      }
+      const car = mat(PALETTE.car[1], { roughness: 0.6, metalness: 0.25 });
+      box(g, W - 1.0, 0.55, D * 0.85, 0, 1.4, 0, car);
+      box(g, W * 0.45, 0.45, D * 0.7, -0.1, 1.9, 0, mat(PALETTE.interior), false);
+      box(g, W - 1.1, 0.1, D * 0.86, 0, 1.12, 0, rust, false);
+      for (const [x, z] of [[-W / 2 + 0.9, D / 2 - 0.25], [W / 2 - 0.9, D / 2 - 0.25], [-W / 2 + 0.9, -D / 2 + 0.25]] as const)
+        cylinder(g, 0.3, 0.3, 0.22, x, 1.2, z, mat(PALETTE.tire), 10, false).rotation.x = Math.PI / 2;
+      box(g, 1.2, 0.08, 0.7, 0.4, 0.04, 0, mat('#2a2b29', { roughness: 0.3, metalness: 0.4 }), false);
+      break;
+    }
+    case 'tires': {
+      // 타이어 더미: 쌓은 것과 기대 세운 것.
+      const rubber = mat(PALETTE.tire, { roughness: 0.85 });
+      for (let k = 0; k < 4; k++) cylinder(g, 0.33, 0.33, 0.2, -W * 0.2, 0.1 + k * 0.21, 0, rubber, 12);
+      const lean = cylinder(g, 0.33, 0.33, 0.2, W * 0.25, 0.34, 0, rubber, 12); lean.rotation.set(Math.PI / 2, 0, 0.2);
+      break;
+    }
+    case 'seatRow': {
+      // 대기 의자 줄: 쇠 다리 위 플라스틱 의자 서넛, 하나는 부서졌다.
+      const seat = mat(v % 2 ? '#4f5a66' : '#6b5446', { roughness: 0.55 });
+      const n = Math.max(2, Math.round(W / 0.55));
+      box(g, W, 0.06, 0.08, 0, 0.36, 0, steel, false);
+      for (const sx of [-1, 1]) box(g, 0.06, 0.4, D * 0.7, sx * (W / 2 - 0.1), 0.2, 0, steel, false);
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + (i + 0.5) * (W / n);
+        if (i === n - 1 && v % 2 === 0) continue;
+        box(g, W / n - 0.06, 0.05, D * 0.8, x, 0.44, 0, seat);
+        box(g, W / n - 0.06, 0.4, 0.05, x, 0.68, -D * 0.4, seat, false);
+      }
+      break;
+    }
+    case 'carts': {
+      // 쇼핑 카트 줄(겹쳐 밀어 넣었다).
+      const wire = mat('#8d918b', { roughness: 0.4, metalness: 0.6 });
+      const n = Math.max(2, Math.round(D / 0.35));
+      for (let i = 0; i < n; i++) {
+        const z = -D / 2 + 0.4 + i * ((D - 0.8) / Math.max(1, n - 1));
+        box(g, W * 0.85, 0.5, 0.03, 0, 0.75, z, wire, false);
+        box(g, W * 0.85, 0.03, 0.6, 0, 0.5, z + 0.2, wire, false);
+      }
+      for (const sx of [-1, 1]) box(g, 0.03, 0.03, D, sx * W * 0.42, 1.02, 0, wire, false);
+      box(g, W * 0.9, 0.04, 0.05, 0, 1.0, D / 2, mat('#8c3a2e', { roughness: 0.6 }), false);
+      break;
+    }
+    case 'bunk': {
+      // 이층 침대(막사): 쇠틀, 위·아래 매트리스와 군용 담요.
+      const frame = mat('#4b5233', { roughness: 0.6, metalness: 0.35 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.05, 1.7, 0.05, sx * (W / 2 - 0.03), 0.85, sz * (D / 2 - 0.03), frame);
+      for (const y of [0.35, 1.3]) {
+        box(g, W, 0.05, D, 0, y, 0, frame, false);
+        box(g, W - 0.08, 0.14, D - 0.1, 0, y + 0.1, 0, mat('#8a8572', { roughness: 0.95 }));
+        box(g, W - 0.06, 0.04, D * 0.5, 0, y + 0.19, D * 0.18, mat('#4f5638', { roughness: 0.95 }), false);
+      }
+      break;
+    }
+    case 'hospBed': {
+      // 병상: 높은 쇠틀, 머리 판, 흐트러진 시트, 링거대.
+      box(g, W, 0.08, D, 0, 0.55, 0, steel);
+      legs(g, W, D, 0.55, 0.05, steel);
+      box(g, W - 0.06, 0.14, D - 0.08, 0, 0.66, 0, mat('#c9c4b4', { roughness: 0.95 }));
+      box(g, W, 0.5, 0.05, 0, 0.9, -D / 2 + 0.02, mat('#b7b3a6', { roughness: 0.5 }));
+      const sheet = box(g, W - 0.02, 0.05, D * 0.5, 0.05, 0.76, D * 0.15, mat('#9db1b5', { roughness: 0.95 }), false); sheet.rotation.y = 0.12;
+      cylinder(g, 0.015, 0.015, 1.8, W / 2 + 0.15, 0.9, -D / 2 + 0.3, steel, 6, false);
+      box(g, 0.14, 0.22, 0.04, W / 2 + 0.15, 1.65, -D / 2 + 0.3, mat('#d8e0dc', { roughness: 0.3 }), false);
+      break;
+    }
+    case 'curtain': {
+      // 병상 가림막: 천장 레일에 걸린 바랜 천(아래가 들렸다). 밟고 지나가지 못하는 칸막이.
+      box(g, W, 0.03, 0.04, 0, 2.3, 0, steel, false);
+      const cloth = mat(v % 2 ? '#7f9ea0' : '#9aa79a', { roughness: 0.95 });
+      const n = Math.max(2, Math.round(W / 0.5));
+      for (let i = 0; i < n; i++) box(g, W / n + 0.02, 1.9, 0.03, -W / 2 + (i + 0.5) * (W / n), 1.3, (i % 2 ? 0.03 : -0.03), cloth, false);
+      break;
+    }
+    case 'gurney': {
+      // 이동 침대: 바퀴 달린 낮은 틀, 얼룩진 시트.
+      box(g, W, 0.06, D, 0, 0.78, 0, steel);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        box(g, 0.04, 0.72, 0.04, sx * (W / 2 - 0.06), 0.4, sz * (D / 2 - 0.1), steel, false);
+        cylinder(g, 0.05, 0.05, 0.04, sx * (W / 2 - 0.06), 0.05, sz * (D / 2 - 0.1), mat(PALETTE.tire), 8, false).rotation.z = Math.PI / 2;
+      }
+      box(g, W - 0.06, 0.06, D - 0.1, 0, 0.84, 0, mat('#c9c4b4', { roughness: 0.95 }));
+      box(g, W * 0.5, 0.01, D * 0.3, 0.05, 0.875, 0.1, mat('#5a2620', { roughness: 0.9 }), false);
+      break;
+    }
+    case 'wheelchair': {
+      const frame = mat('#6c7274', { roughness: 0.45, metalness: 0.55 });
+      box(g, W * 0.8, 0.05, D * 0.7, 0, 0.48, 0, mat('#2f3236', { roughness: 0.8 }));
+      box(g, W * 0.8, 0.45, 0.05, 0, 0.75, -D * 0.35, mat('#2f3236', { roughness: 0.8 }), false);
+      for (const sx of [-1, 1]) {
+        cylinder(g, 0.28, 0.28, 0.03, sx * W * 0.45, 0.3, -0.05, frame, 14, false).rotation.z = Math.PI / 2;
+        cylinder(g, 0.06, 0.06, 0.03, sx * W * 0.35, 0.06, D * 0.35, frame, 8, false).rotation.z = Math.PI / 2;
+      }
+      break;
+    }
+    case 'mapTable': {
+      // 작전 지도 탁자: 넓은 탁자 위 지도와 핀, 무전기 한 대.
+      legs(g, W, D, 0.8, 0.07, darkWood);
+      box(g, W, 0.05, D, 0, 0.82, 0, mat('#5a5e45', { roughness: 0.8 }));
+      box(g, W * 0.85, 0.005, D * 0.8, 0, 0.85, 0, mat('#c9bf9a', { roughness: 1 }), false);
+      for (let i = 0; i < 6; i++) box(g, 0.03, 0.06, 0.03, -W * 0.3 + (i * 0.37 % 0.6) * W, 0.88, -D * 0.25 + (i * 0.29 % 0.5) * D, mat(i % 2 ? '#8c3a2e' : '#3f5361'), false);
+      box(g, 0.3, 0.14, 0.18, W * 0.32, 0.92, D * 0.25, mat('#3b3f33', { roughness: 0.6 }), false);
+      break;
+    }
+    case 'radioRack': {
+      // 무전기 선반: 철제 선반 칸마다 무전 장비(꺼진 표시창).
+      const olive = mat('#4b5233', { roughness: 0.6, metalness: 0.3 });
+      box(g, W, 1.8, 0.04, 0, 0.9, -D / 2 + 0.02, steel);
+      for (const sx of [-1, 1]) box(g, 0.04, 1.8, D, sx * (W / 2 - 0.02), 0.9, 0, steel);
+      for (let k = 0; k < 3; k++) {
+        box(g, W - 0.06, 0.03, D - 0.04, 0, 0.3 + k * 0.55, 0, steel, false);
+        box(g, W * 0.7, 0.28, D * 0.7, -W * 0.08, 0.46 + k * 0.55, 0, olive);
+        box(g, W * 0.2, 0.08, 0.01, -W * 0.15, 0.5 + k * 0.55, D * 0.36, mat('#2a3a2c', { emissive: '#2a4a2c', emissiveIntensity: 0.2 }), false);
+      }
+      break;
+    }
+    case 'labBench': {
+      // 실험대: 검은 상판, 하부장, 비커·플라스크 몇 개(하나는 깨졌다).
+      box(g, W, 0.86, D - 0.04, 0, 0.43, -0.02, mat('#b9bcb5', { roughness: 0.55 }));
+      box(g, W + 0.04, 0.05, D + 0.04, 0, 0.885, 0, mat('#22262a', { roughness: 0.35 }));
+      const glass = mat('#8fa6a8', { roughness: 0.1, metalness: 0.2 });
+      for (let i = 0; i < 4; i++) cylinder(g, 0.05, 0.06, 0.16 + (i % 2) * 0.08, -W * 0.35 + i * W * 0.22, 0.99 + (i % 2) * 0.04, -D * 0.15, glass, 8, false);
+      box(g, 0.3, 0.012, 0.2, W * 0.3, 0.915, D * 0.15, mat('#5a2620', { roughness: 0.9 }), false);
+      break;
+    }
+    case 'fumeHood': {
+      // 흄 후드: 유리 창을 내린 높은 장, 위로 배기관.
+      box(g, W, 0.9, D, 0, 0.45, 0, mat('#b9bcb5', { roughness: 0.55 }));
+      box(g, W, 1.1, 0.06, 0, 1.45, -D / 2 + 0.03, mat('#c9ccc5', { roughness: 0.5 }));
+      for (const sx of [-1, 1]) box(g, 0.06, 1.1, D, sx * (W / 2 - 0.03), 1.45, 0, mat('#c9ccc5', { roughness: 0.5 }));
+      box(g, W, 0.25, D, 0, 2.1, 0, mat('#a9aca5', { roughness: 0.5 }));
+      box(g, W - 0.1, 0.7, 0.02, 0, 1.25, D / 2 - 0.05, mat(PALETTE.glass, { roughness: 0.1, metalness: 0.3 }), false);
+      cylinder(g, 0.14, 0.14, 0.5, 0, 2.45, -D * 0.1, steel, 10, false);
+      break;
+    }
+    case 'serverRack': {
+      // 서버 선반: 검은 장 셋, 앞면의 꺼진 표시등 띠.
+      const black = mat('#24272a', { roughness: 0.5, metalness: 0.3 });
+      box(g, W, 2.0, D, 0, 1.0, 0, black);
+      const n = Math.max(1, Math.round(W / 0.6));
+      for (let i = 0; i < n; i++) for (let k = 0; k < 8; k++)
+        box(g, W / n - 0.1, 0.12, 0.01, -W / 2 + (i + 0.5) * (W / n), 0.3 + k * 0.2, D / 2 + 0.005, mat(k % 3 ? '#3b3f43' : '#4f6a4f', { roughness: 0.4 }), false);
+      break;
+    }
+    case 'decon': {
+      // 제독 샤워 칸: 바닥 배수판과 위의 샤워 꼭지, 노란 경고 띠.
+      box(g, W, 0.06, D, 0, 0.03, 0, mat('#8d918b', { roughness: 0.4, metalness: 0.5 }));
+      for (const sx of [-1, 1]) box(g, 0.06, 2.2, 0.06, sx * (W / 2 - 0.03), 1.1, -D / 2 + 0.03, steel, false);
+      box(g, W, 0.06, 0.06, 0, 2.2, -D / 2 + 0.03, steel, false);
+      cylinder(g, 0.12, 0.08, 0.08, 0, 2.1, -D * 0.1, steel, 10, false);
+      box(g, W, 0.1, 0.01, 0, 0.12, D / 2, mat('#b49a3a', { roughness: 0.6 }), false);
+      break;
+    }
   }
 }

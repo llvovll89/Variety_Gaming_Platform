@@ -15,7 +15,9 @@ export function vehicle(g: T.Group, s: Solid) {
   g.add(body);
   const L = Math.max(w, d), W = Math.min(w, d);
   body.rotation.y = (w > d ? 0 : Math.PI / 2) + (Math.cos(s.rot ?? 0) < 0 ? Math.PI : 0) + (s.skew ?? 0);
-  const paint = mat(kind === 'bus' ? '#a48e52' : PALETTE.car[v % PALETTE.car.length], { roughness: 0.6, metalness: 0.25 });
+  // 10단계: 승합차 변형 1은 구급차, 2는 캠핑카(뒷문 뒤질 곳의 색과 같은 칠).
+  const ambulance = kind === 'van' && v === 1, camper = kind === 'van' && v === 2;
+  const paint = mat(kind === 'bus' ? '#a48e52' : ambulance ? PALETTE.car[6] : camper ? PALETTE.car[8] : PALETTE.car[v % 6], { roughness: 0.6, metalness: 0.25 });
   const dark = mat('#2a2b29', { roughness: 0.8 });
   const glass = mat(PALETTE.glass, { roughness: 0.15, metalness: 0.4 });
   const broken = v % 3 === 1;
@@ -79,6 +81,22 @@ export function vehicle(g: T.Group, s: Solid) {
   if (crashed) {
     const hood = box(body, 1.1, 0.06, W - 0.1, h - 0.55, 1.04, 0, paint);
     hood.rotation.z = -0.32;
+  }
+  if (ambulance) {
+    // 구급차(10단계): 옆면 붉은 띠와 십자, 지붕 경광등(꺼졌다).
+    const red = mat('#8c2f26', { roughness: 0.6 });
+    for (const sz of [-1, 1]) {
+      box(body, L * 0.9, 0.16, 0.02, -0.1, 1.0, sz * (W / 2 + 0.008), red, false);
+      box(body, 0.5, 0.14, 0.02, -L * 0.18, 1.55, sz * (W / 2 + 0.01), red, false);
+      box(body, 0.14, 0.5, 0.02, -L * 0.18, 1.55, sz * (W / 2 + 0.01), red, false);
+    }
+    box(body, 0.3, 0.12, W * 0.7, h - 1.25, 2.12, 0, mat('#7a1f1c', { roughness: 0.3 }), false);
+  }
+  if (camper) {
+    // 캠핑카(10단계): 지붕 위 짐칸과 옆 창 줄, 접힌 차양.
+    box(body, L * 0.5, 0.3, W * 0.8, -L * 0.15, 2.2, 0, mat('#5a5346', { roughness: 0.8 }));
+    for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) box(body, 0.6, 0.4, 0.03, -h + 0.9 + i * 1.0, 1.55, sz * (W / 2 + 0.01), mat(PALETTE.glass, { roughness: 0.2, metalness: 0.3 }), false);
+    box(body, L * 0.55, 0.12, 0.2, -L * 0.1, 2.0, W / 2 + 0.1, mat('#6b5a3e', { roughness: 0.9 }), false);
   }
   // 경찰차(8단계): 검은 문짝 띠, 지붕의 경광등(빨강·파랑, 꺼져 있다), 앞 범퍼 보호대.
   if (kind === 'car' && v === 5) {

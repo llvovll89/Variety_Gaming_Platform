@@ -146,7 +146,10 @@ export class Interior implements StructureHost {
       const roll = rand(), kindRoll = rand();
       if (sp.night && night < 0.5) continue;
       if (sp.chance !== undefined && roll > sp.chance) continue;
-      const kind = sp.runner !== undefined && kindRoll < sp.runner ? 'runner' : 'walker';
+      // 방호복 감염자(10단계)를 먼저 굴리고, 아니면 러너, 아니면 감염자. 같은 난수 하나를 나눠 쓴다(옛 건물은 armored가
+      // 없어 9단계와 같은 결과가 나온다).
+      const armored = sp.armored ?? 0;
+      const kind = kindRoll < armored ? 'armored' : sp.runner !== undefined && kindRoll - armored < sp.runner * (1 - armored) ? 'runner' : 'walker';
       this.horde.place(kind, this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
     }
   }
@@ -396,19 +399,33 @@ export class Indoors {
   }
 }
 
-/** 드나드는 중(9단계): 문이 열리고(openTime) 화면이 어두워지는(fade) 사이에 자리를 옮기고, 밝아지면 끝난다. */
-export interface Transition { it: Interior; entering: boolean; t: number; swapped: boolean }
-/** 한 프레임에 할 일: 자리를 옮길 때인가(swap), 끝났는가(done), 쓰러져 그만두었는가(cancelled), 화면 어둡기(fade). */
-export interface TransitionStep { swap: boolean; done: boolean; cancelled: boolean; fade: number }
+/**
+ * 드나드는 중(9단계): 문이 열리고(openTime) 화면이 어두워지는(fade) 사이에 자리를 옮기고, 밝아지면 끝난다.
+ * wait(10단계): 실내 그림을 기다리며 어두운 화면에 머문 시간.
+ */
+export interface Transition { it: Interior; entering: boolean; t: number; swapped: boolean; wait?: number }
+/**
+ * 한 프레임에 할 일: 자리를 옮길 때인가(swap), 끝났는가(done), 그만두었는가(cancelled: 쓰러졌거나 실내 그림이 오지 않았다),
+ * 화면 어둡기(fade), 실내 그림을 기다리는 중인가(waiting), 기다리다 그만두었는가(timedOut).
+ */
+export interface TransitionStep { swap: boolean; done: boolean; cancelled: boolean; fade: number; waiting?: boolean; timedOut?: boolean }
 
 /**
  * 드나들기 한 프레임. 쓰러지면(dead) 그 자리에서 그만둔다: 아직 자리를 옮기지 않았으면 옮기지 않고(쓰러진 몸이
  * 문 너머로 가지 않는다), 이미 옮겼으면 거기 그대로 둔다. 어둡게 하던 화면은 바로 걷는다.
  */
-export function stepTransition(tr: Transition, dt: number, dead: boolean): TransitionStep {
+export function stepTransition(tr: Transition, dt: number, dead: boolean, ready = true): TransitionStep {
   if (dead) return { swap: false, done: true, cancelled: true, fade: 0 };
   tr.t += dt;
   const o = INDOOR.openTime, f = INDOOR.fade;
+  // 10단계: 들어갈 때 실내 그림(따로 묶인 모듈)이 아직 오지 않았으면, 다 어두워진 화면에서 자리를 옮기지 않고 기다린다.
+  // INDOOR.loadWait를 넘으면 들어가기를 그만둔다(자리는 그대로 바깥, 화면은 바로 걷는다).
+  if (tr.entering && !tr.swapped && !ready && tr.t >= o + f) {
+    tr.wait = (tr.wait ?? 0) + Math.max(0, tr.t - (o + f));
+    tr.t = o + f;
+    if (tr.wait > INDOOR.loadWait) return { swap: false, done: true, cancelled: true, fade: 0, timedOut: true };
+    return { swap: false, done: false, cancelled: false, fade: 1, waiting: true };
+  }
   const swap = !tr.swapped && tr.t >= o + f;
   if (swap) tr.swapped = true;
   const done = tr.t >= o + 2 * f;

@@ -10,7 +10,7 @@ const G = await loadBundle(`
   export { meta } from './src/games/dead-zone/meta.ts';
   export * from './src/games/dead-zone/loot.ts';
   export * from './src/games/dead-zone/explore.ts';
-  export { ALL_LOOTABLES } from './src/games/dead-zone/interiors.ts';
+  export { ALL_LOOTABLES, OUTDOOR_LOOTABLES } from './src/games/dead-zone/interiors.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
 `);
 
@@ -209,7 +209,7 @@ test('every place to search can be walked to from the shelter and reached by han
       queue.push([a, b]);
     }
   }
-  for (const l of G.LOOTABLES) {
+  for (const l of G.OUTDOOR_LOOTABLES) {
     let ok = false;
     for (let i = 0; i < n && !ok; i++) for (let j = 0; j < n && !ok; j++) {
       if (!seen[idx(i, j)]) continue;
@@ -222,10 +222,12 @@ test('every place to search can be walked to from the shelter and reached by han
 });
 
 test('the things you search do not sit inside walls, cars or each other', () => {
-  const ids = new Set(G.LOOTABLES.map(l => l.id));
-  assert.equal(ids.size, G.LOOTABLES.length, 'ids are unique');
+  // 10단계: 바깥 뒤질 곳은 동네(LOOTABLES)와 지역(REGION_LOOTABLES)을 합친 OUTDOOR_LOOTABLES.
+  const outdoor = G.OUTDOOR_LOOTABLES;
+  const ids = new Set(outdoor.map(l => l.id));
+  assert.equal(ids.size, outdoor.length, 'ids are unique');
   const bodies = world.solids.filter(s => s.kind === 'loot');
-  assert.equal(bodies.length, G.LOOTABLES.filter(l => l.solid).length, 'solid ones block the way');
+  assert.equal(bodies.length, outdoor.filter(l => l.solid).length, 'solid ones block the way');
   for (const b of bodies) for (const s of world.solids) {
     if (s === b) continue;
     const ex = s.r ?? (s.w ?? 0) / 2, ez = s.r ?? (s.d ?? 0) / 2;
@@ -234,7 +236,7 @@ test('the things you search do not sit inside walls, cars or each other', () => 
   }
   assert.ok(!world.solids.some(s => s.kind === 'loot' && inside(s, world.spawn.x, world.spawn.z, G.PLAYER.radius + 0.5)));
   // 흩어 놓은 나무·바위와 바닥 장식이 뒤질 물건(바닥의 가방 포함) 위에 얹히지 않는다.
-  for (const l of G.LOOTABLES) {
+  for (const l of outdoor) {
     const on = (x, z) => Math.abs(x - l.x) < l.w / 2 + 0.2 && Math.abs(z - l.z) < l.d / 2 + 0.2;
     assert.ok(!world.solids.some(s => ['tree', 'pine', 'rock'].includes(s.kind) && Math.abs(s.x - l.x) < l.w / 2 + (s.r ?? 0) && Math.abs(s.z - l.z) < l.d / 2 + (s.r ?? 0)), `${l.id} is clear of trees`);
     assert.ok(!world.decals.some(d => on(d.x, d.z)), `${l.id} has no clutter on it`);

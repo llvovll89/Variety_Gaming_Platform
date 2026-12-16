@@ -69,8 +69,8 @@ function walkable(it, margin = 0) {
 /** 걸어 닿는 칸 중 거기서 손이 닿는 곳이 있는가(거리, 그리고 벽·가구·닫힌 문 너머가 아닌지). */
 const reachable = (cells, l, it) => cells.some(c => boxDist(c.x, c.z, l) <= G.INTERACT.reach - 0.02 && (!it || it.canReach(c.x, c.z, l)));
 
-test('들어갈 수 있는 건물은 다섯 채, 실내는 서로와 바깥 동네에서 멀리 떨어져 있다', () => {
-  assert.deepEqual([...G.BUILDING_IDS].sort(), ['house', 'office', 'pharmacy', 'store', 'warehouse']);
+test('들어갈 수 있는 건물은 동네 다섯 채와 새 지역 일곱 채, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
+  assert.deepEqual([...G.BUILDING_IDS].sort(), ['barracks', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'office', 'pharmacy', 'police', 'store', 'warehouse']);
   for (const b of G.BUILDINGS) {
     assert.equal(b.doors.filter(d => d.entrance).length, 1, `${b.id}: 출입문은 하나`);
     // 실내는 바깥 세상 밖(카메라 먼 평면 220m 너머가 아니어도 서로 겹치지 않고, 동네 가장자리 바깥).
@@ -96,7 +96,7 @@ test('바깥 출입문: 문 앞 자리는 비어 있고, 문 앞에서만 닿으
     // 건물 벽 바로 안쪽(북쪽)에서는 닿지 않는다.
     assert.equal(G.exteriorDoorAt(b.door.x, b.door.z - 0.4, G.INDOOR.reach), null, `${b.id}: 벽 너머`);
     // 출입문 앞에 그 건물(바깥 모양)이 서 있다.
-    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office'].includes(o.kind)
+    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab'].includes(o.kind)
       && Math.abs(o.x - b.door.x) <= (o.w ?? 0) / 2 + 0.01 && Math.abs(b.door.z - (o.z + (o.d ?? 0) / 2)) < 0.1);
     assert.ok(solid, `${b.id}: 문이 건물 남쪽 벽에 붙어 있다`);
   }
@@ -186,9 +186,10 @@ test('열쇠 사슬: 동네를 돌며 얻은 열쇠로 모든 건물·방의 뒤
         else if (bag.has(e.def.key)) { it.unlock(e.def.id, [{ item: e.def.key, n: 1 }]); changed = true; order.push(e.def.id); }
         else continue;
       }
-      // 안의 닫힌 문은 열고, 잠긴 문은 열쇠가 있으면 연다.
+      // 안의 닫힌 문은 열고, 잠긴 문은 열쇠가 있으면 연다. 사슬 감긴 문(10단계: 안에도 있다)은 부순다.
       for (const d of it.doors.values()) {
         if (d.state === 'closed') { it.toggle(d.def.id, []); changed = true; }
+        if (d.state === 'locked' && d.def.kind === 'breakable') { it.force(d.def.id); changed = true; }
         if (d.state === 'locked' && d.def.kind === 'locked' && bag.has(d.def.key)) { it.unlock(d.def.id, [{ item: d.def.key, n: 1 }]); changed = true; order.push(d.def.id); }
       }
       const cells = walkable(it);
@@ -201,12 +202,15 @@ test('열쇠 사슬: 동네를 돌며 얻은 열쇠로 모든 건물·방의 뒤
     }
     if (!changed) break;
   }
-  assert.deepEqual([...opened].sort(), [...G.BUILDING_IDS].sort(), '다섯 채 모두 들어간다');
+  assert.deepEqual([...opened].sort(), [...G.BUILDING_IDS].sort(), '모든 건물에 들어간다');
   const missing = G.INTERIOR_LOOTABLES.filter(l => !got.has(l.id)).map(l => l.id);
   assert.deepEqual(missing, [], '손이 닿지 않는 뒤질 곳이 없다');
-  // 열쇠로 여는 문 넷이 모두 열린다(집 주방 서랍 → 안방 협탁 → 편의점 창고 → 사물함 → 소장실, 약국 열쇠는 사무실 안내 데스크).
-  assert.deepEqual([...order].sort(), ['house-bed', 'office-boss', 'pharm-front', 'store-stock']);
+  // 열쇠로 여는 문이 모두 열린다(집 주방 서랍 → 안방 협탁 → 편의점 창고 → 사물함 → 소장실, 약국 열쇠는 사무실 안내 데스크).
+  // 10단계: 경찰서 유치장 → 무기고, 병원 약제실, 마트 창고, 군 지휘실 → 무기고, 연구시설 통제실·보관실(카드는 군 지휘실).
+  assert.deepEqual([...order].sort(), ['bar-arms', 'bar-command', 'hosp-pharm', 'house-bed', 'lab-control', 'lab-vault', 'mart-stock', 'office-boss', 'pharm-front', 'police-armory', 'police-cell2', 'store-stock']);
   assert.ok(order.indexOf('house-bed') < order.indexOf('store-stock') && order.indexOf('store-stock') < order.indexOf('office-boss'));
+  assert.ok(order.indexOf('police-cell2') < order.indexOf('police-armory'), '유치장 2호의 짐가방에서 무기고 열쇠');
+  assert.ok(order.indexOf('bar-command') < order.indexOf('bar-arms') && order.indexOf('bar-command') < order.indexOf('lab-vault'), '지휘실 책상에서 무기고 열쇠와 연구소 출입 카드');
   // 열쇠는 그 문 뒤에 있지 않다.
   for (const b of G.BUILDINGS) for (const d of b.doors) if (d.key) {
     const src = G.keySource(d.key);
@@ -335,7 +339,7 @@ test('실내 총소리는 건물마다의 울림으로 더 멀리 퍼지고, 실
   assert.equal(it.horde.kills, 0);
 });
 
-test('세이브 v5: 건물 안에서 저장하면 건물·자리·방향·문·실내 좀비·들른 방이 그대로 돌아온다', () => {
+test('세이브(9단계부터): 건물 안에서 저장하면 건물·자리·방향·문·실내 좀비·들른 방이 그대로 돌아온다', () => {
   const seed = 31;
   const exp = new G.Expedition(G.ALL_LOOTABLES, seed, world.half);
   const horde = new G.Horde(world, grid, nav, G.hordeSeed(seed));
@@ -351,7 +355,7 @@ test('세이브 v5: 건물 안에서 저장하면 건물·자리·방향·문·�
   const zs = it.horde.alive().map(z => ({ id: z.id, x: z.x, z: z.z, health: z.health }));
   const data = G.makeSave({ seed, player, bag: exp.bag, eq, quick: G.newQuickSlots(eq), exp, horde, shelter, played: 5, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed), indoors }, 1000);
   assert.ok(data);
-  assert.equal(data.version, 5);
+  assert.equal(data.version, G.SAVE_VERSION);
   assert.deepEqual({ x: data.player.x, z: data.player.z }, it.def.door.stand, '플레이어 자리는 바깥(문 앞)에 적는다');
   assert.equal(data.indoor.inside.id, 'house');
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
@@ -476,7 +480,7 @@ test('손은 벽·닫힌 문 너머로 닿지 않는다: 잠긴 안방 서랍장
   assert.equal(ins.canReach(0, 0, { x: 0.5, z: 0, w: 0.2, d: 0.2 }), true);
 });
 
-test('다섯 채 어디서도 벽·닫힌 문 너머 다른 방의 뒤질 곳·문에 손이 닿지 않는다(처음 문 상태)', () => {
+test('어느 건물에서도 벽·닫힌 문 너머 다른 방의 뒤질 곳·문에 손이 닿지 않는다(처음 문 상태)', () => {
   const ins = new G.Indoors(world, new G.Horde(world, grid, nav, 42), 42);
   for (const it of ins.list.values()) {
     const b = it.def;
@@ -627,6 +631,34 @@ test('드나드는 중에 쓰러지면 그 자리에서 그만둔다: 자리를 
   const after = run(o + f + 0.05);
   assert.equal(after.swaps, 1); assert.equal(after.cancelled, true); assert.equal(after.ins.active?.def.id, 'house');
   assert.ok(G.insideBuilding('house', after.p.x, after.p.z));
+});
+
+test('실내 그림(따로 묶인 모듈)이 늦으면 어두운 화면에서 기다렸다 들어가고, 너무 늦으면 바깥에서 그만둔다(10단계)', () => {
+  const o = G.INDOOR.openTime, f = G.INDOOR.fade, dt = 1 / 60;
+  const fresh = () => { const it = new G.Indoors(world, new G.Horde(world, grid, nav, 48), 48).get('house'); return { it, entering: true, t: 0, swapped: false }; };
+  // 1.5초 늦게 온다: 그동안 화면은 다 어둡고 자리를 옮기지 않는다. 온 뒤에 한 번 옮기고, 남은 밝아지기를 마친다.
+  const tr = fresh();
+  let swapAt = -1, waited = 0, t = 0, done = false;
+  for (; t < 5 && !done; t += dt) {
+    const st = G.stepTransition(tr, dt, false, t >= 1.5);
+    if (st.waiting) { waited++; assert.equal(st.fade, 1); assert.equal(st.swap, false); }
+    if (st.swap) swapAt = t;
+    done = st.done;
+    assert.equal(st.cancelled, false);
+  }
+  assert.ok(waited > 0, '기다렸다');
+  assert.ok(swapAt >= 1.5 && swapAt < 1.5 + 2 * dt, `온 뒤 바로 옮긴다 · ${swapAt}`);
+  assert.ok(done && t < 1.5 + f + 0.1, '옮긴 뒤 밝아지기만 남는다');
+  // 끝내 오지 않는다: loadWait를 넘으면 그만두고(옮기지 않음) 화면을 바로 걷는다.
+  const tr2 = fresh();
+  let last = null;
+  for (let s = 0; s < o + f + G.INDOOR.loadWait + 1; s += dt) { last = G.stepTransition(tr2, dt, false, false); assert.equal(last.swap, false); if (last.done) break; }
+  assert.equal(last.done, true); assert.equal(last.cancelled, true); assert.equal(last.timedOut, true); assert.equal(last.fade, 0);
+  // 나갈 때는 기다리지 않는다(실내 그림이 필요 없다).
+  const out = { ...fresh(), entering: false };
+  let outSwap = false;
+  for (let s = 0; s < o + 2 * f + 0.1; s += dt) { const st = G.stepTransition(out, dt, false, false); if (st.swap) outSwap = true; assert.ok(!st.waiting); }
+  assert.ok(outSwap);
 });
 
 test('따라 들어온 좀비는 출입구가 있는 방을 구역으로 삼고, 잠긴 방 문 앞을 서성이지 않는다', () => {

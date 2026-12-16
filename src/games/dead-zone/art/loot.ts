@@ -491,6 +491,77 @@ function build(kind: LootKind, W: number, D: number, tx: BuildingTextures, locke
       const bent = cylinder(open, 0.035, 0.035, W * 0.6, -0.2, 0.06, D * 0.25, metal, 7, false); bent.rotation.set(0, 1.1, Math.PI / 2);
       return { closed, open, top: 0.45 };
     }
+    case 'gunrack': {
+      // 총기 보관함(10단계): 철망 문을 단 철제 장, 안에 세워 둔 총 실루엣. 뒤지면 문이 열리고 총대 대부분이 비었다.
+      const h = 1.9, body = mat('#4d5254', { roughness: 0.5, metalness: 0.45 }), mesh = mat('#8a8f8c', { roughness: 0.4, metalness: 0.6 });
+      const gun = mat('#1f2224', { roughness: 0.5, metalness: 0.4 }), stock = mat('#4a3a2c', { roughness: 0.8 });
+      both(g => {
+        box(g, W, h, 0.04, 0, h / 2, -D / 2 + 0.02, body);
+        for (const s of [-1, 1]) box(g, 0.04, h, D, s * (W / 2 - 0.02), h / 2, 0, body);
+        box(g, W, 0.05, D, 0, h - 0.025, 0, body);
+        box(g, W, 0.3, D, 0, 0.15, 0, body);
+        box(g, W - 0.1, 0.05, D * 0.6, 0, 0.32, -0.05, mat('#2c3133', { roughness: 0.8 }), false);
+      });
+      const n = Math.max(3, Math.floor(W / 0.16));
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + 0.12 + i * ((W - 0.24) / Math.max(1, n - 1));
+        const put = (g: T.Group) => { box(g, 0.05, 1.05, 0.05, x, 0.9, -0.05, gun, false); box(g, 0.07, 0.32, 0.1, x, 0.5, -0.04, stock, false); };
+        put(closed);
+        if (i === n - 1) put(open);
+      }
+      for (let k = 0; k < 7; k++) box(closed, W - 0.06, 0.012, 0.012, 0, 0.4 + k * 0.22, D / 2 - 0.01, mesh, false);
+      for (let k = 0; k < 5; k++) box(closed, 0.012, h - 0.4, 0.012, -W / 2 + 0.04 + k * ((W - 0.08) / 4), 0.2 + (h - 0.4) / 2, D / 2 - 0.01, mesh, false);
+      if (locked) box(closed, 0.1, 0.14, 0.05, W / 2 - 0.1, 1.0, D / 2 + 0.02, mat('#8a7a3a', { roughness: 0.4, metalness: 0.6 }), false);
+      const door = new T.Group();
+      for (let k = 0; k < 7; k++) box(door, W - 0.06, 0.012, 0.012, W / 2, 0.2 + k * 0.22, 0, mesh, false);
+      box(door, 0.03, h - 0.4, 0.03, 0.02, (h - 0.4) / 2, 0, body, false);
+      box(door, 0.03, h - 0.4, 0.03, W - 0.06, (h - 0.4) / 2, 0, body, false);
+      const pivot = new T.Group(); pivot.position.set(-W / 2 + 0.03, 0.3, D / 2 - 0.01); pivot.rotation.y = -1.7; pivot.add(door); open.add(pivot);
+      return { closed, open, top: h };
+    }
+    case 'medcab': {
+      // 의약품 장(10단계): 흰 철제 장에 붉은 십자, 유리문 둘. 칸마다 상자와 약병. 뒤지면 문이 열리고 거의 비었다.
+      const h = 1.85, body = mat('#c9c8bf', { roughness: 0.45, metalness: 0.2 }), glass = mat(PALETTE.glass, { roughness: 0.12, metalness: 0.35 });
+      both(g => {
+        box(g, W, h, 0.03, 0, h / 2, -D / 2 + 0.015, body);
+        for (const s of [-1, 1]) box(g, 0.03, h, D, s * (W / 2 - 0.015), h / 2, 0, body);
+        box(g, W, 0.04, D, 0, h - 0.02, 0, body);
+        box(g, W, 0.45, D - 0.03, 0, 0.225, 0.015, body);
+        for (const y of [0.85, 1.3]) box(g, W - 0.06, 0.02, D - 0.05, 0, y, 0, body, false);
+        box(g, 0.22, 0.06, 0.01, 0, 0.26, D / 2 + 0.01, mat('#a8322a', { roughness: 0.6 }), false);
+        box(g, 0.06, 0.22, 0.01, 0, 0.26, D / 2 + 0.01, mat('#a8322a', { roughness: 0.6 }), false);
+      });
+      const goods = ['#e0dccf', '#d8d2c0', '#9cb6c5', '#c9a99a', '#b8c4a8'];
+      for (let y = 0; y < 3; y++) for (let i = 0; i < Math.floor(W / 0.2); i++) {
+        const m = mat(goods[(i + y) % 5], { roughness: 0.6 });
+        box(closed, 0.14, 0.16, 0.16, -W / 2 + 0.15 + i * 0.2, 0.55 + y * 0.45, -0.02, m, false);
+        if ((i + y * 2) % 4 === 0) box(open, 0.14, 0.16, 0.16, -W / 2 + 0.15 + i * 0.2, 0.55 + y * 0.45, -0.02, m, false);
+      }
+      for (const s of [-1, 1]) {
+        box(closed, W / 2 - 0.03, h - 0.5, 0.02, s * W / 4, 0.45 + (h - 0.47) / 2, D / 2 - 0.01, glass, false);
+        hinged(open, [s * W / 2, 0.47, D / 2 - 0.01], [0, s * 1.6, 0], W / 2 - 0.03, h - 0.5, 0.02, [-s * (W / 4 - 0.015), (h - 0.5) / 2, 0], glass, false);
+      }
+      if (locked) box(closed, 0.08, 0.12, 0.04, 0, 1.1, D / 2 + 0.02, mat('#8a7a3a', { roughness: 0.4, metalness: 0.6 }), false);
+      box(open, 0.16, 0.05, 0.22, 0.15, 0.03, D / 2 + 0.3, mat(goods[0], { roughness: 0.6 }), false).rotation.y = 0.6;
+      return { closed, open, top: h };
+    }
+    case 'canrack': {
+      // 기름통 선반(10단계): 철제 선반 두 칸에 붉은 휘발유 통. 뒤지면 통이 하나 남는다.
+      const h = 1.25, frame = mat('#6c7274', { roughness: 0.55, metalness: 0.45 }), red = mat('#7d2e25', { roughness: 0.55, metalness: 0.3 });
+      both(g => {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.04, h, 0.04, sx * (W / 2 - 0.02), h / 2, sz * (D / 2 - 0.02), frame);
+        for (const y of [0.08, 0.62, h - 0.02]) box(g, W, 0.03, D, 0, y, 0, frame, false);
+        box(g, W * 0.4, 0.12, 0.01, 0, h - 0.12, D / 2 + 0.01, mat('#b49a3a', { roughness: 0.6 }), false);
+      });
+      const n = Math.max(2, Math.floor(W / 0.32));
+      for (const y of [0.1, 0.64]) for (let i = 0; i < n; i++) {
+        const x = -W / 2 + 0.2 + i * ((W - 0.4) / Math.max(1, n - 1));
+        const can = (g: T.Group) => { box(g, 0.26, 0.4, 0.16, x, y + 0.2, 0, red); box(g, 0.05, 0.08, 0.05, x + 0.08, y + 0.44, 0, mat('#3a3b37', { metalness: 0.4 }), false); };
+        can(closed);
+        if (y === 0.1 && i === 0) can(open);
+      }
+      return { closed, open, top: h };
+    }
     case 'drop': {
       // 쓰러진 좀비가 떨어뜨린 것: 때 묻은 천 가방 하나와 굴러 나온 깡통.
       const canvas = mat('#5d5440', { roughness: 0.95 }), strap = mat('#2d2a24', { roughness: 0.9 });

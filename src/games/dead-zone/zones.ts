@@ -1,4 +1,5 @@
 import { buildingAt, roomAt } from './interiors';
+import { regionAt, TOWN_HALF } from './regions';
 
 /**
  * HUD에 띄우는 지명. 위에서부터 처음 맞는 칸의 이름을 쓴다(좁은 곳을 먼저 적는다).
@@ -29,10 +30,31 @@ const ELSEWHERE = '주택가';
 export const EXPLORE_ZONES: readonly string[] = [...ZONES.map(z => z.name), FOREST];
 export const TOWER_ZONE = '물탱크 탑 아래';
 
+/**
+ * 동네 밖(10단계). 지역(regions.ts) 이름이 먼저고, 큰길이 이어진 국도와 농가, 나머지는 바깥 숲이다.
+ * 지역은 둘러본 구역(EXPLORE_ZONES, 업적)과 따로 세고(들른 지역), 이 이름들은 구역 업적에 들지 않는다.
+ */
+const TOWN_EDGE = TOWN_HALF + 7;
+const OUTER: Zone[] = [
+  { name: '농가', x: -104, z: 94, w: 44, d: 34 },
+  { name: '동쪽 국도', x: 104, z: 0, w: 94, d: 12 },
+  { name: '서쪽 국도', x: -104, z: 0, w: 94, d: 12 },
+  { name: '북쪽 국도', x: 0, z: -104, w: 12, d: 94 },
+  { name: '남쪽 국도', x: 0, z: 104, w: 12, d: 94 },
+  { name: '연구소 가는 길', x: 48, z: -90, w: 90, d: 10 },
+  { name: '군 진입로', x: 42, z: 128, w: 78, d: 10 },
+];
+export const OUTER_FOREST = '바깥 숲';
+
 /** 건물 안(9단계)이면 "건물 · 방"(둘러본 구역으로 세지 않는다). */
 export function zoneAt(x: number, z: number): string {
   const b = buildingAt(x, z);
   if (b) { const r = roomAt(b, x, z); return r ? `${b.name} · ${r.name}` : b.name; }
+  if (Math.abs(x) > TOWN_EDGE || Math.abs(z) > TOWN_EDGE) {
+    const reg = regionAt(x, z);
+    if (reg) return reg.name;
+    return OUTER.find(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)?.name ?? OUTER_FOREST;
+  }
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return FOREST;
   return ZONES.find(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)?.name ?? ELSEWHERE;
 }

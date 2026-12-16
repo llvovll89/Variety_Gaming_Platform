@@ -1,13 +1,21 @@
 import * as T from 'three';
 import { CAMERA, INDOOR } from './config';
+import { TOWN_HALF } from './regions';
 import type { Player } from './engine';
 import type { GunId } from './guns';
 import type { ShotTrace } from './horde';
 import { dressSurvivor, makeSurvivor, MUZZLE, poseSurvivor, type HeldId, type HoldPose, type Survivor } from './survivor';
 import { BED, type Solid, type World } from './world';
+import type { Roof } from './regionWorld';
+import { Chunks } from './art/chunks';
+import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generator, picnic, pump, regionBuilding, REGION_BUILDING_KINDS, roofMesh, signpost, tank, tent, truck } from './art/regionArt';
 import type { Light } from './daynight';
 import { buildingTextures, house, office, shed, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
-import { ExteriorDoors, InteriorView } from './art/interior';
+import { ExteriorDoors } from './art/interior';
+import type { InteriorView } from './art/interiorView';
+
+/** 실내 그림 모듈(10단계 코드 분할: 첫 묶음에서 빼고 판을 시작한 뒤 불러 둔다). */
+type InteriorArt = typeof import('./art/interiorView');
 import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
 import type { Indoors } from './indoor';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
@@ -26,8 +34,8 @@ import type { Zombie } from './zombies';
 /** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
-/** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체. */
-const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office']);
+/** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS]);
 
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
@@ -70,7 +78,16 @@ export class DeadZoneScene {
   /** 화면 흔들림의 세기(m)와 시계. */
   private shakeAmount = 0;
   private time = 0;
-  private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number }[] = [];
+  /** cover: 밑에 들어서면 흐려지는 지붕(10단계 주유소 캐노피·진료 천막)의 반폭·반깊이. */
+  private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number; cover?: { hw: number; hd: number } }[] = [];
+  /**
+   * 바깥 월드(10단계): 건물 안에 있는 동안은 통째로 감춘다(그림자·컬링 계산에서도 빠진다). 땅·건물·나무·소품은
+   * 칸(chunks)마다 묶어 초점에서 먼 칸을 감춘다. 안개 배율은 지역(캠핑장 숲·연구시설)에 들어서면 천천히 바뀐다.
+   */
+  private readonly outdoor = new T.Group();
+  private readonly chunks: Chunks;
+  private fogScale = 1;
+  private fogTarget = 1;
   /**
    * 건물 안(9단계): 건물마다 처음 들어갈 때 지어 두는 실내 그림, 지금 보이는 것, 바깥 출입문 문짝들, 실내등을 맡는
    * 점광원 셋(늘 장면에 두고 세기만 바꾼다), 실내 카메라의 내려다보는 각도(부드럽게 바뀐다).
@@ -78,6 +95,15 @@ export class DeadZoneScene {
   private readonly tx: BuildingTextures;
   private readonly views = new Map<BuildingId, InteriorView>();
   private view: InteriorView | null = null;
+  /** 들어가 있는 건물(실내 그림이 아직 오지 않았어도 카메라·빛은 실내로 맞춘다). */
+  private inside: BuildingDef | null = null;
+  /**
+   * 실내 그림 모듈(10단계). 장면을 만들 때 뒤에서 부르고(loadInterior), 오기 전에 들어간 건물(건물 안에서 이어하기 등)은
+   * 오는 대로 짓는다. 불러오지 못하면 다음 부름에서 다시 시도하고, 기다리는 건물이 있으면 2초 뒤 다시 부른다.
+   */
+  private interiorArt: InteriorArt | null = null;
+  private interiorLoad: Promise<void> | null = null;
+  private disposed = false;
   private readonly entrances: ExteriorDoors;
   private readonly roomLights: T.PointLight[] = [];
   private pitch: number = CAMERA.pitch;
@@ -113,34 +139,51 @@ export class DeadZoneScene {
 
     this.surface = surfaceAt(world.strips);
     this.addLamps(world);
-    buildGround(this.scene, world);
-    buildPavement(this.scene, world.strips);
-    buildRoadLines(this.scene, world.strips, world.solids);
+    this.scene.add(this.outdoor);
+    this.chunks = new Chunks(this.outdoor);
+    // 땅은 동네(둘레 30m 여유까지)만 1m 격자, 바깥은 2m.
+    buildGround(this.chunks, world, TOWN_HALF + 30);
+    buildPavement(this.outdoor, world.strips);
+    buildRoadLines(this.outdoor, world.strips, world.solids);
 
     const tx = buildingTextures();
     this.tx = tx;
-    const statics = new T.Group();
-    buildSidewalks(statics, world.strips);
+    // 정적 물체는 칸마다 모았다가 칸마다 재질별로 합친다. 보도는 동네를 길게 가로지르므로 따로 한 덩어리.
+    const raw = new Map<T.Object3D, T.Group>();
+    const rawAt = (s: Solid) => {
+      const chunk = this.chunks.at(s.x, s.z, s.r ?? (s.w ?? 1) / 2, s.r ?? (s.d ?? 1) / 2);
+      let g = raw.get(chunk);
+      if (!g) { g = new T.Group(); raw.set(chunk, g); }
+      return g;
+    };
+    const sidewalks = new T.Group();
+    buildSidewalks(sidewalks, world.strips);
+    this.outdoor.add(mergeStatic(sidewalks));
     for (const s of world.solids) {
-      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock') continue;
+      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot') continue;
       const g = new T.Group();
       g.position.set(s.x, this.surface(s.x, s.z), s.z);
       this.buildSolid(g, s, tx);
       if (OCCLUDERS.has(s.kind)) {
         // 가림 건물은 건물마다 따로 합쳐 재질을 복제한다(그 건물만 흐리게).
         const merged = mergeStatic(g);
-        this.scene.add(merged);
+        this.chunks.at(s.x, s.z, (s.w ?? 1) / 2, (s.d ?? 1) / 2).add(merged);
         this.addOccluder(merged, s);
-      } else statics.add(g);
+      } else rawAt(s).add(g);
     }
-    this.scene.add(mergeStatic(statics));
-    buildNature(this.scene, world.solids, world.half);
-    buildDecals(this.scene, world.decals, this.surface);
+    for (const [chunk, g] of raw) chunk.add(mergeStatic(g));
+    for (const r of world.roofs ?? []) this.addRoof(r, tx);
+    // 나무·바닥 자국도 칸마다 나눠 먼 칸·화면 밖 칸을 건너뛴다.
+    const place = (x: number, z: number) => this.chunks.at(x, z);
+    buildNature(place, world.solids, TOWN_HALF);
+    buildDecals(place, world.decals, this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
     this.zombies = new ZombieLayer(this.scene, this.surface);
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
-    this.entrances = new ExteriorDoors(this.scene, tx);
+    this.entrances = new ExteriorDoors(this.outdoor, tx);
+    // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
+    void this.loadInterior().catch(() => undefined);
     for (let i = 0; i < 3; i++) { const l = new T.PointLight('#ffffff', 0, 8, 1.6); this.roomLights.push(l); this.scene.add(l); }
 
     this.survivor = makeSurvivor();
@@ -152,6 +195,18 @@ export class DeadZoneScene {
   private buildSolid(g: T.Group, s: Solid, tx: ReturnType<typeof buildingTextures>) {
     switch (s.kind) {
       case 'house': case 'shelter': house(g, tx, s, s.kind === 'shelter', enterable(s)); break;
+      // 10단계 지역 건물과 소품(art/regionArt.ts)
+      case 'garage': case 'lodge': case 'market': case 'police': case 'hospital': case 'barracks': case 'lab': regionBuilding(g, tx, s); break;
+      case 'pump': pump(g, tx, s); break;
+      case 'tank': tank(g, s); break;
+      case 'sign': signpost(g, tx, s); break;
+      case 'truck': truck(g, tx, s); break;
+      case 'booth': booth(g, tx, s); break;
+      case 'container': container(g, tx, s); break;
+      case 'generator': generator(g, s); break;
+      case 'dish': dish(g, s); break;
+      case 'tent': tent(g, s); break;
+      case 'picnic': picnic(g, tx, s); break;
       case 'shed': shed(g, tx, s); break;
       case 'store': store(g, tx, s, enterable(s)); break;
       case 'shop': shop(g, tx, s); break;
@@ -160,13 +215,13 @@ export class DeadZoneScene {
       case 'tower': tower(g, s); break;
       case 'car': case 'van': case 'bus': vehicle(g, s); break;
       case 'barrier': barrier(g, tx, s); break;
-      case 'fence': fence(g, tx, s); break;
+      case 'fence': if (s.variant === 3) chainFence(g, s); else fence(g, tx, s); break;
       case 'wall': wall(g, tx, s); break;
       case 'dumpster': dumpster(g, s); break;
       case 'crate': crate(g, tx, s); break;
       case 'sandbag': sandbags(g, s); break;
       case 'barrel': barrel(g, s); break;
-      case 'pole': pole(g, s); break;
+      case 'pole': if (s.variant === 1) canopyPost(g, s); else pole(g, s); break;
       case 'log': log(g, s); break;
       case 'pallet': pallet(g, tx, s); break;
       case 'rubble': rubble(g, s); break;
@@ -192,7 +247,23 @@ export class DeadZoneScene {
     });
     const top = s.kind === 'tower' ? (s.h ?? 10) : (s.h ?? 3) * 1.6;
     this.occluders.push({ x: s.x, z: s.z, radius: s.r ?? Math.max(s.w ?? 1, s.d ?? 1) / 2, top, materials: [...clones.values()], opacity: 1 });
+    return this.occluders[this.occluders.length - 1];
   }
+
+  /** 부딪히지 않는 지붕(10단계): 그 칸에 넣고, 뒤에 가거나 밑에 들어서면 흐려지게 한다. */
+  private addRoof(r: Roof, tx: BuildingTextures) {
+    const merged = mergeStatic(roofMesh(tx, r));
+    this.chunks.at(r.x, r.z, r.w / 2, r.d / 2).add(merged);
+    const o = this.addOccluder(merged, { kind: 'shed', x: r.x, z: r.z, w: r.w, d: r.d, h: r.h });
+    o.top = r.h + 1;
+    o.cover = { hw: r.w / 2 + 0.3, hd: r.d / 2 + 0.3 };
+  }
+
+  /** 지역 안개 배율(10단계, 1 = 평소). 캠핑장 숲·연구시설처럼 시야가 좁은 곳은 1보다 작다. 천천히 바뀐다. */
+  setFogScale(k: number) { this.fogTarget = k; }
+
+  /** 시험·확인용: 바깥 칸 수와 지금 보이는 칸 수, 바깥이 보이는가. */
+  renderStats() { return { ...this.chunks.stats(), outdoor: this.outdoor.visible, fog: Math.round(this.fogScale * 100) / 100 }; }
 
   /** 플레이어가 건물 뒤(카메라 반대쪽)에서 그 건물이 화면에 드리우는 범위 안에 있으면 흐리게. */
   private fadeOccluders(px: number, pz: number, dt: number) {
@@ -203,7 +274,8 @@ export class DeadZoneScene {
       const dx = px - o.x, dz = pz - o.z;
       const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
       // along > 0: 건물 가운데보다 카메라에서 먼 쪽에 있을 때만. 앞(카메라 쪽) 벽을 따라 걸을 때는 흐리지 않는다.
-      const behind = along > 0 && along < o.radius + o.top * reach + 0.6 && side < o.radius + 0.9;
+      const behind = (along > 0 && along < o.radius + o.top * reach + 0.6 && side < o.radius + 0.9)
+        || (!!o.cover && Math.abs(dx) < o.cover.hw && Math.abs(dz) < o.cover.hd);
       const want = behind ? 0.28 : 1;
       if (Math.abs(want - o.opacity) < 1e-3) continue;
       o.opacity += (want - o.opacity) * Math.min(1, dt * 8);
@@ -245,13 +317,13 @@ export class DeadZoneScene {
    */
   setDaylight(l: Light) {
     this.daylight = l;
-    if (this.view) { this.indoorLight(l, this.view.def); return; }
+    if (this.inside) { this.indoorLight(l, this.inside); return; }
     this.sun.intensity = l.sun; this.sun.color.setHex(l.sunColor);
     this.hemi.intensity = l.hemi; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);
     this.fill.intensity = l.fill;
     (this.scene.background as T.Color).setHex(l.sky);
     const fog = this.scene.fog as T.Fog;
-    fog.color.setHex(l.sky); fog.near = l.fogNear; fog.far = l.fogFar;
+    fog.color.setHex(l.sky); fog.near = l.fogNear * this.fogScale; fog.far = l.fogFar * this.fogScale;
     this.lantern.intensity = l.lamp * 5.5;
     if (Math.abs(l.lamp - this.lampLevel) > 0.005) {
       this.lampLevel = l.lamp;
@@ -281,11 +353,14 @@ export class DeadZoneScene {
   setInterior(def: BuildingDef | null) {
     this.view?.setVisible(false);
     this.view = null;
+    this.inside = def;
+    // 건물 안에서는 바깥을 통째로 감춘다(보이지도 않는데 그림자·컬링 계산만 든다).
+    this.outdoor.visible = !def;
+    this.chunks.invalidate();
     if (def) {
-      let v = this.views.get(def.id);
-      if (!v) { v = new InteriorView(this.scene, def, this.tx); this.views.set(def.id, v); }
-      v.setVisible(true);
-      this.view = v;
+      // 실내 그림이 아직 오지 않았으면 오는 대로 짓는다(loadInterior). 그동안 바닥판 없이 어두운 실내다.
+      if (this.interiorArt) this.showInterior(def);
+      else void this.loadInterior().catch(() => undefined);
       const lamp = new T.Color(def.mood.lamp);
       for (const l of this.roomLights) l.color.copy(lamp);
     }
@@ -298,6 +373,39 @@ export class DeadZoneScene {
   }
   private snapView = false;
   private readonly doorOpen = new Map<string, boolean>();
+
+  /** 실내 그림이 왔는가(드나들기가 이것을 기다려 어두운 화면에서 자리를 옮긴다). */
+  get interiorReady() { return this.interiorArt !== null; }
+
+  /**
+   * 실내 그림 모듈을 불러 둔다(10단계). 여러 번 불러도 한 번만 받는다. 실패하면 2초 동안은 그 실패를 그대로 돌려주고
+   * (매 프레임 다시 받지 않게), 그 뒤의 부름에서 다시 받는다. 들어가 있는 건물이 그림을 기다리면 2초 뒤 스스로 다시 받는다.
+   */
+  loadInterior(): Promise<void> {
+    if (this.interiorLoad) return this.interiorLoad;
+    const load: Promise<void> = import('./art/interiorView').then(m => {
+      this.interiorArt = m;
+      if (!this.disposed && this.inside && !this.view) this.showInterior(this.inside);
+    }, (e: unknown) => {
+      setTimeout(() => {
+        if (this.interiorLoad === load) this.interiorLoad = null;
+        if (!this.disposed && this.inside && !this.interiorArt) void this.loadInterior().catch(() => undefined);
+      }, 2000);
+      throw e;
+    });
+    this.interiorLoad = load;
+    return load;
+  }
+
+  /** 그 건물 실내 그림을 (처음이면 짓고) 보인다. */
+  private showInterior(def: BuildingDef) {
+    const art = this.interiorArt!;
+    let v = this.views.get(def.id);
+    if (!v) { v = new art.InteriorView(this.scene, def, this.tx); this.views.set(def.id, v); }
+    v.setVisible(true);
+    this.view = v;
+    this.snapView = true;
+  }
 
   /** 문 상태를 그림에 맞춘다(바깥 출입문과 들어가 있는 건물의 문). 매 프레임 불러도 싸다. */
   syncDoors(indoors: Indoors) {
@@ -461,14 +569,14 @@ export class DeadZoneScene {
     this.lantern.position.set(player.x + Math.sin(player.facing) * 1.1, this.surface(player.x, player.z) + player.perch + 2.6, player.z + Math.cos(player.facing) * 1.1);
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
-    const ahead = this.view ? CAMERA.lookAhead * 0.45 : CAMERA.lookAhead;
+    const ahead = this.inside ? CAMERA.lookAhead * 0.45 : CAMERA.lookAhead;
     const tx = player.x + Math.sin(player.facing) * ahead, tz = player.z + Math.cos(player.facing) * ahead;
     const k = this.placed ? 1 - Math.exp(-CAMERA.follow * dt) : 1;
     this.focus.x += (tx - this.focus.x) * k;
     this.focus.z += (tz - this.focus.z) * k;
     this.placed = true;
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 3);
-    const pitchWant = this.view ? INDOOR.pitch : CAMERA.pitch;
+    const pitchWant = this.inside ? INDOOR.pitch : CAMERA.pitch;
     this.pitch += (pitchWant - this.pitch) * Math.min(1, dt * 3);
     const dist = CAMERA.distance * this.zoom, flat = Math.cos(this.pitch) * dist;
     // 흔들림: 짧게 덜컥이다 빠르게 잦아든다(움직임 줄이기 설정이면 장면이 0으로 둔다).
@@ -481,12 +589,23 @@ export class DeadZoneScene {
     this.sun.position.set(this.focus.x - 10, 30, this.focus.z + 17);
     this.sun.target.position.set(this.focus.x, 0, this.focus.z);
 
-    if (this.view) {
-      const day = 1 - (this.daylight?.dark ?? 0);
-      this.view.update(dt, player.x, player.z, day, id => { const s = this.doorOpen.get(id); return s === undefined || s; }, this.snapView);
-      this.snapView = false;
-      this.placeRoomLights(player.x, player.z);
-    } else this.fadeOccluders(player.x, player.z, dt);
+    if (this.inside) {
+      if (this.view) {
+        const day = 1 - (this.daylight?.dark ?? 0);
+        this.view.update(dt, player.x, player.z, day, id => { const s = this.doorOpen.get(id); return s === undefined || s; }, this.snapView);
+        this.snapView = false;
+        this.placeRoomLights(player.x, player.z);
+      }
+    } else {
+      this.fadeOccluders(player.x, player.z, dt);
+      this.chunks.update(this.focus.x, this.focus.z);
+      // 지역 안개(10단계): 배율이 바뀌는 동안만 안개를 다시 맞춘다.
+      if (Math.abs(this.fogTarget - this.fogScale) > 1e-3) {
+        this.fogScale += (this.fogTarget - this.fogScale) * Math.min(1, dt * 0.8);
+        if (Math.abs(this.fogTarget - this.fogScale) < 0.005) this.fogScale = this.fogTarget;
+        if (this.daylight) this.setDaylight(this.daylight);
+      }
+    }
     this.entrances.update(dt);
     this.loot.update(dt);
     this.zombies.sync(zombies, dt, this.time);
@@ -499,6 +618,7 @@ export class DeadZoneScene {
   }
 
   dispose() {
+    this.disposed = true;
     for (const v of this.views.values()) v.dispose();
     this.zombies.dispose();
     this.fx.dispose();
@@ -513,6 +633,7 @@ export class DeadZoneScene {
     });
     textures.forEach(t => t.dispose());
     clearMaterials();
+    clearRegionArt();
     this.sun.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

@@ -344,6 +344,56 @@ export const carpetTex = () => canvasTexture(128, 157, (g, s, rand) => {
 });
 
 /** 동네 약국 간판: 바랜 흰 판에 초록 십자와 "약국". 반복하지 않는다. */
+/**
+ * 글자 간판(10단계): 가로로 긴 판에 한 줄 글자, 바랜 얼룩과 녹물. 지역 건물·길가 표지판이 함께 쓴다.
+ * 같은 글자·색은 한 장을 나눠 쓴다(장면을 다시 만들면 kit.clearMaterials처럼 비운다).
+ */
+const labels = new Map<string, T.CanvasTexture>();
+export function labelTexture(text: string, bg: string, fg: string, stripes = false) {
+  const key = `${text}|${bg}|${fg}|${stripes}`;
+  const hit = labels.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d')!, rand = seeded(text.length * 31 + text.charCodeAt(0));
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+  if (stripes) {
+    // 경고 띠(연구시설): 위아래 노랑·검정 빗금.
+    for (let x = -128; x < 512; x += 32) for (const y of [0, 108]) {
+      g.fillStyle = '#1f2224'; g.beginPath(); g.moveTo(x, y + 20); g.lineTo(x + 16, y); g.lineTo(x + 32, y); g.lineTo(x + 16, y + 20); g.fill();
+    }
+  }
+  g.fillStyle = fg;
+  const size = Math.min(78, 900 / Math.max(2, text.length));
+  g.font = `800 ${size}px Pretendard, "Noto Sans KR", sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 68);
+  for (let i = 0; i < 240; i++) { g.globalAlpha = 0.15 + rand() * 0.35; g.fillStyle = bg; g.fillRect(rand() * 512, rand() * 128, 2 + rand() * 12, 2 + rand() * 4); }
+  g.globalAlpha = 1;
+  for (let i = 0; i < 5; i++) {
+    const x = rand() * 512, grad = g.createLinearGradient(0, 60, 0, 128);
+    grad.addColorStop(0, 'rgba(110,60,30,0)'); grad.addColorStop(1, 'rgba(110,60,30,.4)');
+    g.fillStyle = grad; g.fillRect(x, 60, 3 + rand() * 6, 68);
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  labels.set(key, t);
+  return t;
+}
+export function clearLabels() { labels.forEach(t => t.dispose()); labels.clear(); }
+
+/** 철망(10단계): 마름모 그물. 투명 바탕이라 alphaTest로 그린다(1m 한 장). */
+export const chainLink = () => canvasTexture(128, 171, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  g.strokeStyle = 'rgba(190,192,186,1)'; g.lineWidth = 3;
+  const n = 6, step = s / n;
+  for (let i = -n; i <= n * 2; i++) {
+    g.beginPath(); g.moveTo(i * step, 0); g.lineTo(i * step + s, s); g.stroke();
+    g.beginPath(); g.moveTo(i * step, s); g.lineTo(i * step + s, 0); g.stroke();
+  }
+});
+
 export const pharmacySign = () => canvasTexture(512, 163, (g, s, rand) => {
   g.fillStyle = '#d9d8cf'; g.fillRect(0, 0, s, s);
   const cx = s * 0.17, cy = s / 2, a = s * 0.075;
