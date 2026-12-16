@@ -1,11 +1,20 @@
 import * as T from 'three';
 import { seeded, type Solid } from '../world';
 import { box, cylinder, mat, PALETTE, prism } from './kit';
-import { brick, concrete, shingles, siding, signTexture, woodGrain } from './textures';
+import { brick, carpetTex, concrete, corrugated, floorBoards, floorTiles, floorVinyl, pharmacySign, plaster, shingles, siding, signTexture, woodGrain } from './textures';
 
-/** 건물이 쓰는 질감. 장면마다 한 번 만든다. */
-export interface BuildingTextures { siding: T.Texture; shingles: T.Texture; brick: T.Texture; concrete: T.Texture; wood: T.Texture; sign: T.Texture }
-export const buildingTextures = (): BuildingTextures => ({ siding: siding(), shingles: shingles(), brick: brick(), concrete: concrete(), wood: woodGrain(), sign: signTexture() });
+/**
+ * 건물이 쓰는 질감. 장면마다 한 번 만든다. 9단계: 골함석(자재 창고), 약국 간판, 실내 벽(회반죽)과 바닥(마루·타일·
+ * 장판·카펫).
+ */
+export interface BuildingTextures {
+  siding: T.Texture; shingles: T.Texture; brick: T.Texture; concrete: T.Texture; wood: T.Texture; sign: T.Texture;
+  metal: T.Texture; pharmacy: T.Texture; plaster: T.Texture; boards: T.Texture; tiles: T.Texture; vinyl: T.Texture; carpet: T.Texture;
+}
+export const buildingTextures = (): BuildingTextures => ({
+  siding: siding(), shingles: shingles(), brick: brick(), concrete: concrete(), wood: woodGrain(), sign: signTexture(),
+  metal: corrugated(), pharmacy: pharmacySign(), plaster: plaster(), boards: floorBoards(), tiles: floorTiles(), vinyl: floorVinyl(), carpet: carpetTex(),
+});
 
 type WindowState = 'glass' | 'broken' | 'boarded';
 
@@ -46,17 +55,20 @@ function windowUnit(parent: T.Object3D, tx: BuildingTextures, state: WindowState
   }
 }
 
-/** 문(앞이 +z, 바닥이 y = 0). stepH가 있으면 땅까지 내려가는 콘크리트 계단을 둔다. */
-function door(parent: T.Object3D, tx: BuildingTextures, color: string, trim: string, reinforced: boolean, stepH = 0) {
+/**
+ * 문(앞이 +z, 바닥이 y = 0). stepH가 있으면 땅까지 내려가는 콘크리트 계단을 둔다. leaf가 false면 문짝은 그리지
+ * 않는다(9단계: 들어갈 수 있는 건물은 문짝을 art/interior.ts가 따로 그려 여닫는다).
+ */
+function door(parent: T.Object3D, tx: BuildingTextures, color: string, trim: string, reinforced: boolean, stepH = 0, leaf = true) {
   const frame = mat(trim, { roughness: 0.8 });
-  box(parent, 1.0, 2.1, 0.06, 0, 1.05, 0, mat(color, { map: tx.wood, tile: [1, 2.2] }), false);
+  if (leaf) box(parent, 1.0, 2.1, 0.06, 0, 1.05, 0, mat(color, { map: tx.wood, tile: [1, 2.2] }), false);
   box(parent, 1.2, 0.1, 0.1, 0, 2.15, 0.02, frame, false);
   for (const sx of [-1, 1]) box(parent, 0.1, 2.15, 0.1, sx * 0.55, 1.07, 0.02, frame, false);
   if (reinforced) {
     // 쉘터: 문에 덧댄 철판과 가로 빗장
     box(parent, 0.86, 0.9, 0.04, 0, 0.6, 0.05, mat(PALETTE.steel, { roughness: 0.6, metalness: 0.5 }), false);
     box(parent, 1.4, 0.14, 0.1, 0, 1.35, 0.08, mat('#4c3b2c', { map: tx.wood, tile: [1, 1] }), false);
-  } else {
+  } else if (leaf) {
     box(parent, 0.07, 0.07, 0.06, 0.36, 1.0, 0.05, mat('#9a9284', { metalness: 0.6, roughness: 0.4 }), false);
   }
   if (stepH > 0) box(parent, 1.4, stepH, 0.42, 0, -stepH / 2, 0.21, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
@@ -112,7 +124,7 @@ function hipRoof(g: T.Object3D, tx: BuildingTextures, w: number, d: number, base
  * 쉘터는 창을 모두 판자로 막고 문에 철판을 덧댔으며 등불을 켰다.
  * 카메라가 남동쪽에서 보므로 창·문은 남쪽(+z)·동쪽(+x) 벽에 단다.
  */
-export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boolean) {
+export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boolean, enterable = false) {
   const w = s.w ?? 8, d = s.d ?? 8, h = s.h ?? 3.2, v = s.variant ?? 0, rot = s.rot ?? 0;
   const rand = seeded(Math.round(s.x * 31 + s.z * 17 + v));
   const twoStorey = h > 4.5;
@@ -172,7 +184,7 @@ export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boole
         unit.rotation.y = side === 0 ? 0 : Math.PI / 2;
         g.add(unit);
         if (isDoor) {
-          door(unit, tx, PALETTE.door[v % PALETTE.door.length], trim, shelter, base);
+          door(unit, tx, PALETTE.door[v % PALETTE.door.length], trim, shelter, base, !enterable);
           // 문 위 차양(변형 0·쉘터): 받침 없이 벽에 단 작은 지붕이라 지나다닐 수 있다.
           if (v === 0 || shelter) {
             const canopy = box(unit, 1.8, 0.1, 1, 0, 2.55, 0.5, mat(roofColor, { map: tx.shingles, tile: [2, 2] }));
@@ -200,7 +212,7 @@ export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boole
 }
 
 /** 편의점: 블록 벽, 난간 지붕, 유리 전면(깨지고 막힌 칸), 처진 차양, 바랜 간판, 옥상 실외기. */
-export function store(g: T.Group, tx: BuildingTextures, s: Solid) {
+export function store(g: T.Group, tx: BuildingTextures, s: Solid, enterable = false) {
   const w = s.w ?? 18, d = s.d ?? 9, h = s.h ?? 4;
   const rand = seeded(311);
   box(g, w, h, d, 0, h / 2, 0, mat('#a19d92', { map: tx.concrete, tile: [0.9, 0.45] }));
@@ -218,7 +230,9 @@ export function store(g: T.Group, tx: BuildingTextures, s: Solid) {
     if (i === 2) {
       // 가운데 칸은 문(유리문 둘)
       box(unit, bayW - 0.3, 2.4, 0.04, 0, -0.1, -0.02, mat(PALETTE.interior), false);
-      for (const sx of [-1, 1]) box(unit, 0.06, 2.4, 0.08, sx * 0.02, -0.1, 0.02, mat('#4b4f50', { metalness: 0.5 }), false);
+      // 9단계: 들어갈 수 있으면 유리문은 art/interior.ts가 그린다(문틀만 둔다).
+      if (!enterable) for (const sx of [-1, 1]) box(unit, 0.06, 2.4, 0.08, sx * 0.02, -0.1, 0.02, mat('#4b4f50', { metalness: 0.5 }), false);
+      else box(unit, bayW - 0.1, 0.12, 0.1, 0, 1.15, 0.03, mat('#4b4f50', { metalness: 0.5 }), false);
     } else windowUnit(unit, tx, state, '#4b4f50', bayW - 0.3, 2.2, false, rand);
   }
   // 처진 차양: 두 조각, 한쪽이 찢겨 늘어졌다.
@@ -276,4 +290,147 @@ export function tower(g: T.Group, s: Solid) {
   for (let k = 0; k < 4; k++) box(g, 0.14 + k * 0.03, h * 0.16, 0.04, -0.8 + k * 0.55, legH + h * 0.12, r - 0.02 + Math.abs(-0.8 + k * 0.55) * -0.1, mat('#7d5a3c', { roughness: 0.9 }), false);
   const cap = new T.Mesh(new T.ConeGeometry(r + 0.3, h * 0.12, 18), mat('#70605a', { roughness: 0.8 }));
   cap.position.y = legH + h * 0.28 + h * 0.06; cap.castShadow = true; g.add(cap);
+}
+
+// ── 9단계: 들어갈 수 있는 새 건물의 겉모습. 창·문 자리는 실내(interiors.ts)와 맞춘다. 문짝은 art/interior.ts가 그린다.
+
+type Side = 'S' | 'N' | 'E' | 'W';
+/** 벽면 하나에 붙는 자리(앞이 바깥). t는 그 벽을 따라 잰 위치(남·북 벽은 x, 동·서 벽은 z). */
+function onWall(g: T.Object3D, w: number, d: number, side: Side, t: number, y: number) {
+  const unit = new T.Group();
+  if (side === 'S') unit.position.set(t, y, d / 2 + 0.01);
+  else if (side === 'N') { unit.position.set(t, y, -d / 2 - 0.01); unit.rotation.y = Math.PI; }
+  else if (side === 'E') { unit.position.set(w / 2 + 0.01, y, t); unit.rotation.y = Math.PI / 2; }
+  else { unit.position.set(-w / 2 - 0.01, y, t); unit.rotation.y = -Math.PI / 2; }
+  g.add(unit);
+  return unit;
+}
+
+/** 출입문 자리: 어두운 문간과 문틀(문짝은 따로). 바닥이 y = 0. */
+function doorway(parent: T.Object3D, w: number, h: number, frameColor: string, metal = false) {
+  const frame = mat(frameColor, { roughness: metal ? 0.5 : 0.8, metalness: metal ? 0.5 : 0 });
+  box(parent, w, h, 0.03, 0, h / 2, -0.01, mat(PALETTE.interior), false);
+  box(parent, w + 0.2, 0.1, 0.1, 0, h + 0.05, 0.02, frame, false);
+  for (const sx of [-1, 1]) box(parent, 0.1, h + 0.05, 0.1, sx * (w / 2 + 0.05), h / 2, 0.02, frame, false);
+}
+
+/** 평지붕의 난간벽과 방수층, 옥상 실외기. */
+function flatRoof(g: T.Object3D, tx: BuildingTextures, w: number, d: number, h: number, color: string, units: [number, number][]) {
+  box(g, w - 0.1, 0.1, d - 0.1, 0, h + 0.05, 0, mat('#4c4b47', { roughness: 1 }), false);
+  const parapet = mat(color, { map: tx.concrete, tile: [0.9, 0.45] });
+  for (const sz of [-1, 1]) box(g, w + 0.2, 0.5, 0.2, 0, h + 0.25, sz * (d / 2), parapet);
+  for (const sx of [-1, 1]) box(g, 0.2, 0.5, d + 0.2, sx * (w / 2), h + 0.25, 0, parapet);
+  for (const [x, z] of units) {
+    box(g, 1.2, 0.75, 0.9, x, h + 0.48, z, mat('#a9aca6', { metalness: 0.3, roughness: 0.6 }));
+    cylinder(g, 0.3, 0.3, 0.05, x, h + 0.88, z, mat('#4b4f50'), 12, false);
+  }
+}
+
+/**
+ * 동네 약국(옛 동쪽 집 자리): 아래는 벽돌, 위는 바랜 미장 벽, 평지붕. 앞(남쪽)은 진열창 둘과 유리문, 초록 십자
+ * 간판과 해진 차양. 모서리에 내민 십자 표지.
+ */
+export function shop(g: T.Group, tx: BuildingTextures, s: Solid) {
+  const w = s.w ?? 8, d = s.d ?? 9, h = s.h ?? 3.4;
+  const rand = seeded(733);
+  box(g, w + 0.1, 0.18, d + 0.1, 0, 0.09, 0, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
+  box(g, w, h - 0.18, d, 0, 0.18 + (h - 0.18) / 2, 0, mat('#b9b5a6', { map: tx.concrete, tile: [1.2, 1.2] }));
+  box(g, w + 0.05, 0.95, d + 0.05, 0, 0.18 + 0.47, 0, mat('#ffffff', { map: tx.brick, tile: [1.2, 0.6] }));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(g, 0.16, h, 0.16, sx * w / 2, h / 2, sz * d / 2, mat('#8a8578'), false);
+  flatRoof(g, tx, w, d, h, '#a8a497', [[-1.8, -2], [1.6, -1.2]]);
+  // 앞: 진열창 둘(왼쪽 유리, 오른쪽 깨짐)과 유리문 자리
+  for (const [t, state] of [[-2.45, 'glass'], [2.45, 'broken']] as const) windowUnit(onWall(g, w, d, 'S', t, 1.45), tx, state, '#3f4a44', 1.9, 1.7, false, rand);
+  doorway(onWall(g, w, d, 'S', 0, 0.18), 1.1, 2.2, '#3f4a44', true);
+  // 간판과 차양
+  const sign = new T.Mesh(new T.PlaneGeometry(5.6, 0.8), new T.MeshStandardMaterial({ map: tx.pharmacy, roughness: 0.9 }));
+  sign.position.set(0, h - 0.4, d / 2 + 0.09); g.add(sign);
+  box(g, 5.8, 0.95, 0.12, 0, h - 0.4, d / 2 + 0.02, mat('#3f4a44', { metalness: 0.3 }), false);
+  const awning = mat('#46634f', { roughness: 0.9 });
+  const a1 = box(g, 2.3, 0.08, 1.0, -2.45, 2.6, d / 2 + 0.5, awning); a1.rotation.x = 0.32;
+  const a2 = box(g, 2.3, 0.08, 1.0, 2.45, 2.45, d / 2 + 0.45, awning); a2.rotation.x = 0.55; a2.rotation.z = 0.08;
+  // 모서리에 내민 초록 십자 표지
+  const arm = mat('#4b4f50', { metalness: 0.4 });
+  box(g, 0.06, 0.06, 0.6, w / 2 - 0.3, 2.95, d / 2 + 0.3, arm, false);
+  const cross = mat('#3d7a4f', { roughness: 0.6 });
+  box(g, 0.12, 0.62, 0.2, w / 2 - 0.3, 2.95, d / 2 + 0.62, cross);
+  box(g, 0.12, 0.2, 0.62, w / 2 - 0.3, 2.95, d / 2 + 0.62, cross);
+  // 옆·뒤 창(실내와 같은 자리)
+  windowUnit(onWall(g, w, d, 'E', 2.0, 1.5), tx, 'glass', '#3f4a44', 1.0, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'W', -2.75, 1.5), tx, 'glass', '#3f4a44', 1.0, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'W', 2.0, 1.5), tx, 'boarded', '#3f4a44', 1.0, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'N', -2.75, 1.6), tx, 'boarded', '#3f4a44', 0.8, 1.0, false, rand);
+  box(g, 0.1, h, 0.1, -w / 2 + 0.12, h / 2, d / 2 + 0.1, mat('#8a8a82', { metalness: 0.4, roughness: 0.6 }), false);
+}
+
+/**
+ * 자재 창고(9단계에 새로 지었다): 콘크리트 기초 위 골함석 벽, 낮은 박공 함석지붕, 앞의 내린 셔터와 사슬 감긴 쪽문,
+ * 높은 창, 녹물. 북동쪽 끝(숲 가장자리)에 서 있다.
+ */
+export function warehouse(g: T.Group, tx: BuildingTextures, s: Solid) {
+  const w = s.w ?? 8, d = s.d ?? 12, h = s.h ?? 5.2;
+  const rand = seeded(919);
+  const eave = h - 0.8;
+  box(g, w + 0.14, 0.4, d + 0.14, 0, 0.2, 0, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
+  box(g, w, eave - 0.4, d, 0, 0.4 + (eave - 0.4) / 2, 0, mat('#8c9392', { map: tx.metal, tile: [1, eave] }));
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(g, 0.18, eave, 0.18, sx * w / 2, eave / 2, sz * d / 2, mat('#5f6566', { metalness: 0.4, roughness: 0.6 }), false);
+  // 낮은 박공 함석지붕(용마루가 z 방향)
+  const rise = h - eave, slab = Math.hypot(w / 2 + 0.35, rise), angle = Math.atan2(rise, w / 2 + 0.35);
+  const roof = mat('#6d5d50', { roughness: 0.7, metalness: 0.35 });
+  for (const side of [-1, 1]) {
+    const m = box(g, slab, 0.08, d + 0.5, 0, 0, 0, roof);
+    m.rotation.z = -side * angle;
+    m.position.set(side * (slab / 2) * Math.cos(angle), eave + rise / 2 + 0.04, 0);
+  }
+  const gable = prism([[-w / 2, 0], [w / 2, 0], [0, rise]], 0.08);
+  for (const end of [-1, 1]) {
+    const m = new T.Mesh(gable, mat('#8c9392', { map: tx.metal, tile: [1, 1] }));
+    m.position.set(0, eave, end * (d / 2 - 0.04)); m.castShadow = m.receiveShadow = true; g.add(m);
+  }
+  // 앞: 내린 셔터(실내 x 0~3.2)와 셔터 통, 쪽문 자리(실내 x −2.4)
+  const shutter = onWall(g, w, d, 'S', 1.6, 0.4);
+  box(shutter, 3.2, 3.4, 0.06, 0, 1.7, 0, mat('#6e7373', { roughness: 0.6, metalness: 0.45 }), false);
+  for (let y = 0.15; y < 3.4; y += 0.22) box(shutter, 3.2, 0.03, 0.08, 0, y, 0.01, mat('#575c5c', { metalness: 0.5 }), false);
+  box(shutter, 3.5, 0.45, 0.4, 0, 3.6, 0.15, mat('#5a5f60', { metalness: 0.5, roughness: 0.5 }));
+  for (const sx of [-1, 1]) box(shutter, 0.1, 3.4, 0.12, sx * 1.65, 1.7, 0.03, mat('#4b4f50', { metalness: 0.5 }), false);
+  box(shutter, 1.6, 0.6, 0.02, -0.5, 0.9, 0.05, mat('#7a5034', { roughness: 0.8 }), false).rotation.z = 0.05;
+  doorway(onWall(g, w, d, 'S', -2.4, 0.4), 1.1, 2.1, '#4b4f50', true);
+  // 쪽문 위 갓등(꺼져 있다)과 디딤판
+  box(onWall(g, w, d, 'S', -2.4, 2.75), 0.3, 0.16, 0.3, 0, 0, 0.18, mat('#3b3c37', { metalness: 0.4 }), false);
+  box(g, 1.5, 0.4, 0.6, -2.4, 0.2, d / 2 + 0.3, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
+  // 높은 창(실내와 같은 자리)
+  windowUnit(onWall(g, w, d, 'W', 2.5, 2.6), tx, 'glass', '#4b4f50', 1.2, 0.8, false, rand);
+  windowUnit(onWall(g, w, d, 'E', -3.8, 2.6), tx, 'broken', '#4b4f50', 1.2, 0.8, false, rand);
+  windowUnit(onWall(g, w, d, 'E', 2.6, 2.6), tx, 'boarded', '#4b4f50', 1.2, 0.8, false, rand);
+  windowUnit(onWall(g, w, d, 'N', -2.2, 2.6), tx, 'glass', '#4b4f50', 1.4, 0.8, false, rand);
+  // 홈통과 녹슨 드럼통 받침
+  for (const sx of [-1, 1]) box(g, 0.12, eave, 0.12, sx * (w / 2 - 0.15), eave / 2, d / 2 + 0.1, mat('#7a6a5a', { metalness: 0.4, roughness: 0.6 }), false);
+}
+
+/**
+ * 작은 사무실(9단계에 새로 지었다): 바랜 미장 벽, 아래 어두운 띠, 가로로 긴 창, 평지붕과 실외기, 유리 출입문 위의
+ * 얇은 차양, 글씨가 지워진 간판.
+ */
+export function office(g: T.Group, tx: BuildingTextures, s: Solid) {
+  const w = s.w ?? 8, d = s.d ?? 9, h = s.h ?? 3.6;
+  const rand = seeded(577);
+  box(g, w + 0.1, 0.2, d + 0.1, 0, 0.1, 0, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
+  box(g, w, h - 0.2, d, 0, 0.2 + (h - 0.2) / 2, 0, mat('#c2beb2', { map: tx.concrete, tile: [1.2, 1.2] }));
+  box(g, w + 0.04, 0.6, d + 0.04, 0, 0.5, 0, mat('#6f706a', { map: tx.concrete, tile: [1.2, 1.2] }));
+  box(g, w + 0.06, 0.12, d + 0.06, 0, h - 0.5, 0, mat('#8e8b82'), false);
+  flatRoof(g, tx, w, d, h, '#aaa69a', [[-2, -1.5], [1.8, 1]]);
+  cylinder(g, 0.12, 0.12, 0.8, 2.8, h + 0.4, -2.6, mat('#8a8d88', { metalness: 0.5 }), 8);
+  const trim = '#4a4e4f';
+  windowUnit(onWall(g, w, d, 'S', -1.6, 1.6), tx, 'glass', trim, 1.8, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'N', 1.8, 1.6), tx, 'glass', trim, 1.4, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'N', -2.2, 1.6), tx, 'broken', trim, 1.2, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'W', 2.0, 1.6), tx, 'broken', trim, 1.2, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'W', -2.5, 1.6), tx, 'glass', trim, 1.2, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'E', 2.0, 1.6), tx, 'glass', trim, 1.2, 1.2, false, rand);
+  windowUnit(onWall(g, w, d, 'E', -2.6, 1.6), tx, 'boarded', trim, 1.0, 1.2, false, rand);
+  doorway(onWall(g, w, d, 'S', 1.6, 0.2), 1.1, 2.2, trim, true);
+  // 출입문 위 얇은 차양과 글씨가 지워진 간판
+  box(g, 1.9, 0.1, 1.0, 1.6, 2.7, d / 2 + 0.5, mat('#5d6061', { metalness: 0.4, roughness: 0.5 }));
+  box(g, 3.2, 0.7, 0.1, -1.4, h - 0.2 + 0.05, d / 2 + 0.06, mat('#d4d0c3', { roughness: 0.9 }), false);
+  box(g, 2.6, 0.12, 0.02, -1.4, h - 0.12, d / 2 + 0.12, mat('#7d8a92', { roughness: 0.9 }), false);
+  box(g, 0.1, h, 0.1, w / 2 - 0.12, h / 2, d / 2 + 0.1, mat('#8a8a82', { metalness: 0.4, roughness: 0.6 }), false);
 }

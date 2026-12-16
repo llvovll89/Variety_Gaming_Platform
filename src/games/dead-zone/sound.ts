@@ -110,6 +110,42 @@ const RECIPES = {
     { f: 620, to: 840, dur: 0.07, type: 'triangle', gain: 0.07 },
     { f: 930, dur: 0.08, at: 0.06, type: 'triangle', gain: 0.05 },
   ],
+  // ── 9단계: 문과 유리.
+  /** 문을 연다: 손잡이 딸깍과 경첩이 끄는 소리. */
+  doorOpen: [
+    { f: 1400, to: 900, dur: 0.03, type: 'square', gain: 0.04 },
+    { f: 260, to: 340, dur: 0.32, at: 0.05, type: 'sawtooth', gain: 0.025, attack: 0.08 },
+    { kind: 'noise', dur: 0.3, at: 0.05, filter: 'bandpass', freq: 700, sweepTo: 1100, gain: 0.05, attack: 0.06 },
+  ],
+  /** 문을 닫는다: 묵직하게 닿는 소리와 걸쇠. */
+  doorClose: [
+    { kind: 'noise', dur: 0.12, filter: 'lowpass', freq: 520, sweepTo: 140, gain: 0.3 },
+    { f: 110, to: 70, dur: 0.12, type: 'square', gain: 0.07 },
+    { f: 1500, to: 1100, dur: 0.03, at: 0.1, type: 'square', gain: 0.04 },
+  ],
+  /** 잠긴 문을 당겨 본다: 걸쇠가 덜컹거린다. */
+  doorLocked: [
+    { kind: 'noise', dur: 0.06, filter: 'bandpass', freq: 1800, gain: 0.12 },
+    { kind: 'noise', dur: 0.06, at: 0.11, filter: 'bandpass', freq: 1600, gain: 0.1 },
+    { f: 180, dur: 0.06, at: 0.11, type: 'square', gain: 0.03 },
+  ],
+  /** 열쇠를 돌린다. */
+  unlock: [
+    { f: 2100, to: 1700, dur: 0.03, type: 'square', gain: 0.04 },
+    { kind: 'noise', dur: 0.05, at: 0.08, filter: 'bandpass', freq: 3000, gain: 0.08 },
+    { f: 1300, to: 900, dur: 0.05, at: 0.2, type: 'square', gain: 0.05 },
+  ],
+  /** 사슬을 쇠지렛대로 비튼다(끊는 동안 되풀이). */
+  force: [
+    { kind: 'noise', dur: 0.12, filter: 'bandpass', freq: 2600, sweepTo: 1800, gain: 0.14 },
+    { f: 640, to: 520, dur: 0.18, type: 'triangle', gain: 0.04 },
+  ],
+  /** 유리가 깨진다. */
+  glass: [
+    { kind: 'noise', dur: 0.25, filter: 'highpass', freq: 3200, gain: 0.2 },
+    { f: 2900, to: 2400, dur: 0.18, type: 'triangle', gain: 0.03 },
+    { kind: 'noise', dur: 0.35, at: 0.08, filter: 'bandpass', freq: 5200, sweepTo: 3000, gain: 0.09 },
+  ],
   // ── 8단계: 근접 무기마다 다른 소리, 총소리, 재장전.
   /** 야구방망이가 크게 바람을 가른다(낮고 길게). */
   swingHeavy: [{ kind: 'noise', dur: 0.24, filter: 'bandpass', freq: 900, sweepTo: 220, gain: 0.2, attack: 0.04 }],

@@ -33,7 +33,7 @@ function rectDistance(x: number, z: number, cx: number, cz: number, hw: number, 
 /** 땅의 꼭짓점 색(선형 RGB). 땅 한 장을 칠할 때와 테스트에서 쓴다. */
 export function groundColor(world: World) {
   const dirtStrips = world.strips.filter(s => s.kind === 'dirt');
-  const footprints = world.solids.filter(s => ['house', 'shelter', 'shed', 'store', 'woodpile', 'pallet', 'dumpster'].includes(s.kind) && s.r === undefined);
+  const footprints = world.solids.filter(s => ['house', 'shelter', 'shed', 'store', 'woodpile', 'pallet', 'dumpster', 'shop', 'warehouse', 'office'].includes(s.kind) && s.r === undefined);
   const c = new T.Color(), dirt = new T.Color();
   return (x: number, z: number): T.Color => {
     const big = fbm(x * 0.035 + 11, z * 0.035 - 7), mid = fbm(x * 0.12 - 3, z * 0.12 + 5), small = noise(x * 0.6, z * 0.6);

@@ -11,14 +11,17 @@ import type { Solid, SolidKind } from './world';
  */
 
 /** 눈을 가리는 물체. 낮은 것(차·울타리·바리케이드)은 넘어 보인다. */
-const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster']);
+const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster', 'shop', 'warehouse', 'office']);
 
 export interface Point { x: number; z: number }
 
 export class NavGrid {
   readonly cell = 0.5;
   readonly cols: number;
-  private readonly origin: number;
+  private readonly cx: number;
+  private readonly cz: number;
+  private readonly originX: number;
+  private readonly originZ: number;
   /** 1이면 몸이 들어갈 수 없는 칸. */
   private readonly blocked: Uint8Array;
   /** 1이면 눈을 가리는 칸. */
@@ -34,9 +37,15 @@ export class NavGrid {
   private readonly closed: Uint32Array;
   private run = 0;
 
-  /** clearance: 다니는 몸의 반지름(이만큼 물체에서 떨어진 칸만 걷는다). */
-  constructor(solids: readonly Solid[], readonly half: number, readonly clearance = 0.4) {
-    this.origin = -(half + 2);
+  /**
+   * clearance: 다니는 몸의 반지름(이만큼 물체에서 떨어진 칸만 걷는다).
+   * opts(9단계, 건물 안): cx·cz는 격자의 가운데(실내는 먼 자리에 있다), sightOnly는 눈만 가리고 몸은 막지 않는
+   * 것(닫힌 문: 좀비는 그 길로 와서 문을 부순다. 막는 것은 setDynamic으로 따로 적는다).
+   */
+  constructor(solids: readonly Solid[], readonly half: number, readonly clearance = 0.4, opts: { cx?: number; cz?: number; sightOnly?: readonly Solid[] } = {}) {
+    this.cx = opts.cx ?? 0; this.cz = opts.cz ?? 0;
+    this.originX = this.cx - (half + 2);
+    this.originZ = this.cz - (half + 2);
     this.cols = Math.ceil((2 * (half + 2)) / this.cell);
     const n = this.cols * this.cols;
     this.blocked = new Uint8Array(n);
@@ -50,10 +59,11 @@ export class NavGrid {
       this.mark(s, clearance, this.blocked);
       if (SIGHT_BLOCKERS.has(s.kind)) this.mark(s, 0, this.sight);
     }
+    for (const s of opts.sightOnly ?? []) this.mark(s, 0, this.sight);
     // 걸을 수 있는 영역 밖(숲 너머)도 막는다.
     for (let row = 0; row < this.cols; row++) for (let col = 0; col < this.cols; col++) {
       const { x, z } = this.center(col, row);
-      if (Math.abs(x) > half || Math.abs(z) > half) this.blocked[row * this.cols + col] = 1;
+      if (Math.abs(x - this.cx) > half || Math.abs(z - this.cz) > half) this.blocked[row * this.cols + col] = 1;
     }
   }
 
@@ -66,6 +76,22 @@ export class NavGrid {
     for (const s of solids) this.mark(s, this.clearance, this.dyn);
   }
 
+  /** 9단계: 처음 지은 칸(벽·가구). setDoors가 이것을 바탕으로 문을 다시 적는다. */
+  private baseBlocked: Uint8Array | null = null;
+  private baseSight: Uint8Array | null = null;
+
+  /**
+   * 건물 안의 문을 다시 적는다(9단계). blocked: 몸과 눈을 모두 막는 것(잠긴 문), sight: 눈만 가리는 것(닫힌 문.
+   * 몸을 막는 일은 setDynamic이 비싼 칸으로 적어, 좀비가 그 길로 와서 문을 부순다). 실내 격자는 작아 통째로 다시 적어도 싸다.
+   */
+  setDoors(blocked: readonly Solid[], sight: readonly Solid[]) {
+    if (!this.baseBlocked || !this.baseSight) { this.baseBlocked = this.blocked.slice(); this.baseSight = this.sight.slice(); }
+    this.blocked.set(this.baseBlocked);
+    this.sight.set(this.baseSight);
+    for (const s of blocked) { this.mark(s, this.clearance, this.blocked); this.mark(s, 0, this.sight); }
+    for (const s of sight) this.mark(s, 0, this.sight);
+  }
+
   /** 구조물이 선 칸인가. */
   structureAt(x: number, z: number): boolean {
     const i = this.index(x, z);
@@ -74,7 +100,7 @@ export class NavGrid {
 
   private mark(s: Solid, pad: number, into: Uint8Array) {
     const ex = (s.r ?? (s.w ?? 0) / 2) + pad, ez = (s.r ?? (s.d ?? 0) / 2) + pad;
-    const c0 = this.col(s.x - ex), c1 = this.col(s.x + ex), r0 = this.col(s.z - ez), r1 = this.col(s.z + ez);
+    const c0 = this.col(s.x - ex), c1 = this.col(s.x + ex), r0 = this.row(s.z - ez), r1 = this.row(s.z + ez);
     for (let row = Math.max(0, r0); row <= Math.min(this.cols - 1, r1); row++)
       for (let col = Math.max(0, c0); col <= Math.min(this.cols - 1, c1); col++) {
         const { x, z } = this.center(col, row);
@@ -85,12 +111,13 @@ export class NavGrid {
       }
   }
 
-  private col(v: number) { return Math.floor((v - this.origin) / this.cell); }
+  private col(x: number) { return Math.floor((x - this.originX) / this.cell); }
+  private row(z: number) { return Math.floor((z - this.originZ) / this.cell); }
   private center(col: number, row: number): Point {
-    return { x: this.origin + (col + 0.5) * this.cell, z: this.origin + (row + 0.5) * this.cell };
+    return { x: this.originX + (col + 0.5) * this.cell, z: this.originZ + (row + 0.5) * this.cell };
   }
   private index(x: number, z: number) {
-    const col = this.col(x), row = this.col(z);
+    const col = this.col(x), row = this.row(z);
     if (col < 0 || row < 0 || col >= this.cols || row >= this.cols) return -1;
     return row * this.cols + col;
   }
@@ -143,7 +170,7 @@ export class NavGrid {
   nearestWalkable(x: number, z: number, r = 3, structures = true): Point | null {
     const i0 = this.index(x, z);
     if (i0 >= 0 && !this.blocked[i0] && !(structures && this.dyn[i0])) return { x, z };
-    const c = this.col(x), rw = this.col(z), span = Math.ceil(r / this.cell);
+    const c = this.col(x), rw = this.row(z), span = Math.ceil(r / this.cell);
     let best: Point | null = null, bestD = Infinity;
     for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
       const col = c + dc, row = rw + dr;

@@ -118,7 +118,7 @@ export interface Zombie extends Body {
 }
 
 export interface ZombieEnv {
-  player: { x: number; z: number; dead: boolean };
+  player: { x: number; z: number; dead: boolean; hidden?: boolean };
   grid: SolidGrid;
   /** 좀비를 막는 구조물(6단계). 없으면 null. */
   blockers: SolidGrid | null;
@@ -232,7 +232,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   z.senseT -= dt;
   if (z.senseT <= 0) {
     z.senseT = 0.15 + env.rand() * 0.1;
-    if (!p.dead && canSee(z, p.x, p.z, env.nav, nightMul(night, NIGHT.sightMul))) {
+    if (!p.dead && !p.hidden && canSee(z, p.x, p.z, env.nav, nightMul(night, NIGHT.sightMul))) {
       z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
       if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') { setState(z, 'chase'); out.push({ type: 'spotted', z }); }
     }

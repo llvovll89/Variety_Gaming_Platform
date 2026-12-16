@@ -200,7 +200,8 @@ export function swingDirection(p: Player, aim: { x: number; z: number } | null, 
  * 밀리고, 잠깐 무적이 된다. 체력이 0이 되면 쓰러진다(dead, cause).
  */
 export function hurtPlayer(p: Player, damage: number, fromX: number, fromZ: number, cause: string): boolean {
-  if (p.dead || p.invuln > 0) return false;
+  // 건물 안에 들어간 플레이어의 대역(9단계, hidden)은 맞지 않는다.
+  if (p.dead || p.invuln > 0 || p.hidden) return false;
   // 방어구가 막는 만큼 줄인다(p.armor는 inventory.applyEquipment가 정한다).
   p.health = Math.max(0, p.health - damage * (1 - p.armor));
   p.invuln = COMBAT.invulnTime;

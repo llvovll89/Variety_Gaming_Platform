@@ -81,6 +81,11 @@ export const ITEMS = {
   shells: { name: '산탄', category: 'ammo', rarity: 'uncommon', stack: 12, desc: '붉은 플라스틱 탄피의 12게이지 산탄.', ammoFor: 'shotgun' },
   ammo556: { name: '소총탄', category: 'ammo', rarity: 'rare', stack: 30, desc: '군용 5.56mm 소총탄. 탄띠째 묶여 있다.', ammoFor: 'rifle' },
   shedKey: { name: '공구 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"남동 창고"라고 적힌 꼬리표가 달린 열쇠.', keep: true },
+  // 9단계: 건물 안의 잠긴 문 열쇠. 문을 열면 자물쇠에 꽂아 둔 채 두므로 가방에서 빠진다(문은 열린 채로 남는다).
+  bedroomKey: { name: '안방 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '분홍 실로 묶은 작은 열쇠. 남동쪽 단층집 안방 문 열쇠다.', keep: true },
+  storeroomKey: { name: '편의점 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '편의점 로고가 찍힌 플라스틱 꼬리표. "창고 — 직원 외 출입 금지".', keep: true },
+  officeKey: { name: '소장실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"소장실"이라고 적힌 금속 꼬리표가 달린 열쇠. 길 건너 사무실 것이다.', keep: true },
+  pharmacyKey: { name: '약국 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"동네 약국 정문"이라고 매직으로 쓴 열쇠.', keep: true },
 } satisfies Record<string, ItemInfo>;
 
 export type ItemId = keyof typeof ITEMS;

@@ -1,12 +1,15 @@
 import * as T from 'three';
-import { CAMERA } from './config';
+import { CAMERA, INDOOR } from './config';
 import type { Player } from './engine';
 import type { GunId } from './guns';
 import type { ShotTrace } from './horde';
 import { dressSurvivor, makeSurvivor, MUZZLE, poseSurvivor, type HeldId, type HoldPose, type Survivor } from './survivor';
 import { BED, type Solid, type World } from './world';
 import type { Light } from './daynight';
-import { buildingTextures, house, shed, store, tower } from './art/buildings';
+import { buildingTextures, house, office, shed, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
+import { ExteriorDoors, InteriorView } from './art/interior';
+import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
+import type { Indoors } from './indoor';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
 import { clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
@@ -20,8 +23,11 @@ import type { Structure, StructureKind } from './shelter';
 import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
 
+/** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
+const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
+
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체. */
-const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed']);
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office']);
 
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
@@ -65,6 +71,17 @@ export class DeadZoneScene {
   private shakeAmount = 0;
   private time = 0;
   private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number }[] = [];
+  /**
+   * 건물 안(9단계): 건물마다 처음 들어갈 때 지어 두는 실내 그림, 지금 보이는 것, 바깥 출입문 문짝들, 실내등을 맡는
+   * 점광원 셋(늘 장면에 두고 세기만 바꾼다), 실내 카메라의 내려다보는 각도(부드럽게 바뀐다).
+   */
+  private readonly tx: BuildingTextures;
+  private readonly views = new Map<BuildingId, InteriorView>();
+  private view: InteriorView | null = null;
+  private readonly entrances: ExteriorDoors;
+  private readonly roomLights: T.PointLight[] = [];
+  private pitch: number = CAMERA.pitch;
+  private daylight: Light | null = null;
 
   constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[]) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -101,6 +118,7 @@ export class DeadZoneScene {
     buildRoadLines(this.scene, world.strips, world.solids);
 
     const tx = buildingTextures();
+    this.tx = tx;
     const statics = new T.Group();
     buildSidewalks(statics, world.strips);
     for (const s of world.solids) {
@@ -122,6 +140,8 @@ export class DeadZoneScene {
     this.zombies = new ZombieLayer(this.scene, this.surface);
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
+    this.entrances = new ExteriorDoors(this.scene, tx);
+    for (let i = 0; i < 3; i++) { const l = new T.PointLight('#ffffff', 0, 8, 1.6); this.roomLights.push(l); this.scene.add(l); }
 
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
@@ -131,9 +151,12 @@ export class DeadZoneScene {
 
   private buildSolid(g: T.Group, s: Solid, tx: ReturnType<typeof buildingTextures>) {
     switch (s.kind) {
-      case 'house': case 'shelter': house(g, tx, s, s.kind === 'shelter'); break;
+      case 'house': case 'shelter': house(g, tx, s, s.kind === 'shelter', enterable(s)); break;
       case 'shed': shed(g, tx, s); break;
-      case 'store': store(g, tx, s); break;
+      case 'store': store(g, tx, s, enterable(s)); break;
+      case 'shop': shop(g, tx, s); break;
+      case 'warehouse': warehouse(g, tx, s); break;
+      case 'office': office(g, tx, s); break;
       case 'tower': tower(g, s); break;
       case 'car': case 'van': case 'bus': vehicle(g, s); break;
       case 'barrier': barrier(g, tx, s); break;
@@ -221,6 +244,8 @@ export class DeadZoneScene {
    * 흐려진다), 손전등과 쉘터 등불의 세기. 매 프레임 불러도 싸다(값만 바꾼다).
    */
   setDaylight(l: Light) {
+    this.daylight = l;
+    if (this.view) { this.indoorLight(l, this.view.def); return; }
     this.sun.intensity = l.sun; this.sun.color.setHex(l.sunColor);
     this.hemi.intensity = l.hemi; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);
     this.fill.intensity = l.fill;
@@ -232,6 +257,80 @@ export class DeadZoneScene {
       this.lampLevel = l.lamp;
       for (const m of this.lamps) { m.light.intensity = l.lamp * 7; m.glow.emissiveIntensity = l.lamp * 2.4; }
     }
+  }
+
+  /**
+   * 건물 안의 빛(9단계): 바깥 하늘·안개 대신 어둠, 해는 창으로 드는 정도로 약하게(그림자는 남긴다), 하늘빛도
+   * 건물 분위기(mood.dark)만큼 줄인다. 손전등은 낮에도 켠다. 밤이면 더 어둡다.
+   */
+  private indoorLight(l: Light, def: BuildingDef) {
+    const day = 1 - l.dark, dim = 1 - def.mood.dark * 0.55;
+    this.sun.intensity = (0.25 + 0.55 * day) * dim; this.sun.color.set(def.mood.window);
+    this.hemi.intensity = (0.32 + 0.6 * day) * dim; this.hemi.color.set(def.mood.window); this.hemi.groundColor.setHex(0x1d1e1b);
+    this.fill.intensity = 0.08;
+    (this.scene.background as T.Color).setHex(0x060706);
+    const fog = this.scene.fog as T.Fog;
+    fog.color.setHex(0x060706); fog.near = 60; fog.far = 200;
+    this.lantern.intensity = 2.6 + l.dark * 2.4;
+  }
+
+  /**
+   * 건물에 들어가거나(def) 나온다(null). 그 건물 실내를 처음이면 짓고 보인다. 카메라는 다음 프레임에 바로 그 자리로
+   * 옮긴다(화면이 어두운 사이에 바뀐다).
+   */
+  setInterior(def: BuildingDef | null) {
+    this.view?.setVisible(false);
+    this.view = null;
+    if (def) {
+      let v = this.views.get(def.id);
+      if (!v) { v = new InteriorView(this.scene, def, this.tx); this.views.set(def.id, v); }
+      v.setVisible(true);
+      this.view = v;
+      const lamp = new T.Color(def.mood.lamp);
+      for (const l of this.roomLights) l.color.copy(lamp);
+    }
+    for (const l of this.roomLights) l.intensity = 0;
+    this.pitch = def ? INDOOR.pitch : CAMERA.pitch;
+    this.zoom = this.zoomTarget = def ? INDOOR.zoom : 1;
+    this.placed = false;
+    this.snapView = true;
+    if (this.daylight) this.setDaylight(this.daylight);
+  }
+  private snapView = false;
+  private readonly doorOpen = new Map<string, boolean>();
+
+  /** 문 상태를 그림에 맞춘다(바깥 출입문과 들어가 있는 건물의 문). 매 프레임 불러도 싸다. */
+  syncDoors(indoors: Indoors) {
+    const a = indoors.active;
+    if (a) for (const d of a.doors.values()) this.doorOpen.set(d.def.id, d.state === 'open' || d.state === 'broken');
+    for (const it of indoors.list.values()) {
+      this.entrances.set(it.def.id, it.entrance.state);
+      const v = this.views.get(it.def.id);
+      if (v) for (const d of it.doors.values()) v.setDoor(d.def.id, d.state);
+    }
+  }
+
+  /** 들어가 있는 건물 그림의 상태(시험용). */
+  interiorDebug() { return this.view ? { id: this.view.def.id, cut: this.view.cutCount(), covers: this.view.coverState(), lights: this.roomLights.map(l => Math.round(l.intensity * 10) / 10) } : null; }
+
+  /** 실내등: 플레이어에게 가까운 등 셋에 점광원을 옮긴다. 고장 난 등은 깜빡이고, 비상등은 붉고 약하다. */
+  private placeRoomLights(px: number, pz: number) {
+    const v = this.view!;
+    const lamps: { x: number; z: number; kind: string; broken?: boolean; d: number }[] = [];
+    for (const r of v.def.rooms) for (const l of r.lamps ?? []) {
+      const x = v.def.ox + l.x, z = v.def.oz + l.z;
+      lamps.push({ x, z, kind: l.kind, broken: l.broken, d: Math.hypot(x - px, z - pz) });
+    }
+    lamps.sort((a, b) => a.d - b.d);
+    const dark = this.daylight?.dark ?? 0;
+    this.roomLights.forEach((light, i) => {
+      const l = lamps[i];
+      if (!l) { light.intensity = 0; return; }
+      light.position.set(l.x, 2.3, l.z);
+      const flicker = l.broken ? (Math.sin(this.time * 23 + i * 7) > 0.35 && Math.sin(this.time * 3.1 + i) > -0.6 ? 0.85 : 0.08) : 1;
+      if (l.kind === 'emergency') { light.color.setHex(0xff4a32); light.intensity = 3.2 * flicker; light.distance = 6; }
+      else { light.color.set(v.def.mood.lamp); light.intensity = (l.kind === 'tube' ? 5.5 : 4.6) * (0.75 + dark * 0.35) * flicker; light.distance = 8; }
+    });
   }
 
   /** 마우스 조준점 표시: 바닥에 눕힌 고리와 가운데 점. */
@@ -255,7 +354,7 @@ export class DeadZoneScene {
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.shakeAmount = 0; this.placed = false; this.zoom = this.zoomTarget = 1; }
+  resetRun() { this.setInterior(null); this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.shakeAmount = 0; this.placed = false; this.zoom = this.zoomTarget = 1; }
 
   /** 쉘터 구조물(6단계): 목록이 바뀌었을 때(version)만 다시 맞춘다. */
   syncStructures(list: readonly Structure[], version: number) { this.structures.sync(list, version); }
@@ -362,25 +461,33 @@ export class DeadZoneScene {
     this.lantern.position.set(player.x + Math.sin(player.facing) * 1.1, this.surface(player.x, player.z) + player.perch + 2.6, player.z + Math.cos(player.facing) * 1.1);
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
-    const ahead = CAMERA.lookAhead;
+    const ahead = this.view ? CAMERA.lookAhead * 0.45 : CAMERA.lookAhead;
     const tx = player.x + Math.sin(player.facing) * ahead, tz = player.z + Math.cos(player.facing) * ahead;
     const k = this.placed ? 1 - Math.exp(-CAMERA.follow * dt) : 1;
     this.focus.x += (tx - this.focus.x) * k;
     this.focus.z += (tz - this.focus.z) * k;
     this.placed = true;
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 3);
-    const dist = CAMERA.distance * this.zoom, flat = Math.cos(CAMERA.pitch) * dist;
+    const pitchWant = this.view ? INDOOR.pitch : CAMERA.pitch;
+    this.pitch += (pitchWant - this.pitch) * Math.min(1, dt * 3);
+    const dist = CAMERA.distance * this.zoom, flat = Math.cos(this.pitch) * dist;
     // 흔들림: 짧게 덜컥이다 빠르게 잦아든다(움직임 줄이기 설정이면 장면이 0으로 둔다).
     const sk = this.shakeAmount, jx = sk ? Math.sin(this.time * 71) * sk : 0, jz = sk ? Math.cos(this.time * 53) * sk : 0;
     this.shakeAmount = Math.max(0, sk - dt * 1.6);
-    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(CAMERA.pitch) * dist, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
+    this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(this.pitch) * dist, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
     this.camera.lookAt(this.focus.x + jx, 0.8, this.focus.z + jz);
 
     // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
     this.sun.position.set(this.focus.x - 10, 30, this.focus.z + 17);
     this.sun.target.position.set(this.focus.x, 0, this.focus.z);
 
-    this.fadeOccluders(player.x, player.z, dt);
+    if (this.view) {
+      const day = 1 - (this.daylight?.dark ?? 0);
+      this.view.update(dt, player.x, player.z, day, id => { const s = this.doorOpen.get(id); return s === undefined || s; }, this.snapView);
+      this.snapView = false;
+      this.placeRoomLights(player.x, player.z);
+    } else this.fadeOccluders(player.x, player.z, dt);
+    this.entrances.update(dt);
     this.loot.update(dt);
     this.zombies.sync(zombies, dt, this.time);
     this.fx.update(dt, this.surface);
@@ -392,6 +499,7 @@ export class DeadZoneScene {
   }
 
   dispose() {
+    for (const v of this.views.values()) v.dispose();
     this.zombies.dispose();
     this.fx.dispose();
     this.structures.dispose();

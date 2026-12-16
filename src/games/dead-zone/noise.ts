@@ -13,9 +13,12 @@ export interface Noise { kind: NoiseKind; x: number; z: number; radius: number; 
 export class NoiseBus {
   readonly list: Noise[] = [];
 
+  /** 이 소리판의 울림 배율(9단계: 창고처럼 울리는 건물 안은 1보다 크다). */
+  gain = 1;
+
   emit(kind: NoiseKind, x: number, z: number, scale = 1): Noise {
-    const spec = NOISE[kind];
-    const n = { kind, x, z, radius: spec.radius * scale, strength: spec.strength * scale, ttl: NOISE.ttl };
+    const spec = NOISE[kind], k = scale * this.gain;
+    const n = { kind, x, z, radius: spec.radius * k, strength: spec.strength * k, ttl: NOISE.ttl };
     this.list.push(n);
     return n;
   }

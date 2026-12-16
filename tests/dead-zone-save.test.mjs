@@ -18,6 +18,8 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/raid.ts';
   export { resumeLabel } from './src/games/dead-zone/resume.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
+  export { Indoors } from './src/games/dead-zone/indoor.ts';
+  export { ALL_LOOTABLES } from './src/games/dead-zone/interiors.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
 `);
 
@@ -27,16 +29,17 @@ const nav = new G.NavGrid(world.solids, world.half);
 
 /** 새 판(DeadZoneApp의 freshRun과 같은 모양). */
 function freshRun(seed = 12345) {
-  const exp = new G.Expedition(G.LOOTABLES, seed, world.half);
+  // 9단계: 앱처럼 건물 안의 뒤질 곳까지 함께 둔다.
+  const exp = new G.Expedition(G.ALL_LOOTABLES, seed, world.half);
   const horde = new G.Horde(world, grid, nav, G.hordeSeed(seed));
   const shelter = new G.Shelter(nav);
   horde.host = shelter;
   horde.populate(world.spawn.x, world.spawn.z, []);
   const player = G.newPlayer(world), eq = G.newEquipment();
   G.applyEquipment(player, eq);
-  return { seed, player, exp, horde, eq, shelter, played: 0, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed) };
+  return { seed, player, exp, horde, eq, shelter, played: 0, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed), indoors: new G.Indoors(world, horde, seed) };
 }
-const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, quick: r.quick ?? G.newQuickSlots(r.eq), exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones, clock: r.clock, sleepUntil: r.sleepUntil, raids: r.raids }, now);
+const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, quick: r.quick ?? G.newQuickSlots(r.eq), exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones, clock: r.clock, sleepUntil: r.sleepUntil, raids: r.raids, indoors: r.indoors }, now);
 /** 뒤질 곳 하나를 그 자리에 서서 끝까지 뒤진다. */
 function loot(exp, l) {
   const r = exp.begin(l.x, l.z);
@@ -123,7 +126,7 @@ test('뒤진 곳·남은 내용물·잠금·땅의 것·밝힌 지도가 되살�
   assert.equal(r.exp.status(full.id), ev.left.length ? 'open' : 'empty');
   saveBag.forEach((s, i) => { r.exp.bag[i] = s; });
   const back = G.restoreRun(snap(r), world, grid, nav);
-  for (const l of G.LOOTABLES) assert.equal(back.exp.status(l.id), r.exp.status(l.id), `${l.id} 상태`);
+  for (const l of G.ALL_LOOTABLES) assert.equal(back.exp.status(l.id), r.exp.status(l.id), `${l.id} 상태`);
   assert.equal(back.exp.searched(), r.exp.searched());
   assert.deepEqual(back.exp.exportState().containers, r.exp.exportState().containers, '남은 내용물까지 같다');
   assert.deepEqual(back.exp.drops.map(d => [d.id, d.name, d.x, d.z, !!d.own]), r.exp.drops.map(d => [d.id, d.name, d.x, d.z, !!d.own]));
@@ -195,7 +198,7 @@ test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outda
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
   assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태)');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);

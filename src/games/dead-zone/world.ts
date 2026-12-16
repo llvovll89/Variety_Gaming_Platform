@@ -8,6 +8,8 @@ import { LOOTABLES } from './loot';
 
 export type SolidKind =
   | 'house' | 'shed' | 'shelter' | 'store' | 'tower'
+  /** 9단계: 들어갈 수 있는 건물(동네 약국, 자재 창고, 작은 사무실). 주택·편의점은 그대로 house·store. */
+  | 'shop' | 'warehouse' | 'office'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'
@@ -143,7 +145,8 @@ const SOLIDS: Solid[] = [
 
   // ── 남동쪽 주택 셋
   { kind: 'house', x: 18, z: 20, w: 9, d: 8, h: 3.2, variant: 0 },
-  { kind: 'house', x: 33, z: 19, w: 8, d: 9, h: 3.2, variant: 1, rot: Math.PI / 2 },
+  // 9단계: 동쪽 집은 동네 약국이 됐다(같은 자리·크기, 들어갈 수 있다).
+  { kind: 'shop', x: 33, z: 19, w: 8, d: 9, h: 3.4, variant: 1 },
   { kind: 'house', x: 21, z: 37, w: 10, d: 7, h: 5.8, variant: 2 },
   { kind: 'fence', x: 26, z: 13, w: 22, d: 0.3, variant: 1 },
   // 길가에 내놓은 쓰레기통과 짓다 만 공사 자재
@@ -334,9 +337,11 @@ function decals(rand: () => number, solids: Solid[]): Decal[] {
 
   // ── 깨진 창 밑의 유리(집 남쪽 벽 앞), 집 둘레 잡초.
   for (const s of solids) {
-    if (s.kind !== 'house' && s.kind !== 'store' && s.kind !== 'shelter' && s.kind !== 'shed') continue;
+    // 약국(9단계)은 집이었던 자리라 집과 같게 센다(뒤의 장식 자리가 바뀌지 않게).
+    const houseLike = s.kind === 'house' || s.kind === 'shop';
+    if (!houseLike && s.kind !== 'store' && s.kind !== 'shelter' && s.kind !== 'shed') continue;
     const w = s.w ?? 1, d = s.d ?? 1;
-    if (s.kind === 'house') around('glass', s.x + (rand() - 0.5) * w * 0.6, s.z + d / 2 + 0.6, 0.6, 3);
+    if (houseLike) around('glass', s.x + (rand() - 0.5) * w * 0.6, s.z + d / 2 + 0.6, 0.6, 3);
     const count = Math.round((w + d) / 2.2);
     for (let k = 0; k < count; k++) {
       const onX = rand() < w / (w + d), side = rand() < 0.5 ? -1 : 1;
@@ -415,9 +420,26 @@ function lootSolids(): Solid[] {
   return LOOTABLES.filter(l => l.solid).map(l => ({ kind: 'loot' as const, x: l.x, z: l.z, w: l.w, d: l.d }));
 }
 
+/**
+ * 9단계에 새로 지은 건물: 북동쪽 끝의 자재 창고와 버스 정류장 옆 작은 사무실, 창고 앞 포장 마당. 흩어 둔
+ * 나무·장식을 다 놓은 뒤 더하고 그 자리의 것만 치운다(옛 월드의 다른 자리는 난수까지 그대로).
+ */
+const LATE_SOLIDS: Solid[] = [
+  { kind: 'warehouse', x: 44, z: -23, w: 8, d: 12, h: 5.2 },
+  { kind: 'office', x: 12, z: -39.5, w: 8, d: 9, h: 3.6 },
+];
+const LATE_STRIPS: Strip[] = [{ kind: 'lot', x: 43.5, z: -12.6, w: 9, d: 8.6 }];
+
 export function buildWorld(): World {
   const rand = seeded(20261215);
   const solids = [...SOLIDS, ...lootSolids(), ...boundary(rand)];
   solids.push(...scatter(rand, (x, z, r) => overlapsStrip(x, z, r, STRIPS) || overlapsSolid(x, z, r, solids) || nearLoot(x, z, r)));
-  return { half: HALF, spawn: { x: -18, z: 24 }, strips: STRIPS, solids, decals: decals(rand, solids) };
+  const decs = decals(rand, solids);
+  // 새 건물 자리(둘레 1m)에 있던 나무·바위·장식은 치운다. 포장 마당 위의 풀·덤불도.
+  const clear = (x: number, z: number, r: number) => overlapsSolid(x, z, r + 1, LATE_SOLIDS);
+  const natural = new Set<SolidKind>(['tree', 'pine', 'rock']);
+  const kept = solids.filter(s => !(natural.has(s.kind) && clear(s.x, s.z, s.r ?? 0.5)));
+  const soft = new Set<DecalKind>(['grass', 'weeds', 'bush', 'leaves']);
+  const decsKept = decs.filter(d => !clear(d.x, d.z, 0.3) && !(soft.has(d.kind) && overlapsStrip(d.x, d.z, 0.3, LATE_STRIPS)));
+  return { half: HALF, spawn: { x: -18, z: 24 }, strips: [...STRIPS, ...LATE_STRIPS], solids: [...kept, ...LATE_SOLIDS], decals: decsKept };
 }

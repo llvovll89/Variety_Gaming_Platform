@@ -467,6 +467,8 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 38%, rgba(6, 10, 20, .42) 72%, rgba(4, 6, 14, .7) 100%);
 }
+/* 드나들기(9단계): 문이 열린 뒤 화면이 잠깐 어두워졌다가 다른 쪽에서 밝아진다(세기는 프레임마다 바꾼다). */
+.dz-fade { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #050605; }
 /* 미니맵 아래 시계: 날짜·시각과 해·노을·달. 오늘 밤 습격 사정이 있으면 그 아래 한 줄을 더한다. */
 .dz-clock { display: grid; justify-items: end; gap: 3px; margin: 0; pointer-events: none; }
 .dz-clock > span {
@@ -554,6 +556,8 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-hotbar { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
 /* 휴대폰: 조이스틱 위 왼쪽, 가운데의 달리기·재장전 줄보다 높이 둔다(좁은 화면에서도 겹치지 않게). */
 .dz-hotbar[data-coarse] { left: max(22px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 214px); transform: none; }
+/* 9단계: 휴대폰에서는 안내 띠를 퀵슬롯 줄 바로 위에 붙인다(낮은 화면에서 화면 높이 비율로 두면 퀵슬롯과 겹친다). */
+.dz-prompt[data-coarse] { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 214px + 68px); }
 .dz-quick { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .dz-qslot { position: relative; display: grid; place-items: center; width: 58px; height: 58px; padding: 0; border: 1px solid rgba(228, 225, 214, .22); border-radius: 2px; background: rgba(17, 17, 13, .8); color: #c9c3b0; pointer-events: auto; touch-action: manipulation; }
 .dz-qslot:hover { border-color: rgba(228, 225, 214, .4); }
