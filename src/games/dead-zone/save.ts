@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DAY, FATIGUE, INDOOR, INTERACT, PLAYER } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
-import { Expedition, type Bag } from './explore';
+import { Expedition, remapExplored, type Bag } from './explore';
 import { Horde } from './horde';
 import { GUNS } from './guns';
 import { applyEquipment, maxDurability, type Equipment } from './inventory';
@@ -9,11 +9,12 @@ import { ITEMS, itemInfo, wearOf, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
 import type { NavGrid } from './nav';
+import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './regions';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import type { World } from './world';
-import { ZOMBIE_TYPES } from './zombies';
+import { ZOMBIE_KINDS, ZOMBIE_TYPES } from './zombies';
 import { zoneAt } from './zones';
 
 /**
@@ -31,18 +32,22 @@ import { zoneAt } from './zones';
  * 4 = 8단계(퀵슬롯 세 칸, 든 무기와 가방·상자·창고의 무기마다 내구도·탄창의 탄).
  * 5 = 9단계(건물 안: 들어가 있는 건물과 실내 자리·방향, 건물마다 문 상태·내구도, 처음 세운 좀비와 그 상태, 들른 방.
  *     건물 안의 뒤질 곳은 바깥 것과 같은 containers에 ID로 적고, 건물 안에 떨어진 것은 drops에 실내 좌표로 적는다).
+ * 6 = 10단계(월드가 ±150m로 넓어졌다: 밝힌 지도 격자를 새 크기로 옮기고, 들른 지역(world.regions)을 적는다. 방호복
+ *     감염자(armored). 새 건물 일곱 채는 같은 indoor 칸에 적는다).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
 const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.hasOwn(ITEMS, id);
 const finite = z.number().refine(Number.isFinite, '숫자가 아니다');
-const coord = finite.refine(v => Math.abs(v) <= 80, '맵 밖');
-/** 바깥 맵(±80) 또는 어느 건물 실내(9단계)의 자리. 두 축을 함께 본다. */
-const inWorld = (p: { x: number; z: number }) => (Math.abs(p.x) <= 80 && Math.abs(p.z) <= 80) || !!buildingAt(p.x, p.z);
+/** 바깥 맵의 끝(10단계: ±150m 월드 + 테두리 숲 10m). */
+const EDGE = WORLD_HALF + 10;
+const coord = finite.refine(v => Math.abs(v) <= EDGE, '맵 밖');
+/** 바깥 맵 또는 어느 건물 실내(9단계)의 자리. 두 축을 함께 본다. */
+const inWorld = (p: { x: number; z: number }) => (Math.abs(p.x) <= EDGE && Math.abs(p.z) <= EDGE) || !!buildingAt(p.x, p.z);
 const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId);
 /**
  * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
@@ -66,7 +71,7 @@ const equipOf = (which: 'weapon' | 'armor') => itemId.refine(id => isItem(id) &&
 
 const zombieFields = {
   id: z.number().int().min(1).max(1e9),
-  kind: z.enum(['walker', 'runner']),
+  kind: z.enum(ZOMBIE_KINDS),
   facing: finite,
   health: z.number().min(1),
   /** 쉘터 습격 무리(6단계). 없으면 평소 좀비. */
@@ -159,6 +164,9 @@ export const saveSchema = z.object({
     dropCount: z.number().int().min(0).max(1e9),
     explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
     zones: z.array(z.string().max(40)).max(32),
+    /** 들른 지역(10단계). */
+    regions: z.array(z.string().refine(isRegionId, '알 수 없는 지역').transform(id => id as RegionId)).max(REGIONS.length)
+      .refine(list => new Set(list).size === list.length, '지역이 겹친다'),
   }),
   horde: z.object({
     kills: z.number().int().min(0).max(1e9),
@@ -210,6 +218,14 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // 4 → 5(9단계): 8단계에는 들어갈 수 있는 건물이 없었다. 바깥에 서 있고, 모든 건물은 처음 상태(문은 처음 상태,
   // 좀비는 처음 들어갈 때 세운다). 편의점 계산대(store-counter)는 ID 그대로 편의점 안으로 옮겨 졌으므로 뒤진 상태가 이어진다.
   4: old => ({ ...old, version: 5, indoor: { inside: null, buildings: [] } }),
+  // 5 → 6(10단계): 월드가 ±50m에서 ±150m로 넓어졌다. 밝힌 지도는 같은 칸 크기의 새 격자로 옮기고(옛 동네 칸은 같은
+  // 자리), 들른 지역은 아직 없다. 동네 안의 것(자리·뒤진 곳·땅의 것·좀비·쉘터)은 좌표가 그대로라 손대지 않는다.
+  5: old => {
+    const world = (old.world ?? {}) as Record<string, unknown>;
+    // 밝힌 곳이 없으면(빈 문자열) 그대로 비워 둔다.
+    const explored = typeof world.explored === 'string' && /^[0-9a-f]+$/.test(world.explored) ? remapExplored(world.explored, TOWN_HALF, WORLD_HALF) : '';
+    return { ...old, version: 6, world: { ...world, explored, regions: [] } };
+  },
 };
 
 /**
@@ -263,6 +279,8 @@ export interface RunSnapshot {
   shelter: Shelter;
   played: number;
   zones: Iterable<string>;
+  /** 들른 지역(10단계). */
+  regions?: Iterable<RegionId>;
   /** 게임 시계(분), 자는 중이면 깰 시각, 밤 습격(7단계). */
   clock: number;
   sleepUntil: number | null;
@@ -290,7 +308,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
     equipment: { weapon: s.eq.weapon, armor: s.eq.armor, wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
     quick: [...s.quick],
-    world: { ...world, zones: [...s.zones] },
+    world: { ...world, zones: [...s.zones], regions: [...new Set(s.regions ?? [])] },
     horde: s.horde.exportState(),
     shelter: s.shelter.exportState(),
     indoor,
@@ -308,6 +326,7 @@ export interface RestoredRun {
   shelter: Shelter;
   played: number;
   zones: string[];
+  regions: RegionId[];
   clock: number;
   sleepUntil: number | null;
   raids: NightRaids;
@@ -350,7 +369,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   indoors.importState(data.indoor, p);
   indoors.link(exp);
   if (indoors.active) p.asleep = false;
-  return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil: indoors.active ? null : sleepUntil, raids, indoors };
+  return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], clock: data.time.clock, sleepUntil: indoors.active ? null : sleepUntil, raids, indoors };
 }
 
 /**

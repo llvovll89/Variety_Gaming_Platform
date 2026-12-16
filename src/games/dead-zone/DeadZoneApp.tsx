@@ -15,12 +15,13 @@ import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEven
 import { ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec } from './guns';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
-import { LOOTABLES, type Note } from './loot';
+import type { Note } from './loot';
 import { drawInterior, MapPainter, type MapExtras } from './minimap';
 import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
-import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, SEARCHABLE_ALL, type BuildingId } from './interiors';
+import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHABLE_ALL, type BuildingId } from './interiors';
+import { regionAt, WORLD_HALF, type RegionId } from './regions';
 import { NavGrid } from './nav';
-import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type SleepOption } from './panels';
+import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type MapZoom, type SleepOption } from './panels';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidStatusText, type RaidEvent } from './raid';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
@@ -213,7 +214,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   // 9단계: 건물 안(문은 처음 상태, 좀비는 처음 들어갈 때 세운다).
   const indoors = new Indoors(world, horde, seed);
   indoors.link(exp);
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors };
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -328,7 +329,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const records = useRecords();
   const recordsRef = useRef(records);
   recordsRef.current = records;
-  const [toast, setToast] = useState<string | null>(null);
+  /** 가운데 위에 잠깐 뜨는 알림: 업적 달성, 새 지역(10단계, 위험도와 함께). */
+  const [toast, setToast] = useState<{ label: string; text: string } | null>(null);
+  /** 이번 탐험에서 들른 지역(10단계). 세이브에 적고 지도 목록에 표시한다. */
+  const regionsSeen = useRef(new Set<RegionId>());
+  const [regionList, setRegionList] = useState<RegionId[]>([]);
+  /** 전체 지도 보기(10단계): 둘레·전체. */
+  const [mapZoom, setMapZoom] = useState<MapZoom>('near');
   /** 시계 칩(7단계), 자는 중인 잠(덮개 화면), 가운데에 잠깐 뜨는 습격 알림. */
   const [sky, setSky] = useState<Sky>(() => skyOf(DAY.start, run.current.raids, 0));
   const [sleeping, setSleeping] = useState<Sleep | null>(null);
@@ -374,7 +381,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function snapshot(): SaveData | null {
     const r = run.current;
     return makeSave({
-      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current,
+      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current,
       clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors,
     });
   }
@@ -878,7 +885,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     try { scene = new DeadZoneScene(el, world, ALL_LOOTABLES); }
     catch { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); return; }
     sceneRef.current = scene;
-    run.current.painter ??= new MapPainter(world, LOOTABLES, run.current.exp);
+    run.current.painter ??= new MapPainter(world, OUTDOOR_LOOTABLES, run.current.exp);
     let raf = 0, previous = 0, hudTime = 0;
     let last: Hud | null = null, lastPrompt = '';
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
@@ -1084,7 +1091,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 좀비 소리: 가까우면 크게, 멀면 작게, 아주 멀면 내지 않는다. */
     const zombieSound = (z: Zombie, near: DeadZoneSound, far: DeadZoneSound | null) => {
       const p = player.current, d = Math.hypot(z.x - p.x, z.z - p.z);
-      const rate = z.kind === 'runner' ? 1.15 : 0.9 + (z.id % 5) * 0.05;
+      // 방호복 감염자(10단계)는 방독면 너머로 낮고 탁하게 운다.
+      const rate = z.kind === 'runner' ? 1.15 : z.kind === 'armored' ? 0.7 + (z.id % 3) * 0.03 : 0.9 + (z.id % 5) * 0.05;
       if (d <= HEAR_NEAR) sound.play(near, { rate });
       else if (far && d <= HEAR_FAR) sound.play(far, { rate });
     };
@@ -1116,7 +1124,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       setSearched(exp.searched());
       const rec = recordsRef.current;
       const unlocked = [...rec.reportProgress('searched', exp.searched()), ...(ev.unlocked ? rec.reportProgress('unlocked', 1) : [])];
-      if (unlocked.length) setToast(unlocked.map(u => u.title).join(' · '));
+      if (unlocked.length) setToast({ label: '업적 달성', text: unlocked.map(u => u.title).join(' · ') });
     };
 
     /** 좀비 무리에서 온 사건: 소리·효과·알림·업적. */
@@ -1161,7 +1169,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             pushFeed(`${type.name}${objectParticle(type.name)} 쓰러뜨렸다`, 'kill');
             setKills(horde.kills);
             const unlocked = recordsRef.current.reportProgress('kills', horde.kills);
-            if (unlocked.length) setToast(unlocked.map(u => u.title).join(' · '));
+            if (unlocked.length) setToast({ label: '업적 달성', text: unlocked.map(u => u.title).join(' · ') });
           }
           break;
         }
@@ -1700,6 +1708,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           el.dataset.clock = clock.current.game.toFixed(2);
           el.dataset.raid = `${run.current.raids.plan.state} ${run.current.raids.plan.night} ${Math.round(run.current.raids.plan.at)}`;
           el.dataset.asleep = p.asleep ? '1' : '0';
+          // 10단계: 지금 지역과 그리는 칸(보이는 칸/전체), 바깥이 보이는가, 안개 배율.
+          { const r = scene.renderStats(); el.dataset.region = `${regionAt(p.x, p.z)?.id ?? ''}`; el.dataset.render = `${r.shown}/${r.total} ${r.outdoor ? 'out' : 'in'} ${r.fog}`; }
           // 자동 확인 스크립트가 수치를 바꾸고 아이템을 넣어 볼 수 있게 붙인다(운영 빌드에는 없다).
           // 5단계: 저장소(store)와 게임 시간(clock)도 붙여 저장·이어하기를 확인한다.
           // 6단계: 건설 모드 상태(build)와 화면 좌표 변환(scene)도 붙여 미리보기 자리·판정을 마우스로 확인한다.
@@ -1731,7 +1741,18 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             setVisitedList([...visited.current]);
             markDirty();
             const unlocked = [...recordsRef.current.reportProgress('zones', visited.current.size), ...(zone === TOWER_ZONE ? recordsRef.current.reportProgress('tower', 1) : [])];
-            if (unlocked.length) setToast(unlocked.map(u => u.title).join(' · '));
+            if (unlocked.length) setToast({ label: '업적 달성', text: unlocked.map(u => u.title).join(' · ') });
+          }
+          // 10단계: 새 지역에 처음 들어섰다. 위험도와 한 줄 안내를 띄우고 들른 지역으로 적는다(세이브).
+          const reg = hereNow ? null : regionAt(p.x, p.z);
+          // 지역마다 안개(시야): 캠핑장 숲·연구시설은 좁다. 건물 안이면 장면이 따로 맞춘다.
+          if (!hereNow) scene.setFogScale(reg?.fog ?? 1);
+          if (reg && !regionsSeen.current.has(reg.id)) {
+            regionsSeen.current.add(reg.id);
+            setRegionList([...regionsSeen.current]);
+            markDirty();
+            setToast({ label: `새 지역 · 위험 ${reg.riskLabel}`, text: reg.name });
+            pushFeedRef.current(reg.intro, reg.risk >= 4 ? 'danger' : reg.risk >= 3 ? 'warn' : 'info');
           }
         }
         const next = hudOf(p, eq, zone);
@@ -1768,7 +1789,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
     if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
     r.player.asleep = !!sl;
-    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null };
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null };
     setSleeping(sl);
     setAlert(null);
     // 건설 모드·감시탑·창고는 닫힌 채 시작한다(구조물 그림은 다음 프레임에 쉘터에 맞춰 다시 짓는다).
@@ -1804,6 +1825,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setFeed([]);
     visited.current = new Set(r.zones);
     setVisitedList([...visited.current]);
+    regionsSeen.current = new Set(r.regions);
+    setRegionList([...regionsSeen.current]);
     setToast(null);
     resetTouch();
     setPanel(null);
@@ -2033,7 +2056,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
           )}
-          <p className="dz-build">개발 9단계 시험판 · 집·약국·편의점·창고·사무실 문 앞에서 F(휴대폰은 상호작용 버튼)로 들어가 뒤져 보세요. 잠긴 문의 열쇠는 다른 건물에 있습니다. 총은 강하지만 소리가 커서 둘레의 좀비가 몰려옵니다. 밤에는 무리가 쉘터를 노립니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
+          <p className="dz-build">개발 10단계 시험판 · 동네 밖으로 난 길을 따라 주유소·캠핑장·대형 마트·경찰서·병원·군사시설·연구시설을 찾아가 보세요. 멀고 위험한 곳일수록 좋은 것이 있지만 좀비도 많고 단단합니다. 건물 문 앞에서 F(휴대폰은 상호작용 버튼)로 들어갑니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
         </section>
       )}
 
@@ -2138,7 +2161,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
           {building && !over && <BuildBar ui={buildUi} materials={materials} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
 
-          {toast && <p className="dz-toast" role="status" key={toast} onAnimationEnd={() => setToast(null)}><span>업적 달성</span>{toast}</p>}
+          {toast && <p className="dz-toast" role="status" key={`${toast.label}${toast.text}`} onAnimationEnd={() => setToast(null)}><span>{toast.label}</span>{toast.text}</p>}
           {coarse && !over && !sleeping && (
             <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
               gun={gunUi} reloadBar={reloadBar} onReload={() => reloadRef.current()}
@@ -2193,9 +2216,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <MapDialog draw={(ctx, size, dpr) => {
               const p = player.current, inside = run.current.indoors.active;
               if (inside) drawInterior(ctx, size, dpr, inside, run.current.exp, p, true);
-              else run.current.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, world.half * 1.45, p, true);
+              // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
+              else if (mapZoom === 'near') run.current.painter?.draw(ctx, size, dpr, p, MAP.nearRadius, p, true, { regions: regionsSeen.current });
+              else run.current.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, (WORLD_HALF + 4) * Math.SQRT2, p, true, { regions: regionsSeen.current });
             }}
-              visited={visitedList} searched={searched} total={SEARCHABLE_ALL} onClose={() => setPanel(null)} />
+              visited={visitedList} regions={regionList} searched={searched} total={SEARCHABLE_ALL}
+              zoom={run.current.indoors.active ? null : mapZoom} onZoom={setMapZoom} onClose={() => setPanel(null)} />
           )}
           {panel === 'note' && note && <NoteDialog note={note} onClose={() => setPanel(null)} />}
           {over && !confirm && <DeathDialog {...over} lastSave={saveStatus.at} onLoad={() => void continueLatest()} onRestart={askNew} onQuit={toMenu} />}

@@ -335,6 +335,19 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-zones li { display: flex; align-items: center; gap: 6px; }
 .dz-zones svg { color: #9db86f; }
 .dz-zones-left { margin: 8px 0 0; color: #8a877c; font-size: 12px; }
+/* 지도(10단계): 둘레·전체 보기와 지역 목록(이름, 위험도 막대 다섯, 가 본 곳은 밝게). */
+.dz-map-zoom { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid rgba(228, 225, 214, .16); border-radius: 2px; }
+.dz-map-zoom button { min-height: 40px; border: 0; background: transparent; color: #a19e92; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.dz-map-zoom button[aria-pressed='true'] { background: rgba(217, 164, 65, .16); color: #f1ede0; }
+.dz-map-zoom button:focus-visible { outline: 2px solid #d9a441; outline-offset: -2px; }
+.dz-regions { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #8a877c; }
+.dz-regions li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dz-regions li[data-seen] { color: #e4e1d6; }
+.dz-region-name { display: inline-flex; align-items: center; gap: 5px; }
+.dz-region-name svg { color: #9db86f; }
+.dz-risk { display: inline-flex; gap: 2px; }
+.dz-risk i { width: 6px; height: 3px; background: rgba(228, 225, 214, .16); }
+.dz-risk i[data-on] { background: var(--risk); }
 
 /* 쓰러졌을 때: 붉은 제목, 원인, 이번 탐험의 기록 셋. */
 .dz-death { --kit-dialog-width: 440px; }
