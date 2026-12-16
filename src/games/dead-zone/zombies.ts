@@ -1,4 +1,4 @@
-import { BUILD } from './config';
+import { BUILD, NIGHT } from './config';
 import { crossesSolid, resolveSolids, touching, turnToward, type Body, type SolidGrid } from './engine';
 import type { TableId } from './loot';
 import type { NavGrid, Point } from './nav';
@@ -128,6 +128,13 @@ export interface ZombieEnv {
   noise: NoiseBus;
   rand: () => number;
   half: number;
+  /** 밤 정도(7단계, 0~1). 밤에는 더 잘 듣고 더 빨리 쫓으며, 보는 거리는 조금 준다(config.NIGHT). 없으면 낮. */
+  night?: number;
+}
+
+/** 밤 정도 n(0~1)에서 낮 값 1과 밤 배율 사이. */
+function nightMul(n: number, mul: number) {
+  return 1 + (mul - 1) * Math.max(0, Math.min(1, n));
 }
 
 export type ZombieEvent =
@@ -163,11 +170,14 @@ function endBreach(z: Zombie, memory: number) {
   else { setState(z, 'investigate'); z.goal = goal ?? z.lastSeen ?? { x: z.home.x, z: z.home.z }; }
 }
 
-/** 눈으로 보는가: 보는 거리 안, 정면 시야각 안(가까우면 기척으로 등 뒤도), 건물에 가리지 않음. */
-export function canSee(z: Zombie, px: number, pz: number, nav: NavGrid): boolean {
+/**
+ * 눈으로 보는가: 보는 거리 안, 정면 시야각 안(가까우면 기척으로 등 뒤도), 건물에 가리지 않음.
+ * sightMul: 보는 거리의 배율(7단계: 밤에는 조금 짧다).
+ */
+export function canSee(z: Zombie, px: number, pz: number, nav: NavGrid, sightMul = 1): boolean {
   const type = ZOMBIE_TYPES[z.kind];
   const dx = px - z.x, dz = pz - z.z, d = Math.hypot(dx, dz);
-  if (d > type.sight) return false;
+  if (d > type.sight * sightMul) return false;
   if (d > type.sense) {
     const ang = Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / (d || 1))));
     if (ang > type.fov) return false;
@@ -215,20 +225,21 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   }
   const p = env.player;
   const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz);
+  const night = env.night ?? 0;
 
   // ── 보기(0.15~0.25초마다): 보이면 쫓는다.
   z.unseen += dt;
   z.senseT -= dt;
   if (z.senseT <= 0) {
     z.senseT = 0.15 + env.rand() * 0.1;
-    if (!p.dead && canSee(z, p.x, p.z, env.nav)) {
+    if (!p.dead && canSee(z, p.x, p.z, env.nav, nightMul(night, NIGHT.sightMul))) {
       z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
       if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') { setState(z, 'chase'); out.push({ type: 'spotted', z }); }
     }
   }
 
   // ── 듣기: 쫓는 중이 아니면 가장 큰 소리 쪽을 살피러 간다. 쫓다 놓쳤을 때는 소리로 뒤를 잡는다.
-  const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, type.hearing) : null;
+  const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, type.hearing * nightMul(night, NIGHT.hearingMul)) : null;
   if (heard) {
     if (z.state === 'idle' || z.state === 'patrol' || (z.state === 'investigate' && z.goal && Math.hypot(z.goal.x - heard.x, z.goal.z - heard.z) > 2)) {
       const fresh = z.state !== 'investigate';
@@ -272,7 +283,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
         break;
       }
       want = fresh ? { x: p.x, z: p.z } : z.lastSeen;
-      speed = type.speed.chase;
+      speed = type.speed.chase * nightMul(night, NIGHT.chaseMul);
       // 다 와서 못 찾으면 그 자리를 살핀다.
       if (!fresh && z.lastSeen && Math.hypot(z.lastSeen.x - z.x, z.lastSeen.z - z.z) < 0.8) {
         setState(z, 'idle'); z.wait = 2.5 + env.rand() * 2;
@@ -301,7 +312,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
       if (z.t >= cycle) {
         z.breachT += z.t; z.t = 0; z.struck = false;
         // 한동안 부순 뒤에만 다시 따진다: 플레이어가 벽 없이 곧장 닿는 곳에 보이면 그쪽으로 간다.
-        if (z.breachT >= BUILD.breachCommit && !p.dead && z.unseen < 0.5 && dist < type.sight && env.nav.clearLine(z.x, z.z, p.x, p.z)) {
+        if (z.breachT >= BUILD.breachCommit && !p.dead && z.unseen < 0.5 && dist < type.sight * nightMul(night, NIGHT.sightMul) && env.nav.clearLine(z.x, z.z, p.x, p.z)) {
           z.target = null; z.breachAt = null;
           setState(z, 'chase');
         }

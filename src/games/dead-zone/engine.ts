@@ -1,4 +1,4 @@
-import { COMBAT, PLAYER, SURVIVAL } from './config';
+import { COMBAT, FATIGUE, PLAYER, SURVIVAL } from './config';
 import { staminaCap, staminaRegenMul } from './survival';
 import type { Solid, World } from './world';
 import type { Swing } from './weapons';
@@ -37,8 +37,12 @@ export interface Player {
   /** 허기·갈증(4단계, 0~100). 시간에 따라 준다(survival.ts). 세이브는 이 값을 그대로 적는다. */
   hunger: number;
   thirst: number;
-  /** 마지막으로 알린 허기·갈증 단계(0~4). 같은 단계를 두 번 알리지 않고, 먹어서 나아지면 내려간다. */
-  warned: { hunger: number; thirst: number };
+  /** 마지막으로 알린 허기·갈증 단계(0~4)와 피로 단계(0~3, 7단계). 같은 단계를 두 번 알리지 않고, 나아지면 내려간다. */
+  warned: { hunger: number; thirst: number; fatigue: number };
+  /** 피로(7단계, 0~100, 0이 상쾌함). 깨어 있으면 쌓이고 자면 풀린다(survival.ts). */
+  fatigue: number;
+  /** 쉘터 침대에서 자는 중(7단계). 걷지도 휘두르지도 않는다. 장면은 침대 위에 눕힌다. */
+  asleep: boolean;
   /** 입은 방어구가 막는 피해 비율(0~1). 장비(inventory.ts)가 바꾸고, 맞을 때(hurtPlayer) 쓴다. */
   armor: number;
   /**
@@ -65,7 +69,8 @@ export function newPlayer(world: World): Player {
   return {
     x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina,
     winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
-    hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0 }, armor: 0, perch: 0,
+    hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0, fatigue: 0 }, armor: 0, perch: 0,
+    fatigue: FATIGUE.start, asleep: false,
   };
 }
 
@@ -121,6 +126,16 @@ function pushOut(p: Body, s: Solid, r: number) {
   const into = p.vx * nx + p.vz * nz;
   if (into < 0) { p.vx -= into * nx; p.vz -= into * nz; }
   return true;
+}
+
+/** 반지름 r의 몸이 (x, z)에 서면 grid의 물체와 겹치는가(잠드는 자리가 비었는지 볼 때, 7단계). */
+export function overlapsAt(x: number, z: number, r: number, grid: SolidGrid): boolean {
+  return grid.near(x, z, r).some(s => {
+    if (s.r !== undefined) return Math.hypot(x - s.x, z - s.z) < s.r + r;
+    const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+    const cx = Math.max(s.x - hw, Math.min(x, s.x + hw)), cz = Math.max(s.z - hd, Math.min(z, s.z + hd));
+    return Math.hypot(x - cx, z - cz) < r;
+  });
 }
 
 /** 격자에 물체를 나눠 담아, 플레이어 둘레 칸만 확인한다(물체 수가 늘어도 프레임당 비용이 거의 같다). */
@@ -220,6 +235,8 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
     p.running = false;
     return;
   }
+  // 자는 중(7단계): 움직이지 않는다(숨은 잠이 끝날 때 한꺼번에 고른다, survival.restStamina).
+  if (p.asleep) { p.vx = p.vz = 0; p.running = false; return; }
   // 감시탑 위(6단계): 걷지 않고 숨만 고른다. 조준하는 쪽은 둘러본다.
   if (p.perch > 0) {
     p.vx = p.vz = 0; p.running = false;
@@ -244,11 +261,11 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
     p.stamina = Math.max(0, p.stamina - PLAYER.staminaDrain * dt);
     if (p.stamina === 0) { p.winded = true; p.running = false; }
   } else if (p.rest <= 0) {
-    // 굶주리면 느리게 찬다(survival.ts).
+    // 굶주리거나 피곤하면 느리게 찬다(survival.ts).
     const regen = PLAYER.staminaRegen * (moving ? PLAYER.staminaWalkRegen : 1) * staminaRegenMul(p);
     p.stamina = Math.min(PLAYER.maxStamina, p.stamina + regen * dt);
   }
-  // 탈수면 일정 값까지만 찬다. 넘쳐 있던 것도 그만큼으로 줄인다.
+  // 탈수·피로면 일정 값까지만 찬다. 넘쳐 있던 것도 그만큼으로 줄인다.
   p.stamina = Math.min(p.stamina, staminaCap(p));
 
   // 속도는 목표 속도로 가속·감속한다(즉시 바뀌면 딱딱하고, 너무 느리면 미끄럽다).

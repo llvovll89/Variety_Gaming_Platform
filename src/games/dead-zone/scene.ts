@@ -3,11 +3,12 @@ import { CAMERA } from './config';
 import type { Player } from './engine';
 import { dressSurvivor, makeSurvivor, poseSurvivor, type Survivor } from './survivor';
 import type { WeaponId } from './weapons';
-import type { Solid, World } from './world';
+import { BED, type Solid, type World } from './world';
+import type { Light } from './daynight';
 import { buildingTextures, house, shed, store, tower } from './art/buildings';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
 import { clearMaterials, mergeStatic, PALETTE } from './art/kit';
-import { barrel, barrier, bin, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
+import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
 import { LootLayer } from './art/loot';
 import type { LootStatus } from './explore';
@@ -33,6 +34,15 @@ export class DeadZoneScene {
   readonly scene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(CAMERA.fov, 1, 1, 220);
   private readonly sun = new T.DirectionalLight('#fff1dc', 2.1);
+  private readonly hemi = new T.HemisphereLight('#d9dfdb', '#4f5044', 1.75);
+  private readonly fill = new T.DirectionalLight('#c9d4dc', 0.45);
+  /**
+   * 밤의 빛(7단계): 생존자가 든 손전등(몸 앞 위에서 둘레를 비춘다)과 쉘터 집의 등불 둘. 그림자는 드리우지 않는다.
+   * 낮에도 장면에 두고 세기만 0으로 둔다(빛의 수가 바뀌면 재질을 다시 만들어 한순간 멈칫한다).
+   */
+  private readonly lantern = new T.PointLight('#ffd29a', 0, 15, 1.2);
+  private readonly lamps: { light: T.PointLight; glow: T.MeshStandardMaterial }[] = [];
+  private lampLevel = -1;
   private readonly survivor: Survivor;
   private readonly reticle: T.Group;
   private readonly focus = new T.Vector3();
@@ -70,11 +80,11 @@ export class DeadZoneScene {
     this.scene.background = new T.Color(PALETTE.sky);
     this.scene.fog = new T.Fog(PALETTE.sky, 36, 105);
     // 하늘빛을 넉넉히 줘서 그늘에서도 물체 모양이 보이게(그림자가 새까매지지 않게).
-    this.scene.add(new T.HemisphereLight('#d9dfdb', '#4f5044', 1.75));
+    this.scene.add(this.hemi);
     // 반대편에서 오는 약한 보조광(그림자 없음): 해를 등진 면이 평평한 검정이 되지 않게.
-    const fill = new T.DirectionalLight('#c9d4dc', 0.45);
-    fill.position.set(18, 14, -10);
-    this.scene.add(fill);
+    this.fill.position.set(18, 14, -10);
+    this.scene.add(this.fill);
+    this.scene.add(this.lantern);
     // 해: 남남서쪽 높이(이른 오후). 카메라에 보이는 남쪽 벽이 밝고, 그림자는 적당히 짧게 화면 위쪽으로 진다.
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
@@ -84,6 +94,7 @@ export class DeadZoneScene {
     this.scene.add(this.sun, this.sun.target);
 
     this.surface = surfaceAt(world.strips);
+    this.addLamps(world);
     buildGround(this.scene, world);
     buildPavement(this.scene, world.strips);
     buildRoadLines(this.scene, world.strips, world.solids);
@@ -137,6 +148,7 @@ export class DeadZoneScene {
       case 'rubble': rubble(g, s); break;
       case 'bin': bin(g, s); break;
       case 'woodpile': woodpile(g, s); break;
+      case 'bed': cot(g, s); break;
       case 'tree': case 'pine': case 'rock': case 'loot': break;
     }
   }
@@ -173,6 +185,51 @@ export class DeadZoneScene {
       o.opacity += (want - o.opacity) * Math.min(1, dt * 8);
       if (Math.abs(want - o.opacity) < 0.01) o.opacity = want;
       for (const m of o.materials) { m.opacity = o.opacity; m.depthWrite = o.opacity > 0.99; }
+    }
+  }
+
+  /**
+   * 쉘터 등불(7단계): 집 남쪽 문 옆과 동쪽 벽(침대 위)에 단 갓등. 저녁부터 켜져 마당을 따뜻하게 비춘다.
+   * 쉘터 집이 없는 월드(시험용)면 달지 않는다.
+   */
+  private addLamps(world: World) {
+    const house = world.solids.find(s => s.kind === 'shelter');
+    if (!house) return;
+    const hw = (house.w ?? 0) / 2, hd = (house.d ?? 0) / 2;
+    const spots = [{ x: house.x + 1.6, z: house.z + hd + 0.18, y: 2.35 }, { x: house.x + hw + 0.18, z: BED.z - 0.2, y: 2.25 }];
+    const metal = new T.MeshStandardMaterial({ color: '#3b3c37', roughness: 0.6, metalness: 0.4, flatShading: true });
+    for (const sp of spots) {
+      const glow = new T.MeshStandardMaterial({ color: '#d8c29a', emissive: '#ffcf86', emissiveIntensity: 0, roughness: 0.4 });
+      const y = this.surface(sp.x, sp.z) + sp.y;
+      const shade = new T.Mesh(new T.ConeGeometry(0.2, 0.16, 8, 1, true), metal);
+      shade.position.set(sp.x, y + 0.08, sp.z);
+      const bulb = new T.Mesh(new T.SphereGeometry(0.075, 8, 6), glow);
+      bulb.position.set(sp.x, y, sp.z);
+      const arm = new T.Mesh(new T.BoxGeometry(0.04, 0.04, 0.3), metal);
+      arm.position.set(sp.x, y + 0.16, sp.z);
+      this.scene.add(shade, bulb, arm);
+      const light = new T.PointLight('#ffc77a', 0, 12, 1.3);
+      light.position.set(sp.x, y - 0.1, sp.z);
+      this.scene.add(light);
+      this.lamps.push({ light, glow });
+    }
+  }
+
+  /**
+   * 그 시각의 빛을 넣는다(7단계, daynight.lightAt). 해(밤에는 달)·하늘빛·보조광, 하늘과 안개(밤에는 가까이 와 멀리가
+   * 흐려진다), 손전등과 쉘터 등불의 세기. 매 프레임 불러도 싸다(값만 바꾼다).
+   */
+  setDaylight(l: Light) {
+    this.sun.intensity = l.sun; this.sun.color.setHex(l.sunColor);
+    this.hemi.intensity = l.hemi; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);
+    this.fill.intensity = l.fill;
+    (this.scene.background as T.Color).setHex(l.sky);
+    const fog = this.scene.fog as T.Fog;
+    fog.color.setHex(l.sky); fog.near = l.fogNear; fog.far = l.fogFar;
+    this.lantern.intensity = l.lamp * 5.5;
+    if (Math.abs(l.lamp - this.lampLevel) > 0.005) {
+      this.lampLevel = l.lamp;
+      for (const m of this.lamps) { m.light.intensity = l.lamp * 7; m.glow.emissiveIntensity = l.lamp * 2.4; }
     }
   }
 
@@ -264,9 +321,17 @@ export class DeadZoneScene {
     poseSurvivor(this.survivor, player, dt);
     // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다). 감시탑을 오르내릴 때는
     // 천천히(사다리를 타는 만큼) 올라가고 내려온다.
-    const ground = this.surface(player.x, player.z) + player.perch, root = this.survivor.root;
-    const climb = Math.abs(ground - root.position.y) > 0.5 ? 2.6 : 14;
-    root.position.y = this.placed ? root.position.y + (ground - root.position.y) * Math.min(1, dt * climb) : ground;
+    const root = this.survivor.root;
+    if (player.asleep) {
+      // 자는 중(7단계): 몸은 침대 옆에 서 있지만(좀비가 그 자리를 노린다), 그림은 침대 위에 눕힌다. 발이 남쪽.
+      root.position.set(BED.x, this.surface(BED.x, BED.z) + 0.62, BED.z + 0.86);
+    } else {
+      const ground = this.surface(player.x, player.z) + player.perch;
+      const climb = Math.abs(ground - root.position.y) > 0.5 ? 2.6 : 14;
+      root.position.y = this.placed ? root.position.y + (ground - root.position.y) * Math.min(1, dt * climb) : ground;
+    }
+    // 손전등: 몸 앞 1m, 머리 위에서 비춘다(밤에만 켜진다, setDaylight).
+    this.lantern.position.set(player.x + Math.sin(player.facing) * 1.1, this.surface(player.x, player.z) + player.perch + 2.6, player.z + Math.cos(player.facing) * 1.1);
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
     const ahead = CAMERA.lookAhead;

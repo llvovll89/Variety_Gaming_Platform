@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { INTERACT, PLAYER, RAID } from './config';
+import { DAY, FATIGUE, INTERACT, PLAYER } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
 import { Expedition, type Bag } from './explore';
 import { Horde } from './horde';
@@ -7,6 +7,7 @@ import { applyEquipment, type Equipment } from './inventory';
 import { ITEMS, itemInfo, type ItemId } from './items';
 import { LOOTABLES } from './loot';
 import type { NavGrid } from './nav';
+import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import type { World } from './world';
 import { ZOMBIE_TYPES } from './zombies';
@@ -16,17 +17,18 @@ import { zoneAt } from './zones';
  * 세이브 데이터(5단계): 무엇을 적고, 어떻게 검사하고, 옛 버전을 어떻게 올리는가. 저장소(IndexedDB·
  * localStorage)는 saveStore.ts가 맡고, 이 파일은 three.js·브라우저를 모르는 순수 로직이라 node로 시험한다.
  *
- * 적는 것: 플레이어(자리·체력·스태미나·허기·갈증), 가방, 장비, 월드(뒤진 곳·남은 내용물·땅의 것·밝힌
- * 지도·들른 구역), 좀비(살아 있는 것의 자리·체력), 게임 시간, 판 시드, 쉘터(지은 구조물의 자리·방향·내구도·
- * 창고 안의 것, 다음 습격까지 남은 시간, 6단계).
+ * 적는 것: 플레이어(자리·체력·스태미나·허기·갈증·피로), 가방, 장비, 월드(뒤진 곳·남은 내용물·땅의 것·밝힌
+ * 지도·들른 구역), 좀비(살아 있는 것의 자리·체력), 게임 시간과 게임 시계(날짜·시각), 판 시드, 쉘터(지은 구조물의
+ * 자리·방향·내구도·창고 안의 것, 6단계), 잠(언제까지 자는지), 밤 습격(오늘 밤 정한 것·진행 상태·결과에 셀 것, 7단계).
  * 적지 않는 것: 속도·휘두르는 중·무적 시간·뒤지는 중·먹는 중(이어하면 손을 놓은 채 선다), 시체,
  * 소리, 화면 효과, 감시탑 위에 올라선 것. 모두 한순간의 것이라 이어할 때 없어도 어색하지 않다.
  *
  * 버전 기록: 1 = 5단계(쉘터 칸은 늘 비어 있었다). 2 = 6단계(쉘터 구조물과 창고, 습격 시계).
+ * 3 = 7단계(게임 시계·피로·잠·밤 습격. 6단계의 습격 시계 raidIn은 없앴다).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -66,14 +68,29 @@ const structure = z.object({
 }).refine(s => Object.hasOwn(STRUCTURES, s.kind) && s.hp <= STRUCTURES[s.kind].maxHp, '내구도가 최대치를 넘는다')
   .refine(s => Object.hasOwn(STRUCTURES, s.kind) && (STRUCTURES[s.kind].slots ? s.items?.length === STRUCTURES[s.kind].slots : s.items === null), '창고 칸이 맞지 않는다');
 
+/** 게임 시계(분). 1억 분이면 약 19만 일이라 넉넉하다. */
+const clockValue = z.number().min(0).max(1e8);
+const count = z.number().int().min(0).max(1e6);
+
+/** 밤 습격(7단계): raid.ts의 RaidPlan. 오지 않는 밤·낮이면 at은 0. */
+const raidPlan = z.object({
+  night: z.number().int().min(0).max(1e6),
+  state: z.enum(['idle', 'quiet', 'coming', 'warned', 'active', 'over'] satisfies [RaidState, ...RaidState[]]),
+  at: clockValue,
+  size: count, spawned: count, kills: count, broken: count,
+});
+
 export const saveSchema = z.object({
   version: z.literal(SAVE_VERSION),
   /** 저장한 때(ms, Date.now()). 여러 사본 중 가장 새것을 고를 때 쓴다. */
   savedAt: z.number().int().min(0),
   /** 판 시드: 아직 열지 않은 상자의 내용물이 이어해도 같다. */
   seed: z.number().int().min(0).max(2 ** 32 - 1),
-  /** 게임 시간: 이번 탐험에서 버틴 시간(초, 멈춘 동안은 세지 않는다). 낮밤이 생기면 날짜를 여기에 더한다. */
-  time: z.object({ played: z.number().min(0).max(1e8) }),
+  /**
+   * 게임 시간: 이번 탐험에서 버틴 시간(초, 멈춘 동안은 세지 않는다)과 게임 시계(7단계, 1일차 0시부터 센 게임 분).
+   * 둘 다 현실 시계와 상관없다.
+   */
+  time: z.object({ played: z.number().min(0).max(1e8), clock: clockValue }),
   player: z.object({
     x: coord, z: coord, facing: finite,
     // 쓰러진 채로는 저장하지 않는다. 체력 0인 세이브는 잘못된 것이다.
@@ -82,8 +99,12 @@ export const saveSchema = z.object({
     winded: z.boolean(),
     hunger: z.number().min(0).max(100),
     thirst: z.number().min(0).max(100),
-    warned: z.object({ hunger: z.number().int().min(0).max(4), thirst: z.number().int().min(0).max(4) }),
+    warned: z.object({ hunger: z.number().int().min(0).max(4), thirst: z.number().int().min(0).max(4), fatigue: z.number().int().min(0).max(3) }),
+    fatigue: z.number().min(0).max(100),
   }),
+  /** 쉘터 침대에서 자는 중이면 깰 시각(게임 분, 7단계). 깨어 있으면 null. */
+  sleep: z.object({ until: clockValue }).nullable(),
+  raid: raidPlan,
   bag: z.array(slot).length(INTERACT.bagSlots),
   equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor') }),
   world: z.object({
@@ -101,8 +122,6 @@ export const saveSchema = z.object({
   shelter: z.object({
     structures: z.array(structure).max(60),
     nextId: z.number().int().min(1).max(1e9),
-    /** 다음 습격까지(초). */
-    raidIn: z.number().min(0).max(1e6),
   }),
 }).refine(s => s.horde.zombies.every(zz => Object.hasOwn(ZOMBIE_TYPES, zz.kind) && zz.health <= ZOMBIE_TYPES[zz.kind].health), '좀비 체력이 최대치를 넘는다')
   .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다')
@@ -115,8 +134,21 @@ export type SaveData = z.infer<typeof saveSchema>;
  */
 export type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
 export const MIGRATIONS: Readonly<Record<number, Migration>> = {
-  // 1 → 2(6단계): 5단계 세이브의 쉘터 칸은 늘 비어 있었다(지을 수 없었다). 구조물 없이, 습격 시계는 처음 값으로.
-  1: old => ({ ...old, version: 2, shelter: { structures: [], nextId: 1, raidIn: RAID.first } }),
+  // 1 → 2(6단계): 5단계 세이브의 쉘터 칸은 늘 비어 있었다(지을 수 없었다). 구조물 없이, 습격 시계는 처음 값(150초)으로.
+  1: old => ({ ...old, version: 2, shelter: { structures: [], nextId: 1, raidIn: 150 } }),
+  // 2 → 3(7단계): 6단계에는 낮밤이 없었다. 1일차 아침에서, 피로는 처음 값으로, 깨어 있고, 오늘 밤은 아직 정하지 않았다.
+  // 6단계의 습격 시계(raidIn)는 밤 습격으로 바뀌어 버린다. 그때 남아 있던 습격 무리는 그대로(밤 습격과 같이 다룬다).
+  2: old => {
+    const time = (old.time ?? {}) as Record<string, unknown>, player = (old.player ?? {}) as Record<string, unknown>;
+    const shelter = { ...((old.shelter ?? {}) as Record<string, unknown>) };
+    delete shelter.raidIn;
+    return {
+      ...old, version: 3,
+      time: { ...time, clock: DAY.start },
+      player: { ...player, fatigue: FATIGUE.start, warned: { ...((player.warned ?? {}) as object), fatigue: 0 } },
+      shelter, sleep: null, raid: emptyPlan(),
+    };
+  },
 };
 
 /**
@@ -168,6 +200,10 @@ export interface RunSnapshot {
   shelter: Shelter;
   played: number;
   zones: Iterable<string>;
+  /** 게임 시계(분), 자는 중이면 깰 시각, 밤 습격(7단계). */
+  clock: number;
+  sleepUntil: number | null;
+  raids: NightRaids;
 }
 
 /** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
@@ -176,11 +212,13 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
   if (p.dead || p.health <= 0) return null;
   const world = s.exp.exportState();
   return {
-    version: SAVE_VERSION, savedAt: Math.floor(now), seed: s.seed >>> 0, time: { played: Math.max(0, s.played) },
+    version: SAVE_VERSION, savedAt: Math.floor(now), seed: s.seed >>> 0, time: { played: Math.max(0, s.played), clock: Math.max(0, s.clock) },
     player: {
       x: p.x, z: p.z, facing: p.facing, health: p.health, stamina: p.stamina, winded: p.winded,
-      hunger: p.hunger, thirst: p.thirst, warned: { ...p.warned },
+      hunger: p.hunger, thirst: p.thirst, warned: { hunger: p.warned.hunger, thirst: p.warned.thirst, fatigue: p.warned.fatigue }, fatigue: p.fatigue,
     },
+    sleep: p.asleep && s.sleepUntil !== null ? { until: s.sleepUntil } : null,
+    raid: s.raids.exportState(),
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n } : null)),
     equipment: { weapon: s.eq.weapon, armor: s.eq.armor },
     world: { ...world, zones: [...s.zones] },
@@ -199,6 +237,9 @@ export interface RestoredRun {
   shelter: Shelter;
   played: number;
   zones: string[];
+  clock: number;
+  sleepUntil: number | null;
+  raids: NightRaids;
 }
 
 /** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
@@ -215,7 +256,10 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   shelter.importState(data.shelter);
   const p = newPlayer(world);
   const sp = data.player;
-  Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned } });
+  Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned }, fatigue: sp.fatigue });
+  // 자다가 저장했으면 이어서 잔다(깰 시각이 지났으면 깨어 있다).
+  const sleepUntil = data.sleep && data.sleep.until > data.time.clock ? data.sleep.until : null;
+  p.asleep = sleepUntil !== null;
   resolveSolids(p, PLAYER.radius, grid, world.half, shelter.playerGrid);
   const exp = new Expedition(LOOTABLES, data.seed, world.half);
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
@@ -225,17 +269,20 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   horde.host = shelter;
   const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor };
   applyEquipment(p, eq);
-  return { seed: data.seed, player: p, exp, horde, eq, shelter, played: data.time.played, zones: [...data.world.zones] };
+  const raids = new NightRaids(data.seed);
+  raids.importState(data.raid);
+  return { seed: data.seed, player: p, exp, horde, eq, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil, raids };
 }
 
 /** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */
-export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number; structures?: number }
+export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number; structures?: number; clock?: number }
 
 export function summarize(data: SaveData): SaveSummary {
   return {
     version: data.version, savedAt: data.savedAt, played: data.time.played, zone: zoneAt(data.player.x, data.player.z),
     health: Math.round(data.player.health), items: data.bag.filter(Boolean).length,
     structures: data.shelter.structures.filter(s => s.hp > 0).length,
+    clock: data.time.clock,
   };
 }
 

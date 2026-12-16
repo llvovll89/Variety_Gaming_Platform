@@ -11,6 +11,8 @@ export type SolidKind =
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'
+  /** 쉘터 간이침대(7단계). 여기서 잔다. */
+  | 'bed'
   /** 뒤질 수 있는 물건(냉장고·궤짝 등)의 몸. 그림은 art/loot.ts가 따로 그린다(열리고 닫히므로). */
   | 'loot'
   /** 플레이어가 지은 구조물(6단계). 월드 데이터에는 없고 shelter.ts가 판마다 만든다. 그림은 art/structures.ts. */
@@ -109,6 +111,17 @@ const STRIPS: Strip[] = [
   { kind: 'dirt', x: -24, z: -30, w: 3, d: 26 },
 ];
 
+/**
+ * 쉘터 간이침대(7단계): 집 동쪽 벽(x −24.5)에 붙여 둔 야전 침대. 카메라가 동남쪽에서 내려다보므로 잘 보인다.
+ * 손이 닿는 상자(w·d)이자 몸을 막는 물체다. 잘 때는 이 위에 눕는다.
+ */
+export const BED = { x: -23.98, z: 29.6, w: 0.95, d: 2.1, name: '간이침대' } as const;
+/**
+ * 침대 둘레에서 짓지 못하는 넓이(7단계): 침대와 그 동쪽(잘 때 서는 자리)과 앞뒤 조금. 구조물이 침대를 막아 잠을
+ * 못 자거나, 자는 자리가 벽 속이 되지 않게 한다. 쉘터 건설 판정(shelter.check)에 뒤질 곳처럼 넘긴다.
+ */
+export const BED_CLEAR = { x: BED.x + 0.8, z: BED.z, w: BED.w + 1.6, d: BED.d + 0.8, name: BED.name } as const;
+
 const SOLIDS: Solid[] = [
   // ── 쉘터: 남서쪽 마당의 단층집. 마당은 부서진 울타리로 둘렀고, 동쪽에 드나드는 틈이 있다.
   { kind: 'shelter', x: -30, z: 31, w: 11, d: 8, h: 3.4 },
@@ -125,6 +138,8 @@ const SOLIDS: Solid[] = [
   { kind: 'shed', x: -35, z: 22, w: 4, d: 3.2, h: 2.4 },
   // 겨울을 날 장작더미(울타리 안쪽)
   { kind: 'woodpile', x: -38.6, z: 30, w: 1.1, d: 2.6, h: 1.2 },
+  // 집 동쪽 벽의 간이침대(7단계)
+  { kind: 'bed', x: BED.x, z: BED.z, w: BED.w, d: BED.d, h: 0.55 },
 
   // ── 남동쪽 주택 셋
   { kind: 'house', x: 18, z: 20, w: 9, d: 8, h: 3.2, variant: 0 },

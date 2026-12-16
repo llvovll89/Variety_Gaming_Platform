@@ -1,4 +1,4 @@
-import { HORDE, MAX_STEP, PLAYER, RAID } from './config';
+import { HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
 import { resolveSolids, type Player, type SolidGrid } from './engine';
 import type { Stack } from './items';
 import { rollTable } from './loot';
@@ -52,6 +52,11 @@ export const SPAWN_POINTS: SpawnPoint[] = [
   { id: 'north-road', area: '북쪽 큰길', x: -2, z: -43, r: 4, runner: 0.25, cap: 1 },
 ];
 
+/** 살아 있는 좀비 수의 상한(평소·밤·습격·물러가다 남은 것 모두). 세이브 검사의 상한 40보다 조금 낮다. */
+const MAX_TOTAL = 36;
+/** 해가 뜰 때 이보다 멀리 있는 습격 무리는 사라진다(어둠 속으로 물러간다). */
+const RETREAT_HIDE = 18;
+
 /** 쉘터 마당 가운데(안전한 곳의 기준). */
 export const SHELTER_CENTER: Point = { x: -27, z: 27 };
 
@@ -98,6 +103,8 @@ export class Horde {
   private readonly zev: ZombieEvent[] = [];
   /** 쉘터 구조물(6단계). 판마다 DeadZoneApp(또는 restoreRun)이 붙인다. 없으면 구조물이 없는 것과 같다. */
   host: StructureHost | null = null;
+  /** 밤 정도(7단계, 0~1). 화면이 시계에 맞춰 매 프레임 넣는다. 밤에는 좀비가 더 예민하고 거리에 조금 더 많다. */
+  night = 0;
 
   constructor(readonly world: World, readonly grid: SolidGrid, readonly nav: NavGrid, seed = 1) {
     this.rand = seeded(seed);
@@ -105,6 +112,11 @@ export class Horde {
 
   alive(): Zombie[] {
     return this.zombies.filter(z => z.state !== 'dead');
+  }
+
+  /** 평소 무리의 상한(밤이면 NIGHT.extraAlive까지 더). */
+  cap(): number {
+    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night)));
   }
 
   /** 이 지점에 지금 나와도 되는가: 플레이어와 쉘터에서 멀고, 지점의 수가 차지 않았다. */
@@ -176,7 +188,7 @@ export class Horde {
    */
   update(dt: number, player: Player, out: HordeEvent[]) {
     const host = this.host;
-    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id) };
+    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night };
     for (const z of this.zombies) {
       const far = Math.hypot(z.x - player.x, z.z - player.z) > HORDE.activeDist;
       z.sleep += dt;
@@ -201,7 +213,8 @@ export class Horde {
       if (z.state === 'dead' && z.t > HORDE.corpseTime) { this.zombies.splice(i, 1); out.push({ type: 'removed', z }); }
     }
     // 습격 무리는 상한 위에 잠깐 더해진다. 상한은 습격 무리를 뺀 수로 센다(습격이 평소 무리의 자리를 빼앗지 않게).
-    if (this.alive().filter(z => !z.raider).length < HORDE.maxAlive) {
+    // 밤에는 상한이 조금 오른다(7단계).
+    if (this.alive().filter(z => !z.raider).length < this.cap()) {
       this.respawn -= dt;
       if (this.respawn <= 0) { this.respawn = HORDE.respawnEvery; this.refill(player.x, player.z, out); }
     }
@@ -260,8 +273,9 @@ export class Horde {
     const far = SPAWN_POINTS.filter(sp => Math.hypot(sp.x - px, sp.z - pz) >= HORDE.spawnMinDist && Math.hypot(sp.x - target.x, sp.z - target.z) >= RAID.roam * 3);
     const pts = (far.length ? far : SPAWN_POINTS).slice().sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z));
     const made: Zombie[] = [];
-    // 남아 있는 습격 무리가 많으면 그만큼 덜 온다(쌓이지 않게).
-    count = Math.min(count, RAID.alive - this.alive().filter(z => z.raider).length);
+    // 남아 있는 습격 무리가 많으면 그만큼 덜 온다(쌓이지 않게). 모두 합친 수도 MAX_TOTAL을 넘지 않는다(세이브 상한 40).
+    const alive = this.alive();
+    count = Math.min(count, RAID.alive - alive.filter(z => z.raider).length, MAX_TOTAL - alive.length);
     for (let i = 0; i < count; i++) {
       // 가까운 지점 몇 곳에서 나눠 나온다(한 줄로 몰려오지 않게).
       const sp = pts[i % Math.min(3, pts.length)];
@@ -274,6 +288,26 @@ export class Horde {
       made.push(z);
     }
     return made;
+  }
+
+  /**
+   * 해가 떴다(7단계): 습격 무리가 물러간다. 플레이어에게서 멀리(RETREAT_HIDE m 밖) 있는 것은 어둠 속으로 사라지고,
+   * 가까이 있는 것은 평소 좀비가 되어 쉘터에서 먼 가장 가까운 출현 지점을 제 구역으로 삼는다(쫓던 것은 계속 쫓는다).
+   * 사라진 수를 돌려준다.
+   */
+  retreat(px: number, pz: number): number {
+    let gone = 0;
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      if (!z.raider || z.state === 'dead') continue;
+      if (Math.hypot(z.x - px, z.z - pz) > RETREAT_HIDE) { this.zombies.splice(i, 1); gone++; continue; }
+      z.raider = false;
+      const home = SPAWN_POINTS.filter(sp => Math.hypot(sp.x - SHELTER_CENTER.x, sp.z - SHELTER_CENTER.z) >= HORDE.shelterSafe)
+        .reduce((b, sp) => (Math.hypot(sp.x - z.x, sp.z - z.z) < Math.hypot(b.x - z.x, b.z - z.z) ? sp : b));
+      z.home = { x: home.x, z: home.z, r: home.r };
+      if (z.state !== 'chase' && z.state !== 'attack' && z.state !== 'stagger') { z.state = 'investigate'; z.t = 0; z.path = []; z.goal = { x: home.x, z: home.z }; z.target = null; z.breachAt = null; }
+    }
+    return gone;
   }
 
   /**
