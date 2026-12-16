@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, BackpackIcon, BarricadeIcon, BedIcon, BinocularsIcon, BowlFoodIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, HammerIcon, HandGrabbingIcon, HardHatIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
@@ -93,6 +93,35 @@ interface BuildUi { kind: BuildPick; rot: number; ok: boolean; reason: string; t
 /** 감시탑 위에서 본 것: 둘레의 좀비 수, 가장 가까운 거리, 습격 무리 수. */
 interface Watch { count: number; nearest: number | null; raiders: number }
 interface FeedLine { id: number; text: string; tone: 'item' | 'info' | 'warn' | 'kill' | 'danger' }
+/** 소식 줄을 몇 줄까지 두는가. 짧은 화면(낮은 세로 휴대폰·가로 휴대폰)은 3줄, 그 밖은 5줄(10단계). */
+const FEED_MAX = 5;
+const FEED_MAX_SHORT = 3;
+const SHORT_SCREEN = '(max-width: 640px) and (max-height: 720px), (max-height: 520px)';
+/** 소식 줄이 덮으면 안 되는 것: 퀵슬롯·조이스틱·조작 버튼·안내 띠·총 탄 표시·감시탑·건설 띠. */
+const FEED_GUARDS = '.dz-qslot, .dz-stick, .dz-touch button, .dz-reload, .dz-ammo, .dz-prompt, .dz-watch, .dz-buildbar';
+/**
+ * 소식 줄이 그 아래의 조작에 닿지 않으려면 앞(오래된 것)에서 몇 줄을 빼야 하는가(10단계). 소식 줄과 가로로 겹치고 그보다 아래에서
+ * 시작하는 조작의 가장 높은 윗변(8px 띄움)을 바닥으로 삼는다. 가장 새 줄은 남긴다(그 한 줄은 CSS가 두 줄로 자른다).
+ */
+function feedOverflow(ol: HTMLElement): number {
+  const items = [...ol.children] as HTMLElement[];
+  if (items.length < 2) return 0;
+  const box = ol.getBoundingClientRect();
+  let limit = window.innerHeight - 8;
+  for (const el of (ol.closest('.dz-app') ?? document).querySelectorAll<HTMLElement>(FEED_GUARDS)) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || r.top <= box.top || r.right <= box.left || r.left >= box.right) continue;
+    limit = Math.min(limit, r.top - 8);
+  }
+  const gap = parseFloat(getComputedStyle(ol).rowGap) || 0;
+  let over = items[items.length - 1].getBoundingClientRect().bottom - limit, drop = 0;
+  while (over > 0.5 && drop < items.length - 1) { over -= items[drop].getBoundingClientRect().height + gap; drop++; }
+  return drop;
+}
+/** 가운데 위 알림 한 장(10단계 줄 세우기). */
+interface Toast { id: number; label: string; text: string }
+/** 기다리는 알림을 포함한 가운데 알림 줄의 길이(넘치면 오래된 것부터 버린다). */
+const TOAST_QUEUE = 3;
 /** 쓰러졌을 때 보여 줄 이번 탐험의 기록. */
 interface Over { cause: string; seconds: number; kills: number; searched: number; day: number }
 /**
@@ -329,8 +358,19 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const records = useRecords();
   const recordsRef = useRef(records);
   recordsRef.current = records;
-  /** 가운데 위에 잠깐 뜨는 알림: 업적 달성, 새 지역(10단계, 위험도와 함께). */
-  const [toast, setToast] = useState<{ label: string; text: string } | null>(null);
+  /**
+   * 가운데 위에 잠깐 뜨는 알림: 업적 달성, 새 지역(10단계, 위험도와 함께). 한 번에 하나만 띄우고, 겹쳐 오면 줄을 세워
+   * 앞의 것이 사라진 뒤 띄운다(새 지역과 업적이 같은 자리에서 서로를 덮지 않게). 줄은 TOAST_QUEUE까지, 넘치면 오래된 것부터 버린다.
+   */
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const showToast = (label: string, text: string) => {
+    const id = ++toastId.current;
+    setToasts(q => q.some(t => t.label === label && t.text === text) ? q : [...q, { id, label, text }].slice(-TOAST_QUEUE));
+  };
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  const toast = toasts[0] ?? null;
   /** 이번 탐험에서 들른 지역(10단계). 세이브에 적고 지도 목록에 표시한다. */
   const regionsSeen = useRef(new Set<RegionId>());
   const [regionList, setRegionList] = useState<RegionId[]>([]);
@@ -372,8 +412,27 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   function pushFeed(text: string, tone: FeedLine['tone']) {
     const id = ++feedId.current;
-    setFeed(f => [...f.slice(-4), { id, text, tone }]);
+    // 줄이 넘치면 오래된 것부터 뺀다. 짧은 화면은 3줄까지(10단계, 숨기기만 하면 앞의 줄이 사라진 뒤 숨은 옛 줄이 다시 떴다).
+    const max = window.matchMedia?.(SHORT_SCREEN).matches ? FEED_MAX_SHORT : FEED_MAX;
+    setFeed(f => [...f.slice(-(max - 1)), { id, text, tone }]);
   }
+  /** 소식 줄 목록. 줄이 바뀌거나 화면 크기가 바뀌면 아래 조작에 닿는 만큼 오래된 줄을 뺀다(그리기 전에). */
+  const feedRef = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    const ol = feedRef.current;
+    if (!ol || feed.length < 2) return;
+    const drop = feedOverflow(ol);
+    if (drop > 0) setFeed(list => list.slice(Math.min(drop, list.length - 1)));
+  }, [feed]);
+  useEffect(() => {
+    const fit = () => {
+      const ol = feedRef.current;
+      const drop = ol ? feedOverflow(ol) : 0;
+      if (drop > 0) setFeed(list => list.slice(Math.min(drop, list.length - 1)));
+    };
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
   const pushFeedRef = useRef(pushFeed);
   pushFeedRef.current = pushFeed;
 
@@ -1124,7 +1183,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       setSearched(exp.searched());
       const rec = recordsRef.current;
       const unlocked = [...rec.reportProgress('searched', exp.searched()), ...(ev.unlocked ? rec.reportProgress('unlocked', 1) : [])];
-      if (unlocked.length) setToast({ label: '업적 달성', text: unlocked.map(u => u.title).join(' · ') });
+      if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
     };
 
     /** 좀비 무리에서 온 사건: 소리·효과·알림·업적. */
@@ -1169,7 +1228,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             pushFeed(`${type.name}${objectParticle(type.name)} 쓰러뜨렸다`, 'kill');
             setKills(horde.kills);
             const unlocked = recordsRef.current.reportProgress('kills', horde.kills);
-            if (unlocked.length) setToast({ label: '업적 달성', text: unlocked.map(u => u.title).join(' · ') });
+            if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
           }
           break;
         }
@@ -1347,9 +1406,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (live.current) {
         // 드나들기(9단계): 문이 열리고 화면이 어두워진 사이에 자리를 옮기고, 밝아지면 등 뒤로 문을 닫는다.
         const tr = run.current.trans;
+        /** 실내 그림을 기다리는 중(10단계): 화면이 어둡고 몸이 멈춰 있으니 세상(좀비·생존 수치)도 멈춘다. */
+        let loading = false;
         if (tr) {
           // 쓰러지면 그 자리에서 그만둔다(stepTransition): 쓰러진 몸을 문 너머로 옮기지 않는다.
-          const st = stepTransition(tr, dt, p.dead);
+          // 10단계: 들어갈 건물의 실내 그림(따로 묶인 모듈)이 아직 없으면 어두운 화면에서 기다린다(받기가 실패했으면 다시 받는다).
+          const ready = !tr.entering || scene.interiorReady;
+          if (!ready) void scene.loadInterior().catch(() => undefined);
+          const st = stepTransition(tr, dt, p.dead, ready);
+          loading = !!st.waiting;
+          if (st.timedOut) pushFeed(`${tr.it.def.name}: 안을 불러오지 못했다 · 연결을 확인하고 다시 들어가 보자(계속 안 되면 새로고침)`, 'warn');
           if (st.swap) {
             const ind = run.current.indoors;
             if (tr.entering) {
@@ -1367,7 +1433,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           }
           if (st.done) {
             run.current.trans = null;
-            if (!st.cancelled) {
+            // 들어가다 그만두었으면(실내 그림이 오지 않음) 열어 둔 출입문도 다시 닫는다. 쓰러져 그만둔 것은 그대로 둔다.
+            if (!st.cancelled || st.timedOut) {
               const before = tr.it.entrance.state;
               tr.it.closeBehind();
               // 옮길 때 적은 저장에는 출입문이 열려 있다: 닫았으면 다시 적는다(다음 저장까지 열린 문으로 남지 않게).
@@ -1381,7 +1448,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const inside = run.current.indoors.active;
         const H = inside ? inside.horde : horde, G = inside ? inside.grid : grid, W = inside ? inside.world : world;
         // 맞힌 순간: 아주 잠깐 세상을 멈춘다(그림은 계속 그린다).
-        const sim = hitStop > 0 ? 0 : dt;
+        const sim = hitStop > 0 || loading ? 0 : dt;
         hitStop = Math.max(0, hitStop - dt);
         tiredT = Math.max(0, tiredT - dt);
         const pressed = (code: string) => keys.current.has(code);
@@ -1715,7 +1782,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           // 6단계: 건설 모드 상태(build)와 화면 좌표 변환(scene)도 붙여 미리보기 자리·판정을 마우스로 확인한다.
           // 7단계: 잠(wake)과 습격도 스크립트가 부를 수 있게 붙인다.
           // 8단계: 퀵슬롯 고르기·재장전도 붙이고, 든 총의 탄창·예비 탄·재장전 중인지를 적는다.
-          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, indoors: run.current.indoors, interior: () => scene.interiorDebug(), store: store.current, clock: clock.current, visited: visited.current, build: build.current, scene, wake: wakeRef.current, selectQuick: selectQuickRef.current, reload: reloadRef.current };
+          // 10단계: 소식 줄·가운데 알림을 바로 띄워 휴대폰에서 퀵슬롯·조작 버튼과 겹치지 않는지 본다.
+          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, indoors: run.current.indoors, interior: () => scene.interiorDebug(), store: store.current, clock: clock.current, visited: visited.current, build: build.current, scene, wake: wakeRef.current, selectQuick: selectQuickRef.current, reload: reloadRef.current, notify: (text: string, tone: FeedLine['tone'] = 'info') => pushFeedRef.current(text, tone), toast: (label: string, text: string) => showToastRef.current(label, text) };
           const hg = gunOf(eq);
           el.dataset.gun = hg ? `${hg.id} ${eq.wear.mag ?? 0} ${countItem(exp.bag, hg.ammo)} ${run.current.arm.reload ? 1 : 0}` : '';
           el.dataset.weapon = `${eq.weapon ?? 'fists'} ${eq.wear.dur ?? '-'}`;
@@ -1741,7 +1809,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             setVisitedList([...visited.current]);
             markDirty();
             const unlocked = [...recordsRef.current.reportProgress('zones', visited.current.size), ...(zone === TOWER_ZONE ? recordsRef.current.reportProgress('tower', 1) : [])];
-            if (unlocked.length) setToast({ label: '업적 달성', text: unlocked.map(u => u.title).join(' · ') });
+            if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
           }
           // 10단계: 새 지역에 처음 들어섰다. 위험도와 한 줄 안내를 띄우고 들른 지역으로 적는다(세이브).
           const reg = hereNow ? null : regionAt(p.x, p.z);
@@ -1751,7 +1819,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             regionsSeen.current.add(reg.id);
             setRegionList([...regionsSeen.current]);
             markDirty();
-            setToast({ label: `새 지역 · 위험 ${reg.riskLabel}`, text: reg.name });
+            showToastRef.current(`새 지역 · 위험 ${reg.riskLabel}`, reg.name);
             pushFeedRef.current(reg.intro, reg.risk >= 4 ? 'danger' : reg.risk >= 3 ? 'warn' : 'info');
           }
         }
@@ -1827,7 +1895,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setVisitedList([...visited.current]);
     regionsSeen.current = new Set(r.regions);
     setRegionList([...regionsSeen.current]);
-    setToast(null);
+    setToasts([]);
     resetTouch();
     setPanel(null);
     setOver(null);
@@ -1900,7 +1968,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setMenuNote('');
     toggleBuild(false);
     // 알림은 애니메이션이 끝나야 지워지는데, 그 전에 처음 화면으로 가면 다음 판에 다시 뜬다.
-    setToast(null);
+    setToasts([]);
     setFeed([]);
     resetTouch();
     setPanel(null);
@@ -2078,7 +2146,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   {hud.armor && <span><ShieldIcon weight="bold" aria-hidden="true" />{hud.armor}</span>}
                 </p>
               </div>
-              <ol className="dz-feed" aria-live="polite">
+              <ol className="dz-feed" aria-live="polite" ref={feedRef}>
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
               </ol>
             </div>
@@ -2161,7 +2229,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
           {building && !over && <BuildBar ui={buildUi} materials={materials} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
 
-          {toast && <p className="dz-toast" role="status" key={`${toast.label}${toast.text}`} onAnimationEnd={() => setToast(null)}><span>{toast.label}</span>{toast.text}</p>}
+          {toast && <p className="dz-toast" role="status" key={toast.id} onAnimationEnd={() => setToasts(q => q.filter(t => t.id !== toast.id))}><span>{toast.label}</span>{toast.text}</p>}
           {coarse && !over && !sleeping && (
             <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
               gun={gunUi} reloadBar={reloadBar} onReload={() => reloadRef.current()}
