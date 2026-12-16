@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { objectParticle } from '../../shared/korean';
 import { INTERACT } from './config';
@@ -273,8 +273,10 @@ export function NoteDialog({ note, onClose }: { note: Note; onClose: () => void 
  * 쓰러졌을 때. 원인과 이번 탐험의 기록을 보여 준다. 저장이 있으면 마지막 저장에서 다시 하거나(기획 5.3
  * "마지막 쉘터 또는 체크포인트에서 재시작") 새 탐험을 고른다. 저장이 없으면 쉘터에서 새로 시작한다.
  */
-export function DeathDialog({ cause, seconds, kills, searched, lastSave, onLoad, onRestart, onQuit }: {
+export function DeathDialog({ cause, seconds, kills, searched, day, lastSave, onLoad, onRestart, onQuit }: {
   cause: string; seconds: number; kills: number; searched: number;
+  /** 쓰러진 날(7단계, 며칠째). */
+  day: number;
   /** 마지막으로 저장한 때(ms). 없으면 null. */
   lastSave: number | null;
   onLoad: () => void; onRestart: () => void; onQuit: () => void;
@@ -288,6 +290,7 @@ export function DeathDialog({ cause, seconds, kills, searched, lastSave, onLoad,
         {cause}에게 당했다. {lastSave ? `마지막 저장(${savedAtText(lastSave)})에서 다시 하면 그 뒤에 얻은 것은 잃는다.` : '다시 시작하면 가방과 지도는 처음부터다.'}
       </p>
       <dl className="dz-death-stats">
+        <div><dt>버틴 날</dt><dd>{day}일차</dd></div>
         <div><dt>버틴 시간</dt><dd>{m}분 {String(s).padStart(2, '0')}초</dd></div>
         <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
         <div><dt>뒤진 곳</dt><dd>{searched}</dd></div>
@@ -315,6 +318,43 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }
       <div className="dz-dialog-actions">
         <button type="button" className="dz-secondary" onClick={onCancel} data-kit-autofocus="">취소</button>
         <button type="button" className="dz-danger" onClick={onConfirm}>{confirmLabel}</button>
+      </div>
+    </GameDialog>
+  );
+}
+
+/** 침대에서 고를 잠 하나(7단계): 이름, 깰 시각(게임 분과 "06:00"), 자는 시간(게임 시간). */
+export interface SleepOption { id: string; label: string; until: number; wake: string; hours: number }
+
+/**
+ * 쉘터 침대(7단계): 얼마나 잘지 고른다. 고르는 동안 게임은 멈춘다. 고른 잠마다 깰 시각과 풀릴 피로를 보인다.
+ * 오늘 밤 습격 징후가 있으면 경고가 들릴 때 깬다고 알린다.
+ */
+export function SleepDialog({ now, fatigue, level, options, recover, raid, onPick, onClose }: {
+  now: string; fatigue: number; level: string; options: SleepOption[];
+  /** 게임 1시간에 풀리는 피로. */
+  recover: number;
+  raid: boolean;
+  onPick: (until: number) => void; onClose: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <GameDialog labelledBy={titleId} onClose={onClose} className="dz-dialog dz-sleepdlg">
+      <h2 id={titleId}><BedIcon size={20} weight="duotone" aria-hidden="true" />간이침대</h2>
+      <p>지금 {now} · 피로 {fatigue}({level}). 자는 동안 시간이 빨리 흐르고, 허기·갈증은 천천히 준다.</p>
+      {raid && <p className="dz-sleep-warn">오늘 밤 습격 징후가 있다. 경고가 들리면 잠에서 깬다.</p>}
+      <ul className="dz-sleep-options">
+        {options.map((o, i) => (
+          <li key={o.id}>
+            <button type="button" className={i === 0 ? 'dz-primary' : 'dz-secondary'} onClick={() => onPick(o.until)} data-kit-autofocus={i === 0 ? '' : undefined}>
+              <b>{o.label}</b>
+              <small>{o.wake}에 깸 · 피로 −{Math.min(fatigue, Math.round(o.hours * recover))}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="dz-dialog-actions">
+        <button type="button" className="dz-secondary" onClick={onClose}>그만두기</button>
       </div>
     </GameDialog>
   );

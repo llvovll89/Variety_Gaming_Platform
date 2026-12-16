@@ -177,6 +177,19 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number) {
     return;
   }
   s.down = 0;
+  if (p.asleep) {
+    // 자는 중(7단계): 침대 위에 반듯이 누워(장면이 자리를 옮긴다) 숨에 맞춰 가슴이 천천히 오르내린다.
+    s.root.rotation.set(-Math.PI / 2, 0, 0);
+    s.breath += dt * 1.6;
+    s.body.position.y = 0;
+    s.body.rotation.set(0, 0, 0);
+    s.body.scale.z = 1 + Math.sin(s.breath) * 0.03;
+    s.arms[0].rotation.set(0.1, 0, 0); s.arms[1].rotation.set(0.1, 0, 0);
+    s.legs[0].rotation.x = 0; s.legs[1].rotation.x = 0;
+    s.swing = 0; s.pant = 0;
+    return;
+  }
+  s.body.scale.z = 1;
   s.root.rotation.x = 0;
   const speed = Math.hypot(p.vx, p.vz);
   const target = Math.min(1, speed / PLAYER.walkSpeed);

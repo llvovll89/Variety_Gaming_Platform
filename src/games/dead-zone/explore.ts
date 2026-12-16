@@ -150,8 +150,11 @@ export class Expedition {
     return 'search';
   }
 
-  /** F를 눌렀을 때. 뒤지기를 시작하면 'started', 잠겨서 못 하면 'locked', 손 닿는 곳이 없으면 null. */
-  begin(px: number, pz: number): { result: 'started' | 'locked'; target: Target } | null {
+  /**
+   * F를 눌렀을 때. 뒤지기를 시작하면 'started', 잠겨서 못 하면 'locked', 손 닿는 곳이 없으면 null.
+   * slow: 걸리는 시간의 배율(7단계: 몹시 피곤하면 느리다). 읽기는 늘리지 않는다.
+   */
+  begin(px: number, pz: number, slow = 1): { result: 'started' | 'locked'; target: Target } | null {
     if (this.search) return null;
     const target = this.target(px, pz);
     if (!target) return null;
@@ -161,7 +164,7 @@ export class Expedition {
       : target.action === 'pickup' ? INTERACT.pickupTime
       : reopen ? INTERACT.searchTime * 0.4
       : INTERACT.searchTime + (target.action === 'unlock' ? INTERACT.unlockTime : 0);
-    this.search = { loot: target.loot, action: target.action, t: 0, total };
+    this.search = { loot: target.loot, action: target.action, t: 0, total: target.action === 'read' ? total : total * slow };
     return { result: 'started', target };
   }
 

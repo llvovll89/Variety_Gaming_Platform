@@ -301,3 +301,24 @@ export function woodpile(g: T.Group, s: Solid) {
     }
   for (const end of [-1, 1]) box(g, along ? 0.08 : deep + 0.1, h + 0.2, along ? deep + 0.1 : 0.08, along ? end * len / 2 : 0, (h + 0.2) / 2, along ? 0 : end * len / 2, mat('#4f4234'));
 }
+
+/**
+ * 쉘터 간이침대(7단계): 쇠파이프 다리 위에 올리브색 천을 팽팽히 건 야전 침대. 머리맡(북쪽, −z)에 베개, 발치에
+ * 접은 담요, 바닥에 빈 물병 하나. 긴 쪽이 z(d)다. 잘 때 생존자가 이 위(높이 0.45)에 눕는다.
+ */
+export function cot(g: T.Group, s: Solid) {
+  const w = s.w ?? 0.95, d = s.d ?? 2.1, top = 0.42;
+  const metal = mat('#55574f', { roughness: 0.55, metalness: 0.45 });
+  const canvas = mat('#5d6447', { roughness: 0.95 });
+  // 다리: 양 끝의 X자 대신 굵은 다리 넷과 옆 막대 둘.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cylinder(g, 0.025, 0.025, top, sx * (w / 2 - 0.06), top / 2, sz * (d / 2 - 0.08), metal, 6, false);
+  for (const sx of [-1, 1]) cylinder(g, 0.03, 0.03, d - 0.05, sx * (w / 2 - 0.06), top, 0, metal, 6, false).rotation.x = Math.PI / 2;
+  // 천(가운데가 조금 처진다)
+  box(g, w - 0.12, 0.05, d - 0.12, 0, top - 0.02, 0, canvas);
+  // 베개와 접은 담요
+  box(g, w - 0.3, 0.1, 0.36, 0, top + 0.07, -d / 2 + 0.3, mat('#b8b2a0', { roughness: 0.95 }));
+  box(g, w - 0.18, 0.12, 0.5, 0, top + 0.08, d / 2 - 0.4, mat('#7a5a43', { roughness: 0.95 }));
+  box(g, w - 0.16, 0.02, 0.16, 0, top + 0.15, d / 2 - 0.4, mat('#9a7a5a', { roughness: 0.95 }), false);
+  // 발치 바닥의 물병
+  cylinder(g, 0.05, 0.05, 0.22, w / 2 + 0.12, 0.11, d / 2 - 0.2, mat('#7f9aa3', { roughness: 0.3 }), 8, false);
+}

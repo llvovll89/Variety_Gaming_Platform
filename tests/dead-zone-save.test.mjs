@@ -14,6 +14,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/save.ts';
   export * from './src/games/dead-zone/saveStore.ts';
   export * from './src/games/dead-zone/shelter.ts';
+  export * from './src/games/dead-zone/raid.ts';
   export { resumeLabel } from './src/games/dead-zone/resume.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
@@ -32,9 +33,9 @@ function freshRun(seed = 12345) {
   horde.populate(world.spawn.x, world.spawn.z, []);
   const player = G.newPlayer(world), eq = G.newEquipment();
   G.applyEquipment(player, eq);
-  return { seed, player, exp, horde, eq, shelter, played: 0, zones: [] };
+  return { seed, player, exp, horde, eq, shelter, played: 0, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed) };
 }
-const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones }, now);
+const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones, clock: r.clock, sleepUntil: r.sleepUntil, raids: r.raids }, now);
 /** 뒤질 곳 하나를 그 자리에 서서 끝까지 뒤진다. */
 function loot(exp, l) {
   const r = exp.begin(l.x, l.z);
@@ -52,7 +53,10 @@ function playedRun() {
   G.equipFromBag(r.exp.bag, r.eq, 10);
   G.applyEquipment(r.player, r.eq);
   r.exp.bag[11] = { item: 'water', n: 3 };
-  Object.assign(r.player, { x: 4.5, z: 6.25, facing: 1.2, health: 63.5, stamina: 41, hunger: 37.25, thirst: 22.5, winded: true, warned: { hunger: 1, thirst: 2 } });
+  Object.assign(r.player, { x: 4.5, z: 6.25, facing: 1.2, health: 63.5, stamina: 41, hunger: 37.25, thirst: 22.5, winded: true, warned: { hunger: 1, thirst: 2, fatigue: 1 }, fatigue: 47.5 });
+  // 7단계: 2일차 21:05, 그날 밤 습격 징후가 있다.
+  r.clock = 1440 + 21 * 60 + 5;
+  r.raids.importState({ night: 2, state: 'coming', at: 1440 + 23 * 60, size: 0, spawned: 0, kills: 0, broken: 0 });
   r.exp.explore(4.5, 6.25);
   r.exp.dropHere(5, 6, { item: 'planks', n: 2 }, '내려놓은 목재 판자');
   r.exp.addDrop(-10, 12, [{ item: 'canned', n: 1 }], '감염자의 소지품');
@@ -75,7 +79,11 @@ test('새 판을 저장하면 검사를 통과하고, 쓰러진 판은 저장하
   assert.equal(data.version, G.SAVE_VERSION);
   assert.ok(G.parseSave(data).ok, '새 판 세이브가 검사를 통과해야 한다');
   assert.ok(G.parseSave(JSON.stringify(data)).ok, '문자열(localStorage)로도 읽혀야 한다');
-  assert.deepEqual(data.shelter, { structures: [], nextId: 1, raidIn: G.RAID.first }, '새 판의 쉘터는 비어 있고 습격 시계는 처음 값');
+  assert.deepEqual(data.shelter, { structures: [], nextId: 1 }, '새 판의 쉘터는 비어 있다');
+  assert.deepEqual(data.time, { played: 0, clock: G.DAY.start }, '1일차 아침에서 시작한다');
+  assert.equal(data.sleep, null);
+  assert.equal(data.raid.state, 'idle');
+  assert.equal(data.player.fatigue, G.FATIGUE.start);
   r.player.dead = true;
   assert.equal(snap(r), null);
   r.player.dead = false; r.player.health = 0;
@@ -87,7 +95,10 @@ test('저장한 판을 되살리면 플레이어·가방·장비·생존 수치�
   const data = G.parseSave(JSON.parse(JSON.stringify(snap(r)))).data;
   const back = G.restoreRun(data, world, grid, nav);
   const p = back.player;
-  for (const k of ['facing', 'health', 'stamina', 'hunger', 'thirst', 'winded']) assert.equal(p[k], r.player[k], k);
+  for (const k of ['facing', 'health', 'stamina', 'hunger', 'thirst', 'winded', 'fatigue']) assert.equal(p[k], r.player[k], k);
+  assert.equal(back.clock, r.clock, '게임 시계가 같다(7단계)');
+  assert.deepEqual(back.raids.plan, r.raids.plan, '오늘 밤 습격 계획도 같다');
+  assert.equal(p.asleep, false);
   assert.deepEqual(p.warned, r.player.warned);
   assert.ok(Math.hypot(p.x - r.player.x, p.z - r.player.z) < 0.01, '자리가 같다');
   assert.deepEqual(back.exp.bag, r.exp.bag, '가방이 칸 그대로 같다');
@@ -183,7 +194,7 @@ test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outda
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
   assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1'], '6단계: 1 → 2(쉘터)');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);
@@ -418,6 +429,11 @@ test('허브 이어하기 라벨은 저장 요약을 읽고, 깨졌으면 라벨
     assert.equal(await G.resumeLabel(), null);
     const store = new G.SaveStore(G.memoryBackend(), kv);
     await store.save(() => snap(playedRun(), 1000));
+    assert.equal(await G.resumeLabel(), '남북 큰길 · 2일차', '7단계: 며칠째인지 보인다');
+    // 6단계 요약(시계 없음)은 예전처럼 버틴 시간을 보인다.
+    const marker = JSON.parse(kv.get(G.MARKER_KEY));
+    delete marker.clock;
+    kv.set(G.MARKER_KEY, JSON.stringify(marker));
     assert.match(await G.resumeLabel(), /12분 버팀$/);
     kv.set(G.MARKER_KEY, '{oops');
     assert.equal(await G.resumeLabel(), null);

@@ -14,6 +14,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/inventory.ts';
   export * from './src/games/dead-zone/save.ts';
   export * from './src/games/dead-zone/shelter.ts';
+  export * from './src/games/dead-zone/raid.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
 `);
@@ -66,7 +67,7 @@ function addZombie(horde, kind, x, z) {
 }
 /** 구조물을 검사 없이 세운다(시험장은 쉘터 구역 밖이라 importState로 둔다). */
 function raise(shelter, list) {
-  shelter.importState({ structures: list.map((s, i) => ({ id: `s-${i + 1}`, rot: 0, hp: G.STRUCTURES[s.kind].maxHp, items: G.STRUCTURES[s.kind].slots ? G.newBag(G.STRUCTURES[s.kind].slots) : null, ...s })), nextId: list.length + 1, raidIn: 999 });
+  shelter.importState({ structures: list.map((s, i) => ({ id: `s-${i + 1}`, rot: 0, hp: G.STRUCTURES[s.kind].maxHp, items: G.STRUCTURES[s.kind].slots ? G.newBag(G.STRUCTURES[s.kind].slots) : null, ...s })), nextId: list.length + 1 });
 }
 /** (cx, cz)를 둘러싼 울타리 네모(한 변에 n개). 빈틈이 없다. */
 function ring(cx, cz, n = 3) {
@@ -149,7 +150,7 @@ test('충돌: 울타리는 플레이어를 막고, 출입문은 플레이어는 
   const free = [];
   for (const kind of ['fence', 'gate']) {
     const s2 = new G.Shelter(null);
-    s2.importState({ structures: [{ id: 's-1', kind, x: at.x, z: at.z, rot: 0, hp: G.STRUCTURES[kind].maxHp, items: null }], nextId: 2, raidIn: 99 });
+    s2.importState({ structures: [{ id: 's-1', kind, x: at.x, z: at.z, rot: 0, hp: G.STRUCTURES[kind].maxHp, items: null }], nextId: 2 });
     const p = G.newPlayer(world);
     p.x = at.x; p.z = at.z - 2;
     for (let t = 0; t < 2.5; t += DT) G.step(p, walk, DT, grid, world, G.CAMERA.yaw, s2.playerGrid);
@@ -351,22 +352,20 @@ test('창고: 넣고 꺼내도 개수가 늘거나 사라지지 않는다. 넘�
   assert.deepEqual(st.items[0], { item: 'canned', n: 1 });
 });
 
-test('습격: 서 있는 구조물이 있을 때만 시계가 가고, 쉘터를 노리는 무리가 먼 곳에서 온다', () => {
+test('습격: 쉘터를 노리는 무리가 플레이어에게서 먼 출현 지점에서 온다(쉘터 안에 생기지 않는다)', () => {
   const { shelter, horde, player } = arena();
   player.x = -20; player.z = 24;
-  assert.equal(shelter.tickRaid(1e6), false, '아무것도 없으면 오지 않는다');
   shelter.place('fence', ...Object.values(firstSpot(shelter, 'fence')), 0, rich(), ctxOf());
-  assert.equal(shelter.tickRaid(G.RAID.first - 1), false);
-  assert.equal(shelter.tickRaid(2), true);
-  assert.equal(shelter.raidIn, G.RAID.every);
   const out = [];
-  const made = horde.raid(G.SHELTER_CENTER, shelter.raidSize(), player.x, player.z, out);
+  // 7단계: 첫날 밤, 구조물 하나면 기본 수만큼 온다(언제 오는지는 raid.ts가 정한다, dead-zone-daynight 시험).
+  const made = horde.raid(G.SHELTER_CENTER, G.raidSize(1, shelter.standing().length), player.x, player.z, out);
   assert.equal(made.length, G.RAID.base);
   for (const z of made) {
     assert.equal(z.raider, true);
     assert.equal(z.state, 'investigate');
     assert.ok(Math.hypot(z.x - player.x, z.z - player.z) >= G.HORDE.spawnMinDist, '보이지 않는 먼 곳에서 나온다');
     assert.deepEqual(z.goal, G.SHELTER_CENTER);
+    assert.ok(Math.hypot(z.x - G.SHELTER_CENTER.x, z.z - G.SHELTER_CENTER.z) >= G.RAID.roam * 3, '쉘터 마당 밖에서 출발한다');
   }
   assert.equal(horde.exportState().zombies.filter(z => z.raider).length, made.length, '습격 무리 표시도 저장한다');
 });
@@ -388,8 +387,7 @@ test('세이브: 구조물·방향·내구도·잔해·창고가 그대로 돌�
   const c = firstSpot(shelter, 'barricade');
   const br = shelter.place('barricade', c.x, c.z, 0, bag, ctxOf()).structure;
   shelter.damage(br.id, 9999);
-  shelter.raidIn = 77;
-  const data = G.makeSave({ seed: 5, player, bag: exp.bag, eq, exp, horde, shelter, played: 10, zones: [] }, 1000);
+  const data = G.makeSave({ seed: 5, player, bag: exp.bag, eq, exp, horde, shelter, played: 10, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(5) }, 1000);
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
   const back = G.restoreRun(parsed.data, world, grid, nav);
@@ -408,7 +406,7 @@ test('세이브: 구조물·방향·내구도·잔해·창고가 그대로 돌�
   v1.version = 1; v1.shelter = { structures: [] };
   const up = G.parseSave(v1);
   assert.ok(up.ok && up.migrated);
-  assert.deepEqual(up.data.shelter, { structures: [], nextId: 1, raidIn: G.RAID.first });
+  assert.deepEqual(up.data.shelter, { structures: [], nextId: 1 }, '6단계의 습격 시계(raidIn)는 7단계로 올리며 없앤다');
 
   // 깨진 쉘터는 거부한다.
   const bad = m => { const x = structuredClone(data); m(x); return G.parseSave(x); };

@@ -1,5 +1,5 @@
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, INTERACT, RAID } from './config';
+import { BUILD, INTERACT } from './config';
 import { SolidGrid } from './engine';
 import { addToBag, countItem, newBag, type Bag } from './explore';
 import { ITEMS, type ItemId, type Stack } from './items';
@@ -96,13 +96,16 @@ export interface Structure {
 export interface PlaceContext {
   /** 월드의 물체(집·울타리·나무 등). */
   grid: SolidGrid;
-  /** 뒤질 곳과 땅에 떨어진 것(가리면 못 뒤진다). */
-  lootables: readonly Lootable[];
+  /** 뒤질 곳과 땅에 떨어진 것(가리면 못 뒤진다). 쉘터 침대(7단계)처럼 손이 닿아야 하는 것도 여기에 넣는다. */
+  lootables: readonly Reachable[];
   /** 서 있는 몸(플레이어와 살아 있는 좀비). 그 위에는 짓지 않는다. */
   bodies: readonly { x: number; z: number; r: number }[];
 }
 
 export type PlaceCheck = { ok: true } | { ok: false; reason: string };
+
+/** 손이 닿아야 하는 것(뒤질 곳·떨어진 것·침대): 그 둘레를 막아 짓지 않는다. */
+export type Reachable = Pick<Lootable, 'x' | 'z' | 'w' | 'd' | 'name'>;
 
 /** '와'인가 '과'인가: 받침이 있으면 '과'(주격 조사 규칙과 같다). */
 function withParticle(word: string) {
@@ -203,8 +206,6 @@ export function repairPlan(s: Structure): RepairPlan {
 export interface ShelterState {
   structures: { id: string; kind: StructureKind; x: number; z: number; rot: number; hp: number; items: Bag | null }[];
   nextId: number;
-  /** 다음 습격까지 남은 게임 시간(초). */
-  raidIn: number;
 }
 
 export type BuildResult = { ok: true; structure: Structure } | { ok: false; reason: string };
@@ -214,8 +215,6 @@ export type DemolishResult = { ok: true; structure: Structure; refund: Stack[]; 
 export class Shelter {
   readonly structures: Structure[] = [];
   private nextId = 1;
-  /** 다음 습격까지(초). 서 있는 구조물이 하나라도 있을 때만 줄어든다. */
-  raidIn: number = RAID.first;
   /** 무언가 바뀔 때마다 오른다. 그림(장면)이 다시 맞출 때를 안다. */
   version = 0;
   /** 좀비를 막는 것(서 있는 모든 구조물)과 플레이어를 막는 것(출입문 제외). 하나도 없으면 null. */
@@ -304,7 +303,7 @@ export class Shelter {
    * 하지 않는다(벽 속에 갇히지 않게). 잔해 위에 떨어진 것(좀비가 떨어뜨린 것·버린 더미)이 있어도 하지 않는다
    * (구조물 속에 갇혀 못 줍게 되지 않게). 내구도는 최대치를 넘지 않는다.
    */
-  repair(id: string, bag: Bag, bodies: PlaceContext['bodies'] = [], lootables: PlaceContext['lootables'] = []): RepairResult {
+  repair(id: string, bag: Bag, bodies: PlaceContext['bodies'] = [], lootables: readonly Reachable[] = []): RepairResult {
     const s = this.get(id);
     if (!s) return { ok: false, reason: '없는 구조물이다' };
     const plan = repairPlan(s);
@@ -351,25 +350,10 @@ export class Shelter {
     return best;
   }
 
-  /** 습격 시계를 돌린다. 서 있는 구조물이 있을 때만 줄고, 0이 되면 true(그리고 다음 습격을 맞춘다). */
-  tickRaid(dt: number): boolean {
-    if (!this.standing().length) return false;
-    this.raidIn -= dt;
-    if (this.raidIn > 0) return false;
-    this.raidIn = RAID.every;
-    return true;
-  }
-
-  /** 이번 습격에 오는 수: 서 있는 구조물이 많을수록 조금 더. */
-  raidSize(): number {
-    return Math.min(RAID.max, RAID.base + Math.floor(this.standing().length / RAID.perStructures));
-  }
-
   exportState(): ShelterState {
     return {
       structures: this.structures.map(s => ({ id: s.id, kind: s.kind, x: s.x, z: s.z, rot: s.rot, hp: s.hp, items: s.items ? s.items.map(x => (x ? { ...x } : null)) : null })),
       nextId: this.nextId,
-      raidIn: this.raidIn,
     };
   }
 
@@ -388,7 +372,6 @@ export class Shelter {
     }
     const used = this.structures.map(s => Number(s.id.slice(2)) || 0);
     this.nextId = Math.max(st.nextId, ...used.map(n => n + 1), 1);
-    this.raidIn = Math.max(0, st.raidIn);
     this.rebuild();
   }
 }

@@ -1,6 +1,7 @@
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
 import type { NoiseKind } from './noise';
+import { swingMul } from './survival';
 
 /**
  * 무기(기획 9장)와 휘두르기. 3단계는 생존자가 든 쇠지렛대 하나지만, 무기는 데이터라 야구방망이·
@@ -70,9 +71,14 @@ export function swingLength(w: Weapon) { return w.windup + w.recover; }
 /** 스태미나 비교의 여유(회복이 소수로 쌓여 5.9999…가 되어도 화면의 6과 맞게). */
 const EPS = 1e-6;
 
+/** 한 번 휘두를 때 드는 스태미나. 몹시 피곤하면 더 든다(7단계, survival.swingMul). */
+export function swingCost(p: Partial<Pick<Player, 'fatigue'>>, weapon: Weapon) {
+  return weapon.stamina * swingMul(p);
+}
+
 /** 지금 이 무기를 휘두를 만큼 숨이 남았는가. 모자라면 동작도 판정도 없다. */
 export function canSwing(p: Player, weapon: Weapon) {
-  return !p.dead && p.stamina + EPS >= weapon.stamina;
+  return !p.dead && p.stamina + EPS >= swingCost(p, weapon);
 }
 
 /**
@@ -86,7 +92,7 @@ export type AttackResult = 'swing' | 'queued' | 'tired' | 'ignored';
 
 /**
  * 공격 버튼을 눌렀을 때. dir은 휘두를 방향(조준 방향, 없으면 바라보는 방향).
- * 한 번에 weapon.stamina를 쓰고, 그래서 0이 되면 숨이 찬다(winded: 달리기는 숨을 고를 때까지 못 한다).
+ * 한 번에 swingCost만큼 쓰고, 그래서 0이 되면 숨이 찬다(winded: 달리기는 숨을 고를 때까지 못 한다).
  */
 export function pressAttack(p: Player, weapon: Weapon, dir: number): AttackResult {
   if (p.dead) return 'ignored';
@@ -100,7 +106,7 @@ export function pressAttack(p: Player, weapon: Weapon, dir: number): AttackResul
   if (!canSwing(p, weapon)) return 'tired';
   p.swing = { weapon, t: 0, dir, struck: false, queued: false };
   p.facing = dir;
-  p.stamina -= weapon.stamina;
+  p.stamina -= swingCost(p, weapon);
   if (p.stamina <= EPS) { p.stamina = 0; p.winded = true; p.running = false; }
   return 'swing';
 }

@@ -9,8 +9,10 @@ export const RESUME_KEY = 'arcade:dead-zone:save';
  */
 export async function resumeLabel(): Promise<string | null> {
   try {
-    const s = JSON.parse(safeGetItem(RESUME_KEY) ?? 'null') as { played?: unknown; zone?: unknown } | null;
+    const s = JSON.parse(safeGetItem(RESUME_KEY) ?? 'null') as { played?: unknown; zone?: unknown; clock?: unknown } | null;
     if (!s || typeof s.played !== 'number' || typeof s.zone !== 'string') return null;
+    // 7단계부터는 게임 시계가 있다: 며칠째인지 보인다(1일 = 1440분).
+    if (typeof s.clock === 'number' && Number.isFinite(s.clock) && s.clock >= 0) return `${s.zone} · ${Math.floor(s.clock / 1440) + 1}일차`;
     const m = Math.floor(s.played / 60);
     return `${s.zone} · ${m ? `${m}분` : `${Math.floor(s.played)}초`} 버팀`;
   } catch {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwiseIcon, ArrowLeftIcon, BackpackIcon, BarricadeIcon, BinocularsIcon, BowlFoodIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, HammerIcon, HandFistIcon, HandGrabbingIcon, HardHatIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, ArrowLeftIcon, BackpackIcon, BarricadeIcon, BedIcon, BinocularsIcon, BowlFoodIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, HammerIcon, HandFistIcon, HandGrabbingIcon, HardHatIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -8,24 +8,26 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE } from './config';
-import { DiagonalLatch, keyboardMove, newPlayer, resolveSolids, SolidGrid, step, type Player } from './engine';
+import { BUILD, CAMERA, COMBAT, DAY, FATIGUE, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP } from './config';
+import { clockText, dayOf, lightAt, minuteOfDay, nextAt, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
+import { DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, SolidGrid, step, type Player } from './engine';
 import { countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type Stack } from './items';
 import { LOOTABLES, SEARCHABLE, type Note } from './loot';
 import { MapPainter, type MapExtras } from './minimap';
 import { NavGrid } from './nav';
-import { BagDialog, ConfirmDialog, DeathDialog, MapDialog, NoteDialog, StorageDialog, type BagActions } from './panels';
+import { BagDialog, ConfirmDialog, DeathDialog, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type SleepOption } from './panels';
+import { NightRaids, raidStatusText, type RaidEvent } from './raid';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
 import { applyEquipment, dropFromBag, equipFromBag, newEquipment, startUse, tickUse, unequip, weaponOf, type Equipment, type Using } from './inventory';
-import { NEED_LABEL, NEED_TEXT, needLevel, staminaCap, tickSurvival, type NeedEvent, type NeedLevel } from './survival';
+import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, needLevel, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type FatigueLevel, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
 import { BUILD_MATERIALS, costText, footprint, missingItems, repairPlan, Shelter, SHELTER_AREA, snap, STRUCTURE_ORDER, STRUCTURES, transfer, type PlaceCheck, type Structure, type StructureKind } from './shelter';
 import { HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
 import { canSwing, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
-import { buildWorld, type World } from './world';
+import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
 import './dead-zone.css';
@@ -35,17 +37,26 @@ const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Arro
 
 /**
  * 화면 계기판에 올리는 값(0.1초마다, 바뀐 것이 있을 때만).
- * canAttack: 한 번 휘두를 스태미나가 있는가(휴대폰 공격 버튼을 흐리게 한다). cap: 탈수면 스태미나 상한.
+ * canAttack: 한 번 휘두를 스태미나가 있는가(휴대폰 공격 버튼을 흐리게 한다). cap: 탈수·피로로 내려간 스태미나 상한.
+ * fatigue: 피로(7단계, 올림).
  */
 interface Hud {
   health: number; stamina: number; winded: boolean; running: boolean; canAttack: boolean; zone: string;
-  hunger: number; thirst: number; cap: number; weapon: string; weaponId: string; armor: string;
+  hunger: number; thirst: number; cap: number; weapon: string; weaponId: string; armor: string; fatigue: number;
 }
-type Panel = 'bag' | 'map' | 'note' | 'storage' | null;
+/**
+ * 시계 칩(7단계): 날짜·시각·때와 오늘 밤 습격 사정. raidTone: warn(징후·경고 전) · danger(경고·습격 중).
+ */
+interface Sky { day: number; time: string; phase: DayPhase; raid: string; raidTone: '' | 'warn' | 'danger' }
+/** 자는 중(7단계): 잠든 시각과 깰 시각(게임 분), 잠들 때의 수치(깰 때 얼마나 나아졌는지 알린다). */
+interface Sleep { from: number; until: number; before: { fatigue: number; hunger: number; thirst: number } }
+/** 잠을 깬 까닭: 다 잤다, 습격 경고, 맞았다, 좀비가 가까이 왔다, 스스로 일어났다. */
+type WakeReason = 'rested' | 'raid' | 'hit' | 'near' | 'user';
+type Panel = 'bag' | 'map' | 'note' | 'storage' | 'sleep' | null;
 /**
  * 상호작용 안내의 행동. use: 가방에서 고른 것을 쓰는 중(4단계). repair·rebuild·open·climb·descend: 쉘터 구조물(6단계).
  */
-type PromptAction = Action | 'use' | 'repair' | 'rebuild' | 'open' | 'climb' | 'descend';
+type PromptAction = Action | 'use' | 'repair' | 'rebuild' | 'open' | 'climb' | 'descend' | 'sleep';
 /**
  * 상호작용 안내: 무엇을(이름) 어떻게(행동) 할지, 하는 중인지. verb는 "먹는"·"감는" 같은 말. detail은 덧붙일 사정
  * (내구도·드는 재료), alt는 R로 하는 둘째 행동(창고·감시탑을 고칠 때).
@@ -59,7 +70,7 @@ interface BuildUi { kind: BuildPick; rot: number; ok: boolean; reason: string; t
 interface Watch { count: number; nearest: number | null; raiders: number }
 interface FeedLine { id: number; text: string; tone: 'item' | 'info' | 'warn' | 'kill' | 'danger' }
 /** 쓰러졌을 때 보여 줄 이번 탐험의 기록. */
-interface Over { cause: string; seconds: number; kills: number; searched: number }
+interface Over { cause: string; seconds: number; kills: number; searched: number; day: number }
 /**
  * 처음 화면에서 본 세이브(5단계). checking: 저장소를 읽는 중. ok면 이어하기를 보인다.
  * persistent: 브라우저를 닫아도 남는 저장소인가(시크릿 모드 등에서 막히면 false).
@@ -70,7 +81,7 @@ type Confirm = 'new' | 'clear' | null;
 
 const ACTION_LABEL: Record<PromptAction, string> = {
   search: '뒤지기', read: '읽기', unlock: '열쇠로 열기', locked: '잠김', pickup: '줍기', use: '사용',
-  repair: '수리', rebuild: '다시 짓기', open: '열기', climb: '오르기', descend: '내려가기',
+  repair: '수리', rebuild: '다시 짓기', open: '열기', climb: '오르기', descend: '내려가기', sleep: '잠자기',
 };
 
 /** 건설 창의 구조물 아이콘. 철거는 휴지통. */
@@ -104,7 +115,36 @@ function hudOf(p: Player, eq: Equipment, zone: string): Hud {
   return {
     health: Math.round(p.health), stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: canSwing(p, w), zone,
     hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: w.name, weaponId: w.id, armor: eq.armor ? ITEMS[eq.armor].name : '',
+    fatigue: Math.ceil(p.fatigue),
   };
+}
+
+/** 시계 칩에 올릴 값(7단계). */
+function skyOf(clock: number, raids: NightRaids, raiders: number): Sky {
+  const st = raids.plan.state;
+  return {
+    day: dayOf(clock), time: timeText(clock), phase: phaseOf(clock), raid: raidStatusText(raids.plan, raiders, timeText),
+    raidTone: st === 'warned' || st === 'active' ? 'danger' : st === 'coming' ? 'warn' : '',
+  };
+}
+
+/** 몸이 침대에 손이 닿는가(침대 상자 가장자리까지의 거리). */
+function bedDistance(x: number, z: number) {
+  return Math.hypot(Math.max(Math.abs(x - BED.x) - BED.w / 2, 0), Math.max(Math.abs(z - BED.z) - BED.d / 2, 0));
+}
+
+/** 잘 때 몸이 서는 자리: 침대 동쪽 옆(장면은 침대 위에 눕힌다). 좀비는 이 자리를 노린다. */
+const BEDSIDE = { x: BED.x + BED.w / 2 + PLAYER.radius + 0.3, z: BED.z };
+
+/** 침대에서 고를 잠: 저녁·밤이면 "아침까지"(다음 해 뜰 때)를 맨 앞에, 그리고 2·4·8시간. */
+function sleepOptions(clock: number): SleepOption[] {
+  const m = minuteOfDay(clock), list: SleepOption[] = [];
+  if (m >= DAY.sunset - 60 || m < DAY.sunrise - 30) {
+    const until = nextAt(clock, DAY.sunrise);
+    list.push({ id: 'morning', label: '아침까지', until, wake: timeText(until), hours: (until - clock) / 60 });
+  }
+  for (const h of SLEEP.hours) list.push({ id: `h${h}`, label: `${h}시간`, until: clock + h * 60, wake: timeText(clock + h * 60), hours: h });
+  return list;
 }
 
 /** 판마다 다른 상자 내용물·좀비 자리(같은 판 안에서는 늘 같다). */
@@ -114,6 +154,7 @@ function newSeed() {
 
 /** 새 탐험의 판: 처음 자리, 새 시드, 새 좀비 무리. 이어하기(restoreRun)와 같은 모양이다. */
 function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
+  // 7단계: 1일차 아침에서, 깨어 있고, 밤 습격은 판 시드로 정한다.
   const seed = newSeed();
   const exp = new Expedition(LOOTABLES, seed, world.half);
   const horde = new Horde(world, grid, nav, hordeSeed(seed));
@@ -123,7 +164,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   horde.populate(world.spawn.x, world.spawn.z, []);
   const p = newPlayer(world), eq = newEquipment();
   applyEquipment(p, eq);
-  return { seed, player: p, exp, horde, eq, shelter, played: 0, zones: [] };
+  return { seed, player: p, exp, horde, eq, shelter, played: 0, zones: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed) };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -144,6 +185,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 쉘터 구조물(6단계)과, 고치거나 다시 짓는 중인 것. */
     shelter: new Shelter(null),
     repair: null as { id: string; kind: 'repair' | 'rebuild'; t: number; total: number } | null,
+    /** 밤 습격(7단계)과, 쉘터 침대에서 자는 중이면 그 잠. */
+    raids: new NightRaids(1),
+    sleep: null as Sleep | null,
   });
   /**
    * 건설 모드(6단계). 미리보기 자리와 판정은 매 프레임 장면 쪽에서 계산하고(바뀔 때만 다시 판정), 화면에는
@@ -175,8 +219,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const touchRun = useRef(false);
   /** 공격 버튼(왼쪽 클릭·Space·휴대폰 버튼)을 눌렀다. 다음 프레임에 휘두른다. */
   const attackPress = useRef(false);
-  /** 이번 탐험에서 버틴 시간과, 쓰러진 뒤 사망 화면까지 남은 시간. */
-  const clock = useRef({ played: 0, death: -1 });
+  /** 이번 탐험에서 버틴 시간(초)과, 쓰러진 뒤 사망 화면까지 남은 시간, 게임 시계(7단계, 1일차 0시부터 센 게임 분). */
+  const clock = useRef({ played: 0, death: -1, game: DAY.start as number });
   const mini = useRef<HTMLCanvasElement>(null);
   const progress = useRef<HTMLSpanElement>(null);
   const [screen, setScreen] = useState<'menu' | 'play'>('menu');
@@ -210,6 +254,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const recordsRef = useRef(records);
   recordsRef.current = records;
   const [toast, setToast] = useState<string | null>(null);
+  /** 시계 칩(7단계), 자는 중인 잠(덮개 화면), 가운데에 잠깐 뜨는 습격 알림. */
+  const [sky, setSky] = useState<Sky>(() => skyOf(DAY.start, run.current.raids, 0));
+  const [sleeping, setSleeping] = useState<Sleep | null>(null);
+  const [alert, setAlert] = useState<{ id: number; text: string; sub: string; tone: 'danger' | 'calm' } | null>(null);
+  /** 화면 가장자리의 밤 어둠(세기는 프레임마다 직접 바꾼다)과 잠 진행 막대. */
+  const nightVeil = useRef<HTMLDivElement>(null);
+  const sleepBar = useRef<HTMLSpanElement>(null);
   const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches, []);
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
@@ -233,7 +284,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 지금 판의 세이브. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
   function snapshot(): SaveData | null {
     const r = run.current;
-    return makeSave({ seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current });
+    return makeSave({
+      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current,
+      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids,
+    });
   }
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -330,7 +384,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const lack = missingItems(r.exp.bag, plan.cost);
     if (lack.length) { pushFeed(`${STRUCTURES[s.kind].name}: 재료가 모자란다 · ${costText(lack)}`, 'warn'); sound.play('deny'); return; }
     r.exp.cancel();
-    r.repair = { id: s.id, kind: plan.kind, t: 0, total: plan.time };
+    // 몹시 피곤하면 손이 느리다(7단계).
+    r.repair = { id: s.id, kind: plan.kind, t: 0, total: plan.time * workMul(player.current) };
   }
 
   /** 감시탑에 오른다(6단계): 탑 한가운데 발판 위에 서고, 카메라가 물러서며 미니맵에 둘레의 좀비가 보인다. */
@@ -364,6 +419,63 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const descendRef = useRef(descend);
   descendRef.current = descend;
 
+  /** 지금 잠들 수 없는 까닭(7단계). 잘 수 있으면 null. */
+  function sleepBlock(p: Player): string | null {
+    const { raids, horde } = run.current;
+    if (raids.pressing) return '습격이 다가온다 · 지금은 잘 수 없다';
+    if (horde.alive().some(z => Math.hypot(z.x - p.x, z.z - p.z) < SLEEP.wakeDist)) return '가까이 좀비가 있다 · 먼저 쫓아내자';
+    if (p.fatigue < SLEEP.minFatigue) return `아직 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)}`;
+    // 잠드는 자리(침대 옆)가 구조물에 막혔다: 침대 둘레는 짓지 못하지만 6단계 세이브에는 이미 있을 수 있다.
+    const blockers = run.current.shelter.playerGrid;
+    if (blockers && overlapsAt(BEDSIDE.x, BEDSIDE.z, PLAYER.radius, blockers)) return '침대 옆이 구조물에 막혀 있다 · 먼저 치우자';
+    return null;
+  }
+
+  /** 침대에서 F: 잘 수 있으면 잠의 길이를 고르는 창을 연다(그동안 게임은 멈춘다). */
+  function askSleep() {
+    const p = player.current, why = sleepBlock(p);
+    if (why) { pushFeed(why, 'warn'); sound.play('deny'); return; }
+    run.current.exp.cancel();
+    setPanel('sleep');
+  }
+
+  /** 잠든다(7단계): 침대 옆에 서고(그림은 침대 위에 눕는다), 하던 일을 놓고, 덮개 화면을 띄운다. */
+  function startSleep(until: number) {
+    const p = player.current, r = run.current;
+    setPanel(null);
+    const why = sleepBlock(p);
+    if (why) { pushFeed(why, 'warn'); return; }
+    r.exp.cancel(); r.repair = null; r.using = null;
+    if (build.current.on) toggleBuild(false);
+    p.x = BEDSIDE.x; p.z = BEDSIDE.z; p.vx = p.vz = 0; p.facing = -Math.PI / 2;
+    p.asleep = true;
+    const sl: Sleep = { from: clock.current.game, until, before: { fatigue: p.fatigue, hunger: p.hunger, thirst: p.thirst } };
+    r.sleep = sl;
+    setSleeping(sl);
+    sound.play('use');
+    markDirty();
+  }
+
+  /** 깬다(7단계). 숨은 다 고른 채로 일어난다. 까닭에 따라 알리고, 얼마나 나아졌는지 보인다. */
+  function wake(reason: WakeReason) {
+    const p = player.current, r = run.current, sl = r.sleep;
+    if (!p.asleep || !sl) return;
+    p.asleep = false;
+    r.sleep = null;
+    setSleeping(null);
+    if (!p.dead) restStamina(p);
+    resolveSolids(p, PLAYER.radius, grid, world.half, r.shelter.playerGrid);
+    const slept = Math.max(0, clock.current.game - sl.from), b = sl.before;
+    const change = `${Math.floor(slept / 60)}시간 ${Math.round(slept % 60)}분 잠 · 피로 ${Math.round(p.fatigue - b.fatigue)} · 허기 ${Math.round(p.hunger - b.hunger)} · 갈증 ${Math.round(p.thirst - b.thirst)}`;
+    const lead = reason === 'rested' ? `잘 잤다 · ${clockText(clock.current.game)}` : reason === 'raid' ? '습격 경고에 잠에서 깼다'
+      : reason === 'hit' ? '공격받아 잠에서 깼다' : reason === 'near' ? '인기척에 잠에서 깼다' : '일어났다';
+    pushFeed(lead, reason === 'rested' || reason === 'user' ? 'info' : 'danger');
+    pushFeed(change, 'item');
+    markDirty();
+  }
+  const wakeRef = useRef(wake);
+  wakeRef.current = wake;
+
   /**
    * F(휴대폰은 손 버튼): 손 닿는 곳을 뒤지거나 읽거나 줍는다. 잠겨 있으면 무엇이 필요한지 알린다.
    * 6단계: 구조물이 더 가까우면 그것을 고치거나·다시 짓거나·열거나(창고)·오른다(감시탑). 탑 위에서는 내려온다.
@@ -371,8 +483,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function interact() {
     if (!live.current) return;
     const p = player.current;
+    // 자는 중이면 F는 일어나기다(7단계).
+    if (p.asleep) { wake('user'); return; }
     if (p.dead || p.swing || run.current.using || run.current.repair) return;
     if (p.perch) { descend(); return; }
+    // 침대에 손이 닿으면 잠(7단계). 침대 둘레에는 구조물을 짓지 못하므로 다른 것과 겹치지 않는다.
+    if (bedDistance(p.x, p.z) <= INTERACT.reach && !run.current.exp.target(p.x, p.z)) { askSleep(); return; }
     const st = structureTarget(p);
     if (st) {
       if (st.action === 'open') { run.current.exp.cancel(); setStorage({ id: st.s.id, items: [...(st.s.items ?? [])] }); setPanel('storage'); }
@@ -380,7 +496,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       else startRepair(st.s);
       return;
     }
-    const r = run.current.exp.begin(p.x, p.z);
+    const r = run.current.exp.begin(p.x, p.z, workMul(p));
     if (r?.result === 'locked') {
       const key = r.target.loot.locked;
       pushFeed(`${r.target.loot.name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, 'warn');
@@ -393,7 +509,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function repairAlt() {
     if (!live.current) return;
     const p = player.current;
-    if (p.dead || p.swing || p.perch || run.current.using || run.current.repair) return;
+    if (p.dead || p.swing || p.perch || p.asleep || run.current.using || run.current.repair) return;
     const st = structureTarget(p);
     if (st?.alt) startRepair(st.s);
   }
@@ -404,7 +520,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function toggleBuild(on = !build.current.on) {
     const p = player.current, b = build.current;
     if (on) {
-      if (!live.current || p.dead || p.perch) return;
+      if (!live.current || p.dead || p.perch || p.asleep) return;
       if (!nearShelter(p.x, p.z)) { pushFeed('건설은 쉘터 마당에서만 할 수 있다', 'warn'); sound.play('deny'); return; }
       run.current.exp.cancel();
       run.current.repair = null;
@@ -502,7 +618,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
     let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false;
     const needEv: NeedEvent[] = [];
+    const fatigueEv: FatigueEvent[] = [];
+    const raidEv: RaidEvent[] = [];
     const latch = new DiagonalLatch();
+    /** 화면 가장자리 어둠의 지난 세기(바뀔 때만 DOM을 건드린다). */
+    let veil = -1;
     const hev: HordeEvent[] = [];
     /** 지도에 함께 그릴 것: 지은 구조물, 감시탑 위라면 살피는 반지름 안의 좀비. */
     let marks: { shelter: Shelter | null; version: number; list: NonNullable<MapExtras['structures']> } = { shelter: null, version: -1, list: [] };
@@ -582,7 +702,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const key = `${b.kind}:${x}:${z}:${b.rot}:${shelter.version}`;
         if (key !== b.key || b.t > 0.25) {
           b.key = key; b.t = 0; b.at = { x, z };
-          const at = shelter.check(b.kind, x, z, b.rot, { grid, lootables: [...exp.lootables, ...exp.drops], bodies });
+          const at = shelter.check(b.kind, x, z, b.rot, { grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies });
           const lack = missingItems(exp.bag, STRUCTURES[b.kind].cost);
           b.check = !at.ok ? at : lack.length ? { ok: false, reason: `재료가 모자란다 · ${costText(lack)}` } : at;
         }
@@ -591,7 +711,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         ui = { kind: b.kind, rot: b.rot, target: null, ok: b.check.ok, reason: b.check.ok ? '' : b.check.reason };
         if (b.place) {
           b.place = false;
-          const r = shelter.place(b.kind, x, z, b.rot, exp.bag, { grid, lootables: [...exp.lootables, ...exp.drops], bodies });
+          const r = shelter.place(b.kind, x, z, b.rot, exp.bag, { grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies });
           if (!r.ok) {
             if (!denyT) { pushFeed(r.reason, 'warn'); sound.play('deny'); denyT = 0.6; }
           } else {
@@ -618,6 +738,58 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       sound.play('breath');
       haptic(10);
       setTiredKey(k => k + 1);
+    };
+
+    /** 피로가 한 단계 나빠졌다(7단계): 알림과 숨소리. */
+    const onFatigue = (e: FatigueEvent) => {
+      pushFeed(`피로 · ${FATIGUE_TEXT[e.level]}`, e.level >= 3 ? 'danger' : 'warn');
+      if (e.level >= 2) sound.play('breath');
+    };
+
+    /**
+     * 밤 습격의 사건(7단계): 해 질 녘 징후, 경고(자는 중이면 깬다), 도착(무리가 맵 가장자리에서 출발), 끝(결과 안내).
+     */
+    const onRaid = (e: RaidEvent, p: Player) => {
+      const { horde, raids } = run.current;
+      switch (e.type) {
+        case 'forecast':
+          if (e.coming) pushFeed('해가 진다 · 오늘 밤 쉘터 쪽이 수상하다. 방어를 살피자', 'warn');
+          else if (run.current.shelter.standing().length) pushFeed('해가 진다 · 오늘 밤은 조용할 것 같다', 'info');
+          else pushFeed('해가 진다 · 밤에는 좀비가 더 예민하다', 'info');
+          break;
+        case 'warn':
+          sound.play('alarm');
+          haptic([40, 60, 40]);
+          setAlert({ id: Date.now(), text: '습격 경고', sub: `무리가 쉘터로 다가온다 · ${timeText(e.at)} 도착`, tone: 'danger' });
+          pushFeed(`습격 경고 · ${timeText(e.at)}쯤 무리가 온다`, 'danger');
+          if (p.asleep) wakeRef.current('raid');
+          markDirty();
+          break;
+        case 'arrive': {
+          hev.length = 0;
+          const made = horde.raid(SHELTER_CENTER, e.size, p.x, p.z, hev);
+          hev.forEach(onHorde);
+          raids.plan.spawned = horde.alive().filter(z => z.raider).length;
+          sound.play('alarm');
+          pushFeed(made.length ? `습격 · ${made.length}마리가 쉘터로 몰려온다` : '습격 · 남아 있던 무리가 쉘터로 몰려온다', 'danger');
+          markDirty();
+          break;
+        }
+        case 'cancel':
+          pushFeed('지킬 것이 없어 무리가 다른 곳으로 갔다', 'info');
+          break;
+        case 'end': {
+          const r = e.result;
+          // 맵에 좀비가 꽉 차서 무리가 하나도 생기지 못했다: 조용히 끝낸다.
+          if (!r.spawned) { pushFeed('습격 무리가 다른 곳으로 흩어졌다', 'info'); markDirty(); break; }
+          const gone = r.left ? horde.retreat(p.x, p.z) : 0;
+          const stats = `습격 무리 ${r.kills}마리 쓰러뜨림 · 무너진 구조물 ${r.broken}개`;
+          setAlert({ id: Date.now(), text: r.held ? '습격을 막아냈다' : '해가 떴다 · 습격이 끝났다', sub: r.held ? stats : `${stats} · 남은 ${r.left}마리는 물러간다`, tone: 'calm' });
+          pushFeed(r.held ? `습격을 막아냈다 · ${stats}` : `해가 떴다 · 남은 무리가 물러간다${gone ? ` (${gone}마리는 사라졌다)` : ''}`, r.held ? 'kill' : 'info');
+          markDirty();
+          break;
+        }
+      }
     };
 
     /** 허기·갈증이 한 단계 나빠졌다: 알림(10 이하·0은 붉게)과 낮은 소리. */
@@ -681,6 +853,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (dropped) pushFeed(`${dropped.name}: 손을 놓쳤다`, 'warn');
           // 건설 중에 맞으면 건설 모드를 닫는다(곧바로 맞서 싸울 수 있게).
           if (build.current.on) { toggleBuildRef.current(false); pushFeed('공격받아 건설을 멈췄다', 'warn'); }
+          // 자다가 맞으면 깬다(7단계).
+          if (p.asleep) wakeRef.current('hit');
           if (e.killed) clock.current.death = COMBAT.deathDelay;
           break;
         }
@@ -693,6 +867,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           haptic(e.killed ? 30 : 15);
           if (e.killed) {
             markDirty();
+            // 밤 습격 중에 쓰러뜨린 습격 무리는 결과에 센다(7단계).
+            if (e.z.raider && run.current.raids.active) run.current.raids.plan.kills++;
             scene.corpseFx(e.z.x, e.z.z, e.z.id);
             pushFeed(`${type.name}${objectParticle(type.name)} 쓰러뜨렸다`, 'kill');
             setKills(horde.kills);
@@ -716,6 +892,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           markDirty();
           scene.structureHitFx(e.id, e.x, e.zz, Math.atan2(e.x - e.z.x, e.zz - e.z.z), e.destroyed);
           if (e.destroyed) {
+            if (run.current.raids.active) run.current.raids.plan.broken++;
             sound.play('collapse');
             if (!calm && d < 12) scene.shake(0.15);
             pushFeed(`${name}${subjectParticle(name)} 무너졌다 · 잔해에서 다시 지을 수 있다`, 'danger');
@@ -741,7 +918,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const p = player.current;
       const { exp, painter, horde, eq } = run.current;
       const pt = pointer.current;
-      const aim = live.current && pt && !p.dead ? scene.pick(pt.x, pt.y) : null;
+      const aim = live.current && pt && !p.dead && !p.asleep ? scene.pick(pt.x, pt.y) : null;
+      // 낮과 밤(7단계): 시계에 맞춘 빛, 화면 가장자리 어둠, 좀비의 밤 행동. 메뉴에서도 마지막 시각의 빛으로 보인다.
+      const light = lightAt(clock.current.game);
+      scene.setDaylight(light);
+      horde.night = light.dark;
+      const v = Math.round(light.dark * 100) / 100;
+      if (v !== veil && nightVeil.current) { veil = v; nightVeil.current.style.opacity = String(v); }
       if (live.current) {
         // 맞힌 순간: 아주 잠깐 세상을 멈춘다(그림은 계속 그린다).
         const sim = hitStop > 0 ? 0 : dt;
@@ -759,8 +942,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           attackPress.current = false;
           // 휘두르면 뒤지던 것은 그만둔다. 숨이 모자라면 휘두르지 않고 알리기만 한다.
           // 감시탑 위에서는 손이 닿지 않으니 휘두르지 않는다(멀리서 막는 무기는 다음 단계).
-          const r = p.dead || p.perch ? 'ignored' : pressAttack(p, weaponOf(run.current.eq), swingDir());
-          if (r === 'swing') { exp.cancel(); run.current.repair = null; }
+          const r = p.dead || p.perch || p.asleep ? 'ignored' : pressAttack(p, weaponOf(run.current.eq), swingDir());
+          if (r === 'swing') { exp.cancel(); run.current.repair = null; addFatigue(p, FATIGUE.swing); }
           else if (r === 'tired') onTired();
         }
         // 긴 프레임은 잘게 나눠 진행한다(벽을 뚫지 않게). 지은 구조물도 막는다(출입문은 지나간다).
@@ -769,6 +952,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         while (left > 1e-4) { const h = Math.min(left, MAX_STEP); step(p, input, h, grid, world, CAMERA.yaw, blockers); left -= h; }
         const swung = updateSwing(p, sim, swingDir);
         if (swung === 'tired') onTired();
+        if (swung === 'next') addFatigue(p, FATIGUE.swing);
         if (swung === 'strike' && p.swing) {
           sound.play('swing', { rate: 0.95 + Math.random() * 0.1 });
           scene.swingFx(p.x, p.z, p.swing.dir, p.swing.weapon.range + 0.3);
@@ -790,23 +974,37 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
         hev.length = 0;
         horde.update(sim, p, hev);
-        // 습격(6단계): 무언가 지어 두었으면 이따금 작은 무리가 쉘터로 몰려온다.
-        const shelter = run.current.shelter;
-        if (!p.dead && shelter.tickRaid(sim)) {
-          const n = horde.raid(SHELTER_CENTER, shelter.raidSize(), p.x, p.z, hev).length;
-          if (n) {
-            sound.play('alarm');
-            pushFeed(`멀리서 ${n}마리가 쉘터 쪽으로 몰려온다`, 'danger');
-            markDirty();
-          }
-        }
         hev.forEach(onHorde);
+        const shelter = run.current.shelter;
         if (build.current.on) buildFrame(p, aim, sim);
 
-        // 생존 수치: 게임이 돌아가는 동안만 준다(멈춤·가방·지도를 연 동안은 이 블록이 돌지 않는다).
-        needEv.length = 0;
-        tickSurvival(p, sim, needEv);
+        // 게임 시계(7단계): 깨어 있으면 현실 1초에 1분, 자는 동안은 훨씬 빨리. 쓰러진 뒤에는 멈춘다.
+        // 생존 수치도 게임이 돌아가는 동안만 준다(멈춤·가방·지도를 연 동안은 이 블록이 돌지 않는다).
+        needEv.length = 0; fatigueEv.length = 0;
+        const sl = run.current.sleep;
+        if (!p.dead && p.asleep && sl) {
+          const minutes = Math.min(sim * SLEEP.minutesPerSecond, Math.max(0, sl.until - clock.current.game));
+          clock.current.game += minutes;
+          tickSleep(p, minutes, needEv, fatigueEv);
+        } else if (!p.dead) {
+          clock.current.game += sim * DAY.minutesPerSecond;
+          tickSurvival(p, sim, needEv);
+          tickFatigue(p, sim, { working: !!exp.search || !!run.current.repair, night: light.dark }, fatigueEv);
+        }
         for (const e of needEv) onNeed(e);
+        for (const e of fatigueEv) onFatigue(e);
+
+        // 밤 습격(7단계): 게임 시계로만 정하고 진행한다. 경고가 오면 잠을 깨운다.
+        if (!p.dead) {
+          raidEv.length = 0;
+          run.current.raids.tick(clock.current.game, { standing: shelter.standing().length, raiders: horde.alive().filter(z => z.raider).length }, raidEv);
+          for (const e of raidEv) onRaid(e, p);
+        }
+        // 자는 중: 깰 시각이 되었거나 좀비가 가까이 왔으면 깬다.
+        if (p.asleep && run.current.sleep) {
+          if (clock.current.game >= run.current.sleep.until - 1e-6) wakeRef.current('rested');
+          else if (horde.alive().some(z => Math.hypot(z.x - p.x, z.z - p.z) < SLEEP.wakeDist)) wakeRef.current('near');
+        }
 
         // 가방에서 고른 것을 쓰는 중: 움직이거나 맞거나 휘두르면 그만둔다. 다 쓰면 그때 한 개를 뺀다.
         const u = run.current.using;
@@ -871,7 +1069,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const c = clock.current;
           if (c.death > 0 && (c.death -= dt) <= 0) {
             c.death = -1;
-            setOver({ cause: p.cause || ZOMBIE_TYPES.walker.name, seconds: c.played, kills: horde.kills, searched: exp.searched() });
+            setOver({ cause: p.cause || ZOMBIE_TYPES.walker.name, seconds: c.played, kills: horde.kills, searched: exp.searched(), day: dayOf(c.game) });
           }
         } else clock.current.played += dt;
       }
@@ -880,9 +1078,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const using = run.current.using, { shelter } = run.current, rp = run.current.repair, b = build.current;
       scene.syncStructures(shelter.structures, shelter.version);
       // 6단계: 건설 모드·탑 위에서는 뒤질 곳을 고르지 않는다. 구조물(고치기·열기·오르기)이 더 가까우면 그것을.
-      const free = live.current && !exp.search && !using && !rp && !p.dead && !b.on;
-      const st = free && !p.perch ? structureTargetRef.current(p) : null;
-      const target = free && !p.perch && !st ? exp.target(p.x, p.z) : null;
+      const free = live.current && !exp.search && !using && !rp && !p.dead && !b.on && !p.asleep;
+      // 7단계: 침대에 손이 닿으면(뒤질 곳이 없을 때) 잠자기를 안내한다.
+      const bed = free && !p.perch && bedDistance(p.x, p.z) <= INTERACT.reach && !exp.target(p.x, p.z);
+      const st = free && !p.perch && !bed ? structureTargetRef.current(p) : null;
+      const target = free && !p.perch && !st && !bed ? exp.target(p.x, p.z) : null;
       const busy = exp.search;
       const repairing = rp ? shelter.get(rp.id) ?? null : null;
       scene.setLootFocus(onScreen.current === 'play' ? (busy?.loot.id ?? target?.loot.id ?? null) : null);
@@ -898,7 +1098,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         return { name: info.name, action, busy: isBusy, detail, alt: alt && plan.kind === 'repair' ? `수리 · ${cost}` : undefined };
       };
       const key = using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
-        : p.perch && !p.dead && live.current ? 'perch' : st ? `s:${st.s.id}:${st.action}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
+        : p.perch && !p.dead && live.current ? 'perch' : bed ? `bed:${fatigueLevel(p.fatigue)}:${Math.ceil(p.fatigue / 5)}` : st ? `s:${st.s.id}:${st.action}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
         : target ? `t:${target.loot.id}:${target.action}` : '';
       if (key !== lastPrompt) {
         lastPrompt = key;
@@ -906,6 +1106,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           : busy ? { name: busy.loot.name, action: busy.action, busy: true }
           : repairing ? structurePrompt(repairing, rp!.kind, true, false)
           : key === 'perch' ? { name: STRUCTURES.watchtower.name, action: 'descend', busy: false }
+          : bed ? { name: BED.name, action: 'sleep', busy: false, detail: `피로 ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}` }
           : st ? structurePrompt(st.s, st.action, false, st.alt)
           : target ? { name: target.loot.name, action: target.action, busy: false } : null);
       }
@@ -913,6 +1114,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (progress.current) progress.current.style.transform = `scaleX(${doing ? Math.min(1, doing.t / doing.total) : 0})`;
 
       scene.render(p, b.on ? null : aim, dt, horde.zombies, b.on);
+      // 잠 진행 막대(7단계): 잠든 시각부터 깰 시각까지.
+      const slp = run.current.sleep;
+      if (slp && sleepBar.current) sleepBar.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (clock.current.game - slp.from) / Math.max(1, slp.until - slp.from)))})`;
       el.dataset.x = p.x.toFixed(2);
       el.dataset.z = p.z.toFixed(2);
       el.dataset.facing = p.facing.toFixed(2);
@@ -943,11 +1147,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           el.dataset.near = nearest ? `${nearest.kind} ${nearest.state} ${Math.hypot(nearest.x - p.x, nearest.z - p.z).toFixed(1)} ${nearest.health}` : '';
           if (nearest) { const sp = scene.toScreen(nearest.x, nearest.z); el.dataset.nearPx = `${Math.round(sp.x)} ${Math.round(sp.y)}`; }
           // 4단계: 허기·갈증·체력·스태미나·방어 비율(소수 둘째 자리까지). 멈춤 동안 줄지 않는지 본다.
-          el.dataset.vitals = `${p.hunger.toFixed(2)} ${p.thirst.toFixed(2)} ${p.health.toFixed(2)} ${p.stamina.toFixed(2)} ${p.armor}`;
+          el.dataset.vitals = `${p.hunger.toFixed(2)} ${p.thirst.toFixed(2)} ${p.health.toFixed(2)} ${p.stamina.toFixed(2)} ${p.armor} ${p.fatigue.toFixed(2)}`;
+          // 7단계: 게임 시계(분)와 밤 습격 상태, 자는 중인지.
+          el.dataset.clock = clock.current.game.toFixed(2);
+          el.dataset.raid = `${run.current.raids.plan.state} ${run.current.raids.plan.night} ${Math.round(run.current.raids.plan.at)}`;
+          el.dataset.asleep = p.asleep ? '1' : '0';
           // 자동 확인 스크립트가 수치를 바꾸고 아이템을 넣어 볼 수 있게 붙인다(운영 빌드에는 없다).
           // 5단계: 저장소(store)와 게임 시간(clock)도 붙여 저장·이어하기를 확인한다.
           // 6단계: 건설 모드 상태(build)와 화면 좌표 변환(scene)도 붙여 미리보기 자리·판정을 마우스로 확인한다.
-          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, store: store.current, clock: clock.current, visited: visited.current, build: build.current, scene };
+          // 7단계: 잠(wake)과 습격도 스크립트가 부를 수 있게 붙인다.
+          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, store: store.current, clock: clock.current, visited: visited.current, build: build.current, scene, wake: wakeRef.current };
           el.dataset.structures = run.current.shelter.structures.map(s => `${s.id}:${s.kind}:${Math.ceil(s.hp)}`).join(' ');
         }
         // 감시탑 위: 살피는 반지름 안의 좀비 수와 가장 가까운 거리(6단계).
@@ -975,6 +1184,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
         const next = hudOf(p, eq, zone);
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
+        // 시계 칩(7단계): 분이 바뀔 때만 올린다.
+        const nextSky = skyOf(clock.current.game, run.current.raids, run.current.raids.plan.state === 'active' ? horde.alive().filter(z => z.raider).length : 0);
+        setSky(k => (k.day === nextSky.day && k.time === nextSky.time && k.phase === nextSky.phase && k.raid === nextSky.raid && k.raidTone === nextSky.raidTone ? k : nextSky));
       }
       raf = requestAnimationFrame(frame);
     };
@@ -994,7 +1206,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function enter(r: RestoredRun) {
     sound.unlock();
     player.current = r.player;
-    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null };
+    // 7단계: 자다가 저장한 판이면 이어서 잔다(깰 시각은 세이브에 있다. 잠든 때의 수치는 알 수 없어 지금 값으로 둔다).
+    const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
+    if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
+    r.player.asleep = !!sl;
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl };
+    setSleeping(sl);
+    setAlert(null);
     // 건설 모드·감시탑·창고는 닫힌 채 시작한다(구조물 그림은 다음 프레임에 쉘터에 맞춰 다시 짓는다).
     build.current.on = false; build.current.place = false; build.current.armed = null;
     setBuilding(false);
@@ -1007,7 +1225,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     for (const l of LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
     for (const d of r.exp.drops) { scene?.addLoot(d); scene?.setLoot(d.id, r.exp.status(d.id)); }
     setEquipment({ ...r.eq });
-    clock.current = { played: r.played, death: -1 };
+    clock.current = { played: r.played, death: -1, game: r.clock };
+    setSky(skyOf(r.clock, r.raids, 0));
     saveClock.current = { since: 0, dirty: false };
     attackPress.current = false;
     setBag([...r.exp.bag]);
@@ -1037,7 +1256,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function continueFrom(data: SaveData, how?: { recovered?: boolean }) {
     enter(restoreRun(data, world, grid, nav));
     if (how?.recovered) pushFeed('저장이 손상되어 바로 전 저장에서 이어 간다', 'warn');
-    else pushFeed(`저장한 곳에서 이어 간다 · ${playedText(data.time.played)} 버팀`, 'info');
+    else pushFeed(`저장한 곳에서 이어 간다 · ${clockText(data.time.clock)}`, 'info');
   }
   const continueRef = useRef(continueFrom);
   continueRef.current = continueFrom;
@@ -1194,6 +1413,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   return (
     <main className="dz-app" data-screen={screen}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }} />
+      {/* 밤(7단계): 화면 가장자리가 어두워져 둘레만 보인다(세기는 프레임마다 시계에 맞춘다). */}
+      <div ref={nightVeil} className="dz-night" aria-hidden="true" />
       <div className="dz-film" aria-hidden="true" />
       {screen === 'play' && <div className="dz-hurt" key={hurtKey} data-low={low || undefined} data-hit={hurtKey > 0 || undefined} aria-hidden="true" />}
       {renderError && <p className="dz-error" role="alert">{renderError}</p>}
@@ -1222,7 +1443,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <dl className="dz-keys">
               <div><dt>왼쪽 원</dt><dd>끌어서 이동</dd></div>
               <div><dt>공격</dt><dd>든 무기 휘두르기</dd></div>
-              <div><dt>손 버튼</dt><dd>뒤지기 · 읽기 · 줍기 · 수리 · 창고 열기</dd></div>
+              <div><dt>손 버튼</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 침대에서 잠</dd></div>
               <div><dt>달리기</dt><dd>눌러서 켜고 끄기</dd></div>
               <div><dt>안전모</dt><dd>쉘터 마당에서 건설 모드</dd></div>
               <div><dt>지도 · 가방</dt><dd>오른쪽 위 · 가방에서 먹기 · 장착</dd></div>
@@ -1233,13 +1454,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>Q · E</dt><dd>위쪽 대각선 이동</dd></div>
               <div><dt>Shift</dt><dd>달리기</dd></div>
               <div><dt>클릭 · Space</dt><dd>든 무기 휘두르기</dd></div>
-              <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑</dd></div>
+              <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑 · 잠</dd></div>
               <div><dt>B</dt><dd>건설 모드 · 1~6 고르기 · R 돌리기 · 클릭 설치</dd></div>
               <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
           )}
-          <p className="dz-build">개발 6단계 시험판 · 목재·고철·부품을 모아 쉘터 마당에 울타리와 바리케이드를 세우세요. 지어 두면 이따금 무리가 몰려옵니다. 진행은 이 브라우저에 자동으로 저장돼요. 밤은 다음 단계에서 들어옵니다.</p>
+          <p className="dz-build">개발 7단계 시험판 · 낮에는 동네를 뒤지고, 해가 지면 쉘터로 돌아오세요. 밤에는 무리가 쉘터를 노립니다. 피곤하면 쉘터 침대에서 자 두세요. 진행은 이 브라우저에 자동으로 저장돼요.</p>
         </section>
       )}
 
@@ -1250,11 +1471,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div className="dz-vitals">
                 <Meter label="체력" icon={<HeartIcon weight="fill" aria-hidden="true" />} value={hud.health} max={PLAYER.maxHealth} tone={low ? 'low' : 'health'} />
                 <Meter key={`st-${tiredKey}`} label="스태미나" icon={<LightningIcon weight="fill" aria-hidden="true" />} value={hud.stamina} max={PLAYER.maxStamina} cap={hud.cap} tone={hud.winded ? 'winded' : 'stamina'}
-                  denied={tiredKey > 0} note={hud.winded ? '탈진 · 멈춰서 숨 고르기' : !hud.canAttack ? '숨이 차서 휘두를 수 없다' : hud.cap < PLAYER.maxStamina ? `탈수 · 최대 ${hud.cap}까지만 찬다` : hud.running ? '달리는 중' : undefined} />
+                  denied={tiredKey > 0} note={hud.winded ? '탈진 · 멈춰서 숨 고르기' : !hud.canAttack ? '숨이 차서 휘두를 수 없다' : hud.cap < PLAYER.maxStamina ? `${hud.thirst <= 0 ? '탈수' : FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 최대 ${hud.cap}까지만 찬다` : hud.running ? '달리는 중' : undefined} />
                 <div className="dz-needs">
                   <NeedMeter label="허기" icon={<BowlFoodIcon weight="fill" aria-hidden="true" />} value={hud.hunger} />
                   <NeedMeter label="갈증" icon={<DropIcon weight="fill" aria-hidden="true" />} value={hud.thirst} />
                 </div>
+                <FatigueMeter value={hud.fatigue} />
                 <p className="dz-gear" aria-label={`장비: ${hud.weapon}${hud.armor ? `, ${hud.armor}` : ''}`}>
                   <span><WeaponIcon weight="bold" aria-hidden="true" />{hud.weapon}</span>
                   {hud.armor && <span><ShieldIcon weight="bold" aria-hidden="true" />{hud.armor}</span>}
@@ -1270,7 +1492,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <button type="button" className="dz-icon dz-bagbtn" aria-label={`가방 열기, ${used}/${INTERACT.bagSlots}칸`} onClick={() => togglePanel('bag')}>
                   <BackpackIcon size={20} weight="bold" aria-hidden="true" /><small>{used}/{INTERACT.bagSlots}</small>
                 </button>
-                <button type="button" className="dz-icon dz-buildbtn" aria-pressed={building} aria-label={building ? '건설 모드 닫기' : '건설 모드'} onClick={() => toggleBuild()} disabled={!!watch}>
+                <button type="button" className="dz-icon dz-buildbtn" aria-pressed={building} aria-label={building ? '건설 모드 닫기' : '건설 모드'} onClick={() => toggleBuild()} disabled={!!watch || !!sleeping}>
                   <HardHatIcon size={20} weight="bold" aria-hidden="true" />{standing > 0 && <small>{standing}</small>}
                 </button>
                 <p className="dz-icon dz-tally" role="status" aria-label={`쓰러뜨린 좀비 ${kills}`}><SkullIcon size={18} weight="fill" aria-hidden="true" /><small>{kills}</small></p>
@@ -1280,13 +1502,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   <canvas ref={mini} aria-hidden="true" />
                   <strong aria-live="polite">{hud.zone}</strong>
                 </button>
+                <ClockChip sky={sky} />
                 <SaveChip status={saveStatus} />
               </div>
             </div>
           </header>
 
           {/* 감시탑 위에서는 감시 패널이 내려가기를 안내하니 프롬프트를 겹쳐 띄우지 않는다. */}
-          {prompt && !over && !building && !watch && (
+          {prompt && !over && !building && !watch && !sleeping && (
             <div className="dz-prompt" data-action={prompt.action} data-busy={prompt.busy || undefined} role="status">
               {/* 가방에서 고른 것을 쓰는 중이면 F로 할 일이 없으니 키 표시 대신 그 분류 기호를 둔다. */}
               {prompt.action === 'use' ? <kbd><BackpackIcon size={14} weight="bold" aria-hidden="true" /></kbd>
@@ -1312,10 +1535,30 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             </div>
           )}
 
+          {/* 자는 중(7단계): 화면을 어둡게 덮고 시각·잠 진행·피로를 보인다. F·버튼으로 일어난다. */}
+          {sleeping && !over && (
+            <div className="dz-sleep" role="status" aria-live="polite">
+              <div className="dz-sleep-card">
+                <MoonIcon size={26} weight="fill" aria-hidden="true" />
+                <p><b>잠자는 중</b>{sky.day}일차 {sky.time} · {timeText(sleeping.until)}에 깬다</p>
+                <i aria-hidden="true"><span ref={sleepBar} /></i>
+                <small>피로 {hud.fatigue} · {FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 허기 {hud.hunger} · 갈증 {hud.thirst}</small>
+                <button type="button" className="dz-secondary" onClick={() => wake('user')}>일어나기{!coarse && <kbd>F</kbd>}</button>
+              </div>
+            </div>
+          )}
+
+          {/* 습격 알림(7단계): 경고와 결과를 가운데에 잠깐 띄운다(애니메이션이 끝나면 지운다). */}
+          {alert && !over && (
+            <p className="dz-alert" data-tone={alert.tone} key={alert.id} role="alert" onAnimationEnd={() => setAlert(null)}>
+              <b>{alert.text}</b><span>{alert.sub}</span>
+            </p>
+          )}
+
           {building && !over && <BuildBar ui={buildUi} materials={materials} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
 
           {toast && <p className="dz-toast" role="status" key={toast} onAnimationEnd={() => setToast(null)}><span>업적 달성</span>{toast}</p>}
-          {coarse && !over && (
+          {coarse && !over && !sleeping && (
             <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
               interact={prompt && !prompt.busy && !building ? { label: ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current() } : null}
               alt={prompt?.alt && !prompt.busy && !building ? { label: '수리', onPress: () => repairAltRef.current() } : null}
@@ -1325,8 +1568,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             const s = run.current.shelter.get(storage.id);
             return s ? <StorageDialog name={STRUCTURES[s.kind].name} bag={bag} store={storage.items} hp={s.hp} maxHp={STRUCTURES[s.kind].maxHp} onMove={moveStorage} onClose={() => { setPanel(null); setStorage(null); }} /> : null;
           })()}
+          {panel === 'sleep' && (
+            <SleepDialog now={clockText(clock.current.game)} fatigue={hud.fatigue} level={FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} options={sleepOptions(clock.current.game)}
+              recover={SLEEP.recoverPerHour} raid={run.current.raids.plan.state === 'coming'} onPick={until => startSleep(until)} onClose={() => setPanel(null)} />
+          )}
           {paused && (
-            <PauseDialog title="잠시 숨을 돌려요" summary={`현재 위치 · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
+            <PauseDialog title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
               <div className="dz-pause-save">
                 <p role="status">
                   {saveStatus.state === 'saving' ? '저장 중…'
@@ -1351,7 +1598,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       )}
       {confirm === 'new' && (
         <ConfirmDialog title="새 탐험을 시작할까요?" confirmLabel="지우고 새로 시작" onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
-          body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${playedText(saveInfo.data.time.played)} 버팀)` : ''}이 지워집니다. 되돌릴 수 없습니다.`} />
+          body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`} />
       )}
       {confirm === 'clear' && (
         <ConfirmDialog title="저장을 지울까요?" confirmLabel="저장 지우기" onConfirm={() => void confirmClear()} onCancel={() => setConfirm(null)}
@@ -1394,6 +1641,34 @@ function NeedMeter({ label, icon, value }: { label: string; icon: React.ReactNod
 }
 
 /**
+ * 피로 계기(7단계): 허기·갈증 아래 한 줄. 막대는 남은 기력(100 − 피로)이라 셋 모두 "가득 찰수록 좋다"로 읽힌다.
+ * 숫자 대신 단계 이름(상쾌함·피곤함·매우 피곤함·탈진)을 쓴다. 단계에 따라 색이 짙어진다.
+ */
+function FatigueMeter({ value }: { value: number }) {
+  const level: FatigueLevel = fatigueLevel(value);
+  return (
+    <div className="dz-fatigue" data-level={level}>
+      <span className="dz-meter-icon" title="피로"><BedIcon weight="fill" aria-hidden="true" /></span>
+      <div className="dz-need-bar" role="meter" aria-label={`피로 ${value}, ${FATIGUE_LABEL[level]}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><i style={{ width: `${100 - value}%` }} /></div>
+      <b>{FATIGUE_LABEL[level]}</b>
+    </div>
+  );
+}
+
+const PHASE_ICON: Record<DayPhase, typeof SunIcon> = { day: SunIcon, evening: SunHorizonIcon, night: MoonIcon };
+
+/** 시계 칩(7단계): 미니맵 아래에 날짜·시각과 때, 오늘 밤 습격 사정(징후·경고·습격 중)을 한 줄로. */
+function ClockChip({ sky }: { sky: Sky }) {
+  const Icon = PHASE_ICON[sky.phase];
+  return (
+    <p className="dz-clock" data-phase={sky.phase} role="status" aria-label={`${sky.day}일차 ${sky.time}, ${PHASE_LABEL[sky.phase]}${sky.raid ? `, ${sky.raid}` : ''}`}>
+      <span><Icon size={14} weight="fill" aria-hidden="true" />{sky.day}일차 <b>{sky.time}</b></span>
+      {sky.raid && <em data-tone={sky.raidTone}><WarningCircleIcon size={13} weight="bold" aria-hidden="true" />{sky.raid}</em>}
+    </p>
+  );
+}
+
+/**
  * 처음 화면의 세이브 카드: 저장된 탐험의 요약(어디서, 얼마나 버텼는지, 언제 저장했는지)과 지우기.
  * 읽을 수 없거나 더 새 버전의 저장이면 그렇다고 알린다. 저장이 아예 막힌 브라우저면 미리 알린다.
  */
@@ -1412,7 +1687,7 @@ function SaveCard({ info, onClear }: { info: SaveInfo; onClear: () => void }) {
         <FloppyDiskIcon size={22} weight="bold" aria-hidden="true" />
         <p>
           <b>저장된 탐험 · {s.zone}</b>
-          {playedText(s.played)} 버팀 · 체력 {s.health} · 가방 {s.items}칸
+          {s.clock !== undefined ? `${clockText(s.clock)} · ` : `${playedText(s.played)} 버팀 · `}체력 {s.health} · 가방 {s.items}칸
           <small>{savedAtText(s.savedAt)} 저장{info.recovered ? ' · 손상된 저장 대신 바로 전 저장을 불러옴' : ''}</small>
         </p>
         {clear}
@@ -1496,8 +1771,8 @@ function BuildBar({ ui, materials, coarse, onPick, onRotate, onClose }: {
 }
 
 interface TouchInteract { label: string; icon: TouchIcon; onPress: () => void }
-type TouchIcon = 'hand' | 'note' | 'lock' | 'tool' | 'box' | 'ladder';
-const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = { read: 'note', locked: 'lock', repair: 'tool', rebuild: 'tool', open: 'box', climb: 'ladder', descend: 'ladder' };
+type TouchIcon = 'hand' | 'note' | 'lock' | 'tool' | 'box' | 'ladder' | 'bed';
+const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = { read: 'note', locked: 'lock', repair: 'tool', rebuild: 'tool', open: 'box', climb: 'ladder', descend: 'ladder', sleep: 'bed' };
 /** 건설 모드의 휴대폰 버튼: 설치(철거), 돌리기, 닫기. ok가 아니면 설치 버튼을 흐리게(누르면 왜 안 되는지 알린다). */
 interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () => void; ok: boolean; demolish: boolean }
 
@@ -1526,7 +1801,7 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, interac
     setKnob({ x: dx, y: dy });
   };
   const release = () => { stick.current = { x: 0, y: 0 }; setKnob({ x: 0, y: 0 }); };
-  const Icon = { note: NoteIcon, lock: LockIcon, tool: WrenchIcon, box: WarehouseIcon, ladder: LadderIcon, hand: HandGrabbingIcon }[interact?.icon ?? 'hand'];
+  const Icon = { note: NoteIcon, lock: LockIcon, tool: WrenchIcon, box: WarehouseIcon, ladder: LadderIcon, hand: HandGrabbingIcon, bed: BedIcon }[interact?.icon ?? 'hand'];
   return (
     <div className="dz-touch" data-build={build ? '' : undefined}>
       <div ref={base} className="dz-stick" role="presentation"
