@@ -254,3 +254,109 @@ export const signTexture = () => canvasTexture(512, 127, (g, s, rand) => {
     g.fillStyle = grad; g.fillRect(x, s * 0.6, 4 + rand() * 8, s * 0.4);
   }
 }, false);
+
+// ── 9단계: 건물 안과 새 건물의 질감.
+
+/** 골함석 벽(1m 한 장, 세로 골): 자재 창고 바깥벽. 골마다 밝고 어두운 띠, 녹물 줄기, 밑동의 흙때. */
+export const corrugated = () => canvasTexture(256, 131, (g, s, rand) => {
+  g.fillStyle = grey(206); g.fillRect(0, 0, s, s);
+  const ribs = 8, rw = s / ribs;
+  for (let i = 0; i < ribs; i++) {
+    const grad = g.createLinearGradient(i * rw, 0, (i + 1) * rw, 0);
+    grad.addColorStop(0, 'rgba(255,255,255,.28)'); grad.addColorStop(0.45, 'rgba(0,0,0,0)'); grad.addColorStop(0.9, 'rgba(0,0,0,.3)'); grad.addColorStop(1, 'rgba(0,0,0,.12)');
+    g.fillStyle = grad; g.fillRect(i * rw, 0, rw, s);
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = rand() * s, len = 30 + rand() * 160, w = 2 + rand() * 6;
+    const grad = g.createLinearGradient(0, 0, 0, len);
+    grad.addColorStop(0, 'rgba(120,62,30,.45)'); grad.addColorStop(1, 'rgba(120,62,30,0)');
+    g.fillStyle = grad; g.fillRect(x, rand() * s * 0.3, w, len);
+  }
+  speckle(g, s, rand, 900, () => grey(110 + rand() * 90, 0.2), [1, 2]);
+});
+
+/** 회반죽 실내 벽(2m 한 장): 얼룩, 습기, 걸레받이 위의 때. 색은 재질이 입힌다. */
+export const plaster = () => canvasTexture(256, 137, (g, s, rand) => {
+  g.fillStyle = grey(226); g.fillRect(0, 0, s, s);
+  speckle(g, s, rand, 2200, () => grey(180 + rand() * 60, 0.25), [1, 2]);
+  for (let i = 0; i < 7; i++) {
+    const x = rand() * s, y = rand() * s, r = 18 + rand() * 50;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(96,84,62,${0.08 + rand() * 0.12})`); grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = rand() * s, len = 40 + rand() * 120;
+    const grad = g.createLinearGradient(0, 0, 0, len);
+    grad.addColorStop(0, 'rgba(70,62,48,.22)'); grad.addColorStop(1, 'rgba(70,62,48,0)');
+    g.fillStyle = grad; g.fillRect(x, 0, 3 + rand() * 6, len);
+  }
+  g.strokeStyle = 'rgba(70,66,58,.45)';
+  crack(g, rand, rand() * s, rand() * s * 0.5, Math.PI / 2 + (rand() - 0.5), 70, 1);
+});
+
+/** 바닥 질감(색은 재질이 입힌다). 마루(널), 타일(줄눈), 장판(얼룩), 카펫(보풀), 콘크리트는 concrete를 쓴다. */
+export const floorBoards = () => canvasTexture(256, 139, (g, s, rand) => {
+  g.fillStyle = grey(210); g.fillRect(0, 0, s, s);
+  const rows = 8, rh = s / rows;
+  for (let r = 0; r < rows; r++) {
+    let x = -rand() * s * 0.5;
+    while (x < s) {
+      const len = s * (0.35 + rand() * 0.45);
+      g.fillStyle = grey(170 + rand() * 60, 1);
+      g.fillRect(x + 1, r * rh + 1, len - 2, rh - 2);
+      for (let k = 0; k < 4; k++) { g.fillStyle = grey(120 + rand() * 60, 0.25); g.fillRect(x + rand() * len, r * rh + 2 + rand() * (rh - 4), 10 + rand() * 30, 1); }
+      x += len;
+    }
+  }
+  speckle(g, s, rand, 700, () => grey(80 + rand() * 60, 0.18), [1, 2]);
+});
+export const floorTiles = () => canvasTexture(256, 149, (g, s, rand) => {
+  g.fillStyle = grey(120); g.fillRect(0, 0, s, s);
+  const n = 4, t = s / n;
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+    g.fillStyle = grey(200 + rand() * 40); g.fillRect(i * t + 2, k * t + 2, t - 4, t - 4);
+    if (rand() < 0.15) { g.strokeStyle = 'rgba(60,58,52,.6)'; crack(g, rand, i * t + rand() * t, k * t + rand() * t, rand() * 6, 30, 1); }
+  }
+  speckle(g, s, rand, 900, () => grey(90 + rand() * 80, 0.18), [1, 2]);
+});
+export const floorVinyl = () => canvasTexture(256, 151, (g, s, rand) => {
+  g.fillStyle = grey(214); g.fillRect(0, 0, s, s);
+  const n = 2, t = s / n;
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { g.fillStyle = grey(196 + ((i + k) % 2) * 22); g.fillRect(i * t + 1, k * t + 1, t - 2, t - 2); }
+  for (let i = 0; i < 10; i++) {
+    const x = rand() * s, y = rand() * s, r = 14 + rand() * 40;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(60,54,44,${0.1 + rand() * 0.15})`); grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  speckle(g, s, rand, 1200, () => grey(120 + rand() * 80, 0.15), [1, 2]);
+});
+export const carpetTex = () => canvasTexture(128, 157, (g, s, rand) => {
+  g.fillStyle = grey(200); g.fillRect(0, 0, s, s);
+  speckle(g, s, rand, 4000, () => grey(150 + rand() * 90, 0.35), [1, 1.5]);
+  for (let i = 0; i < 4; i++) {
+    const x = rand() * s, y = rand() * s, r = 10 + rand() * 24;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(50,40,30,.25)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+});
+
+/** 동네 약국 간판: 바랜 흰 판에 초록 십자와 "약국". 반복하지 않는다. */
+export const pharmacySign = () => canvasTexture(512, 163, (g, s, rand) => {
+  g.fillStyle = '#d9d8cf'; g.fillRect(0, 0, s, s);
+  const cx = s * 0.17, cy = s / 2, a = s * 0.075;
+  g.fillStyle = '#3d7a4f';
+  g.fillRect(cx - a / 2, cy - a * 1.5, a, a * 3); g.fillRect(cx - a * 1.5, cy - a / 2, a * 3, a);
+  g.fillStyle = '#2f4f3b';
+  g.font = `800 ${s * 0.36}px Pretendard, "Noto Sans KR", sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('동네 약국', s * 0.6, s / 2 + 8);
+  for (let i = 0; i < 360; i++) { g.fillStyle = `rgba(217,216,207,${0.3 + rand() * 0.5})`; g.fillRect(rand() * s, rand() * s, 2 + rand() * 10, 2 + rand() * 4); }
+  for (let i = 0; i < 6; i++) {
+    const x = rand() * s, grad = g.createLinearGradient(0, s * 0.55, 0, s);
+    grad.addColorStop(0, 'rgba(90,70,40,0)'); grad.addColorStop(1, 'rgba(90,70,40,.4)');
+    g.fillStyle = grad; g.fillRect(x, s * 0.55, 4 + rand() * 6, s * 0.45);
+  }
+}, false);

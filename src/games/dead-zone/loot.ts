@@ -13,9 +13,16 @@ export type LootKind =
   /** 쉘터를 지을 재료가 쌓인 곳(6단계): 판자 더미, 고철 더미. */
   | 'lumber' | 'scrapheap'
   /** 쓰러뜨린 좀비가 떨어뜨린 것(3단계). 판 중에 생겼다 주우면 사라진다. */
-  | 'drop';
+  | 'drop'
+  /**
+   * 건물 안의 가구(9단계): 서랍장, 옷장, 침대 옆 협탁, 주방 수납장, 약장·서류 캐비닛, 책상, 사물함, 진열대,
+   * 음료 냉장고, 보급 상자, 공구 캐비닛, 책상 위 쪽지(읽을 거리).
+   */
+  | 'drawer' | 'wardrobe' | 'nightstand' | 'kitchenCab' | 'cabinet' | 'desk' | 'locker' | 'shelf' | 'cooler' | 'crate' | 'toolchest' | 'memo';
 
-export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'shed' | 'military' | 'police' | 'survivor' | 'walker' | 'runner' | 'salvage';
+export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'store' | 'storeBack' | 'tools' | 'shed' | 'military' | 'police' | 'survivor' | 'walker' | 'runner' | 'salvage'
+  // 9단계: 건물 안. 주택(침실·욕실·거실), 약국(진열대·조제실), 편의점(음료·생활용품·창고), 창고(자재·공구실), 사무실(책상·소장실), 사물함.
+  | 'bedroom' | 'bathroom' | 'living' | 'pharmacy' | 'dispensary' | 'cooler' | 'goods' | 'storeroom' | 'warehouse' | 'toolroom' | 'office' | 'officeBoss' | 'locker';
 
 export interface Note { title: string; body: string }
 
@@ -77,6 +84,21 @@ export const TABLES: Record<TableId, Table> = {
   // 재료 더미(6단계): 판자·고철·부품. 쉘터를 지을 첫 재료.
   salvage: { rolls: [2, 3], entries: [{ item: 'planks', weight: 3, n: [1, 3] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'parts', weight: 2, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }] },
   survivor: { rolls: [2, 3], entries: [{ item: 'ammo9', weight: 1, n: [2, 5] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
+  // ── 9단계: 건물 안(기획 9단계 6. 아이템 배치). 주택은 식량·물·의료품·옷·식칼·생활용품, 편의점은 식량·음료·
+  //    통조림·응급용품, 창고는 목재·고철·부품·공구, 사무실은 식량·물·소모품(문서는 읽을 거리로 둔다).
+  bedroom: { rolls: [1, 3], entries: [{ item: 'cloth', weight: 4, n: [1, 3] }, { item: 'jacket', weight: 1, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'crackers', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 1, n: [2, 4] }] },
+  bathroom: { rolls: [1, 2], entries: [{ item: 'bandage', weight: 4, n: [1, 2] }, { item: 'antiseptic', weight: 3, n: [1, 1] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
+  living: { rolls: [1, 3], entries: [{ item: 'canned', weight: 2, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'knife', weight: 1, n: [1, 1] }] },
+  pharmacy: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 4, n: [1, 3] }, { item: 'antiseptic', weight: 3, n: [1, 2] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 1, n: [1, 2] }] },
+  dispensary: { rolls: [2, 3], entries: [{ item: 'antiseptic', weight: 3, n: [1, 2] }, { item: 'medkit', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 3, n: [2, 3] }, { item: 'ration', weight: 1, n: [1, 1] }] },
+  cooler: { rolls: [2, 3], entries: [{ item: 'water', weight: 4, n: [1, 3] }, { item: 'soda', weight: 4, n: [1, 3] }] },
+  goods: { rolls: [2, 3], entries: [{ item: 'batteries', weight: 3, n: [1, 3] }, { item: 'tape', weight: 3, n: [1, 2] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }, { item: 'crackers', weight: 1, n: [1, 2] }] },
+  storeroom: { rolls: [2, 3], entries: [{ item: 'canned', weight: 4, n: [2, 3] }, { item: 'water', weight: 3, n: [2, 3] }, { item: 'crackers', weight: 2, n: [1, 3] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'antiseptic', weight: 1, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }] },
+  warehouse: { rolls: [2, 3], entries: [{ item: 'planks', weight: 4, n: [2, 4] }, { item: 'scrap', weight: 4, n: [2, 4] }, { item: 'parts', weight: 3, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 1, n: [1, 2] }] },
+  toolroom: { rolls: [2, 3], entries: [{ item: 'parts', weight: 4, n: [1, 3] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'tape', weight: 3, n: [1, 2] }, { item: 'wrench', weight: 2, n: [1, 1] }, { item: 'crowbar', weight: 1, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  office: { rolls: [1, 3], entries: [{ item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'soda', weight: 3, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 1, n: [1, 1] }] },
+  officeBoss: { rolls: [2, 3], entries: [{ item: 'ration', weight: 2, n: [1, 2] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 3, n: [4, 8] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
+  locker: { rolls: [1, 2], entries: [{ item: 'cloth', weight: 3, n: [1, 2] }, { item: 'jacket', weight: 1, n: [1, 1] }, { item: 'soda', weight: 2, n: [1, 1] }, { item: 'crackers', weight: 2, n: [1, 1] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 1] }] },
 };
 
 const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;
@@ -108,10 +130,9 @@ export const LOOTABLES: Lootable[] = [
   // 재료(6단계): 공사장의 판자 더미, 사고 난 차에서 떨어져 나온 고철, 편의점 뒤 고철 더미.
   { id: 'site-lumber', kind: 'lumber', name: '공사장 판자 더미', x: 34.6, z: 10.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 3 }] },
   { id: 'crash-scrap', kind: 'scrapheap', name: '사고 차 잔해', x: -11.4, z: 3.6, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 3 }] },
-  // ── 북동 상가: 식량과 물, 계산대 밑 열쇠
+  // ── 북동 상가: 식량과 물. 계산대 밑 열쇠는 9단계부터 편의점 안 계산대에 있다(interiors.ts, ID 'store-counter' 그대로).
   { id: 'store-freezer', kind: 'freezer', name: '가게 앞 냉동고', x: 31.8, z: -30.7, w: 1.6, d: 0.8, face: SOUTH, solid: true, table: 'store' },
   { id: 'store-rack', kind: 'rack', name: '쓰러진 진열대', x: 20.8, z: -30.8, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'store' },
-  { id: 'store-counter', kind: 'counter', name: '계산대(문 안쪽)', x: 26, z: -31.25, w: 1.6, d: 0.5, face: SOUTH, table: 'store', guaranteed: [{ item: 'shedKey', n: 1 }] },
   { id: 'store-pallet', kind: 'pallet', name: '뒷마당 짐 더미', x: 37.6, z: -34, w: 1.3, d: 1.2, face: EAST, table: 'storeBack' },
   { id: 'store-scrap', kind: 'scrapheap', name: '쓰레기통 옆 고철 더미', x: 35.4, z: -28.4, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 2 }, { item: 'parts', n: 1 }] },
   // ── 남동 주택가: 잠긴 공구 창고(열쇠는 편의점에)
@@ -121,7 +142,7 @@ export const LOOTABLES: Lootable[] = [
   { id: 'tree-duffel', kind: 'duffel', name: '나무 밑 배낭', x: 11.6, z: 33.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
 ];
 
-/** 뒤질 수 있는(읽을 거리가 아닌) 곳의 수. 업적·지도의 "조사한 곳"이 센다. */
+/** 바깥에서 뒤질 수 있는(읽을 거리가 아닌) 곳의 수. 건물 안까지 센 수는 interiors.ts의 SEARCHABLE_ALL. */
 export const SEARCHABLE = LOOTABLES.filter(l => !l.note).length;
 
 /**

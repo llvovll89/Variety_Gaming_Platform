@@ -10,6 +10,7 @@ const G = await loadBundle(`
   export { meta } from './src/games/dead-zone/meta.ts';
   export * from './src/games/dead-zone/loot.ts';
   export * from './src/games/dead-zone/explore.ts';
+  export { ALL_LOOTABLES } from './src/games/dead-zone/interiors.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
 `);
 
@@ -172,7 +173,7 @@ test('letting go of a diagonal does not snap to one axis for a frame', () => {
 
 // ── 2단계: 뒤지기·가방·지도
 
-const lootById = id => G.LOOTABLES.find(l => l.id === id);
+const lootById = id => G.ALL_LOOTABLES.find(l => l.id === id);
 /** 뒤질 곳 옆에 서서 F를 누르고, 다 될 때까지 가만히 있는다. */
 function searchAt(exp, l) {
   const spot = standSpot(l);
@@ -281,7 +282,7 @@ test('the same run always finds the same things, another run may not', () => {
 });
 
 test('the note points to the key, and the key opens the locked tool shed', () => {
-  const exp = new G.Expedition(G.LOOTABLES, 3, world.half);
+  const exp = new G.Expedition(G.ALL_LOOTABLES, 3, world.half);
   const notice = lootById('shelter-notice'), shed = lootById('se-shed'), counter = lootById('store-counter');
   assert.equal(searchAt(exp, notice).type, 'read');
   assert.match(notice.note.body, /편의점 계산대/);

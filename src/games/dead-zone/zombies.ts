@@ -118,7 +118,7 @@ export interface Zombie extends Body {
 }
 
 export interface ZombieEnv {
-  player: { x: number; z: number; dead: boolean };
+  player: { x: number; z: number; dead: boolean; hidden?: boolean };
   grid: SolidGrid;
   /** 좀비를 막는 구조물(6단계). 없으면 null. */
   blockers: SolidGrid | null;
@@ -185,14 +185,21 @@ export function canSee(z: Zombie, px: number, pz: number, nav: NavGrid, sightMul
   return nav.seeLine(z.x, z.z, px, pz);
 }
 
-/** 제 구역 안의 걸을 수 있는 아무 곳. */
+/**
+ * 제 구역 안의 걸을 수 있는, 지금 자리에서 걸어 갈 수 있는 아무 곳. 잠긴 문 너머·막힌 곳은 고르지 않는다(9단계:
+ * 그런 곳을 골라 문 앞을 서성이지 않게). 구역 가운데에도 못 가면 그 자리에 선다.
+ */
 function wanderPoint(z: Zombie, nav: NavGrid, rand: () => number): Point {
+  // 밀려서 격자가 막힌 칸(차와 울타리 사이 등)에 선 좀비는 제 구역을 모른다: 그때는 예전처럼 거리만 보고 고른다
+  // (구역 가운데로 걸어가며 빠져나온다). 모른다고 그 자리에 서 버리면 영영 돌지 않는다.
+  const here = nav.connected(z.x, z.z, z.x, z.z);
+  const reach = (x: number, zz: number) => !here || nav.connected(z.x, z.z, x, zz);
   for (let i = 0; i < 8; i++) {
     const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * z.home.r;
     const x = z.home.x + Math.cos(a) * r, zz = z.home.z + Math.sin(a) * r;
-    if (nav.walkable(x, zz)) return { x, z: zz };
+    if (nav.walkable(x, zz) && reach(x, zz)) return { x, z: zz };
   }
-  return { x: z.home.x, z: z.home.z };
+  return reach(z.home.x, z.home.z) ? { x: z.home.x, z: z.home.z } : { x: z.x, z: z.z };
 }
 
 /** 목표로 가려면 지금 향할 점: 곧장 갈 수 있으면 목표, 아니면 A* 길의 다음 점. */
@@ -232,7 +239,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   z.senseT -= dt;
   if (z.senseT <= 0) {
     z.senseT = 0.15 + env.rand() * 0.1;
-    if (!p.dead && canSee(z, p.x, p.z, env.nav, nightMul(night, NIGHT.sightMul))) {
+    if (!p.dead && !p.hidden && canSee(z, p.x, p.z, env.nav, nightMul(night, NIGHT.sightMul))) {
       z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
       if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') { setState(z, 'chase'); out.push({ type: 'spotted', z }); }
     }

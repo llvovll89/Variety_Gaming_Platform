@@ -1,0 +1,423 @@
+import { INDOOR, PLAYER } from './config';
+import { crossesSolid, resolveSolids, SolidGrid, type Player } from './engine';
+import { countItem, type Bag, type Expedition } from './explore';
+import { Horde, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
+import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
+import { hashId } from './loot';
+import { NavGrid } from './nav';
+import type { World } from './world';
+import { seeded } from './world';
+import { ZOMBIE_TYPES, type Zombie } from './zombies';
+
+/**
+ * 건물 안의 한 판 상태(9단계): 문(상태·내구도), 그 건물의 좀비 무리, 처음 들어가 좀비를 세웠는지, 들른 방.
+ * three.js를 모르는 순수 로직이라 node로 시험한다. 그림은 art/interior.ts, 화면 연결은 DeadZoneApp.
+ *
+ * - 실내는 건물마다 따로 충돌 격자·길찾기 격자·좀비 무리를 가진다. 바깥 무리와 섞이지 않는다.
+ * - 문은 좀비가 부수는 구조물(StructureHost)로 무리에 붙인다: 닫힌 문은 좀비가 길을 막혀 두드리다 부순다.
+ *   잠긴 문은 좀비가 부수지 못한다(ID 없이 막기만 한다). 플레이어는 닫힌 문·잠긴 문 모두 지나가지 못한다.
+ * - 들어가 있지 않은 건물은 멈춰 있다(좀비도 그 자리에 그대로).
+ */
+
+export interface DoorRuntime { def: DoorDef; state: DoorState; hp: number }
+
+/** 세이브에 적는 건물 하나. */
+export interface BuildingState {
+  id: BuildingId;
+  populated: boolean;
+  seen: string[];
+  nextId: number;
+  doors: { id: string; state: DoorState; hp: number }[];
+  zombies: SavedZombie[];
+}
+/** 세이브에 적는 건물 안 상태: 지금 들어가 있는 곳(실내 자리·방향)과 건물마다의 상태. */
+export interface IndoorState {
+  inside: { id: BuildingId; x: number; z: number; facing: number } | null;
+  buildings: BuildingState[];
+}
+
+/** 문 앞에서 문을 만졌을 때 할 수 있는 일. */
+export type DoorAction = 'open' | 'close' | 'unlock' | 'locked' | 'force' | 'barred' | 'exit' | 'enter';
+
+/** 건물마다 좀비 ID가 겹치지 않게 떼어 두는 수(바깥 무리는 1부터). */
+export const ID_BLOCK = 100000;
+
+/** 방의 가운데와 어슬렁거릴 반지름(가장 큰 칸 기준). */
+function roomHome(b: BuildingDef, roomId: string) {
+  const r = b.rooms.find(x => x.id === roomId) ?? b.rooms.find(x => !x.zone)!;
+  const [x0, z0, x1, z1] = r.rects.reduce((best, c) => ((c[2] - c[0]) * (c[3] - c[1]) > (best[2] - best[0]) * (best[3] - best[1]) ? c : best));
+  return { x: b.ox + (x0 + x1) / 2, z: b.oz + (z0 + z1) / 2, r: Math.max(0.8, Math.min(x1 - x0, z1 - z0) / 2 - 0.4) };
+}
+
+/** 몸(원)이 문(상자)에 걸치는가. */
+function bodyInDoor(s: { x: number; z: number; w?: number; d?: number }, x: number, z: number, r: number) {
+  const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+  const cx = Math.max(s.x - hw, Math.min(x, s.x + hw)), cz = Math.max(s.z - hd, Math.min(z, s.z + hd));
+  return Math.hypot(x - cx, z - cz) < r;
+}
+
+export class Interior implements StructureHost {
+  readonly def: BuildingDef;
+  /** 실내의 월드(가장자리가 실내에 닿지 않도록 넓게 둔다). */
+  readonly world: World;
+  readonly grid: SolidGrid;
+  readonly nav: NavGrid;
+  readonly horde: Horde;
+  readonly doors = new Map<string, DoorRuntime>();
+  zombieGrid: SolidGrid | null = null;
+  playerGrid: SolidGrid | null = null;
+  /** 손이 닿는지 볼 때 손을 막는 것: 벽·가구·뒤질 곳과 닫힌·잠긴 문(canReach). */
+  private reachGrid: SolidGrid | null = null;
+  populated = false;
+  readonly seen = new Set<string>();
+  /** 문이 바뀔 때마다 오른다(그림이 이것을 보고 맞춘다). */
+  version = 0;
+  private readonly seed: number;
+  /** 따라온 바깥 좀비가 문을 두드리는 시계(좀비 ID → 남은 초). */
+  private readonly bangs = new Map<number, number>();
+
+  constructor(def: BuildingDef, outdoor: World, seed: number) {
+    this.def = def;
+    this.seed = (seed ^ hashId(def.id)) >>> 0;
+    this.world = { ...outdoor, half: 5000 };
+    this.grid = new SolidGrid(staticSolids(def));
+    const half = Math.max(def.w, def.d) / 2 + 1;
+    // 좀비 몸(가장 큰 반지름)만큼 떨어진 칸만 걷는다. 0.5m 칸이면 문(1m) 양쪽 벽 끝과의 거리가 칸 위치에 따라
+    // 0.25m까지 줄어 문이 막힐 수 있어, 실내는 0.25m 칸으로 센다(문 가운데에서 0.125m 안에 늘 칸이 있다).
+    // 가구 모서리는 둥글게 센다(몸이 실제로 들어가는 대각선 틈을 막지 않게).
+    const body = Math.max(...Object.values(ZOMBIE_TYPES).map(t => t.radius));
+    this.nav = new NavGrid(staticSolids(def), half, body, { cx: def.ox, cz: def.oz, cell: 0.25, round: true });
+    const index = BUILDINGS.indexOf(def);
+    this.horde = new Horde(this.world, this.grid, this.nav, this.seed, { respawn: false, firstId: ID_BLOCK * (index + 1) });
+    this.horde.host = this;
+    this.horde.noise.gain = def.echo;
+    for (const d of def.doors) this.doors.set(d.id, { def: d, state: d.start, hp: d.hp });
+    this.rebuild();
+  }
+
+  /** 출입문. */
+  get entrance(): DoorRuntime { return [...this.doors.values()].find(d => d.def.entrance)!; }
+
+  /** 문 상태가 바뀌었다: 충돌·길찾기 격자를 다시 적는다. */
+  rebuild() {
+    const closed: ReturnType<typeof doorSolid>[] = [], locked: ReturnType<typeof doorSolid>[] = [];
+    for (const d of this.doors.values()) {
+      if (d.state === 'closed') closed.push(doorSolid(this.def, d.def));
+      else if (d.state === 'locked') { const s = doorSolid(this.def, d.def); delete s.id; locked.push(s); }
+    }
+    // 좀비: 닫힌 문은 부술 수 있는 것(ID), 잠긴 문은 막기만. 할퀴기 판정(벽 너머)을 위해 벽도 함께 적는다.
+    this.zombieGrid = new SolidGrid([...closed, ...locked, ...staticSolids(this.def).filter(s => s.kind === 'wall')]);
+    this.playerGrid = new SolidGrid([...closed, ...locked]);
+    this.reachGrid = new SolidGrid([...staticSolids(this.def), ...closed, ...locked]);
+    this.nav.setDoors(locked, closed);
+    this.nav.setDynamic(closed);
+    this.version++;
+  }
+
+  // ── StructureHost: 무리가 문을 부순다.
+  intact(id: string): boolean {
+    const d = this.doorById(id);
+    return !!d && d.state === 'closed' && d.hp > 0;
+  }
+  damage(id: string, amount: number) {
+    const d = this.doorById(id);
+    if (!d || d.state !== 'closed') return null;
+    d.hp = Math.max(0, d.hp - amount);
+    const destroyed = d.hp <= 0;
+    if (destroyed) { d.state = 'broken'; this.rebuild(); }
+    return { structure: { hp: d.hp }, destroyed };
+  }
+
+  /** 'door:<건물>:<문>' 또는 문 ID로 찾는다. */
+  doorById(id: string): DoorRuntime | null {
+    const key = id.startsWith(DOOR_PREFIX) ? id.split(':')[2] : id;
+    return this.doors.get(key) ?? null;
+  }
+
+  /**
+   * 처음 들어갈 때 좀비를 세운다(한 번만). 밤이면(night ≥ 0.5) 밤에만 나오는 자리도 채운다. 같은 판에서는
+   * 같은 자리에 같은 종류가 선다(판 시드).
+   */
+  populate(night: number, out: HordeEvent[]) {
+    if (this.populated) return;
+    this.populated = true;
+    const rand = seeded(this.seed ^ 0x2f1);
+    for (const sp of this.def.zombies) {
+      const roll = rand(), kindRoll = rand();
+      if (sp.night && night < 0.5) continue;
+      if (sp.chance !== undefined && roll > sp.chance) continue;
+      const kind = sp.runner !== undefined && kindRoll < sp.runner ? 'runner' : 'walker';
+      this.horde.place(kind, this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
+    }
+  }
+
+  /**
+   * 몸 가운데에서 상자(뒤질 곳·문)의 가장 가까운 점까지 손을 뻗을 때 벽·가구·닫힌 문을 지나지 않는가. 거리만 보면
+   * 벽 너머 옆방의 서랍이나 문에도 손이 닿는다(잠긴 방을 열쇠 없이 뒤질 수 있었다). 상자 자신과 그 상자에 닿은 것은 세지 않는다.
+   */
+  canReach(px: number, pz: number, box: { x: number; z: number; w?: number; d?: number }): boolean {
+    const hw = (box.w ?? 0) / 2, hd = (box.d ?? 0) / 2;
+    const tx = Math.max(box.x - hw, Math.min(px, box.x + hw)), tz = Math.max(box.z - hd, Math.min(pz, box.z + hd));
+    return !crossesSolid(px, pz, tx, tz, this.reachGrid);
+  }
+
+  /** 지금 서 있는 방을 들른 곳으로 적는다. 새 방이면 true. */
+  visit(x: number, z: number): boolean {
+    const r = roomAt(this.def, x, z, false);
+    if (!r || this.seen.has(r.id)) return false;
+    this.seen.add(r.id);
+    return true;
+  }
+
+  /**
+   * 손이 닿는 문(가장 가까운 것)과 할 일. 몸 가운데에서 문 상자까지의 거리로 잰다. 부서진 문은 할 일이 없다
+   * (출입문은 언제나 나가기).
+   */
+  doorTarget(x: number, z: number, bag: Bag, reach: number = INDOOR.reach): { door: DoorRuntime; action: DoorAction; dist: number } | null {
+    let best: { door: DoorRuntime; action: DoorAction; dist: number } | null = null;
+    for (const d of this.doors.values()) {
+      const s = doorSolid(this.def, d.def);
+      const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+      const dist = Math.hypot(Math.max(Math.abs(x - s.x) - hw, 0), Math.max(Math.abs(z - s.z) - hd, 0));
+      if (dist > reach || (best && dist >= best.dist) || !this.canReach(x, z, s)) continue;
+      const action = this.actionFor(d, bag, true);
+      if (action) best = { door: d, action, dist };
+    }
+    return best;
+  }
+
+  /** 문을 만지면 할 일(inside: 실내에서 만졌다. 출입문은 나가기). 할 일이 없으면 null. */
+  actionFor(d: DoorRuntime, bag: Bag, inside: boolean): DoorAction | null {
+    if (d.def.entrance && inside) return 'exit';
+    if (d.def.kind === 'barred') return 'barred';
+    switch (d.state) {
+      case 'open': return 'close';
+      case 'closed': return 'open';
+      case 'broken': return null;
+      case 'locked':
+        if (d.def.kind === 'breakable') return 'force';
+        return d.def.key && countItem(bag, d.def.key) ? 'unlock' : 'locked';
+    }
+  }
+
+  /**
+   * 문을 열거나 닫는다. 닫을 때 문틀에 몸(플레이어·좀비)이 걸쳐 있으면 닫지 않는다. 결과: 바뀐 상태, 아니면 까닭.
+   */
+  toggle(id: string, bodies: readonly { x: number; z: number; r: number }[]): { ok: true; state: DoorState } | { ok: false; reason: string } {
+    const d = this.doors.get(id);
+    if (!d) return { ok: false, reason: '' };
+    if (d.state === 'open') {
+      const s = doorSolid(this.def, d.def);
+      if (bodies.some(b => bodyInDoor(s, b.x, b.z, b.r))) return { ok: false, reason: '문틀에 무언가 걸려 있다' };
+      d.state = 'closed';
+    } else if (d.state === 'closed') d.state = 'open';
+    else return { ok: false, reason: '' };
+    this.rebuild();
+    return { ok: true, state: d.state };
+  }
+
+  /** 열쇠로 연다: 열쇠는 자물쇠에 꽂아 둔 채 가방에서 빠지고, 문은 열린다. */
+  unlock(id: string, bag: Bag): boolean {
+    const d = this.doors.get(id);
+    if (!d || d.state !== 'locked' || !d.def.key) return false;
+    const slot = bag.findIndex(s => s?.item === d.def.key);
+    if (slot < 0) return false;
+    const st = bag[slot]!;
+    if (st.n > 1) st.n--; else bag[slot] = null;
+    d.state = 'open';
+    this.rebuild();
+    return true;
+  }
+
+  /** 사슬을 끊는다(근접 무기로): 문은 부서진 채 늘 열려 있다. */
+  force(id: string): boolean {
+    const d = this.doors.get(id);
+    if (!d || d.state !== 'locked' || d.def.kind !== 'breakable') return false;
+    d.state = 'broken';
+    d.hp = 0;
+    this.rebuild();
+    return true;
+  }
+
+  /** 출입문을 지나간 뒤: 부서지지 않았으면 닫는다(들어가고 나올 때 등 뒤로 문을 닫는다). */
+  closeBehind() {
+    const d = this.entrance;
+    if (d.state === 'open') { d.state = 'closed'; this.rebuild(); }
+  }
+
+  /**
+   * 바깥에서 따라온 좀비(9단계): 문 앞에 온 것은 문이 열려 있거나 부서졌으면 안으로 들어오고(바깥 무리에서 빼서
+   * 이 건물 무리에 넣는다), 닫혀 있으면 두드린다(문이 상하고, 다 상하면 부서진다). 잠긴 문은 두드리기만 한다.
+   * 쫓거나 살피러 온 좀비만 센다(어슬렁거리다 지나가는 것은 아니다).
+   */
+  pressure(dt: number, outdoor: Horde, player: { x: number; z: number }, out: HordeEvent[], events: IndoorEvent[]) {
+    const stand = this.def.door.stand, d = this.entrance;
+    for (const z of [...outdoor.zombies]) {
+      if (z.state === 'dead' || z.raider) continue;
+      const near = Math.hypot(z.x - stand.x, z.z - stand.z) <= INDOOR.doorNear;
+      const hunting = z.state === 'chase' || z.state === 'investigate' || z.state === 'attack';
+      // 쫓거나 살피러 문 앞에 온 놈만 붙든다. 다 와서 플레이어를 놓치면(대기·배회로 돌아서면) 그 자리에서 문을
+      // 보고 선다(그대로 두면 몇 초 뒤 어슬렁거리며 떠나 버려, 문을 두드리지도 따라오지도 않는다).
+      if (!near || (!hunting && !this.bangs.has(z.id))) { this.bangs.delete(z.id); continue; }
+      if (z.state === 'idle' || z.state === 'patrol') {
+        z.state = 'idle'; z.t = 0; z.path = []; z.vx = z.vz = 0;
+        z.facing = Math.atan2(this.def.door.x - z.x, this.def.door.z - z.z);
+      }
+      // 열렸거나 부서진 문으로 들어온다. 안이 이미 꽉 찼으면(세이브 한도) 들어오지 못하고 문 앞에서 서성인다.
+      const room = this.horde.alive().length < INDOOR.maxZombies;
+      if ((d.state === 'open' || d.state === 'broken') && room) {
+        this.bangs.delete(z.id);
+        outdoor.zombies.splice(outdoor.zombies.indexOf(z), 1);
+        out.push({ type: 'removed', z });
+        const e = this.def.entry;
+        // 들어온 좀비의 구역은 출입구가 있는 방이다(잠긴 방을 구역으로 잡으면 그 문 앞만 서성인다).
+        const room = roomAt(this.def, this.def.ox + e.x, this.def.oz + e.z, false) ?? this.def.rooms.find(r => !r.zone)!;
+        const made = this.horde.place(z.kind, this.def.ox + e.x, this.def.oz + e.z - 0.3, roomHome(this.def, room.id), out, { x: player.x, z: player.z });
+        if (made) { made.health = z.health; events.push({ type: 'followed', z: made }); }
+        continue;
+      }
+      if (d.state === 'open' || d.state === 'broken') continue;
+      const t = (this.bangs.get(z.id) ?? INDOOR.bangEvery * 0.5) - dt;
+      if (t > 0) { this.bangs.set(z.id, t); continue; }
+      this.bangs.set(z.id, INDOOR.bangEvery);
+      if (d.state === 'closed') {
+        d.hp = Math.max(0, d.hp - ZOMBIE_TYPES[z.kind].damage);
+        if (d.hp <= 0) { d.state = 'broken'; this.rebuild(); events.push({ type: 'doorBroken', door: d }); }
+        else events.push({ type: 'bang', door: d });
+      } else events.push({ type: 'bang', door: d });
+      // 두드리는 소리는 안에도 들린다(안의 좀비가 문 쪽으로 온다).
+      const e = this.def.entry;
+      this.horde.noise.emit('hit', this.def.ox + e.x, this.def.oz + e.z);
+    }
+  }
+
+  /** 세이브에 적을 것. */
+  exportState(): BuildingState {
+    const h = this.horde.exportState();
+    return {
+      id: this.def.id, populated: this.populated, seen: [...this.seen], nextId: this.horde.next,
+      doors: [...this.doors.values()].map(d => ({ id: d.def.id, state: d.state, hp: d.hp })),
+      zombies: h.zombies,
+    };
+  }
+
+  /** 세이브의 것을 덮는다. 모르는 문은 건너뛰고, 그 문에 맞지 않는 상태는 처음 상태로 둔다. */
+  importState(s: BuildingState) {
+    this.populated = s.populated;
+    this.seen.clear();
+    for (const r of s.seen) if (this.def.rooms.some(x => x.id === r)) this.seen.add(r);
+    for (const sd of s.doors) {
+      const d = this.doors.get(sd.id);
+      if (!d) continue;
+      // 잠긴 상태는 열쇠·사슬이 있는 문에만, 문을 연 뒤 다시 잠그지는 못한다.
+      const lockable = d.def.kind !== 'normal';
+      if (sd.state === 'locked' && !lockable) continue;
+      if (d.def.kind === 'barred' && sd.state !== 'locked') continue;
+      d.state = sd.state;
+      d.hp = Math.max(0, Math.min(d.def.hp, sd.hp));
+      if (d.state === 'closed' && d.hp <= 0) d.state = 'broken';
+    }
+    this.rebuild();
+    this.horde.importState({ kills: 0, nextId: Math.max(s.nextId, this.horde.next), zombies: s.zombies });
+  }
+}
+
+/** 건물 안에서 생긴 일(화면이 알림·소리로 바꾼다). */
+export type IndoorEvent =
+  | { type: 'followed'; z: Zombie }
+  | { type: 'bang'; door: DoorRuntime }
+  | { type: 'doorBroken'; door: DoorRuntime };
+
+/**
+ * 판 하나의 건물들. 모두 판을 시작할 때 만들어 둔다(실내 격자는 작다). active는 지금 들어가 있는 건물.
+ */
+export class Indoors {
+  readonly list = new Map<BuildingId, Interior>();
+  active: Interior | null = null;
+
+  constructor(world: World, outdoor: Horde, seed: number) {
+    for (const b of BUILDINGS) {
+      const it = new Interior(b, world, seed);
+      it.horde.killSink = outdoor;
+      this.list.set(b.id, it);
+    }
+  }
+
+  get(id: BuildingId): Interior { return this.list.get(id)!; }
+
+  /** 들어가 있는 건물에서 그 상자에 손이 닿는가(벽·가구·닫힌 문 너머는 아니다). 바깥이면 늘 그렇다. */
+  canReach(px: number, pz: number, box: { x: number; z: number; w?: number; d?: number }): boolean {
+    return this.active ? this.active.canReach(px, pz, box) : true;
+  }
+
+  /** 뒤지기가 손 닿음을 이 판의 건물 안 상태로 보게 잇는다(판을 만들거나 되살릴 때 한 번). */
+  link(exp: Expedition) {
+    exp.reach = (px, pz, l) => this.canReach(px, pz, l);
+  }
+
+  /** 건물에 들어간다: 처음이면 좀비를 세우고, 플레이어를 출입문 안쪽에 북쪽을 보게 세운다. */
+  enter(id: BuildingId, p: Player, night: number, out: HordeEvent[]) {
+    const it = this.get(id), e = it.def.entry;
+    it.populate(night, out);
+    this.active = it;
+    p.x = it.def.ox + e.x; p.z = it.def.oz + e.z; p.vx = p.vz = 0; p.facing = Math.PI;
+    resolveSolids(p, PLAYER.radius, it.grid, it.world.half, it.playerGrid);
+    it.visit(p.x, p.z);
+    return it;
+  }
+
+  /** 나간다: 문 앞 바깥 자리에 남쪽(바깥)을 보고 선다. */
+  exit(p: Player) {
+    const it = this.active;
+    if (!it) return;
+    this.active = null;
+    const s = it.def.door.stand;
+    p.x = s.x; p.z = s.z; p.vx = p.vz = 0; p.facing = 0;
+  }
+
+  exportState(p: Player): IndoorState {
+    const a = this.active;
+    return {
+      inside: a ? { id: a.def.id, x: p.x, z: p.z, facing: p.facing } : null,
+      buildings: [...this.list.values()].map(it => it.exportState()),
+    };
+  }
+
+  /** 세이브를 덮는다(모르는 건물은 건너뛴다). 들어가 있던 건물이면 그 안에 다시 선다. */
+  importState(s: IndoorState, p: Player) {
+    for (const b of s.buildings) this.list.get(b.id)?.importState(b);
+    this.active = null;
+    if (!s.inside) return;
+    const it = this.list.get(s.inside.id);
+    if (!it) return;
+    this.active = it;
+    p.x = s.inside.x; p.z = s.inside.z; p.facing = s.inside.facing; p.vx = p.vz = 0;
+    resolveSolids(p, PLAYER.radius, it.grid, it.world.half, it.playerGrid);
+  }
+}
+
+/** 드나드는 중(9단계): 문이 열리고(openTime) 화면이 어두워지는(fade) 사이에 자리를 옮기고, 밝아지면 끝난다. */
+export interface Transition { it: Interior; entering: boolean; t: number; swapped: boolean }
+/** 한 프레임에 할 일: 자리를 옮길 때인가(swap), 끝났는가(done), 쓰러져 그만두었는가(cancelled), 화면 어둡기(fade). */
+export interface TransitionStep { swap: boolean; done: boolean; cancelled: boolean; fade: number }
+
+/**
+ * 드나들기 한 프레임. 쓰러지면(dead) 그 자리에서 그만둔다: 아직 자리를 옮기지 않았으면 옮기지 않고(쓰러진 몸이
+ * 문 너머로 가지 않는다), 이미 옮겼으면 거기 그대로 둔다. 어둡게 하던 화면은 바로 걷는다.
+ */
+export function stepTransition(tr: Transition, dt: number, dead: boolean): TransitionStep {
+  if (dead) return { swap: false, done: true, cancelled: true, fade: 0 };
+  tr.t += dt;
+  const o = INDOOR.openTime, f = INDOOR.fade;
+  const swap = !tr.swapped && tr.t >= o + f;
+  if (swap) tr.swapped = true;
+  const done = tr.t >= o + 2 * f;
+  const fade = done || tr.t < o ? 0 : tr.t < o + f ? (tr.t - o) / f : Math.max(0, 1 - (tr.t - o - f) / f);
+  return { swap, done, cancelled: false, fade };
+}
+
+/** 이 자리가 그 건물 실내(벽 안쪽)인가. 세이브 검사가 쓴다. */
+export function insideBuilding(id: BuildingId, x: number, z: number): boolean {
+  const b = building(id);
+  return Math.abs(x - b.ox) <= b.w / 2 && Math.abs(z - b.oz) <= b.d / 2;
+}

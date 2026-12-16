@@ -11,14 +11,21 @@ import type { Solid, SolidKind } from './world';
  */
 
 /** 눈을 가리는 물체. 낮은 것(차·울타리·바리케이드)은 넘어 보인다. */
-const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster']);
+const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster', 'shop', 'warehouse', 'office']);
 
 export interface Point { x: number; z: number }
 
 export class NavGrid {
-  readonly cell = 0.5;
+  /** 칸 한 변(m). 바깥은 0.5, 건물 안은 좁은 틈을 몸 크기대로 가르려고 0.25(9단계). */
+  readonly cell: number;
+  /** A*가 뒤지는 칸 수의 한도(칸이 잘면 그만큼 늘린다). */
+  private readonly nodeCap: number;
   readonly cols: number;
-  private readonly origin: number;
+  private readonly cx: number;
+  private readonly cz: number;
+  private readonly originX: number;
+  private readonly originZ: number;
+  private readonly round: boolean;
   /** 1이면 몸이 들어갈 수 없는 칸. */
   private readonly blocked: Uint8Array;
   /** 1이면 눈을 가리는 칸. */
@@ -34,9 +41,20 @@ export class NavGrid {
   private readonly closed: Uint32Array;
   private run = 0;
 
-  /** clearance: 다니는 몸의 반지름(이만큼 물체에서 떨어진 칸만 걷는다). */
-  constructor(solids: readonly Solid[], readonly half: number, readonly clearance = 0.4) {
-    this.origin = -(half + 2);
+  /**
+   * clearance: 다니는 몸의 반지름(이만큼 물체에서 떨어진 칸만 걷는다).
+   * opts(9단계, 건물 안): cx·cz는 격자의 가운데(실내는 먼 자리에 있다), sightOnly는 눈만 가리고 몸은 막지 않는
+   * 것(닫힌 문: 좀비는 그 길로 와서 문을 부순다. 막는 것은 setDynamic으로 따로 적는다), cell은 칸 크기,
+   * round는 상자 둘레의 여유를 둥근 모서리로 센다(몸이 실제로 들어가는 만큼. 네모로 넓히면 가구 모서리 사이의
+   * 대각선 틈이 막힌다).
+   */
+  constructor(solids: readonly Solid[], readonly half: number, readonly clearance = 0.4, opts: { cx?: number; cz?: number; sightOnly?: readonly Solid[]; cell?: number; round?: boolean } = {}) {
+    this.cx = opts.cx ?? 0; this.cz = opts.cz ?? 0;
+    this.cell = opts.cell ?? 0.5;
+    this.round = opts.round ?? false;
+    this.nodeCap = Math.round(6000 * (0.5 / this.cell) ** 2);
+    this.originX = this.cx - (half + 2);
+    this.originZ = this.cz - (half + 2);
     this.cols = Math.ceil((2 * (half + 2)) / this.cell);
     const n = this.cols * this.cols;
     this.blocked = new Uint8Array(n);
@@ -50,10 +68,11 @@ export class NavGrid {
       this.mark(s, clearance, this.blocked);
       if (SIGHT_BLOCKERS.has(s.kind)) this.mark(s, 0, this.sight);
     }
+    for (const s of opts.sightOnly ?? []) this.mark(s, 0, this.sight);
     // 걸을 수 있는 영역 밖(숲 너머)도 막는다.
     for (let row = 0; row < this.cols; row++) for (let col = 0; col < this.cols; col++) {
       const { x, z } = this.center(col, row);
-      if (Math.abs(x) > half || Math.abs(z) > half) this.blocked[row * this.cols + col] = 1;
+      if (Math.abs(x - this.cx) > half || Math.abs(z - this.cz) > half) this.blocked[row * this.cols + col] = 1;
     }
   }
 
@@ -63,7 +82,75 @@ export class NavGrid {
    */
   setDynamic(solids: readonly Solid[]) {
     this.dyn.fill(0);
+    // 구조물 칸은 이어짐(region)에 들어가지 않는다(부수면 지나간다): 다시 셀 필요가 없다.
     for (const s of solids) this.mark(s, this.clearance, this.dyn);
+  }
+
+  /** 9단계: 처음 지은 칸(벽·가구). setDoors가 이것을 바탕으로 문을 다시 적는다. */
+  private baseBlocked: Uint8Array | null = null;
+  private baseSight: Uint8Array | null = null;
+
+  /**
+   * 건물 안의 문을 다시 적는다(9단계). blocked: 몸과 눈을 모두 막는 것(잠긴 문), sight: 눈만 가리는 것(닫힌 문.
+   * 몸을 막는 일은 setDynamic이 비싼 칸으로 적어, 좀비가 그 길로 와서 문을 부순다). 실내 격자는 작아 통째로 다시 적어도 싸다.
+   */
+  setDoors(blocked: readonly Solid[], sight: readonly Solid[]) {
+    if (!this.baseBlocked || !this.baseSight) { this.baseBlocked = this.blocked.slice(); this.baseSight = this.sight.slice(); }
+    this.blocked.set(this.baseBlocked);
+    this.sight.set(this.baseSight);
+    for (const s of blocked) { this.mark(s, this.clearance, this.blocked); this.mark(s, 0, this.sight); }
+    for (const s of sight) this.mark(s, 0, this.sight);
+    this.regions = null;
+  }
+
+  /**
+   * 이어진 땅(9단계): 막힌 칸(벽·가구·잠긴 문)을 지나지 않고 오갈 수 있는 칸끼리 같은 번호. 구조물·닫힌 문은
+   * 부수고 지나갈 수 있으니 이어진 것으로 본다. 처음 물을 때와 잠긴 문이 바뀐 뒤에 한 번 센다.
+   */
+  private regions: Int32Array | null = null;
+  private regionOf(x: number, z: number): number {
+    if (!this.regions) {
+      const cols = this.cols, reg = new Int32Array(cols * cols), stack: number[] = [];
+      let label = 0;
+      for (let s = 0; s < reg.length; s++) {
+        if (reg[s] || this.blocked[s]) continue;
+        reg[s] = ++label; stack.push(s);
+        while (stack.length) {
+          const k = stack.pop()!, c = k % cols, r = (k - c) / cols;
+          for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nc = c + dc, nr = r + dr;
+            if (nc < 0 || nr < 0 || nc >= cols || nr >= cols) continue;
+            const n = nr * cols + nc;
+            if (!reg[n] && !this.blocked[n]) { reg[n] = label; stack.push(n); }
+          }
+        }
+      }
+      this.regions = reg;
+    }
+    const p = this.nearestWalkable(x, z, this.cell * 1.5, false);
+    const i = p ? this.index(p.x, p.z) : -1;
+    return i >= 0 ? this.regions[i] : 0;
+  }
+
+  /** region 번호의 칸 중 (x, z)에 가장 가까운 것(둘레 r m 안). */
+  private nearestIn(region: number, x: number, z: number, r: number): Point | null {
+    if (region <= 0 || !this.regions) return null;
+    const c = this.col(x), rw = this.row(z), span = Math.ceil(r / this.cell);
+    let best: Point | null = null, bestD = Infinity;
+    for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
+      const col = c + dc, row = rw + dr;
+      if (col < 0 || row < 0 || col >= this.cols || row >= this.cols) continue;
+      if (this.regions[row * this.cols + col] !== region) continue;
+      const p = this.center(col, row), d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestD && d <= r) { bestD = d; best = p; }
+    }
+    return best;
+  }
+
+  /** 두 곳이 걸어서(부술 수 있는 것은 부수고) 이어져 있는가. 잠긴 문 너머·벽 속은 아니다. */
+  connected(ax: number, az: number, bx: number, bz: number): boolean {
+    const a = this.regionOf(ax, az);
+    return a > 0 && a === this.regionOf(bx, bz);
   }
 
   /** 구조물이 선 칸인가. */
@@ -74,23 +161,26 @@ export class NavGrid {
 
   private mark(s: Solid, pad: number, into: Uint8Array) {
     const ex = (s.r ?? (s.w ?? 0) / 2) + pad, ez = (s.r ?? (s.d ?? 0) / 2) + pad;
-    const c0 = this.col(s.x - ex), c1 = this.col(s.x + ex), r0 = this.col(s.z - ez), r1 = this.col(s.z + ez);
+    const c0 = this.col(s.x - ex), c1 = this.col(s.x + ex), r0 = this.row(s.z - ez), r1 = this.row(s.z + ez);
     for (let row = Math.max(0, r0); row <= Math.min(this.cols - 1, r1); row++)
       for (let col = Math.max(0, c0); col <= Math.min(this.cols - 1, c1); col++) {
         const { x, z } = this.center(col, row);
+        const ox = Math.abs(x - s.x) - (s.w ?? 0) / 2, oz = Math.abs(z - s.z) - (s.d ?? 0) / 2;
         const inside = s.r !== undefined
           ? Math.hypot(x - s.x, z - s.z) < s.r + pad
-          : Math.abs(x - s.x) < (s.w ?? 0) / 2 + pad && Math.abs(z - s.z) < (s.d ?? 0) / 2 + pad;
+          : this.round && pad > 0 ? Math.hypot(Math.max(ox, 0), Math.max(oz, 0)) < pad
+          : ox < pad && oz < pad;
         if (inside) into[row * this.cols + col] = 1;
       }
   }
 
-  private col(v: number) { return Math.floor((v - this.origin) / this.cell); }
+  private col(x: number) { return Math.floor((x - this.originX) / this.cell); }
+  private row(z: number) { return Math.floor((z - this.originZ) / this.cell); }
   private center(col: number, row: number): Point {
-    return { x: this.origin + (col + 0.5) * this.cell, z: this.origin + (row + 0.5) * this.cell };
+    return { x: this.originX + (col + 0.5) * this.cell, z: this.originZ + (row + 0.5) * this.cell };
   }
   private index(x: number, z: number) {
-    const col = this.col(x), row = this.col(z);
+    const col = this.col(x), row = this.row(z);
     if (col < 0 || row < 0 || col >= this.cols || row >= this.cols) return -1;
     return row * this.cols + col;
   }
@@ -143,7 +233,7 @@ export class NavGrid {
   nearestWalkable(x: number, z: number, r = 3, structures = true): Point | null {
     const i0 = this.index(x, z);
     if (i0 >= 0 && !this.blocked[i0] && !(structures && this.dyn[i0])) return { x, z };
-    const c = this.col(x), rw = this.col(z), span = Math.ceil(r / this.cell);
+    const c = this.col(x), rw = this.row(z), span = Math.ceil(r / this.cell);
     let best: Point | null = null, bestD = Infinity;
     for (let dr = -span; dr <= span; dr++) for (let dc = -span; dc <= span; dc++) {
       const col = c + dc, row = rw + dr;
@@ -160,9 +250,17 @@ export class NavGrid {
    * A*(8방향, 모서리를 깎아 지나가지 않는다). 찾으면 출발점 다음부터 도착점까지의 꺾이는 점들,
    * 못 찾거나 maxNodes 칸을 넘게 뒤지면 null(멀리 돌아가는 길은 포기하고 다른 행동을 한다).
    */
-  findPath(ax: number, az: number, bx: number, bz: number, maxNodes = 6000): Point[] | null {
-    const startP = this.nearestWalkable(ax, az, 1.5, false), goalP = this.nearestWalkable(bx, bz, 2, false);
+  findPath(ax: number, az: number, bx: number, bz: number, maxNodes = this.nodeCap): Point[] | null {
+    const startP = this.nearestWalkable(ax, az, 1.5, false);
+    let goalP = this.nearestWalkable(bx, bz, 2, false);
     if (!startP || !goalP) return null;
+    // 목표가 몸이 못 들어가는 틈(이어지지 않은 칸)이면 거기에 가장 가까운, 갈 수 있는 칸으로(9단계: 길이 없다고
+    // 목표로 곧장 걸어가 가구를 밀지 않게). 그런 칸이 둘레 2m 안에 없으면 길이 없다.
+    if (!this.connected(startP.x, startP.z, goalP.x, goalP.z)) {
+      goalP = this.nearestIn(this.regionOf(startP.x, startP.z), bx, bz, 2);
+      if (!goalP) return null;
+      bx = goalP.x; bz = goalP.z;
+    }
     const start = this.index(startP.x, startP.z), goal = this.index(goalP.x, goalP.z);
     if (start === goal) return [{ x: bx, z: bz }];
     const cols = this.cols;

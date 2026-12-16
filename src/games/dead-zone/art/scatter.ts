@@ -11,7 +11,7 @@ import { blotDecal, crackDecal, leavesDecal, potholeDecal } from './textures';
 
 type Item = { x: number; y: number; z: number; rx?: number; ry: number; rz?: number; sx: number; sy?: number; sz?: number; color?: string };
 
-function instanced(scene: T.Scene, geometry: T.BufferGeometry, material: T.Material, items: Item[], cast: boolean) {
+function instanced(scene: T.Object3D, geometry: T.BufferGeometry, material: T.Material, items: Item[], cast: boolean) {
   if (!items.length) return;
   const mesh = new T.InstancedMesh(geometry, material, items.length);
   const o = new T.Object3D(), c = new T.Color();
@@ -110,7 +110,7 @@ function decalMaterial(map: T.Texture, color: string, opacity: number) {
 }
 const lifted = (g: T.BufferGeometry, y: number) => { g.translate(0, y, 0); return g; };
 
-export function buildDecals(scene: T.Scene, decals: Decal[], surfaceAt: (x: number, z: number) => number) {
+export function buildDecals(scene: T.Object3D, decals: Decal[], surfaceAt: (x: number, z: number) => number) {
   const blot = blotDecal();
   const can = new T.CylinderGeometry(0.05, 0.05, 0.14, 6); can.rotateZ(Math.PI / 2); can.translate(0, 0.05, 0);
   const tire = new T.TorusGeometry(0.32, 0.12, 6, 12); tire.rotateX(Math.PI / 2); tire.translate(0, 0.12, 0);

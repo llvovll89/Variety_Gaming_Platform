@@ -8,15 +8,17 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, DAY, FATIGUE, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP } from './config';
+import { BUILD, CAMERA, COMBAT, DAY, FATIGUE, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
 import { ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec } from './guns';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
-import { LOOTABLES, SEARCHABLE, type Note } from './loot';
-import { MapPainter, type MapExtras } from './minimap';
+import { LOOTABLES, type Note } from './loot';
+import { drawInterior, MapPainter, type MapExtras } from './minimap';
+import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
+import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, SEARCHABLE_ALL, type BuildingId } from './interiors';
 import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type SleepOption } from './panels';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
@@ -70,7 +72,14 @@ type Panel = 'bag' | 'map' | 'note' | 'storage' | 'sleep' | null;
 /**
  * 상호작용 안내의 행동. use: 가방에서 고른 것을 쓰는 중(4단계). repair·rebuild·open·climb·descend: 쉘터 구조물(6단계).
  */
-type PromptAction = Action | 'use' | 'repair' | 'rebuild' | 'open' | 'climb' | 'descend' | 'sleep';
+type PromptAction = Action | 'use' | 'repair' | 'rebuild' | 'open' | 'climb' | 'descend' | 'sleep'
+  // 9단계: 건물 문. 들어가기·나가기, 문 열기·닫기, 사슬 끊기, 막힌 문.
+  | 'enter' | 'exit' | 'doorOpen' | 'doorClose' | 'force' | 'barred';
+/** 손 닿는 문(9단계): 그 건물, 문, 할 일, 바깥 출입문인가. */
+interface DoorTarget { it: Interior; door: DoorRuntime; action: DoorAction; outside: boolean }
+/** 문에 하는 일(9단계): 열쇠로 열기(짧다)·사슬 끊기(길고 시끄럽다). 움직이거나 맞으면 그만둔다. */
+interface DoorWork { building: BuildingId; door: string; kind: 'unlock' | 'force'; t: number; total: number; noiseT: number; outside: boolean }
+/** 드나들기(9단계): 문이 열리고(INDOOR.openTime), 화면이 어두워지는 사이 자리를 옮기고(swapped), 다시 밝아진다. */
 /**
  * 상호작용 안내: 무엇을(이름) 어떻게(행동) 할지, 하는 중인지. verb는 "먹는"·"감는" 같은 말. detail은 덧붙일 사정
  * (내구도·드는 재료), alt는 R로 하는 둘째 행동(창고·감시탑을 고칠 때).
@@ -96,6 +105,7 @@ type Confirm = 'new' | 'clear' | null;
 const ACTION_LABEL: Record<PromptAction, string> = {
   search: '뒤지기', read: '읽기', unlock: '열쇠로 열기', locked: '잠김', pickup: '줍기', use: '사용',
   repair: '수리', rebuild: '다시 짓기', open: '열기', climb: '오르기', descend: '내려가기', sleep: '잠자기',
+  enter: '들어가기', exit: '나가기', doorOpen: '문 열기', doorClose: '문 닫기', force: '사슬 끊기', barred: '막혀 있다',
 };
 
 /** 건설 창의 구조물 아이콘. 철거는 휴지통. */
@@ -192,7 +202,7 @@ function newSeed() {
 function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   // 7단계: 1일차 아침에서, 깨어 있고, 밤 습격은 판 시드로 정한다.
   const seed = newSeed();
-  const exp = new Expedition(LOOTABLES, seed, world.half);
+  const exp = new Expedition(ALL_LOOTABLES, seed, world.half);
   const horde = new Horde(world, grid, nav, hordeSeed(seed));
   // 구조물 없이 시작한다(좀비 길찾기 격자의 구조물 칸도 비운다). 무리가 쉘터를 알게 붙인다.
   const shelter = new Shelter(nav);
@@ -200,7 +210,10 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   horde.populate(world.spawn.x, world.spawn.z, []);
   const p = newPlayer(world), eq = newEquipment();
   applyEquipment(p, eq);
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed) };
+  // 9단계: 건물 안(문은 처음 상태, 좀비는 처음 들어갈 때 세운다).
+  const indoors = new Indoors(world, horde, seed);
+  indoors.link(exp);
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -212,8 +225,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const sceneRef = useRef<DeadZoneScene | null>(null);
   const player = useRef<Player>(newPlayer(world));
   /** 이번 탐험의 가방·뒤진 곳·밝힌 지도와 좀비 무리. 지도 그림(painter)은 화면이 생긴 뒤 만든다. */
-  const run = useRef({
-    exp: new Expedition(LOOTABLES, 1, world.half), painter: null as MapPainter | null, horde: new Horde(world, grid, nav, 1),
+  const [initialRun] = useState(() => {
+    const horde = new Horde(world, grid, nav, 1);
+    return {
+    exp: new Expedition(ALL_LOOTABLES, 1, world.half), painter: null as MapPainter | null, horde,
+    /** 건물 안(9단계): 건물마다의 실내 상태, 문에 하는 일(열쇠·사슬), 드나드는 연출. */
+    indoors: new Indoors(world, horde, 1),
+    doorWork: null as DoorWork | null,
+    trans: null as Transition | null,
     /** 장비(무기·방어구)와 가방에서 고른 것을 쓰는 중인 것(4단계). */
     eq: newEquipment() as Equipment, using: null as Using | null,
     /** 판 시드(세이브에 적는다: 아직 열지 않은 상자의 내용물이 이어해도 같다). */
@@ -228,7 +247,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     quick: newQuickSlots() as QuickSlots,
     arm: newFirearm(),
     draw: 1,
+    };
   });
+  const run = useRef(initialRun);
   /**
    * 건설 모드(6단계). 미리보기 자리와 판정은 매 프레임 장면 쪽에서 계산하고(바뀔 때만 다시 판정), 화면에는
    * buildUi로 올린다. place: 설치 버튼을 눌렀다(다음 프레임에 놓는다). armed: 철거를 한 번 눌러 둔 대상.
@@ -323,6 +344,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [alert, setAlert] = useState<{ id: number; text: string; sub: string; tone: 'danger' | 'calm' } | null>(null);
   /** 화면 가장자리의 밤 어둠(세기는 프레임마다 직접 바꾼다)과 잠 진행 막대. */
   const nightVeil = useRef<HTMLDivElement>(null);
+  /** 드나들 때 화면을 잠깐 덮는 어둠(9단계, 세기는 프레임마다 직접 바꾼다). */
+  const fadeVeil = useRef<HTMLDivElement>(null);
   const sleepBar = useRef<HTMLSpanElement>(null);
   const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches, []);
 
@@ -352,7 +375,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current;
     return makeSave({
       seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current,
-      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids,
+      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors,
     });
   }
   const snapshotRef = useRef(snapshot);
@@ -551,17 +574,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current;
     // 자는 중이면 F는 일어나기다(7단계).
     if (p.asleep) { wake('user'); return; }
-    if (p.dead || p.swing || run.current.using || run.current.repair) return;
+    if (p.dead || p.swing || run.current.using || run.current.repair || run.current.doorWork || run.current.trans) return;
     if (p.perch) { descend(); return; }
+    const inside = !!run.current.indoors.active;
     // 침대에 손이 닿으면 잠(7단계). 침대 둘레에는 구조물을 짓지 못하므로 다른 것과 겹치지 않는다.
-    if (bedDistance(p.x, p.z) <= INTERACT.reach && !run.current.exp.target(p.x, p.z)) { askSleep(); return; }
-    const st = structureTarget(p);
+    if (!inside && bedDistance(p.x, p.z) <= INTERACT.reach && !run.current.exp.target(p.x, p.z)) { askSleep(); return; }
+    const st = inside ? null : structureTarget(p);
     if (st) {
       if (st.action === 'open') { run.current.exp.cancel(); setStorage({ id: st.s.id, items: [...(st.s.items ?? [])] }); setPanel('storage'); }
       else if (st.action === 'climb') climb(st.s);
       else startRepair(st.s);
       return;
     }
+    // 9단계: 문(뒤질 곳보다 가까우면).
+    const dt = doorTarget(p);
+    if (dt) { doorAct(dt); return; }
     const r = run.current.exp.begin(p.x, p.z, workMul(p));
     if (r?.result === 'locked') {
       const key = r.target.loot.locked;
@@ -570,6 +597,79 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   }
   const interactRef = useRef(interact);
   interactRef.current = interact;
+
+  /**
+   * 손 닿는 문(9단계): 건물 안이면 실내 문(출입문은 나가기), 밖이면 들어갈 수 있는 건물의 출입문(잠겼으면 열쇠·사슬).
+   * 뒤질 곳이 더 가까우면 null(뒤지기가 먼저).
+   */
+  function doorTarget(p: Player): DoorTarget | null {
+    const r = run.current, it = r.indoors.active, lt = r.exp.target(p.x, p.z);
+    if (it) {
+      const t = it.doorTarget(p.x, p.z, r.exp.bag);
+      if (!t || (lt && lt.dist < t.dist)) return null;
+      return { it, door: t.door, action: t.action, outside: false };
+    }
+    const ext = exteriorDoorAt(p.x, p.z, INDOOR.reach);
+    if (!ext || (lt && lt.dist < ext.dist)) return null;
+    const ins = r.indoors.get(ext.building.id), d = ins.entrance;
+    const action: DoorAction = d.state === 'locked' ? (ins.actionFor(d, r.exp.bag, false) ?? 'locked') : 'enter';
+    return { it: ins, door: d, action, outside: true };
+  }
+  const doorTargetRef = useRef(doorTarget);
+  doorTargetRef.current = doorTarget;
+
+  /** 문 자리(세상 좌표): 바깥 출입문은 바깥 벽 앞, 실내 문은 그 문 가운데. */
+  function doorSpot(it: Interior, d: DoorRuntime, outside: boolean) {
+    return outside ? { x: it.def.door.x, z: it.def.door.z } : { x: it.def.ox + d.def.x, z: it.def.oz + d.def.z };
+  }
+
+  /** 문에 할 일을 한다(9단계). 열고 닫기는 바로, 열쇠·사슬은 시간이 걸린다(움직이면 그만둔다). */
+  function doorAct(t: DoorTarget) {
+    const r = run.current, p = player.current, d = t.door, name = d.def.name;
+    switch (t.action) {
+      case 'enter': beginTransition(t.it, true); return;
+      case 'exit': beginTransition(t.it, false); return;
+      case 'open': case 'close': {
+        const bodies = [{ x: p.x, z: p.z, r: PLAYER.radius }, ...t.it.horde.alive().map(z => ({ x: z.x, z: z.z, r: ZOMBIE_TYPES[z.kind].radius }))];
+        const res = t.it.toggle(d.def.id, bodies);
+        if (!res.ok) { if (res.reason) pushFeed(`${name}: ${res.reason}`, 'warn'); sound.play('deny'); return; }
+        sound.play(res.state === 'open' ? 'doorOpen' : 'doorClose');
+        const at = doorSpot(t.it, d, false);
+        t.it.horde.noise.emit('step', at.x, at.z, 1.3);
+        markDirty();
+        return;
+      }
+      case 'locked': {
+        sound.play('doorLocked');
+        const key = d.def.key;
+        pushFeed(`${name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, 'warn');
+        return;
+      }
+      case 'barred': sound.play('doorLocked'); pushFeed(`${name}: 바깥에서 단단히 막혀 열리지 않는다`, 'warn'); return;
+      case 'unlock': case 'force': {
+        if (t.action === 'force' && (!r.eq.weapon || gunOf(r.eq))) { pushFeed(`${name}: 사슬을 끊으려면 근접 무기를 들어야 한다`, 'warn'); sound.play('deny'); return; }
+        r.exp.cancel(); r.repair = null; r.using = null;
+        r.doorWork = { building: t.it.def.id, door: d.def.id, kind: t.action, t: 0, total: (t.action === 'force' ? INDOOR.forceTime : INDOOR.unlockTime) * workMul(p), noiseT: 0, outside: t.outside };
+        if (t.action === 'unlock') sound.play('unlock');
+        return;
+      }
+    }
+  }
+
+  /**
+   * 들어가거나 나간다(9단계): 출입문을 열고(닫혀 있었으면), 하던 일을 놓는다. 자리는 화면이 어두워진 사이에 옮긴다
+   * (장면 루프가 run.trans를 진행한다).
+   */
+  function beginTransition(it: Interior, entering: boolean) {
+    const r = run.current, d = it.entrance;
+    r.exp.cancel(); r.repair = null; r.using = null; r.doorWork = null;
+    if (build.current.on) toggleBuild(false);
+    if (d.state === 'closed') { d.state = 'open'; it.rebuild(); sound.play('doorOpen'); }
+    r.trans = { it, entering, t: 0, swapped: false };
+    triggerHeld.current = false;
+    attackPress.current = false;
+    touchAim.current = null;
+  }
 
   /** R(휴대폰은 수리 버튼): 창고·감시탑처럼 F로 다른 일을 하는 구조물을 고친다. */
   function repairAlt() {
@@ -661,7 +761,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     startReload(r.arm, g, mag, reserve, p);
     r.exp.cancel();
     sound.play('reloadStart');
-    r.horde.noise.emit('reload', p.x, p.z);
+    // 건물 안이면 그 건물 무리가 듣는다(9단계).
+    (r.indoors.active?.horde.noise ?? r.horde.noise).emit('reload', p.x, p.z);
   }
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
@@ -774,7 +875,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     el.setAttribute('aria-label', '폐허가 된 주택가를 내려다보는 3D 화면');
     host.appendChild(el);
     let scene: DeadZoneScene;
-    try { scene = new DeadZoneScene(el, world, LOOTABLES); }
+    try { scene = new DeadZoneScene(el, world, ALL_LOOTABLES); }
     catch { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); return; }
     sceneRef.current = scene;
     run.current.painter ??= new MapPainter(world, LOOTABLES, run.current.exp);
@@ -795,6 +896,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 화면 가장자리 어둠의 지난 세기(바뀔 때만 DOM을 건드린다). */
     let veil = -1;
     const hev: HordeEvent[] = [];
+    /**
+     * 9단계: 건물 안에 있을 때 바깥 무리가 낸 사건, 실내의 사건(따라온 좀비·두드림), 바깥 무리에 넘기는 플레이어 대역
+     * (문 앞에 서 있고, 보이지도 맞지도 않는다), 두드림 알림 간격.
+     */
+    const hevOut: HordeEvent[] = [];
+    const indEv: IndoorEvent[] = [];
+    const ghost: Player = { ...newPlayer(world), hidden: true };
+    let bangT = 0;
     /** 지도에 함께 그릴 것: 지은 구조물, 감시탑 위라면 살피는 반지름 안의 좀비. */
     let marks: { shelter: Shelter | null; version: number; list: NonNullable<MapExtras['structures']> } = { shelter: null, version: -1, list: [] };
     const mapExtras = (p: Player): MapExtras => {
@@ -938,7 +1047,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           break;
         case 'arrive': {
           hev.length = 0;
-          const made = horde.raid(SHELTER_CENTER, e.size, p.x, p.z, hev);
+          // 건물 안이면 바깥에서의 자리는 그 건물 문 앞이다(9단계).
+          const at = run.current.indoors.active?.def.door.stand ?? p;
+          const made = horde.raid(SHELTER_CENTER, e.size, at.x, at.z, hev);
           hev.forEach(onHorde);
           raids.plan.spawned = horde.alive().filter(z => z.raider).length;
           sound.play('alarm');
@@ -953,7 +1064,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const r = e.result;
           // 맵에 좀비가 꽉 차서 무리가 하나도 생기지 못했다: 조용히 끝낸다.
           if (!r.spawned) { pushFeed('습격 무리가 다른 곳으로 흩어졌다', 'info'); markDirty(); break; }
-          const gone = r.left ? horde.retreat(p.x, p.z) : 0;
+          const at = run.current.indoors.active?.def.door.stand ?? p;
+          const gone = r.left ? horde.retreat(at.x, at.z) : 0;
           const stats = `습격 무리 ${r.kills}마리 쓰러뜨림 · 무너진 구조물 ${r.broken}개`;
           setAlert({ id: Date.now(), text: r.held ? '습격을 막아냈다' : '해가 떴다 · 습격이 끝났다', sub: r.held ? stats : `${stats} · 남은 ${r.left}마리는 물러간다`, tone: 'calm' });
           pushFeed(r.held ? `습격을 막아냈다 · ${stats}` : `해가 떴다 · 남은 무리가 물러간다${gone ? ` (${gone}마리는 사라졌다)` : ''}`, r.held ? 'kill' : 'info');
@@ -1061,6 +1173,19 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           break;
         }
         case 'structureHit': {
+          // 9단계: 건물 안의 닫힌 문을 좀비가 두드린다. 다 상하면 부서져 늘 열린다.
+          if (e.id.startsWith(DOOR_PREFIX)) {
+            const it = run.current.indoors.active, d = it?.doorById(e.id);
+            if (!it || !d) break;
+            markDirty();
+            scene.structureHitFx(e.id, e.x, e.zz, Math.atan2(e.x - e.z.x, e.zz - e.z.z), e.destroyed);
+            const dist = Math.hypot(e.x - p.x, e.zz - p.z);
+            if (e.destroyed) {
+              sound.play(d.def.glass ? 'glass' : 'collapse');
+              pushFeed(`${d.def.name}${subjectParticle(d.def.name)} 부서졌다`, 'danger');
+            } else if (dist <= HEAR_NEAR) sound.play('bash', { rate: 0.9 + Math.random() * 0.2 });
+            break;
+          }
           // 좀비가 구조물을 쳤다(6단계): 나뭇조각, 소리(가까우면 크게), 처음 맞을 때와 무너질 때 알림.
           const s = run.current.shelter.get(e.id);
           if (!s) break;
@@ -1085,6 +1210,26 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           }
           break;
         }
+      }
+    };
+
+    /** 건물 안의 사건(9단계): 따라 들어온 좀비, 출입문을 두드리는 소리, 출입문이 부서졌다. */
+    const onIndoor = (e: IndoorEvent) => {
+      switch (e.type) {
+        case 'followed':
+          zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', null);
+          pushFeed('따라오던 놈이 문으로 들어왔다', 'danger');
+          markDirty();
+          break;
+        case 'bang':
+          sound.play('bash', { rate: 0.85 + Math.random() * 0.2 });
+          if (bangT <= 0) { pushFeed(`무언가 ${e.door.def.name}${objectParticle(e.door.def.name)} 두드린다`, 'warn'); bangT = 10; }
+          break;
+        case 'doorBroken':
+          sound.play(e.door.def.glass ? 'glass' : 'collapse');
+          pushFeed(`${e.door.def.name}${subjectParticle(e.door.def.name)} 부서졌다 · 놈들이 들어온다`, 'danger');
+          markDirty();
+          break;
       }
     };
 
@@ -1117,7 +1262,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * 쏠 방향은 휴대폰에서 끌어 정한 쪽, 마우스 조준점, 둘 다 없으면 사거리 안에서 보이는 가장 가까운 좀비 쪽.
      */
     const gunFrame = (p: Player, gun: GunSpec, aim: { x: number; z: number } | null, dt: number, ready: boolean) => {
-      const r = run.current, { exp, horde, eq, arm } = r;
+      const r = run.current, { exp, eq, arm } = r;
+      // 건물 안이면 그 건물의 무리를 쏜다(9단계).
+      const inside = r.indoors.active, horde = inside ? inside.horde : r.horde, seeNav = inside ? inside.nav : nav;
       dryT = Math.max(0, dryT - dt);
       shotQueue = Math.max(0, shotQueue - dt);
       if (arm.reload && (p.dead || p.asleep)) cancelReload(arm);
@@ -1154,7 +1301,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const targets = horde.alive().map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius }));
       const dir = pressAim ?? touchAim.current
         ?? (aim && Math.hypot(aim.x - p.x, aim.z - p.z) > PLAYER.aimDeadzone ? Math.atan2(aim.x - p.x, aim.z - p.z)
-          : gunAutoAim(p, gun, targets, tg => nav.seeLine(p.x, p.z, tg.x, tg.z)));
+          : gunAutoAim(p, gun, targets, tg => seeNav.seeLine(p.x, p.z, tg.x, tg.z)));
       p.facing = dir;
       p.firing = Math.max(gun.fireDelay, 0.35);
       exp.cancel();
@@ -1165,6 +1312,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       hev.forEach(onHorde);
       shooting = false;
       scene.shotFx(p.x, p.z, p.perch, gun.id, shot.traces, dir);
+      // 실내 총소리는 문밖으로 샌다(9단계): 문 앞에서 건물마다의 배율로 작게. 바깥 좀비가 문 앞으로 살피러 온다.
+      if (inside) r.horde.noise.emit(gun.noise, inside.def.door.stand.x, inside.def.door.stand.z, inside.def.leak * INDOOR.leak);
       sound.play(gun.id, { rate: 0.94 + Math.random() * 0.12 });
       if (!prefersReducedMotion()) scene.shake(gun.id === 'shotgun' ? 0.2 : gun.id === 'rifle' ? 0.05 : 0.08);
       haptic(gun.id === 'shotgun' ? 35 : 12);
@@ -1184,9 +1333,45 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const light = lightAt(clock.current.game);
       scene.setDaylight(light);
       horde.night = light.dark;
+      for (const inside of run.current.indoors.list.values()) inside.horde.night = light.dark;
       const v = Math.round(light.dark * 100) / 100;
       if (v !== veil && nightVeil.current) { veil = v; nightVeil.current.style.opacity = String(v); }
       if (live.current) {
+        // 드나들기(9단계): 문이 열리고 화면이 어두워진 사이에 자리를 옮기고, 밝아지면 등 뒤로 문을 닫는다.
+        const tr = run.current.trans;
+        if (tr) {
+          // 쓰러지면 그 자리에서 그만둔다(stepTransition): 쓰러진 몸을 문 너머로 옮기지 않는다.
+          const st = stepTransition(tr, dt, p.dead);
+          if (st.swap) {
+            const ind = run.current.indoors;
+            if (tr.entering) {
+              const first = !tr.it.populated;
+              hev.length = 0;
+              ind.enter(tr.it.def.id, p, light.dark, hev);
+              scene.setInterior(tr.it.def);
+              pushFeed(`${tr.it.def.name}에 들어왔다${first && light.dark > 0.5 ? ' · 밤이라 안이 더 어둡다' : ''}`, 'info');
+            } else {
+              ind.exit(p);
+              scene.setInterior(null);
+              pushFeed('밖으로 나왔다', 'info');
+            }
+            markDirty();
+          }
+          if (st.done) {
+            run.current.trans = null;
+            if (!st.cancelled) {
+              const before = tr.it.entrance.state;
+              tr.it.closeBehind();
+              // 옮길 때 적은 저장에는 출입문이 열려 있다: 닫았으면 다시 적는다(다음 저장까지 열린 문으로 남지 않게).
+              if (before !== tr.it.entrance.state) { sound.play('doorClose'); markDirty(); }
+            }
+          }
+          if (fadeVeil.current) fadeVeil.current.style.opacity = String(st.fade);
+        }
+        const frozen = !!run.current.trans;
+        // 지금 있는 곳(9단계): 건물 안이면 그 건물의 충돌·길찾기·무리, 밖이면 바깥 것.
+        const inside = run.current.indoors.active;
+        const H = inside ? inside.horde : horde, G = inside ? inside.grid : grid, W = inside ? inside.world : world;
         // 맞힌 순간: 아주 잠깐 세상을 멈춘다(그림은 계속 그린다).
         const sim = hitStop > 0 ? 0 : dt;
         hitStop = Math.max(0, hitStop - dt);
@@ -1195,16 +1380,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const k = keyboardMove(pressed);
         const m = latch.update(k.x, k.y, dt);
         const s = stick.current;
-        const input = { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim };
+        const input = frozen ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim };
+        if (frozen) attackPress.current = false;
         const moving = Math.hypot(input.moveX, input.moveY) > 0.1;
         // 휘두를 방향: 마우스 조준점(몸 위를 가리키면 무시), 없으면(휴대폰·키보드만) 가까운 좀비 쪽.
-        const swingDir = () => swingDirection(p, aim, horde.zombies.filter(z => z.state !== 'dead').map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius })));
+        const swingDir = () => swingDirection(p, aim, H.zombies.filter(z => z.state !== 'dead').map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius })));
         const eqNow = run.current.eq, gun = gunOf(eqNow);
         // 무기를 꺼내 드는 동작(8단계): 다 꺼내야 휘두르거나 쏜다.
         run.current.draw = Math.min(1, run.current.draw + sim / COMBAT.drawTime);
         const ready = run.current.draw >= 1;
         if (gun) {
-          gunFrame(p, gun, aim, sim, ready);
+          gunFrame(p, gun, aim, sim, ready && !frozen);
         } else if (attackPress.current) {
           attackPress.current = false;
           // 휘두르면 뒤지던 것은 그만둔다. 숨이 모자라면 휘두르지 않고 알리기만 한다.
@@ -1219,9 +1405,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const ta = touchAim.current;
         if (ta !== null && !input.aim) input.aim = { x: p.x + Math.sin(ta) * 4, z: p.z + Math.cos(ta) * 4 };
         // 긴 프레임은 잘게 나눠 진행한다(벽을 뚫지 않게). 지은 구조물도 막는다(출입문은 지나간다).
-        const blockers = run.current.shelter.playerGrid;
+        const blockers = inside ? inside.playerGrid : run.current.shelter.playerGrid;
         let left = sim;
-        while (left > 1e-4) { const h = Math.min(left, MAX_STEP); step(p, input, h, grid, world, CAMERA.yaw, blockers); left -= h; }
+        while (left > 1e-4) { const h = Math.min(left, MAX_STEP); step(p, input, h, G, W, CAMERA.yaw, blockers); left -= h; }
         const swung = updateSwing(p, sim, swingDir);
         if (swung === 'tired') onTired();
         if (swung === 'next') addFatigue(p, FATIGUE.swing);
@@ -1232,7 +1418,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           scene.swingFx(p.x, p.z, p.swing.dir, w.range + 0.3, w.style === 'sweep' ? 1.35 : w.style === 'stab' ? 0.4 : 1);
           hitSound = w.style === 'sweep' ? { hit: 'hitHeavy', kill: 'kill' } : w.style === 'stab' ? { hit: 'hitStab', kill: 'kill' } : { hit: 'hit', kill: 'kill' };
           hev.length = 0;
-          const hits = horde.strike(p, w, p.swing.dir, hev);
+          const hits = H.strike(p, w, p.swing.dir, hev);
           hev.forEach(onHorde);
           hitSound = { hit: 'hit', kill: 'kill' };
           // 맞힌 휘두르기마다 무기가 닳는다(맨주먹은 닳지 않는다).
@@ -1242,17 +1428,31 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         stepT -= sim; searchT -= sim;
         if (!p.dead && moving && stepT <= 0) {
           const kind = p.running ? 'run' : 'step';
-          horde.noise.emit(kind, p.x, p.z);
+          H.noise.emit(kind, p.x, p.z);
           stepT = NOISE[kind].every;
         }
-        if (exp.search && searchT <= 0) { horde.noise.emit('search', p.x, p.z); searchT = NOISE.search.every; }
+        if (exp.search && searchT <= 0) { H.noise.emit('search', p.x, p.z); searchT = NOISE.search.every; }
 
         const ev = p.dead ? null : exp.tick(sim, p.x, p.z, moving);
         if (ev) onEvent(ev);
 
         hev.length = 0;
-        horde.update(sim, p, hev);
+        H.update(sim, p, hev);
         hev.forEach(onHorde);
+        if (inside) {
+          // 9단계: 건물 안에 있는 동안 바깥 무리는 문 앞의 대역을 두고 돈다(보이지 않으니 쫓지 못하고, 새어 나간 소리만
+          // 듣는다). 습격 무리는 쉘터를 그대로 친다. 문 앞까지 온 놈은 문을 두드리거나(닫힘) 따라 들어온다(열림·부서짐).
+          const stand = inside.def.door.stand;
+          Object.assign(ghost, { x: stand.x, z: stand.z, vx: 0, vz: 0, dead: false, health: PLAYER.maxHealth, invuln: 0, perch: 0 });
+          hevOut.length = 0;
+          horde.update(sim, ghost, hevOut);
+          for (const e of hevOut) if (e.type === 'removed' || e.type === 'drop' || e.type === 'structureHit') onHorde(e);
+          hevOut.length = 0; indEv.length = 0;
+          bangT = Math.max(0, bangT - sim);
+          inside.pressure(sim, horde, p, hevOut, indEv);
+          for (const e of hevOut) if (e.type === 'removed') scene.clearCorpse(e.z.id);
+          for (const e of indEv) onIndoor(e);
+        }
         const shelter = run.current.shelter;
         if (build.current.on) buildFrame(p, aim, sim);
 
@@ -1301,6 +1501,48 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           }
         }
 
+        // 문에 하는 일(9단계): 열쇠로 열기·사슬 끊기. 움직이거나 맞거나 휘두르거나 쏘면 그만둔다. 사슬을 끊는 동안은
+        // 쇳소리가 둘레(바깥 문이면 바깥 무리, 실내 문이면 그 건물 무리)에 들린다.
+        const dw = run.current.doorWork;
+        if (dw) {
+          const owner = run.current.indoors.get(dw.building), d = owner.doors.get(dw.door);
+          // 사슬은 근접 무기로만 끊는다: 하는 사이 총·맨손으로 바꾸면 그만둔다.
+          const lostTool = dw.kind === 'force' && (!run.current.eq.weapon || !!gunOf(run.current.eq));
+          if (!d || p.dead || moving || hurtNow || p.swing || p.firing > 0 || d.state !== 'locked' || lostTool) {
+            run.current.doorWork = null;
+            if (d && !p.dead && d.state === 'locked') pushFeed(`${d.def.name}: 그만두었다`, 'info');
+          } else {
+            dw.t += sim;
+            const at = dw.outside ? owner.def.door : { x: owner.def.ox + d.def.x, z: owner.def.oz + d.def.z };
+            const bus = dw.outside ? horde.noise : owner.horde.noise;
+            if (dw.kind === 'force' && (dw.noiseT -= sim) <= 0) {
+              dw.noiseT = INDOOR.forceNoiseEvery;
+              sound.play('force', { rate: 0.9 + Math.random() * 0.2 });
+              bus.emit('hit', at.x, at.z, 1.2);
+            }
+            if (dw.t >= dw.total) {
+              run.current.doorWork = null;
+              if (dw.kind === 'unlock') {
+                const key = d.def.key;
+                if (owner.unlock(dw.door, exp.bag)) {
+                  sound.play('doorOpen');
+                  pushFeed(`${d.def.name}${objectParticle(d.def.name)} 열었다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 자물쇠에 꽂아 두었다` : ''}`, 'item');
+                  setBag([...exp.bag]);
+                  pruneQuick(run.current.quick, exp.bag, run.current.eq);
+                  markDirty();
+                }
+              } else if (owner.force(dw.door)) {
+                sound.play('collapse');
+                bus.emit('hit', at.x, at.z, 1.6);
+                pushFeed(`사슬을 끊었다 · ${d.def.name}${subjectParticle(d.def.name)} 열렸다`, 'item');
+                const broke = wearWeapon(run.current.eq);
+                if (broke) onBreak(broke.item, broke.wear.mag ?? 0);
+                markDirty();
+              }
+            }
+          }
+        }
+
         // 고치거나 다시 짓는 중(6단계): 움직이거나 맞거나 휘두르면 그만둔다. 다 되면 그때 재료를 뺀다.
         const rp = run.current.repair;
         if (rp) {
@@ -1338,7 +1580,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         moanT -= sim;
         if (moanT <= 0) {
           moanT = 3 + Math.random() * 4;
-          const near = horde.zombies.filter(z => z.state !== 'dead' && Math.hypot(z.x - p.x, z.z - p.z) < HEAR_FAR);
+          const near = H.zombies.filter(z => z.state !== 'dead' && Math.hypot(z.x - p.x, z.z - p.z) < HEAR_FAR);
           const z = near[Math.floor(Math.random() * near.length)];
           if (z) zombieSound(z, z.kind === 'runner' ? 'shriekFar' : 'groan', 'groanFar');
         }
@@ -1356,11 +1598,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const using = run.current.using, { shelter } = run.current, rp = run.current.repair, b = build.current;
       scene.syncStructures(shelter.structures, shelter.version);
       // 6단계: 건설 모드·탑 위에서는 뒤질 곳을 고르지 않는다. 구조물(고치기·열기·오르기)이 더 가까우면 그것을.
-      const free = live.current && !exp.search && !using && !rp && !p.dead && !b.on && !p.asleep;
+      const dw = run.current.doorWork, inNow = run.current.indoors.active;
+      const free = live.current && !exp.search && !using && !rp && !p.dead && !b.on && !p.asleep && !dw && !run.current.trans;
       // 7단계: 침대에 손이 닿으면(뒤질 곳이 없을 때) 잠자기를 안내한다.
-      const bed = free && !p.perch && bedDistance(p.x, p.z) <= INTERACT.reach && !exp.target(p.x, p.z);
-      const st = free && !p.perch && !bed ? structureTargetRef.current(p) : null;
-      const target = free && !p.perch && !st && !bed ? exp.target(p.x, p.z) : null;
+      const bed = free && !inNow && !p.perch && bedDistance(p.x, p.z) <= INTERACT.reach && !exp.target(p.x, p.z);
+      const st = free && !inNow && !p.perch && !bed ? structureTargetRef.current(p) : null;
+      // 9단계: 문(뒤질 곳보다 가까우면).
+      const door = free && !p.perch && !bed && !st ? doorTargetRef.current(p) : null;
+      const target = free && !p.perch && !st && !bed && !door ? exp.target(p.x, p.z) : null;
       const busy = exp.search;
       const repairing = rp ? shelter.get(rp.id) ?? null : null;
       scene.setLootFocus(onScreen.current === 'play' ? (busy?.loot.id ?? target?.loot.id ?? null) : null);
@@ -1375,27 +1620,40 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           : action === 'climb' ? hp : `${hp} · ${cost}`;
         return { name: info.name, action, busy: isBusy, detail, alt: alt && plan.kind === 'repair' ? `수리 · ${cost}` : undefined };
       };
-      const key = using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
+      const doorPrompt = (t: DoorTarget): Prompt => {
+        const d = t.door, k = d.def.key;
+        const action: PromptAction = t.action === 'open' ? 'doorOpen' : t.action === 'close' ? 'doorClose' : t.action;
+        const detail = t.action === 'locked' && k ? `${ITEMS[k].name} 필요` : t.action === 'unlock' && k ? `${ITEMS[k].name} 사용`
+          : t.action === 'force' ? '근접 무기 · 소리가 크다' : t.action === 'enter' ? (d.state === 'broken' ? '문이 부서져 있다' : !t.it.populated && light.dark > 0.5 ? '밤이라 안이 더 위험하다' : undefined)
+          : t.action === 'exit' ? '바깥으로' : undefined;
+        return { name: t.outside ? `${t.it.def.name} · ${d.def.name}` : d.def.name, action, busy: false, detail };
+      };
+      const dwDoor = dw ? run.current.indoors.get(dw.building).doors.get(dw.door) ?? null : null;
+      const key = dw ? `dw:${dw.building}:${dw.door}:${dw.kind}` : using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
         : p.perch && !p.dead && live.current ? 'perch' : bed ? `bed:${fatigueLevel(p.fatigue)}:${Math.ceil(p.fatigue / 5)}` : st ? `s:${st.s.id}:${st.action}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
+        : door ? `d:${door.it.def.id}:${door.door.def.id}:${door.action}:${door.door.state}:${door.it.populated}:${light.dark > 0.5}`
         : target ? `t:${target.loot.id}:${target.action}` : '';
       if (key !== lastPrompt) {
         lastPrompt = key;
-        setPrompt(using ? { name: ITEMS[using.item].name, action: 'use', busy: true, verb: itemInfo(using.item).use?.verb }
+        setPrompt(dw && dwDoor ? { name: dwDoor.def.name, action: dw.kind, busy: true, verb: dw.kind === 'force' ? '사슬을 끊는' : '열쇠로 여는' }
+          : using ? { name: ITEMS[using.item].name, action: 'use', busy: true, verb: itemInfo(using.item).use?.verb }
           : busy ? { name: busy.loot.name, action: busy.action, busy: true }
           : repairing ? structurePrompt(repairing, rp!.kind, true, false)
           : key === 'perch' ? { name: STRUCTURES.watchtower.name, action: 'descend', busy: false }
           : bed ? { name: BED.name, action: 'sleep', busy: false, detail: `피로 ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}` }
           : st ? structurePrompt(st.s, st.action, false, st.alt)
+          : door ? doorPrompt(door)
           : target ? { name: target.loot.name, action: target.action, busy: false } : null);
       }
-      const doing = using ?? busy ?? rp;
+      const doing = dw ?? using ?? busy ?? rp;
       if (progress.current) progress.current.style.transform = `scaleX(${doing ? Math.min(1, doing.t / doing.total) : 0})`;
 
       // 총을 든 모습(8단계)과 휴대폰 조준선(끌어서 정한 방향 앞의 바닥 표시).
       const arm = run.current.arm, heldGun = gunOf(run.current.eq);
       const ta = touchAim.current;
       const shownAim = b.on ? null : aim ?? (ta !== null && heldGun ? { x: p.x + Math.sin(ta) * Math.min(7, heldGun.range * 0.6), z: p.z + Math.cos(ta) * Math.min(7, heldGun.range * 0.6) } : null);
-      scene.render(p, shownAim, dt, horde.zombies, b.on, { gun: heldGun?.id ?? null, kick: arm.kick, reload: arm.reload ? arm.reload.t / arm.reload.total : -1, draw: run.current.draw });
+      scene.syncDoors(run.current.indoors);
+      scene.render(p, shownAim, dt, inNow ? inNow.horde.zombies : horde.zombies, b.on, { gun: heldGun?.id ?? null, kick: arm.kick, reload: arm.reload ? arm.reload.t / arm.reload.total : -1, draw: run.current.draw });
       if (reloadBar.current) reloadBar.current.style.transform = `scaleX(${arm.reload ? Math.min(1, arm.reload.t / arm.reload.total) : 0})`;
       // 잠 진행 막대(7단계): 잠든 시각부터 깰 시각까지.
       const slp = run.current.sleep;
@@ -1412,7 +1670,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (c.width !== px) { c.width = px; c.height = px; }
           const ctx = c.getContext('2d');
           // 감시탑 위에서는 두 배 넓게, 살피는 반지름 안의 좀비를 붉은 점으로(6단계).
-          if (ctx) painter.draw(ctx, size, dpr, p, MAP.miniRadius * (p.perch ? 2 : 1), p, false, mapExtras(p));
+          // 9단계: 건물 안이면 그 건물의 평면도.
+          if (ctx) { if (inNow) drawInterior(ctx, size, dpr, inNow, exp, p, false); else painter.draw(ctx, size, dpr, p, MAP.miniRadius * (p.perch ? 2 : 1), p, false, mapExtras(p)); }
         }
       }
 
@@ -1423,8 +1682,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const zone = zoneAt(p.x, p.z);
         // 개발 서버에서만(운영 빌드에서는 코드째 빠진다): 자동 확인 스크립트가 읽는 살아 있는 수와
         // 가장 가까운 좀비의 종류·상태·거리·체력, 그 좀비의 화면 위치.
+        const hereNow = run.current.indoors.active;
+        // 건물 안: 새로 들어선 방을 들른 곳으로 적는다(지도가 그 방을 밝힌다).
+        if (hereNow && live.current && hereNow.visit(p.x, p.z)) markDirty();
         if (import.meta.env.DEV) {
-          const alive = horde.alive();
+          const alive = (hereNow ? hereNow.horde : horde).alive();
+          // 9단계: 건물 안(건물 ID와 방), 들어간 건물의 문 상태, 장면의 컷어웨이·덮개.
+          el.dataset.indoor = hereNow ? `${hereNow.def.id} ${zone}` : '';
+          el.dataset.doors = hereNow ? [...hereNow.doors.values()].map(d => `${d.def.id}:${d.state}:${Math.ceil(d.hp)}`).join(' ') : '';
           el.dataset.zombies = String(alive.length);
           const nearest = alive.reduce<Zombie | null>((b, z) => (!b || Math.hypot(z.x - p.x, z.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? z : b), null);
           el.dataset.near = nearest ? `${nearest.kind} ${nearest.state} ${Math.hypot(nearest.x - p.x, nearest.z - p.z).toFixed(1)} ${nearest.health}` : '';
@@ -1440,7 +1705,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           // 6단계: 건설 모드 상태(build)와 화면 좌표 변환(scene)도 붙여 미리보기 자리·판정을 마우스로 확인한다.
           // 7단계: 잠(wake)과 습격도 스크립트가 부를 수 있게 붙인다.
           // 8단계: 퀵슬롯 고르기·재장전도 붙이고, 든 총의 탄창·예비 탄·재장전 중인지를 적는다.
-          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, store: store.current, clock: clock.current, visited: visited.current, build: build.current, scene, wake: wakeRef.current, selectQuick: selectQuickRef.current, reload: reloadRef.current };
+          (window as unknown as { __dz?: unknown }).__dz = { player: p, run: run.current, setBag, indoors: run.current.indoors, interior: () => scene.interiorDebug(), store: store.current, clock: clock.current, visited: visited.current, build: build.current, scene, wake: wakeRef.current, selectQuick: selectQuickRef.current, reload: reloadRef.current };
           const hg = gunOf(eq);
           el.dataset.gun = hg ? `${hg.id} ${eq.wear.mag ?? 0} ${countItem(exp.bag, hg.ammo)} ${run.current.arm.reload ? 1 : 0}` : '';
           el.dataset.weapon = `${eq.weapon ?? 'fists'} ${eq.wear.dur ?? '-'}`;
@@ -1460,7 +1725,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           setWatch(w => (w && w.count === next.count && w.raiders === next.raiders && w.nearest === next.nearest ? w : next));
         }
         if (live.current && !p.dead) {
-          if (exp.explore(p.x, p.z)) painter?.refreshFog();
+          if (!hereNow && exp.explore(p.x, p.z)) painter?.refreshFog();
           if (EXPLORE_ZONES.includes(zone) && !visited.current.has(zone)) {
             visited.current.add(zone);
             setVisitedList([...visited.current]);
@@ -1503,7 +1768,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
     if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
     r.player.asleep = !!sl;
-    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, arm: newFirearm(), draw: 1 };
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null };
     setSleeping(sl);
     setAlert(null);
     // 건설 모드·감시탑·창고는 닫힌 채 시작한다(구조물 그림은 다음 프레임에 쉘터에 맞춰 다시 짓는다).
@@ -1515,7 +1780,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const scene = sceneRef.current;
     scene?.resetRun();
     scene?.dress(heldOf(r.eq), !!r.eq.armor);
-    for (const l of LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
+    for (const l of ALL_LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
+    // 9단계: 건물 안에서 저장했으면 그 건물 안에서 이어 간다.
+    scene?.setInterior(r.indoors.active?.def ?? null);
+    if (fadeVeil.current) fadeVeil.current.style.opacity = '0';
     for (const d of r.exp.drops) { scene?.addLoot(d); scene?.setLoot(d.id, r.exp.status(d.id)); }
     setEquipment({ ...r.eq, wear: { ...r.eq.wear } });
     setQuickUi(quickUiOf(r.quick, r.exp.bag, r.eq));
@@ -1716,6 +1984,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }} />
       {/* 밤(7단계): 화면 가장자리가 어두워져 둘레만 보인다(세기는 프레임마다 시계에 맞춘다). */}
       <div ref={nightVeil} className="dz-night" aria-hidden="true" />
+      <div ref={fadeVeil} className="dz-fade" aria-hidden="true" />
       <div className="dz-film" aria-hidden="true" />
       {screen === 'play' && <div className="dz-hurt" key={hurtKey} data-low={low || undefined} data-hit={hurtKey > 0 || undefined} aria-hidden="true" />}
       {renderError && <p className="dz-error" role="alert">{renderError}</p>}
@@ -1764,7 +2033,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
           )}
-          <p className="dz-build">개발 8단계 시험판 · 동네에서 야구방망이·식칼과 총을 찾아 퀵슬롯에 올려 두세요. 총은 강하지만 소리가 커서 둘레의 좀비가 몰려옵니다. 밤에는 무리가 쉘터를 노립니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
+          <p className="dz-build">개발 9단계 시험판 · 집·약국·편의점·창고·사무실 문 앞에서 F(휴대폰은 상호작용 버튼)로 들어가 뒤져 보세요. 잠긴 문의 열쇠는 다른 건물에 있습니다. 총은 강하지만 소리가 커서 둘레의 좀비가 몰려옵니다. 밤에는 무리가 쉘터를 노립니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
         </section>
       )}
 
@@ -1814,10 +2083,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
           {/* 감시탑 위에서는 감시 패널이 내려가기를 안내하니 프롬프트를 겹쳐 띄우지 않는다. */}
           {prompt && !over && !building && !watch && !sleeping && (
-            <div className="dz-prompt" data-action={prompt.action} data-busy={prompt.busy || undefined} role="status">
+            <div className="dz-prompt" data-action={prompt.action} data-busy={prompt.busy || undefined} data-coarse={coarse || undefined} role="status">
               {/* 가방에서 고른 것을 쓰는 중이면 F로 할 일이 없으니 키 표시 대신 그 분류 기호를 둔다. */}
               {prompt.action === 'use' ? <kbd><BackpackIcon size={14} weight="bold" aria-hidden="true" /></kbd>
-                : !coarse && <kbd>{prompt.action === 'locked' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
+                : !coarse && <kbd>{prompt.action === 'locked' || prompt.action === 'barred' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
               <span>
                 <b>{prompt.busy ? `${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…` : ACTION_LABEL[prompt.action]}</b> · {prompt.name}
                 {prompt.detail && <small> · {prompt.detail}</small>}
@@ -1921,8 +2190,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           )}
           {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} quick={quickUi.map(q => q.item)} actions={bagActions} onClose={() => setPanel(null)} />}
           {panel === 'map' && (
-            <MapDialog draw={(ctx, size, dpr) => { const p = player.current; run.current.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, world.half * 1.45, p, true); }}
-              visited={visitedList} searched={searched} total={SEARCHABLE} onClose={() => setPanel(null)} />
+            <MapDialog draw={(ctx, size, dpr) => {
+              const p = player.current, inside = run.current.indoors.active;
+              if (inside) drawInterior(ctx, size, dpr, inside, run.current.exp, p, true);
+              else run.current.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, world.half * 1.45, p, true);
+            }}
+              visited={visitedList} searched={searched} total={SEARCHABLE_ALL} onClose={() => setPanel(null)} />
           )}
           {panel === 'note' && note && <NoteDialog note={note} onClose={() => setPanel(null)} />}
           {over && !confirm && <DeathDialog {...over} lastSave={saveStatus.at} onLoad={() => void continueLatest()} onRestart={askNew} onQuit={toMenu} />}
@@ -2169,8 +2442,11 @@ function AmmoPanel({ gun, bar }: { gun: GunUi; bar: React.RefObject<HTMLSpanElem
 }
 
 interface TouchInteract { label: string; icon: TouchIcon; onPress: () => void }
-type TouchIcon = 'hand' | 'note' | 'lock' | 'tool' | 'box' | 'ladder' | 'bed';
-const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = { read: 'note', locked: 'lock', repair: 'tool', rebuild: 'tool', open: 'box', climb: 'ladder', descend: 'ladder', sleep: 'bed' };
+type TouchIcon = 'hand' | 'note' | 'lock' | 'tool' | 'box' | 'ladder' | 'bed' | 'door';
+const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = {
+  read: 'note', locked: 'lock', repair: 'tool', rebuild: 'tool', open: 'box', climb: 'ladder', descend: 'ladder', sleep: 'bed',
+  enter: 'door', exit: 'door', doorOpen: 'door', doorClose: 'door', unlock: 'lock', force: 'tool', barred: 'lock',
+};
 /** 건설 모드의 휴대폰 버튼: 설치(철거), 돌리기, 닫기. ok가 아니면 설치 버튼을 흐리게(누르면 왜 안 되는지 알린다). */
 interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () => void; ok: boolean; demolish: boolean }
 
@@ -2232,7 +2508,7 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, interac
     setKnob({ x: dx, y: dy });
   };
   const release = () => { stick.current = { x: 0, y: 0 }; setKnob({ x: 0, y: 0 }); };
-  const Icon = { note: NoteIcon, lock: LockIcon, tool: WrenchIcon, box: WarehouseIcon, ladder: LadderIcon, hand: HandGrabbingIcon, bed: BedIcon }[interact?.icon ?? 'hand'];
+  const Icon = { note: NoteIcon, lock: LockIcon, tool: WrenchIcon, box: WarehouseIcon, ladder: LadderIcon, hand: HandGrabbingIcon, bed: BedIcon, door: DoorIcon }[interact?.icon ?? 'hand'];
   return (
     <div className="dz-touch" data-build={build ? '' : undefined}>
       <div ref={base} className="dz-stick" role="presentation"

@@ -1,5 +1,7 @@
 import { CAMERA } from './config';
 import type { Expedition } from './explore';
+import type { Interior } from './indoor';
+import { roomAt, WALL, wallSpans } from './interiors';
 import type { Lootable } from './loot';
 import type { World } from './world';
 
@@ -53,9 +55,13 @@ export const MAP_LABELS: { name: string; x: number; z: number }[] = [
   { name: '물탱크 탑', x: -34, z: -38 },
   { name: '편의점', x: 26, z: -30 },
   { name: '남동 주택가', x: 26, z: 26 },
+  // 9단계: 들어갈 수 있는 건물(출입문 쪽에 이름을 쓴다).
+  { name: '약국', x: 33, z: 17 },
+  { name: '자재 창고', x: 44, z: -25 },
+  { name: '사무실', x: 12, z: -41 },
 ];
 
-const BUILDINGS = new Set(['house', 'store', 'shed', 'tower']);
+const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office']);
 
 export class MapPainter {
   private readonly base: HTMLCanvasElement;
@@ -191,4 +197,74 @@ export class MapPainter {
     ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = '#1b1a14'; ctx.stroke();
     ctx.restore();
   }
+}
+
+/**
+ * 건물 안의 지도(9단계): 들른 방은 밝게, 아직 들르지 않은 방은 어둡게. 벽, 문(열림·닫힘·잠김·부서짐 색),
+ * 들른 방의 뒤질 곳, 플레이어. 바깥 지도처럼 카메라 방향으로 돌려 화면과 같은 쪽이 위다.
+ */
+const DOOR_COLOR = { open: '#8fae7a', broken: '#8fae7a', closed: '#c9a46a', locked: '#d0533b' } as const;
+
+export function drawInterior(ctx: CanvasRenderingContext2D, size: number, dpr: number, it: Interior, exp: Expedition, player: { x: number; z: number; facing: number }, labels: boolean) {
+  const b = it.def, radius = Math.max(b.w, b.d) / 2 + (labels ? 2 : 1.2);
+  const s = (size / 2 / radius) * dpr, cos = Math.cos(CAMERA.yaw), sin = Math.sin(CAMERA.yaw), mid = (size / 2) * dpr;
+  const center = labels ? { x: b.ox, z: b.oz } : { x: player.x, z: player.z };
+  const toScreen = (x: number, z: number) => {
+    const dx = x - center.x, dz = z - center.z;
+    return { x: mid + s * (dx * cos - dz * sin), y: mid + s * (dx * sin + dz * cos) };
+  };
+  const quad = (x0: number, z0: number, x1: number, z1: number) => {
+    const pts = [toScreen(x0, z0), toScreen(x1, z0), toScreen(x1, z1), toScreen(x0, z1)];
+    ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath();
+  };
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = COLORS.fog;
+  ctx.fillRect(0, 0, size * dpr, size * dpr);
+  for (const r of b.rooms) {
+    if (r.zone) continue;
+    ctx.fillStyle = it.seen.has(r.id) ? '#4a4b44' : '#24251f';
+    for (const [x0, z0, x1, z1] of r.rects) { quad(b.ox + x0, b.oz + z0, b.ox + x1, b.oz + z1); ctx.fill(); }
+  }
+  ctx.fillStyle = '#b9b4a6';
+  for (const w of b.walls) {
+    const horizontal = w.z0 === w.z1;
+    for (const [a0, a1] of wallSpans(w)) {
+      if (horizontal) quad(b.ox + a0, b.oz + w.z0 - WALL.t, b.ox + a1, b.oz + w.z0 + WALL.t);
+      else quad(b.ox + w.x0 - WALL.t, b.oz + a0, b.ox + w.x0 + WALL.t, b.oz + a1);
+      ctx.fill();
+    }
+  }
+  for (const d of it.doors.values()) {
+    const x = b.ox + d.def.x, z = b.oz + d.def.z, hw = d.def.w / 2, t = WALL.t * 1.4;
+    ctx.fillStyle = DOOR_COLOR[d.state];
+    if (d.def.axis === 'x') quad(x - hw, z - t, x + hw, z + t); else quad(x - t, z - hw, x + t, z + hw);
+    ctx.fill();
+  }
+  for (const l of b.loot) {
+    const r = roomAt(b, l.x, l.z, false);
+    if (!r || !it.seen.has(r.id)) continue;
+    const p = toScreen(l.x, l.z), status = exp.status(l.id), rr = (labels ? 4 : 3) * dpr;
+    ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+    if (status === 'empty') { ctx.strokeStyle = COLORS.empty; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); }
+    else { ctx.fillStyle = COLORS.loot; ctx.fill(); ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1 * dpr; ctx.stroke(); }
+  }
+  if (labels) {
+    ctx.font = `700 ${12 * dpr}px Pretendard, system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const r of b.rooms) {
+      if (r.zone || !it.seen.has(r.id)) continue;
+      const [x0, z0, x1, z1] = r.rects[0], p = toScreen(b.ox + (x0 + x1) / 2, b.oz + (z0 + z1) / 2);
+      ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(14,15,13,.85)'; ctx.strokeText(r.name, p.x, p.y);
+      ctx.fillStyle = '#e4e1d6'; ctx.fillText(r.name, p.x, p.y);
+    }
+  }
+  const p = toScreen(player.x, player.z);
+  const a = Math.atan2(Math.sin(player.facing) * sin + Math.cos(player.facing) * cos, Math.sin(player.facing) * cos - Math.cos(player.facing) * sin);
+  const L = (labels ? 9 : 7) * dpr;
+  ctx.save();
+  ctx.translate(p.x, p.y); ctx.rotate(a);
+  ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(-L * 0.7, L * 0.62); ctx.lineTo(-L * 0.35, 0); ctx.lineTo(-L * 0.7, -L * 0.62); ctx.closePath();
+  ctx.fillStyle = COLORS.player; ctx.fill();
+  ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = '#1b1a14'; ctx.stroke();
+  ctx.restore();
 }

@@ -17,6 +17,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/guns.ts';
   export * from './src/games/dead-zone/quickslots.ts';
   export * from './src/games/dead-zone/save.ts';
+  export { Indoors } from './src/games/dead-zone/indoor.ts';
   export * from './src/games/dead-zone/shelter.ts';
   export * from './src/games/dead-zone/raid.ts';
   export { TABLES, LOOTABLES, rollTable } from './src/games/dead-zone/loot.ts';
@@ -450,14 +451,14 @@ function savedRun() {
   const horde = new G.Horde(world, grid, nav, 11);
   const shelter = new G.Shelter(nav);
   const quick = ['pistol', 'bat', 'water'];
-  const data = G.makeSave({ seed: 11, player, bag: exp.bag, eq, quick, exp, horde, shelter, played: 40, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(11) }, 1000);
+  const data = G.makeSave({ seed: 11, player, bag: exp.bag, eq, quick, exp, horde, shelter, played: 40, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(11), indoors: new G.Indoors(world, horde, 11) }, 1000);
   return { data, quick };
 }
 
 test('save v4: quick slots, held gun magazine, durability and ammo come back after a refresh', () => {
   const { data } = savedRun();
-  assert.equal(data.version, 4);
-  assert.equal(G.SAVE_VERSION, 4);
+  assert.equal(data.version, G.SAVE_VERSION);
+  assert.equal(G.SAVE_VERSION, 5, '9단계: 건물 안까지 적는 v5');
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
   const back = G.restoreRun(parsed.data, world, grid, nav);
@@ -486,7 +487,7 @@ test('a v3 save (phase 7) comes up with the crowbar in slot 1 and fresh weapons'
   v3.bag = v3.bag.map(s => (s ? { item: s.item, n: s.n } : s));
   const up = G.parseSave(v3);
   assert.ok(up.ok && up.migrated);
-  assert.equal(up.data.version, 4);
+  assert.equal(up.data.version, G.SAVE_VERSION);
   assert.deepEqual(up.data.quick, ['crowbar', null, null]);
   assert.deepEqual(up.data.equipment.wear, {});
 });

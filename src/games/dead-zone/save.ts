@@ -1,12 +1,13 @@
 import { z } from 'zod';
-import { DAY, FATIGUE, INTERACT, PLAYER } from './config';
+import { DAY, FATIGUE, INDOOR, INTERACT, PLAYER } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
 import { Expedition, type Bag } from './explore';
 import { Horde } from './horde';
 import { GUNS } from './guns';
 import { applyEquipment, maxDurability, type Equipment } from './inventory';
 import { ITEMS, itemInfo, wearOf, type ItemId, type Wear } from './items';
-import { LOOTABLES } from './loot';
+import { Indoors } from './indoor';
+import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
 import type { NavGrid } from './nav';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
@@ -28,16 +29,20 @@ import { zoneAt } from './zones';
  * 버전 기록: 1 = 5단계(쉘터 칸은 늘 비어 있었다). 2 = 6단계(쉘터 구조물과 창고, 습격 시계).
  * 3 = 7단계(게임 시계·피로·잠·밤 습격. 6단계의 습격 시계 raidIn은 없앴다).
  * 4 = 8단계(퀵슬롯 세 칸, 든 무기와 가방·상자·창고의 무기마다 내구도·탄창의 탄).
+ * 5 = 9단계(건물 안: 들어가 있는 건물과 실내 자리·방향, 건물마다 문 상태·내구도, 처음 세운 좀비와 그 상태, 들른 방.
+ *     건물 안의 뒤질 곳은 바깥 것과 같은 containers에 ID로 적고, 건물 안에 떨어진 것은 drops에 실내 좌표로 적는다).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
 const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.hasOwn(ITEMS, id);
 const finite = z.number().refine(Number.isFinite, '숫자가 아니다');
 const coord = finite.refine(v => Math.abs(v) <= 80, '맵 밖');
+/** 바깥 맵(±80) 또는 어느 건물 실내(9단계)의 자리. 두 축을 함께 본다. */
+const inWorld = (p: { x: number; z: number }) => (Math.abs(p.x) <= 80 && Math.abs(p.z) <= 80) || !!buildingAt(p.x, p.z);
 const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId);
 /**
  * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
@@ -59,14 +64,36 @@ const slot = pile.refine(s => isItem(s.item) && s.n <= ITEMS[s.item].stack, '한
 const status = z.enum(['closed', 'open', 'empty']);
 const equipOf = (which: 'weapon' | 'armor') => itemId.refine(id => isItem(id) && itemInfo(id).equip?.slot === which, '그 칸에 낄 수 없다').nullable();
 
-const zombie = z.object({
+const zombieFields = {
   id: z.number().int().min(1).max(1e9),
   kind: z.enum(['walker', 'runner']),
-  x: coord, z: coord, facing: finite,
+  facing: finite,
   health: z.number().min(1),
-  home: z.object({ x: coord, z: coord, r: z.number().min(0).max(30) }),
   /** 쉘터 습격 무리(6단계). 없으면 평소 좀비. */
   raider: z.boolean().optional(),
+};
+const zombie = z.object({ ...zombieFields, x: coord, z: coord, home: z.object({ x: coord, z: coord, r: z.number().min(0).max(30) }) });
+const fitsHealth = (zz: { kind: string; health: number }) => Object.hasOwn(ZOMBIE_TYPES, zz.kind) && zz.health <= ZOMBIE_TYPES[zz.kind as keyof typeof ZOMBIE_TYPES].health;
+
+/**
+ * 건물 하나(9단계). 좀비·좀비의 집 자리는 그 건물 실내여야 한다(다른 건물이나 바깥 좌표면 잘못된 것).
+ */
+const buildingId = z.string().refine(isBuildingId, '알 수 없는 건물').transform(id => id as BuildingId);
+const doorState = z.enum(['open', 'closed', 'locked', 'broken'] satisfies [DoorState, ...DoorState[]]);
+const indoorZombie = z.object({ ...zombieFields, x: finite, z: finite, home: z.object({ x: finite, z: finite, r: z.number().min(0).max(30) }) });
+const buildingState = z.object({
+  id: buildingId,
+  populated: z.boolean(),
+  seen: z.array(z.string().max(32)).max(16),
+  nextId: z.number().int().min(1).max(1e9),
+  doors: z.array(z.object({ id: z.string().max(40), state: doorState, hp: z.number().min(0).max(10000) })).max(8),
+  zombies: z.array(indoorZombie).max(INDOOR.maxZombies),
+}).refine(b => b.zombies.every(zz => buildingAt(zz.x, zz.z)?.id === b.id && buildingAt(zz.home.x, zz.home.z)?.id === b.id && fitsHealth(zz)), '건물 좀비가 그 건물 밖에 있다');
+const indoorSchema = z.object({
+  inside: z.object({ id: buildingId, x: finite, z: finite, facing: finite }).nullable()
+    .refine(i => !i || buildingAt(i.x, i.z)?.id === i.id, '건물 안 자리가 맞지 않는다'),
+  buildings: z.array(buildingState).max(BUILDING_IDS.length)
+    .refine(list => new Set(list.map(b => b.id)).size === list.length, '건물이 겹친다'),
 });
 
 /**
@@ -127,8 +154,8 @@ export const saveSchema = z.object({
   /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
   quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({
-    containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean() })).max(200),
-    drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: coord, z: coord, own: z.boolean(), status, items: z.array(pile).max(40) })).max(INTERACT.maxDrops),
+    containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean() })).max(400),
+    drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: finite, z: finite, own: z.boolean(), status, items: z.array(pile).max(40) }).refine(inWorld, '맵 밖')).max(INTERACT.maxDrops),
     dropCount: z.number().int().min(0).max(1e9),
     explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
     zones: z.array(z.string().max(40)).max(32),
@@ -142,7 +169,13 @@ export const saveSchema = z.object({
     structures: z.array(structure).max(60),
     nextId: z.number().int().min(1).max(1e9),
   }),
-}).refine(s => s.horde.zombies.every(zz => Object.hasOwn(ZOMBIE_TYPES, zz.kind) && zz.health <= ZOMBIE_TYPES[zz.kind].health), '좀비 체력이 최대치를 넘는다')
+  /** 건물 안(9단계). player.x·z는 늘 바깥 자리다(건물 안이면 그 건물 문 앞). */
+  indoor: indoorSchema,
+}).refine(s => s.horde.zombies.every(fitsHealth), '좀비 체력이 최대치를 넘는다')
+  .refine(s => {
+    const ids = [...s.horde.zombies.map(zz => zz.id), ...s.indoor.buildings.flatMap(b => b.zombies.map(zz => zz.id))];
+    return new Set(ids).size === ids.length;
+  }, '좀비 ID가 겹친다')
   .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다')
   .refine(s => new Set(s.shelter.structures.map(st => st.id)).size === s.shelter.structures.length, '구조물 ID가 겹친다');
 
@@ -174,6 +207,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const weapon = typeof equipment.weapon === 'string' ? equipment.weapon : null;
     return { ...old, version: 4, equipment: { ...equipment, wear: {} }, quick: [weapon, null, null] };
   },
+  // 4 → 5(9단계): 8단계에는 들어갈 수 있는 건물이 없었다. 바깥에 서 있고, 모든 건물은 처음 상태(문은 처음 상태,
+  // 좀비는 처음 들어갈 때 세운다). 편의점 계산대(store-counter)는 ID 그대로 편의점 안으로 옮겨 졌으므로 뒤진 상태가 이어진다.
+  4: old => ({ ...old, version: 5, indoor: { inside: null, buildings: [] } }),
 };
 
 /**
@@ -231,6 +267,8 @@ export interface RunSnapshot {
   clock: number;
   sleepUntil: number | null;
   raids: NightRaids;
+  /** 건물 안(9단계). */
+  indoors: Indoors;
 }
 
 /** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
@@ -238,10 +276,13 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
   const p = s.player;
   if (p.dead || p.health <= 0) return null;
   const world = s.exp.exportState();
+  // 건물 안이면 player에는 그 건물 문 앞(바깥 자리)을 적고, 실내 자리는 indoor.inside에 적는다.
+  const indoor = s.indoors.exportState(p);
+  const out = s.indoors.active ? s.indoors.active.def.door.stand : { x: p.x, z: p.z };
   return {
     version: SAVE_VERSION, savedAt: Math.floor(now), seed: s.seed >>> 0, time: { played: Math.max(0, s.played), clock: Math.max(0, s.clock) },
     player: {
-      x: p.x, z: p.z, facing: p.facing, health: p.health, stamina: p.stamina, winded: p.winded,
+      x: out.x, z: out.z, facing: p.facing, health: p.health, stamina: p.stamina, winded: p.winded,
       hunger: p.hunger, thirst: p.thirst, warned: { hunger: p.warned.hunger, thirst: p.warned.thirst, fatigue: p.warned.fatigue }, fatigue: p.fatigue,
     },
     sleep: p.asleep && s.sleepUntil !== null ? { until: s.sleepUntil } : null,
@@ -252,6 +293,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     world: { ...world, zones: [...s.zones] },
     horde: s.horde.exportState(),
     shelter: s.shelter.exportState(),
+    indoor,
   };
 }
 
@@ -269,6 +311,7 @@ export interface RestoredRun {
   clock: number;
   sleepUntil: number | null;
   raids: NightRaids;
+  indoors: Indoors;
 }
 
 /** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
@@ -290,9 +333,10 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const sleepUntil = data.sleep && data.sleep.until > data.time.clock ? data.sleep.until : null;
   p.asleep = sleepUntil !== null;
   resolveSolids(p, PLAYER.radius, grid, world.half, shelter.playerGrid);
-  const exp = new Expedition(LOOTABLES, data.seed, world.half);
+  const exp = new Expedition(ALL_LOOTABLES, data.seed, world.half);
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
   exp.importState(data.world);
+  freeTrappedDrops(exp, grid, nav, world, shelter.playerGrid);
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
   horde.host = shelter;
@@ -301,7 +345,43 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const quick = data.quick.length === QUICK_SLOTS ? [...data.quick] : newQuickSlots(eq);
   const raids = new NightRaids(data.seed);
   raids.importState(data.raid);
-  return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil, raids };
+  // 건물 안(9단계): 건물마다 상태를 덮고, 들어가 있었으면 그 실내 자리에 다시 선다(실내 벽 밖으로 빼낸다).
+  const indoors = new Indoors(world, horde, data.seed);
+  indoors.importState(data.indoor, p);
+  indoors.link(exp);
+  if (indoors.active) p.asleep = false;
+  return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil: indoors.active ? null : sleepUntil, raids, indoors };
+}
+
+/**
+ * 손이 닿지 않는 곳에 놓인 땅의 것을 옮긴다(9단계). 옛 세이브(v4까지)에서 나중에 지은 건물(자재 창고·사무실) 자리에
+ * 떨어뜨린 것은 벽 속에 갇혀 다시 주울 수 없다. 둘레에 몸을 두고 손을 뻗을 자리가 없으면 가장 가까운 걸을 수 있는
+ * 곳으로 옮긴다(든 것·수·상태는 그대로). 건물 안(실내 좌표)의 것은 건드리지 않는다.
+ */
+export function freeTrappedDrops(exp: Expedition, grid: SolidGrid, nav: NavGrid, world: World, extra: SolidGrid | null = null): number {
+  let moved = 0;
+  for (const l of exp.drops) {
+    if (Math.abs(l.x) > world.half + 10 || Math.abs(l.z) > world.half + 10) continue;
+    if (dropReachable(l, grid, world, extra)) continue;
+    const spot = nav.nearestWalkable(l.x, l.z, 3) ?? nav.nearestWalkable(l.x, l.z, 12);
+    if (!spot) continue;
+    l.x = spot.x; l.z = spot.z;
+    moved++;
+  }
+  return moved;
+}
+
+/** 그 더미 둘레에 몸을 둘 수 있고 거기서 손이 닿는 자리가 있는가. */
+function dropReachable(l: { x: number; z: number; w: number; d: number }, grid: SolidGrid, world: World, extra: SolidGrid | null): boolean {
+  for (const r of [0, 0.5, 0.9, 1.3]) for (let k = 0; k < (r ? 12 : 1); k++) {
+    const a = (k / 12) * Math.PI * 2, x = l.x + Math.sin(a) * r, z = l.z + Math.cos(a) * r;
+    const b = { x, z, vx: 0, vz: 0 };
+    resolveSolids(b, PLAYER.radius, grid, world.half, extra);
+    if (Math.hypot(b.x - x, b.z - z) > 1e-6) continue;
+    const dx = Math.max(Math.abs(x - l.x) - l.w / 2, 0), dz = Math.max(Math.abs(z - l.z) - l.d / 2, 0);
+    if (Math.hypot(dx, dz) <= INTERACT.reach) return true;
+  }
+  return false;
 }
 
 /** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */
@@ -309,7 +389,7 @@ export interface SaveSummary { version: number; savedAt: number; played: number;
 
 export function summarize(data: SaveData): SaveSummary {
   return {
-    version: data.version, savedAt: data.savedAt, played: data.time.played, zone: zoneAt(data.player.x, data.player.z),
+    version: data.version, savedAt: data.savedAt, played: data.time.played, zone: data.indoor.inside ? zoneAt(data.indoor.inside.x, data.indoor.inside.z) : zoneAt(data.player.x, data.player.z),
     health: Math.round(data.player.health), items: data.bag.filter(Boolean).length,
     structures: data.shelter.structures.filter(s => s.hp > 0).length,
     clock: data.time.clock,

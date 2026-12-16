@@ -109,9 +109,35 @@ export class Horde {
   host: StructureHost | null = null;
   /** 밤 정도(7단계, 0~1). 화면이 시계에 맞춰 매 프레임 넣는다. 밤에는 좀비가 더 예민하고 거리에 조금 더 많다. */
   night = 0;
+  /**
+   * 9단계(건물 안의 무리): 쓰러뜨린 수를 이 무리 대신 셀 곳(바깥 무리). 업적·기록은 바깥 무리의 kills 하나만 본다.
+   */
+  killSink: { kills: number } | null = null;
+  /** 9단계: 모자란 수를 채우는가(건물 안의 무리는 처음 세운 것뿐이라 채우지 않는다). */
+  private readonly refills: boolean;
 
-  constructor(readonly world: World, readonly grid: SolidGrid, readonly nav: NavGrid, seed = 1) {
+  /** opts(9단계): respawn이 false면 채우지 않는다, firstId는 첫 좀비 ID(건물마다 겹치지 않게). */
+  constructor(readonly world: World, readonly grid: SolidGrid, readonly nav: NavGrid, seed = 1, opts: { respawn?: boolean; firstId?: number } = {}) {
     this.rand = seeded(seed);
+    this.refills = opts.respawn ?? true;
+    this.nextId = opts.firstId ?? 1;
+  }
+
+  /** 다음 좀비 ID(9단계: 건물 안의 무리를 세이브에 적는다). */
+  get next() { return this.nextId; }
+
+  /**
+   * 건물 안의 무리에 한 마리를 세운다(9단계). 걸을 수 있는 가까운 자리에 서고, home(어슬렁거릴 곳)은 그 방이다.
+   * 바깥에서 따라 들어온 좀비는 chase로 넣는다(lastSeen: 쫓던 곳).
+   */
+  place(kind: ZombieKind, x: number, z: number, home: { x: number; z: number; r: number }, out: HordeEvent[], chase?: Point): Zombie | null {
+    const spot = this.nav.nearestWalkable(x, z, 2.5);
+    if (!spot) return null;
+    const zz = newZombie(this.nextId++, kind, spot.x, spot.z, home, this.rand);
+    if (chase) { zz.state = 'chase'; zz.t = 0; zz.lastSeen = { ...chase }; zz.unseen = 0.5; }
+    this.zombies.push(zz);
+    out.push({ type: 'spawned', z: zz });
+    return zz;
   }
 
   alive(): Zombie[] {
@@ -168,7 +194,8 @@ export class Horde {
   importState(s: HordeState) {
     this.zombies.length = 0;
     for (const sz of s.zombies) {
-      const spot = this.nav.nearestWalkable(sz.x, sz.z) ?? { x: sz.x, z: sz.z };
+      // 옛 세이브의 좀비가 나중에 지은 건물 자리(벽 속)에 있으면 더 넓게 찾아 밖으로 빼낸다(9단계).
+      const spot = this.nav.nearestWalkable(sz.x, sz.z) ?? this.nav.nearestWalkable(sz.x, sz.z, 12) ?? { x: sz.x, z: sz.z };
       const z = newZombie(sz.id, sz.kind, spot.x, spot.z, { ...sz.home }, this.rand);
       z.facing = sz.facing;
       z.health = Math.min(sz.health, ZOMBIE_TYPES[sz.kind].health);
@@ -218,7 +245,7 @@ export class Horde {
     }
     // 습격 무리는 상한 위에 잠깐 더해진다. 상한은 습격 무리를 뺀 수로 센다(습격이 평소 무리의 자리를 빼앗지 않게).
     // 밤에는 상한이 조금 오른다(7단계).
-    if (this.alive().filter(z => !z.raider).length < this.cap()) {
+    if (this.refills && this.alive().filter(z => !z.raider).length < this.cap()) {
       this.respawn -= dt;
       if (this.respawn <= 0) { this.respawn = HORDE.respawnEvery; this.refill(player.x, player.z, out); }
     }
@@ -246,7 +273,8 @@ export class Horde {
   private separate(player: Player) {
     const zg = this.host?.zombieGrid ?? null, pg = this.host?.playerGrid ?? null;
     // 감시탑 위의 플레이어는 밀지도 밀리지도 않는다(탑 한가운데 서 있다).
-    const grounded = !player.dead && !player.perch;
+    // 건물 안에 들어간 플레이어(9단계, hidden)는 바깥 무리가 밀지도 밀리지도 않는다.
+    const grounded = !player.dead && !player.perch && !player.hidden;
     const alive = this.zombies.filter(z => z.state !== 'dead');
     for (let i = 0; i < alive.length; i++) {
       const a = alive[i], ra = ZOMBIE_TYPES[a.kind].radius;
@@ -266,7 +294,7 @@ export class Horde {
       }
     }
     for (const z of alive) resolveSolids(z, ZOMBIE_TYPES[z.kind].radius, this.grid, this.world.half, zg);
-    if (!player.perch) resolveSolids(player, PLAYER.radius, this.grid, this.world.half, pg);
+    if (!player.perch && !player.hidden) resolveSolids(player, PLAYER.radius, this.grid, this.world.half, pg);
   }
 
   /**
@@ -368,7 +396,7 @@ export class Horde {
 
   /** 쓰러뜨렸다: 센다, 이따금 무언가를 떨어뜨린다. */
   private onKill(z: Zombie, out: HordeEvent[]) {
-    this.kills++;
+    (this.killSink ?? this).kills++;
     const type = ZOMBIE_TYPES[z.kind];
     if (this.rand() < type.dropChance) {
       // 쓰러지며 밀려난 자리 근처의 걸을 수 있는 땅에 떨어뜨린다(벽 속에 묻히지 않게).

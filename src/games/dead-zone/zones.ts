@@ -1,3 +1,5 @@
+import { buildingAt, roomAt } from './interiors';
+
 /**
  * HUD에 띄우는 지명. 위에서부터 처음 맞는 칸의 이름을 쓴다(좁은 곳을 먼저 적는다).
  * 2단계에서 미니맵이 생기면 같은 데이터로 지도에 이름을 쓴다.
@@ -27,7 +29,10 @@ const ELSEWHERE = '주택가';
 export const EXPLORE_ZONES: readonly string[] = [...ZONES.map(z => z.name), FOREST];
 export const TOWER_ZONE = '물탱크 탑 아래';
 
+/** 건물 안(9단계)이면 "건물 · 방"(둘러본 구역으로 세지 않는다). */
 export function zoneAt(x: number, z: number): string {
+  const b = buildingAt(x, z);
+  if (b) { const r = roomAt(b, x, z); return r ? `${b.name} · ${r.name}` : b.name; }
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return FOREST;
   return ZONES.find(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)?.name ?? ELSEWHERE;
 }

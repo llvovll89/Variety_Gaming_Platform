@@ -16,6 +16,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/shelter.ts';
   export * from './src/games/dead-zone/daynight.ts';
   export * from './src/games/dead-zone/raid.ts';
+  export { Indoors } from './src/games/dead-zone/indoor.ts';
   export * from './src/games/dead-zone/survival.ts';
   export { WEAPONS, swingCost, canSwing, pressAttack } from './src/games/dead-zone/weapons.ts';
   export { LOOTABLES } from './src/games/dead-zone/loot.ts';
@@ -347,7 +348,7 @@ test('세이브 v3: 시계·피로·잠·습격이 그대로 돌아오고, 6단�
   const player = Object.assign(G.newPlayer(world), { fatigue: 63.25, asleep: true, warned: { hunger: 0, thirst: 0, fatigue: 1 } });
   const raids = new G.NightRaids(9);
   raids.importState({ night: 3, state: 'warned', at: at(3, 23, 30), size: 0, spawned: 0, kills: 0, broken: 0 });
-  const snap = (clock, sleepUntil) => G.makeSave({ seed: 9, player, bag: exp.bag, eq: G.newEquipment(), quick: G.newQuickSlots(G.newEquipment()), exp, horde, shelter, played: 80, zones: [], clock, sleepUntil, raids }, 1000);
+  const snap = (clock, sleepUntil) => G.makeSave({ seed: 9, player, bag: exp.bag, eq: G.newEquipment(), quick: G.newQuickSlots(G.newEquipment()), exp, horde, shelter, played: 80, zones: [], clock, sleepUntil, raids, indoors: new G.Indoors(world, horde, 9) }, 1000);
   const data = snap(at(3, 23), at(4, 6));
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
