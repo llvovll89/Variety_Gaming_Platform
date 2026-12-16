@@ -210,6 +210,63 @@ const RECIPES = {
     { kind: 'noise', dur: 0.1, filter: 'bandpass', freq: 2800, sweepTo: 1800, gain: 0.06, attack: 0.02 },
     { f: 1400, to: 1100, dur: 0.04, at: 0.08, type: 'square', gain: 0.025 },
   ],
+  // ── 11단계: 차. 엔진이 도는 소리는 따로 이어서 낸다(EngineLoop).
+  /** 시동 모터가 돈다(크랭킹): 낮게 그르렁거리며 여러 번 끊긴다. */
+  crank: [
+    { f: 62, to: 70, dur: 0.75, type: 'sawtooth', gain: 0.06, attack: 0.04 },
+    { kind: 'noise', dur: 0.75, filter: 'bandpass', freq: 320, gain: 0.08, attack: 0.04 },
+    { f: 31, dur: 0.12, at: 0.1, type: 'square', gain: 0.04 },
+    { f: 31, dur: 0.12, at: 0.32, type: 'square', gain: 0.04 },
+    { f: 31, dur: 0.12, at: 0.54, type: 'square', gain: 0.04 },
+  ],
+  /** 시동이 걸렸다: 한 번 부르릉. */
+  engineCatch: [
+    { f: 48, to: 110, dur: 0.35, type: 'sawtooth', gain: 0.09, attack: 0.03 },
+    { f: 110, to: 62, dur: 0.4, at: 0.3, type: 'sawtooth', gain: 0.06 },
+    { kind: 'noise', dur: 0.55, filter: 'lowpass', freq: 500, sweepTo: 260, gain: 0.14, attack: 0.03 },
+  ],
+  /** 시동이 걸리지 않는다(방전): 딸깍 딸깍. */
+  crankFail: [
+    { f: 1900, dur: 0.02, type: 'square', gain: 0.05 },
+    { kind: 'noise', dur: 0.03, filter: 'bandpass', freq: 2600, gain: 0.07 },
+    { f: 1900, dur: 0.02, at: 0.22, type: 'square', gain: 0.05 },
+    { kind: 'noise', dur: 0.03, at: 0.22, filter: 'bandpass', freq: 2600, gain: 0.07 },
+  ],
+  /** 엔진이 섰다(기름이 떨어졌다): 꺼져 가는 소리. */
+  stall: [
+    { f: 70, to: 28, dur: 0.6, type: 'sawtooth', gain: 0.07 },
+    { kind: 'noise', dur: 0.4, filter: 'lowpass', freq: 380, sweepTo: 90, gain: 0.1 },
+  ],
+  /** 차가 부딪혔다(가볍게): 철판 울림. */
+  crash: [
+    { kind: 'noise', dur: 0.18, filter: 'lowpass', freq: 1600, sweepTo: 260, gain: 0.42 },
+    { f: 96, to: 42, dur: 0.22, type: 'square', gain: 0.14 },
+    { f: 640, to: 520, dur: 0.3, type: 'triangle', gain: 0.04 },
+  ],
+  /** 크게 부딪혔다: 우그러지는 소리와 유리 조각. */
+  crashHeavy: [
+    { kind: 'noise', dur: 0.3, filter: 'lowpass', freq: 2200, sweepTo: 180, gain: 0.55 },
+    { f: 80, to: 30, dur: 0.4, type: 'square', gain: 0.18 },
+    { f: 420, to: 260, dur: 0.45, type: 'sawtooth', gain: 0.05 },
+    { kind: 'noise', dur: 0.35, at: 0.1, filter: 'highpass', freq: 3600, gain: 0.12 },
+  ],
+  /** 경적: 두 음이 겹친 납작한 빵. */
+  horn: [
+    { f: 392, dur: 0.55, type: 'square', gain: 0.06, attack: 0.02 },
+    { f: 494, dur: 0.55, type: 'square', gain: 0.05, attack: 0.02 },
+  ],
+  /** 좀비가 차를 두드린다: 속 빈 철판을 손바닥으로 치는 소리. */
+  carHit: [
+    { f: 140, to: 80, dur: 0.12, type: 'square', gain: 0.09 },
+    { kind: 'noise', dur: 0.1, filter: 'bandpass', freq: 900, sweepTo: 400, gain: 0.24 },
+    { f: 860, to: 760, dur: 0.18, type: 'triangle', gain: 0.03 },
+  ],
+  /** 기름을 붓는다: 꿀렁꿀렁. */
+  pour: [
+    { kind: 'noise', dur: 0.5, filter: 'bandpass', freq: 520, sweepTo: 340, gain: 0.08, attack: 0.05 },
+    { f: 210, to: 160, dur: 0.08, at: 0.1, type: 'sine', gain: 0.05 },
+    { f: 230, to: 170, dur: 0.08, at: 0.32, type: 'sine', gain: 0.05 },
+  ],
 } satisfies Record<string, Recipe>;
 
 export type DeadZoneSound = keyof typeof RECIPES;
@@ -217,3 +274,69 @@ export const sound = createGameSound<DeadZoneSound>('dead-zone', RECIPES);
 
 /** 이보다 먼 좀비 소리는 내지 않고, 가까운 것은 크게, 그 사이는 작게. */
 export const HEAR_NEAR = 11, HEAR_FAR = 24;
+
+/**
+ * 엔진이 도는 소리(11단계): 낮은 톱니파 둘(조금 어긋나 맥놀이)과 걸러 낸 잡음을 이어서 낸다. 차를 탈 때 켜고(start)
+ * 내리거나 시동이 꺼지면 줄여서 멈춘다(stop). rpm은 0(공회전)~1(최고), load는 가속 페달(0/1)이다.
+ * 소리 장치의 게임 버스로 내므로 음소거·음량을 그대로 따른다. 소리가 없는 환경에서는 아무것도 하지 않는다.
+ */
+export class EngineLoop {
+  private nodes: { ctx: AudioContext; a: OscillatorNode; b: OscillatorNode; noise: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
+  private base = 1;
+
+  /** 차종마다 다른 굵기(세단 1, SUV 0.85, 픽업 0.75). */
+  start(base = 1) {
+    this.base = base;
+    if (this.nodes) return;
+    const bus = sound.bus();
+    if (!bus) return;
+    try {
+      const { ctx, out } = bus;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0001;
+      gain.connect(out);
+      const a = ctx.createOscillator(), b = ctx.createOscillator();
+      a.type = 'sawtooth'; b.type = 'sawtooth';
+      a.frequency.value = 38 * base; b.frequency.value = 38.7 * base;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 340;
+      a.connect(filter); b.connect(filter);
+      const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf; noise.loop = true;
+      const nf = ctx.createBiquadFilter();
+      nf.type = 'bandpass'; nf.frequency.value = 260; nf.Q.value = 0.8;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.35;
+      noise.connect(nf).connect(ng).connect(filter);
+      filter.connect(gain);
+      a.start(); b.start(); noise.start();
+      gain.gain.setTargetAtTime(0.11, ctx.currentTime, 0.15);
+      this.nodes = { ctx, a, b, noise, filter, gain };
+    } catch { this.nodes = null; }
+  }
+
+  update(rpm: number, load: number) {
+    const n = this.nodes;
+    if (!n) return;
+    const t = n.ctx.currentTime, f = (38 + rpm * 70 + load * 8) * this.base;
+    n.a.frequency.setTargetAtTime(f, t, 0.08);
+    n.b.frequency.setTargetAtTime(f * 1.018, t, 0.08);
+    n.filter.frequency.setTargetAtTime(300 + rpm * 900 + load * 400, t, 0.1);
+    n.gain.gain.setTargetAtTime(0.09 + rpm * 0.06 + load * 0.04, t, 0.1);
+  }
+
+  stop() {
+    const n = this.nodes;
+    if (!n) return;
+    this.nodes = null;
+    try {
+      const t = n.ctx.currentTime;
+      n.gain.gain.setTargetAtTime(0.0001, t, 0.12);
+      for (const s of [n.a, n.b, n.noise]) s.stop(t + 0.6);
+      n.a.onended = () => n.gain.disconnect();
+    } catch { /* 이미 닫힌 문맥 */ }
+  }
+}

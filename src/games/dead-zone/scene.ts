@@ -30,6 +30,8 @@ import { StructureLayer } from './art/structures';
 import type { Structure, StructureKind } from './shelter';
 import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
+import type { VehicleLayer } from './art/vehicleArt';
+import type { Vehicle } from './vehicles';
 
 /** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
@@ -72,6 +74,15 @@ export class DeadZoneScene {
   private readonly zombies: ZombieLayer;
   private readonly fx: FxLayer;
   private readonly structures: StructureLayer;
+  /**
+   * 차(11단계): 차 그림, 그릴 차 목록, 타고 있는 차(카메라가 차를 따라가고 생존자는 감춘다), 빠르기에 따른
+   * 카메라 거리 배율(빠를수록 조금 물러서 앞을 더 보인다).
+   */
+  /** 차 그림(11단계). 처음 화면을 가볍게 하려고 따로 묶어 뒤에서 받는다. 오기 전에는 차가 안 보일 뿐 판정·운전은 된다. */
+  private cars: VehicleLayer | null = null;
+  private carList: readonly Vehicle[] = [];
+  private driving: Vehicle | null = null;
+  private speedZoom = 1;
   /** 카메라 거리 배율(감시탑 위에서 넓게 본다)과 그 목표. */
   private zoom = 1;
   private zoomTarget = 1;
@@ -181,6 +192,7 @@ export class DeadZoneScene {
     this.zombies = new ZombieLayer(this.scene, this.surface);
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
+    this.loadCars(0);
     this.entrances = new ExteriorDoors(this.outdoor, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
     void this.loadInterior().catch(() => undefined);
@@ -356,6 +368,7 @@ export class DeadZoneScene {
     this.inside = def;
     // 건물 안에서는 바깥을 통째로 감춘다(보이지도 않는데 그림자·컬링 계산만 든다).
     this.outdoor.visible = !def;
+    this.cars?.setVisible(!def);
     this.chunks.invalidate();
     if (def) {
       // 실내 그림이 아직 오지 않았으면 오는 대로 짓는다(loadInterior). 그동안 바닥판 없이 어두운 실내다.
@@ -462,7 +475,29 @@ export class DeadZoneScene {
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.setInterior(null); this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.shakeAmount = 0; this.placed = false; this.zoom = this.zoomTarget = 1; }
+  resetRun() { this.setInterior(null); this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.placed = false; this.zoom = this.zoomTarget = this.speedZoom = 1; }
+
+  /** 차 목록(11단계). 판이 바뀔 때(새 탐험·이어하기) 새 목록을 준다. */
+  setVehicles(list: readonly Vehicle[]) { this.carList = list; }
+  /** 타고 있는 차(null이면 걸어 다닌다). */
+  setDriving(v: Vehicle | null) { this.driving = v; }
+  /** 차가 부딪혔다: 부딪힌 자리에 불티와 고리, 세기만큼 흔들림. dir은 차가 가던 방향. */
+  crashFx(x: number, z: number, dir: number, impact: number) {
+    const y = this.surface(x, z) + 0.7;
+    this.fx.ricochet(x, y, z, dir + Math.PI, Math.min(14, 3 + Math.round(impact)));
+    if (impact > 6) this.fx.impact(x, y, z);
+  }
+  /** 시험용: 그린 차 수와 보이는 차 수. */
+  vehicleStats() { return this.cars?.stats() ?? { built: 0, shown: 0 }; }
+
+  /** 차 그림 모듈을 받는다. 실패하면 조금 기다렸다 다시(최대 5번). */
+  private loadCars(tries: number) {
+    import('./art/vehicleArt').then(m => {
+      if (this.disposed || this.cars) return;
+      this.cars = new m.VehicleLayer(this.scene, this.surface);
+      this.cars.setVisible(!this.inside);
+    }, () => { if (!this.disposed && tries < 4) setTimeout(() => this.loadCars(tries + 1), 2000 * (tries + 1)); });
+  }
 
   /** 쉘터 구조물(6단계): 목록이 바뀌었을 때(version)만 다시 맞춘다. */
   syncStructures(list: readonly Structure[], version: number) { this.structures.sync(list, version); }
@@ -554,6 +589,8 @@ export class DeadZoneScene {
     this.resize();
     this.time += dt;
     poseSurvivor(this.survivor, player, dt, hold);
+    // 차를 타고 있으면 생존자는 차 안이라 보이지 않는다.
+    this.survivor.root.visible = !this.driving;
     // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다). 감시탑을 오르내릴 때는
     // 천천히(사다리를 타는 만큼) 올라가고 내려온다.
     const root = this.survivor.root;
@@ -569,8 +606,13 @@ export class DeadZoneScene {
     this.lantern.position.set(player.x + Math.sin(player.facing) * 1.1, this.surface(player.x, player.z) + player.perch + 2.6, player.z + Math.cos(player.facing) * 1.1);
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
-    const ahead = this.inside ? CAMERA.lookAhead * 0.45 : CAMERA.lookAhead;
-    const tx = player.x + Math.sin(player.facing) * ahead, tz = player.z + Math.cos(player.facing) * ahead;
+    // 차를 타면(11단계) 가는 쪽으로 빠르기만큼 앞을 본다(후진이면 뒤를 조금). 빠를수록 조금 물러선다.
+    const d = this.driving;
+    const ahead = d ? Math.max(-3, Math.min(CAMERA.driveAhead, d.speed * 0.45)) : this.inside ? CAMERA.lookAhead * 0.45 : CAMERA.lookAhead;
+    const dir = d ? d.heading : player.facing, ox = d ? d.x : player.x, oz = d ? d.z : player.z;
+    const tx = ox + Math.sin(dir) * ahead, tz = oz + Math.cos(dir) * ahead;
+    const speedWant = d ? 1 + CAMERA.driveZoom * Math.min(1, Math.abs(d.speed) / 14) : 1;
+    this.speedZoom += (speedWant - this.speedZoom) * Math.min(1, dt * 1.5);
     const k = this.placed ? 1 - Math.exp(-CAMERA.follow * dt) : 1;
     this.focus.x += (tx - this.focus.x) * k;
     this.focus.z += (tz - this.focus.z) * k;
@@ -578,7 +620,7 @@ export class DeadZoneScene {
     this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 3);
     const pitchWant = this.inside ? INDOOR.pitch : CAMERA.pitch;
     this.pitch += (pitchWant - this.pitch) * Math.min(1, dt * 3);
-    const dist = CAMERA.distance * this.zoom, flat = Math.cos(this.pitch) * dist;
+    const dist = CAMERA.distance * this.zoom * this.speedZoom, flat = Math.cos(this.pitch) * dist;
     // 흔들림: 짧게 덜컥이다 빠르게 잦아든다(움직임 줄이기 설정이면 장면이 0으로 둔다).
     const sk = this.shakeAmount, jx = sk ? Math.sin(this.time * 71) * sk : 0, jz = sk ? Math.cos(this.time * 53) * sk : 0;
     this.shakeAmount = Math.max(0, sk - dt * 1.6);
@@ -611,6 +653,7 @@ export class DeadZoneScene {
     this.zombies.sync(zombies, dt, this.time);
     this.fx.update(dt, this.surface);
     this.structures.update(dt, player.x, player.z, this.camera, building);
+    this.cars?.sync(this.carList, this.driving, dt, this.time, this.daylight?.dark ?? 0, this.focus.x, this.focus.z);
     this.reticle.visible = !!aim;
     if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
 
@@ -623,6 +666,7 @@ export class DeadZoneScene {
     this.zombies.dispose();
     this.fx.dispose();
     this.structures.dispose();
+    this.cars?.dispose();
     const textures = new Set<T.Texture>();
     this.scene.traverse(o => {
       if (o instanceof T.Mesh) {
