@@ -336,6 +336,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const exp = new Expedition(ALL_LOOTABLES, data.seed, world.half);
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
   exp.importState(data.world);
+  freeTrappedDrops(exp, grid, nav, world, shelter.playerGrid);
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
   horde.host = shelter;
@@ -347,8 +348,40 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   // 건물 안(9단계): 건물마다 상태를 덮고, 들어가 있었으면 그 실내 자리에 다시 선다(실내 벽 밖으로 빼낸다).
   const indoors = new Indoors(world, horde, data.seed);
   indoors.importState(data.indoor, p);
+  indoors.link(exp);
   if (indoors.active) p.asleep = false;
   return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], clock: data.time.clock, sleepUntil: indoors.active ? null : sleepUntil, raids, indoors };
+}
+
+/**
+ * 손이 닿지 않는 곳에 놓인 땅의 것을 옮긴다(9단계). 옛 세이브(v4까지)에서 나중에 지은 건물(자재 창고·사무실) 자리에
+ * 떨어뜨린 것은 벽 속에 갇혀 다시 주울 수 없다. 둘레에 몸을 두고 손을 뻗을 자리가 없으면 가장 가까운 걸을 수 있는
+ * 곳으로 옮긴다(든 것·수·상태는 그대로). 건물 안(실내 좌표)의 것은 건드리지 않는다.
+ */
+export function freeTrappedDrops(exp: Expedition, grid: SolidGrid, nav: NavGrid, world: World, extra: SolidGrid | null = null): number {
+  let moved = 0;
+  for (const l of exp.drops) {
+    if (Math.abs(l.x) > world.half + 10 || Math.abs(l.z) > world.half + 10) continue;
+    if (dropReachable(l, grid, world, extra)) continue;
+    const spot = nav.nearestWalkable(l.x, l.z, 3) ?? nav.nearestWalkable(l.x, l.z, 12);
+    if (!spot) continue;
+    l.x = spot.x; l.z = spot.z;
+    moved++;
+  }
+  return moved;
+}
+
+/** 그 더미 둘레에 몸을 둘 수 있고 거기서 손이 닿는 자리가 있는가. */
+function dropReachable(l: { x: number; z: number; w: number; d: number }, grid: SolidGrid, world: World, extra: SolidGrid | null): boolean {
+  for (const r of [0, 0.5, 0.9, 1.3]) for (let k = 0; k < (r ? 12 : 1); k++) {
+    const a = (k / 12) * Math.PI * 2, x = l.x + Math.sin(a) * r, z = l.z + Math.cos(a) * r;
+    const b = { x, z, vx: 0, vz: 0 };
+    resolveSolids(b, PLAYER.radius, grid, world.half, extra);
+    if (Math.hypot(b.x - x, b.z - z) > 1e-6) continue;
+    const dx = Math.max(Math.abs(x - l.x) - l.w / 2, 0), dz = Math.max(Math.abs(z - l.z) - l.d / 2, 0);
+    if (Math.hypot(dx, dz) <= INTERACT.reach) return true;
+  }
+  return false;
 }
 
 /** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */

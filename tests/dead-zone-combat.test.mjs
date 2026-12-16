@@ -561,3 +561,17 @@ test('clicking on the survivor\'s own body does not send the swing in a random d
   const dir = G.swingDirection(p, { x: 0, z: -0.04 }, zombie);
   assert.equal(G.swingHits(p.x, p.z, dir, G.WEAPONS.crowbar, zombie).length, 1);
 });
+
+test('길찾기 격자가 막힌 좁은 틈(차와 울타리 사이 등)에 밀려 들어간 좀비도 구역 가운데로 돌아가며 빠져나온다', () => {
+  // 길이 6m, 사이 1m인 두 벽: 좀비 몸(0.36m)은 들어가지만 격자 칸은 모두 막혀 그 자리의 구역을 모른다.
+  const solids = [{ x: -0.95, z: 0, w: 0.9, d: 6 }, { x: 0.95, z: 0, w: 0.9, d: 6 }];
+  const g = new G.SolidGrid(solids), n = new G.NavGrid(solids, 20);
+  assert.equal(n.walkable(0, 0), false);
+  assert.equal(n.connected(0, 0, 0, 0), false, '그 자리의 구역을 모른다');
+  const z = G.newZombie(1, 'walker', 0, 0, { x: 0, z: 8, r: 2 }, () => 0.5);
+  z.state = 'idle'; z.wait = 0;
+  const env = { player: { x: 100, z: 100, dead: false }, grid: g, blockers: null, intact: () => true, nav: n, noise: new G.NoiseBus(), rand: () => 0.5, half: 20 };
+  for (let t = 0; t < 15; t += 1 / 60) G.updateZombie(z, env, 1 / 60, []);
+  assert.ok(z.z > 3.2, `틈을 빠져나왔다 (${z.x.toFixed(2)}, ${z.z.toFixed(2)})`);
+  assert.ok(n.connected(z.x, z.z, 0, 8), '이제 구역 가운데와 이어진 곳');
+});

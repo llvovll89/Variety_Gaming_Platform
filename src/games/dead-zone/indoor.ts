@@ -1,6 +1,6 @@
 import { INDOOR, PLAYER } from './config';
-import { resolveSolids, SolidGrid, type Player } from './engine';
-import { countItem, type Bag } from './explore';
+import { crossesSolid, resolveSolids, SolidGrid, type Player } from './engine';
+import { countItem, type Bag, type Expedition } from './explore';
 import { Horde, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
 import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
 import { hashId } from './loot';
@@ -66,6 +66,8 @@ export class Interior implements StructureHost {
   readonly doors = new Map<string, DoorRuntime>();
   zombieGrid: SolidGrid | null = null;
   playerGrid: SolidGrid | null = null;
+  /** 손이 닿는지 볼 때 손을 막는 것: 벽·가구·뒤질 곳과 닫힌·잠긴 문(canReach). */
+  private reachGrid: SolidGrid | null = null;
   populated = false;
   readonly seen = new Set<string>();
   /** 문이 바뀔 때마다 오른다(그림이 이것을 보고 맞춘다). */
@@ -80,7 +82,11 @@ export class Interior implements StructureHost {
     this.world = { ...outdoor, half: 5000 };
     this.grid = new SolidGrid(staticSolids(def));
     const half = Math.max(def.w, def.d) / 2 + 1;
-    this.nav = new NavGrid(staticSolids(def), half, 0.25, { cx: def.ox, cz: def.oz });
+    // 좀비 몸(가장 큰 반지름)만큼 떨어진 칸만 걷는다. 0.5m 칸이면 문(1m) 양쪽 벽 끝과의 거리가 칸 위치에 따라
+    // 0.25m까지 줄어 문이 막힐 수 있어, 실내는 0.25m 칸으로 센다(문 가운데에서 0.125m 안에 늘 칸이 있다).
+    // 가구 모서리는 둥글게 센다(몸이 실제로 들어가는 대각선 틈을 막지 않게).
+    const body = Math.max(...Object.values(ZOMBIE_TYPES).map(t => t.radius));
+    this.nav = new NavGrid(staticSolids(def), half, body, { cx: def.ox, cz: def.oz, cell: 0.25, round: true });
     const index = BUILDINGS.indexOf(def);
     this.horde = new Horde(this.world, this.grid, this.nav, this.seed, { respawn: false, firstId: ID_BLOCK * (index + 1) });
     this.horde.host = this;
@@ -102,6 +108,7 @@ export class Interior implements StructureHost {
     // 좀비: 닫힌 문은 부술 수 있는 것(ID), 잠긴 문은 막기만. 할퀴기 판정(벽 너머)을 위해 벽도 함께 적는다.
     this.zombieGrid = new SolidGrid([...closed, ...locked, ...staticSolids(this.def).filter(s => s.kind === 'wall')]);
     this.playerGrid = new SolidGrid([...closed, ...locked]);
+    this.reachGrid = new SolidGrid([...staticSolids(this.def), ...closed, ...locked]);
     this.nav.setDoors(locked, closed);
     this.nav.setDynamic(closed);
     this.version++;
@@ -144,6 +151,16 @@ export class Interior implements StructureHost {
     }
   }
 
+  /**
+   * 몸 가운데에서 상자(뒤질 곳·문)의 가장 가까운 점까지 손을 뻗을 때 벽·가구·닫힌 문을 지나지 않는가. 거리만 보면
+   * 벽 너머 옆방의 서랍이나 문에도 손이 닿는다(잠긴 방을 열쇠 없이 뒤질 수 있었다). 상자 자신과 그 상자에 닿은 것은 세지 않는다.
+   */
+  canReach(px: number, pz: number, box: { x: number; z: number; w?: number; d?: number }): boolean {
+    const hw = (box.w ?? 0) / 2, hd = (box.d ?? 0) / 2;
+    const tx = Math.max(box.x - hw, Math.min(px, box.x + hw)), tz = Math.max(box.z - hd, Math.min(pz, box.z + hd));
+    return !crossesSolid(px, pz, tx, tz, this.reachGrid);
+  }
+
   /** 지금 서 있는 방을 들른 곳으로 적는다. 새 방이면 true. */
   visit(x: number, z: number): boolean {
     const r = roomAt(this.def, x, z, false);
@@ -162,7 +179,7 @@ export class Interior implements StructureHost {
       const s = doorSolid(this.def, d.def);
       const hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
       const dist = Math.hypot(Math.max(Math.abs(x - s.x) - hw, 0), Math.max(Math.abs(z - s.z) - hd, 0));
-      if (dist > reach || (best && dist >= best.dist)) continue;
+      if (dist > reach || (best && dist >= best.dist) || !this.canReach(x, z, s)) continue;
       const action = this.actionFor(d, bag, true);
       if (action) best = { door: d, action, dist };
     }
@@ -253,7 +270,9 @@ export class Interior implements StructureHost {
         outdoor.zombies.splice(outdoor.zombies.indexOf(z), 1);
         out.push({ type: 'removed', z });
         const e = this.def.entry;
-        const made = this.horde.place(z.kind, this.def.ox + e.x, this.def.oz + e.z - 0.3, roomHome(this.def, this.def.rooms.find(r => !r.zone)!.id), out, { x: player.x, z: player.z });
+        // 들어온 좀비의 구역은 출입구가 있는 방이다(잠긴 방을 구역으로 잡으면 그 문 앞만 서성인다).
+        const room = roomAt(this.def, this.def.ox + e.x, this.def.oz + e.z, false) ?? this.def.rooms.find(r => !r.zone)!;
+        const made = this.horde.place(z.kind, this.def.ox + e.x, this.def.oz + e.z - 0.3, roomHome(this.def, room.id), out, { x: player.x, z: player.z });
         if (made) { made.health = z.health; events.push({ type: 'followed', z: made }); }
         continue;
       }
@@ -326,6 +345,16 @@ export class Indoors {
 
   get(id: BuildingId): Interior { return this.list.get(id)!; }
 
+  /** 들어가 있는 건물에서 그 상자에 손이 닿는가(벽·가구·닫힌 문 너머는 아니다). 바깥이면 늘 그렇다. */
+  canReach(px: number, pz: number, box: { x: number; z: number; w?: number; d?: number }): boolean {
+    return this.active ? this.active.canReach(px, pz, box) : true;
+  }
+
+  /** 뒤지기가 손 닿음을 이 판의 건물 안 상태로 보게 잇는다(판을 만들거나 되살릴 때 한 번). */
+  link(exp: Expedition) {
+    exp.reach = (px, pz, l) => this.canReach(px, pz, l);
+  }
+
   /** 건물에 들어간다: 처음이면 좀비를 세우고, 플레이어를 출입문 안쪽에 북쪽을 보게 세운다. */
   enter(id: BuildingId, p: Player, night: number, out: HordeEvent[]) {
     const it = this.get(id), e = it.def.entry;
@@ -365,6 +394,26 @@ export class Indoors {
     p.x = s.inside.x; p.z = s.inside.z; p.facing = s.inside.facing; p.vx = p.vz = 0;
     resolveSolids(p, PLAYER.radius, it.grid, it.world.half, it.playerGrid);
   }
+}
+
+/** 드나드는 중(9단계): 문이 열리고(openTime) 화면이 어두워지는(fade) 사이에 자리를 옮기고, 밝아지면 끝난다. */
+export interface Transition { it: Interior; entering: boolean; t: number; swapped: boolean }
+/** 한 프레임에 할 일: 자리를 옮길 때인가(swap), 끝났는가(done), 쓰러져 그만두었는가(cancelled), 화면 어둡기(fade). */
+export interface TransitionStep { swap: boolean; done: boolean; cancelled: boolean; fade: number }
+
+/**
+ * 드나들기 한 프레임. 쓰러지면(dead) 그 자리에서 그만둔다: 아직 자리를 옮기지 않았으면 옮기지 않고(쓰러진 몸이
+ * 문 너머로 가지 않는다), 이미 옮겼으면 거기 그대로 둔다. 어둡게 하던 화면은 바로 걷는다.
+ */
+export function stepTransition(tr: Transition, dt: number, dead: boolean): TransitionStep {
+  if (dead) return { swap: false, done: true, cancelled: true, fade: 0 };
+  tr.t += dt;
+  const o = INDOOR.openTime, f = INDOOR.fade;
+  const swap = !tr.swapped && tr.t >= o + f;
+  if (swap) tr.swapped = true;
+  const done = tr.t >= o + 2 * f;
+  const fade = done || tr.t < o ? 0 : tr.t < o + f ? (tr.t - o) / f : Math.max(0, 1 - (tr.t - o - f) / f);
+  return { swap, done, cancelled: false, fade };
 }
 
 /** 이 자리가 그 건물 실내(벽 안쪽)인가. 세이브 검사가 쓴다. */

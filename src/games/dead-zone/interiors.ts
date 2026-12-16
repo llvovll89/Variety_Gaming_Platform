@@ -195,7 +195,8 @@ const DEFS: BuildingDef[] = [
       L('pharm-shelf-a', 'shelf', '약품 진열대', -2.3, 1.9, 0.7, 2.2, EAST, 'pharmacy'),
       L('pharm-shelf-b', 'shelf', '건강식품 진열대', 1.7, 1.9, 0.7, 2.2, WEST, 'pharmacy'),
       L('pharm-cab', 'cabinet', '조제실 약장', -2.3, -4.17, 1.6, 0.45, SOUTH, 'dispensary'),
-      L('pharm-drawer', 'drawer', '처방전 서랍', 1.17, -3.65, 0.5, 1.0, WEST, 'dispensary'),
+      // 처방전 서랍은 남쪽 벽에 붙인다: 책상 모서리와의 대각선 틈(0.96m)으로 좀비도 휴게실 문까지 지나간다.
+      L('pharm-drawer', 'drawer', '처방전 서랍', 1.17, -3.85, 0.5, 1.0, WEST, 'dispensary'),
       L('pharm-locker', 'locker', '직원 사물함', 3.67, -3.4, 0.5, 1.1, WEST, 'locker'),
       memo('pharm-memo', '약사의 메모', -0.3, -2.5, { title: '약사의 메모', body: '남은 소독약과 붕대는 조제실 약장에 모아 뒀다. 구급상자는 손님용으로 계산대 밑에.\n정문 열쇠는 길 건너 사무실 안내 데스크에 맡긴다. 누가 오면 나눠 써 주길.' }),
     ],

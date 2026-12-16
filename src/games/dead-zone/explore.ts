@@ -110,6 +110,11 @@ export class Expedition {
   /** 좀비가 떨어뜨린 것(3단계). 판 중에 생기고, 다 주우면 빠진다. 뒤진 곳 수에는 세지 않는다. */
   readonly drops: Lootable[] = [];
   private dropCount = 0;
+  /**
+   * 손이 닿는지 더 보는 것(9단계): 건물 안에서는 거리만이 아니라 벽·가구·닫힌 문 너머가 아니어야 한다
+   * (Indoors.link가 붙인다). 없으면 거리만 본다.
+   */
+  reach: ((px: number, pz: number, l: Lootable) => boolean) | null = null;
 
   constructor(readonly lootables: readonly Lootable[] = LOOTABLES, readonly seed = 1, half = 50) {
     this.bag = newBag();
@@ -138,7 +143,7 @@ export class Expedition {
     for (const list of [this.lootables, this.drops]) for (const l of list) {
       if (!l.note && this.status(l.id) === 'empty') continue;
       const dist = boxDistance(px, pz, l);
-      if (dist > INTERACT.reach) continue;
+      if (dist > INTERACT.reach || (this.reach && !this.reach(px, pz, l))) continue;
       if (l.own) { if (!own || dist < own.dist) own = { loot: l, action: this.actionFor(l), dist }; continue; }
       if (best && dist >= best.dist) continue;
       best = { loot: l, action: this.actionFor(l), dist };
@@ -178,7 +183,7 @@ export class Expedition {
   tick(dt: number, px: number, pz: number, moving: boolean): SearchEvent | null {
     const s = this.search;
     if (!s) return null;
-    if (moving || boxDistance(px, pz, s.loot) > INTERACT.reach + 0.3) {
+    if (moving || boxDistance(px, pz, s.loot) > INTERACT.reach + 0.3 || (this.reach && !this.reach(px, pz, s.loot))) {
       this.search = null;
       return { type: 'cancelled', loot: s.loot };
     }

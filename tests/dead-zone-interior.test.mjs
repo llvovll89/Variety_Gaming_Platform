@@ -9,7 +9,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/config.ts';
   export * from './src/games/dead-zone/nav.ts';
   export * from './src/games/dead-zone/noise.ts';
-  export { WEAPONS } from './src/games/dead-zone/weapons.ts';
+  export { WEAPONS, hurtPlayer } from './src/games/dead-zone/weapons.ts';
   export * from './src/games/dead-zone/zombies.ts';
   export * from './src/games/dead-zone/horde.ts';
   export * from './src/games/dead-zone/explore.ts';
@@ -66,7 +66,8 @@ function walkable(it, margin = 0) {
   }
   return cells;
 }
-const reachable = (cells, l) => cells.some(c => boxDist(c.x, c.z, l) <= G.INTERACT.reach - 0.02);
+/** 걸어 닿는 칸 중 거기서 손이 닿는 곳이 있는가(거리, 그리고 벽·가구·닫힌 문 너머가 아닌지). */
+const reachable = (cells, l, it) => cells.some(c => boxDist(c.x, c.z, l) <= G.INTERACT.reach - 0.02 && (!it || it.canReach(c.x, c.z, l)));
 
 test('들어갈 수 있는 건물은 다섯 채, 실내는 서로와 바깥 동네에서 멀리 떨어져 있다', () => {
   assert.deepEqual([...G.BUILDING_IDS].sort(), ['house', 'office', 'pharmacy', 'store', 'warehouse']);
@@ -192,7 +193,7 @@ test('열쇠 사슬: 동네를 돌며 얻은 열쇠로 모든 건물·방의 뒤
       }
       const cells = walkable(it);
       for (const l of it.def.loot) {
-        if (got.has(l.id) || !reachable(cells, l)) continue;
+        if (got.has(l.id) || !reachable(cells, l, it)) continue;
         got.add(l.id); changed = true;
         for (const s of l.guaranteed ?? []) if (G.ITEMS[s.item].category === 'special') bag.add(s.item);
       }
@@ -440,4 +441,283 @@ test('안이 꽉 차면(세이브 한도) 따라온 좀비는 열린 문 앞에�
   // 저장은 여전히 검사를 통과한다.
   const st = ins.exportState(p);
   assert.ok(st.buildings.every(b => b.zombies.length <= G.INDOOR.maxZombies));
+});
+
+// ── 리뷰 지적 수정(9단계 안정성): 벽 너머 손 닿음, 좁은 틈 길찾기, 드나드는 중 쓰러짐, 잠긴 방 구역, 옛 세이브의 땅 더미.
+
+test('손은 벽·닫힌 문 너머로 닿지 않는다: 잠긴 안방 서랍장은 주방에서 뒤질 수 없다', () => {
+  const horde = new G.Horde(world, grid, nav, 41);
+  const ins = new G.Indoors(world, horde, 41);
+  const exp = new G.Expedition(G.ALL_LOOTABLES, 41, world.half);
+  ins.link(exp);
+  const p = G.newPlayer(world);
+  const it = ins.enter('house', p, 0, []);
+  const b = it.def, drawer = b.loot.find(l => l.id === 'house-drawer');
+  // 재현: 주방 쪽 벽에 붙어 서면 서랍장 상자까지 거리는 손 닿는 거리 안이다(벽 너머).
+  Object.assign(p, { x: b.ox + 0, z: b.oz - 2.9 });
+  assert.ok(fits(p.x, p.z, it.grid, it.playerGrid, it.world.half), '주방에 설 수 있다');
+  assert.ok(boxDist(p.x, p.z, drawer) <= G.INTERACT.reach, '거리만 보면 닿는다');
+  assert.notEqual(exp.target(p.x, p.z)?.loot.id, 'house-drawer', '벽 너머 서랍장은 고르지 않는다');
+  assert.notEqual(exp.begin(p.x, p.z)?.target.loot.id, 'house-drawer');
+  exp.cancel();
+  assert.equal(exp.status('house-drawer'), 'closed');
+  // 안방 문도 주방에서는 만지지 못한다(벽 너머).
+  assert.notEqual(it.doorTarget(b.ox + 0, b.oz - 0.6, [])?.door.def.id, 'house-bed');
+  // 열쇠로 열고 안방에 들어가면 닿는다.
+  assert.ok(it.unlock('house-bed', [{ item: 'bedroomKey', n: 1 }]));
+  Object.assign(p, { x: b.ox - 1.55, z: b.oz - 2.7 });
+  assert.ok(fits(p.x, p.z, it.grid, it.playerGrid, it.world.half));
+  assert.equal(exp.target(p.x, p.z)?.loot.id, 'house-drawer');
+  // 뒤지는 중에 손이 닿지 않게 되면(벽 너머로 밀려나면) 그만둔다.
+  assert.equal(exp.begin(p.x, p.z)?.result, 'started');
+  assert.equal(exp.tick(0.1, b.ox + 0, b.oz - 2.9, false)?.type, 'cancelled');
+  // 바깥에서는 거리만 본다(바깥 뒤질 곳은 그대로).
+  ins.exit(p);
+  assert.equal(ins.canReach(0, 0, { x: 0.5, z: 0, w: 0.2, d: 0.2 }), true);
+});
+
+test('다섯 채 어디서도 벽·닫힌 문 너머 다른 방의 뒤질 곳·문에 손이 닿지 않는다(처음 문 상태)', () => {
+  const ins = new G.Indoors(world, new G.Horde(world, grid, nav, 42), 42);
+  for (const it of ins.list.values()) {
+    const b = it.def;
+    const doorSides = new Map([...it.doors.values()].map(d => {
+      const nx = d.def.axis === 'x' ? 0 : 0.5, nz = d.def.axis === 'x' ? 0.5 : 0;
+      return [d.def.id, [G.roomAt(b, b.ox + d.def.x + nx, b.oz + d.def.z + nz, false)?.id, G.roomAt(b, b.ox + d.def.x - nx, b.oz + d.def.z - nz, false)?.id]];
+    }));
+    const leaks = [];
+    for (let x = b.ox - b.w / 2; x <= b.ox + b.w / 2; x += 0.1) for (let z = b.oz - b.d / 2; z <= b.oz + b.d / 2; z += 0.1) {
+      const room = G.roomAt(b, x, z, false);
+      if (!room || !fits(x, z, it.grid, it.playerGrid, it.world.half)) continue;
+      for (const l of b.loot) {
+        const lroom = G.roomAt(b, l.x, l.z, false)?.id;
+        if (lroom !== room.id && boxDist(x, z, l) <= G.INTERACT.reach && it.canReach(x, z, l)) leaks.push(`${l.id}←${room.id}`);
+      }
+      const t = it.doorTarget(x, z, []);
+      if (t && !t.door.def.entrance && !doorSides.get(t.door.def.id).includes(room.id)) leaks.push(`${t.door.def.id}←${room.id}`);
+    }
+    assert.deepEqual([...new Set(leaks)], [], `${b.id}: 벽 너머 손 닿음`);
+  }
+});
+
+/** 문을 모두 연(막힌 문 빼고) 건물. */
+function allOpen(seed) {
+  const ins = new G.Indoors(world, new G.Horde(world, grid, nav, seed), seed);
+  for (const it of ins.list.values()) { for (const d of it.doors.values()) if (d.def.kind !== 'barred') d.state = 'open'; it.rebuild(); }
+  return ins;
+}
+/** 좀비 하나가 플레이어를 쫓아 손 닿는 데(1.3m)까지 가는가. */
+function chaseReaches(it, kind, from, p, seconds = 25) {
+  it.horde.zombies.length = 0;
+  const z = it.horde.place(kind, from.x, from.z, { x: from.x, z: from.z, r: 1 }, [], { x: -1e4, z: -1e4 });
+  if (!z) return null;
+  z.state = 'chase'; z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
+  for (let t = 0; t < seconds; t += 1 / 30) {
+    p.health = 100; p.dead = false;
+    it.horde.update(1 / 30, p, []);
+    if (Math.hypot(z.x - p.x, z.z - p.z) < 1.3) return true;
+  }
+  return false;
+}
+
+test('실내 길찾기는 좀비 몸(0.36m)보다 좁은 틈을 지나지 않고, 문(1m)은 늘 지나간다', () => {
+  const ins = allOpen(43);
+  const body = Math.max(G.ZOMBIE_TYPES.walker.radius, G.ZOMBIE_TYPES.runner.radius);
+  for (const it of ins.list.values()) {
+    const b = it.def, e = { x: b.ox + b.entry.x, z: b.oz + b.entry.z };
+    // 길찾기가 걷는다는 칸에는 좀비 몸이 (거의) 그대로 들어간다.
+    for (let x = b.ox - b.w / 2 + 0.125; x < b.ox + b.w / 2; x += 0.25) for (let z = b.oz - b.d / 2 + 0.125; z < b.oz + b.d / 2; z += 0.25) {
+      if (!it.nav.walkable(x, z)) continue;
+      const q = { x, z, vx: 0, vz: 0 };
+      G.resolveSolids(q, body, it.grid, it.world.half, it.zombieGrid);
+      assert.ok(Math.hypot(q.x - x, q.z - z) < 0.13, `${b.id} (${(x - b.ox).toFixed(2)},${(z - b.oz).toFixed(2)})에 몸이 들어간다`);
+    }
+    // 모든 방(바깥 쪽 칸 제외)과 좀비가 나는 자리는 출입구와 이어져 있다(문을 열면 어디든 간다).
+    for (const r of b.rooms.filter(r => !r.zone)) {
+      const c = r.rects[0], cx = b.ox + (c[0] + c[2]) / 2, cz = b.oz + (c[1] + c[3]) / 2;
+      const spot = it.nav.nearestWalkable(cx, cz, 2);
+      assert.ok(spot && it.nav.connected(spot.x, spot.z, e.x, e.z), `${b.id}/${r.id}: 출입구와 이어짐`);
+    }
+    for (const sp of b.zombies) assert.ok(it.nav.connected(b.ox + sp.x, b.oz + sp.z, e.x, e.z), `${b.id}: 좀비 자리 (${sp.x},${sp.z}) 이어짐`);
+  }
+});
+
+test('실내 좀비는 가구 사이에 끼지 않는다: 이어진 어느 칸에서 쫓아도 출입구의 플레이어에게 닿는다(재현: 약국 휴게실 문 옆)', () => {
+  const ins = allOpen(44);
+  let runs = 0;
+  const fails = [];
+  for (const it of ins.list.values()) {
+    const b = it.def, e = { x: b.ox + b.entry.x, z: b.oz + b.entry.z };
+    for (let x = b.ox - b.w / 2 + 0.25; x < b.ox + b.w / 2; x += 0.75) for (let z = b.oz - b.d / 2 + 0.25; z < b.oz + b.d / 2; z += 0.75) {
+      if (!G.insideBuilding(b.id, x, z) || !it.nav.walkable(x, z) || !it.nav.connected(x, z, e.x, e.z)) continue;
+      for (const kind of ['walker', 'runner']) {
+        const p = G.newPlayer(world); Object.assign(p, e);
+        G.resolveSolids(p, R, it.grid, it.world.half, it.playerGrid);
+        const ok = chaseReaches(it, kind, { x, z }, p);
+        if (ok === null) continue;
+        runs++;
+        if (!ok) fails.push(`${kind} ${b.id} (${(x - b.ox).toFixed(2)},${(z - b.oz).toFixed(2)})`);
+      }
+    }
+  }
+  // 고치기 전에는 약국 휴게실·조제실 동쪽(서랍장과 책상 사이)과 휴게실 문 옆에서 벽을 밀며 멈췄다.
+  const p = G.newPlayer(world), ph = ins.get('pharmacy');
+  Object.assign(p, { x: ph.def.ox + ph.def.entry.x, z: ph.def.oz + ph.def.entry.z });
+  G.resolveSolids(p, R, ph.grid, ph.world.half, ph.playerGrid);
+  assert.equal(chaseReaches(ph, 'walker', { x: ph.def.ox + 3.25, z: ph.def.oz - 1.75 }, p), true, '약국 휴게실에서 출입구까지');
+  assert.ok(runs > 150, `쫓기 ${runs}번`);
+  assert.deepEqual(fails, []);
+});
+
+test('플레이어가 걸어 닿는 어느 곳에 서도 실내 좀비가 쫓아와 닿는다(몸이 못 들어가는 틈이면 가장 가까운 곳까지)', () => {
+  const ins = allOpen(45);
+  const fails = [];
+  for (const it of ins.list.values()) {
+    const b = it.def, e = { x: b.ox + b.entry.x, z: b.oz + b.entry.z };
+    const cells = walkable(it).filter((c, i) => i % 9 === 0);
+    for (const c of cells) {
+      const p = G.newPlayer(world); Object.assign(p, c);
+      const ok = chaseReaches(it, 'walker', { x: e.x, z: e.z - 0.3 }, p);
+      if (!ok) fails.push(`${b.id} (${(c.x - b.ox).toFixed(2)},${(c.z - b.oz).toFixed(2)})`);
+    }
+  }
+  assert.deepEqual(fails, []);
+});
+
+test('드나드는 중에 쓰러지면 그 자리에서 그만둔다: 자리를 옮기지 않고, 세이브에는 바깥 자리가 남는다', () => {
+  const o = G.INDOOR.openTime, f = G.INDOOR.fade;
+  const run = (deathAt, hurtAt) => {
+    const horde = new G.Horde(world, grid, nav, 46);
+    const ins = new G.Indoors(world, horde, 46);
+    const p = G.newPlayer(world);
+    const it = ins.get('house'), stand = it.def.door.stand;
+    Object.assign(p, { x: stand.x, z: stand.z });
+    const tr = { it, entering: true, t: 0, swapped: false };
+    let swaps = 0, cancelled = false, steps = 0;
+    for (let t = 0; t < o + 2 * f + 0.2; t += 1 / 60) {
+      if (hurtAt !== undefined && t >= hurtAt && t < hurtAt + 1 / 60) G.hurtPlayer(p, 20, p.x, p.z + 1, '감염자');
+      if (deathAt !== undefined && t >= deathAt && !p.dead) G.hurtPlayer(p, 999, p.x, p.z + 1, '감염자');
+      const st = G.stepTransition(tr, 1 / 60, p.dead);
+      steps++;
+      if (st.swap) { swaps++; ins.enter('house', p, 0, []); }
+      assert.ok(st.fade >= 0 && st.fade <= 1);
+      if (st.done) { cancelled = st.cancelled; if (cancelled) assert.equal(st.fade, 0, '화면을 바로 걷는다'); break; }
+    }
+    return { p, ins, swaps, cancelled, steps };
+  };
+  // 그냥 들어간다: 한 번 옮기고 끝난다.
+  const ok = run();
+  assert.equal(ok.swaps, 1); assert.equal(ok.cancelled, false); assert.equal(ok.ins.active?.def.id, 'house');
+  // 맞기만 하면(살아 있으면) 그대로 들어간다.
+  const hurt = run(undefined, o * 0.5);
+  assert.ok(hurt.p.health < 100 && !hurt.p.dead);
+  assert.equal(hurt.swaps, 1); assert.equal(hurt.ins.active?.def.id, 'house');
+  // 문이 열리는 사이에 쓰러진다: 옮기지 않는다. 문 앞 바깥 자리 그대로, 실내 좀비도 세우지 않는다.
+  const dead = run(o * 0.5);
+  assert.ok(dead.p.dead);
+  assert.equal(dead.swaps, 0); assert.equal(dead.cancelled, true);
+  assert.equal(dead.ins.active, null);
+  const stand = dead.ins.get('house').def.door.stand;
+  assert.deepEqual([dead.p.x, dead.p.z], [stand.x, stand.z]);
+  assert.equal(dead.ins.get('house').populated, false);
+  assert.equal(dead.ins.exportState(dead.p).inside, null, '세이브에도 바깥');
+  // 어두워진 한가운데(옮기기 직전)에 쓰러져도 옮기지 않는다.
+  const late = run(o + f - 0.02);
+  assert.equal(late.swaps, 0); assert.equal(late.ins.active, null);
+  // 옮긴 뒤에 쓰러지면 들어간 자리에 그대로 남는다(문 너머로 되돌리지 않는다).
+  const after = run(o + f + 0.05);
+  assert.equal(after.swaps, 1); assert.equal(after.cancelled, true); assert.equal(after.ins.active?.def.id, 'house');
+  assert.ok(G.insideBuilding('house', after.p.x, after.p.z));
+});
+
+test('따라 들어온 좀비는 출입구가 있는 방을 구역으로 삼고, 잠긴 방 문 앞을 서성이지 않는다', () => {
+  const horde = new G.Horde(world, grid, nav, 47);
+  const ins = new G.Indoors(world, horde, 47);
+  const p = G.newPlayer(world);
+  const it = ins.enter('house', p, 0, []);
+  it.horde.zombies.length = 0;
+  it.entrance.state = 'open'; it.rebuild();
+  horde.zombies.length = 0;
+  const stand = it.def.door.stand;
+  const oz = horde.place('walker', stand.x, stand.z + 0.6, { x: stand.x, z: stand.z + 3, r: 2 }, [], { x: stand.x, z: stand.z });
+  oz.state = 'chase';
+  it.pressure(0.1, horde, p, [], []);
+  const z = it.horde.zombies[0];
+  assert.ok(z, '따라 들어왔다');
+  assert.equal(G.roomAt(it.def, z.home.x, z.home.z, false)?.id, G.roomAt(it.def, it.def.ox + it.def.entry.x, it.def.oz + it.def.entry.z, false)?.id);
+  assert.ok(it.nav.connected(z.x, z.z, z.home.x, z.home.z), '구역 가운데에 걸어 갈 수 있다');
+  // 플레이어가 숨어 보이지 않으면 거실을 어슬렁거린다: 잠긴 안방 문 앞에 붙어 있지 않고, 고른 곳은 모두 갈 수 있는 곳.
+  p.hidden = true;
+  const bed = G.doorSolid(it.def, it.doors.get('house-bed').def);
+  let near = 0, frames = 0, walked = 0, last = { x: z.x, z: z.z };
+  for (let t = 0; t < 120; t += 1 / 30) {
+    it.horde.update(1 / 30, p, []);
+    frames++;
+    if (Math.hypot(z.x - bed.x, z.z - bed.z) < 1.6) near++;
+    if (z.goal) assert.ok(it.nav.connected(z.x, z.z, z.goal.x, z.goal.z) || z.state === 'chase', '갈 수 없는 곳을 고르지 않는다');
+    walked += Math.hypot(z.x - last.x, z.z - last.z); last = { x: z.x, z: z.z };
+  }
+  assert.ok(near / frames < 0.2, `잠긴 문 앞 ${(100 * near / frames).toFixed(0)}%`);
+  assert.ok(walked > 6, `걸은 거리 ${walked.toFixed(1)}m`);
+  // 구역이 잠긴 방 안으로 잘못 잡힌 좀비(옛 세이브 등)도 그 문 앞에 붙지 않는다: 갈 수 없으면 그 자리에 선다.
+  it.horde.zombies.length = 0;
+  const bedRoom = it.def.rooms.find(r => r.id === 'bed'), c = bedRoom.rects[0];
+  const home = { x: it.def.ox + (c[0] + c[2]) / 2, z: it.def.oz + (c[1] + c[3]) / 2, r: 1.5 };
+  const lost = it.horde.place('walker', it.def.ox + 1.25, it.def.oz + 2, home, []);
+  near = 0; frames = 0;
+  for (let t = 0; t < 60; t += 1 / 30) {
+    it.horde.update(1 / 30, p, []);
+    frames++;
+    if (Math.hypot(lost.x - bed.x, lost.z - bed.z) < 1.6) near++;
+  }
+  assert.ok(near / frames < 0.1, `잠긴 방이 구역인 좀비도 문 앞 ${(100 * near / frames).toFixed(0)}%`);
+  // 문이 닫혀 있을 뿐(잠기지 않음)인 방을 쫓는 것은 그대로 문을 부수고 들어간다(앞 시험 '닫힌 문은 두드려 부순다').
+});
+
+test('옛 세이브(v4)에서 나중에 지은 건물 자리에 떨어진 땅 더미는 밖으로 옮겨 주울 수 있다(든 것은 그대로)', () => {
+  const seed = 48;
+  const exp = new G.Expedition(G.ALL_LOOTABLES, seed, world.half);
+  const horde = new G.Horde(world, grid, nav, G.hordeSeed(seed));
+  const shelter = new G.Shelter(nav);
+  const indoors = new G.Indoors(world, horde, seed);
+  const player = G.newPlayer(world), eq = G.newEquipment();
+  // 자재 창고·사무실 한가운데(벽 속)와, 손 닿는 바깥 길가 하나.
+  const inWare = exp.addDrop(44, -23, [{ item: 'rifle', n: 1, dur: 400, mag: 2 }, { item: 'ammo556', n: 17 }], '내가 둔 것', true).loot;
+  const inOffice = exp.addDrop(12, -39.5, [{ item: 'bandage', n: 3 }], '감염자가 떨어뜨린 것').loot;
+  const open = nav.nearestWalkable(world.spawn.x + 3, world.spawn.z, 3);
+  const outside = exp.addDrop(open.x, open.z, [{ item: 'canned', n: 2 }], '감염자가 떨어뜨린 것').loot;
+  // 창고 자리에 있던 좀비도 벽 속에서 빠져나온다.
+  horde.zombies.length = 0;
+  horde.place('walker', 40, -10, { x: 40, z: -10, r: 2 }, []);
+  const good = G.makeSave({ seed, player, bag: exp.bag, eq, quick: G.newQuickSlots(eq), exp, horde, shelter, played: 5, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed), indoors }, 1000);
+  good.horde.zombies[0].x = 44; good.horde.zombies[0].z = -23;
+  const v4 = structuredClone(good);
+  v4.version = 4; delete v4.indoor;
+  const up = G.parseSave(v4);
+  assert.ok(up.ok, up.reason);
+  const back = G.restoreRun(up.data, world, grid, new G.NavGrid(world.solids, world.half));
+  const byId = id => back.exp.drops.find(d => d.id === id);
+  const items = id => up.data.world.drops.find(d => d.id === id).items;
+  for (const [l, b] of [[inWare, { x: 44, z: -23, w: 8, d: 12 }], [inOffice, { x: 12, z: -39.5, w: 8, d: 9 }]]) {
+    const d = byId(l.id);
+    assert.ok(d, `${l.id} 남아 있다`);
+    assert.ok(Math.abs(d.x - b.x) > b.w / 2 || Math.abs(d.z - b.z) > b.d / 2, `${l.id}는 건물 밖으로 옮겼다`);
+    // 둘레에 설 수 있는 자리가 있고, 거기서 주우면 든 것이 그대로 들어온다.
+    const spot = back.horde.nav.nearestWalkable(d.x, d.z, 2);
+    assert.ok(spot && boxDist(spot.x, spot.z, d) <= G.INTERACT.reach && fits(spot.x, spot.z, grid, null, world.half), `${l.id} 손 닿는 자리`);
+    assert.equal(back.exp.target(spot.x, spot.z)?.loot.id, d.id);
+    assert.deepEqual(back.exp.exportState().drops.find(x => x.id === d.id).items, items(l.id));
+    assert.equal(d.own ?? false, l.own ?? false);
+  }
+  // 원래 손 닿던 것은 옮기지 않는다.
+  assert.deepEqual([byId(outside.id).x, byId(outside.id).z], [outside.x, outside.z]);
+  // 좀비도 벽 속이 아니다.
+  const z = back.horde.zombies[0];
+  assert.ok(Math.abs(z.x - 44) > 4 || Math.abs(z.z + 23) > 6, '좀비가 창고 밖');
+  // 새 세이브(v5) 그대로 되살려도 손 닿는 더미는 같은 자리, 같은 것.
+  const again = G.restoreRun(G.parseSave(G.makeSave({ ...back, bag: back.exp.bag }, 2000)).data, world, grid, new G.NavGrid(world.solids, world.half));
+  for (const d of back.exp.drops) {
+    const e = again.exp.drops.find(x => x.id === d.id);
+    assert.deepEqual([e.x, e.z], [d.x, d.z]);
+  }
+  assert.deepEqual(again.exp.exportState().drops.map(d => d.items), back.exp.exportState().drops.map(d => d.items));
 });

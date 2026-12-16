@@ -194,7 +194,8 @@ export class Horde {
   importState(s: HordeState) {
     this.zombies.length = 0;
     for (const sz of s.zombies) {
-      const spot = this.nav.nearestWalkable(sz.x, sz.z) ?? { x: sz.x, z: sz.z };
+      // 옛 세이브의 좀비가 나중에 지은 건물 자리(벽 속)에 있으면 더 넓게 찾아 밖으로 빼낸다(9단계).
+      const spot = this.nav.nearestWalkable(sz.x, sz.z) ?? this.nav.nearestWalkable(sz.x, sz.z, 12) ?? { x: sz.x, z: sz.z };
       const z = newZombie(sz.id, sz.kind, spot.x, spot.z, { ...sz.home }, this.rand);
       z.facing = sz.facing;
       z.health = Math.min(sz.health, ZOMBIE_TYPES[sz.kind].health);

@@ -17,7 +17,7 @@ import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
 import { LOOTABLES, type Note } from './loot';
 import { drawInterior, MapPainter, type MapExtras } from './minimap';
-import { Indoors, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior } from './indoor';
+import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
 import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, SEARCHABLE_ALL, type BuildingId } from './interiors';
 import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type SleepOption } from './panels';
@@ -80,7 +80,6 @@ interface DoorTarget { it: Interior; door: DoorRuntime; action: DoorAction; outs
 /** 문에 하는 일(9단계): 열쇠로 열기(짧다)·사슬 끊기(길고 시끄럽다). 움직이거나 맞으면 그만둔다. */
 interface DoorWork { building: BuildingId; door: string; kind: 'unlock' | 'force'; t: number; total: number; noiseT: number; outside: boolean }
 /** 드나들기(9단계): 문이 열리고(INDOOR.openTime), 화면이 어두워지는 사이 자리를 옮기고(swapped), 다시 밝아진다. */
-interface Transition { it: Interior; entering: boolean; t: number; swapped: boolean }
 /**
  * 상호작용 안내: 무엇을(이름) 어떻게(행동) 할지, 하는 중인지. verb는 "먹는"·"감는" 같은 말. detail은 덧붙일 사정
  * (내구도·드는 재료), alt는 R로 하는 둘째 행동(창고·감시탑을 고칠 때).
@@ -213,6 +212,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   applyEquipment(p, eq);
   // 9단계: 건물 안(문은 처음 상태, 좀비는 처음 들어갈 때 세운다).
   const indoors = new Indoors(world, horde, seed);
+  indoors.link(exp);
   return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors };
 }
 
@@ -1340,10 +1340,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 드나들기(9단계): 문이 열리고 화면이 어두워진 사이에 자리를 옮기고, 밝아지면 등 뒤로 문을 닫는다.
         const tr = run.current.trans;
         if (tr) {
-          tr.t += dt;
-          const o = INDOOR.openTime, f = INDOOR.fade;
-          if (!tr.swapped && tr.t >= o + f) {
-            tr.swapped = true;
+          // 쓰러지면 그 자리에서 그만둔다(stepTransition): 쓰러진 몸을 문 너머로 옮기지 않는다.
+          const st = stepTransition(tr, dt, p.dead);
+          if (st.swap) {
             const ind = run.current.indoors;
             if (tr.entering) {
               const first = !tr.it.populated;
@@ -1358,14 +1357,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             }
             markDirty();
           }
-          if (tr.t >= o + 2 * f) {
+          if (st.done) {
             run.current.trans = null;
-            const before = tr.it.entrance.state;
-            tr.it.closeBehind();
-            if (before !== tr.it.entrance.state) sound.play('doorClose');
+            if (!st.cancelled) {
+              const before = tr.it.entrance.state;
+              tr.it.closeBehind();
+              // 옮길 때 적은 저장에는 출입문이 열려 있다: 닫았으면 다시 적는다(다음 저장까지 열린 문으로 남지 않게).
+              if (before !== tr.it.entrance.state) { sound.play('doorClose'); markDirty(); }
+            }
           }
-          const fo = tr.t < o ? 0 : tr.t < o + f ? (tr.t - o) / f : Math.max(0, 1 - (tr.t - o - f) / f);
-          if (fadeVeil.current) fadeVeil.current.style.opacity = String(run.current.trans ? fo : 0);
+          if (fadeVeil.current) fadeVeil.current.style.opacity = String(st.fade);
         }
         const frozen = !!run.current.trans;
         // 지금 있는 곳(9단계): 건물 안이면 그 건물의 충돌·길찾기·무리, 밖이면 바깥 것.
