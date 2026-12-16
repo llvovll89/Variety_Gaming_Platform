@@ -13,6 +13,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/inventory.ts';
   export * from './src/games/dead-zone/save.ts';
   export * from './src/games/dead-zone/saveStore.ts';
+  export { newQuickSlots } from './src/games/dead-zone/quickslots.ts';
   export * from './src/games/dead-zone/shelter.ts';
   export * from './src/games/dead-zone/raid.ts';
   export { resumeLabel } from './src/games/dead-zone/resume.ts';
@@ -35,7 +36,7 @@ function freshRun(seed = 12345) {
   G.applyEquipment(player, eq);
   return { seed, player, exp, horde, eq, shelter, played: 0, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed) };
 }
-const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones, clock: r.clock, sleepUntil: r.sleepUntil, raids: r.raids }, now);
+const snap = (r, now = 1_000_000) => G.makeSave({ seed: r.seed, player: r.player, bag: r.exp.bag, eq: r.eq, quick: r.quick ?? G.newQuickSlots(r.eq), exp: r.exp, horde: r.horde, shelter: r.shelter, played: r.played, zones: r.zones, clock: r.clock, sleepUntil: r.sleepUntil, raids: r.raids }, now);
 /** 뒤질 곳 하나를 그 자리에 서서 끝까지 뒤진다. */
 function loot(exp, l) {
   const r = exp.begin(l.x, l.z);
@@ -102,7 +103,7 @@ test('저장한 판을 되살리면 플레이어·가방·장비·생존 수치�
   assert.deepEqual(p.warned, r.player.warned);
   assert.ok(Math.hypot(p.x - r.player.x, p.z - r.player.z) < 0.01, '자리가 같다');
   assert.deepEqual(back.exp.bag, r.exp.bag, '가방이 칸 그대로 같다');
-  assert.deepEqual(back.eq, { weapon: 'crowbar', armor: 'jacket' });
+  assert.deepEqual(back.eq, { weapon: 'crowbar', armor: 'jacket', wear: {} });
   assert.equal(p.armor, 0.25, '방어구 수치도 다시 붙는다');
   assert.equal(back.played, 754.5);
   assert.deepEqual(back.zones, ['쉘터', '교차로']);
@@ -194,7 +195,7 @@ test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outda
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
   assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격)');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);

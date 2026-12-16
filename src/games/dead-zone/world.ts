@@ -180,6 +180,8 @@ const SOLIDS: Solid[] = [
   { kind: 'bus', x: -1.5, z: -24, w: 2.8, d: 10, variant: 0 },
   { kind: 'barrier', x: 26, z: 2.5, w: 3, d: 0.7 },
   { kind: 'barrier', x: 29.5, z: -1.8, w: 3, d: 0.7 },
+  // 8단계: 검문소 너머에 버려진 경찰차(흰 차체에 검은 문, 지붕 경광등). 트렁크(서쪽)를 뒤질 수 있다.
+  { kind: 'car', x: 41, z: -2.2, w: 4.3, d: 2, variant: 5 },
   { kind: 'pole', x: -6.8, z: 7.6, r: 0.18, h: 7 },
   { kind: 'pole', x: 6.8, z: -7.6, r: 0.18, h: 7 },
   { kind: 'pole', x: 22, z: 7.6, r: 0.18, h: 7 },

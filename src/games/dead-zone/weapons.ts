@@ -4,8 +4,8 @@ import type { NoiseKind } from './noise';
 import { swingMul } from './survival';
 
 /**
- * 무기(기획 9장)와 휘두르기. 3단계는 생존자가 든 쇠지렛대 하나지만, 무기는 데이터라 야구방망이·
- * 도끼 같은 근접 무기는 한 줄씩 더하면 된다. 순수 로직이다.
+ * 근접 무기(기획 9장)와 휘두르기. 무기는 데이터라 한 줄씩 더하면 된다(8단계: 야구방망이·식칼). 순수 로직이다.
+ * 총은 guns.ts에 따로 있다(판정·탄·재장전이 달라서).
  *
  * 휘두르기는 세 토막이다: 들어 올리기(windup) → 내려치는 순간(판정은 이때 한 번) → 거두기(recover).
  * 거두는 동안 다시 누르면 하나만 미리 받아 두고(queued), 끝나자마자 이어 휘두른다. 그래서 마구
@@ -30,22 +30,41 @@ export interface Weapon {
   stamina: number;
   /** 휘두를 때 나는 소리. 맞히면 'hit' 소리가 더 난다. */
   noise: NoiseKind;
+  /** 맞혔을 때 나는 'hit' 소리의 배율(8단계: 식칼은 거의 소리가 없다). */
+  hitNoise: number;
+  /**
+   * 동작(8단계): overhead 머리 위에서 내려치기, sweep 옆으로 크게 휘두르기, stab 짧게 찌르기, punch 주먹.
+   * 그림(survivor.ts)과 지나간 자국(fx)이 이것을 따른다.
+   */
+  style: 'overhead' | 'sweep' | 'stab' | 'punch';
+  /** 새것의 내구도(맞힌 휘두르기 수). 0이면 닳지 않는다(맨주먹). */
+  durability: number;
 }
 
 export const WEAPONS = {
   crowbar: {
     id: 'crowbar', name: '쇠지렛대', damage: 34, range: 1.55, arc: (55 * Math.PI) / 180,
-    windup: 0.16, recover: 0.34, knockback: 3.2, stagger: 1, maxTargets: 2, stamina: 6, noise: 'swing',
+    windup: 0.16, recover: 0.34, knockback: 3.2, stagger: 1, maxTargets: 2, stamina: 6, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 150,
+  },
+  // 8단계: 야구방망이는 강하고 넓지만 느리고 숨이 많이 찬다(감염자 2대, 셋까지 쓸어 낸다).
+  bat: {
+    id: 'bat', name: '야구방망이', damage: 52, range: 1.75, arc: (78 * Math.PI) / 180,
+    windup: 0.27, recover: 0.46, knockback: 4.6, stagger: 1.4, maxTargets: 3, stamina: 10, noise: 'swing', hitNoise: 1.2, style: 'sweep', durability: 70,
+  },
+  // 8단계: 식칼은 빠르고 숨이 거의 안 차지만 짧고 약하다(감염자 5대). 소리가 거의 없어 몰래 처리할 때 쓴다.
+  knife: {
+    id: 'knife', name: '식칼', damage: 22, range: 1.12, arc: (32 * Math.PI) / 180,
+    windup: 0.07, recover: 0.19, knockback: 0.7, stagger: 0.6, maxTargets: 1, stamina: 2.5, noise: 'stab', hitNoise: 0.3, style: 'stab', durability: 90,
   },
   // 4단계: 렌치는 빠르고 숨이 덜 차지만 약하고 짧다(감염자 4대, 러너 3대). 한 마리씩.
   wrench: {
     id: 'wrench', name: '렌치', damage: 26, range: 1.35, arc: (50 * Math.PI) / 180,
-    windup: 0.12, recover: 0.28, knockback: 2.4, stagger: 0.8, maxTargets: 1, stamina: 4, noise: 'swing',
+    windup: 0.12, recover: 0.28, knockback: 2.4, stagger: 0.8, maxTargets: 1, stamina: 4, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 120,
   },
   // 무기를 벗으면 맨주먹. 밀쳐 내는 정도라 싸우기보다 도망칠 틈을 만든다.
   fists: {
     id: 'fists', name: '맨주먹', damage: 10, range: 1.05, arc: (45 * Math.PI) / 180,
-    windup: 0.1, recover: 0.3, knockback: 1.6, stagger: 0.6, maxTargets: 1, stamina: 3, noise: 'swing',
+    windup: 0.1, recover: 0.3, knockback: 1.6, stagger: 0.6, maxTargets: 1, stamina: 3, noise: 'swing', hitNoise: 1, style: 'punch', durability: 0,
   },
 } satisfies Record<string, Weapon>;
 

@@ -1,5 +1,6 @@
 import { HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
 import { resolveSolids, type Player, type SolidGrid } from './engine';
+import { damageAt, rayHits, type GunSpec } from './guns';
 import type { Stack } from './items';
 import { rollTable } from './loot';
 import type { NavGrid, Point } from './nav';
@@ -56,6 +57,9 @@ export const SPAWN_POINTS: SpawnPoint[] = [
 const MAX_TOTAL = 36;
 /** 해가 뜰 때 이보다 멀리 있는 습격 무리는 사라진다(어둠 속으로 물러간다). */
 const RETREAT_HIDE = 18;
+
+/** 한 알이 날아간 줄(8단계): 방향, 멈춘 거리, 좀비를 맞혔는가, 벽에 막혔는가. 그림(탄도·불티)이 쓴다. */
+export interface ShotTrace { dir: number; len: number; hit: boolean; wall: boolean }
 
 /** 쉘터 마당 가운데(안전한 곳의 기준). */
 export const SHELTER_CENTER: Point = { x: -27, z: 27 };
@@ -312,27 +316,64 @@ export class Horde {
 
   /**
    * 플레이어의 무기가 내려치는 순간. 무기 방향(dir)과 사거리로 맞는 좀비를 찾아 피해를 주고,
-   * 휘두르는 소리(맞히면 더 큰 소리)를 낸다. 맞힌 수를 돌려준다.
+   * 휘두르는 소리(맞히면 더 큰 소리, 식칼은 거의 없다)를 낸다. 맞힌 수를 돌려준다.
    */
   strike(player: Player, weapon: Weapon, dir: number, out: HordeEvent[]): number {
     const alive = this.zombies.filter(z => z.state !== 'dead');
     const targets = alive.map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius, zombie: z }));
     const hits = swingHits(player.x, player.z, dir, weapon, targets);
     this.noise.emit(weapon.noise, player.x, player.z);
-    if (hits.length) this.noise.emit('hit', player.x, player.z);
+    if (hits.length) this.noise.emit('hit', player.x, player.z, weapon.hitNoise);
     for (const { zombie: z } of hits) {
       const killed = hitZombie(z, weapon.damage, player.x, player.z, weapon.knockback, weapon.stagger);
       z.lastSeen = { x: player.x, z: player.z }; z.unseen = 0;
       out.push({ type: 'zombieHit', z, damage: weapon.damage, killed });
-      if (!killed) continue;
-      this.kills++;
-      const type = ZOMBIE_TYPES[z.kind];
-      if (this.rand() < type.dropChance) {
-        // 쓰러지며 밀려난 자리 근처의 걸을 수 있는 땅에 떨어뜨린다(벽 속에 묻히지 않게).
-        const spot = this.nav.nearestWalkable(z.x + z.vx * 0.25, z.z + z.vz * 0.25) ?? { x: z.x, z: z.z };
-        out.push({ type: 'drop', z, x: spot.x, zz: spot.z, items: rollTable(type.drop, this.rand) });
-      }
+      if (killed) this.onKill(z, out);
     }
     return hits.length;
+  }
+
+  /**
+   * 총을 쏜 순간(8단계). dirs는 알마다의 방향(산탄총은 여럿). 알마다 벽(눈을 가리는 것)까지 줄을 긋고, 그 안에서
+   * 닿는 좀비를 가까운 순으로 pierce마리까지 맞힌다. 한 좀비가 여러 알을 맞으면 피해를 더해 한 번에 준다(피·소리가
+   * 여덟 번 나지 않게). 총소리를 낸다. 알마다 날아간 거리(len, 그림의 탄도)와 맞혔는지를 돌려준다.
+   */
+  shoot(player: Player, gun: GunSpec, dirs: readonly number[], out: HordeEvent[]): { traces: ShotTrace[]; hits: number } {
+    const alive = this.zombies.filter(z => z.state !== 'dead');
+    const targets = alive.map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius * 1.1, zombie: z }));
+    this.noise.emit(gun.noise, player.x, player.z);
+    const sum = new Map<Zombie, { damage: number; n: number }>();
+    const traces: ShotTrace[] = [];
+    for (const dir of dirs) {
+      const reach = this.nav.sightReach(player.x, player.z, dir, gun.range);
+      const hits = rayHits(player.x, player.z, dir, reach, gun.pierce, targets);
+      // 꿰뚫지 못하고 멈춘 알은 맞은 자리에서 끝난다(탄도를 그 앞까지만 그린다).
+      const len = hits.length >= gun.pierce ? hits[hits.length - 1].dist + 0.2 : reach;
+      traces.push({ dir, len, hit: hits.length > 0, wall: reach < gun.range - 1e-3 });
+      for (const h of hits) {
+        const acc = sum.get(h.target.zombie) ?? { damage: 0, n: 0 };
+        acc.damage += damageAt(gun, h.dist); acc.n++;
+        sum.set(h.target.zombie, acc);
+      }
+    }
+    for (const [z, { damage, n }] of sum) {
+      const dmg = Math.round(damage);
+      const killed = hitZombie(z, dmg, player.x, player.z, gun.knockback * Math.min(3, n), gun.stagger);
+      z.lastSeen = { x: player.x, z: player.z }; z.unseen = 0;
+      out.push({ type: 'zombieHit', z, damage: dmg, killed });
+      if (killed) this.onKill(z, out);
+    }
+    return { traces, hits: sum.size };
+  }
+
+  /** 쓰러뜨렸다: 센다, 이따금 무언가를 떨어뜨린다. */
+  private onKill(z: Zombie, out: HordeEvent[]) {
+    this.kills++;
+    const type = ZOMBIE_TYPES[z.kind];
+    if (this.rand() < type.dropChance) {
+      // 쓰러지며 밀려난 자리 근처의 걸을 수 있는 땅에 떨어뜨린다(벽 속에 묻히지 않게).
+      const spot = this.nav.nearestWalkable(z.x + z.vx * 0.25, z.z + z.vz * 0.25) ?? { x: z.x, z: z.z };
+      out.push({ type: 'drop', z, x: spot.x, zz: spot.z, items: rollTable(type.drop, this.rand) });
+    }
   }
 }

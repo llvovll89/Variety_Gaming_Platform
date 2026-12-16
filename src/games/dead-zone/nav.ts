@@ -111,6 +111,21 @@ export class NavGrid {
     return this.trace(ax, az, bx, bz, this.sight);
   }
 
+  /**
+   * (ax, az)에서 dir 쪽으로 눈을 가리는 것(건물·담·버스)에 닿기까지의 거리(최대 max). 총알이 멈추는 곳(8단계).
+   * 서 있는 칸은 보지 않는다(벽에 붙어 서도 앞으로는 쏠 수 있게). 맵 밖으로 나가면 거기서 멈춘다.
+   */
+  sightReach(ax: number, az: number, dir: number, max: number): number {
+    const fx = Math.sin(dir), fz = Math.cos(dir), step = this.cell * 0.5;
+    const start = this.index(ax, az);
+    for (let d = step; d < max; d += step) {
+      const k = this.index(ax + fx * d, az + fz * d);
+      if (k < 0) return d;
+      if (k !== start && this.sight[k]) return Math.max(0, d - step * 0.5);
+    }
+    return max;
+  }
+
   private trace(ax: number, az: number, bx: number, bz: number, cells: Uint8Array, also?: Uint8Array) {
     const len = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(len / (this.cell * 0.5)));
     // 양 끝(서 있는 몸)은 보지 않는다. 벽에 바짝 붙어 선 몸은 그 칸이 막힌 칸일 수 있다.

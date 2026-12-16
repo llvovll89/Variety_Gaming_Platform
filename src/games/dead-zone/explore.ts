@@ -1,5 +1,5 @@
 import { INTERACT, MAP } from './config';
-import { ITEMS, type ItemId, type Stack } from './items';
+import { ITEMS, wearOf, type ItemId, type Stack } from './items';
 import { hashId, LOOTABLES, rollLoot, type Lootable } from './loot';
 import { seeded } from './world';
 
@@ -21,8 +21,11 @@ export function newBag(slots: number = INTERACT.bagSlots): Bag {
  */
 export function addToBag(bag: Bag, stacks: Stack[]): { added: Stack[]; left: Stack[] } {
   const added: Stack[] = [], left: Stack[] = [];
-  for (const { item, n } of stacks) {
+  for (const st of stacks) {
+    const { item, n } = st;
     const max = ITEMS[item].stack;
+    // 무기 한 자루의 상태(8단계: 내구도·탄창)는 한 칸에 하나인 것만 가진다. 옮겨도 잃지 않게 붙여 다닌다.
+    const wear = max === 1 ? wearOf(st) : {};
     let rest = n;
     for (const slot of bag) {
       if (!rest) break;
@@ -31,11 +34,11 @@ export function addToBag(bag: Bag, stacks: Stack[]): { added: Stack[]; left: Sta
     for (let i = 0; i < bag.length && rest; i++) {
       if (bag[i]) continue;
       const put = Math.min(max, rest);
-      bag[i] = { item, n: put };
+      bag[i] = { item, n: put, ...wear };
       rest -= put;
     }
-    if (n - rest) added.push({ item, n: n - rest });
-    if (rest) left.push({ item, n: rest });
+    if (n - rest) added.push({ item, n: n - rest, ...wear });
+    if (rest) left.push({ item, n: rest, ...wear });
   }
   return { added, left };
 }
@@ -233,7 +236,8 @@ export class Expedition {
     const pile = this.drops.find(d => d.own && this.status(d.id) !== 'empty' && Math.hypot(d.x - x, d.z - z) < 0.8);
     const c = pile && this.containers.get(pile.id);
     if (pile && c?.items) {
-      const same = c.items.find(s => s.item === st.item);
+      // 무기(한 칸에 하나)는 합치지 않는다: 자루마다 내구도·탄창이 다르다(8단계).
+      const same = ITEMS[st.item].stack > 1 ? c.items.find(s => s.item === st.item) : undefined;
       if (same) same.n += st.n; else c.items.push({ ...st });
       // 여러 가지가 섞이면 이름을 묶어 부른다.
       if (c.items.length > 1) pile.name = '내려놓은 물건';

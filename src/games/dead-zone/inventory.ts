@@ -1,7 +1,8 @@
 import { PLAYER } from './config';
 import type { Player } from './engine';
-import { addToBag, type Bag } from './explore';
-import { itemInfo, type EquipSlot, type ItemId, type ItemUse, type Stack } from './items';
+import { addToBag, countItem, type Bag } from './explore';
+import { GUNS, type GunSpec } from './guns';
+import { itemInfo, wearOf, type EquipSlot, type ItemId, type ItemUse, type Stack, type Wear } from './items';
 import { staminaCap } from './survival';
 import { WEAPONS, type Weapon } from './weapons';
 
@@ -13,18 +14,86 @@ import { WEAPONS, type Weapon } from './weapons';
  * 맞거나 휘두르면 그만두고, 다 쓰면 그때 한 개를 빼고 효과를 준다(그만두면 아무것도 잃지 않는다).
  */
 
-/** 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. */
-export interface Equipment { weapon: ItemId | null; armor: ItemId | null }
+/**
+ * 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. wear는 든 무기 한 자루의 상태(8단계: 내구도·
+ * 탄창의 탄). 무기를 바꾸면 가방 칸과 함께 맞바꾼다.
+ */
+export interface Equipment { weapon: ItemId | null; armor: ItemId | null; wear: Wear }
 
-/** 탐험을 시작할 때: 쇠지렛대를 들고, 방어구는 없다. */
+/** 탐험을 시작할 때: 새 쇠지렛대를 들고, 방어구는 없다. */
 export function newEquipment(): Equipment {
-  return { weapon: 'crowbar', armor: null };
+  return { weapon: 'crowbar', armor: null, wear: {} };
 }
 
-/** 지금 무기. 아무것도 들지 않았으면 맨주먹. */
+/** 지금 근접 무기. 아무것도 들지 않았거나 총을 들었으면 맨주먹(총은 gunOf). */
 export function weaponOf(eq: Equipment): Weapon {
   const id = eq.weapon ? itemInfo(eq.weapon).equip?.weapon : undefined;
   return id ? WEAPONS[id] : WEAPONS.fists;
+}
+
+/** 지금 든 총. 총이 아니면 null. */
+export function gunOf(eq: Equipment): GunSpec | null {
+  const id = eq.weapon ? itemInfo(eq.weapon).equip?.gun : undefined;
+  return id ? GUNS[id] : null;
+}
+
+/** 무기 아이템의 새것 내구도(근접 무기·총). 닳지 않는 것은 0. */
+export function maxDurability(item: ItemId): number {
+  const e = itemInfo(item).equip;
+  return e?.gun ? GUNS[e.gun].durability : e?.weapon ? WEAPONS[e.weapon].durability : 0;
+}
+
+/** 무기 한 자루의 남은 내구도(적혀 있지 않으면 새것). */
+export function durabilityOf(item: ItemId, w: Wear): number {
+  return w.dur ?? maxDurability(item);
+}
+
+/** 지금 든 총의 탄창에 든 탄(없으면 0). */
+export function magOf(eq: Equipment): number {
+  return gunOf(eq) ? eq.wear.mag ?? 0 : 0;
+}
+
+/** 지금 든 총의 예비 탄(가방에 든 그 총의 탄약 수). */
+export function reserveOf(bag: Bag, eq: Equipment): number {
+  const g = gunOf(eq);
+  return g ? countItem(bag, g.ammo) : 0;
+}
+
+/**
+ * 든 무기가 한 번 닳는다(맞힌 휘두르기·쏜 한 발, 8단계). 다 닳으면 부서져 사라지고 맨주먹이 된다.
+ * 부서졌으면 그 아이템과 마지막 상태(탄창에 남은 탄을 돌려줄 수 있게)를 돌려준다. 닳지 않는 무기(맨주먹)는 null.
+ */
+export function wearWeapon(eq: Equipment, amount = 1): { item: ItemId; wear: Wear } | null {
+  const item = eq.weapon;
+  if (!item) return null;
+  const max = maxDurability(item);
+  if (!max) return null;
+  const left = Math.max(0, durabilityOf(item, eq.wear) - amount);
+  if (left > 0) { eq.wear.dur = left; return null; }
+  const wear = eq.wear;
+  eq.weapon = null;
+  eq.wear = {};
+  return { item, wear };
+}
+
+/**
+ * 재장전이 끝났다: 가방에서 탄을 load개 빼 탄창에 넣는다(가방의 뒤쪽 칸부터 빼서, 앞쪽의 꽉 찬 묶음을 남긴다).
+ * 실제로 넣은 수를 돌려준다.
+ */
+export function loadMagazine(bag: Bag, eq: Equipment, load: number): number {
+  const g = gunOf(eq);
+  if (!g || load <= 0) return 0;
+  let want = Math.min(load, g.mag - (eq.wear.mag ?? 0));
+  let moved = 0;
+  for (let i = bag.length - 1; i >= 0 && want > 0; i--) {
+    const s = bag[i];
+    if (!s || s.item !== g.ammo) continue;
+    const k = Math.min(want, s.n);
+    s.n -= k; want -= k; moved += k;
+    if (s.n <= 0) bag[i] = null;
+  }
+  eq.wear.mag = (eq.wear.mag ?? 0) + moved;
+  return moved;
 }
 
 /** 지금 방어구가 막는 피해 비율. */
@@ -79,7 +148,7 @@ export function takeFromSlot(bag: Bag, slot: number, n = 1): Stack | null {
   const k = Math.min(n, s.n);
   s.n -= k;
   if (s.n <= 0) bag[slot] = null;
-  return { item: s.item, n: k };
+  return { item: s.item, n: k, ...wearOf(s) };
 }
 
 /** 버리기. 버릴 수 없는 것(열쇠)이면 null. 버린 것은 부른 쪽이 땅에 둔다(다시 주울 수 있다). */
@@ -93,16 +162,18 @@ export type EquipResult = 'equipped' | 'swapped' | 'notEquip';
 
 /**
  * 가방 칸의 것을 장착한다. 그 자리에 무언가 있었으면 그것이 가방의 같은 칸으로 들어간다(자리를
- * 맞바꾸므로 가방이 가득 차 있어도 된다).
+ * 맞바꾸므로 가방이 가득 차 있어도 된다). 무기는 그 한 자루의 상태(내구도·탄창)도 함께 맞바꾼다.
  */
 export function equipFromBag(bag: Bag, eq: Equipment, slot: number): EquipResult {
   const s = bag[slot];
   const e = s ? itemInfo(s.item).equip : undefined;
   if (!s || !e) return 'notEquip';
   const prev = eq[e.slot];
+  const prevWear = e.slot === 'weapon' ? eq.wear : {};
   eq[e.slot] = s.item;
+  if (e.slot === 'weapon') eq.wear = wearOf(s);
   // 장비는 한 칸에 하나라(stack 1) 칸 하나를 통째로 옮긴다.
-  bag[slot] = prev ? { item: prev, n: 1 } : (s.n > 1 ? { item: s.item, n: s.n - 1 } : null);
+  bag[slot] = prev ? { item: prev, n: 1, ...wearOf(prevWear) } : (s.n > 1 ? { item: s.item, n: s.n - 1 } : null);
   return prev ? 'swapped' : 'equipped';
 }
 
@@ -112,9 +183,10 @@ export type UnequipResult = 'unequipped' | 'empty' | 'bagFull';
 export function unequip(bag: Bag, eq: Equipment, which: EquipSlot): UnequipResult {
   const item = eq[which];
   if (!item) return 'empty';
-  const { left } = addToBag(bag, [{ item, n: 1 }]);
+  const { left } = addToBag(bag, [{ item, n: 1, ...(which === 'weapon' ? wearOf(eq.wear) : {}) }]);
   if (left.length) return 'bagFull';
   eq[which] = null;
+  if (which === 'weapon') eq.wear = {};
   return 'unequipped';
 }
 
@@ -160,8 +232,13 @@ export function effectText(item: ItemId): string {
   }
   if (info.equip?.weapon) {
     const w = WEAPONS[info.equip.weapon];
-    return `무기 · 피해 ${w.damage} · 거리 ${w.range}m · 한 번에 스태미나 ${w.stamina}${w.maxTargets > 1 ? ` · ${w.maxTargets}마리까지` : ''}`;
+    return `근접 · 피해 ${w.damage} · 거리 ${w.range}m · 한 번에 스태미나 ${w.stamina}${w.maxTargets > 1 ? ` · ${w.maxTargets}마리까지` : ''}${w.noise === 'stab' ? ' · 조용함' : ''}`;
   }
+  if (info.equip?.gun) {
+    const g = GUNS[info.equip.gun];
+    return `총 · 피해 ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · 거리 ${g.range}m · 탄창 ${g.mag}발 · ${itemInfo(g.ammo).name}${g.auto ? ' · 이어 쏘기' : ''}${g.pierce > 1 ? ` · ${g.pierce}마리 관통` : ''}`;
+  }
+  if (info.ammoFor) return `${GUNS[info.ammoFor].name}에 넣는 탄`;
   if (info.equip?.armor) return `방어구 · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;
   return '';
 }

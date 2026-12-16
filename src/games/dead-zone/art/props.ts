@@ -80,6 +80,15 @@ export function vehicle(g: T.Group, s: Solid) {
     const hood = box(body, 1.1, 0.06, W - 0.1, h - 0.55, 1.04, 0, paint);
     hood.rotation.z = -0.32;
   }
+  // 경찰차(8단계): 검은 문짝 띠, 지붕의 경광등(빨강·파랑, 꺼져 있다), 앞 범퍼 보호대.
+  if (kind === 'car' && v === 5) {
+    const black = mat('#1f2224', { roughness: 0.55, metalness: 0.3 });
+    for (const sz of [-1, 1]) box(body, L * 0.46, 0.42, 0.02, 0.05, 0.62, sz * (W / 2 + 0.008), black, false);
+    box(body, 0.32, 0.06, W * 0.72, -0.12, 1.47, 0, mat('#2a2b2d', { roughness: 0.5 }), false);
+    box(body, 0.26, 0.12, W * 0.32, -0.12, 1.55, -W * 0.18, mat('#7a1f1c', { roughness: 0.3 }), false);
+    box(body, 0.26, 0.12, W * 0.32, -0.12, 1.55, W * 0.18, mat('#1f3a78', { roughness: 0.3 }), false);
+    box(body, 0.1, 0.34, W * 0.6, h + 0.14, lift + 0.2, 0, black, false);
+  }
 }
 
 function meshOf(geometry: T.BufferGeometry, material: T.Material) {

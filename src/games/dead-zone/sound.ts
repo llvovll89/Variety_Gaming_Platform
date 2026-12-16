@@ -110,6 +110,70 @@ const RECIPES = {
     { f: 620, to: 840, dur: 0.07, type: 'triangle', gain: 0.07 },
     { f: 930, dur: 0.08, at: 0.06, type: 'triangle', gain: 0.05 },
   ],
+  // ── 8단계: 근접 무기마다 다른 소리, 총소리, 재장전.
+  /** 야구방망이가 크게 바람을 가른다(낮고 길게). */
+  swingHeavy: [{ kind: 'noise', dur: 0.24, filter: 'bandpass', freq: 900, sweepTo: 220, gain: 0.2, attack: 0.04 }],
+  /** 식칼이 짧게 스친다. */
+  stab: [{ kind: 'noise', dur: 0.07, filter: 'highpass', freq: 2600, gain: 0.08, attack: 0.01 }],
+  /** 방망이가 둔탁하게 울린다(속이 빈 알루미늄). */
+  hitHeavy: [
+    { f: 120, to: 48, dur: 0.16, type: 'square', gain: 0.14 },
+    { f: 760, to: 690, dur: 0.18, type: 'triangle', gain: 0.05 },
+    { kind: 'noise', dur: 0.12, filter: 'lowpass', freq: 800, sweepTo: 150, gain: 0.36 },
+  ],
+  /** 칼이 박히는 짧고 젖은 소리. */
+  hitStab: [
+    { kind: 'noise', dur: 0.06, filter: 'bandpass', freq: 1300, sweepTo: 700, gain: 0.18 },
+    { f: 180, to: 110, dur: 0.06, type: 'triangle', gain: 0.06 },
+  ],
+  /** 무기가 부서졌다. */
+  breakWeapon: [
+    { f: 1800, to: 600, dur: 0.12, type: 'square', gain: 0.05 },
+    { kind: 'noise', dur: 0.22, filter: 'bandpass', freq: 2400, sweepTo: 900, gain: 0.16 },
+    { f: 300, to: 140, dur: 0.18, at: 0.06, type: 'triangle', gain: 0.06 },
+  ],
+  /** 권총: 마른 탕. */
+  pistol: [
+    { kind: 'noise', dur: 0.09, filter: 'lowpass', freq: 4200, sweepTo: 700, gain: 0.42 },
+    { f: 190, to: 60, dur: 0.1, type: 'square', gain: 0.12 },
+    { kind: 'noise', dur: 0.32, at: 0.05, filter: 'lowpass', freq: 600, sweepTo: 160, gain: 0.12, attack: 0.02 },
+  ],
+  /** 산탄총: 묵직한 쾅과 긴 메아리, 이어서 펌프 철컥. */
+  shotgun: [
+    { kind: 'noise', dur: 0.16, filter: 'lowpass', freq: 2600, sweepTo: 260, gain: 0.55 },
+    { f: 110, to: 34, dur: 0.24, type: 'square', gain: 0.18 },
+    { kind: 'noise', dur: 0.7, at: 0.08, filter: 'lowpass', freq: 420, sweepTo: 90, gain: 0.18, attack: 0.03 },
+    { kind: 'noise', dur: 0.05, at: 0.42, filter: 'bandpass', freq: 2200, gain: 0.12 },
+    { kind: 'noise', dur: 0.06, at: 0.56, filter: 'bandpass', freq: 1700, gain: 0.13 },
+  ],
+  /** 소총: 날카로운 탕(이어 쏘면 겹친다). */
+  rifle: [
+    { kind: 'noise', dur: 0.07, filter: 'highpass', freq: 900, gain: 0.3 },
+    { kind: 'noise', dur: 0.12, filter: 'lowpass', freq: 3000, sweepTo: 500, gain: 0.34 },
+    { f: 150, to: 50, dur: 0.09, type: 'square', gain: 0.1 },
+    { kind: 'noise', dur: 0.4, at: 0.04, filter: 'lowpass', freq: 520, sweepTo: 140, gain: 0.1, attack: 0.02 },
+  ],
+  /** 빈 탄창: 공이가 헛치는 찰칵. */
+  dryFire: [
+    { f: 2400, dur: 0.02, type: 'square', gain: 0.05 },
+    { kind: 'noise', dur: 0.03, filter: 'bandpass', freq: 3400, gain: 0.07 },
+  ],
+  /** 재장전을 시작한다: 탄창을 빼는 소리. */
+  reloadStart: [
+    { kind: 'noise', dur: 0.06, filter: 'bandpass', freq: 1900, gain: 0.1 },
+    { f: 700, to: 520, dur: 0.05, at: 0.04, type: 'square', gain: 0.03 },
+  ],
+  /** 재장전을 마쳤다: 끼우고 장전손잡이를 당기는 철컥 두 번. */
+  reloadEnd: [
+    { kind: 'noise', dur: 0.05, filter: 'bandpass', freq: 2200, gain: 0.12 },
+    { f: 900, to: 600, dur: 0.04, type: 'square', gain: 0.03 },
+    { kind: 'noise', dur: 0.06, at: 0.12, filter: 'bandpass', freq: 1600, gain: 0.13 },
+  ],
+  /** 꺼내 들었다(총): 쇠붙이 스치는 소리. */
+  draw: [
+    { kind: 'noise', dur: 0.1, filter: 'bandpass', freq: 2800, sweepTo: 1800, gain: 0.06, attack: 0.02 },
+    { f: 1400, to: 1100, dur: 0.04, at: 0.08, type: 'square', gain: 0.025 },
+  ],
 } satisfies Record<string, Recipe>;
 
 export type DeadZoneSound = keyof typeof RECIPES;

@@ -1,4 +1,4 @@
-import { BUILD, NIGHT } from './config';
+import { ALARM, BUILD, NIGHT } from './config';
 import { crossesSolid, resolveSolids, touching, turnToward, type Body, type SolidGrid } from './engine';
 import type { TableId } from './loot';
 import type { NavGrid, Point } from './nav';
@@ -239,9 +239,17 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   }
 
   // ── 듣기: 쫓는 중이 아니면 가장 큰 소리 쪽을 살피러 간다. 쫓다 놓쳤을 때는 소리로 뒤를 잡는다.
-  const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, type.hearing * nightMul(night, NIGHT.hearingMul)) : null;
+  const hearing = type.hearing * nightMul(night, NIGHT.hearingMul);
+  const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, hearing) : null;
   if (heard) {
-    if (z.state === 'idle' || z.state === 'patrol' || (z.state === 'investigate' && z.goal && Math.hypot(z.goal.x - heard.x, z.goal.z - heard.z) > 2)) {
+    // 큰 소리(8단계: 총소리)를 가까이서 들으면 살피러 걷지 않고 소리 난 곳으로 달려온다(쫓기, 아직 못 본 채).
+    const alarmed = heard.strength >= ALARM.strength && Math.hypot(heard.x - z.x, heard.z - z.z) <= heard.radius * hearing * ALARM.near;
+    if (alarmed && (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate')) {
+      setState(z, 'chase');
+      z.lastSeen = { x: heard.x, z: heard.z };
+      z.unseen = 0.5;
+      out.push({ type: 'heard', z });
+    } else if (z.state === 'idle' || z.state === 'patrol' || (z.state === 'investigate' && z.goal && Math.hypot(z.goal.x - heard.x, z.goal.z - heard.z) > 2)) {
       const fresh = z.state !== 'investigate';
       setState(z, 'investigate');
       z.goal = { x: heard.x, z: heard.z };

@@ -1,0 +1,240 @@
+import type { Player } from './engine';
+import type { ItemId } from './items';
+import type { NoiseKind } from './noise';
+import { swingMul } from './survival';
+
+/**
+ * 총(8단계): 권총·산탄총·소총의 수치와 쏘기·재장전 규칙. three.js·React를 모르는 순수 로직이다.
+ *
+ * - 판정은 쏘는 순간 곧바로 맞는 방식(hitscan)이다. 총알 한 줄(산탄총은 여러 알)이 몸 가운데에서 조준 쪽으로
+ *   사거리까지 뻗고, 눈을 가리는 것(건물·담·버스, nav.seeLine과 같은 것)에 막힌다. 차·울타리·쉘터 구조물은
+ *   낮아서 넘어 쏜다(쉘터 울타리 뒤에서 쏠 수 있다).
+ * - 탄은 두 곳에 있다: 탄창(무기마다 Wear.mag)과 가방의 탄약(예비 탄). 재장전은 끝나는 순간에만 가방에서
+ *   탄창으로 옮긴다. 그래서 도중에 무기를 바꾸거나 맞아서 그만두어도 탄이 사라지거나 늘지 않는다.
+ * - 쏘는 간격(fireDelay)이 지나야 다음 발이 나간다. 소총은 누르고 있으면 이어 쏜다(auto).
+ * - 내구도는 쏠 때마다 1씩 준다. 0이 되면 망가져 사라진다(근접 무기와 같다).
+ */
+export interface GunSpec {
+  id: GunId;
+  name: string;
+  /** 이 총의 탄약 아이템. */
+  ammo: ItemId;
+  /** 한 알의 피해. 산탄총은 알마다 따로 맞는다. */
+  damage: number;
+  /** 한 번에 나가는 알 수(산탄총만 여럿). */
+  pellets: number;
+  /** 퍼지는 각(라디안, 반쪽). 알마다 이 안에서 고르게 흩어진다. */
+  spread: number;
+  /** 닿는 거리(m). */
+  range: number;
+  /** 멀수록 약해지는 정도: 사거리 끝에서 피해가 (1 - falloff)배. */
+  falloff: number;
+  /** 다음 발까지(초). */
+  fireDelay: number;
+  /** 누르고 있으면 이어 쏜다. */
+  auto: boolean;
+  /** 탄창에 드는 수. */
+  mag: number;
+  /** 재장전 시간(초). 산탄총은 한 알씩 넣어 모자란 수에 비례한다(reloadEach). */
+  reload: number;
+  reloadEach?: number;
+  /** 한 알이 꿰뚫는 수(가까운 순). */
+  pierce: number;
+  knockback: number;
+  stagger: number;
+  noise: NoiseKind;
+  /** 새것의 내구도(쏘는 횟수). */
+  durability: number;
+  /** 쏠 때 몸이 뒤로 젖혀지는 세기(그림, 0~1). */
+  recoil: number;
+}
+
+/** 총의 종류. 아이템 표(items.ts)와 서로 가리키므로 글자로 따로 적는다(GUNS의 키와 같아야 한다). */
+export type GunId = 'pistol' | 'shotgun' | 'rifle';
+
+export const GUNS = {
+  // 중거리·중간 피해·빠름. 감염자 3발, 러너 2발.
+  pistol: {
+    id: 'pistol', name: '권총', ammo: 'ammo9', damage: 36, pellets: 1, spread: 0.035, range: 14, falloff: 0.2,
+    fireDelay: 0.24, auto: false, mag: 12, reload: 1.4, pierce: 1, knockback: 1.6, stagger: 0.8, noise: 'pistol', durability: 360, recoil: 0.45,
+  },
+  // 근거리·아주 강함·느림. 8알 × 18, 가까이서는 한 방. 멀면 흩어지고 약해진다.
+  shotgun: {
+    id: 'shotgun', name: '산탄총', ammo: 'shells', damage: 18, pellets: 8, spread: 0.18, range: 8.5, falloff: 0.6,
+    fireDelay: 0.9, auto: false, mag: 5, reload: 0.4, reloadEach: 0.42, pierce: 1, knockback: 1.1, stagger: 0.5, noise: 'shotgun', durability: 160, recoil: 1,
+  },
+  // 원거리·중상 피해·이어 쏘기. 두 마리를 꿰뚫는다.
+  rifle: {
+    id: 'rifle', name: '소총', ammo: 'ammo556', damage: 44, pellets: 1, spread: 0.025, range: 24, falloff: 0.15,
+    fireDelay: 0.15, auto: true, mag: 24, reload: 2.1, pierce: 2, knockback: 1.8, stagger: 0.9, noise: 'rifle', durability: 600, recoil: 0.6,
+  },
+} as const satisfies Record<GunId, GunSpec>;
+
+/** 손에 든 총의 한순간 상태(세이브하지 않는다). 탄창의 탄 수는 장비(Wear.mag)에 있다. */
+export interface Firearm {
+  /** 다음 발까지 남은 시간. */
+  cool: number;
+  /** 재장전 중이면 진행. 끝나야 탄이 옮겨진다. */
+  reload: { t: number; total: number } | null;
+  /** 쏜 직후 몸이 젖혀진 정도(그림, 1에서 0으로 줄어든다). */
+  kick: number;
+  /** 방아쇠를 누르고 있다(자동 사격). 한 번 누르기(semi)는 놓았다 다시 눌러야 다음 발. */
+  held: boolean;
+  /** 이번 누름에서 이미 쏘았다(semi). */
+  fired: boolean;
+}
+
+export function newFirearm(): Firearm {
+  return { cool: 0, reload: null, kick: 0, held: false, fired: false };
+}
+
+/** 재장전에 걸리는 시간. 모자란 수(need)에 비례하는 총(산탄총)이 있고, 몹시 피곤하면 느리다(7단계 피로). */
+export function reloadTime(g: GunSpec, need: number, p?: Partial<Pick<Player, 'fatigue'>>): number {
+  const base = g.reloadEach ? g.reload + g.reloadEach * need : g.reload;
+  return base * (p ? swingMul(p) : 1);
+}
+
+/**
+ * 방아쇠를 당겼을 때(또는 누르고 있을 때 매 프레임)의 결과.
+ * - fire: 쏜다(탄창에서 한 발 뺐다). 부른 쪽이 판정·소리·그림을 맡는다.
+ * - empty: 탄창이 비었다(찰칵). 재장전을 권한다.
+ * - busy: 재장전 중이거나 아직 쏠 수 없다(간격·한 번 누르기).
+ */
+export type TriggerResult = 'fire' | 'empty' | 'busy';
+
+/**
+ * 방아쇠. mag는 지금 탄창의 탄 수(장비의 Wear.mag), 쏘면 하나 줄인 값을 돌려준다.
+ * fresh: 이번 프레임에 새로 눌렀다(한 번 누르기 총은 새로 누를 때만 쏜다).
+ */
+export function pullTrigger(f: Firearm, g: GunSpec, mag: number, fresh: boolean): { result: TriggerResult; mag: number } {
+  if (fresh) f.fired = false;
+  f.held = true;
+  if (f.reload) return { result: 'busy', mag };
+  if (f.cool > 0) return { result: 'busy', mag };
+  if (!g.auto && f.fired) return { result: 'busy', mag };
+  if (mag <= 0) {
+    // 빈 탄창 찰칵도 한 번 누를 때 한 번만(누르고 있어도 계속 나지 않게).
+    if (f.fired) return { result: 'busy', mag };
+    f.fired = true;
+    f.cool = 0.25;
+    return { result: 'empty', mag };
+  }
+  f.fired = true;
+  f.cool = g.fireDelay;
+  f.kick = 1;
+  return { result: 'fire', mag: mag - 1 };
+}
+
+/** 방아쇠를 놓았다. */
+export function releaseTrigger(f: Firearm) {
+  f.held = false;
+  f.fired = false;
+}
+
+/** 재장전을 시작할 수 있는가: 탄창이 덜 찼고 가방에 탄이 있어야 한다. 못 하면 이유. */
+export function canReload(f: Firearm, g: GunSpec, mag: number, reserve: number): { ok: true } | { ok: false; reason: string } {
+  if (f.reload) return { ok: false, reason: '장전하는 중이다' };
+  if (mag >= g.mag) return { ok: false, reason: '탄창이 가득하다' };
+  if (reserve <= 0) return { ok: false, reason: `${g.name} 탄이 없다` };
+  return { ok: true };
+}
+
+/** 재장전을 시작한다(시간만 잰다. 탄은 끝날 때 옮긴다). */
+export function startReload(f: Firearm, g: GunSpec, mag: number, reserve: number, p?: Partial<Pick<Player, 'fatigue'>>): boolean {
+  if (!canReload(f, g, mag, reserve).ok) return false;
+  const need = Math.min(g.mag - mag, reserve);
+  f.reload = { t: 0, total: reloadTime(g, need, p) };
+  return true;
+}
+
+/** 재장전을 그만둔다(무기를 바꿨다·맞았다·뛰었다). 아무것도 옮기지 않는다. 그만둔 것이 있었으면 true. */
+export function cancelReload(f: Firearm): boolean {
+  const had = !!f.reload;
+  f.reload = null;
+  return had;
+}
+
+/**
+ * 매 프레임: 쏘는 간격과 젖혀진 몸을 되돌리고, 재장전이 끝나면 옮길 수(load)를 알려 준다.
+ * load는 탄창에 넣을 수(가방에서 그만큼 빼야 한다). 끝나지 않았으면 0.
+ */
+export function tickFirearm(f: Firearm, g: GunSpec, mag: number, reserve: number, dt: number): { load: number; done: boolean } {
+  f.cool = Math.max(0, f.cool - dt);
+  f.kick = Math.max(0, f.kick - dt * 6);
+  if (!f.reload) return { load: 0, done: false };
+  f.reload.t += dt;
+  if (f.reload.t < f.reload.total) return { load: 0, done: false };
+  f.reload = null;
+  return { load: Math.max(0, Math.min(g.mag - mag, reserve)), done: true };
+}
+
+/** 탄창이 얼마 남지 않았는가(HUD가 붉게 보인다): 1/4 이하. 비었으면 'empty'. */
+export function ammoState(g: GunSpec, mag: number): 'ok' | 'low' | 'empty' {
+  if (mag <= 0) return 'empty';
+  return mag <= Math.max(1, Math.floor(g.mag / 4)) ? 'low' : 'ok';
+}
+
+export interface RayTarget { x: number; z: number; radius: number }
+
+/**
+ * 한 알의 방향들. 가운데(dir)에서 spread 안으로 고르게 흩어진다. 한 알이면 작은 흔들림만.
+ * rand는 0~1 난수(시험에서는 고정한다).
+ */
+export function pelletDirs(g: GunSpec, dir: number, rand: () => number): number[] {
+  if (g.pellets === 1) return [dir + (rand() * 2 - 1) * g.spread];
+  const out: number[] = [];
+  for (let i = 0; i < g.pellets; i++) {
+    // 칸을 나눠 한 칸에 하나씩(한쪽으로 몰리지 않게), 칸 안에서는 조금 흔든다.
+    const u = (i + 0.5 + (rand() - 0.5) * 0.8) / g.pellets;
+    out.push(dir + (u * 2 - 1) * g.spread);
+  }
+  return out;
+}
+
+export interface RayHit<T> { target: T; dist: number }
+
+/**
+ * 한 줄의 총알이 맞히는 것(가까운 순, 최대 pierce). (ox, oz)에서 dir 쪽으로 reach m까지(벽에 막히면 그 앞까지).
+ * 대상의 몸(반지름)에 줄이 닿으면 맞는다. 몸 바로 앞(0.1m 안)은 쏜 사람 자신이라 본다.
+ */
+export function rayHits<T extends RayTarget>(ox: number, oz: number, dir: number, reach: number, pierce: number, targets: readonly T[]): RayHit<T>[] {
+  const fx = Math.sin(dir), fz = Math.cos(dir);
+  const hits: RayHit<T>[] = [];
+  for (const t of targets) {
+    const dx = t.x - ox, dz = t.z - oz;
+    const along = dx * fx + dz * fz;
+    if (along < 0.1 || along - t.radius > reach) continue;
+    const side = Math.abs(dx * fz - dz * fx);
+    if (side > t.radius) continue;
+    // 줄이 몸에 처음 닿는 거리.
+    const enter = along - Math.sqrt(Math.max(0, t.radius * t.radius - side * side));
+    if (enter > reach) continue;
+    hits.push({ target: t, dist: Math.max(0, enter) });
+  }
+  hits.sort((a, b) => a.dist - b.dist);
+  return hits.slice(0, pierce);
+}
+
+/** 거리에 따른 피해(멀수록 약하다). */
+export function damageAt(g: GunSpec, dist: number): number {
+  return g.damage * (1 - g.falloff * Math.min(1, Math.max(0, dist / g.range)));
+}
+
+/**
+ * 조준 보정(휴대폰·키보드만): 사거리 안에서 바라보는 쪽(앞쪽 반원)에 있는 가장 가까운 대상 쪽.
+ * visible이 false인 것(벽 너머)은 빼고 고른다. 없으면 지금 바라보는 쪽.
+ */
+export function gunAutoAim<T extends RayTarget>(p: Pick<Player, 'x' | 'z' | 'facing'>, g: GunSpec, targets: readonly T[], visible: (t: T) => boolean): number {
+  let best: T | null = null, bestScore = Infinity;
+  const fx = Math.sin(p.facing), fz = Math.cos(p.facing);
+  for (const t of targets) {
+    const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
+    if (d > g.range || d < 1e-3) continue;
+    // 뒤쪽은 조금 멀게 친다(바라보는 쪽을 먼저, 그래도 붙은 것은 뒤라도 쏜다).
+    const front = (dx * fx + dz * fz) / d;
+    const score = d * (front > 0 ? 1 : 1.8);
+    if (score >= bestScore || !visible(t)) continue;
+    bestScore = score; best = t;
+  }
+  return best ? Math.atan2(best.x - p.x, best.z - p.z) : p.facing;
+}

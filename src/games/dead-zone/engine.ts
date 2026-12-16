@@ -50,6 +50,11 @@ export interface Player {
    * 몸을 밀어내지 않는다(탑 한가운데 서 있으므로). 세이브에는 적지 않는다(이어하면 땅에서 시작한다).
    */
   perch: number;
+  /**
+   * 총을 쏘는 자세가 남은 시간(8단계, 초). 쏜 직후 이 동안은 조금 느리게 걷고, 쏜 쪽을 바라본 채 둔다
+   * (뒷걸음치며 쏠 수 있게). 세이브에 적지 않는다.
+   */
+  firing: number;
 }
 
 /** 둥근 몸(플레이어·좀비). 충돌 풀이가 위치와 속도를 고친다. */
@@ -70,7 +75,7 @@ export function newPlayer(world: World): Player {
     x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina,
     winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
     hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0, fatigue: 0 }, armor: 0, perch: 0,
-    fatigue: FATIGUE.start, asleep: false,
+    fatigue: FATIGUE.start, asleep: false, firing: 0,
   };
 }
 
@@ -270,7 +275,8 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
 
   // 속도는 목표 속도로 가속·감속한다(즉시 바뀌면 딱딱하고, 너무 느리면 미끄럽다).
   // 휘두르는 동안은 느리게 걷는다(마구 휘두르며 도망치지 못하게).
-  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : 1);
+  p.firing = Math.max(0, p.firing - dt);
+  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : p.firing > 0 ? COMBAT.fireMoveMul : 1);
   const tx = dir.x * speed, tz = dir.z * speed;
   const rate = (moving ? PLAYER.accel : PLAYER.decel) * dt;
   const dvx = tx - p.vx, dvz = tz - p.vz, dv = Math.hypot(dvx, dvz);
@@ -286,6 +292,7 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
   // 바라보는 방향: 휘두르는 중이면 휘두르는 쪽에 고정, 조준점이 있으면 그쪽, 없으면 움직이는 쪽.
   let want: number | null = null;
   if (p.swing) want = p.swing.dir;
+  else if (p.firing > 0 && !input.aim) want = null;
   else if (input.aim) {
     const ax = input.aim.x - p.x, az = input.aim.z - p.z;
     if (Math.hypot(ax, az) > PLAYER.aimDeadzone) want = Math.atan2(ax, az);

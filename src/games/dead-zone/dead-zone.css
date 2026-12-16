@@ -546,3 +546,80 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-alert b { font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-clock em[data-tone='danger'], .dz-fatigue .dz-meter-icon { animation: none !important; } .dz-alert { animation-name: dz-toast-fade; animation-duration: 4.2s; } }
+
+/* ── 퀵슬롯과 총(8단계) ─────────────────────────────────────────────────────────────
+ * 아래 가운데에 세 칸과 든 총의 탄. 휴대폰은 조이스틱 위 왼쪽(오른쪽 버튼을 가리지 않는다).
+ * 각진 칸(2px), 얇은 선, 든 무기만 앰버. 탄이 적으면 앰버, 비면 녹슨 빨강.
+ */
+.dz-hotbar { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
+/* 휴대폰: 조이스틱 위 왼쪽, 가운데의 달리기·재장전 줄보다 높이 둔다(좁은 화면에서도 겹치지 않게). */
+.dz-hotbar[data-coarse] { left: max(22px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 214px); transform: none; }
+.dz-quick { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dz-qslot { position: relative; display: grid; place-items: center; width: 58px; height: 58px; padding: 0; border: 1px solid rgba(228, 225, 214, .22); border-radius: 2px; background: rgba(17, 17, 13, .8); color: #c9c3b0; pointer-events: auto; touch-action: manipulation; }
+.dz-qslot:hover { border-color: rgba(228, 225, 214, .4); }
+.dz-qslot:focus-visible { outline: 2px solid var(--dz-accent); outline-offset: 2px; }
+.dz-qslot[data-empty] { border-style: dashed; background: rgba(17, 17, 13, .45); }
+.dz-qslot[data-held] { border-color: var(--dz-accent); background: rgba(58, 44, 16, .82); color: var(--dz-accent); box-shadow: inset 0 0 0 1px rgba(217, 164, 65, .55); }
+.dz-qslot[data-flash] { animation: dz-qflash .3s ease-out; }
+@keyframes dz-qflash { 0% { transform: scale(.9); background: rgba(217, 164, 65, .35); } 100% { transform: none; } }
+.dz-qslot kbd { position: absolute; left: 4px; top: 3px; color: var(--dz-muted); font: 700 10px/1 Pretendard, system-ui, sans-serif; }
+.dz-qslot[data-held] kbd { color: var(--dz-accent); }
+.dz-qslot b { position: absolute; right: 4px; bottom: 5px; color: var(--dz-ink); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dz-qslot > i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 2px; background: var(--dz-stamina); transform-origin: left; }
+.dz-qslot > i[data-low] { background: var(--dz-danger); }
+.dz-qplus { color: rgba(228, 225, 214, .3); font-size: 20px; font-weight: 300; line-height: 1; }
+
+.dz-ammo { position: relative; display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 10px; min-width: 168px; padding: 7px 14px 9px 10px; border: 1px solid rgba(228, 225, 214, .14); border-left: 2px solid var(--dz-accent); border-radius: 2px; background: rgba(17, 17, 13, .82); color: #c9c3b0; }
+.dz-ammo p { display: grid; gap: 1px; margin: 0; }
+.dz-ammo p small { color: var(--dz-muted); font-size: 11px; font-weight: 600; }
+.dz-ammo p span { color: var(--dz-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dz-ammo p b { color: var(--dz-ink); font-size: 24px; font-weight: 800; line-height: 1; }
+.dz-ammo p em { margin-left: 8px; font-size: 12px; font-style: normal; }
+.dz-ammo[data-state='low'] { border-left-color: var(--dz-accent); }
+.dz-ammo[data-state='low'] p b { color: var(--dz-accent); }
+.dz-ammo[data-state='empty'] { border-left-color: var(--dz-danger); }
+.dz-ammo[data-state='empty'] p b { color: #e98a72; }
+.dz-ammo-note { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; color: #f0d39a; font-size: 11px; font-weight: 700; }
+.dz-ammo[data-state='empty'] .dz-ammo-note { color: #f2b9a8; }
+.dz-ammo-note kbd { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 2px; background: var(--dz-accent); color: #1b1a14; font: 700 11px/1 Pretendard, system-ui, sans-serif; }
+.dz-ammo > i { position: absolute; left: 10px; right: 14px; bottom: 3px; height: 2px; background: rgba(228, 225, 214, .1); }
+.dz-ammo > i span { display: block; height: 100%; background: var(--dz-accent); transform: scaleX(0); transform-origin: left; }
+.dz-ammo[data-state='low']:not([data-reloading]) .dz-ammo-note { animation: dz-low 1.2s ease-in-out infinite; }
+
+/* 가방 칸: 내구도 막대와 퀵슬롯 번호, 고른 것의 퀵슬롯 올리기. */
+.dz-slot .dz-wear { position: absolute; left: 8px; right: 8px; bottom: 4px; height: 2px; background: var(--dz-stamina); transform-origin: left; }
+.dz-slot .dz-wear[data-low] { background: var(--dz-danger); }
+.dz-qtag { position: absolute; right: 4px; top: 3px; display: grid; place-items: center; min-width: 16px; height: 16px; border-radius: 2px; background: var(--dz-accent); color: #1b1a14; font-size: 10px; font-style: normal; font-weight: 800; }
+.dz-quickpick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
+.dz-quickpick > span { margin-right: 4px; color: var(--dz-muted); font-size: 12px; }
+.dz-quickpick button { display: inline-flex; align-items: baseline; gap: 6px; min-width: 40px; min-height: 34px; padding: 0 10px; border: 1px solid rgba(228, 225, 214, .2); border-radius: 2px; background: transparent; font-weight: 700; }
+.dz-quickpick button small { max-width: 7em; overflow: hidden; color: var(--dz-muted); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.dz-quickpick button[aria-pressed='true'] { border-color: var(--dz-accent); background: rgba(217, 164, 65, .14); color: var(--dz-accent); }
+
+/* 휴대폰 발사·재장전(8단계): 총을 들면 공격 버튼이 발사 버튼이 된다(탄창/예비 탄). 끌면 조준 손잡이가 따라온다. */
+.dz-attack { position: relative; }
+/* 끌어서 겨누므로 브라우저가 끌기를 화면 밀기로 가져가지 않게 한다(가져가면 pointercancel로 조준이 끊긴다). */
+.dz-attack[data-gun] { touch-action: none; }
+.dz-attack[data-gun] { border-color: rgba(228, 225, 214, .7); background: rgba(24, 24, 20, .78); }
+.dz-attack[data-gun]:active, .dz-attack[data-aiming] { background: rgba(58, 44, 16, .9); border-color: var(--dz-accent); transform: none; }
+.dz-attack[data-gun='low'] { border-color: var(--dz-accent); }
+.dz-attack[data-gun='empty'] { border-color: rgba(194, 84, 61, .85); color: #b5ad98 !important; }
+.dz-fire-ammo { color: var(--dz-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dz-fire-ammo b { color: var(--dz-ink); font-size: 15px; }
+.dz-attack[data-gun='low'] .dz-fire-ammo b { color: var(--dz-accent); }
+.dz-attack[data-gun='empty'] .dz-fire-ammo b { color: #e98a72; }
+.dz-aim-knob { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid var(--dz-accent); border-radius: 50%; background: rgba(217, 164, 65, .25); pointer-events: none; }
+.dz-run-col { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 40px; }
+.dz-run-col .dz-run { width: 72px; height: 72px; margin-bottom: 0; }
+.dz-reload { position: relative; display: grid; place-items: center; gap: 1px; width: 62px; height: 62px; padding: 0; border: 1px solid rgba(228, 225, 214, .4); border-radius: 50%; background: var(--dz-panel); font-size: 11px !important; font-weight: 700; pointer-events: auto; touch-action: manipulation; overflow: hidden; }
+.dz-reload[data-state='low'] { border-color: var(--dz-accent); color: #f0d39a; }
+.dz-reload[data-state='empty'] { border: 2px solid var(--dz-danger); color: #f2b9a8; }
+.dz-reload > i { position: absolute; left: 12px; right: 12px; bottom: 9px; height: 2px; background: rgba(228, 225, 214, .12); }
+.dz-reload > i span { display: block; height: 100%; background: var(--dz-accent); transform: scaleX(0); transform-origin: left; }
+
+@media (max-width: 640px) {
+  .dz-qslot { width: 54px; height: 54px; }
+  /* 감시탑 패널은 퀵슬롯 위로 올린다. */
+  .dz-watch { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 280px); }
+}
+@media (prefers-reduced-motion: reduce) { .dz-qslot[data-flash] { animation: none; } .dz-ammo-note { animation: none !important; } }
