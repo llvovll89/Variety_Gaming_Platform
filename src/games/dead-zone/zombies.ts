@@ -254,7 +254,13 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   const p = env.player;
   // 11단계: 차에 탄 플레이어는 차체의 가장 가까운 곳을 노린다(가운데까지는 손이 닿지 않는다).
   const aim = env.hull ? closestOnHull(env.hull, z.x, z.z) : p;
-  const dx = aim.x - z.x, dz = aim.z - z.z, dist = Math.hypot(dx, dz) + (env.hull ? HULL_SLACK : 0);
+  let dx = aim.x - z.x, dz = aim.z - z.z;
+  const gap = Math.hypot(dx, dz), dist = gap + (env.hull ? HULL_SLACK : 0);
+  // 차체 판정은 원 여러 개라 네모난 차체의 모서리 틈에 좀비가 설 수 있다. 그러면 가장 가까운 점이 몸과 겹쳐 방향이 없어지므로
+  // (정면 판정이 늘 빗나가 두드리지 못했다) 차 가운데 쪽을 본다. 아래 정면 판정은 이 방향(길이 1)으로 잰다.
+  if (env.hull && gap < 0.3) { dx = env.hull.x - z.x; dz = env.hull.z - z.z; }
+  const dl = Math.hypot(dx, dz);
+  const ux = dl < 1e-3 ? 0 : dx / dl, uz = dl < 1e-3 ? 0 : dz / dl;
   const night = env.night ?? 0;
 
   // ── 보기(0.15~0.25초마다): 보이면 쫓는다.
@@ -333,7 +339,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
       if (!z.struck && z.t >= type.attackWindup) {
         z.struck = true;
         // 판정 순간: 손 닿는 거리 안이고 대충 정면이어야 맞는다(그사이 물러서거나 돌아가면 헛친다).
-        const ahead = dist < 1e-3 ? 1 : (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / dist;
+        const ahead = dl < 1e-3 ? 1 : ux * Math.sin(z.facing) + uz * Math.cos(z.facing);
         out.push({ type: 'strike', z, hit: !p.dead && dist <= type.attackReach && ahead > 0.35 && !crossesSolid(z.x, z.z, aim.x, aim.z, env.blockers) });
       }
       if (z.t >= type.attackWindup + type.attackRecover) setState(z, 'chase');

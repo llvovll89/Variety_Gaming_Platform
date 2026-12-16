@@ -439,6 +439,32 @@ test('차에 탄 사람: 좀비는 차체로 다가와 문을 두드린다(차�
   assert.ok(G.hullDistance(G.hullOf(v), z.x, z.z) < 0.6, '차체 바로 옆');
 });
 
+test('차체 모서리 틈(원 판정 밖, 네모 차체 안)에 선 좀비도 차를 두드린다(방향이 없어져 헛치기만 하지 않는다)', () => {
+  // 브라우저에서 앞 범퍼 모서리에 붙은 좀비가 덤비기만 되풀이하고 한 번도 맞히지 못했다.
+  for (const [side, lat] of [['앞 왼쪽', 1], ['뒤 오른쪽', -1]]) {
+    const horde = new G.Horde(world, grid, nav, 9);
+    horde.zombies.length = 0;
+    const p = G.newPlayer(world);
+    const v = G.newVehicles(1).find(x => x.id === 'store-sedan');
+    Object.assign(p, { x: v.x, z: v.z });
+    const h = G.hullOf(v);
+    horde.hull = h;
+    horde.vehicles = G.vehicleGrid([v]);
+    const fx = Math.sin(h.heading), fz = Math.cos(h.heading), lx = Math.cos(h.heading), lz = -Math.sin(h.heading);
+    const along = lat > 0 ? h.hl : -h.hl, off = lat * (h.hw - 0.03);
+    const cx = v.x + fx * along + lx * off, cz = v.z + fz * along + lz * off;
+    const z = horde.place('walker', cx, cz, { x: cx, z: cz, r: 1 }, []);
+    z.state = 'chase'; z.unseen = 0; z.lastSeen = { x: v.x, z: v.z };
+    let bangs = 0;
+    for (let i = 0; i < 60 * 4; i++) {
+      const out = [];
+      horde.update(1 / 60, p, out);
+      bangs += out.filter(e => e.type === 'vehicleHit').length;
+    }
+    assert.ok(bangs >= 2, `${side}: 두드린 수 ${bangs}`);
+  }
+});
+
 test('세워 둔 차는 걸어 다니는 플레이어와 좀비를 막는다(벽처럼)', () => {
   const v = lone('sedan', { x: 0, z: 0 });
   const g = G.vehicleGrid([v]);
