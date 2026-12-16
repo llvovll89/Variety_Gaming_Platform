@@ -256,6 +256,20 @@ export function crossesSolid(ax: number, az: number, bx: number, bz: number, gri
 }
 
 /**
+ * 차에 앉아 있는 동안(11단계, step 대신): 걷지 않고 숨만 고른다(감시탑 위와 같다). 맞은 뒤 무적·맞은 표시·쏜 뒤 시간도 흐른다.
+ * 이것을 부르지 않으면 차 안에서 무적이 풀리지 않아, 부서진 차 창으로 한 번 맞은 뒤로는 더 다치지 않았다.
+ */
+export function seatedStep(p: Player, dt: number) {
+  p.invuln = Math.max(0, p.invuln - dt);
+  p.hurt = Math.max(0, p.hurt - dt);
+  p.firing = Math.max(0, p.firing - dt);
+  p.vx = p.vz = 0; p.running = false;
+  if (p.dead) return;
+  if (p.winded && p.stamina >= PLAYER.staminaRecover) p.winded = false;
+  p.stamina = Math.min(staminaCap(p), p.stamina + PLAYER.staminaRegen * staminaRegenMul(p) * dt);
+}
+
+/**
  * 플레이어를 dt초만큼 움직인다. 물체와 월드 가장자리에 막히고, 달리면 스태미나를 쓴다.
  * extra: 플레이어를 막는 구조물(6단계. 출입문은 플레이어를 막지 않으므로 빠져 있다). more: 세워 둔 차(11단계).
  */

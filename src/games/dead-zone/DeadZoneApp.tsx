@@ -10,7 +10,7 @@ import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, CAMERA, COMBAT, DAY, FATIGUE, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP, VEHICLE } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
-import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, SolidGrid, step, type Player } from './engine';
+import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
 import { ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec } from './guns';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
@@ -38,7 +38,7 @@ import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import {
   applyRepair, batteryState, carAction, carHudOf, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, newPumps, newVehicles, pourCans, pourPlan,
-  pumpInto, pumpNear, repairOptions, sameCarHud, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid,
+  pumpInto, pumpNear, repairOptions, sameCarHud, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid, wrecked,
   type CarHud, type DriveEvent, type DriveInput, type DriveTouch, type Pump, type RepairKind, type Vehicle,
 } from './vehicles';
 import type { VehicleTab } from './vehicleUi';
@@ -457,6 +457,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     triggerHeld.current = false;
     touchAim.current = null;
     releaseAim.current = null;
+    // 11단계: 휴대폰 운전 페달도 놓는다(멈춘 사이 손을 뗀 것이 단추에 닿지 않았을 수 있다).
+    driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
   }, [playing]);
 
   function pushFeed(text: string, tone: FeedLine['tone']) {
@@ -852,6 +854,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     sceneRef.current?.setDriving(v);
     setDrivingUi(true);
     triggerHeld.current = false; attackPress.current = false; touchAim.current = null; releaseAim.current = null;
+    // 걷기 조이스틱은 탈 때 사라진다. 누른 채였으면 손을 뗀 것이 닿지 않으므로 여기서 놓는다(내린 뒤 혼자 걷지 않게).
+    stick.current = { x: 0, y: 0 };
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     sound.play('doorClose');
     const s = specOf(v);
@@ -869,7 +873,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (Math.abs(v.speed) > VEHICLE.exitSpeed) { pushFeed(`차를 세워야 내릴 수 있다 · ${coarse ? '브레이크' : 'Space'}`, 'warn'); sound.play('deny'); return; }
     const cars = vehicleGrid(r.vehicles, v), blockers = r.shelter.playerGrid, zs = r.horde.alive();
     const spot = exitSpot(v, (x, z) => !overlapsAt(x, z, PLAYER.radius, grid) && !(blockers && overlapsAt(x, z, PLAYER.radius, blockers)) && !overlapsAt(x, z, PLAYER.radius, cars)
-      && nav.walkable(x, z) && !crossesSolid(v.x, v.z, x, z, grid) && !zs.some(zz => Math.hypot(zz.x - x, zz.z - z) < PLAYER.radius + ZOMBIE_TYPES[zz.kind].radius + 0.1));
+      && nav.walkable(x, z) && !crossesSolid(v.x, v.z, x, z, grid) && !(blockers && crossesSolid(v.x, v.z, x, z, blockers)) && !crossesSolid(v.x, v.z, x, z, cars) && !zs.some(zz => Math.hypot(zz.x - x, zz.z - z) < PLAYER.radius + ZOMBIE_TYPES[zz.kind].radius + 0.1));
     if (!spot) { pushFeed('내릴 자리가 없다 · 문 옆이 막히지 않은 곳에 차를 세우자', 'warn'); sound.play('deny'); return; }
     stopEngine(v);
     v.speed = 0; v.steer = 0; v.braking = false;
@@ -879,6 +883,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     sceneRef.current?.setDriving(null);
     setDrivingUi(false);
     setCarHud(null);
+    stick.current = { x: 0, y: 0 };
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     sound.play('doorOpen');
     markDirty();
@@ -1275,7 +1280,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const key = `${b.kind}:${x}:${z}:${b.rot}:${shelter.version}`;
         if (key !== b.key || b.t > 0.25) {
           b.key = key; b.t = 0; b.at = { x, z };
-          const at = shelter.check(b.kind, x, z, b.rot, { grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies });
+          const at = shelter.check(b.kind, x, z, b.rot, { grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies, cars: carGrids.all ?? vehicleGrid(run.current.vehicles) });
           const lack = missingItems(exp.bag, STRUCTURES[b.kind].cost);
           b.check = !at.ok ? at : lack.length ? { ok: false, reason: `재료가 모자란다 · ${costText(lack)}` } : at;
         }
@@ -1471,11 +1476,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const v = run.current.driving;
           if (!v) break;
           v.dur = Math.max(0, v.dur - e.damage * VEHICLE.clawMul);
+          if (wrecked(v)) v.dur = 0;
           v.bump = Math.max(v.bump, 0.45);
           sound.play('carHit', { rate: 0.85 + Math.random() * 0.3 });
           markDirty();
           if (clawT <= 0) { const n = ZOMBIE_TYPES[e.z.kind].name; pushFeed(`${n}${subjectParticle(n)} 차를 두드린다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`, 'warn'); clawT = 8; }
-          if (v.dur <= 0) {
+          if (wrecked(v)) {
             v.glass = true;
             const dmg = e.damage * 0.5;
             if (hurtPlayer(p, dmg, e.z.x, e.z.z, ZOMBIE_TYPES[e.z.kind].name)) onHorde({ type: 'playerHit', z: e.z, damage: dmg, killed: p.dead });
@@ -1673,8 +1679,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
       }
       if (!glass && car.glass) sound.play('glass');
-      // 몸은 운전석에(좀비는 차체를 노린다).
-      p.x = car.x; p.z = car.z; p.facing = car.heading; p.vx = p.vz = 0; p.running = false;
+      // 몸은 운전석에(좀비는 차체를 노린다). 걷지 않는 동안에도 무적·숨 고르기 시간은 흐른다.
+      seatedStep(p, sim);
+      p.x = car.x; p.z = car.z; p.facing = car.heading;
       r.horde.hull = hullOf(car);
       // 차 소리: 공회전·천천히·빠르게·급가속(서 있다가 밟음). 밤에는 좀비가 더 멀리서 듣는다(zombies.ts의 밤 청력).
       carNoiseT -= sim;
@@ -2263,6 +2270,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setDrivingUi(!!r.driving);
     setCarHud(null);
     setCarPanel(null);
+    // 경적 간격은 판의 게임 시간으로 잰다. 새 판·이어하기는 시간이 처음부터라 지난 판의 값을 지운다.
+    hornAt.current = -99;
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     for (const l of ALL_LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
     // 9단계: 건물 안에서 저장했으면 그 건물 안에서 이어 간다.

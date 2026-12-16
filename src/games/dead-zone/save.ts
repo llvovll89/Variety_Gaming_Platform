@@ -263,11 +263,31 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     return { ...old, version: 6, world: { ...world, explored, regions: [] } };
   },
   // 6 → 7(11단계): 10단계에는 탈 수 있는 차가 없었다. 판 시드로 처음 차들(트렁크까지)과 가득 찬 주유기를 둔다. 걸어 다니고 있다.
+  // 잠긴 차의 열쇠는 11단계에서 경관 사물함·당직 책상에 늘 들어가게 했다. 이미 뒤진 사물함은 다시 굴리지 않으므로 그 안에 열쇠를 넣어 둔다.
   6: old => {
     const seed = typeof old.seed === 'number' && Number.isInteger(old.seed) ? old.seed >>> 0 : 0;
-    return { ...old, version: 7, vehicles: exportVehicles(newVehicles(seed), newPumps(), null) };
+    return { ...old, version: 7, world: addCarKeys(old.world), vehicles: exportVehicles(newVehicles(seed), newPumps(), null) };
   },
 };
+
+/** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */
+const CAR_KEY_SPOTS: readonly { id: string; item: 'patrolKey' | 'truckKey' }[] = [{ id: 'police-locker', item: 'patrolKey' }, { id: 'bar-duty', item: 'truckKey' }];
+
+/** v6 세이브의 이미 굴린(뒤진) 열쇠 자리에 열쇠를 넣는다. 아직 안 굴린 곳은 열 때 굴리며 들어간다. 모양이 이상하면 그대로 둔다(검사가 거른다). */
+function addCarKeys(world: unknown): unknown {
+  if (!world || typeof world !== 'object' || !Array.isArray((world as { containers?: unknown }).containers)) return world;
+  const w = world as { containers: unknown[] };
+  const containers = w.containers.map(c => {
+    if (!c || typeof c !== 'object') return c;
+    const box = c as { id?: unknown; status?: unknown; items?: unknown };
+    const spot = CAR_KEY_SPOTS.find(k => k.id === box.id);
+    if (!spot || (box.status === 'closed' && box.items === null)) return c;
+    const items = Array.isArray(box.items) ? box.items : [];
+    if (items.some(it => (it as { item?: unknown } | null)?.item === spot.item)) return c;
+    return { ...box, status: box.status === 'empty' ? 'open' : box.status, items: [...items, { item: spot.item, n: 1 }] };
+  });
+  return { ...w, containers };
+}
 
 /**
  * 읽은 결과. future: 이 게임보다 새 버전이 만든 것(덮어쓰면 잃으므로 저장을 막는다).

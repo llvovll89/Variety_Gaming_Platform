@@ -587,9 +587,70 @@ test('옛 세이브(v6) 올리기: 잃는 것 없이, 처음 차들(판 시드�
   assert.ok(back.pumps.every(p => p.fuel === p.max));
 });
 
+test('옛 세이브(v6) 올리기: 이미 뒤진 경관 사물함·당직 책상에 차 열쇠를 넣는다(안 뒤진 곳은 열 때 나온다)', () => {
+  const v6 = structuredClone(JSON.parse(JSON.stringify(snap(freshRun(7)))));
+  v6.version = 6; delete v6.vehicles;
+  v6.world.containers = v6.world.containers.filter(c => c.id !== 'police-locker' && c.id !== 'bar-duty');
+  v6.world.containers.push({ id: 'police-locker', status: 'empty', items: [], unlocked: true }, { id: 'bar-duty', status: 'open', items: [{ item: 'water', n: 1 }], unlocked: true });
+  const up = G.parseSave(v6);
+  assert.ok(up.ok, JSON.stringify(up));
+  const box = id => up.data.world.containers.find(c => c.id === id);
+  assert.deepEqual(box('police-locker'), { id: 'police-locker', status: 'open', items: [{ item: 'patrolKey', n: 1 }], unlocked: true });
+  assert.deepEqual(box('bar-duty').items, [{ item: 'water', n: 1 }, { item: 'truckKey', n: 1 }]);
+  // 안 뒤진 곳(세이브에 없음)은 그대로 두고, 열 때 guaranteed로 나온다.
+  const fresh = structuredClone(JSON.parse(JSON.stringify(snap(freshRun(7)))));
+  fresh.version = 6; delete fresh.vehicles;
+  const up2 = G.parseSave(fresh);
+  assert.ok(up2.ok);
+  assert.equal(up2.data.world.containers.find(c => c.id === 'police-locker')?.items ?? null, null);
+});
+
 test('세이브 크기: 차 열한 대와 트렁크를 더해도 작다', () => {
   const r = freshRun();
   for (const v of r.vehicles) for (let i = 0; i < v.trunk.length; i++) v.trunk[i] = v.trunk[i] ?? { item: 'cloth', n: 10 };
   const size = JSON.stringify(snap(r)).length;
   assert.ok(size < 16_000, `${size}바이트`);
+});
+
+// ── 코드 리뷰 지적(11단계 PR 전)
+
+test('차에 앉아 있는 동안에도 무적·맞은 표시 시간이 흐르고 숨을 고른다(seatedStep)', () => {
+  const p = G.newPlayer(world);
+  Object.assign(p, { invuln: 1, hurt: 0.4, firing: 0.3, stamina: 10, winded: true, vx: 2, vz: 1 });
+  G.seatedStep(p, 0.5);
+  assert.equal(p.invuln, 0.5);
+  assert.equal(p.hurt, 0);
+  assert.equal(p.firing, 0);
+  assert.ok(p.stamina > 10);
+  assert.equal(p.vx, 0); assert.equal(p.vz, 0);
+  // 부서진 차 창으로 맞은 뒤 무적이 풀려 다시 맞는다.
+  for (let i = 0; i < 120; i++) G.seatedStep(p, 1 / 60);
+  assert.equal(p.invuln, 0);
+});
+
+test('내구도가 아주 작은 값(1e-15)으로 남아도 운행 불가로 보고, 속력·자리가 NaN이 되지 않는다', () => {
+  const v = lone('sedan', { dur: 1e-15, engine: 'off' });
+  assert.equal(G.wrecked(v), true);
+  assert.equal(G.durPct(v), 0);
+  assert.equal(G.startEngine(v).ok, false);
+  v.engine = 'running';
+  drive(v, { throttle: true, reverse: false, brake: false, steer: 0.5 }, 1);
+  assert.ok(Number.isFinite(v.speed) && Number.isFinite(v.x) && Number.isFinite(v.z) && Number.isFinite(v.heading));
+  assert.equal(v.engine, 'off', '운행 불가면 엔진이 선다');
+});
+
+test('세워 둔 차 위에는 쉘터 구조물을 짓지 못한다', () => {
+  const shelter = new G.Shelter(nav);
+  const a = G.SHELTER_AREA;
+  const ctx = { grid, lootables: [], bodies: [] };
+  let spot = null;
+  for (let x = a.x0 + 3; x < a.x1 - 3 && !spot; x += 1) for (let z = a.z0 + 3; z < a.z1 - 3 && !spot; z += 1) if (shelter.check('barricade', x, z, 0, ctx).ok) spot = { x, z };
+  assert.ok(spot, '마당에 지을 자리가 있다');
+  const v = lone('sedan', { x: spot.x, z: spot.z + 0.5, heading: Math.PI / 2 });
+  const r = shelter.check('barricade', spot.x, spot.z, 0, { ...ctx, cars: G.vehicleGrid([v]) });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /차가 있다/);
+  // 차를 멀리 옮기면 다시 지을 수 있다.
+  Object.assign(v, { x: spot.x + 30 });
+  assert.equal(shelter.check('barricade', spot.x, spot.z, 0, { ...ctx, cars: G.vehicleGrid([v]) }).ok, true);
 });

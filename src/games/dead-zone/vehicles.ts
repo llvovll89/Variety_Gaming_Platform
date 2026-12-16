@@ -202,13 +202,19 @@ export const CONDITIONS = [
 
 /** 내구도 백분율(0~100, 올림: 조금이라도 남았으면 1%). */
 export function durPct(v: Vehicle): number {
-  return v.dur <= 0 ? 0 : Math.max(1, Math.ceil((v.dur / specOf(v).maxDur) * 100 - 1e-9));
+  return wrecked(v) ? 0 : Math.max(1, Math.ceil((v.dur / specOf(v).maxDur) * 100 - 1e-9));
 }
 
 export function conditionOf(v: Vehicle) {
   const pct = v.dur <= 0 ? 0 : (v.dur / specOf(v).maxDur) * 100;
   return CONDITIONS.find(c => pct >= c.min) ?? CONDITIONS[CONDITIONS.length - 1];
 }
+
+/**
+ * 운행 불가인가. 내구도를 빼다 보면 0 대신 아주 작은 값(1e-15 등)이 남는데, 그때도 성능이 0이라 몰 수 없다.
+ * dur > 0으로 따로 재면 성능 0으로 나눠 속력이 NaN이 되므로 운행 가능 여부는 늘 이것으로 잰다.
+ */
+export function wrecked(v: Vehicle): boolean { return conditionOf(v).perf <= 0; }
 
 export type BatteryState = 'ok' | 'weak' | 'dead';
 export function batteryState(v: Pick<Vehicle, 'battery'>): BatteryState {
@@ -281,7 +287,7 @@ export type StartResult = { ok: true; time: number } | { ok: false; reason: stri
  */
 export function startEngine(v: Vehicle): StartResult {
   if (v.engine !== 'off') return { ok: false, reason: v.engine === 'running' ? '이미 시동이 걸려 있다' : '시동을 거는 중이다', click: false };
-  if (v.dur <= 0) return { ok: false, reason: '차가 너무 부서져 시동이 걸리지 않는다 · 차체를 고쳐야 한다', click: false };
+  if (wrecked(v)) return { ok: false, reason: '차가 너무 부서져 시동이 걸리지 않는다 · 차체를 고쳐야 한다', click: false };
   if (v.parts > 0) return { ok: false, reason: `엔진이 고장 났다 · 부품 ${v.parts}개와 렌치로 고쳐야 한다`, click: true };
   if (batteryState(v) === 'dead') return { ok: false, reason: '배터리가 방전됐다 · 자동차 배터리를 갈아야 한다', click: true };
   if (v.fuel <= 0) return { ok: false, reason: '연료가 없다 · 연료통이나 주유기로 채워야 한다', click: true };
@@ -345,7 +351,7 @@ export function driveStep(v: Vehicle, input: DriveInput, dt: number, env: DriveE
     const worn = conditionOf(v).perf < 0.9 ? 1.15 : 1;
     v.fuel = Math.max(0, v.fuel - (Math.abs(v.speed) * dt * s.fuelPerM * hard * worn + s.idlePerS * dt));
     v.battery = Math.min(100, v.battery + VEHICLE.charge * dt);
-    if (v.dur <= 0) { stopEngine(v); out.push({ type: 'stall', reason: 'broken' }); }
+    if (wrecked(v)) { stopEngine(v); out.push({ type: 'stall', reason: 'broken' }); }
     else if (v.fuel <= 0) { stopEngine(v); out.push({ type: 'stall', reason: 'fuel' }); }
   }
   ram(v, s, env.zombies, dt, out);
@@ -357,7 +363,7 @@ const body: Body = { x: 0, z: 0, vx: 0, vz: 0 };
 
 function physics(v: Vehicle, s: VehicleSpec, input: DriveInput, dt: number, env: DriveEnv, out: DriveEvent[]) {
   const perf = conditionOf(v).perf;
-  const drive = v.engine === 'running' && v.fuel > 0 && v.dur > 0;
+  const drive = v.engine === 'running' && v.fuel > 0 && perf > 0;
 
   // 핸들: 빠를수록 덜 꺾인다. 꺾을 때보다 풀 때가 빠르다(손을 떼면 곧게 선다).
   const t = Math.min(1, Math.abs(v.speed) / s.top);
