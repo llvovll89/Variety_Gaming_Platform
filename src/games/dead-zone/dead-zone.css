@@ -598,8 +598,12 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 
 /* 휴대폰 발사·재장전(8단계): 총을 들면 공격 버튼이 발사 버튼이 된다(탄창/예비 탄). 끌면 조준 손잡이가 따라온다. */
 .dz-attack { position: relative; }
-/* 끌어서 겨누므로 브라우저가 끌기를 화면 밀기로 가져가지 않게 한다(가져가면 pointercancel로 조준이 끊긴다). */
-.dz-attack[data-gun] { touch-action: none; }
+/*
+ * 게임 조작 버튼은 브라우저의 밀기·두 손가락 확대를 받지 않는다(8단계). 발사 버튼을 누른 채 다른 손가락으로
+ * 퀵슬롯·재장전·건설 버튼을 누르면 브라우저가 두 손가락 확대로 보고 두 터치를 모두 취소(pointercancel)하기 때문이다.
+ * 끌어서 겨누는 발사 버튼도 끌기를 화면 밀기로 빼앗기지 않는다. 누르기(click)는 그대로 된다.
+ */
+.dz-attack, .dz-touch button, .dz-hotbar .dz-qslot, .dz-reload, .dz-hud button { touch-action: none; }
 .dz-attack[data-gun] { border-color: rgba(228, 225, 214, .7); background: rgba(24, 24, 20, .78); }
 .dz-attack[data-gun]:active, .dz-attack[data-aiming] { background: rgba(58, 44, 16, .9); border-color: var(--dz-accent); transform: none; }
 .dz-attack[data-gun='low'] { border-color: var(--dz-accent); }

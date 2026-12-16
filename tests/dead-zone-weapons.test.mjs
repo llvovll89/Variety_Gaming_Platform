@@ -201,6 +201,24 @@ test('a worn weapon keeps its wear in the bag, on the ground, in the storage and
   assert.deepEqual(pile, [{ item: 'bat', n: 1, dur: 12 }, { item: 'bat', n: 1 }]);
 });
 
+test('a gun moved to the storage and back keeps its magazine and wear; its quick slot empties while it is away', () => {
+  const bag = G.newBag(4), store = G.newBag(20);
+  bag[1] = { item: 'pistol', n: 1, mag: 5, dur: 200 };
+  const eq = G.newEquipment();
+  const q = ['crowbar', 'pistol', null];
+  assert.equal(G.transfer(bag, 1, store, 1), 1);
+  assert.deepEqual(store[0], { item: 'pistol', n: 1, mag: 5, dur: 200 });
+  assert.equal(G.pruneQuick(q, bag, eq), true);
+  assert.deepEqual(q, ['crowbar', null, null]);
+  assert.equal(G.transfer(store, 0, bag, 1), 1);
+  assert.deepEqual(bag.find(s => s?.item === 'pistol'), { item: 'pistol', n: 1, mag: 5, dur: 200 });
+  // 탄은 섞여 쌓인다(자루별 상태가 없다).
+  bag[2] = { item: 'ammo9', n: 20 };
+  store[3] = { item: 'ammo9', n: 25 };
+  assert.equal(G.transfer(bag, 2, store, 20), 20);
+  assert.equal(G.countItem(store, 'ammo9'), 45);
+});
+
 // ── 총 ─────────────────────────────────────────────────────────────────
 
 test('three guns: pistol balanced, shotgun short and very strong, rifle long and automatic', () => {

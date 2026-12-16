@@ -266,6 +266,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const triggerHeld = useRef(false);
   const touchAim = useRef<number | null>(null);
   const releaseAim = useRef<number | null>(null);
+  /** 휴대폰 발사 버튼을 누를 때 든 무기. 누르는 사이 바꿨으면 뗄 때 쏘지 않는다(화면 값은 0.1초 늦으니 실제 장비로 본다). */
+  const fireWeapon = useRef<string | null>(null);
   /** 이번 탐험에서 버틴 시간(초)과, 쓰러진 뒤 사망 화면까지 남은 시간, 게임 시계(7단계, 1일차 0시부터 센 게임 분). */
   const clock = useRef({ played: 0, death: -1, game: DAY.start as number });
   const mini = useRef<HTMLCanvasElement>(null);
@@ -590,10 +592,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     r.draw = draw && eq.weapon ? 0 : 1;
     triggerHeld.current = false;
     attackPress.current = false;
+    releaseAim.current = null;
     applyEquipment(player.current, eq);
     sceneRef.current?.dress(heldOf(eq), !!eq.armor);
     setEquipment({ ...eq, wear: { ...eq.wear } });
     setBag([...r.exp.bag]);
+    // 퀵슬롯·총 화면도 바로(0.1초 갱신을 기다리면 바꾼 뒤에도 앞 총의 재장전 단추가 잠깐 남는다).
+    setQuickUi(quickUiOf(r.quick, r.exp.bag, eq));
+    setGunUi(gunUiOf(eq, r.exp.bag, false));
     markDirty();
   }
 
@@ -781,6 +787,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * 빈 탄창 알림 간격, 누른 것을 잠깐 받아 두는 시간(쏘는 간격이 끝나기 조금 전에 누른 것도 쏜다).
      */
     let shooting = false, hitSound: { hit: DeadZoneSound; kill: DeadZoneSound } = { hit: 'hit', kill: 'kill' }, dryT = 0, shotQueue = 0;
+    let queuedAim: number | null = null;
     const needEv: NeedEvent[] = [];
     const fatigueEv: FatigueEvent[] = [];
     const raidEv: RaidEvent[] = [];
@@ -1121,30 +1128,33 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         sound.play('reloadEnd');
         if (moved) { setBag([...exp.bag]); markDirty(); }
       }
+      // 이번 누름의 조준(휴대폰에서 끌어 정한 방향)은 이 프레임에만 쓴다. 쏘지 못하고 버린 누름의 방향이
+      // 남아 나중의 다른 누름에 쓰이지 않게 바로 비운다(받아 둔 누름이면 그때의 방향을 같이 받아 둔다).
+      const pressAim = attackPress.current ? releaseAim.current : shotQueue > 0 ? queuedAim : null;
       const fresh = attackPress.current || shotQueue > 0;
       attackPress.current = false;
+      releaseAim.current = null;
       if (!fresh && !(triggerHeld.current && gun.auto)) { if (!triggerHeld.current) releaseTrigger(arm); return; }
       if (p.dead || p.asleep || !ready || build.current.on) return;
       const res = pullTrigger(arm, gun, eq.wear.mag ?? 0, fresh);
       if (res.result === 'busy') {
         // 쏘는 간격이 끝나기 조금 전에 누른 것은 받아 둔다(재장전 중이면 버린다).
-        if (fresh && !arm.reload && arm.cool > 0 && arm.cool < 0.2) shotQueue = arm.cool + 0.02;
+        if (fresh && !arm.reload && arm.cool > 0 && arm.cool < 0.2) { shotQueue = arm.cool + 0.02; queuedAim = pressAim; }
         return;
       }
       shotQueue = 0;
+      queuedAim = null;
       if (res.result === 'empty') {
         sound.play('dryFire');
-        releaseAim.current = null;
         if (reserve > 0) reloadRef.current();
         else if (!dryT) { pushFeed(`${gun.name} 탄이 없다 · 다른 무기로 바꾸자`, 'warn'); dryT = 2; }
         return;
       }
       eq.wear.mag = res.mag;
       const targets = horde.alive().map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius }));
-      const dir = releaseAim.current ?? touchAim.current
+      const dir = pressAim ?? touchAim.current
         ?? (aim && Math.hypot(aim.x - p.x, aim.z - p.z) > PLAYER.aimDeadzone ? Math.atan2(aim.x - p.x, aim.z - p.z)
           : gunAutoAim(p, gun, targets, tg => nav.seeLine(p.x, p.z, tg.x, tg.z)));
-      releaseAim.current = null;
       p.facing = dir;
       p.firing = Math.max(gun.fireDelay, 0.35);
       exp.cancel();
@@ -1867,13 +1877,19 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 down: () => {
                   sound.unlock();
                   // 소총은 누르는 순간부터 이어 쏜다. 한 번 쏘는 총은 손을 뗄 때 쏜다(그동안 끌어서 겨눈다).
-                  if (gunUi?.auto) { attack(); triggerHeld.current = true; }
+                  // 화면 값(gunUi)은 0.1초 늦을 수 있어 실제 장비로 본다.
+                  const eq = run.current.eq;
+                  fireWeapon.current = eq.weapon;
+                  if (gunOf(eq)?.auto) { attack(); triggerHeld.current = true; }
                 },
                 aim: dir => { touchAim.current = dir; },
                 up: fire => {
+                  const eq = run.current.eq, g = gunOf(eq);
                   triggerHeld.current = false;
-                  if (fire && gunUi && !gunUi.auto) { releaseAim.current = touchAim.current; attack(); }
+                  // 누르는 사이 다른 손가락으로 무기를 바꿨으면(퀵슬롯) 바꾼 총이 뜻하지 않게 한 발 나가지 않게 쏘지 않는다.
+                  if (fire && g && !g.auto && eq.weapon === fireWeapon.current) { releaseAim.current = touchAim.current; attack(); }
                   touchAim.current = null;
+                  fireWeapon.current = null;
                 },
               }}
               interact={prompt && !prompt.busy && !building ? { label: ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current() } : null}
@@ -2087,6 +2103,29 @@ function BuildBar({ ui, materials, coarse, onPick, onRotate, onClose }: {
 }
 
 /**
+ * 터치는 누르는 순간 반응하는 단추(8단계). 브라우저는 둘째 손가락의 탭으로 click을 만들지 않아서, 발사 버튼을 누른 채
+ * 다른 손가락으로 퀵슬롯·재장전을 누르면 onClick만으로는 듣지 않는다. 터치는 pointerdown에서 부르고, 뒤따르는
+ * click 하나는 버린다. 표시는 단추 밖(모듈)에 둔다: 누르면 단추가 다시 그려질 수 있고(퀵슬롯 반짝임), 오래 눌러도
+ * 시간과 상관없이 다음 click 하나만 버린다. 마우스로 누르면 표시를 지운다(둘째 손가락 탭은 click을 남기지 않으니).
+ * 키보드(click의 detail 0)는 늘 부른다.
+ */
+let touchClickPending = false;
+function tapHandlers(fn: () => void) {
+  return {
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === 'mouse') { touchClickPending = false; return; }
+      e.preventDefault();
+      touchClickPending = true;
+      fn();
+    },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (e.detail !== 0 && touchClickPending) { touchClickPending = false; return; }
+      fn();
+    },
+  };
+}
+
+/**
  * 퀵슬롯(8단계): 아래 가운데 세 칸. 칸마다 그림·수(여럿이면)·내구도 막대, 든 무기는 앰버 테두리. PC는 칸 위에 키(1·2·3).
  * 누르면 고른다(무기는 꺼내 들고, 먹을 것은 쓴다). 빈 칸은 점선.
  */
@@ -2099,7 +2138,7 @@ function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: {
           <li key={i}>
             <button type="button" className="dz-qslot" data-held={q.held || undefined} data-empty={q.item ? undefined : ''} key={flash?.i === i ? flash.key : undefined} data-flash={flash?.i === i || undefined}
               aria-label={q.item ? `퀵슬롯 ${i + 1}: ${name}${q.n > 1 ? ` ${q.n}개` : ''}${q.held ? ', 들고 있음' : ''}` : `퀵슬롯 ${i + 1}: 비었음`}
-              onClick={() => onPick(i)}>
+              {...tapHandlers(() => onPick(i))}>
               {!coarse && <kbd>{i + 1}</kbd>}
               {q.item ? <ItemIcon item={q.item} size={coarse ? 26 : 28} /> : <span className="dz-qplus" aria-hidden="true">+</span>}
               {q.item && q.n > 1 && <b>{q.n}</b>}
@@ -2227,7 +2266,7 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, interac
         <div className="dz-touch-row">
           <div className="dz-run-col">
             {gun && (
-              <button type="button" className="dz-reload" data-state={gun.state} data-reloading={gun.reloading || undefined} onClick={onReload} aria-label={gun.reloading ? '재장전 중' : '재장전'}>
+              <button type="button" className="dz-reload" data-state={gun.state} data-reloading={gun.reloading || undefined} {...tapHandlers(onReload)} aria-label={gun.reloading ? '재장전 중' : '재장전'}>
                 <ArrowCounterClockwiseIcon size={20} weight="bold" aria-hidden="true" />{gun.reloading ? '장전 중' : '재장전'}
                 <i aria-hidden="true"><span ref={reloadBar} /></i>
               </button>
