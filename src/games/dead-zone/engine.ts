@@ -107,8 +107,11 @@ export function turnToward(a: number, b: number, step: number) {
   return a + d;
 }
 
-/** 원(플레이어·좀비)을 물체 밖으로 밀어낸다. 밀린 만큼 그 방향의 속도도 지운다(벽을 따라 미끄러진다). */
-function pushOut(p: Body, s: Solid, r: number) {
+/**
+ * 원(플레이어·좀비)을 물체 밖으로 밀어낸다. 밀린 만큼 그 방향의 속도도 지운다(벽을 따라 미끄러진다).
+ * 11단계: 차(vehicles.ts)도 차체를 이루는 원마다 이것으로 민다.
+ */
+export function pushOut(p: Body, s: Solid, r: number) {
   if (s.r !== undefined) {
     const dx = p.x - s.x, dz = p.z - s.z, dist = Math.hypot(dx, dz), min = s.r + r;
     if (dist >= min) return false;
@@ -136,6 +139,26 @@ function pushOut(p: Body, s: Solid, r: number) {
   const into = p.vx * nx + p.vz * nz;
   if (into < 0) { p.vx -= into * nx; p.vz -= into * nz; }
   return true;
+}
+
+/**
+ * 돌려 놓은 네모(11단계: 차체). 가운데, 앞이 바라보는 쪽(0 = +z), 앞뒤 반길이, 좌우 반폭.
+ * 좀비가 차에 탄 플레이어를 노릴 때 차 가운데가 아니라 차체의 가장 가까운 곳을 노린다.
+ */
+export interface Hull { x: number; z: number; heading: number; hl: number; hw: number }
+
+/** 점에서 가장 가까운 차체 위(또는 안)의 점. */
+export function closestOnHull(h: Hull, x: number, z: number): { x: number; z: number } {
+  const fx = Math.sin(h.heading), fz = Math.cos(h.heading), lx = Math.cos(h.heading), lz = -Math.sin(h.heading);
+  const dx = x - h.x, dz = z - h.z;
+  const a = Math.max(-h.hl, Math.min(h.hl, dx * fx + dz * fz)), b = Math.max(-h.hw, Math.min(h.hw, dx * lx + dz * lz));
+  return { x: h.x + fx * a + lx * b, z: h.z + fz * a + lz * b };
+}
+
+/** 점에서 차체까지의 거리(안이면 0). */
+export function hullDistance(h: Hull, x: number, z: number): number {
+  const c = closestOnHull(h, x, z);
+  return Math.hypot(x - c.x, z - c.z);
 }
 
 /** 반지름 r의 몸이 (x, z)에 서면 grid의 물체와 겹치는가(잠드는 자리가 비었는지 볼 때, 7단계). */
@@ -175,11 +198,13 @@ export class SolidGrid {
 /**
  * 둥근 몸을 둘레 물체와 월드 가장자리 밖으로 빼낸다. 두 번 풀면 모서리(물체 둘 사이)에 끼었을 때도
  * 자리를 잡는다. 플레이어와 좀비가 같이 쓴다. extra는 판마다 바뀌는 물체(쉘터 구조물, 6단계)의 격자다.
- * 월드 격자는 한 번 만들고 그대로 두고, 구조물이 바뀌면 extra만 새로 만든다.
+ * 월드 격자는 한 번 만들고 그대로 두고, 구조물이 바뀌면 extra만 새로 만든다. more는 차(11단계)의 격자다
+ * (차가 움직일 때만 새로 만든다).
  */
-export function resolveSolids(b: Body, r: number, grid: SolidGrid, half: number, extra?: SolidGrid | null) {
+export function resolveSolids(b: Body, r: number, grid: SolidGrid, half: number, extra?: SolidGrid | null, more?: SolidGrid | null) {
   const near = grid.near(b.x, b.z, r + 1);
   if (extra) near.push(...extra.near(b.x, b.z, r + 1));
+  if (more) near.push(...more.near(b.x, b.z, r + 1));
   for (let pass = 0; pass < 2; pass++) for (const s of near) pushOut(b, s, r);
   // 가장자리: 숲이 먼저 막지만, 틈으로 빠지지 않게 한 번 더 붙잡는다.
   const edge = half + 0.5;
@@ -232,16 +257,16 @@ export function crossesSolid(ax: number, az: number, bx: number, bz: number, gri
 
 /**
  * 플레이어를 dt초만큼 움직인다. 물체와 월드 가장자리에 막히고, 달리면 스태미나를 쓴다.
- * extra: 플레이어를 막는 구조물(6단계. 출입문은 플레이어를 막지 않으므로 빠져 있다).
+ * extra: 플레이어를 막는 구조물(6단계. 출입문은 플레이어를 막지 않으므로 빠져 있다). more: 세워 둔 차(11단계).
  */
-export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world: World, yaw: number, extra?: SolidGrid | null) {
+export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world: World, yaw: number, extra?: SolidGrid | null, more?: SolidGrid | null) {
   p.invuln = Math.max(0, p.invuln - dt);
   p.hurt = Math.max(0, p.hurt - dt);
   if (p.dead) {
     // 쓰러지면 그 자리에서 멈춘다(밀려나던 속도만 빨리 줄인다). 탑 위였으면 그 자리 그대로 둔다.
     p.vx *= Math.max(0, 1 - dt * 8); p.vz *= Math.max(0, 1 - dt * 8);
     p.x += p.vx * dt; p.z += p.vz * dt;
-    if (!p.perch) resolveSolids(p, PLAYER.radius, grid, world.half, extra);
+    if (!p.perch) resolveSolids(p, PLAYER.radius, grid, world.half, extra, more);
     p.running = false;
     return;
   }
@@ -290,7 +315,7 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
 
   const ox = p.x, oz = p.z;
   p.x += p.vx * dt; p.z += p.vz * dt;
-  resolveSolids(p, PLAYER.radius, grid, world.half, extra);
+  resolveSolids(p, PLAYER.radius, grid, world.half, extra, more);
 
   p.stride += Math.hypot(p.x - ox, p.z - oz);
 

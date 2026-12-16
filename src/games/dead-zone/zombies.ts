@@ -1,5 +1,5 @@
 import { ALARM, BUILD, NIGHT } from './config';
-import { crossesSolid, resolveSolids, touching, turnToward, type Body, type SolidGrid } from './engine';
+import { closestOnHull, crossesSolid, resolveSolids, touching, turnToward, type Body, type Hull, type SolidGrid } from './engine';
 import type { TableId } from './loot';
 import type { NavGrid, Point } from './nav';
 import type { NoiseBus } from './noise';
@@ -141,7 +141,17 @@ export interface ZombieEnv {
   half: number;
   /** 밤 정도(7단계, 0~1). 밤에는 더 잘 듣고 더 빨리 쫓으며, 보는 거리는 조금 준다(config.NIGHT). 없으면 낮. */
   night?: number;
+  /** 차(11단계): 좀비를 막는 차체의 격자. 차는 부수지 않고 비켜 간다. */
+  vehicles?: SolidGrid | null;
+  /**
+   * 플레이어가 탄 차의 차체(11단계). 있으면 차체의 가장 가까운 곳을 노려 다가가 할퀸다(문을 두드린다).
+   * 맞은 것은 플레이어가 아니라 차다(Horde가 vehicleHit으로 바꾼다).
+   */
+  hull?: Hull | null;
 }
+
+/** 차체를 노릴 때 거리에 더하는 값(플레이어 몸의 반지름만큼: 사람을 노릴 때와 같은 거리에서 덤빈다). */
+const HULL_SLACK = 0.35;
 
 /** 밤 정도 n(0~1)에서 낮 값 1과 밤 배율 사이. */
 function nightMul(n: number, mul: number) {
@@ -238,11 +248,13 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   if (z.state === 'dead') {
     z.vx *= Math.max(0, 1 - dt * 6); z.vz *= Math.max(0, 1 - dt * 6);
     z.x += z.vx * dt; z.z += z.vz * dt;
-    resolveSolids(z, type.radius, env.grid, env.half, env.blockers);
+    resolveSolids(z, type.radius, env.grid, env.half, env.blockers, env.vehicles);
     return;
   }
   const p = env.player;
-  const dx = p.x - z.x, dz = p.z - z.z, dist = Math.hypot(dx, dz);
+  // 11단계: 차에 탄 플레이어는 차체의 가장 가까운 곳을 노린다(가운데까지는 손이 닿지 않는다).
+  const aim = env.hull ? closestOnHull(env.hull, z.x, z.z) : p;
+  const dx = aim.x - z.x, dz = aim.z - z.z, dist = Math.hypot(dx, dz) + (env.hull ? HULL_SLACK : 0);
   const night = env.night ?? 0;
 
   // ── 보기(0.15~0.25초마다): 보이면 쫓는다.
@@ -303,12 +315,12 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
       }
       const fresh = z.unseen < 0.35;
       // 구조물 너머의 플레이어는 할퀴지 못한다(벽에 막혀 밀다 보면 부수기로 넘어간다).
-      if (fresh && dist <= type.attackRange && !crossesSolid(z.x, z.z, p.x, p.z, env.blockers)) {
+      if (fresh && dist <= type.attackRange && !crossesSolid(z.x, z.z, aim.x, aim.z, env.blockers)) {
         setState(z, 'attack'); z.struck = false;
         out.push({ type: 'swing', z });
         break;
       }
-      want = fresh ? { x: p.x, z: p.z } : z.lastSeen;
+      want = fresh ? { x: aim.x, z: aim.z } : z.lastSeen;
       speed = type.speed.chase * nightMul(night, NIGHT.chaseMul);
       // 다 와서 못 찾으면 그 자리를 살핀다.
       if (!fresh && z.lastSeen && Math.hypot(z.lastSeen.x - z.x, z.lastSeen.z - z.z) < 0.8) {
@@ -322,7 +334,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
         z.struck = true;
         // 판정 순간: 손 닿는 거리 안이고 대충 정면이어야 맞는다(그사이 물러서거나 돌아가면 헛친다).
         const ahead = dist < 1e-3 ? 1 : (dx * Math.sin(z.facing) + dz * Math.cos(z.facing)) / dist;
-        out.push({ type: 'strike', z, hit: !p.dead && dist <= type.attackReach && ahead > 0.35 && !crossesSolid(z.x, z.z, p.x, p.z, env.blockers) });
+        out.push({ type: 'strike', z, hit: !p.dead && dist <= type.attackReach && ahead > 0.35 && !crossesSolid(z.x, z.z, aim.x, aim.z, env.blockers) });
       }
       if (z.t >= type.attackWindup + type.attackRecover) setState(z, 'chase');
       break;
@@ -369,7 +381,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   }
   const ox = z.x, oz = z.z;
   z.x += z.vx * dt; z.z += z.vz * dt;
-  resolveSolids(z, type.radius, env.grid, env.half, env.blockers);
+  resolveSolids(z, type.radius, env.grid, env.half, env.blockers, env.vehicles);
   const moved = Math.hypot(z.x - ox, z.z - oz);
   z.stride += moved;
 

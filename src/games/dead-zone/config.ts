@@ -146,6 +146,16 @@ export const NOISE = {
   pistol: { radius: 22, strength: 4 },
   rifle: { radius: 28, strength: 5 },
   shotgun: { radius: 34, strength: 6 },
+  // 11단계: 차. 시동·공회전·천천히·빠르게·급가속은 달리는 동안 every초마다 내고, 부딪힘·경적은 세서(ALARM 이상)
+  // 가까이서 들은 좀비가 달려온다. 잠긴 차를 억지로 여는 소리는 쇠지렛대로 사슬을 끊는 것과 비슷하다.
+  engineStart: { radius: 20, strength: 2.5 },
+  idle: { radius: 9, strength: 1.2, every: 0.6 },
+  driveSlow: { radius: 16, strength: 2, every: 0.4 },
+  driveFast: { radius: 26, strength: 3, every: 0.3 },
+  rev: { radius: 30, strength: 3.5, every: 0.3 },
+  crash: { radius: 30, strength: 4.5 },
+  horn: { radius: 42, strength: 5 },
+  carForce: { radius: 14, strength: 2.5, every: 0.5 },
   /** 소리가 남아 있는 시간(초). 그동안 범위 안에 든 좀비가 듣는다. */
   ttl: 0.5,
 } as const;
@@ -353,6 +363,62 @@ export const RAID = {
   alive: 10,
   /** 습격 무리는 쉘터 가운데 이 반지름 안을 어슬렁거린다. */
   roam: 7,
+} as const;
+
+/**
+ * 차(11단계). 차종마다 다른 수치(크기·빠르기·연료통·트렁크)는 vehicles.ts의 VEHICLE_TYPES에 있고, 여기는 모든 차가
+ * 함께 쓰는 규칙의 숫자다. 물리는 아케이드식 자전거 모형: 앞바퀴를 꺾은 만큼, 달리는 빠르기만큼 돈다(서 있으면 돌지 않는다).
+ */
+export const VEHICLE = {
+  /** 몸 가장자리에서 차체까지 이 거리(m) 안이면 손이 닿는다(타기·트렁크·점검). */
+  reach: 0.9,
+  /** 이보다 느릴 때(m/s)만 내릴 수 있다. */
+  exitSpeed: 0.6,
+  /** 배터리(0~100): 이 값 아래면 약함(시동이 오래 걸린다), deadBelow 아래면 방전(시동이 안 걸린다). */
+  batteryWeak: 50,
+  batteryDead: 15,
+  /** 시동 한 번에 드는 배터리, 거는 시간(정상·약함, 초), 엔진이 도는 동안 차는 배터리(초당). */
+  startCost: 6,
+  crankTime: 0.8,
+  crankWeak: 2.2,
+  charge: 0.35,
+  /** 물리를 이만큼(초)씩 잘게 나눠 푼다(빠를 때 얇은 울타리를 건너뛰지 않게). */
+  substep: 1 / 90,
+  /** 구름 저항(m/s²)과 공기 저항(× 속력²), 페달을 뗐을 때의 엔진 브레이크(m/s²). */
+  roll: 0.5,
+  air: 0.0045,
+  coast: 1.4,
+  /** 옆으로 미끄러지는 속도가 줄어드는 빠르기(초당 배율의 로그), 회전 속도가 목표를 따라가는 빠르기. */
+  grip: 8,
+  yawFollow: 10,
+  /** 핸들을 꺾는 빠르기와 돌아오는 빠르기(rad/s). */
+  steerRate: 2.6,
+  steerReturn: 4.5,
+  /** 부딪힘: 이보다 빠르게(m/s, 벽 쪽 속력) 부딪히면 내구도가 준다. 넘은 속력마다 crashDamage. 튕기는 비율. */
+  crashMin: 3,
+  crashDamage: 2.4,
+  bounce: 0.15,
+  /** 좀비 치기: 이보다 빠르면(m/s) 친다. 피해는 속력 × ramDamage, 같은 좀비는 ramCooldown초에 한 번. */
+  ramMin: 2.2,
+  ramDamage: 11,
+  ramCooldown: 0.5,
+  /** 좀비가 차를 할퀼 때 차 내구도에 드는 비율(좀비 공격력 × 이 값). */
+  clawMul: 0.3,
+  /** 연료가 이 비율 아래면 화면이 경고한다. 급가속(가속을 누른 채 느릴 때)은 연료를 hardMul배 쓴다. */
+  lowFuel: 0.15,
+  hardMul: 1.5,
+  /** 주유: 1L에 드는 시간(초). 수리·배터리 갈기·억지로 열기에 드는 시간(초). */
+  pourPerL: 0.18,
+  repairTime: 4,
+  engineTime: 6,
+  batteryTime: 3,
+  forceTime: 3,
+  /** 억지로 열면 깎이는 내구도. */
+  forceDamage: 5,
+  /** 주유기 옆(주유기 가운데에서 차 가운데까지, m). */
+  pumpReach: 6.5,
+  /** 경적을 다시 울릴 수 있는 간격(초). */
+  hornEvery: 0.8,
 } as const;
 
 /**

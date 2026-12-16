@@ -36,6 +36,7 @@ import { canSwing, pressAttack, swingDirection, updateSwing } from './weapons';
 import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
+import { newPumps, newVehicles } from './vehicles';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
 import './dead-zone.css';
 
@@ -243,7 +244,8 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   // 9단계: 건물 안(문은 처음 상태, 좀비는 처음 들어갈 때 세운다).
   const indoors = new Indoors(world, horde, seed);
   indoors.link(exp);
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors };
+  // 11단계: 월드에 세워 둔 차들(트렁크는 판 시드로)과 가득 찬 주유기. 걸어서 시작한다.
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles: newVehicles(seed), pumps: newPumps(), driving: null };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {

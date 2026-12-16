@@ -144,12 +144,12 @@ test('전리품: 지역 뒤질 곳의 id는 모두 다르고, 표·아이템이 
   assert.ok(['parts', 'tape'].some(i => drawn('gas').has(i)), '주유소: 부품·공구');
 });
 
-test('연료통은 데이터만: 쓰기·장착이 없고, 설명이 지금은 쓸 데가 없다고 말한다(운전 기능이 없다)', () => {
+test('연료통: 가방에서 쓰거나 장착하지 않고(11단계부터 차 옆 주유 창에서 붓는다), 설명이 붓는 법을 말한다', () => {
   const fuel = G.ITEMS.fuelCan;
   assert.ok(fuel && fuel.fuel > 0);
   assert.equal(fuel.use, undefined);
   assert.equal(fuel.equip, undefined);
-  assert.match(fuel.desc, /쓸 데가 없다/);
+  assert.match(fuel.desc, /주유 창/);
   assert.equal(G.canUse(G.newPlayer(world), 'fuelCan').ok, false);
 });
 
@@ -272,7 +272,7 @@ test('세이브 v6: 들른 지역·지역 건물 안·바깥 지도·지역 뒤�
   it.entrance.state = 'open';
   r.indoors.enter('police', r.player, 0, []);
   const data = snap(r);
-  assert.equal(data.version, 6);
+  assert.equal(data.version, G.SAVE_VERSION);
   assert.deepEqual([...data.world.regions].sort(), ['gas', 'police']);
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok, JSON.stringify(parsed));
@@ -302,7 +302,7 @@ test('옛 세이브(v5) 올리기: 지역 목록은 비고, 밝힌 지도는 넓
   const up = G.parseSave(v5);
   assert.ok(up.ok, JSON.stringify(up));
   assert.equal(up.migrated, true);
-  assert.equal(up.data.version, 6);
+  assert.equal(up.data.version, G.SAVE_VERSION);
   assert.deepEqual(up.data.world.regions, []);
   const back = G.restoreRun(up.data, world, grid, nav);
   assert.equal(back.exp.isExplored(0, 6), true);
@@ -321,7 +321,8 @@ test('옛 세이브(v5) 올리기: 지역 목록은 비고, 밝힌 지도는 넓
 test('세이브 크기: 넓은 월드(뒤질 곳 180여 곳)에서도 손댄 곳만 적어 작다', () => {
   const r = freshRun(57);
   const empty = JSON.stringify(snap(r)).length;
-  assert.ok(empty < 9000, `${empty}바이트`);
+  // 11단계: 세워 둔 차 열한 대와 트렁크(약 2.4KB)가 늘 들어간다.
+  assert.ok(empty < 11_500, `${empty}바이트`);
   assert.equal(snap(r).world.containers.length, 0, '손대지 않은 곳은 적지 않는다');
   for (const l of G.REGION_LOOTABLES.filter(l => !l.locked && !l.note).slice(0, 10)) { r.exp.begin(l.x, l.z); r.exp.tick(10, l.x, l.z, false); }
   const data = snap(r);
