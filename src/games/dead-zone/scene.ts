@@ -36,6 +36,8 @@ import type { Vehicle } from './vehicles';
 /** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
+/** 휴대폰에서 좀비 그림자를 그리는 거리(m, 화면 가운데 기준). 화면 위쪽 끝은 이보다 멀어 그 좀비는 그림자 없이 보인다. */
+const ZOMBIE_SHADOW_RANGE = 15;
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
 const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS]);
 
@@ -189,7 +191,9 @@ export class DeadZoneScene {
     buildNature(place, world.solids, TOWN_HALF);
     buildDecals(place, world.decals, this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
-    this.zombies = new ZombieLayer(this.scene, this.surface);
+    // 휴대폰은 15m 밖 좀비의 그림자를 그리지 않는다(그림자 그리기 호출을 줄인다). 화면 위쪽 끝(세로 화면은 30m 넘게)에
+    // 있는 좀비는 그림자 없이 보이고, 15m 안으로 들어오면 그림자가 생긴다.
+    this.zombies = new ZombieLayer(this.scene, this.surface, { shadowRange: coarse ? ZOMBIE_SHADOW_RANGE : null });
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.loadCars(0);
@@ -650,7 +654,7 @@ export class DeadZoneScene {
     }
     this.entrances.update(dt);
     this.loot.update(dt);
-    this.zombies.sync(zombies, dt, this.time);
+    this.zombies.sync(zombies, dt, this.time, this.focus);
     this.fx.update(dt, this.surface);
     this.structures.update(dt, player.x, player.z, this.camera, building);
     this.cars?.sync(this.carList, this.driving, dt, this.time, this.daylight?.dark ?? 0, this.focus.x, this.focus.z);
