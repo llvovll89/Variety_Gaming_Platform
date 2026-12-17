@@ -13,9 +13,9 @@ import type { NoiseBus } from './noise';
  *       → chase(쫓기) → attack(덤비기) / stagger(맞고 비틀) / dead.
  *       breach(6단계): 가려는 길이 플레이어가 지은 구조물에 막히면 그것을 부순다. 부서지면 하던 일로 돌아간다.
  */
-export type ZombieKind = 'walker' | 'runner' | 'armored';
-/** 세이브 검사와 그림이 함께 쓰는 종류 목록(10단계: 방호복 감염자). */
-export const ZOMBIE_KINDS = ['walker', 'runner', 'armored'] as const satisfies readonly ZombieKind[];
+export type ZombieKind = 'walker' | 'runner' | 'armored' | 'bloater' | 'crawler' | 'screamer';
+/** 세이브 검사와 그림이 함께 쓰는 종류 목록(10단계: 방호복 감염자. 다듬기: 부푼·기는·비명 감염자). */
+export const ZOMBIE_KINDS = ['walker', 'runner', 'armored', 'bloater', 'crawler', 'screamer'] as const satisfies readonly ZombieKind[];
 export type ZombieState = 'idle' | 'patrol' | 'investigate' | 'chase' | 'attack' | 'stagger' | 'dead' | 'breach';
 
 export interface ZombieType {
@@ -81,7 +81,48 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
     sight: 11, fov: (55 * Math.PI) / 180, sense: 2.2, hearing: 0.85, memory: 4,
     stagger: 0.3, knockback: 0.45, drop: 'armored', dropChance: 0.65,
   },
+  // 부푼 감염자: 몸이 부풀어 느리고 아주 질기며 한 대가 묵직하다. 잘 밀리지 않는다. 걸어서도 떼어 낼 수 있지만, 좁은 길을
+  // 막으면 돌아가야 한다. 몸 충돌 반지름은 감염자와 같다(실내 길찾기의 몸 크기를 바꾸지 않게, 그림만 넓다).
+  bloater: {
+    name: '부푼 감염자', health: 300, radius: 0.36,
+    speed: { patrol: 0.5, investigate: 0.9, chase: 1.55 }, accel: 5, turnSpeed: 3.2,
+    damage: 24, attackRange: 1.3, attackReach: 1.6, attackWindup: 0.8, attackRecover: 0.85,
+    sight: 11, fov: (60 * Math.PI) / 180, sense: 2.2, hearing: 0.9, memory: 4,
+    stagger: 0.28, knockback: 0.35, drop: 'walker', dropChance: 0.6,
+  },
+  // 기는 감염자: 다리를 못 써 바닥을 기어 온다. 느리고 약하지만 낮아서 잘 보이지 않고, 가까이 와서야 알아챈다.
+  crawler: {
+    name: '기는 감염자', health: 55, radius: 0.34,
+    speed: { patrol: 0.35, investigate: 0.7, chase: 1.35 }, accel: 5, turnSpeed: 3.5,
+    damage: 9, attackRange: 1.0, attackReach: 1.3, attackWindup: 0.45, attackRecover: 0.6,
+    sight: 9, fov: (70 * Math.PI) / 180, sense: 2, hearing: 1.1, memory: 4,
+    stagger: 0.5, knockback: 1.4, drop: 'walker', dropChance: 0.3,
+  },
+  // 비명 감염자: 마르고 빠르다(감염자와 러너 사이). 플레이어를 보면 그 자리에 서서 비명을 질러 둘레 좀비를 부른다
+  // (SCREAM). 약해서 먼저 쓰러뜨리는 것이 낫다.
+  screamer: {
+    name: '비명 감염자', health: 70, radius: 0.32,
+    speed: { patrol: 0.7, investigate: 1.4, chase: 2.6 }, accel: 9, turnSpeed: 6,
+    damage: 8, attackRange: 1.15, attackReach: 1.45, attackWindup: 0.4, attackRecover: 0.6,
+    sight: 16, fov: (80 * Math.PI) / 180, sense: 2.6, hearing: 1.3, memory: 5,
+    stagger: 0.5, knockback: 1.2, drop: 'walker', dropChance: 0.4,
+  },
 };
+
+/** 비명 감염자: 비명을 지르는 시간(그동안 서서 고개를 젖힌다)과 다시 지를 수 있을 때까지의 시간(초). */
+export const SCREAM = { time: 1.1, cooldown: 14 } as const;
+
+/**
+ * 감염자로 뽑힌 자리의 변종(다듬기): id로 정해 같은 판에서는 늘 같다(난수를 쓰지 않아 출현 순서·세이브는 그대로다).
+ * 감염자 열에 둘쯤이 부푼·기는·비명 감염자다.
+ */
+export function walkerVariant(id: number): ZombieKind {
+  let h = (Math.imul(id ^ 0x5bd1e995, 0x27d4eb2d) ^ 0x9e3779b9) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+  h = (h ^ (h >>> 13)) >>> 0;
+  const u = h / 4294967296;
+  return u < 0.07 ? 'bloater' : u < 0.14 ? 'crawler' : u < 0.2 ? 'screamer' : 'walker';
+}
 
 export interface Zombie extends Body {
   id: number;
@@ -126,6 +167,9 @@ export interface Zombie extends Body {
   breachT: number;
   /** 습격 무리(6단계): 쉘터를 노리고 온 것. 어슬렁거리다가도 구조물에 막히면 부순다. */
   raider: boolean;
+  /** 비명 감염자: 다시 비명을 지를 수 있을 때까지 남은 시간, 지금 지르는 비명의 남은 시간(없으면 0). */
+  screamCool?: number;
+  screaming?: number;
 }
 
 export interface ZombieEnv {
@@ -164,7 +208,9 @@ export type ZombieEvent =
   | { type: 'swing'; z: Zombie }
   | { type: 'strike'; z: Zombie; hit: boolean }
   /** 구조물을 한 대 쳤다(6단계). 피해는 Horde가 쉘터에 준다. */
-  | { type: 'bash'; z: Zombie; target: string; x: number; zz: number };
+  | { type: 'bash'; z: Zombie; target: string; x: number; zz: number }
+  /** 비명 감염자가 비명을 질렀다(둘레 좀비를 부르는 소리는 Horde가 낸다). */
+  | { type: 'scream'; z: Zombie };
 
 export function newZombie(id: number, kind: ZombieKind, x: number, z: number, home: Point & { r: number }, rand: () => number): Zombie {
   return {
@@ -262,6 +308,8 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   const dl = Math.hypot(dx, dz);
   const ux = dl < 1e-3 ? 0 : dx / dl, uz = dl < 1e-3 ? 0 : dz / dl;
   const night = env.night ?? 0;
+  if (z.screamCool) z.screamCool = Math.max(0, z.screamCool - dt);
+  if (z.screaming) z.screaming = Math.max(0, z.screaming - dt);
 
   // ── 보기(0.15~0.25초마다): 보이면 쫓는다.
   z.unseen += dt;
@@ -314,6 +362,16 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
       break;
     }
     case 'chase': {
+      // 비명 감염자: 보자마자(다시 지를 수 있으면) 그 자리에 서서 비명을 지른다. 지르는 동안은 플레이어 쪽을 본다.
+      if (z.kind === 'screamer') {
+        if ((z.screaming ?? 0) > 0) { face = Math.atan2(dx, dz); break; }
+        if ((z.screamCool ?? 0) <= 0 && z.unseen < 0.35 && !p.dead && !env.hull) {
+          z.screaming = SCREAM.time; z.screamCool = SCREAM.cooldown;
+          out.push({ type: 'scream', z });
+          face = Math.atan2(dx, dz);
+          break;
+        }
+      }
       if (p.dead || z.unseen > type.memory) {
         setState(z, 'investigate');
         z.goal = z.lastSeen ?? { x: z.home.x, z: z.home.z };

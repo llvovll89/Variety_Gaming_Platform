@@ -159,6 +159,8 @@ export const NOISE = {
   crash: { radius: 30, strength: 4.5 },
   horn: { radius: 42, strength: 5 },
   carForce: { radius: 14, strength: 2.5, every: 0.5 },
+  // 다듬기: 비명 감염자의 비명. 총소리만큼 세서 가까이(반지름의 절반 남짓) 있던 좀비는 소리 난 곳으로 달려온다.
+  scream: { radius: 26, strength: 4.2 },
   /** 소리가 남아 있는 시간(초). 그동안 범위 안에 든 좀비가 듣는다. */
   ttl: 0.5,
 } as const;

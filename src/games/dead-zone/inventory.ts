@@ -202,12 +202,19 @@ export function startUse(p: Player, bag: Bag, slot: number): Using | { reason: s
   return { slot, item: s.item, t: 0, total: itemInfo(s.item).use!.time };
 }
 
+/** 걸으면서 쓸 수 있는가: 먹고 마시는 것만(붕대·약은 멈춰 서서 감고 바른다). 달리면 먹던 것도 그만둔다. */
+export function usableWalking(item: ItemId): boolean {
+  const c = itemInfo(item).category;
+  return c === 'food' || c === 'drink';
+}
+
 export type UseTick =
   | { type: 'done'; item: ItemId; gained: ReturnType<typeof applyUse> }
   | { type: 'cancelled'; item: ItemId };
 
 /**
- * 매 프레임. interrupted(움직였다·맞았다·휘둘렀다·쓰러졌다)면 그만두고 아무것도 잃지 않는다.
+ * 매 프레임. interrupted(움직였다·맞았다·휘둘렀다·쓰러졌다)면 그만두고 아무것도 잃지 않는다. 먹고 마시는 것은
+ * 걸어도 이어진다(부르는 쪽이 usableWalking으로 가린다).
  * 시간이 다 차면 가방에서 한 개를 빼고 효과를 준다. 칸의 물건이 그새 바뀌었으면 같은 아이템이 든
  * 다른 칸에서 뺀다(그것도 없으면 그만둔다).
  */

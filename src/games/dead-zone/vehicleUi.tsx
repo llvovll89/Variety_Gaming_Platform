@@ -38,7 +38,7 @@ export function VehicleHud({ hud, coarse }: { hud: CarHud; coarse: boolean }) {
       </div>
       {!coarse && (
         <p className="dz-carhud-keys">
-          <kbd>W</kbd>가속 <kbd>S</kbd>후진 <kbd>A</kbd><kbd>D</kbd>핸들 <kbd>Space</kbd>브레이크 <kbd>R</kbd>시동 <kbd>H</kbd>경적 <kbd>F</kbd>내리기
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>가고 싶은 쪽 <kbd>Space</kbd>브레이크 <kbd>R</kbd>시동 <kbd>H</kbd>경적 <kbd>F</kbd>내리기
         </p>
       )}
     </section>

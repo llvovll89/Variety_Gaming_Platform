@@ -308,6 +308,36 @@ export function stopEngine(v: Vehicle) {
 export interface DriveInput { throttle: boolean; reverse: boolean; brake: boolean; steer: number }
 export const NO_INPUT: DriveInput = { throttle: false, reverse: false, brake: false, steer: 0 };
 
+/** 화면 방향 운전: 차 앞에서 이 각(라디안)보다 뒤쪽을 누르면 후진한다(서 있거나 후진 중일 때). */
+const BACK_ANGLE = (120 * Math.PI) / 180;
+/** 후진 중에 차 앞에서 이 각 안쪽을 누르면 앞으로 간다(그 사이에서는 하던 쪽을 이어 간다). */
+const FORWARD_ANGLE = (60 * Math.PI) / 180;
+/** 가려는 쪽과 이만큼(라디안) 어긋나면 핸들을 끝까지 꺾는다. 그 안쪽은 어긋난 만큼만 꺾어 곧게 맞춘다. */
+const FULL_LOCK = 0.6;
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
+
+/**
+ * 화면 기준 방향(월드 방향 dirX, dirZ. 키보드 WASD·QE를 screenToWorld로 바꾼 것)을 운전 입력으로 바꾼다.
+ * 누른 쪽으로 차가 핸들을 꺾으며 달린다. 차 뒤쪽을 누르면 먼저 브레이크를 밟고 후진하며, 후진할 때는 차 뒤가 누른 쪽을
+ * 향하게 꺾는다. 차가 화면 아래를 보고 있어도 '오른쪽'은 늘 화면 오른쪽이다. 아무것도 누르지 않으면 페달을 뗀다.
+ */
+export function screenDrive(v: Vehicle, dirX: number, dirZ: number, brake: boolean): DriveInput {
+  if (Math.hypot(dirX, dirZ) < 0.1) return { throttle: false, reverse: false, brake, steer: 0 };
+  const want = Math.atan2(dirX, dirZ);
+  const ahead = wrap(want - v.heading);
+  const backing = v.speed < -0.3 ? Math.abs(ahead) > FORWARD_ANGLE : v.speed <= 0.3 && Math.abs(ahead) > BACK_ANGLE;
+  if (backing) {
+    // 뒤로 갈 때는 속력이 음수라 같은 핸들로 반대로 돈다: 차 뒤(heading + π)가 누른 쪽으로 돌게 반대로 꺾는다.
+    const rear = wrap(want - v.heading - Math.PI);
+    return { throttle: false, reverse: true, brake, steer: clamp1(-rear / FULL_LOCK) };
+  }
+  // 앞으로 달리다 뒤쪽을 누르면 브레이크부터(physics가 반대 페달을 브레이크로 본다).
+  if (Math.abs(ahead) > BACK_ANGLE) return { throttle: false, reverse: true, brake, steer: 0 };
+  return { throttle: true, reverse: false, brake, steer: clamp1(ahead / FULL_LOCK) };
+}
+
 export interface DriveEnv {
   /** 월드 물체, 차를 막는 쉘터 구조물(서 있는 모든 것), 다른 차(이 차는 뺀 격자). */
   grid: SolidGrid;
@@ -471,7 +501,8 @@ function ram(v: Vehicle, s: VehicleSpec, zombies: readonly Zombie[], dt: number,
     const ux = best > 1e-6 ? (z.x - bx) / best : lx, uz = best > 1e-6 ? (z.z - bz) / best : lz;
     const rel = vx * ux + vz * uz;
     if (rel > VEHICLE.ramMin && !v.hits.has(z.id)) {
-      const armored = z.kind === 'armored';
+      // 방호복·부푼 감염자는 무겁고 단단해 차가 더 다치고 더 느려진다.
+      const armored = z.kind === 'armored' || z.kind === 'bloater';
       const damage = Math.round(rel * VEHICLE.ramDamage * s.ram);
       v.hits.set(z.id, VEHICLE.ramCooldown);
       v.dur = Math.max(0, v.dur - rel * (armored ? 0.9 : 0.22) * s.armor);

@@ -9,7 +9,7 @@ import { NoiseBus } from './noise';
 import { hurtPlayer, swingHits, type Weapon } from './weapons';
 import type { World } from './world';
 import { seeded } from './world';
-import { hitZombie, newZombie, updateZombie, ZOMBIE_TYPES, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
+import { hitZombie, newZombie, updateZombie, walkerVariant, ZOMBIE_TYPES, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
 
 /**
  * 좀비 무리(3단계): 구역별 출현 지점, 수 제한, 좀비끼리·플레이어와 몸 부딪힘, 맞히기, 떨어뜨리기.
@@ -126,7 +126,9 @@ export type HordeEvent =
   /** 좀비가 구조물을 쳤다(6단계). destroyed면 그 한 대로 부서졌다. (x, zz)는 맞은 자리. */
   | { type: 'structureHit'; z: Zombie; id: string; x: number; zz: number; hp: number; destroyed: boolean }
   /** 플레이어가 탄 차를 할퀴었다(11단계). 차 내구도는 화면이 깎는다(damage는 좀비 공격력). */
-  | { type: 'vehicleHit'; z: Zombie; damage: number };
+  | { type: 'vehicleHit'; z: Zombie; damage: number }
+  /** 비명 감염자가 비명을 질렀다(둘레 좀비를 부르는 소리는 이미 냈다). */
+  | { type: 'scream'; z: Zombie };
 
 /**
  * 좀비 무리가 쉘터 구조물을 대하는 창구(6단계). shelter.ts의 Shelter가 이 모양을 갖는다(무리는 쉘터를 모른다).
@@ -230,13 +232,21 @@ export class Horde {
     return here < sp.cap;
   }
 
+  /**
+   * 감염자로 뽑힌 것이면 다음 id로 정해지는 변종(부푼·기는·비명 감염자)일 수 있다. 난수를 쓰지 않아 출현 순서는 그대로다.
+   * 건물 안 무리(indoor.ts)도 세울 때 이것을 거친다.
+   */
+  variantFor(kind: ZombieKind): ZombieKind {
+    return kind === 'walker' ? walkerVariant(this.nextId) : kind;
+  }
+
   /** 지점 하나에 한 마리. 지점 둘레의 걸을 수 있는 자리에 선다. */
   spawnAt(sp: SpawnPoint, out: HordeEvent[], kind?: ZombieKind): Zombie | null {
     const a = this.rand() * Math.PI * 2, r = Math.sqrt(this.rand()) * sp.r * 0.6;
     const spot = this.nav.nearestWalkable(sp.x + Math.cos(a) * r, sp.z + Math.sin(a) * r) ?? this.nav.nearestWalkable(sp.x, sp.z);
     if (!spot) return null;
     // 방호복 확률이 있는 지점에서만 난수를 하나 더 쓴다(동네 지점의 난수 순서는 9단계 그대로).
-    const k = kind ?? (sp.armored && this.rand() < sp.armored ? 'armored' : this.rand() < sp.runner ? 'runner' : 'walker');
+    const k = kind ?? this.variantFor(sp.armored && this.rand() < sp.armored ? 'armored' : this.rand() < sp.runner ? 'runner' : 'walker');
     const z = newZombie(this.nextId++, k, spot.x, spot.z, { x: sp.x, z: sp.z, r: sp.r }, this.rand);
     this.zombies.push(z);
     out.push({ type: 'spawned', z });
@@ -369,6 +379,10 @@ export class Horde {
       const r = this.host?.damage(e.target, ZOMBIE_TYPES[z.kind].damage);
       this.noise.emit('hit', e.x, e.zz);
       if (r) out.push({ type: 'structureHit', z, id: e.target, x: e.x, zz: e.zz, hp: r.structure.hp, destroyed: r.destroyed });
+    } else if (e.type === 'scream') {
+      // 비명: 넓고 센 소리라 가까이서 들은 좀비는 달려오고(ALARM), 먼 좀비는 살피러 온다.
+      this.noise.emit('scream', z.x, z.z);
+      out.push({ type: 'scream', z });
     }
   }
 

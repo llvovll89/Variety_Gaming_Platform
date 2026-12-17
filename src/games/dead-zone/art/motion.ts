@@ -114,18 +114,32 @@ export interface ZombieLook {
   death: DeathStyle;
   /** 옆으로 쓰러질 때 어느 쪽 옆구리가 땅에 닿는가(±1). */
   mirror: 1 | -1;
+  /** 감염자의 옷차림(0~OUTFITS-1: 체크 셔츠·작업복·경찰·간호복·정장). 다른 종류는 쓰지 않는다. */
+  outfit: number;
 }
 
-const DEATHS: Record<'walker' | 'runner' | 'armored', DeathStyle[]> = {
+/** 감염자 옷차림의 가짓수(art/zombie.ts의 WALKER_OUTFITS와 같다). */
+export const OUTFITS = 5;
+
+/** 좀비 종류(zombies.ts의 ZombieKind와 같다. 이 파일은 로직 모듈을 부르지 않는다). */
+export type LookKind = 'walker' | 'runner' | 'armored' | 'bloater' | 'crawler' | 'screamer';
+
+const DEATHS: Record<LookKind, DeathStyle[]> = {
   walker: ['back', 'front', 'side', 'crumple'],
   // 러너는 달려오던 힘으로 앞으로 고꾸라지는 일이 많다.
   runner: ['front', 'front', 'side', 'crumple'],
   // 방호복은 무거워 무릎부터 꺾이거나 뒤로 넘어간다.
   armored: ['back', 'crumple', 'side', 'crumple'],
+  // 부푼 감염자는 무거워 뒤로 벌렁 넘어가거나 주저앉는다.
+  bloater: ['back', 'crumple', 'back', 'side'],
+  // 기는 감염자는 이미 엎드려 있어 그대로 고꾸라진다.
+  crawler: ['front', 'front', 'front', 'front'],
+  // 비명 감염자는 가벼워 이리저리 넘어간다.
+  screamer: ['back', 'front', 'side', 'side'],
 };
 
 /** id로 정해지는 겉모습 차이(±8% 색, 0.95~1.05 배율, 자세 차이, 쓰러지는 모양). */
-export function zombieLook(id: number, kind: 'walker' | 'runner' | 'armored'): ZombieLook {
+export function zombieLook(id: number, kind: LookKind): ZombieLook {
   const v = (salt: number, span: number) => 1 + (hash01(id, salt) * 2 - 1) * span;
   const tone = v(1, 0.06), cloth = v(5, 0.06);
   const ch = (base: number, salt: number) => Math.max(0.92, Math.min(1.08, base * v(salt, 0.02)));
@@ -138,6 +152,7 @@ export function zombieLook(id: number, kind: 'walker' | 'runner' | 'armored'): Z
     lead: hash01(id, 12) < 0.5 ? 0 : 1,
     death: DEATHS[kind][Math.floor(hash01(id, 13) * 4) % 4],
     mirror: hash01(id, 14) < 0.5 ? 1 : -1,
+    outfit: Math.floor(hash01(id, 15) * OUTFITS) % OUTFITS,
   };
 }
 

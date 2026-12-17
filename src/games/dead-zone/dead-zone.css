@@ -810,3 +810,18 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-car-repairs button { grid-column: 1; grid-row: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-carhud-bar[data-blink] svg { animation: none; } .dz-carhud-bar i b { transition: none; } }
+/* 출구 안내: 건물 안에서 출입문이 화면 밖이면 가장자리에 그쪽을 가리킨다(자리는 프레임마다 transform으로 옮긴다). */
+.dz-exit-hint {
+  position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 3px;
+  margin: -14px 0 0 -34px; background: #1f9d55; color: #fff; font-size: 13px; font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .45); opacity: 0; transition: opacity .2s;
+}
+.dz-exit-hint[data-on='true'] { opacity: 1; }
+.dz-exit-arrow {
+  width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 15px solid #fff;
+  transform: rotate(var(--dz-exit-turn, 0rad));
+}
+@media (prefers-reduced-motion: reduce) { .dz-exit-hint { transition: none; } }
+/* 가방은 게임을 멈추지 않는다(플레이 다듬기): 뒤의 세상이 잘 보이게 가림막을 엷게 한다(다가오는 좀비를 보고 닫을 수 있게). */
+.dz-bag.kit-dialog::backdrop { background: rgba(8, 9, 7, .28); }

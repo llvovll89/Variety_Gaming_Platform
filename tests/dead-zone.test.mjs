@@ -128,6 +128,15 @@ test('the player turns toward the mouse, or toward where they walk without one',
   const dir = G.screenToWorld(0, 1, G.CAMERA.yaw);
   assert.ok(Math.abs(q.facing - Math.atan2(dir.x, dir.z)) < 1e-6, 'faces the way it walks');
   assert.equal(G.turnToward(3, -3, 0.1), 3 + 0.1, 'turns the short way across ±π');
+  // 걸을 때는 마우스가 있어도 가는 쪽을 본다(키가 화면 기준이라 몸이 마우스를 본 채 미끄러지면 헷갈린다).
+  // 총을 든 동안(aimHold)은 겨누는 중이라 걸어도 마우스 쪽을 본다.
+  const east = { x: 10000, z: 0 };
+  const walker = G.newPlayer(world);
+  run(walker, { ...idle, moveY: 1, aim: { x: walker.x + east.x, z: walker.z } }, 1);
+  assert.ok(Math.abs(walker.facing - Math.atan2(dir.x, dir.z)) < 1e-6, 'walking with a melee weapon faces the way it walks');
+  const gunner = G.newPlayer(world);
+  run(gunner, { ...idle, moveY: 1, aim: { x: gunner.x + east.x, z: gunner.z }, aimHold: true }, 1);
+  assert.ok(Math.abs(gunner.facing - Math.PI / 2) < 0.01, 'walking with a gun keeps facing the aim point');
 });
 
 test('exploring every zone is possible and is exactly what the top achievement asks for', () => {

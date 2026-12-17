@@ -73,6 +73,11 @@ export interface Input {
   run: boolean;
   /** 조준점(월드 좌표). 없으면 움직이는 방향을 본다(키보드만, 터치). */
   aim: { x: number; z: number } | null;
+  /**
+   * 걸으면서도 조준점을 볼까(총을 든 동안 = 겨누는 중). 아니면 걸을 때는 가는 쪽을 보고, 서 있을 때만 조준점을 본다
+   * (근접 무기는 휘두르는 순간 조준점 쪽으로 돈다).
+   */
+  aimHold?: boolean;
 }
 
 export function newPlayer(world: World): Player {
@@ -333,11 +338,12 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
 
   p.stride += Math.hypot(p.x - ox, p.z - oz);
 
-  // 바라보는 방향: 휘두르는 중이면 휘두르는 쪽에 고정, 조준점이 있으면 그쪽, 없으면 움직이는 쪽.
+  // 바라보는 방향: 휘두르는 중이면 휘두르는 쪽에 고정. 걸을 때는 가는 쪽(총을 겨누는 중이면 조준점), 서 있으면 조준점.
+  // 키는 화면 기준이라, 몸이 마우스 쪽을 본 채 뒤·옆으로 미끄러지면 어느 쪽으로 가는지 헷갈린다.
   let want: number | null = null;
   if (p.swing) want = p.swing.dir;
   else if (p.firing > 0 && !input.aim) want = null;
-  else if (input.aim) {
+  else if (input.aim && (input.aimHold || !moving)) {
     const ax = input.aim.x - p.x, az = input.aim.z - p.z;
     if (Math.hypot(ax, az) > PLAYER.aimDeadzone) want = Math.atan2(ax, az);
   } else if (moving) want = Math.atan2(dir.x, dir.z);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, BackpackIcon, BarricadeIcon, BedIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, GasPumpIcon, HammerIcon, HandGrabbingIcon, HardHatIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
@@ -26,7 +26,7 @@ import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, prune
 import { NightRaids, raidStatusText, type RaidEvent } from './raid';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
-import { applyEquipment, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
+import { applyEquipment, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
 import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, needLevel, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type FatigueLevel, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
 import { BUILD_MATERIALS, costText, footprint, missingItems, repairPlan, Shelter, SHELTER_AREA, snap, STRUCTURE_ORDER, STRUCTURES, transfer, type PlaceCheck, type Structure, type StructureKind } from './shelter';
@@ -38,7 +38,7 @@ import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import {
   applyRepair, batteryState, carAction, carHudOf, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, mapCars, newPumps, newVehicles, pourCans, pourPlan,
-  pumpInto, pumpNear, repairOptions, sameCarHud, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid, wrecked,
+  pumpInto, pumpNear, repairOptions, sameCarHud, screenDrive, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid, wrecked,
   type CarHud, type DriveEvent, type DriveInput, type DriveTouch, type MapCar, type Pump, type RepairKind, type Vehicle,
 } from './vehicles';
 import type { VehicleTab } from './vehicleUi';
@@ -367,9 +367,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [paused, setPaused] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [over, setOver] = useState<Over | null>(null);
-  const playing = screen === 'play' && !paused && !panel && !over;
+  // 가방 창은 게임을 멈추지 않는다(가방을 뒤지는 동안에도 좀비는 다가오고 시간이 흐른다). 다른 창은 멈춘다.
+  const playing = screen === 'play' && !paused && (!panel || panel === 'bag') && !over;
   const live = useRef(playing);
   live.current = playing;
+  /** 가방 창이 열려 있는가(게임 루프가 읽는다: 운전 중이면 차를 세운다). */
+  const bagShown = useRef(false);
+  bagShown.current = panel === 'bag';
   const onScreen = useRef(screen);
   onScreen.current = screen;
   const [renderError, setRenderError] = useState('');
@@ -442,15 +446,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const nightVeil = useRef<HTMLDivElement>(null);
   /** 드나들 때 화면을 잠깐 덮는 어둠(9단계, 세기는 프레임마다 직접 바꾼다). */
   const fadeVeil = useRef<HTMLDivElement>(null);
+  /** 건물 안에서 출구가 화면 밖이면 화면 가장자리에 그쪽을 가리키는 표시(프레임마다 자리를 직접 바꾼다). */
+  const exitHint = useRef<HTMLDivElement>(null);
   const sleepBar = useRef<HTMLSpanElement>(null);
   const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches, []);
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
-  useAutoPause({ active: playing, onPause: () => setPaused(true), keys: building ? ['KeyP'] : undefined });
+  // 일시정지는 열린 가방을 닫고 멈춘다(가방은 게임을 멈추지 않아 창을 떠나도 자동 일시정지가 걸린다. 두 대화창이 겹치지 않게).
+  const pause = useCallback(() => { setPanel(pn => (pn === 'bag' ? null : pn)); setPaused(true); }, []);
+  useAutoPause({ active: playing, onPause: pause, keys: building ? ['KeyP'] : undefined });
 
-  // 멈추거나 메뉴로 가면 눌려 있던 키를 놓는다(돌아왔을 때 혼자 걸어가지 않게).
+  // 멈추거나 메뉴로 가거나 가방을 열면 눌려 있던 키를 놓는다(돌아왔을 때·가방을 보는 동안 혼자 걸어가지 않게).
+  // 가방이 열린 동안은 키가 창으로 가서 몸은 서 있고, 세상만 흐른다.
+  const bagOpen = panel === 'bag';
   useEffect(() => {
-    if (playing) return;
+    if (playing && !bagOpen) return;
     keys.current.clear();
     stick.current = { x: 0, y: 0 };
     attackPress.current = false;
@@ -459,7 +469,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     releaseAim.current = null;
     // 11단계: 휴대폰 운전 페달도 놓는다(멈춘 사이 손을 뗀 것이 단추에 닿지 않았을 수 있다).
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
-  }, [playing]);
+  }, [playing, bagOpen]);
 
   function pushFeed(text: string, tone: FeedLine['tone']) {
     const id = ++feedId.current;
@@ -1122,7 +1132,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         return;
       }
       if (!live.current || isKitDialogOpen()) return;
-      // 11단계: 차에 탔으면 WASD·방향키는 운전, Space는 브레이크, F 내리기, R 시동, H 경적. 공격·건설·퀵슬롯은 하지 않는다.
+      // 11단계: 차에 탔으면 WASD·QE·방향키는 화면 방향 운전, Space는 브레이크, F 내리기, R 시동, H 경적. 공격·건설·퀵슬롯은 하지 않는다.
       if (run.current.driving) {
         if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) interactRef.current(); return; }
         if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) toggleEngineRef.current(); return; }
@@ -1174,7 +1184,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let raf = 0, previous = 0, hudTime = 0;
     let last: Hud | null = null, lastPrompt = '';
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
-    let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false;
+    let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false, screamT = 0;
     /**
      * 8단계: 지금 맞힌 것이 총알인가(총은 맞힐 때 세상을 멈추지 않는다. 이어 쏘면 끊겨 보인다), 근접 무기의 맞는 소리,
      * 빈 탄창 알림 간격, 누른 것을 잠깐 받아 두는 시간(쏘는 간격이 끝나기 조금 전에 누른 것도 쏜다).
@@ -1400,8 +1410,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 좀비 소리: 가까우면 크게, 멀면 작게, 아주 멀면 내지 않는다. */
     const zombieSound = (z: Zombie, near: DeadZoneSound, far: DeadZoneSound | null) => {
       const p = player.current, d = Math.hypot(z.x - p.x, z.z - p.z);
-      // 방호복 감염자(10단계)는 방독면 너머로 낮고 탁하게 운다.
-      const rate = z.kind === 'runner' ? 1.15 : z.kind === 'armored' ? 0.7 + (z.id % 3) * 0.03 : 0.9 + (z.id % 5) * 0.05;
+      // 방호복 감염자(10단계)는 방독면 너머로 낮고 탁하게 운다. 부푼 감염자는 더 낮게, 비명 감염자는 높게.
+      const rate = z.kind === 'runner' ? 1.15 : z.kind === 'screamer' ? 1.35 + (z.id % 3) * 0.04 : z.kind === 'armored' ? 0.7 + (z.id % 3) * 0.03
+        : z.kind === 'bloater' ? 0.62 + (z.id % 3) * 0.03 : 0.9 + (z.id % 5) * 0.05;
       if (d <= HEAR_NEAR) sound.play(near, { rate });
       else if (far && d <= HEAR_FAR) sound.play(far, { rate });
     };
@@ -1445,12 +1456,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         case 'removed': scene.clearCorpse(e.z.id); break;
         case 'spotted': zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', e.z.kind === 'runner' ? 'shriekFar' : 'groanFar'); break;
         case 'zombieSwing': zombieSound(e.z, 'lunge', null); break;
+        case 'scream': {
+          // 비명 감염자: 멀리서도 들리고(둘레 좀비가 몰려온다), 처음 보는 것이면 알린다.
+          zombieSound(e.z, 'shriek', 'shriekFar');
+          if (!calm) scene.shake(0.08);
+          if (screamT <= 0) { pushFeed('비명 감염자가 비명을 질렀다 · 둘레 좀비가 몰려온다', 'danger'); screamT = 10; }
+          break;
+        }
         case 'zombieMiss': zombieSound(e.z, 'whiff', null); break;
         case 'playerHit': {
           sound.play(e.killed ? 'death' : 'hurt');
           haptic(e.killed ? [60, 40, 120] : 45);
-          if (!calm) scene.shake(e.killed ? 0.5 : 0.3);
+          if (!calm) scene.shake(e.killed ? 0.5 : 0.4);
           scene.hitFx(p.x, p.z, Math.atan2(p.x - e.z.x, p.z - e.z.z));
+          // 맞은 순간 세상을 아주 잠깐 멈춰(때릴 때와 같은 히트 스톱) 맞은 무게가 느껴지게 한다.
+          hitStop = Math.max(hitStop, COMBAT.hitStop);
           setHurtKey(k => k + 1);
           // 맞으면 뒤지던 손을 놓고, 먹거나 감던 것도 그만둔다(아래 tickUse가 본다).
           hurtNow = true;
@@ -1662,17 +1682,24 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      */
     const driveFrame = (p: Player, car: Vehicle, sim: number, others: SolidGrid | null) => {
       const r = run.current, k = keys.current, t = driveTouch.current, calm = prefersReducedMotion();
-      const input: DriveInput = {
-        throttle: k.has('KeyW') || k.has('ArrowUp') || t.throttle,
-        reverse: k.has('KeyS') || k.has('ArrowDown') || t.reverse,
-        brake: k.has('Space') || t.brake,
-        steer: (k.has('KeyA') || k.has('ArrowLeft') || t.left ? 1 : 0) - (k.has('KeyD') || k.has('ArrowRight') || t.right ? 1 : 0),
+      // 키보드는 화면 방향 운전(걷기와 같은 WASD·QE): 누른 쪽으로 차가 꺾어 달리고, 차 뒤쪽을 누르면 브레이크 뒤 후진한다.
+      // 휴대폰 버튼은 예전처럼 핸들(◀ ▶)과 페달(가속·후진)이다.
+      const km = keyboardMove(code => k.has(code));
+      const brake = k.has('Space') || t.brake;
+      const keyed = Math.hypot(km.x, km.y) > 0.1;
+      const dir = keyed ? screenToWorld(km.x, km.y, CAMERA.yaw) : null;
+      const input: DriveInput = dir ? screenDrive(car, dir.x, dir.z, brake) : {
+        throttle: t.throttle, reverse: t.reverse, brake,
+        steer: (t.left ? 1 : 0) - (t.right ? 1 : 0),
       };
-      if (input.throttle && !wasThrottle && car.engine === 'off' && !p.dead) tryStartRef.current(car);
-      wasThrottle = input.throttle;
+      // 꺼진 차에서 새로 가려고 하면(방향키·가속 버튼) 시동을 건다.
+      const go = keyed || t.throttle;
+      if (go && !wasThrottle && car.engine === 'off' && !p.dead) tryStartRef.current(car);
+      wasThrottle = go;
       dev.length = 0;
       const glass = car.glass;
-      if (sim > 0) driveStep(car, p.dead ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
+      // 쓰러졌거나 가방을 보는 동안(가방은 게임을 멈추지 않는다)은 운전할 사람이 없으니 브레이크를 밟아 세운다.
+      if (sim > 0) driveStep(car, p.dead || bagShown.current ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
       crashT = Math.max(0, crashT - sim);
       for (const e of dev) {
         if (e.type === 'started') { sound.play('engineCatch'); r.horde.noise.emit('engineStart', car.x, car.z); }
@@ -1692,7 +1719,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.forEach(onHorde);
           shooting = false;
           r.horde.noise.emit('crash', e.x, e.zz, 0.6);
-          if (!calm) scene.shake(e.z.kind === 'armored' ? 0.22 : 0.1);
+          if (!calm) scene.shake(e.z.kind === 'armored' || e.z.kind === 'bloater' ? 0.22 : 0.1);
           markDirty();
         }
       }
@@ -1773,6 +1800,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const sim = hitStop > 0 || loading ? 0 : dt;
         hitStop = Math.max(0, hitStop - dt);
         tiredT = Math.max(0, tiredT - dt);
+        screamT = Math.max(0, screamT - dt);
         const pressed = (code: string) => keys.current.has(code);
         const k = keyboardMove(pressed);
         const m = latch.update(k.x, k.y, dt);
@@ -1783,7 +1811,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         horde.vehicles = cg.all;
         if (!car) horde.hull = null;
         clawT = Math.max(0, clawT - sim);
-        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim };
+        // 총을 든 동안은 겨누는 중이라 걸어도 조준점을 본다. 근접 무기·맨손은 걸을 때 가는 쪽을 본다(engine.step).
+        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim, aimHold: !!gunOf(run.current.eq) };
         if (frozen || car) { attackPress.current = false; triggerHeld.current = false; }
         const moving = Math.hypot(input.moveX, input.moveY) > 0.1;
         // 휘두를 방향: 마우스 조준점(몸 위를 가리키면 무시), 없으면(휴대폰·키보드만) 가까운 좀비 쪽.
@@ -1894,10 +1923,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           else if (horde.alive().some(z => Math.hypot(z.x - p.x, z.z - p.z) < SLEEP.wakeDist)) wakeRef.current('near');
         }
 
-        // 가방에서 고른 것을 쓰는 중: 움직이거나 맞거나 휘두르면 그만둔다. 다 쓰면 그때 한 개를 뺀다.
+        // 가방에서 고른 것을 쓰는 중: 맞거나 휘두르면 그만둔다. 먹고 마시는 것은 걸어도 이어지고(달리면 그만둔다),
+        // 붕대·약은 움직이면 그만둔다. 다 쓰면 그때 한 개를 뺀다.
         const u = run.current.using;
         if (u) {
-          const r = tickUse(u, p, exp.bag, sim, moving || hurtNow || !!p.swing || p.firing > 0);
+          const walkOk = usableWalking(u.item) && !p.running;
+          const r = tickUse(u, p, exp.bag, sim, (moving && !walkOk) || hurtNow || !!p.swing || p.firing > 0);
           if (r) {
             run.current.using = null;
             const name = ITEMS[r.item].name;
@@ -2044,6 +2075,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const c = clock.current;
           if (c.death > 0 && (c.death -= dt) <= 0) {
             c.death = -1;
+            // 가방을 보다가 쓰러졌으면 가방을 닫고 쓰러진 화면을 띄운다.
+            setPanel(pn => (pn === 'bag' ? null : pn));
             setOver({ cause: p.cause || ZOMBIE_TYPES.walker.name, seconds: c.played, kills: horde.kills, searched: exp.searched(), day: dayOf(c.game) });
           }
         } else clock.current.played += dt;
@@ -2134,6 +2167,28 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       scene.syncDoors(run.current.indoors);
       scene.render(p, shownAim, dt, inNow ? inNow.horde.zombies : horde.zombies, b.on, { gun: heldGun?.id ?? null, kick: arm.kick, reload: arm.reload ? arm.reload.t / arm.reload.total : -1, draw: run.current.draw });
       if (reloadBar.current) reloadBar.current.style.transform = `scaleX(${arm.reload ? Math.min(1, arm.reload.t / arm.reload.total) : 0})`;
+      // 출구 안내: 건물 안에서 출입문이 화면 밖(가장자리 여백 안쪽이 아님)이면 가장자리에 그쪽 화살표와 "출구"를 띄운다.
+      const hint = exitHint.current;
+      if (hint) {
+        const ex = inNow && live.current ? scene.exitPoint() : null;
+        const { w: sw, h: sh } = scene.size;
+        let shown = false;
+        if (ex && sw && sh) {
+          // 문이 화면 안(가장자리 48px 안쪽)이면 문 위 표지가 보이니 띄우지 않는다. 띄울 자리의 여백은 옆 56px, 위는 상태판,
+          // 아래는 빠른 칸·터치 버튼을 피해 더 넓게(낮은 화면에서는 줄인다).
+          const sp = scene.toScreen(ex.x, ex.z), edge = 48, side = 56, top = Math.min(90, sh * 0.15), bottom = Math.min(120, sh * 0.2);
+          if (sp.x < edge || sp.x > sw - edge || sp.y < edge || sp.y > sh - edge) {
+            // 화면 가운데에서 출구 쪽으로 그은 선이 여백 안쪽 상자의 가장자리와 만나는 곳.
+            const cx = sw / 2, cy = sh / 2, dx = sp.x - cx, dy = sp.y - cy;
+            const kx = Math.abs((cx - side) / (dx || 1e-6)), ky = dy > 0 ? (sh - bottom - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity;
+            const k = Math.max(0, Math.min(kx, ky));
+            hint.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px)`;
+            hint.style.setProperty('--dz-exit-turn', `${Math.atan2(dy, dx)}rad`);
+            shown = true;
+          }
+        }
+        if (hint.dataset.on !== String(shown)) hint.dataset.on = String(shown);
+      }
       // 잠 진행 막대(7단계): 잠든 시각부터 깰 시각까지.
       const slp = run.current.sleep;
       if (slp && sleepBar.current) sleepBar.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (clock.current.game - slp.from) / Math.max(1, slp.until - slp.from)))})`;
@@ -2450,7 +2505,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   const materials = BUILD_MATERIALS.map(item => ({ item, n: countItem(bag, item) }));
 
-  /** 가방 창의 할 일. 게임은 멈춰 있으니 가방·장비를 바로 바꾸고 화면 상태를 따라 올린다. */
+  /** 가방 창의 할 일. 가방을 여는 동안에도 게임은 흐르지만, 가방·장비는 누르는 순간 바로 바꾸고 화면 상태를 따라 올린다. */
   const bagActions: BagActions = {
     onUse: slot => {
       const r = run.current, u = startUse(player.current, r.exp.bag, slot);
@@ -2514,6 +2569,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       {/* 밤(7단계): 화면 가장자리가 어두워져 둘레만 보인다(세기는 프레임마다 시계에 맞춘다). */}
       <div ref={nightVeil} className="dz-night" aria-hidden="true" />
       <div ref={fadeVeil} className="dz-fade" aria-hidden="true" />
+      <div ref={exitHint} className="dz-exit-hint" data-on="false" aria-hidden="true"><span className="dz-exit-arrow" />출구</div>
       <div className="dz-film" aria-hidden="true" />
       {screen === 'play' && <div className="dz-hurt" key={hurtKey} data-low={low || undefined} data-hit={hurtKey > 0 || undefined} aria-hidden="true" />}
       {renderError && <p className="dz-error" role="alert">{renderError}</p>}
@@ -2561,7 +2617,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>T</dt><dd>차 옆에서 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
               <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑 · 잠</dd></div>
               <div><dt>B</dt><dd>건설 모드 · 1~6 고르기 · R 돌리기 · 클릭 설치</dd></div>
-              <div><dt>운전</dt><dd>F 타기·내리기 · W 가속 · S 후진 · A/D 핸들 · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
+              <div><dt>운전</dt><dd>F 타기·내리기 · WASD 가고 싶은 쪽(화면 기준, 뒤쪽이면 후진) · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
               <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
@@ -2594,7 +2650,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             </div>
             <div className="dz-side">
               <div className="dz-buttons">
-                <button type="button" className="dz-icon" aria-label="일시정지" onClick={() => setPaused(true)}><PauseIcon size={20} weight="bold" /></button>
+                <button type="button" className="dz-icon" aria-label="일시정지" onClick={pause}><PauseIcon size={20} weight="bold" /></button>
                 <button type="button" className="dz-icon dz-bagbtn" aria-label={`가방 열기, ${used}/${INTERACT.bagSlots}칸`} onClick={() => togglePanel('bag')}>
                   <BackpackIcon size={20} weight="bold" aria-hidden="true" /><small>{used}/{INTERACT.bagSlots}</small>
                 </button>

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HORDE } from '../config';
-import { ZOMBIE_TYPES, type Zombie, type ZombieKind } from '../zombies';
+import { SCREAM, ZOMBIE_TYPES, type Zombie, type ZombieKind } from '../zombies';
 import { FOOT_SINK, lowestAbove } from './lowest';
 import { hitLean, pushLocal, smooth01, swingPhase, zombieLook, type ZombieLook } from './motion';
 
@@ -25,7 +25,7 @@ import { hitLean, pushLocal, smooth01, swingPhase, zombieLook, type ZombieLook }
 type Part = [w: number, h: number, d: number, x: number, y: number, z: number, color: string, rx?: number, rz?: number];
 
 /** 피부 색(개체마다 피부 배율을 따로 받는다). 나머지 색은 모두 옷·피로 본다. */
-const SKIN = new Set(['#8b8c74', '#6b6c58', '#9b9b85', '#74745f']);
+const SKIN = new Set(['#8b8c74', '#6b6c58', '#9b9b85', '#74745f', '#8c917a', '#6c705c', '#a3a08c', '#7a7866']);
 
 /** 상자 여럿을 꼭짓점 색으로 칠해 하나의 모양으로 합친다. 피부인 꼭짓점은 skinMask = 1. */
 function limb(parts: Part[]): T.BufferGeometry {
@@ -63,9 +63,34 @@ interface RigShape {
 
 const BLOOD = '#4a1410', BLOOD2 = '#5e1a13', SOCKET = '#161210';
 
-function walkerShape(): RigShape {
-  // 회황색으로 창백한 피부(초록 기운은 조금만), 바랜 체크 셔츠, 청바지.
-  const skin = '#8b8c74', skinDark = '#6b6c58', shirt = '#5f513f', plaid = '#4b3f31', jeans = '#3b424c', jeansDark = '#2f343c', shoe = '#2a2420';
+/**
+ * 감염자의 옷차림(다듬기): 같은 체형에 옷 색과 소품만 바꾼다. shirt = 윗옷, plaid = 윗옷의 띠(체크무늬·반사띠·벨트),
+ * jeans = 바지, hair = 머리카락, extra = 그 옷차림만의 것(경찰 배지, 정장 넥타이, 작업모).
+ */
+interface Outfit { shirt: string; plaid: string; jeans: string; jeansDark: string; shoe: string; hair: string; extra?: 'badge' | 'tie' | 'hardhat' | 'lanyard' }
+const WALKER_OUTFITS: Outfit[] = [
+  // 바랜 체크 셔츠와 청바지(처음 감염자).
+  { shirt: '#5f513f', plaid: '#4b3f31', jeans: '#3b424c', jeansDark: '#2f343c', shoe: '#2a2420', hair: '#2b2722' },
+  // 공사장 작업복: 바랜 주황 조끼의 반사띠, 회색 작업 바지, 작업모.
+  { shirt: '#7a4a24', plaid: '#9a9672', jeans: '#4a4a40', jeansDark: '#3c3c34', shoe: '#3a2c1e', hair: '#3b3328', extra: 'hardhat' },
+  // 경찰 제복: 짙은 남색, 검은 벨트, 가슴의 배지.
+  { shirt: '#2e3747', plaid: '#1d222c', jeans: '#252b36', jeansDark: '#1e232c', shoe: '#141414', hair: '#1f1c19', extra: 'badge' },
+  // 간호복: 바랜 청록 위아래, 목에 건 출입증, 더러워진 흰 운동화.
+  { shirt: '#4d6e6a', plaid: '#3e5a57', jeans: '#4d6e6a', jeansDark: '#3e5a57', shoe: '#8a8a82', hair: '#4a3a2a', extra: 'lanyard' },
+  // 회사원: 누렇게 바랜 흰 셔츠, 짙은 정장 바지, 늘어진 넥타이.
+  { shirt: '#8f8b80', plaid: '#7a766c', jeans: '#2c2d33', jeansDark: '#24252a', shoe: '#18171a', hair: '#2a2622', extra: 'tie' },
+];
+
+/** 기는 감염자의 엎드린 기울기(라디안, 발이 축)와 몸을 뒤로 민 거리(m, 몸 가운데가 충돌 원에 오게). */
+const CRAWL_PITCH = Math.PI / 2 - 0.25, CRAWL_BACK = -1.2, CRAWL_LIFT = 0.04;
+
+function walkerShape(outfit: Outfit = WALKER_OUTFITS[0]): RigShape {
+  // 회황색으로 창백한 피부(초록 기운은 조금만). 옷은 옷차림마다.
+  const skin = '#8b8c74', skinDark = '#6b6c58', { shirt, plaid, jeans, jeansDark, shoe } = outfit;
+  const extra: Part[] = outfit.extra === 'badge' ? [[0.06, 0.07, 0.02, -0.12, 1.4, 0.152, '#a8902e'], [0.12, 0.03, 0.02, 0.1, 1.42, 0.152, '#8a8a80']]
+    : outfit.extra === 'tie' ? [[0.06, 0.3, 0.02, 0, 1.38, 0.152, '#5a1f22'], [0.08, 0.05, 0.022, 0, 1.53, 0.152, '#5a1f22']]
+    : outfit.extra === 'lanyard' ? [[0.02, 0.22, 0.02, -0.06, 1.46, 0.152, '#2f4f7a'], [0.02, 0.22, 0.02, 0.06, 1.46, 0.152, '#2f4f7a'], [0.08, 0.1, 0.02, 0, 1.33, 0.155, '#d8d6cc']]
+    : [];
   const leg = (side: number) => limb([
     [0.18, 0.44, 0.21, 0, -0.22, 0, jeans],
     [0.16, 0.4, 0.19, 0, -0.62, 0, side < 0 ? jeansDark : jeans],
@@ -106,6 +131,7 @@ function walkerShape(): RigShape {
       [0.36, 0.08, 0.3, 0, 1.56, 0, plaid],
       // 앞으로 빠진 목의 뿌리
       [0.15, 0.08, 0.15, 0, 1.6, 0.04, skinDark],
+      ...extra,
     ]),
     head: limb([
       [0.13, 0.13, 0.13, 0, 0.03, -0.01, skinDark],
@@ -113,11 +139,161 @@ function walkerShape(): RigShape {
       // 움푹 꺼진 눈, 벌어진 턱, 듬성한 머리카락, 뺨의 상처
       [0.07, 0.045, 0.03, -0.06, 0.25, 0.14, SOCKET], [0.07, 0.045, 0.03, 0.06, 0.25, 0.14, SOCKET],
       [0.15, 0.07, 0.03, 0, 0.13, 0.14, '#3a120e'], [0.13, 0.03, 0.035, 0, 0.1, 0.13, BLOOD2],
-      [0.2, 0.05, 0.16, -0.02, 0.37, -0.02, '#2b2722'], [0.08, 0.04, 0.1, 0.07, 0.36, 0.06, '#2b2722'],
+      ...(outfit.extra === 'hardhat'
+        ? [[0.29, 0.1, 0.3, 0, 0.4, 0.0, '#a8892c'] as Part, [0.33, 0.025, 0.36, 0, 0.35, 0.03, '#a8892c'] as Part, [0.03, 0.1, 0.3, 0, 0.42, 0, '#8f7424'] as Part]
+        : [[0.2, 0.05, 0.16, -0.02, 0.37, -0.02, outfit.hair] as Part, [0.08, 0.04, 0.1, 0.07, 0.36, 0.06, outfit.hair] as Part]),
       [0.03, 0.1, 0.03, 0.12, 0.2, 0.12, BLOOD],
     ]),
     arm: [arm(-1), arm(1)], leg: [leg(-1), leg(1)],
     hip: [0.12, 0.9], shoulder: [0.31, 1.48], neck: 1.56, neckAhead: 0.06, shoulderAhead: 0.04, scale: 1.12,
+  };
+}
+
+/**
+ * 부푼 감염자(다듬기): 몸이 부풀어 넓고 둥글다. 터질 듯한 배와 고름 혹, 굵은 팔다리, 작아 보이는 머리, 찢긴 러닝셔츠와
+ * 반바지. 실루엣만으로 감염자와 갈리게 넓게 그린다(몸 충돌 반지름은 감염자와 같다).
+ */
+function bloaterShape(): RigShape {
+  const skin = '#8c917a', skinDark = '#6c705c', tank = '#6e6a5c', shorts = '#3f3a33', boil = '#8a7a4a', vein = '#4f5a4a';
+  const leg = (side: number) => limb([
+    [0.25, 0.4, 0.27, 0, -0.2, 0, shorts],
+    [0.23, 0.42, 0.25, 0, -0.6, 0, skin],
+    [0.12, 0.1, 0.03, side * 0.03, -0.5, 0.13, boil],
+    [0.24, 0.12, 0.32, 0, -0.85, 0.04, '#2a2621'],
+    ...(side > 0 ? [[0.12, 0.16, 0.03, 0, -0.68, 0.125, BLOOD] as Part] : []),
+  ]);
+  const arm = (side: number) => limb([
+    [0.24, 0.16, 0.25, 0, -0.02, 0, skin],
+    [0.22, 0.34, 0.23, 0, -0.18, 0, skin],
+    [0.19, 0.3, 0.2, 0, -0.48, 0.01, skinDark],
+    [0.1, 0.08, 0.03, 0, -0.25, side * 0.12, boil],
+    [0.15, 0.13, 0.16, 0, -0.68, 0.02, skinDark],
+    [0.03, 0.08, 0.035, -0.04, -0.77, 0.05, skinDark, 0.3], [0.03, 0.09, 0.035, 0, -0.78, 0.055, skinDark, 0.3], [0.03, 0.08, 0.035, 0.04, -0.77, 0.05, skinDark, 0.3],
+  ]);
+  return {
+    torso: limb([
+      [0.58, 0.2, 0.36, 0, 0.92, 0, shorts],
+      // 부푼 배(앞으로 크게 나왔다)와 옆구리, 그 위를 겨우 덮은 찢긴 러닝셔츠
+      [0.66, 0.48, 0.44, 0, 1.18, 0.03, skin],
+      [0.56, 0.32, 0.16, 0, 1.12, 0.24, skin],
+      [0.62, 0.3, 0.42, 0, 1.44, 0, tank],
+      [0.5, 0.12, 0.1, 0, 1.3, 0.21, tank],
+      [0.1, 0.14, 0.02, -0.18, 1.24, 0.225, tank], [0.08, 0.1, 0.02, 0.2, 1.27, 0.225, tank],
+      // 고름 혹, 핏줄, 배의 피
+      [0.12, 0.1, 0.04, 0.16, 1.08, 0.32, boil], [0.08, 0.08, 0.04, -0.12, 1.2, 0.33, boil], [0.1, 0.09, 0.04, 0.3, 1.32, 0.15, boil],
+      [0.03, 0.22, 0.02, -0.05, 1.05, 0.325, vein], [0.16, 0.03, 0.02, 0.04, 1.16, 0.325, vein],
+      [0.22, 0.18, 0.02, -0.06, 1.48, 0.215, BLOOD],
+      // 두꺼운 목과 솟은 어깨
+      [0.62, 0.12, 0.38, 0, 1.6, 0, skinDark],
+      [0.24, 0.12, 0.22, 0, 1.68, 0.02, skin],
+    ]),
+    head: limb([
+      [0.2, 0.12, 0.2, 0, 0.04, 0, skinDark],
+      [0.24, 0.24, 0.24, 0, 0.2, 0.02, skin],
+      [0.06, 0.04, 0.03, -0.055, 0.23, 0.14, SOCKET], [0.06, 0.04, 0.03, 0.055, 0.23, 0.14, SOCKET],
+      [0.13, 0.06, 0.03, 0, 0.12, 0.14, '#3a120e'],
+      [0.08, 0.07, 0.04, 0.09, 0.3, 0.08, boil],
+      [0.18, 0.03, 0.16, 0, 0.33, 0, '#2b2722'],
+    ]),
+    arm: [arm(-1), arm(1)], leg: [leg(-1), leg(1)],
+    hip: [0.17, 0.86], shoulder: [0.42, 1.5], neck: 1.66, neckAhead: 0.05, shoulderAhead: 0.02, scale: 1.16,
+  };
+}
+
+/**
+ * 기는 감염자(다듬기): 다리를 못 써 바닥을 긴다. 한쪽 다리는 무릎 아래가 없고(피 묻은 끝), 바랜 회색 티셔츠와 해진
+ * 바지. 엎드린 자세는 pose가 잡는다(모양은 선 자세로 짓는다).
+ */
+function crawlerShape(): RigShape {
+  const skin = '#8b8c74', skinDark = '#6b6c58', tee = '#55534c', teeDark = '#45433d', pants = '#2f2f2c';
+  const leg = (side: number) => limb(side < 0 ? [
+    [0.17, 0.42, 0.2, 0, -0.21, 0, pants],
+    [0.15, 0.08, 0.18, 0, -0.45, 0, BLOOD],
+    [0.1, 0.05, 0.12, 0, -0.5, 0, '#3a120e'],
+  ] : [
+    [0.17, 0.44, 0.2, 0, -0.22, 0, pants],
+    [0.15, 0.4, 0.18, 0, -0.62, 0, pants],
+    [0.1, 0.18, 0.03, 0, -0.62, 0.095, skinDark],
+    [0.17, 0.1, 0.27, 0, -0.86, 0.04, '#2a2420'],
+  ]);
+  const arm = (side: number) => limb([
+    [0.16, 0.12, 0.18, 0, -0.01, 0.01, tee],
+    [0.13, 0.3, 0.14, 0, -0.16, 0, skin],
+    [0.12, 0.3, 0.13, 0, -0.44, 0.01, skin],
+    // 바닥을 긁어 닳은 손(핏자국)
+    [0.12, 0.1, 0.13, 0, -0.62, 0.02, skinDark],
+    [0.03, 0.09, 0.03, -0.035, -0.7, 0.05, skinDark, 0.5], [0.03, 0.1, 0.03, 0, -0.71, 0.055, skinDark, 0.5], [0.03, 0.09, 0.03, 0.035, -0.7, 0.05, skinDark, 0.5],
+    [0.12, 0.06, 0.02, 0, -0.6, 0.085, BLOOD],
+    ...(side > 0 ? [[0.11, 0.12, 0.02, 0, -0.36, 0.07, BLOOD2] as Part] : []),
+  ]);
+  return {
+    torso: limb([
+      [0.42, 0.18, 0.26, 0, 0.95, 0, pants],
+      [0.44, 0.5, 0.28, 0, 1.3, 0, tee],
+      [0.45, 0.06, 0.29, 0, 1.12, 0, teeDark],
+      // 바닥에 끌려 해진 앞자락과 배의 상처, 등의 피
+      [0.3, 0.12, 0.03, 0.03, 1.1, 0.145, skinDark],
+      [0.2, 0.24, 0.02, -0.06, 1.3, 0.145, BLOOD], [0.16, 0.2, 0.02, 0.1, 1.36, -0.145, BLOOD2],
+      [0.36, 0.08, 0.29, 0, 1.56, 0, teeDark],
+      [0.14, 0.08, 0.14, 0, 1.6, 0.03, skinDark],
+    ]),
+    head: limb([
+      [0.12, 0.13, 0.12, 0, 0.03, 0, skinDark],
+      [0.24, 0.27, 0.25, 0, 0.22, 0.01, skin],
+      [0.07, 0.045, 0.03, -0.06, 0.25, 0.135, SOCKET], [0.07, 0.045, 0.03, 0.06, 0.25, 0.135, SOCKET],
+      [0.15, 0.08, 0.03, 0, 0.13, 0.135, '#3a120e'],
+      [0.22, 0.06, 0.2, 0, 0.37, -0.01, '#3b352c'],
+      [0.03, 0.12, 0.03, -0.12, 0.2, 0.12, BLOOD],
+    ]),
+    arm: [arm(-1), arm(1)], leg: [leg(-1), leg(1)],
+    hip: [0.12, 0.9], shoulder: [0.3, 1.48], neck: 1.56, neckAhead: 0.05, shoulderAhead: 0.03, scale: 1.12,
+  };
+}
+
+/**
+ * 비명 감염자(다듬기): 마르고 긴 팔다리, 등까지 늘어진 헝클어진 긴 머리, 찢긴 원피스, 찢어질 듯 크게 벌린 입.
+ * 비명을 지를 때는 고개를 젖히고 팔을 뒤로 벌린다(pose).
+ */
+function screamerShape(): RigShape {
+  const skin = '#a3a08c', skinDark = '#7a7866', dress = '#5e4f63', dressDark = '#473b4b', hair = '#1e1a17';
+  const leg = (side: number) => limb([
+    [0.13, 0.46, 0.15, 0, -0.23, 0, skin],
+    [0.11, 0.44, 0.13, 0, -0.67, 0, side < 0 ? skinDark : skin],
+    ...(side < 0 ? [[0.12, 0.12, 0.03, 0, -0.55, 0.07, BLOOD] as Part] : []),
+    [0.12, 0.06, 0.22, 0, -0.91, 0.04, skinDark],
+  ]);
+  const arm = (side: number) => limb([
+    [0.12, 0.1, 0.13, 0, -0.01, 0, dress],
+    [0.1, 0.34, 0.11, 0, -0.17, 0, skin],
+    [0.085, 0.34, 0.095, 0, -0.51, 0.01, skin],
+    [0.085, 0.1, 0.095, 0, -0.71, 0.02, skinDark],
+    [0.02, 0.12, 0.024, -0.026, -0.8, 0.05, skinDark, 0.4], [0.02, 0.13, 0.024, 0, -0.81, 0.055, skinDark, 0.4], [0.02, 0.12, 0.024, 0.026, -0.8, 0.05, skinDark, 0.4],
+    ...(side > 0 ? [[0.09, 0.14, 0.02, 0, -0.46, 0.055, BLOOD] as Part] : []),
+  ]);
+  return {
+    torso: limb([
+      // 찢긴 원피스: 몸통과 무릎 위까지 내려오는 치맛자락(엉덩이에 달려 다리와 함께 흔들리지 않는다)
+      [0.36, 0.5, 0.22, 0, 1.32, 0, dress],
+      [0.42, 0.34, 0.26, 0, 0.92, 0, dress],
+      [0.1, 0.12, 0.02, -0.14, 0.72, 0.13, dressDark], [0.12, 0.08, 0.02, 0.12, 0.74, 0.13, dressDark], [0.1, 0.1, 0.02, 0.02, 0.73, -0.13, dressDark],
+      [0.37, 0.05, 0.23, 0, 1.1, 0, dressDark],
+      [0.2, 0.22, 0.02, 0.05, 1.36, 0.115, BLOOD], [0.08, 0.26, 0.02, -0.1, 1.0, 0.135, BLOOD2],
+      [0.3, 0.07, 0.23, 0, 1.6, 0, skinDark],
+      // 등까지 늘어진 긴 머리(목 뒤에서 등으로)
+      [0.28, 0.42, 0.06, 0, 1.46, -0.14, hair],
+    ]),
+    head: limb([
+      [0.08, 0.12, 0.08, 0, 0.05, 0, skinDark],
+      [0.2, 0.26, 0.21, 0, 0.23, 0.02, skin],
+      // 크게 벌린 입(턱이 빠질 듯), 움푹한 눈, 헝클어진 긴 머리(정수리·옆·뒤)
+      [0.06, 0.05, 0.03, -0.05, 0.28, 0.125, SOCKET], [0.06, 0.05, 0.03, 0.05, 0.28, 0.125, SOCKET],
+      [0.12, 0.15, 0.03, 0, 0.13, 0.125, '#240a08'], [0.1, 0.02, 0.035, 0, 0.21, 0.12, '#8f8a74'],
+      [0.24, 0.06, 0.25, 0, 0.38, 0.0, hair],
+      [0.04, 0.32, 0.2, -0.12, 0.2, -0.02, hair], [0.04, 0.32, 0.2, 0.12, 0.2, -0.02, hair],
+      [0.24, 0.36, 0.05, 0, 0.18, -0.11, hair],
+    ]),
+    arm: [arm(-1), arm(1)], leg: [leg(-1), leg(1)],
+    hip: [0.09, 0.94], shoulder: [0.22, 1.52], neck: 1.62, neckAhead: 0.04, shoulderAhead: 0.02, scale: 1.1,
   };
 }
 
@@ -274,7 +450,8 @@ export interface ZombieLayerOptions {
 }
 
 export class ZombieLayer {
-  private readonly shapes: Record<ZombieKind, RigShape> = { walker: walkerShape(), runner: runnerShape(), armored: armoredShape() };
+  /** 모양은 종류마다(감염자는 옷차림마다) 한 벌을 처음 쓸 때 지어 모두가 함께 쓴다. */
+  private readonly shapes = new Map<string, RigShape>();
   private readonly views = new Map<number, View>();
   private readonly blobGeo = new T.PlaneGeometry(1.2, 1.2);
   private readonly blobMat: T.MeshBasicMaterial;
@@ -286,9 +463,20 @@ export class ZombieLayer {
     this.shadowRange = options.shadowRange ?? null;
   }
 
+  private shapeOf(kind: ZombieKind, look: ZombieLook): RigShape {
+    const key = kind === 'walker' ? `walker:${look.outfit}` : kind;
+    let s = this.shapes.get(key);
+    if (!s) {
+      s = kind === 'walker' ? walkerShape(WALKER_OUTFITS[look.outfit % WALKER_OUTFITS.length]) : kind === 'runner' ? runnerShape() : kind === 'armored' ? armoredShape()
+        : kind === 'bloater' ? bloaterShape() : kind === 'crawler' ? crawlerShape() : screamerShape();
+      this.shapes.set(key, s);
+    }
+    return s;
+  }
+
   private make(z: Zombie): View {
-    const s = this.shapes[z.kind];
     const look = zombieLook(z.id, z.kind);
+    const s = this.shapeOf(z.kind, look);
     const material = zombieMaterial(look);
     const meshes: T.Mesh[] = [];
     const mesh = (g: T.BufferGeometry, parent: T.Object3D) => {
@@ -383,6 +571,20 @@ export class ZombieLayer {
     v.blob.visible = true;
     v.root.rotation.set(0, z.facing, 0);
     v.rig.rotation.set(0, 0, 0);
+    v.rig.position.z = 0;
+
+    if (z.kind === 'crawler') { this.poseCrawler(v, z, time, sw, phase); return; }
+    // 비명 자세는 쫓는 중(그 자리에 서서 지르는 동안)에만. 지르다 맞으면 비틀거리는 자세가 먼저다.
+    if (z.kind === 'screamer' && z.state === 'chase' && (z.screaming ?? 0) > 0) {
+      // 비명: 그 자리에 서서 윗몸을 젖히고 고개를 하늘로 꺾은 채 두 팔을 뒤로 벌린다. 온몸이 떨린다.
+      const u = smooth01((SCREAM.time - (z.screaming ?? 0)) / 0.2);
+      la.rotation.set(0.45 * u, 0, -1.05 * u); ra.rotation.set(0.45 * u, 0, 1.05 * u);
+      ll.rotation.set(0.12 * u, 0, -0.08 * u); rl.rotation.set(-0.1 * u, 0, 0.08 * u);
+      v.body.rotation.set(-0.3 * u, 0, Math.sin(time * 42) * 0.035 * u);
+      v.rig.position.y = 0;
+      v.head.rotation.set(-0.85 * u + Math.sin(time * 37) * 0.04, 0, Math.sin(time * 29) * 0.06);
+      return;
+    }
 
     if (runner) {
       // 서 있어도 앞으로 숙이고, 달리면 더 크게 숙여 팔을 뒤로 젖혀 흔든다.
@@ -402,6 +604,28 @@ export class ZombieLayer {
         headZ += Math.sin(time * 1.7 + z.id) * 0.25 * still;
         headX -= 0.12 * still;
       }
+    } else if (z.kind === 'bloater') {
+      // 부푼 감염자: 무거운 배를 내밀고 다리를 벌려 좌우로 뒤뚱인다. 팔은 몸통에 걸려 옆으로 벌어졌다.
+      lean = -0.04 + look.lean * 0.4;
+      ll.rotation.x = a * 0.34 * sw; rl.rotation.x = -a * 0.34 * sw;
+      ll.rotation.z = -0.1; rl.rotation.z = 0.1;
+      la.rotation.x = -0.25 + Math.sin(phase + 0.5) * 0.18 * sw; ra.rotation.x = -0.3 - Math.sin(phase) * 0.18 * sw;
+      la.rotation.z = -0.38; ra.rotation.z = 0.38;
+      roll = a * 0.13 * sw + Math.sin(time * 0.6 + z.id) * 0.03;
+      twist = a * 0.08 * sw;
+      bob = Math.abs(Math.cos(phase)) * 0.05 * sw;
+      headX = 0.05 + Math.sin(time * 0.8 + z.id) * 0.04; headZ = look.tilt * 0.5 + roll * 0.6;
+    } else if (z.kind === 'screamer') {
+      // 비명 감염자: 마른 몸을 웅크리고 긴 팔을 늘어뜨린 채 경련하듯 고개를 튼다.
+      lean = 0.22 + 0.12 * sw + look.lean * 0.5;
+      ll.rotation.x = a * 0.6 * sw; rl.rotation.x = -a * 0.6 * sw;
+      la.rotation.x = 0.1 - a * 0.35 * sw; ra.rotation.x = 0.1 + a * 0.35 * sw;
+      la.rotation.z = -0.08; ra.rotation.z = 0.08;
+      bob = Math.abs(Math.cos(phase)) * 0.06 * sw;
+      roll = a * 0.06 * sw;
+      // 가끔 고개를 홱 꺾는다(개체마다 박자가 다르다).
+      const jerk = Math.max(0, Math.sin(time * 1.9 + z.id * 1.7)) ** 8;
+      headX = -0.2 * sw - 0.05; headZ = look.tilt * 0.6 + jerk * 0.5 * (z.id % 2 ? 1 : -1);
     } else if (z.kind === 'armored') {
       // 방호복 감염자: 허리를 세우고 무겁게 디딘다. 팔은 반쯤 들어 앞으로, 고개는 조금 숙였다.
       lean = 0.1 + look.lean * 0.5;
@@ -470,6 +694,40 @@ export class ZombieLayer {
   }
 
   /**
+   * 기는 감염자: 발을 축으로 몸을 앞으로 눕히고(가슴은 조금 든다) 몸 가운데가 제자리(충돌 원)에 오게 뒤로 민다.
+   * 두 팔로 번갈아 바닥을 짚어 끌고 오고, 다리는 질질 끌린다. 고개는 젖혀 앞을 본다. 덤빌 때는 팔을 들었다가 몸을
+   * 앞으로 밀며 내리찍고, 맞으면 밀린 쪽으로 미끄러지며 옆으로 기운다.
+   */
+  private poseCrawler(v: View, z: Zombie, time: number, sw: number, phase: number) {
+    const type = ZOMBIE_TYPES[z.kind];
+    const [la, ra] = v.arms, [ll, rl] = v.legs;
+    const a = Math.sin(phase), drive = Math.max(0.25, sw);
+    // 팔 각도: -2.45면 앞으로 뻗어 바닥을 짚는다(더 작으면 들리고, 더 크면 바닥 쪽으로 내려간다). 번갈아 뻗을 때 손이
+    // 바닥을 뚫지 않게 짚는 쪽(큰 값)으로는 거의 내려가지 않고, 드는 쪽으로 크게 흔든다.
+    const pace = (k: number) => (k > 0 ? 0.05 : 0.4) * k * drive;
+    let reachL = -2.45 + pace(a), reachR = -2.45 + pace(-a);
+    let slide = 0, headX = -1.15, roll = a * 0.07 * sw + Math.sin(time * 0.9 + z.id) * 0.03;
+    if (z.state === 'attack' || z.state === 'breach') {
+      const ph = swingPhase(z.t, type.attackWindup, type.attackRecover);
+      const up = ph.raise * (1 - ph.strike), hit = ph.strike * (1 - ph.back);
+      // 들었다가 바닥(짚는 각도)까지 내리찍는다. 더 내리면 손이 바닥을 뚫는다.
+      reachL += -0.6 * up + 0.02 * hit; reachR += -0.7 * up + 0.02 * hit;
+      slide = 0.25 * hit; headX -= 0.25 * up;
+    } else if (z.state === 'stagger') {
+      const u = Math.max(0, 1 - Math.max(0, z.t) / type.stagger), push = pushLocal(z.facing, z.hitDir);
+      slide = push.forward * 0.2 * u; roll += push.side * 0.3 * u + Math.sin(z.t * 30) * 0.05 * u;
+      reachL -= 0.3 * u; reachR -= 0.3 * u;
+    }
+    la.rotation.set(reachL, 0, -0.15); ra.rotation.set(reachR, 0, 0.15);
+    ll.rotation.set(0.1 + a * 0.12 * sw, 0, -0.12); rl.rotation.set(0.24 - a * 0.08 * sw, 0, 0.1);
+    v.body.rotation.set(0, a * 0.12 * sw, roll);
+    v.rig.rotation.set(CRAWL_PITCH, 0, 0);
+    // 높이: 성한 다리의 발끝과 짚은 손이 바닥 위에 오게 조금 든다(가슴은 팔로 받친다).
+    v.rig.position.set(0, CRAWL_LIFT + Math.abs(Math.cos(phase)) * 0.03 * sw, CRAWL_BACK + slide);
+    v.head.rotation.set(headX, 0, Math.sin(time * 1.1 + z.id) * 0.12);
+  }
+
+  /**
    * 쓰러짐(0.5초): 개체마다 뒤로·앞으로·옆으로·무릎부터 꺾이며 쓰러진다(zombieLook.death). 밀린 쪽으로 넘어가고,
    * 팔이 벌어진다. 몸의 가장 낮은 점이 땅에 닿게 높이를 맞춘다(팔다리가 땅을 뚫지 않게). 치우기 3초 전부터
    * 땅으로 가라앉는다(남아 있는 시간은 로직의 HORDE.corpseTime 그대로).
@@ -478,9 +736,18 @@ export class ZombieLayer {
     const look = v.look, h = z.hitDir, mirror = look.mirror;
     const f = Math.min(1, z.t / FALL_TIME), e = 1 - (1 - f) * (1 - f);
     const [la, ra] = v.arms, [ll, rl] = v.legs;
-    v.body.rotation.set(0, 0, 0); v.rig.position.y = 0; v.rig.rotation.set(0, 0, 0);
+    v.body.rotation.set(0, 0, 0); v.rig.position.set(0, 0, 0); v.rig.rotation.set(0, 0, 0);
     v.head.rotation.set(0, 0, 0);
-    switch (look.death) {
+    if (z.kind === 'crawler') {
+      // 기는 감염자: 이미 엎드려 있어 그대로 바닥에 퍼진다. 팔은 벌어지고 고개는 옆으로 떨군다.
+      v.root.rotation.set(0, z.facing, 0);
+      v.rig.rotation.set(CRAWL_PITCH + (Math.PI / 2 - CRAWL_PITCH) * e, 0, 0);
+      v.rig.position.z = CRAWL_BACK;
+      // 두 팔 모두 바닥에 눕혀 앞으로 벌린다(아래로 뻗으면 팔이 몸을 받쳐 시체가 떠 보인다).
+      la.rotation.set(-2.45 - 0.5 * e, 0, -0.6 * e); ra.rotation.set(-2.45 - 0.55 * e, 0, 0.7 * e);
+      ll.rotation.set(0.1, 0, -0.15); rl.rotation.set(0.2, 0, 0.12);
+      v.head.rotation.set(-1.15 * (1 - e), 1.0 * e * mirror, 0);
+    } else switch (look.death) {
       case 'back':
         // 뒤로 벌렁: 두 팔을 양옆으로 벌리고, 다리는 조금 벌어진다.
         // 반듯이 누우면 몸 뒤가 땅 쪽이라, 다리는 앞(위)으로만 굽힌다.
@@ -541,7 +808,8 @@ export class ZombieLayer {
 
   dispose() {
     this.clear();
-    for (const s of Object.values(this.shapes)) [s.torso, s.head, ...s.arm, ...s.leg].forEach(g => g.dispose());
+    for (const s of this.shapes.values()) [s.torso, s.head, ...s.arm, ...s.leg].forEach(g => g.dispose());
+    this.shapes.clear();
     this.blobGeo.dispose();
     this.blobMat.map?.dispose();
     this.blobMat.dispose();
