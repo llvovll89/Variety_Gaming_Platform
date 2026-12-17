@@ -700,3 +700,37 @@ test('차종의 역할: 세단은 연비·빠르기, SUV는 버티기, 픽업트
   // 짐칸·들이받는 힘은 픽업트럭이 가장 크다.
   assert.ok(t.pickup.trunk > t.suv.trunk && t.pickup.ram > t.suv.ram && t.pickup.mass > t.suv.mass);
 });
+
+test('화면 방향 운전: 차가 어느 쪽을 보든 누른 화면 방향으로 꺾어 달리고, 뒤쪽을 누르면 브레이크 뒤 후진한다', () => {
+  /** 화면 방향 키(screenToWorld 입력)로 t초 동안 몬다. */
+  const steerBy = (v, mx, my, t) => {
+    for (let i = 0; i < Math.round(t * 60); i++) {
+      const d = G.screenToWorld(mx, my, G.CAMERA.yaw);
+      G.driveStep(v, G.screenDrive(v, d.x, d.z, false), 1 / 60, env(), []);
+    }
+  };
+  const ang = (mx, my) => { const d = G.screenToWorld(mx, my, G.CAMERA.yaw); return Math.atan2(d.x, d.z); };
+  const gap = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  // 화면 아래를 보는 차에서 '오른쪽'을 누르면 화면 오른쪽으로 돌아간다(차 기준이었다면 화면 왼쪽으로 갔다).
+  // (정반대인 화면 위는 아래에서 본다: 서 있는 차는 후진으로 그쪽에 간다.)
+  for (const [mx, my] of [[1, 0], [-1, 0], [1, 1]]) {
+    const v = lone('sedan', { heading: ang(0, 1) });
+    steerBy(v, mx, my, 4);
+    assert.ok(gap(v.heading, ang(mx, my)) < 0.35, `${mx},${my}: 차가 누른 쪽을 본다(어긋남 ${gap(v.heading, ang(mx, my)).toFixed(2)})`);
+    assert.ok(v.speed > 2, `${mx},${my}: 앞으로 달린다 ${v.speed.toFixed(1)}`);
+  }
+  // 서 있는 차 바로 뒤쪽을 누르면 후진한다(돌지 않고 곧게).
+  const back = lone('sedan', { heading: ang(0, -1) });
+  steerBy(back, 0, 1, 1.5);
+  assert.ok(back.speed < -0.5 && back.gear === 'R', `후진 ${back.speed.toFixed(2)}`);
+  assert.ok(gap(back.heading, ang(0, -1)) < 0.05, '곧게 물러난다');
+  // 앞으로 달리다 뒤쪽을 누르면 먼저 브레이크를 밟는다.
+  const fast = lone('sedan', { heading: ang(0, -1), speed: 8 });
+  const input = (() => { const d = G.screenToWorld(0, 1, G.CAMERA.yaw); return G.screenDrive(fast, d.x, d.z, false); })();
+  assert.equal(input.throttle, false);
+  assert.equal(input.reverse, true, '반대 페달 = 브레이크(physics)');
+  G.driveStep(fast, input, 1 / 60, env(), []);
+  assert.ok(fast.braking && fast.speed < 8);
+  // 아무것도 누르지 않으면 페달을 뗀다. Space 브레이크는 그대로 넘긴다.
+  assert.deepEqual(G.screenDrive(lone(), 0, 0, true), { throttle: false, reverse: false, brake: true, steer: 0 });
+});

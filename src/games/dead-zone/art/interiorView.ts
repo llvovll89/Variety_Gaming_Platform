@@ -63,6 +63,24 @@ function windowModel(g: T.Object3D, w: number, h: number, look: WindowLook, tx: 
 }
 
 interface WallGroup { root: T.Group; upper: T.Group; line: WallLine; scale: number; cut: boolean }
+
+/** 비상구 표지 그림: 초록 판에 흰 화살표와 "출구". 건물마다 한 장(실내를 지울 때 함께 지운다). */
+function exitTexture(): T.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#1f9d55'; g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = '#e9fff1'; g.lineWidth = 6; g.strokeRect(5, 5, 246, 118);
+  g.fillStyle = '#ffffff';
+  // 아래(문 쪽)를 가리키는 화살표.
+  g.beginPath(); g.moveTo(34, 52); g.lineTo(62, 52); g.lineTo(62, 30); g.lineTo(78, 30); g.lineTo(78, 52); g.lineTo(106, 52); g.lineTo(70, 100); g.closePath(); g.fill();
+  g.font = '800 56px Pretendard, "Noto Sans KR", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('출구', 172, 68);
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
 interface Cover { room: RoomDef; mesh: T.Mesh; material: T.MeshBasicMaterial; opacity: number }
 
 export class InteriorView {
@@ -79,6 +97,10 @@ export class InteriorView {
   private readonly owned: T.Material[] = [];
   /** 방 사이 이어짐(문·통로). 덮개를 엷게 할 때 쓴다. */
   private readonly links: { a: string; b: string; door?: string }[] = [];
+  /** 바깥 출입문 표시: 문 위에 뜬 "출구" 표지(벽·덮개에 가리지 않는다)와 문 앞 바닥의 화살표. */
+  private exitSign: T.Sprite | null = null;
+  private exitArrows: T.MeshBasicMaterial | null = null;
+  private exitTime = 0;
 
   constructor(scene: T.Scene, def: BuildingDef, tx: BuildingTextures) {
     this.def = def;
@@ -104,6 +126,49 @@ export class InteriorView {
     for (const w of def.walls) this.wall(w, tx);
     this.makeCovers();
     this.decals();
+    this.exitMarker();
+  }
+
+  /**
+   * 바깥 출입문(나가는 문)을 알아보게: 문 위에 초록 "출구" 표지를 띄우고(언제나 위에 그려 벽 너머에서도 보인다),
+   * 문 안쪽 바닥에 문을 가리키는 화살표 셋을 깐다. 둘 다 천천히 깜빡인다.
+   */
+  private exitMarker() {
+    const d = this.def.doors.find(o => o.entrance);
+    if (!d) return;
+    // 안쪽 = 들어서는 자리(entry) 쪽. 문을 가리키는 방향(바깥 쪽)은 그 반대.
+    const ox = d.axis === 'x' ? 0 : Math.sign(d.x - this.def.entry.x) || 1;
+    const oz = d.axis === 'x' ? Math.sign(d.z - this.def.entry.z) || 1 : 0;
+    const map = exitTexture();
+    const sign = new T.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true });
+    this.exitSign = new T.Sprite(sign);
+    this.exitSign.scale.set(1.3, 0.65, 1);
+    this.exitSign.position.set(d.x - ox * 0.3, 2.7, d.z - oz * 0.3);
+    this.exitSign.renderOrder = 20;
+    this.root.add(this.exitSign);
+    this.exitArrows = new T.MeshBasicMaterial({ color: '#3ddc84', transparent: true, opacity: 0.55, depthWrite: false });
+    this.owned.push(sign, this.exitArrows);
+    const face = Math.atan2(ox, oz);
+    for (let i = 0; i < 3; i++) {
+      const g = new T.Group();
+      const back = 0.55 + i * 0.5;
+      g.position.set(d.x - ox * back, 0.035, d.z - oz * back);
+      g.rotation.y = face;
+      // V 모양(꼭짓점이 문 쪽): 두 막대를 비스듬히.
+      for (const side of [-1, 1]) {
+        const bar = new T.Mesh(new T.BoxGeometry(0.07, 0.01, 0.36), this.exitArrows);
+        bar.position.set(side * 0.1, 0, -0.07);
+        bar.rotation.y = -side * 0.75;
+        g.add(bar);
+      }
+      this.root.add(g);
+    }
+  }
+
+  /** 바깥 출입문 표시 자리(세상 좌표, 문 가운데). 출입문이 없으면 null. */
+  exitPoint(): { x: number; z: number } | null {
+    const d = this.def.doors.find(o => o.entrance);
+    return d ? { x: this.def.ox + d.x, z: this.def.oz + d.z } : null;
   }
 
   /** 바닥(방마다 재질), 바닥 밑 판과 건물 둘레의 어두운 땅(창 너머가 허공으로 보이지 않게). */
@@ -351,6 +416,10 @@ export class InteriorView {
       w.cut = cut;
     }
     for (const d of this.doors.values()) d.update(snap ? 10 : dt);
+    // 출구 표시: 표지는 살짝 오르내리고, 바닥 화살표는 천천히 깜빡인다.
+    this.exitTime += dt;
+    if (this.exitSign) this.exitSign.position.y = 2.7 + Math.sin(this.exitTime * 2.2) * 0.06;
+    if (this.exitArrows) this.exitArrows.opacity = 0.35 + 0.3 * (0.5 + 0.5 * Math.sin(this.exitTime * 3.4));
 
     // 천장 덮개: 지금 방은 열고, 열린 문·통로로 이어진 방은 엷게, 그 밖의 방 중 카메라 반대쪽(뒤)만 어둡게.
     const here = roomAt(this.def, px, pz, false)?.id ?? null;
@@ -384,5 +453,6 @@ export class InteriorView {
     this.root.parent?.remove(this.root);
     this.root.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
     for (const m of this.owned) { const map = (m as T.MeshStandardMaterial).map; map?.dispose(); m.dispose(); }
+    this.exitSign = null; this.exitArrows = null;
   }
 }

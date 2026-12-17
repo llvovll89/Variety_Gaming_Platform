@@ -32,6 +32,8 @@ export interface Survivor {
   fore: [T.Group, T.Group];
   /** 걸음 흔들림의 세기(0~1). 멈추면 서서히 0이 된다. */
   swing: number;
+  /** 달리는 정도(0~1). 걷기와 달리기 자세 사이를 부드럽게 오간다. */
+  sprint: number;
   /** 맞았을 때 붉게 번쩍일 재질들. */
   materials: T.MeshStandardMaterial[];
   /** 몸과 든 것의 메시(쓰러질 때 가장 낮은 점을 재 땅을 뚫지 않게 한다). */
@@ -386,7 +388,7 @@ export function makeSurvivor(): Survivor {
   body.traverse(o => { if (o instanceof T.Mesh) { materials.add(o.material as T.MeshStandardMaterial); meshes.push(o); } });
   const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle };
   return {
-    root, body, legs, shins, arms, fore, swing: 0, materials: [...materials], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
+    root, body, legs, shins, arms, fore, swing: 0, sprint: 0, materials: [...materials], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
     hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 },
     gear: { held, jacket: rig.ranges, pump, grip },
     reach: { crowbar: crowTip, bat: batTip, knife: knifeTip, fists: fist },
@@ -486,22 +488,25 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
   const speed = Math.hypot(p.vx, p.vz);
   const target = Math.min(1, speed / PLAYER.walkSpeed);
   s.swing += (target - s.swing) * Math.min(1, dt * 10);
-  // 한 걸음(다리 한 번 앞으로)에 약 1.3m. 달리면 보폭이 커진다.
+  // 한 걸음(다리 한 번 앞으로)에 약 1.3m. 달리면 보폭이 커진다. 걷기·달리기 자세는 sprint로 부드럽게 섞는다.
+  s.sprint += ((p.running ? 1 : 0) - s.sprint) * Math.min(1, dt * 8);
+  const run = s.sprint;
   const phase = p.stride * (Math.PI / 1.3);
-  const amp = (p.running ? 0.75 : 0.5) * s.swing;
+  const amp = (0.5 + 0.42 * run) * s.swing;
   const a = Math.sin(phase) * amp, c = Math.cos(phase);
   s.legs[0].rotation.x = a; s.legs[1].rotation.x = -a;
-  // 무릎: 다리를 앞으로 내미는 동안 굽힌다(디딘 다리는 거의 편다). 달리면 더 크게.
-  const knee = (p.running ? 1.15 : 0.7) * s.swing;
+  // 무릎: 다리를 앞으로 내미는 동안 굽힌다(디딘 다리는 거의 편다). 달리면 뒤로 차올리듯 크게.
+  const knee = (0.7 + 0.7 * run) * s.swing;
   s.shins[0].rotation.x = 0.06 * s.swing + knee * Math.max(0, -c);
   s.shins[1].rotation.x = 0.06 * s.swing + knee * Math.max(0, c);
-  s.arms[0].rotation.x = -a * 0.8; s.arms[1].rotation.x = a * 0.5 - 0.05;
-  // 팔꿈치: 서 있으면 살짝, 걸으면 조금 더, 달리면 크게 굽혀 흔든다.
-  const elbow = p.running ? -1.05 : -0.18 - 0.22 * s.swing;
+  // 팔: 달리면 팔꿈치를 굽혀 앞뒤로 힘차게 젓는다.
+  s.arms[0].rotation.x = -a * (0.8 + 0.6 * run); s.arms[1].rotation.x = a * (0.5 + 0.6 * run) - 0.05;
+  const elbow = -0.18 - 0.22 * s.swing + (-1.2 + 0.18 + 0.22 * s.swing) * run;
   s.fore[0].rotation.x = elbow + Math.min(0, a) * 0.4; s.fore[1].rotation.x = elbow * 0.8;
-  // 걸음마다 몸이 살짝 오르내리고, 달리면 앞으로 기운다.
-  s.body.position.y = Math.abs(c) * 0.05 * s.swing;
-  s.body.rotation.x = (p.running ? 0.14 : 0.04) * s.swing;
+  // 걸음마다 몸이 오르내리고(달리면 크게 튄다), 달리면 앞으로 숙이고 어깨를 다리와 반대로 비튼다.
+  s.body.position.y = Math.abs(c) * (0.05 + 0.06 * run) * s.swing;
+  s.body.rotation.x = (0.04 + 0.24 * run) * s.swing;
+  s.body.rotation.y = a * 0.22 * run;
   // 서 있을 때: 숨에 맞춰 가슴이 오르내리고, 천천히 무게를 한쪽 다리에서 다른 쪽으로 옮긴다(그쪽 무릎은 펴고 반대쪽은 살짝 굽힌다).
   s.idle += dt;
   const still = 1 - s.swing;
@@ -590,19 +595,22 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     s.body.rotation.y = -0.2 * Math.sin(d * Math.PI);
   }
 
-  // 맞은 반동(0.35초): 밀린 쪽으로 윗몸이 꺾이고 팔이 들린다(걷기·휘두르기 자세 위에 더한다).
-  // 총을 겨누는 중에는 총이 MUZZLE 자리에서 벗어나지 않게 몸을 앞뒤로 조금만 흔든다.
-  const r = recoil(h.since, 0.3);
+  // 맞은 반동(약 0.45초): 밀린 쪽으로 윗몸이 크게 꺾이고, 무릎이 꺾이며 한 발이 밀린 쪽으로 물러나고, 팔이 휘청 들린다
+  // (걷기·휘두르기 자세 위에 더한다). 총을 겨누는 중에는 총이 MUZZLE 자리에서 벗어나지 않게 몸을 앞뒤로 조금만 흔든다.
+  const r = recoil(h.since, 0.4);
   if (r > 0 && gun) {
     s.body.rotation.x += hitLean(p.facing, h.dir, 0.06 * r).pitch;
   } else if (r > 0) {
-    const l = hitLean(p.facing, h.dir, 0.3 * r);
+    const l = hitLean(p.facing, h.dir, 0.5 * r);
     s.body.rotation.x += l.pitch; s.body.rotation.z += l.roll; s.body.rotation.y += l.twist;
     s.legs[0].rotation.z -= l.roll; s.legs[1].rotation.z -= l.roll;
-    s.arms[0].rotation.z -= 0.35 * r; s.arms[1].rotation.z += 0.3 * r;
-    s.arms[0].rotation.x -= 0.25 * r;
-    s.fore[0].rotation.x -= 0.4 * r; s.fore[1].rotation.x -= 0.3 * r;
-    s.body.position.y -= 0.03 * r;
+    // 뒤로 젖혀지면 한 발을 뒤로, 앞으로 꺾이면 앞으로 디뎌 버틴다.
+    s.legs[1].rotation.x -= l.pitch * 0.9;
+    s.shins[1].rotation.x += Math.abs(l.pitch) * 0.6; s.shins[0].rotation.x += 0.25 * r;
+    s.arms[0].rotation.z -= 0.55 * r; s.arms[1].rotation.z += 0.45 * r;
+    s.arms[0].rotation.x -= 0.4 * r;
+    s.fore[0].rotation.x -= 0.6 * r; s.fore[1].rotation.x -= 0.4 * r;
+    s.body.position.y -= 0.07 * r;
   }
 
   // 손목: 팔·팔뚝 각도를 빼서 무기가 정한 방향(bar)을 보게 한다. 휘두를 때는 몸 숙임이 그 위에 더해지고,

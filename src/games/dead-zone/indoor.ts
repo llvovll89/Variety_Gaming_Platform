@@ -150,7 +150,7 @@ export class Interior implements StructureHost {
       // 없어 9단계와 같은 결과가 나온다).
       const armored = sp.armored ?? 0;
       const kind = kindRoll < armored ? 'armored' : sp.runner !== undefined && kindRoll - armored < sp.runner * (1 - armored) ? 'runner' : 'walker';
-      this.horde.place(kind, this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
+      this.horde.place(this.horde.variantFor(kind), this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
     }
   }
 

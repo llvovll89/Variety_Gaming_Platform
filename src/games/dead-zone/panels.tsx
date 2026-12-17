@@ -7,7 +7,7 @@ import { INTERACT } from './config';
 import type { Bag } from './explore';
 import type { Player } from './engine';
 import { GUNS } from './guns';
-import { canUse, durabilityOf, effectText, maxDurability, type Equipment } from './inventory';
+import { canUse, durabilityOf, effectText, maxDurability, usableWalking, type Equipment } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId, type Wear } from './items';
 import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import type { Note } from './loot';
@@ -17,7 +17,7 @@ import { REGIONS, type RegionId } from './regions';
 import { RISK_COLOR } from './minimap';
 
 /**
- * 게임 위에 여는 창: 가방(I: 쓰기·버리기·장착), 지도(M), 쪽지, 쉘터 창고(6단계), 쓰러졌을 때. 열려 있는 동안 게임은 멈춘다(DeadZoneApp의 panel).
+ * 게임 위에 여는 창: 가방(I: 쓰기·버리기·장착), 지도(M), 쪽지, 쉘터 창고(6단계), 쓰러졌을 때. 가방을 빼고는 열려 있는 동안 게임이 멈춘다(DeadZoneApp의 panel). 가방을 보는 동안에는 세상이 흐른다.
  * 공용 GameDialog(네이티브 dialog)라 Esc로 닫히고 초점이 창 안에 머문다.
  */
 
@@ -73,7 +73,7 @@ export interface BagActions {
 
 /**
  * 가방(I): 위에 장비 두 칸과 지금 몸 상태, 가운데 가방 열두 칸, 아래에 고른 것의 설명·효과와 할 일
- * (사용·장착·버리기·해제). 쓸 수 없는 것은 버튼을 끄고 왜 안 되는지 적는다. 게임은 멈춰 있다.
+ * (사용·장착·버리기·해제). 쓸 수 없는 것은 버튼을 끄고 왜 안 되는지 적는다. 게임은 멈추지 않는다(좀비가 다가온다).
  */
 export function BagDialog({ bag, equipment, player, quick, actions, onClose }: { bag: Bag; equipment: Equipment; player: Player; quick: QuickSlots; actions: BagActions; onClose: () => void }) {
   const titleId = useId(), statusId = useId();
@@ -150,7 +150,7 @@ export function BagDialog({ bag, equipment, player, quick, actions, onClose }: {
             )}
             <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip) ? '' : undefined}>
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
-                : info.use ? (check?.ok ? '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.' : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
+                : info.use ? (check?.ok ? (usableWalking(item) ? '지금 쓸 수 있다. 걸으면서 먹을 수 있고, 달리거나 맞으면 그만둔다.' : '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.') : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
                 : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}
             </p>

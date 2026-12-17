@@ -573,6 +573,11 @@ export class DeadZoneScene {
     return this.ray.ray.intersectPlane(this.ground, this.hit) ? { x: this.hit.x, z: this.hit.z } : null;
   }
 
+  /** 건물 안이면 바깥 출입문(나가는 문) 가운데(세상 좌표). 밖이거나 실내 그림이 아직 없으면 null. */
+  exitPoint(): { x: number; z: number } | null { return this.view?.exitPoint() ?? null; }
+  /** 지금 화면 크기(px). */
+  get size() { return { w: this.width, h: this.height }; }
+
   /** pick의 반대: 바닥(y = 0)의 한 점이 화면 어디(px)에 보이는가. 자동 확인 스크립트가 좀비를 클릭할 때 쓴다. */
   toScreen(x: number, z: number): { x: number; y: number } {
     const v = this.hit.set(x, 0, z).project(this.camera);

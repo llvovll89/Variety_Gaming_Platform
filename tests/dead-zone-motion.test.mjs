@@ -43,7 +43,8 @@ test('로직 시각은 그대로다: 무기 windup·recover, 좀비 덤비기·�
     axe: [0.2, 0.38, 1.4], baton: [0.1, 0.24, 1.45], fists: [0.1, 0.3, 1.05],
   });
   const Z = Object.fromEntries(Object.entries(G.ZOMBIE_TYPES).map(([k, t]) => [k, [t.attackWindup, t.attackRecover, t.stagger, t.radius, t.speed]]));
-  assert.deepEqual(Object.fromEntries(Object.entries(Z).map(([k, v]) => [k, v.slice(0, 4)])), {
+  // 처음 세 종류의 시각은 그대로다(다듬기에서 더한 부푼·기는·비명 감염자는 dead-zone-variety.test.mjs가 본다).
+  assert.deepEqual(Object.fromEntries(['walker', 'runner', 'armored'].map(k => [k, Z[k].slice(0, 4)])), {
     walker: [0.55, 0.65, 0.6, 0.36], runner: [0.3, 0.55, 0.42, 0.32], armored: [0.7, 0.8, 0.3, 0.36],
   });
   assert.equal(G.HORDE.corpseTime, 24);
