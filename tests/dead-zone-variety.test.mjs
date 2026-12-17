@@ -18,6 +18,8 @@ const G = await loadBundle(`
   export { zombieLook, OUTFITS } from './src/games/dead-zone/art/motion.ts';
   export { ZombieLayer } from './src/games/dead-zone/art/zombie.ts';
   export { FOOT_SINK } from './src/games/dead-zone/art/lowest.ts';
+  export { WEAPONS } from './src/games/dead-zone/weapons.ts';
+  export { GUNS } from './src/games/dead-zone/guns.ts';
 `);
 const { T } = G;
 
@@ -133,7 +135,7 @@ test('그림: 새 종류도 서고 걷고 덤비고 쓰러지며, 기는 감염�
       for (let i = 0; i < 5; i++) layer.sync([z], 1 / 60, i / 60);
       const box = shownBox(layer.views.get(1).root);
       assert.ok(box.min.y > -0.2, `${kind} ${state}: 땅을 뚫지 않는다(${box.min.y.toFixed(2)})`);
-      if (kind === 'crawler' && state !== 'dead') assert.ok(box.max.y < 0.9, `기는 감염자는 낮다(${box.max.y.toFixed(2)})`);
+      if (kind === 'crawler' && state !== 'dead') assert.ok(box.max.y < 0.95, `기는 감염자는 낮다(${box.max.y.toFixed(2)})`);
       if (kind === 'bloater' && state === 'idle') assert.ok(box.max.x - box.min.x > 0.95, `부푼 감염자는 넓다(${(box.max.x - box.min.x).toFixed(2)})`);
       layer.dispose();
     }
@@ -164,4 +166,139 @@ test('옷차림: 감염자는 id에 따라 다섯 벌 가운데 하나를 입고
   for (const z of zs) byOutfit.set(G.zombieLook(z.id, 'walker').outfit, layer.views.get(z.id).meshes[0].geometry);
   assert.equal(new Set(byOutfit.values()).size, byOutfit.size);
   layer.dispose();
+});
+
+
+// ── 병합 전 점검(2026-12-17): 수치는 바꾸지 않고 동작만 본다.
+
+test('부푼 감염자: 체력 300이 그대로 서고(세이브 왕복 포함), 근접 무기마다 ceil(300/공격력)번에 쓰러진다', () => {
+  const h = new G.Horde(world, grid, nav, 5, { respawn: false });
+  const b = h.place('bloater', 0, -1.9, { x: 0, z: -1.9, r: 2 }, []);
+  assert.equal(b.health, 300);
+  const back = new G.Horde(world, grid, nav, 5, { respawn: false });
+  back.importState(JSON.parse(JSON.stringify(h.exportState())));
+  assert.equal(back.zombies[0].health, 300);
+  const player = G.newPlayer(world);
+  for (const w of Object.values(G.WEAPONS)) {
+    const horde = new G.Horde(world, grid, nav, 5, { respawn: false });
+    Object.assign(player, { x: 0, z: -3, facing: 0 });
+    const z = horde.place('bloater', 0, -1.9, { x: 0, z: -1.9, r: 2 }, []);
+    let n = 0;
+    while (z.state !== 'dead' && n < 60) { z.x = 0; z.z = player.z + Math.min(1.1, w.range - 0.2); z.vx = z.vz = 0; horde.strike(player, w, 0, []); n++; }
+    assert.equal(n, Math.ceil(300 / w.damage), `${w.id}: ${n}번`);
+  }
+});
+
+test('기는 감염자: 기어 와서 플레이어를 때리고, 쇠지렛대 두 번에 쓰러지며, 벽을 뚫지 않고 돌아간다', () => {
+  const player = G.newPlayer(world);
+  player.x = -6; player.z = -3;
+  const horde = new G.Horde(world, grid, nav, 7, { respawn: false });
+  const c = horde.place('crawler', 0, -3, { x: 0, z: -3, r: 3 }, []);
+  c.facing = -Math.PI / 2;
+  const out = [];
+  for (let t = 0; t < 12 && !out.some(e => e.type === 'playerHit'); t += DT) { G.step(player, idle, DT, grid, world, G.CAMERA.yaw); horde.update(DT, player, out); }
+  assert.ok(out.some(e => e.type === 'spotted' && e.z === c), '플레이어를 본다');
+  assert.ok(out.some(e => e.type === 'playerHit' && e.z === c && e.damage === G.ZOMBIE_TYPES.crawler.damage), '다가와 때린다');
+  // 플레이어 공격: 낮게 엎드려도 판정은 바닥 위 원(반지름)이라 맞는다. 55 → 쇠지렛대(34) 두 번.
+  Object.assign(player, { x: c.x, z: c.z - 1.3, facing: 0 });
+  const hits = [];
+  for (let i = 0; i < 2; i++) { c.x = player.x; c.z = player.z + 1.2; c.vx = c.vz = 0; horde.strike(player, G.WEAPONS.crowbar, 0, hits); }
+  assert.deepEqual(hits.filter(e => e.type === 'zombieHit').map(e => e.killed), [false, true]);
+
+  // 벽: 플레이어가 벽 너머에 있으면 벽을 돌아서 오고, 몸이 벽 안에 들어가지 않는다.
+  const wall = { kind: 'wall', x: 0, z: 0, w: 6, d: 0.4 };
+  const g2 = new G.SolidGrid([wall]), n2 = new G.NavGrid([wall], 40);
+  const w2 = { ...world, solids: [wall], half: 40 };
+  const h2 = new G.Horde(w2, g2, n2, 3, { respawn: false });
+  const p2 = G.newPlayer(w2);
+  p2.x = 0; p2.z = 3;
+  const k = h2.place('crawler', 0, -3, { x: 0, z: -3, r: 2 }, []);
+  k.state = 'chase'; k.lastSeen = { x: 0, z: 3 }; k.unseen = 0;
+  const r = G.ZOMBIE_TYPES.crawler.radius;
+  let inside = 0;
+  for (let t = 0; t < 20; t += DT) {
+    h2.update(DT, p2, []);
+    if (Math.abs(k.x) < 3 + r - 0.02 && Math.abs(k.z) < 0.2 + r - 0.02) inside++;
+  }
+  assert.equal(inside, 0, '벽 안에 들어간 프레임이 없다');
+  assert.ok(k.z > 0, `벽을 돌아 넘어왔다(z ${k.z.toFixed(2)})`);
+});
+
+test('기는 감염자 그림: 기는 걸음·덤비기·비틀·쓰러짐 내내 몸이 바닥에 닿아 있고 땅에 묻히지 않는다', () => {
+  const layer = layerOf();
+  let lo = Infinity, hi = -Infinity;
+  const check = (z, label) => {
+    layer.sync([z], 1 / 60, z.stride);
+    const box = shownBox(layer.views.get(z.id).root);
+    lo = Math.min(lo, box.min.y); hi = Math.max(hi, box.min.y);
+    assert.ok(box.min.y > -G.FOOT_SINK - 0.08, `${label}: 묻히지 않는다(${box.min.y.toFixed(3)})`);
+    assert.ok(box.min.y < 0.1, `${label}: 떠 있지 않다(${box.min.y.toFixed(3)})`);
+    assert.ok(box.max.y < 0.95, `${label}: 낮다(${box.max.y.toFixed(2)})`);
+  };
+  let id = 1;
+  for (let s = 0; s < 2; s += 0.1) check(zombie(id++, 'crawler', { state: 'chase', vx: 1.3, stride: s }), `걸음 ${s.toFixed(1)}`);
+  for (let t = 0; t < 1.05; t += 0.05) check(zombie(id++, 'crawler', { state: 'attack', t }), `덤비기 ${t.toFixed(2)}`);
+  for (const hitDir of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) check(zombie(id++, 'crawler', { state: 'stagger', t: 0.05, hitDir }), `비틀 ${hitDir.toFixed(2)}`);
+  for (const t of [0.1, 0.3, 0.6, 2]) {
+    const z = zombie(id++, 'crawler', { state: 'dead', t });
+    for (let i = 0; i < 3; i++) layer.sync([z], 1 / 60, 0);
+    const box = shownBox(layer.views.get(z.id).root);
+    // 쓰러지는 동안 더 낮아지고, 다 쓰러지면 바닥에 퍼진다.
+    assert.ok(box.min.y > -G.FOOT_SINK - 0.08 && box.max.y < (t >= 2 ? 0.6 : 0.95), `쓰러짐 ${t}: ${box.min.y.toFixed(3)}~${box.max.y.toFixed(2)}`);
+  }
+  assert.ok(hi - lo < 0.15, `걸음마다 높이가 크게 튀지 않는다(${lo.toFixed(3)}~${hi.toFixed(3)})`);
+  layer.dispose();
+});
+
+test('비명 여럿: 동시에 지르면 각자 한 번씩이고, 소리만 날 뿐 좀비가 늘지 않으며, 식을 때까지 다시 지르지 않는다', () => {
+  const player = G.newPlayer(world);
+  player.x = -6; player.z = -3;
+  const horde = new G.Horde(world, grid, nav, 7, { respawn: false });
+  const ss = [[4, -3], [3, -5], [3, -1]].map(([x, z], i) => {
+    const s = G.newZombie(900 + i, 'screamer', x, z, { x, z, r: 4 }, () => 0.5);
+    s.facing = -Math.PI / 2; horde.zombies.push(s); return s;
+  });
+  const others = [[10, -3], [12, 2]].map(([x, z], i) => { const w = G.newZombie(950 + i, 'walker', x, z, { x, z, r: 3 }, () => 0.5); horde.zombies.push(w); return w; });
+  const out = [];
+  let screamsHeld = 0;
+  for (let t = 0; t < 12; t += DT) {
+    G.step(player, idle, DT, grid, world, G.CAMERA.yaw);
+    horde.update(DT, player, out);
+    screamsHeld = Math.max(screamsHeld, horde.noise.list.filter(n => n.kind === 'scream').length);
+  }
+  const screams = out.filter(e => e.type === 'scream');
+  assert.deepEqual(screams.map(e => e.z.id).sort(), ss.map(s => s.id).sort(), '셋이 각자 한 번');
+  assert.ok(screamsHeld <= 3, `한꺼번에 남은 비명 소리 ${screamsHeld}개`);
+  assert.equal(out.filter(e => e.type === 'spawned').length, 0, '비명은 좀비를 만들지 않는다');
+  assert.equal(horde.zombies.length, ss.length + others.length);
+  assert.ok(ss.every(s => s.screamCool > 0), '모두 식는 중');
+});
+
+test('비명은 이어지지 않는다: 비명을 들은 비명 감염자는 달려오기만 하고, 플레이어를 직접 보거나 맞기 전에는 지르지 않는다', () => {
+  // 플레이어는 숨어 있다(아무도 못 본다). 비명 소리 하나를 직접 낸다.
+  const player = G.newPlayer(world);
+  Object.assign(player, { x: -40, z: -30, hidden: true });
+  const horde = new G.Horde(world, grid, nav, 9, { respawn: false });
+  const near = [[5, -3], [-4, 2], [8, 4], [2, 9]].map(([x, z], i) => { const s = G.newZombie(900 + i, 'screamer', x, z, { x, z, r: 3 }, () => 0.5); horde.zombies.push(s); return s; });
+  horde.noise.emit('scream', 0, 0);
+  const out = [];
+  for (let t = 0; t < 40; t += DT) horde.update(DT, player, out);
+  assert.ok(out.some(e => e.type === 'heard'), '들었다');
+  assert.equal(out.filter(e => e.type === 'scream').length, 0, '되받아 지르지 않는다');
+  assert.ok(near.every(s => !s.screaming), '지르는 중인 것이 없다');
+});
+
+test('비명이 닿는 거리: 감염자는 낮에 반지름 26m(가까운 14m 남짓은 달려오고 그 밖은 살피러 온다), 그 밖은 듣지 못한다', () => {
+  const player = G.newPlayer(world);
+  Object.assign(player, { x: -60, z: -60, hidden: true });
+  const horde = new G.Horde(world, grid, nav, 9, { respawn: false });
+  const at = d => { const w = G.newZombie(960 + d, 'walker', d, 0, { x: d, z: 0, r: 0.5 }, () => 0.5); w.facing = Math.PI / 2; horde.zombies.push(w); return w; };
+  const z8 = at(8), z20 = at(20), z30 = at(30);
+  horde.noise.emit('scream', 0, 0);
+  // 플레이어에게서 먼 좀비는 0.25~0.33초마다 몰아서 움직인다(소리는 0.5초 남아 그사이 듣는다).
+  for (let t = 0; t < 0.45; t += DT) horde.update(DT, player, []);
+  assert.equal(G.NOISE.scream.radius, 26);
+  assert.equal(z8.state, 'chase', '가까우면 달려온다');
+  assert.equal(z20.state, 'investigate', '26m 안이면 살피러 온다');
+  assert.notEqual(z30.state, 'chase'); assert.notEqual(z30.state, 'investigate');
 });

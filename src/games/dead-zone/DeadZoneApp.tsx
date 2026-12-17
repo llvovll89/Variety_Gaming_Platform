@@ -371,6 +371,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const playing = screen === 'play' && !paused && (!panel || panel === 'bag') && !over;
   const live = useRef(playing);
   live.current = playing;
+  /** 가방 창이 열려 있는가(게임 루프가 읽는다: 운전 중이면 차를 세운다). */
+  const bagShown = useRef(false);
+  bagShown.current = panel === 'bag';
   const onScreen = useRef(screen);
   onScreen.current = screen;
   const [renderError, setRenderError] = useState('');
@@ -1695,7 +1698,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       wasThrottle = go;
       dev.length = 0;
       const glass = car.glass;
-      if (sim > 0) driveStep(car, p.dead ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
+      // 쓰러졌거나 가방을 보는 동안(가방은 게임을 멈추지 않는다)은 운전할 사람이 없으니 브레이크를 밟아 세운다.
+      if (sim > 0) driveStep(car, p.dead || bagShown.current ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
       crashT = Math.max(0, crashT - sim);
       for (const e of dev) {
         if (e.type === 'started') { sound.play('engineCatch'); r.horde.noise.emit('engineStart', car.x, car.z); }

@@ -82,7 +82,7 @@ const WALKER_OUTFITS: Outfit[] = [
 ];
 
 /** 기는 감염자의 엎드린 기울기(라디안, 발이 축)와 몸을 뒤로 민 거리(m, 몸 가운데가 충돌 원에 오게). */
-const CRAWL_PITCH = Math.PI / 2 - 0.25, CRAWL_BACK = -1.2;
+const CRAWL_PITCH = Math.PI / 2 - 0.25, CRAWL_BACK = -1.2, CRAWL_LIFT = 0.04;
 
 function walkerShape(outfit: Outfit = WALKER_OUTFITS[0]): RigShape {
   // 회황색으로 창백한 피부(초록 기운은 조금만). 옷은 옷차림마다.
@@ -574,7 +574,8 @@ export class ZombieLayer {
     v.rig.position.z = 0;
 
     if (z.kind === 'crawler') { this.poseCrawler(v, z, time, sw, phase); return; }
-    if (z.kind === 'screamer' && (z.screaming ?? 0) > 0) {
+    // 비명 자세는 쫓는 중(그 자리에 서서 지르는 동안)에만. 지르다 맞으면 비틀거리는 자세가 먼저다.
+    if (z.kind === 'screamer' && z.state === 'chase' && (z.screaming ?? 0) > 0) {
       // 비명: 그 자리에 서서 윗몸을 젖히고 고개를 하늘로 꺾은 채 두 팔을 뒤로 벌린다. 온몸이 떨린다.
       const u = smooth01((SCREAM.time - (z.screaming ?? 0)) / 0.2);
       la.rotation.set(0.45 * u, 0, -1.05 * u); ra.rotation.set(0.45 * u, 0, 1.05 * u);
@@ -701,13 +702,16 @@ export class ZombieLayer {
     const type = ZOMBIE_TYPES[z.kind];
     const [la, ra] = v.arms, [ll, rl] = v.legs;
     const a = Math.sin(phase), drive = Math.max(0.25, sw);
-    // 팔 각도: -2.45면 앞으로 뻗어 바닥을 짚는다(더 작으면 들리고, 더 크면 바닥 쪽으로 내려간다).
-    let reachL = -2.45 + a * 0.35 * drive, reachR = -2.45 - a * 0.35 * drive;
+    // 팔 각도: -2.45면 앞으로 뻗어 바닥을 짚는다(더 작으면 들리고, 더 크면 바닥 쪽으로 내려간다). 번갈아 뻗을 때 손이
+    // 바닥을 뚫지 않게 짚는 쪽(큰 값)으로는 거의 내려가지 않고, 드는 쪽으로 크게 흔든다.
+    const pace = (k: number) => (k > 0 ? 0.05 : 0.4) * k * drive;
+    let reachL = -2.45 + pace(a), reachR = -2.45 + pace(-a);
     let slide = 0, headX = -1.15, roll = a * 0.07 * sw + Math.sin(time * 0.9 + z.id) * 0.03;
     if (z.state === 'attack' || z.state === 'breach') {
       const ph = swingPhase(z.t, type.attackWindup, type.attackRecover);
       const up = ph.raise * (1 - ph.strike), hit = ph.strike * (1 - ph.back);
-      reachL += -0.6 * up + 0.35 * hit; reachR += -0.7 * up + 0.4 * hit;
+      // 들었다가 바닥(짚는 각도)까지 내리찍는다. 더 내리면 손이 바닥을 뚫는다.
+      reachL += -0.6 * up + 0.02 * hit; reachR += -0.7 * up + 0.02 * hit;
       slide = 0.25 * hit; headX -= 0.25 * up;
     } else if (z.state === 'stagger') {
       const u = Math.max(0, 1 - Math.max(0, z.t) / type.stagger), push = pushLocal(z.facing, z.hitDir);
@@ -715,10 +719,11 @@ export class ZombieLayer {
       reachL -= 0.3 * u; reachR -= 0.3 * u;
     }
     la.rotation.set(reachL, 0, -0.15); ra.rotation.set(reachR, 0, 0.15);
-    ll.rotation.set(0.1 + a * 0.12 * sw, 0, -0.12); rl.rotation.set(0.16 - a * 0.1 * sw, 0, 0.1);
+    ll.rotation.set(0.1 + a * 0.12 * sw, 0, -0.12); rl.rotation.set(0.24 - a * 0.08 * sw, 0, 0.1);
     v.body.rotation.set(0, a * 0.12 * sw, roll);
     v.rig.rotation.set(CRAWL_PITCH, 0, 0);
-    v.rig.position.set(0, -0.05 + Math.abs(Math.cos(phase)) * 0.03 * sw, CRAWL_BACK + slide);
+    // 높이: 성한 다리의 발끝과 짚은 손이 바닥 위에 오게 조금 든다(가슴은 팔로 받친다).
+    v.rig.position.set(0, CRAWL_LIFT + Math.abs(Math.cos(phase)) * 0.03 * sw, CRAWL_BACK + slide);
     v.head.rotation.set(headX, 0, Math.sin(time * 1.1 + z.id) * 0.12);
   }
 
@@ -738,7 +743,8 @@ export class ZombieLayer {
       v.root.rotation.set(0, z.facing, 0);
       v.rig.rotation.set(CRAWL_PITCH + (Math.PI / 2 - CRAWL_PITCH) * e, 0, 0);
       v.rig.position.z = CRAWL_BACK;
-      la.rotation.set(-2.45 - 0.45 * e, 0, -0.5 * e); ra.rotation.set(-2.45 + 0.3 * e, 0, 0.6 * e);
+      // 두 팔 모두 바닥에 눕혀 앞으로 벌린다(아래로 뻗으면 팔이 몸을 받쳐 시체가 떠 보인다).
+      la.rotation.set(-2.45 - 0.5 * e, 0, -0.6 * e); ra.rotation.set(-2.45 - 0.55 * e, 0, 0.7 * e);
       ll.rotation.set(0.1, 0, -0.15); rl.rotation.set(0.2, 0, 0.12);
       v.head.rotation.set(-1.15 * (1 - e), 1.0 * e * mirror, 0);
     } else switch (look.death) {

@@ -734,3 +734,67 @@ test('화면 방향 운전: 차가 어느 쪽을 보든 누른 화면 방향으�
   // 아무것도 누르지 않으면 페달을 뗀다. Space 브레이크는 그대로 넘긴다.
   assert.deepEqual(G.screenDrive(lone(), 0, 0, true), { throttle: false, reverse: false, brake: true, steer: 0 });
 });
+
+// ── 병합 전 점검(2026-12-17): 화면 방향 운전의 후진과 부딪힘. 차 수치·세이브는 그대로다.
+
+/** 세상 방향(dirX, dirZ)을 화면 방향 운전으로 t초 동안 누른다. 매 프레임 속력·연료·내구도가 수인지 본다. */
+function holdDir(v, dirX, dirZ, t, e = env()) {
+  const out = [], speeds = [];
+  for (let i = 0; i < Math.round(t * 60); i++) {
+    const n = out.length;
+    G.driveStep(v, G.screenDrive(v, dirX, dirZ, false), 1 / 60, e, out);
+    for (let k = n; k < out.length; k++) out[k].frame = i;
+    speeds.push(v.speed);
+    assert.ok([v.x, v.z, v.speed, v.heading, v.fuel, v.dur].every(Number.isFinite), `프레임 ${i}: 수가 아닌 값`);
+  }
+  return { out, speeds };
+}
+
+test('화면 방향 후진: 앞으로 달리다 뒤쪽을 누르면 속력이 줄기만 하다가 멈추고, 그다음 후진한다(연료는 달린 거리만큼, 내구도 그대로)', () => {
+  const v = lone('sedan', { heading: 0, speed: 9 });
+  const fuel0 = v.fuel;
+  const { out, speeds } = holdDir(v, 0, -1, 5);
+  const stop = speeds.findIndex(s => s <= 0.3);
+  assert.ok(stop > 0, '언젠가 멈춘다');
+  for (let i = 1; i < stop; i++) assert.ok(speeds[i] <= speeds[i - 1] + 1e-9, `멈추기 전에는 빨라지지 않는다(${i})`);
+  assert.ok(speeds.at(-1) < -2 && v.gear === 'R', `그다음 후진 ${speeds.at(-1).toFixed(2)}`);
+  assert.ok(speeds.at(-1) >= -G.VEHICLE_TYPES.sedan.reverseTop - 1e-6, '후진 최고 속력을 넘지 않는다');
+  assert.ok(Math.abs(Math.atan2(Math.sin(v.heading), Math.cos(v.heading))) < 0.05, '돌지 않고 곧게 물러난다');
+  assert.equal(out.filter(e => e.type === 'crash').length, 0);
+  assert.equal(v.dur, G.VEHICLE_TYPES.sedan.maxDur, '부딪히지 않으면 내구도 그대로');
+  // 연료: 앞뒤로 달린 길이 × fuelPerM(가속·제동 중 웃돈 포함) + 공회전. 후진도 같은 규칙이다.
+  const s = G.VEHICLE_TYPES.sedan, path = speeds.reduce((n, x) => n + Math.abs(x) / 60, 0), used = fuel0 - v.fuel;
+  assert.ok(used >= path * s.fuelPerM * 0.95 && used <= path * s.fuelPerM * 2 + s.idlePerS * 5, `${used.toFixed(3)}L / ${path.toFixed(1)}m`);
+});
+
+test('화면 방향 후진: 뒤의 벽을 지나가지 못하고 서며, 후진 속력(최고 5m/s 남짓)으로 박으면 조금 다친다', () => {
+  const s = G.VEHICLE_TYPES.sedan;
+  const wall = new G.SolidGrid([{ kind: 'wall', x: 0, z: -8, w: 20, d: 0.5 }]);
+  const v = lone('sedan', { heading: 0 });
+  const { out } = holdDir(v, 0, -1, 6, env({ grid: wall }));
+  assert.ok(v.z - s.length / 2 > -8 + 0.25 - 0.05, `차 꽁무니가 벽 앞(${(v.z - s.length / 2).toFixed(2)})`);
+  assert.ok(Math.abs(v.speed) < 1.5, `벽에 막혀 느리다 ${v.speed.toFixed(2)}`);
+  const crash = out.filter(e => e.type === 'crash');
+  const lost = s.maxDur - v.dur;
+  assert.ok(lost < 15, `후진 부딪힘은 작다(${lost.toFixed(1)})`);
+  assert.equal(crash.reduce((n, e) => n + e.damage, 0).toFixed(6), lost.toFixed(6), '깎인 내구도 = 부딪힘 사건의 합');
+});
+
+test('화면 방향 후진: 뒤의 좀비는 치거나(빠르면) 차체 밖으로 민다. 좀비가 차 속에 끼지 않는다', () => {
+  const v = lone('sedan', { heading: 0 });
+  const z = G.newZombie(1, 'walker', 0, -5.5, { x: 0, z: -5.5, r: 2 }, Math.random);
+  const { out } = holdDir(v, 0, -1, 3, env({ zombies: [z] }));
+  // 여기서는 피해를 세는 Horde가 없어 좀비가 쓰러지지 않고 계속 밀린다. 그래도 같은 좀비는 ramCooldown(0.5초)에 한 번만 친다.
+  const rams = out.filter(e => e.type === 'ram');
+  assert.ok(rams.length >= 1, '후진 최고 속력(5m/s 남짓)은 치는 기준(2.2m/s)보다 빠르다');
+  for (let i = 1; i < rams.length; i++) assert.ok(rams[i].frame - rams[i - 1].frame >= G.VEHICLE.ramCooldown * 60 - 1, '같은 좀비는 잠깐 다시 치지 않는다');
+  assert.ok(rams.every(r => r.damage > 0 && r.impact <= G.VEHICLE_TYPES.sedan.reverseTop + 0.5), JSON.stringify(rams[0]));
+  assert.ok(G.circlesOf(v).every(c => Math.hypot(z.x - c.x, z.z - c.z) >= c.r + 0.3 - 1e-6), '좀비가 차체 안에 끼지 않는다');
+});
+
+test('화면 방향 운전은 입력만 만든다: 차 상태를 바꾸지 않고, 세이브에 적는 차 값도 그대로다', () => {
+  const v = lone('pickup', { heading: 1.2, speed: -2 });
+  const before = JSON.stringify(v);
+  for (const [x, z] of [[1, 0], [0, -1], [-0.7, 0.7], [0, 0]]) G.screenDrive(v, x, z, x === 0);
+  assert.equal(JSON.stringify(v), before);
+});
