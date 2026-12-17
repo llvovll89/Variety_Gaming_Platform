@@ -623,7 +623,7 @@ test('차에 앉아 있는 동안에도 무적·맞은 표시 시간이 흐르�
   assert.equal(p.firing, 0);
   assert.ok(p.stamina > 10);
   assert.equal(p.vx, 0); assert.equal(p.vz, 0);
-  // 부서진 차 창으로 맞은 뒤 무적이 풀려 다시 맞는다.
+  // 깨진 차 유리창 너머로 맞은 뒤 무적이 풀려 다시 맞는다.
   for (let i = 0; i < 120; i++) G.seatedStep(p, 1 / 60);
   assert.equal(p.invuln, 0);
 });

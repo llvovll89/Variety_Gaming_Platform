@@ -705,7 +705,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-qslot[data-flash] { animation: none; } .dz-ammo-note { animation: none !important; } }
 
-/* ── 11단계: 차. 탄 동안의 계기판(아래 가운데, 휴대폰은 운전 버튼 위), 휴대폰 운전 버튼, 차 창(트렁크·상태와 수리·주유). */
+/* ── 11단계: 차. 탄 동안의 계기판(아래 가운데, 휴대폰은 운전 버튼 위), 휴대폰 운전 버튼, 차량 메뉴(트렁크·상태와 수리·주유). */
 .dz-carhud { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 14px; width: min(440px, calc(100% - 24px)); padding: 10px 14px 10px 12px; border: 1px solid var(--dz-line); border-left: 3px solid var(--dz-accent); border-radius: 3px; background: var(--dz-panel); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
 .dz-carhud-speed { display: grid; grid-template-columns: auto auto; align-items: end; column-gap: 8px; row-gap: 3px; min-width: 96px; margin: 0; }
 .dz-carhud-speed b { grid-row: 1 / 3; min-width: 2.2ch; color: var(--dz-ink); font-size: 38px; font-weight: 800; line-height: .9; text-align: right; font-variant-numeric: tabular-nums; }

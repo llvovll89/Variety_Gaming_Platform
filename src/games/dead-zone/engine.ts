@@ -257,7 +257,7 @@ export function crossesSolid(ax: number, az: number, bx: number, bz: number, gri
 
 /**
  * 차에 앉아 있는 동안(11단계, step 대신): 걷지 않고 숨만 고른다(감시탑 위와 같다). 맞은 뒤 무적·맞은 표시·쏜 뒤 시간도 흐른다.
- * 이것을 부르지 않으면 차 안에서 무적이 풀리지 않아, 부서진 차 창으로 한 번 맞은 뒤로는 더 다치지 않았다.
+ * 이것을 부르지 않으면 차 안에서 무적이 풀리지 않아, 깨진 차 유리창 너머로 한 번 맞은 뒤로는 더 다치지 않았다.
  */
 export function seatedStep(p: Player, dt: number) {
   p.invuln = Math.max(0, p.invuln - dt);

@@ -9,7 +9,7 @@ import { BATTERY_ICON, type VehicleTab } from './vehicleUi';
 import { BATTERY_LABEL, batteryState, conditionOf, durPct, pourPlan, specOf, type Pump, type RepairKind, type RepairOption, type Vehicle } from './vehicles';
 
 /**
- * 차 창(11단계): 트렁크·상태와 수리·주유 세 갈래. 처음 화면을 가볍게 하려고 처음 열 때 받는다(DeadZoneApp의 lazy).
+ * 차량 메뉴(11단계): 트렁크·상태와 수리·주유 세 갈래. 처음 화면을 가볍게 하려고 처음 열 때 받는다(DeadZoneApp의 lazy).
  * 계산은 vehicles.ts가 하고, 여기서는 보이고 고른 것을 DeadZoneApp에 넘긴다. 창이 열린 동안 게임은 멈춘다.
  */
 
@@ -28,7 +28,7 @@ const fuelTone = (v: Vehicle) => (v.fuel <= 0 ? 'danger' : v.fuel <= specOf(v).m
 const durTone = (v: Vehicle) => { const p = durPct(v); return p < 20 ? 'danger' : p < 50 ? 'warn' : 'ok'; };
 
 /**
- * 차 창(R, 휴대폰은 차량 버튼): 위에 차 이름과 상태(연료·내구도·배터리·엔진), 아래에 세 갈래.
+ * 차량 메뉴(T, 휴대폰은 차량 버튼): 위에 차 이름과 상태(연료·내구도·배터리·엔진), 아래에 세 갈래.
  * - 트렁크: 가방과 주고받는다(창고와 같은 옮기기 창, 개수 고르기).
  * - 상태·수리: 고칠 것마다 드는 재료·걸리는 시간·결과·할 수 있는지. 누르면 창을 닫고 그 자리에서 고친다.
  * - 주유: 연료통 붓기(몇 통, 넘치면 흘린다), 주유기 옆이면 주유기로 넣기·빈 통 채우기.

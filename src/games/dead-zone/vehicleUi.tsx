@@ -4,7 +4,7 @@ import { BATTERY_LABEL, ENGINE_LABEL, type BatteryState, type CarHud, type Drive
 
 /**
  * 차 화면(11단계): 탄 동안의 계기판, 휴대폰 운전 버튼. 탈 때만 필요하므로 판을 시작할 때 뒤에서 받는다(DeadZoneApp의 lazy).
- * 차 창(트렁크·수리·주유)은 처음 열 때 받도록 vehicleDialog.tsx에 따로 두었다. 계기판 값(carHudOf)은 vehicles.ts가 만든다.
+ * 차량 메뉴(트렁크·수리·주유)는 처음 열 때 받도록 vehicleDialog.tsx에 따로 두었다. 계기판 값(carHudOf)은 vehicles.ts가 만든다.
  */
 
 export type VehicleTab = 'trunk' | 'status' | 'fuel';

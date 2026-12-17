@@ -47,7 +47,7 @@ import './dead-zone.css';
 
 /**
  * 차 화면(11단계)은 처음 화면을 가볍게 하려고 따로 묶었다. 계기판·운전 버튼은 판을 시작할 때 뒤에서 받아 두고(enter),
- * 차 창은 처음 열 때 받는다. 오는 사이(한 프레임 남짓)에는 비어 보일 뿐 운전은 키·입력 ref로 된다.
+ * 차량 메뉴는 처음 열 때 받는다. 오는 사이(한 프레임 남짓)에는 비어 보일 뿐 운전은 키·입력 ref로 된다.
  */
 const loadVehicleUi = () => import('./vehicleUi');
 const VehicleHud = lazy(() => loadVehicleUi().then(m => ({ default: m.VehicleHud })));
@@ -100,9 +100,9 @@ interface DoorWork { building: BuildingId; door: string; kind: 'unlock' | 'force
 /** 드나들기(9단계): 문이 열리고(INDOOR.openTime), 화면이 어두워지는 사이 자리를 옮기고(swapped), 다시 밝아진다. */
 /**
  * 상호작용 안내: 무엇을(이름) 어떻게(행동) 할지, 하는 중인지. verb는 "먹는"·"감는" 같은 말. detail은 덧붙일 사정
- * (내구도·드는 재료), alt는 R로 하는 둘째 행동(창고·감시탑을 고칠 때).
+ * (내구도·드는 재료), alt는 둘째 행동(R: 창고·감시탑을 고칠 때, altKey가 T면 차량 메뉴).
  */
-interface Prompt { name: string; action: PromptAction; busy: boolean; verb?: string; detail?: string; alt?: string; altLabel?: string }
+interface Prompt { name: string; action: PromptAction; busy: boolean; verb?: string; detail?: string; alt?: string; altLabel?: string; altKey?: string }
 /**
  * 차에 하는 일(11단계): 연료통 붓기·주유기로 넣기·빈 통 채우기·수리·열쇠로 열기·억지로 열기. 시간이 걸리고, 움직이거나 맞거나
  * 휘두르거나 쏘면 그만둔다. 재료·연료는 다 했을 때 쓴다. car는 그 차(빈 통 채우기는 없다), pump는 주유기, n은 통 수·리터.
@@ -420,7 +420,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [sky, setSky] = useState<Sky>(() => skyOf(DAY.start, run.current.raids, 0));
   const [sleeping, setSleeping] = useState<Sleep | null>(null);
   /**
-   * 차(11단계): 휴대폰 운전 버튼 입력, 탔는가(화면을 운전용으로 바꾼다), 탄 동안의 계기판, 열어 둔 차 창(그 차·갈래·
+   * 차(11단계): 휴대폰 운전 버튼 입력, 탔는가(화면을 운전용으로 바꾼다), 탄 동안의 계기판, 열어 둔 차량 메뉴(그 차·갈래·
    * 다시 그릴 번호), 경적을 마지막으로 울린 때(버틴 시간 기준), 시동 실패를 마지막으로 알린 때.
    */
   const driveTouch = useRef<DriveTouch>({ throttle: false, reverse: false, brake: false, left: false, right: false });
@@ -926,7 +926,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const honkRef = useRef(honk);
   honkRef.current = honk;
 
-  /** 차 창(R, 휴대폰은 차량 버튼)을 연다. 잠긴 차는 트렁크도 잠겨 있다. */
+  /** 차량 메뉴(T, 휴대폰은 차량 버튼: 트렁크·점검과 수리·주유)를 연다. 잠긴 차는 트렁크도 잠겨 있다. */
   function openCarPanel(v: Vehicle, tab: VehicleTab = 'trunk') {
     const r = run.current;
     if (v.lock) {
@@ -1034,19 +1034,30 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
 
-  /** R(8단계): 창고·감시탑을 고칠 수 있으면(안내에 "R 수리"가 뜬다) 고치고, 아니면 재장전. 탑 위에서는 늘 재장전. */
+  /**
+   * R(8단계): 창고·감시탑을 고칠 수 있으면(안내에 "R 수리"가 뜬다) 고치고, 아니면 재장전. 탑 위에서는 늘 재장전.
+   * 11단계: 차에 탔으면 시동 걸기·끄기. 차 옆이어도 걸어서는 차량 메뉴를 열지 않는다(총을 든 채 차 옆에서 재장전하려다
+   * 메뉴가 열리지 않게). 차량 메뉴는 T(carMenu)다.
+   */
   function pressR() {
     const p = player.current;
-    // 11단계: 탔으면 시동, 차에 손이 닿으면(구조물보다 먼저) 차 창.
     if (run.current.driving) { toggleEngine(); return; }
-    const car = live.current && !p.dead && !p.asleep && !run.current.carWork ? carTarget(p) : null;
-    if (car && !structureTarget(p)?.alt) { openCarPanel(car.v); return; }
     const st = !p.perch && gunOf(run.current.eq) ? structureTarget(p) : null;
     if (!gunOf(run.current.eq) || st?.alt) repairAlt();
     else reload();
   }
   const pressRRef = useRef(pressR);
   pressRRef.current = pressR;
+
+  /** T(11단계, 휴대폰은 차량 버튼): 손 닿는 차의 차량 메뉴. 탄 동안·다른 일을 하는 동안은 열지 않는다. */
+  function carMenu() {
+    const p = player.current;
+    if (!live.current || p.dead || p.asleep || run.current.carWork || run.current.driving) return;
+    const car = carTarget(p);
+    if (car) openCarPanel(car.v);
+  }
+  const carMenuRef = useRef(carMenu);
+  carMenuRef.current = carMenu;
 
   /** 건설 모드를 켜고 끈다. 쉘터 둘레에서만 켠다. 감시탑 위·쓰러진 뒤에는 켜지 않는다. */
   function toggleBuild(on = !build.current.on) {
@@ -1128,9 +1139,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) rotateBuildRef.current(); return; }
         if (e.code === 'KeyF' || e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) build.current.place = true; return; }
       }
-      // 8단계: 1·2·3은 퀵슬롯(건설 모드에서는 위에서 구조물 고르기로 먼저 받는다). R은 수리 또는 재장전.
+      // 8단계: 1·2·3은 퀵슬롯(건설 모드에서는 위에서 구조물 고르기로 먼저 받는다). R은 수리 또는 재장전. T는 차량 메뉴(11단계).
       if (!build.current.on && e.code in QUICK_KEYS) { e.preventDefault(); if (!e.repeat) selectQuickRef.current(QUICK_KEYS[e.code]); return; }
       if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) pressRRef.current(); return; }
+      if (e.code === 'KeyT' && !build.current.on) { e.preventDefault(); if (!e.repeat) carMenuRef.current(); return; }
       if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) interactRef.current(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { attackRef.current(); triggerHeld.current = true; } return; }
       if (!GAME_KEYS.has(e.code)) return;
@@ -2084,7 +2096,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const action: PromptAction = a === 'board' ? 'board' : a === 'unlock' ? 'carUnlock' : a === 'force' ? 'carForce' : 'carLocked';
         const state = `연료 ${v.fuel.toFixed(0)}/${s.maxFuel}L · 내구도 ${Math.round((v.dur / s.maxDur) * 100)}%`;
         const detail = a === 'board' ? state : a === 'unlock' ? `${ITEMS[v.lock!].name} 사용` : a === 'force' ? '쇠지렛대 · 창이 깨지고 소리가 난다' : `${ITEMS[v.lock!].name} 필요`;
-        return { name: `${s.name} · ${carPlace(v)}`, action, busy: false, detail, alt: v.lock ? undefined : '트렁크·점검·수리·주유', altLabel: '차량' };
+        return { name: `${s.name} · ${carPlace(v)}`, action, busy: false, detail, alt: v.lock ? undefined : '차량 메뉴 · 트렁크·점검·수리·주유', altLabel: '차량', altKey: 'T' };
       };
       const cwCar = cw?.car ? run.current.vehicles.find(x => x.id === cw.car) ?? null : null;
       const key = cw ? `cw:${cw.car}:${cw.kind}:${cw.n}` : dw ? `dw:${dw.building}:${dw.door}:${dw.kind}` : using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
@@ -2530,7 +2542,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>손 버튼</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 침대에서 잠</dd></div>
               <div><dt>달리기</dt><dd>눌러서 켜고 끄기</dd></div>
               <div><dt>안전모</dt><dd>쉘터 마당에서 건설 모드</dd></div>
-              <div><dt>차 옆</dt><dd>손 버튼 탑승 · 차량 버튼 트렁크·수리·주유</dd></div>
+              <div><dt>차 옆</dt><dd>손 버튼 탑승 · 차량 버튼 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
               <div><dt>운전</dt><dd>◀ ▶ 핸들 · 가속 · 브레이크 · 후진 · 시동 · 경적 · 내리기</dd></div>
               <div><dt>지도 · 가방</dt><dd>오른쪽 위 · 가방에서 먹기 · 장착</dd></div>
             </dl>
@@ -2541,10 +2553,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>Shift</dt><dd>달리기</dd></div>
               <div><dt>클릭 · Space</dt><dd>휘두르기 · 쏘기(소총은 누르고 있기)</dd></div>
               <div><dt>1 · 2 · 3</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기</dd></div>
-              <div><dt>R</dt><dd>재장전 · 창고 수리 · 차 옆에서 트렁크·수리·주유</dd></div>
+              <div><dt>R</dt><dd>재장전 · 창고 수리 · 운전 중 시동 걸기·끄기</dd></div>
+              <div><dt>T</dt><dd>차 옆에서 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
               <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑 · 잠</dd></div>
               <div><dt>B</dt><dd>건설 모드 · 1~6 고르기 · R 돌리기 · 클릭 설치</dd></div>
-              <div><dt>운전</dt><dd>F 타기·내리기 · W 가속 · S 후진 · A/D 핸들 · Space 브레이크 · R 시동 · H 경적</dd></div>
+              <div><dt>운전</dt><dd>F 타기·내리기 · W 가속 · S 후진 · A/D 핸들 · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
               <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
@@ -2607,7 +2620,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <b>{prompt.busy ? `${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…` : ACTION_LABEL[prompt.action]}</b> · {prompt.name}
                 {prompt.detail && <small> · {prompt.detail}</small>}
               </span>
-              {prompt.alt && !coarse && <em className="dz-prompt-alt"><kbd>R</kbd>{prompt.alt}</em>}
+              {prompt.alt && !coarse && <em className="dz-prompt-alt"><kbd>{prompt.altKey ?? 'R'}</kbd>{prompt.alt}</em>}
               <i aria-hidden="true"><span ref={progress} /></i>
             </div>
           )}
@@ -2686,7 +2699,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 },
               }}
               interact={prompt && !prompt.busy && !building ? { label: ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current() } : null}
-              alt={prompt?.alt && !prompt.busy && !building ? { label: prompt.altLabel ?? '수리', onPress: () => pressRRef.current() } : null}
+              alt={prompt?.alt && !prompt.busy && !building ? { label: prompt.altLabel ?? '수리', onPress: () => (prompt.altKey === 'T' ? carMenuRef : pressRRef).current() } : null}
               build={building ? { onPlace: () => { if (live.current) build.current.place = true; }, onRotate: rotateBuild, onClose: () => toggleBuild(false), ok: buildUi.ok, demolish: buildUi.kind === 'demolish' } : null} />
           )}
           {panel === 'storage' && storage && (() => {

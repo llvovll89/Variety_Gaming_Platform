@@ -144,12 +144,12 @@ test('전리품: 지역 뒤질 곳의 id는 모두 다르고, 표·아이템이 
   assert.ok(['parts', 'tape'].some(i => drawn('gas').has(i)), '주유소: 부품·공구');
 });
 
-test('연료통: 가방에서 쓰거나 장착하지 않고(11단계부터 차 옆 주유 창에서 붓는다), 설명이 붓는 법을 말한다', () => {
+test('연료통: 가방에서 쓰거나 장착하지 않고(11단계부터 차 옆 차량 메뉴의 주유에서 붓는다), 설명이 붓는 법을 말한다', () => {
   const fuel = G.ITEMS.fuelCan;
   assert.ok(fuel && fuel.fuel > 0);
   assert.equal(fuel.use, undefined);
   assert.equal(fuel.equip, undefined);
-  assert.match(fuel.desc, /주유 창/);
+  assert.match(fuel.desc, /T\(휴대폰은 차량 버튼\)로 차량 메뉴의 주유/);
   assert.equal(G.canUse(G.newPlayer(world), 'fuelCan').ok, false);
 });
 

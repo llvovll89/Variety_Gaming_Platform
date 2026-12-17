@@ -101,7 +101,7 @@ export const ITEMS = {
   policeVest: { name: '방탄조끼', category: 'armor', rarity: 'rare', stack: 1, desc: '경찰용 방탄·방검 조끼. 물리고 할퀴는 것을 꽤 막아 준다.', equip: { slot: 'armor', armor: 0.4 } },
   combatVest: { name: '군용 방탄복', category: 'armor', rarity: 'rare', stack: 1, desc: '판을 넣은 군용 방탄복. 무겁지만 가장 단단하다.', equip: { slot: 'armor', armor: 0.5 } },
   hazmatSuit: { name: '화학 보호복', category: 'armor', rarity: 'rare', stack: 1, desc: '연구시설의 두꺼운 고무 보호복. 이빨이 잘 들어가지 않는다.', equip: { slot: 'armor', armor: 0.35 } },
-  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 차 옆에서 R(휴대폰은 차량 버튼)로 주유 창을 열어 붓는다. 부으면 빈 통이 남는다.', fuel: 10 },
+  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 차 옆에서 T(휴대폰은 차량 버튼)로 차량 메뉴의 주유를 열어 붓는다. 부으면 빈 통이 남는다.', fuel: 10 },
   cellKey: { name: '유치장 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"유치장 2호"라고 새긴 묵직한 열쇠. 남쪽 경찰서 것이다.', keep: true },
   armoryKey: { name: '무기고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 무기 보관실 열쇠. 반장의 열쇠고리에 달려 있었다.', keep: true },
   dispensaryKey: { name: '약제실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"약제실 — 수간호사"라고 적힌 꼬리표가 달린 열쇠. 북쪽 병원 것이다.', keep: true },
