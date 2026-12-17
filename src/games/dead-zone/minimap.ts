@@ -41,6 +41,9 @@ const COLORS = {
   wreck: '#9c4636',
   /** 감시탑 위에서 본 좀비. */
   threat: '#d0533b',
+  /** 11단계: 찾은 차(푸른 회색), 타고 있는 차의 테두리. */
+  vehicle: '#7fa6b5',
+  vehicleMine: '#f1ede0',
 };
 
 /** 지도에 함께 그릴 것(6단계): 지은 구조물, 감시탑 위에서 본 좀비와 살피는 반지름. */
@@ -50,6 +53,8 @@ export interface MapExtras {
   watch?: { x: number; z: number; r: number } | null;
   /** 들른 지역(10단계): 전체 지도에서 지역 이름 옆에 표시한다. */
   regions?: ReadonlySet<RegionId>;
+  /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
+  cars?: readonly { x: number; z: number; heading: number; length: number; width: number; mine: boolean }[];
 }
 
 /** 위험도 색(10단계): 낮음 → 매우 높음. 지역 이름 옆 작은 막대와 지도 목록이 같이 쓴다. */
@@ -172,6 +177,21 @@ export class MapPainter {
       ctx.closePath();
       if (st.broken) { ctx.strokeStyle = COLORS.wreck; ctx.lineWidth = 1.2 * dpr; ctx.stroke(); }
       else { ctx.fillStyle = COLORS.structure; ctx.fill(); }
+    }
+
+    // 차(11단계): 차체를 바라보는 쪽으로 돌려 그린다. 조금 키우고, 휴대폰 전체 지도처럼 1m가 1픽셀도 안 될 때도 알아보게
+    // 화면에서 가장 작은 크기(길이 12·폭 7 CSS 픽셀)를 둔다. 타고 있는 차는 위에 그리는 플레이어 화살촉보다 크게 해서
+    // 화살촉 둘레로 차와 밝은 테가 보이게 한다.
+    for (const c of extras.cars ?? []) {
+      const fx = Math.sin(c.heading), fz = Math.cos(c.heading);
+      const minL = c.mine ? (labels ? 12 : 10) : 6, minW = c.mine ? (labels ? 8 : 6.5) : 3.5;
+      const hl = Math.max((c.length / 2) * 1.4, (minL * dpr) / s), hw = Math.max((c.width / 2) * 1.4, (minW * dpr) / s);
+      const pts = [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]].map(([a, b]) => toScreen(c.x + fx * a + fz * b, c.z + fz * a - fx * b));
+      ctx.beginPath();
+      pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      ctx.closePath();
+      ctx.fillStyle = COLORS.vehicle; ctx.fill();
+      ctx.strokeStyle = c.mine ? COLORS.vehicleMine : '#1b1a14'; ctx.lineWidth = (c.mine ? 2 : 1) * dpr; ctx.stroke();
     }
 
     // 감시탑 위: 살피는 반지름(점선 고리)과 그 안의 좀비(붉은 점). 안개와 상관없이 보인다.

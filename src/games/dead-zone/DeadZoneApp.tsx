@@ -37,9 +37,9 @@ import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import {
-  applyRepair, batteryState, carAction, carHudOf, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, newPumps, newVehicles, pourCans, pourPlan,
+  applyRepair, batteryState, carAction, carHudOf, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, mapCars, newPumps, newVehicles, pourCans, pourPlan,
   pumpInto, pumpNear, repairOptions, sameCarHud, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid, wrecked,
-  type CarHud, type DriveEvent, type DriveInput, type DriveTouch, type Pump, type RepairKind, type Vehicle,
+  type CarHud, type DriveEvent, type DriveInput, type DriveTouch, type MapCar, type Pump, type RepairKind, type Vehicle,
 } from './vehicles';
 import type { VehicleTab } from './vehicleUi';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
@@ -1198,6 +1198,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let bangT = 0;
     /** 지도에 함께 그릴 것: 지은 구조물, 감시탑 위라면 살피는 반지름 안의 좀비. */
     let marks: { shelter: Shelter | null; version: number; list: NonNullable<MapExtras['structures']> } = { shelter: null, version: -1, list: [] };
+    const carMarks: MapCar[] = [];
+    const seenAt = (x: number, z: number) => run.current.exp.isExplored(x, z);
     const mapExtras = (p: Player): MapExtras => {
       const { shelter, horde } = run.current;
       // 구조물 표시는 쉘터가 바뀔 때만 다시 만든다.
@@ -1205,9 +1207,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         marks = { shelter, version: shelter.version, list: shelter.structures.map(s => ({ x: s.x, z: s.z, ...footprint(s.kind, s.rot), broken: s.hp <= 0 })) };
       }
       const structures = marks.list;
-      if (!p.perch) return { structures };
+      // 11단계: 찾은 차와 탄 차(같은 배열을 다시 채운다).
+      const cars = mapCars(run.current.vehicles, run.current.driving, seenAt, carMarks);
+      if (!p.perch) return { structures, cars };
       const r = BUILD.watchRadius;
-      return { structures, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
+      return { structures, cars, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
     };
     /** 구조물마다 "공격받고 있다"를 마지막으로 알린 게임 시각(같은 것을 거듭 알리지 않게). */
     const warnedAt = new Map<string, number>();
@@ -2772,8 +2776,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               const p = player.current, inside = run.current.indoors.active;
               if (inside) drawInterior(ctx, size, dpr, inside, run.current.exp, p, true);
               // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
-              else if (mapZoom === 'near') run.current.painter?.draw(ctx, size, dpr, p, MAP.nearRadius, p, true, { regions: regionsSeen.current });
-              else run.current.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, (WORLD_HALF + 4) * Math.SQRT2, p, true, { regions: regionsSeen.current });
+              else {
+                // 11단계: 찾은 차와 탄 차도 그린다.
+                const r = run.current, extras = { regions: regionsSeen.current, cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)) };
+                if (mapZoom === 'near') r.painter?.draw(ctx, size, dpr, p, MAP.nearRadius, p, true, extras);
+                else r.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, (WORLD_HALF + 4) * Math.SQRT2, p, true, extras);
+              }
             }}
               visited={visitedList} regions={regionList} searched={searched} total={SEARCHABLE_ALL}
               zoom={run.current.indoors.active ? null : mapZoom} onZoom={setMapZoom} onClose={() => setPanel(null)} />

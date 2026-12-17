@@ -654,3 +654,49 @@ test('세워 둔 차 위에는 쉘터 구조물을 짓지 못한다', () => {
   Object.assign(v, { x: spot.x + 30 });
   assert.equal(shelter.check('barricade', spot.x, spot.z, 0, { ...ctx, cars: G.vehicleGrid([v]) }).ok, true);
 });
+
+test('지도의 차: 밝혀진 땅의 차와 타고 있는 차만 그리고, 같은 배열을 다시 채운다', () => {
+  const list = G.newVehicles(1), first = list[0], second = list[1];
+  const seen = (x, z) => x === first.x && z === first.z;
+  const out = [];
+  const a = G.mapCars(list, null, seen, out);
+  assert.equal(a, out, '받은 배열을 채운다');
+  assert.equal(a.length, 1);
+  assert.deepEqual({ ...a[0] }, { x: first.x, z: first.z, heading: first.heading, length: G.VEHICLE_TYPES[first.type].length, width: G.VEHICLE_TYPES[first.type].width, mine: false });
+  const kept = a[0];
+  // 안개 속이어도 타고 있는 차는 그린다(밝은 테). 칸 객체는 다시 쓴다.
+  const b = G.mapCars(list, second, seen, out);
+  assert.equal(b.length, 2);
+  assert.equal(b[0], kept);
+  assert.equal(b.find(m => m.mine)?.x, second.x);
+  // 아무것도 안 보이면 비운다.
+  assert.equal(G.mapCars(list, null, () => false, out).length, 0);
+});
+
+test('차종의 역할: 세단은 연비·빠르기, SUV는 버티기, 픽업트럭은 짐과 들이받기', () => {
+  const t = G.VEHICLE_TYPES;
+  // 같은 조건(평지, 최고 속력에서 가속을 누른 채 300m)에서 쓴 연료. 시험 env의 월드 끝(500m) 안에서 잰다.
+  const perKm = k => {
+    const v = lone(k, { fuel: t[k].maxFuel, z: -400 });
+    while (v.speed < t[k].top * 0.95) G.driveStep(v, { ...G.NO_INPUT, throttle: true }, 1 / 60, env(), []);
+    const f0 = v.fuel, z0 = v.z;
+    for (let i = 0; i < 6000 && v.z - z0 < 300; i++) G.driveStep(v, { ...G.NO_INPUT, throttle: true }, 1 / 60, env(), []);
+    return f0 - v.fuel;
+  };
+  const fuel = Object.fromEntries(G.VEHICLE_KINDS.map(k => [k, perKm(k)]));
+  assert.ok(fuel.sedan < fuel.suv && fuel.suv < fuel.pickup, `연비 ${JSON.stringify(fuel)}`);
+  // 최고 속력으로 벽에 정면으로 부딪혀 잃는 내구도 비율: SUV가 가장 적다.
+  const crash = k => {
+    const s = t[k], v = lone(k, { speed: s.top, z: 6 - 0.15 - s.length / 2 - 0.2 });
+    const wall = new G.SolidGrid([{ kind: 'wall', x: 0, z: 6, w: 40, d: 0.3 }]);
+    const out = drive(v, {}, 1, env({ grid: wall }));
+    return out.filter(e => e.type === 'crash').reduce((a, e) => a + e.damage, 0) / s.maxDur;
+  };
+  const hurt = Object.fromEntries(G.VEHICLE_KINDS.map(k => [k, crash(k)]));
+  assert.ok(hurt.suv < hurt.pickup && hurt.pickup < hurt.sedan, `충돌 ${JSON.stringify(hurt)}`);
+  // 좀비가 두드려 다 부서질 때까지 맞는 횟수: SUV가 가장 많다.
+  const claws = k => t[k].maxDur / (G.ZOMBIE_TYPES.walker.damage * G.VEHICLE.clawMul);
+  assert.ok(claws('suv') > claws('pickup') && claws('pickup') > claws('sedan'));
+  // 짐칸·들이받는 힘은 픽업트럭이 가장 크다.
+  assert.ok(t.pickup.trunk > t.suv.trunk && t.pickup.ram > t.suv.ram && t.pickup.mass > t.suv.mass);
+});

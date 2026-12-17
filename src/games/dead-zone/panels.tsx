@@ -325,7 +325,7 @@ export function MapDialog({ draw, visited, regions, searched, total, zoom, onZoo
         <span>뒤진 곳 {searched} / {total}</span>
       </header>
       <div className="dz-map-body">
-        <canvas ref={canvas} className="dz-map-canvas" role="img" aria-label="지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳. 지역 이름 아래 막대는 위험도." />
+        <canvas ref={canvas} className="dz-map-canvas" role="img" aria-label="지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳, 푸른 회색 네모는 찾은 차(밝은 테는 타고 있는 차). 지역 이름 아래 막대는 위험도." />
         <div className="dz-map-side">
           {zoom && (
             <div className="dz-map-zoom" role="group" aria-label="지도 보기">
@@ -333,7 +333,7 @@ export function MapDialog({ draw, visited, regions, searched, total, zoom, onZoo
               <button type="button" aria-pressed={zoom === 'all'} onClick={() => onZoom('all')}>전체</button>
             </div>
           )}
-          <p className="dz-legend"><i data-k="loot" />뒤질 곳 <i data-k="empty" />비운 곳 <i data-k="me" />나</p>
+          <p className="dz-legend"><i data-k="loot" />뒤질 곳 <i data-k="empty" />비운 곳 <i data-k="car" />찾은 차 <i data-k="me" />나</p>
           <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
           <ul className="dz-regions">
             {REGIONS.map(r => (

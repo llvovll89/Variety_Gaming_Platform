@@ -669,6 +669,26 @@ export function carHudOf(v: Vehicle, low: boolean): CarHud {
 }
 export const sameCarHud = (a: CarHud | null, b: CarHud | null) => a === b || (!!a && !!b && (Object.keys(a) as (keyof CarHud)[]).every(k => a[k] === b[k]));
 
+/** 지도에 그릴 차 하나(11단계): 자리·방향·크기, 타고 있는 차인가. */
+export interface MapCar { x: number; z: number; heading: number; length: number; width: number; mine: boolean }
+
+/**
+ * 지도(미니맵·전체 지도)에 그릴 차. 밝혀진 땅(seen)에 있는 차와 타고 있는 차만 둔다. out을 받아 채우므로(같은 배열·같은 칸)
+ * 매 프레임 불러도 새로 만들지 않는다.
+ */
+export function mapCars(list: readonly Vehicle[], driving: Vehicle | null, seen: (x: number, z: number) => boolean, out: MapCar[] = []): MapCar[] {
+  let n = 0;
+  for (const v of list) {
+    const mine = v === driving;
+    if (!mine && !seen(v.x, v.z)) continue;
+    const s = specOf(v), m = out[n] ?? (out[n] = { x: 0, z: 0, heading: 0, length: 0, width: 0, mine: false });
+    m.x = v.x; m.z = v.z; m.heading = v.heading; m.length = s.length; m.width = s.width; m.mine = mine;
+    n++;
+  }
+  out.length = n;
+  return out;
+}
+
 
 // 아이템 이름(items.ts를 값으로 가져오면 표 전체가 따라오므로, 쓰는 것만 짧게 둔다).
 const NAMES: Partial<Record<ItemId, string>> = { scrap: '고철', parts: '부품', tape: '덕트 테이프', carBattery: '자동차 배터리' };
