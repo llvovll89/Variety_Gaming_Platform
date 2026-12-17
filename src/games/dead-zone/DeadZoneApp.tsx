@@ -1278,9 +1278,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       } else {
         const x = snap(ax), z = snap(az);
         const key = `${b.kind}:${x}:${z}:${b.rot}:${shelter.version}`;
+        // 미리 보기 검사와 실제로 놓을 때의 검사가 같은 것(세워 둔 차 포함)을 보게 한 곳에서 만든다.
+        const placeCtx = () => ({ grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies, cars: carGrids.all ?? vehicleGrid(run.current.vehicles) });
         if (key !== b.key || b.t > 0.25) {
           b.key = key; b.t = 0; b.at = { x, z };
-          const at = shelter.check(b.kind, x, z, b.rot, { grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies, cars: carGrids.all ?? vehicleGrid(run.current.vehicles) });
+          const at = shelter.check(b.kind, x, z, b.rot, placeCtx());
           const lack = missingItems(exp.bag, STRUCTURES[b.kind].cost);
           b.check = !at.ok ? at : lack.length ? { ok: false, reason: `재료가 모자란다 · ${costText(lack)}` } : at;
         }
@@ -1289,7 +1291,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         ui = { kind: b.kind, rot: b.rot, target: null, ok: b.check.ok, reason: b.check.ok ? '' : b.check.reason };
         if (b.place) {
           b.place = false;
-          const r = shelter.place(b.kind, x, z, b.rot, exp.bag, { grid, lootables: [...exp.lootables, ...exp.drops, BED_CLEAR], bodies });
+          const r = shelter.place(b.kind, x, z, b.rot, exp.bag, placeCtx());
           if (!r.ok) {
             if (!denyT) { pushFeed(r.reason, 'warn'); sound.play('deny'); denyT = 0.6; }
           } else {
