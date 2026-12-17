@@ -13,6 +13,7 @@ import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './reg
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
+import { exportVehicles, importVehicles, newPumps, newVehicles, PUMP_IDS, PUMP_SPAWNS, settle, VEHICLE_IDS, VEHICLE_KINDS, VEHICLE_SPAWNS, VEHICLE_TYPES, type Pump, type Vehicle } from './vehicles';
 import type { World } from './world';
 import { ZOMBIE_KINDS, ZOMBIE_TYPES } from './zombies';
 import { zoneAt } from './zones';
@@ -34,10 +35,12 @@ import { zoneAt } from './zones';
  *     건물 안의 뒤질 곳은 바깥 것과 같은 containers에 ID로 적고, 건물 안에 떨어진 것은 drops에 실내 좌표로 적는다).
  * 6 = 10단계(월드가 ±150m로 넓어졌다: 밝힌 지도 격자를 새 크기로 옮기고, 들른 지역(world.regions)을 적는다. 방호복
  *     감염자(armored). 새 건물 일곱 채는 같은 indoor 칸에 적는다).
+ * 7 = 11단계(차: 차마다 자리·방향·연료·내구도·배터리·잠금·엔진 고장·깨진 창·시동·트렁크, 주유기마다 남은 휘발유, 타고 있는 차.
+ *     타고 있으면 player.x·z는 그 차 가운데다).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -116,6 +119,36 @@ const structure = z.object({
 }).refine(s => Object.hasOwn(STRUCTURES, s.kind) && s.hp <= STRUCTURES[s.kind].maxHp, '내구도가 최대치를 넘는다')
   .refine(s => Object.hasOwn(STRUCTURES, s.kind) && (STRUCTURES[s.kind].slots ? s.items?.length === STRUCTURES[s.kind].slots : s.items === null), '창고 칸이 맞지 않는다');
 
+/**
+ * 차(11단계). 차 ID는 월드에 세워 둔 차(VEHICLE_SPAWNS)여야 하고 차종도 같아야 한다. 연료·내구도는 그 차종의 최대치까지,
+ * 트렁크 칸 수는 차종과 같아야 한다. 주유기도 ID와 최대치를 본다. 타고 있는 차는 목록에 있어야 한다.
+ */
+const vehicleId = z.string().refine(id => VEHICLE_IDS.includes(id), '알 수 없는 차');
+const savedVehicle = z.object({
+  id: vehicleId,
+  type: z.enum(VEHICLE_KINDS),
+  x: coord, z: coord, heading: finite,
+  fuel: z.number().min(0).max(1000),
+  dur: z.number().min(0).max(10000),
+  battery: z.number().min(0).max(100),
+  lock: itemId.nullable(),
+  parts: z.number().int().min(0).max(20),
+  glass: z.boolean(),
+  engine: z.enum(['off', 'running']),
+  /** 트렁크 칸(끝의 빈 칸은 적지 않는다). */
+  trunk: z.array(slot).max(40),
+}).refine(v => {
+  const spawn = VEHICLE_SPAWNS.find(sp => sp.id === v.id), spec = Object.hasOwn(VEHICLE_TYPES, v.type) ? VEHICLE_TYPES[v.type] : null;
+  return !!spawn && !!spec && spawn.type === v.type && v.fuel <= spec.maxFuel && v.dur <= spec.maxDur && v.trunk.length <= spec.trunk;
+}, '차 상태가 차종과 맞지 않는다');
+const vehiclesSchema = z.object({
+  list: z.array(savedVehicle).max(VEHICLE_IDS.length).refine(list => new Set(list.map(v => v.id)).size === list.length, '차가 겹친다'),
+  pumps: z.array(z.object({ id: z.string().refine(id => PUMP_IDS.includes(id), '알 수 없는 주유기'), fuel: z.number().min(0).max(1000) }))
+    .max(PUMP_IDS.length)
+    .refine(list => new Set(list.map(p => p.id)).size === list.length && list.every(p => p.fuel <= (PUMP_SPAWNS.find(sp => sp.id === p.id)?.max ?? 0)), '주유기가 맞지 않는다'),
+  driving: vehicleId.nullable(),
+}).refine(v => !v.driving || v.list.some(x => x.id === v.driving), '타고 있는 차가 목록에 없다');
+
 /** 게임 시계(분). 1억 분이면 약 19만 일이라 넉넉하다. */
 const clockValue = z.number().min(0).max(1e8);
 const count = z.number().int().min(0).max(1e6);
@@ -179,7 +212,10 @@ export const saveSchema = z.object({
   }),
   /** 건물 안(9단계). player.x·z는 늘 바깥 자리다(건물 안이면 그 건물 문 앞). */
   indoor: indoorSchema,
+  /** 차와 주유기(11단계). */
+  vehicles: vehiclesSchema,
 }).refine(s => s.horde.zombies.every(fitsHealth), '좀비 체력이 최대치를 넘는다')
+  .refine(s => !s.vehicles.driving || (!s.indoor.inside && !s.sleep), '차에 탄 채로 건물 안이거나 자고 있다')
   .refine(s => {
     const ids = [...s.horde.zombies.map(zz => zz.id), ...s.indoor.buildings.flatMap(b => b.zombies.map(zz => zz.id))];
     return new Set(ids).size === ids.length;
@@ -226,7 +262,32 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const explored = typeof world.explored === 'string' && /^[0-9a-f]+$/.test(world.explored) ? remapExplored(world.explored, TOWN_HALF, WORLD_HALF) : '';
     return { ...old, version: 6, world: { ...world, explored, regions: [] } };
   },
+  // 6 → 7(11단계): 10단계에는 탈 수 있는 차가 없었다. 판 시드로 처음 차들(트렁크까지)과 가득 찬 주유기를 둔다. 걸어 다니고 있다.
+  // 잠긴 차의 열쇠는 11단계에서 경관 사물함·당직 책상에 늘 들어가게 했다. 이미 뒤진 사물함은 다시 굴리지 않으므로 그 안에 열쇠를 넣어 둔다.
+  6: old => {
+    const seed = typeof old.seed === 'number' && Number.isInteger(old.seed) ? old.seed >>> 0 : 0;
+    return { ...old, version: 7, world: addCarKeys(old.world), vehicles: exportVehicles(newVehicles(seed), newPumps(), null) };
+  },
 };
+
+/** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */
+const CAR_KEY_SPOTS: readonly { id: string; item: 'patrolKey' | 'truckKey' }[] = [{ id: 'police-locker', item: 'patrolKey' }, { id: 'bar-duty', item: 'truckKey' }];
+
+/** v6 세이브의 이미 굴린(뒤진) 열쇠 자리에 열쇠를 넣는다. 아직 안 굴린 곳은 열 때 굴리며 들어간다. 모양이 이상하면 그대로 둔다(검사가 거른다). */
+function addCarKeys(world: unknown): unknown {
+  if (!world || typeof world !== 'object' || !Array.isArray((world as { containers?: unknown }).containers)) return world;
+  const w = world as { containers: unknown[] };
+  const containers = w.containers.map(c => {
+    if (!c || typeof c !== 'object') return c;
+    const box = c as { id?: unknown; status?: unknown; items?: unknown };
+    const spot = CAR_KEY_SPOTS.find(k => k.id === box.id);
+    if (!spot || (box.status === 'closed' && box.items === null)) return c;
+    const items = Array.isArray(box.items) ? box.items : [];
+    if (items.some(it => (it as { item?: unknown } | null)?.item === spot.item)) return c;
+    return { ...box, status: box.status === 'empty' ? 'open' : box.status, items: [...items, { item: spot.item, n: 1 }] };
+  });
+  return { ...w, containers };
+}
 
 /**
  * 읽은 결과. future: 이 게임보다 새 버전이 만든 것(덮어쓰면 잃으므로 저장을 막는다).
@@ -287,6 +348,10 @@ export interface RunSnapshot {
   raids: NightRaids;
   /** 건물 안(9단계). */
   indoors: Indoors;
+  /** 차·주유기·타고 있는 차(11단계, RestoredRun과 같은 이름). 없으면 처음 차들을 적는다(차를 모르는 옛 시험이 부를 때). */
+  vehicles?: readonly Vehicle[];
+  pumps?: readonly Pump[];
+  driving?: Vehicle | null;
 }
 
 /** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
@@ -312,6 +377,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     horde: s.horde.exportState(),
     shelter: s.shelter.exportState(),
     indoor,
+    vehicles: exportVehicles(s.vehicles ?? newVehicles(s.seed), s.pumps ?? newPumps(), s.indoors.active ? null : s.driving ?? null),
   };
 }
 
@@ -331,6 +397,10 @@ export interface RestoredRun {
   sleepUntil: number | null;
   raids: NightRaids;
   indoors: Indoors;
+  /** 11단계: 차·주유기·타고 있는 차. */
+  vehicles: Vehicle[];
+  pumps: Pump[];
+  driving: Vehicle | null;
 }
 
 /** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
@@ -369,7 +439,15 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   indoors.importState(data.indoor, p);
   indoors.link(exp);
   if (indoors.active) p.asleep = false;
-  return { seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], clock: data.time.clock, sleepUntil: indoors.active ? null : sleepUntil, raids, indoors };
+  // 차(11단계): 물체 속에 있으면 밖으로 민다. 타고 있었으면 그 차 가운데에 앉는다(깨어 있다).
+  const cars = importVehicles(data.vehicles, data.seed);
+  for (const v of cars.list) settle(v, grid, shelter.zombieGrid, world.half);
+  const driving = indoors.active ? null : cars.driving;
+  if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
+  return {
+    seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions],
+    clock: data.time.clock, sleepUntil: indoors.active || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving,
+  };
 }
 
 /**

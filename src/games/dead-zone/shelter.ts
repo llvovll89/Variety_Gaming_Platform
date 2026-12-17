@@ -100,6 +100,8 @@ export interface PlaceContext {
   lootables: readonly Reachable[];
   /** 서 있는 몸(플레이어와 살아 있는 좀비). 그 위에는 짓지 않는다. */
   bodies: readonly { x: number; z: number; r: number }[];
+  /** 세워 둔 차(11단계). 차 위에는 짓지 않는다(차와 구조물이 겹치면 차를 몰 때 벽을 뚫거나 몸이 낀다). */
+  cars?: SolidGrid | null;
 }
 
 export type PlaceCheck = { ok: true } | { ok: false; reason: string };
@@ -268,6 +270,9 @@ export class Shelter {
     for (const s of ctx.grid.near(x, z, Math.max(w, d) / 2 + 1)) {
       const sw = s.r !== undefined ? s.r * 2 : s.w ?? 0, sd = s.r !== undefined ? s.r * 2 : s.d ?? 0;
       if (overlaps(x, z, w, d, s.x, s.z, sw, sd, BUILD.joint)) return { ok: false, reason: '다른 물체와 겹친다' };
+    }
+    for (const c of ctx.cars?.near(x, z, Math.max(w, d) / 2 + 1.2) ?? []) {
+      if (c.r !== undefined && circleInBox(c.x, c.z, c.r, x, z, w, d)) return { ok: false, reason: '차가 있다 · 차를 옮기고 짓자' };
     }
     for (const b of ctx.bodies) if (circleInBox(b.x, b.z, b.r, x, z, w, d)) return { ok: false, reason: '누가 서 있다 · 비켜 서야 한다' };
     return { ok: true };

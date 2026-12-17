@@ -198,7 +198,7 @@ test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outda
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
   assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4', '5'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안), 10단계: 5 → 6(넓은 월드·지역)');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4', '5', '6'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안), 10단계: 5 → 6(넓은 월드·지역), 11단계: 6 → 7(차)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);

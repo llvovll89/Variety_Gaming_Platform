@@ -51,8 +51,7 @@ export interface ItemInfo {
   /** 탄약(8단계): 이 탄을 쓰는 총. 가방에 든 수가 남은 예비 탄이다. */
   ammoFor?: GunId;
   /**
-   * 연료(10단계, 리터). 차량을 고치는 단계를 위해 데이터만 둔다. 지금은 아무것도 이 값을 쓰지 않고, 쓰는 동작(use)도
-   * 없어서 가방에서 "쓰기"가 뜨지 않는다. 설명에도 지금은 쓸 데가 없다고 적는다(fuel.ts).
+   * 연료(10단계, 리터). 11단계부터 차에 붓는다(vehicles.ts의 pourCans). 가방에서 바로 쓰지 않으므로 쓰는 동작(use)은 없다.
    */
   fuel?: number;
 }
@@ -102,7 +101,7 @@ export const ITEMS = {
   policeVest: { name: '방탄조끼', category: 'armor', rarity: 'rare', stack: 1, desc: '경찰용 방탄·방검 조끼. 물리고 할퀴는 것을 꽤 막아 준다.', equip: { slot: 'armor', armor: 0.4 } },
   combatVest: { name: '군용 방탄복', category: 'armor', rarity: 'rare', stack: 1, desc: '판을 넣은 군용 방탄복. 무겁지만 가장 단단하다.', equip: { slot: 'armor', armor: 0.5 } },
   hazmatSuit: { name: '화학 보호복', category: 'armor', rarity: 'rare', stack: 1, desc: '연구시설의 두꺼운 고무 보호복. 이빨이 잘 들어가지 않는다.', equip: { slot: 'armor', armor: 0.35 } },
-  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 지금은 쓸 데가 없다. 언젠가 차를 고치면 필요하다.', fuel: 10 },
+  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 차 옆에서 T(휴대폰은 차량 버튼)로 차량 메뉴의 주유를 열어 붓는다. 부으면 빈 통이 남는다.', fuel: 10 },
   cellKey: { name: '유치장 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"유치장 2호"라고 새긴 묵직한 열쇠. 남쪽 경찰서 것이다.', keep: true },
   armoryKey: { name: '무기고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 무기 보관실 열쇠. 반장의 열쇠고리에 달려 있었다.', keep: true },
   dispensaryKey: { name: '약제실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"약제실 — 수간호사"라고 적힌 꼬리표가 달린 열쇠. 북쪽 병원 것이다.', keep: true },
@@ -111,6 +110,11 @@ export const ITEMS = {
   armsKey: { name: '군 무기고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '탄약고 표지가 찍힌 두꺼운 열쇠. 군사시설 무기 보관실 것이다.', keep: true },
   labCard: { name: '연구소 출입 카드', category: 'special', rarity: 'rare', stack: 1, desc: '"보관실 — 3등급 이상"이라고 찍힌 출입 카드. 군이 연구시설에서 거둬 온 것이다.', keep: true },
   controlCard: { name: '통제실 카드', category: 'special', rarity: 'rare', stack: 1, desc: '연구원 사진이 붙은 통제실 출입 카드. 모서리에 피가 말라붙어 있다.', keep: true },
+  // ── 11단계: 차. 빈 연료통은 주유소 주유기에서 다시 채운다. 자동차 배터리는 방전된 차에 갈아 끼운다(렌치가 있어야 한다).
+  emptyCan: { name: '빈 연료통', category: 'material', rarity: 'common', stack: 1, desc: '바닥에 휘발유 냄새만 남은 철제 연료통. 주유소 주유기 앞에서 F로 10L를 채울 수 있다.' },
+  carBattery: { name: '자동차 배터리', category: 'material', rarity: 'uncommon', stack: 1, desc: '아직 힘이 남은 12V 자동차 배터리. 방전된 차에 갈아 끼우면 시동이 걸린다. 렌치가 있어야 한다.' },
+  patrolKey: { name: '순찰차 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 로고가 찍힌 차 열쇠. 경찰서 앞 주차장의 순찰 SUV 것이다.', keep: true },
+  truckKey: { name: '군용 픽업 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '군번 줄에 매단 차 열쇠. 군사시설 연병장의 픽업트럭 것이다.', keep: true },
 } satisfies Record<string, ItemInfo>;
 
 export type ItemId = keyof typeof ITEMS;

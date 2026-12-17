@@ -211,7 +211,7 @@ export const REGION_DEFS: BuildingDef[] = [
       L('police-desk-b', 'desk', '형사과 책상', 2.4, 3.0, 1.4, 0.8, SOUTH, 'policeDesk'),
       L('police-desk-c', 'desk', '형사과 책상', 5.6, 3.0, 1.4, 0.8, SOUTH, 'policeDesk'),
       L('police-cabinet', 'cabinet', '서류 캐비닛', 7.67, -0.2, 0.5, 1.0, WEST, 'policeEvidence'),
-      L('police-locker', 'locker', '경관 사물함', -1.6, 0.0, 0.5, 1.0, EAST, 'locker'),
+      L('police-locker', 'locker', '경관 사물함', -1.6, 0.0, 0.5, 1.0, EAST, 'locker', { guaranteed: [{ item: 'patrolKey', n: 1 }] }),
       L('police-evidence-a', 'shelf', '증거물 선반', 1.0, -5.57, 2.4, 0.7, SOUTH, 'policeEvidence'),
       L('police-evidence-b', 'cabinet', '증거물 보관함', 3.6, -3.4, 0.5, 1.4, WEST, 'policeEvidence'),
       L('police-gunrack', 'gunrack', '총기 거치대', 6.0, -5.62, 2.2, 0.6, SOUTH, 'policeArmory', { guaranteed: [{ item: 'pistol', n: 1 }, { item: 'ammo9', n: 12 }] }),
@@ -331,7 +331,7 @@ export const REGION_DEFS: BuildingDef[] = [
       F('racking', 9.57, 4.0, 0.7, 3.4, WEST), F('drums', 3.0, 6.2, 0.9, 0.9), F('palletStack', 6.4, 5.4, 1.3, 1.2, SOUTH, { solid: false }),
     ],
     loot: [
-      L('bar-duty', 'desk', '당직 책상', 1.5, 4.4, 0.7, 1.6, WEST, 'barracks'),
+      L('bar-duty', 'desk', '당직 책상', 1.5, 4.4, 0.7, 1.6, WEST, 'barracks', { guaranteed: [{ item: 'truckKey', n: 1 }] }),
       L('bar-locker-a', 'footlocker', '관물대 함', -8.6, -5.5, 0.6, 1.0, EAST, 'barracks'),
       L('bar-locker-b', 'footlocker', '관물대 함', -8.6, -2.0, 0.6, 1.0, EAST, 'barracks'),
       L('bar-locker-c', 'footlocker', '관물대 함', -3.4, -5.5, 0.6, 1.0, WEST, 'barracks', { guaranteed: [{ item: 'commandKey', n: 1 }] }),

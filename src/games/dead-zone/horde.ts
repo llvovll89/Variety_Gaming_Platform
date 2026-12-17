@@ -1,5 +1,5 @@
 import { HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
-import { resolveSolids, type Player, type SolidGrid } from './engine';
+import { resolveSolids, type Hull, type Player, type SolidGrid } from './engine';
 import { damageAt, rayHits, type GunSpec } from './guns';
 import type { Stack } from './items';
 import { rollTable } from './loot';
@@ -124,7 +124,9 @@ export type HordeEvent =
   /** 쓰러진 좀비가 무언가를 떨어뜨렸다(걸을 수 있는 자리로 옮긴 위치). */
   | { type: 'drop'; z: Zombie; x: number; zz: number; items: Stack[] }
   /** 좀비가 구조물을 쳤다(6단계). destroyed면 그 한 대로 부서졌다. (x, zz)는 맞은 자리. */
-  | { type: 'structureHit'; z: Zombie; id: string; x: number; zz: number; hp: number; destroyed: boolean };
+  | { type: 'structureHit'; z: Zombie; id: string; x: number; zz: number; hp: number; destroyed: boolean }
+  /** 플레이어가 탄 차를 할퀴었다(11단계). 차 내구도는 화면이 깎는다(damage는 좀비 공격력). */
+  | { type: 'vehicleHit'; z: Zombie; damage: number };
 
 /**
  * 좀비 무리가 쉘터 구조물을 대하는 창구(6단계). shelter.ts의 Shelter가 이 모양을 갖는다(무리는 쉘터를 모른다).
@@ -169,6 +171,12 @@ export class Horde {
   killSink: { kills: number } | null = null;
   /** 9단계: 모자란 수를 채우는가(건물 안의 무리는 처음 세운 것뿐이라 채우지 않는다). */
   private readonly refills: boolean;
+  /** 11단계: 좀비를 막는 차체의 격자(화면이 차가 움직일 때만 새로 넣는다). */
+  vehicles: SolidGrid | null = null;
+  /**
+   * 11단계: 플레이어가 탄 차의 차체. 있으면 좀비는 차체를 노려 할퀴고(vehicleHit), 플레이어를 밀지도 다치게 하지도 않는다.
+   */
+  hull: Hull | null = null;
 
   /** opts(9단계): respawn이 false면 채우지 않는다, firstId는 첫 좀비 ID(건물마다 겹치지 않게). */
   constructor(readonly world: World, readonly grid: SolidGrid, readonly nav: NavGrid, seed = 1, opts: { respawn?: boolean; firstId?: number } = {}) {
@@ -286,7 +294,7 @@ export class Horde {
   update(dt: number, player: Player, out: HordeEvent[]) {
     const host = this.host;
     this.at.x = player.x; this.at.z = player.z;
-    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night };
+    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night, vehicles: this.vehicles, hull: this.hull };
     for (const z of this.zombies) {
       const far = Math.hypot(z.x - player.x, z.z - player.z) > HORDE.activeDist;
       z.sleep += dt;
@@ -351,8 +359,10 @@ export class Horde {
     else if (e.type === 'swing') out.push({ type: 'zombieSwing', z });
     else if (e.type === 'strike') {
       const type = ZOMBIE_TYPES[z.kind];
+      // 11단계: 차에 탔으면 차를 할퀸다(문을 두드린다). 플레이어는 다치지 않는다.
+      if (this.hull) out.push(e.hit && !player.dead ? { type: 'vehicleHit', z, damage: type.damage } : { type: 'zombieMiss', z });
       // 감시탑 위에 서 있으면 손이 닿지 않는다(6단계).
-      if (e.hit && !player.perch && hurtPlayer(player, type.damage, z.x, z.z, type.name)) out.push({ type: 'playerHit', z, damage: type.damage, killed: player.dead });
+      else if (e.hit && !player.perch && hurtPlayer(player, type.damage, z.x, z.z, type.name)) out.push({ type: 'playerHit', z, damage: type.damage, killed: player.dead });
       else out.push({ type: 'zombieMiss', z });
     } else if (e.type === 'bash') {
       // 구조물을 쳤다: 내구도를 깎고, 부수는 소리가 둘레 좀비를 부른다.
@@ -366,8 +376,8 @@ export class Horde {
   private separate(player: Player) {
     const zg = this.host?.zombieGrid ?? null, pg = this.host?.playerGrid ?? null;
     // 감시탑 위의 플레이어는 밀지도 밀리지도 않는다(탑 한가운데 서 있다).
-    // 건물 안에 들어간 플레이어(9단계, hidden)는 바깥 무리가 밀지도 밀리지도 않는다.
-    const grounded = !player.dead && !player.perch && !player.hidden;
+    // 건물 안에 들어간 플레이어(9단계, hidden)는 바깥 무리가 밀지도 밀리지도 않는다. 차에 탔으면(11단계) 차체가 막는다.
+    const grounded = !player.dead && !player.perch && !player.hidden && !this.hull;
     const alive = this.zombies.filter(z => z.state !== 'dead');
     for (let i = 0; i < alive.length; i++) {
       const a = alive[i], ra = ZOMBIE_TYPES[a.kind].radius;
@@ -386,8 +396,8 @@ export class Horde {
         player.x += nx * push * 0.3; player.z += nz * push * 0.3;
       }
     }
-    for (const z of alive) resolveSolids(z, ZOMBIE_TYPES[z.kind].radius, this.grid, this.world.half, zg);
-    if (!player.perch && !player.hidden) resolveSolids(player, PLAYER.radius, this.grid, this.world.half, pg);
+    for (const z of alive) resolveSolids(z, ZOMBIE_TYPES[z.kind].radius, this.grid, this.world.half, zg, this.vehicles);
+    if (!player.perch && !player.hidden && !this.hull) resolveSolids(player, PLAYER.radius, this.grid, this.world.half, pg, this.vehicles);
   }
 
   /**
@@ -485,6 +495,19 @@ export class Horde {
       if (killed) this.onKill(z, out);
     }
     return { traces, hits: sum.size };
+  }
+
+  /**
+   * 차에 치였다(11단계). 어느 좀비를 얼마나 세게 쳤는지는 차(vehicles.ts의 driveStep)가 정하고, 여기서는 칼·총과
+   * 같은 길로 피해·밀림·비틀거림을 주고 쓰러뜨렸으면 센다(떨어뜨리는 것도 같다). 쓰러뜨렸으면 true.
+   */
+  ram(z: Zombie, damage: number, fromX: number, fromZ: number, knockback: number, out: HordeEvent[]): boolean {
+    if (z.state === 'dead') return false;
+    const killed = hitZombie(z, damage, fromX, fromZ, knockback, 1.6);
+    z.lastSeen = { x: fromX, z: fromZ }; z.unseen = 0;
+    out.push({ type: 'zombieHit', z, damage, killed });
+    if (killed) this.onKill(z, out);
+    return killed;
   }
 
   /** 쓰러뜨렸다: 센다, 이따금 무언가를 떨어뜨린다. */

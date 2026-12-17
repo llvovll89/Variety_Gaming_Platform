@@ -330,6 +330,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-legend i { display: inline-block; width: 9px; height: 9px; margin-right: -5px; border-radius: 50%; }
 .dz-legend i[data-k='loot'] { background: #e7b552; }
 .dz-legend i[data-k='empty'] { border: 1.5px solid #7c7a72; }
+.dz-legend i[data-k='car'] { width: 12px; height: 7px; border-radius: 1px; background: #7fa6b5; }
 .dz-legend i[data-k='me'] { width: 0; height: 0; border-radius: 0; border-left: 9px solid #f1ede0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
 .dz-zones { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #e4e1d6; }
 .dz-zones li { display: flex; align-items: center; gap: 6px; }
@@ -704,3 +705,108 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-watch { left: 8px; max-width: calc(100% - 132px); }
 }
 @media (prefers-reduced-motion: reduce) { .dz-qslot[data-flash] { animation: none; } .dz-ammo-note { animation: none !important; } }
+
+/* ── 11단계: 차. 탄 동안의 계기판(아래 가운데, 휴대폰은 운전 버튼 위), 휴대폰 운전 버튼, 차량 메뉴(트렁크·상태와 수리·주유). */
+.dz-carhud { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 14px; width: min(440px, calc(100% - 24px)); padding: 10px 14px 10px 12px; border: 1px solid var(--dz-line); border-left: 3px solid var(--dz-accent); border-radius: 3px; background: var(--dz-panel); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none; }
+.dz-carhud-speed { display: grid; grid-template-columns: auto auto; align-items: end; column-gap: 8px; row-gap: 3px; min-width: 96px; margin: 0; }
+.dz-carhud-speed b { grid-row: 1 / 3; min-width: 2.2ch; color: var(--dz-ink); font-size: 38px; font-weight: 800; line-height: .9; text-align: right; font-variant-numeric: tabular-nums; }
+.dz-carhud-speed small { color: var(--dz-muted); font-size: 11px; }
+.dz-carhud-speed em { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 2px; background: rgba(228, 225, 214, .1); color: var(--dz-ink); font-size: 13px; font-style: normal; font-weight: 800; }
+.dz-carhud-speed em[data-gear='D'] { background: var(--dz-accent); color: #1b1a14; }
+.dz-carhud-speed em[data-gear='R'] { background: var(--dz-danger); color: #f3e9e3; }
+.dz-carhud-bars { display: grid; gap: 4px; min-width: 0; }
+.dz-carhud-name { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--dz-ink); font-size: 12px; font-weight: 700; }
+.dz-carhud-name svg { color: var(--dz-accent); }
+.dz-carhud-name small { margin-left: auto; color: var(--dz-muted); font-weight: 600; }
+.dz-carhud-name small[data-engine='running'] { color: var(--dz-stamina); }
+.dz-carhud-name small[data-engine='cranking'] { color: var(--dz-accent); }
+.dz-carhud-bar { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 6px; color: #cfcab9; font-size: 11px; font-variant-numeric: tabular-nums; }
+.dz-carhud-bar svg { color: #b9b29d; }
+.dz-carhud-bar i { height: 5px; background: rgba(228, 225, 214, .14); }
+.dz-carhud-bar i b { display: block; height: 100%; background: var(--dz-stamina); transition: width .2s linear; }
+.dz-carhud-bar[data-tone='warn'] i b { background: var(--dz-accent); }
+.dz-carhud-bar[data-tone='warn'] span { color: #f0d39a; }
+.dz-carhud-bar[data-tone='danger'] i b { background: #e0644a; }
+.dz-carhud-bar[data-tone='danger'] span { color: #f2b9a8; }
+.dz-carhud-bar[data-blink] svg { color: #e0644a; animation: dz-need 1.1s ease-in-out infinite; }
+.dz-carhud-chips { display: flex; gap: 6px; margin: 0; font-size: 11px; }
+.dz-carhud-chips span, .dz-car-chips span { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 2px; background: rgba(228, 225, 214, .08); color: #cfcab9; }
+.dz-carhud-chips [data-tone='warn'], .dz-car-chips [data-tone='warn'] { color: #f0d39a; }
+.dz-carhud-chips [data-tone='danger'], .dz-car-chips [data-tone='danger'] { background: rgba(194, 84, 61, .25); color: #f2b9a8; }
+.dz-carhud-keys { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0 0; padding-top: 6px; border-top: 1px solid rgba(228, 225, 214, .08); color: var(--dz-muted); font-size: 11px; }
+.dz-carhud-keys kbd { min-width: 18px; margin-right: 3px; padding: 1px 4px; border-radius: 2px; background: rgba(228, 225, 214, .12); color: var(--dz-ink); font: 700 10px/1.4 Pretendard, system-ui, sans-serif; text-align: center; }
+/* 휴대폰: 운전 버튼(아래 약 170px) 위에 띄운다. 가로 화면은 높이가 모자라 두 버튼 묶음 사이 아래에 작게. */
+.dz-carhud[data-coarse] { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 178px); }
+
+.dz-drive { position: absolute; inset: auto 0 0 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 max(16px, env(safe-area-inset-right)) max(22px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); pointer-events: none; }
+.dz-drive button { display: grid; place-items: center; gap: 2px; border: 1px solid var(--dz-line); background: var(--dz-panel); color: var(--dz-ink); font-size: 12px; font-weight: 700; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.dz-drive button[aria-pressed='true'] { border-color: transparent; background: var(--dz-accent); color: #1b1a14; }
+.dz-drive-steer { display: flex; gap: 8px; }
+.dz-drive-steer button { width: 68px; height: 84px; border-radius: 4px; }
+.dz-drive-right { display: grid; justify-items: end; gap: 8px; }
+.dz-drive-row { display: flex; align-items: flex-end; gap: 6px; }
+.dz-drive-small { width: 56px; height: 44px; border-radius: 3px; font-size: 11px !important; }
+.dz-drive-small[data-on] { border-color: rgba(157, 184, 111, .7); color: #cfe0ad; }
+.dz-drive-small[data-dim] { opacity: .5; }
+.dz-pedal { border-radius: 4px; }
+.dz-pedal small { font-size: 10px; font-weight: 600; }
+.dz-pedal[data-kind='reverse'] { width: 52px; height: 60px; font-size: 18px !important; }
+.dz-pedal[data-kind='brake'] { width: 64px; height: 72px; border-color: rgba(194, 84, 61, .7) !important; background: rgba(60, 22, 16, .72) !important; }
+.dz-pedal[data-kind='brake'][aria-pressed='true'] { background: var(--dz-danger) !important; color: #f3e9e3; }
+.dz-pedal[data-kind='throttle'] { width: 84px; height: 112px; border: 2px solid rgba(217, 164, 65, .8) !important; background: rgba(40, 34, 18, .78) !important; font-size: 15px !important; }
+.dz-pedal[data-kind='throttle'][aria-pressed='true'] { background: var(--dz-accent) !important; color: #1b1a14; }
+@media (max-width: 400px) {
+  .dz-drive-steer button { width: 56px; height: 76px; }
+  .dz-drive-small { width: 50px; }
+  .dz-pedal[data-kind='reverse'] { width: 46px; }
+  .dz-pedal[data-kind='brake'] { width: 56px; }
+  .dz-pedal[data-kind='throttle'] { width: 72px; height: 104px; }
+  .dz-carhud[data-coarse] { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 170px); }
+}
+@media (max-height: 520px) {
+  .dz-drive { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .dz-drive-steer button { height: 72px; }
+  .dz-pedal[data-kind='throttle'] { height: 96px; }
+  .dz-carhud[data-coarse] { bottom: max(10px, env(safe-area-inset-bottom)); width: min(330px, calc(100% - 400px)); padding: 6px 10px; }
+  .dz-carhud[data-coarse] .dz-carhud-speed b { font-size: 28px; }
+}
+
+.dz-car h2 small { margin-left: 8px; color: var(--dz-muted); font-size: 13px; font-weight: 500; }
+.dz-car-status { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-bottom: 12px; }
+.dz-car-gauge { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12px; }
+.dz-car-gauge span { color: var(--dz-muted); }
+.dz-car-gauge i { height: 6px; background: rgba(228, 225, 214, .12); }
+.dz-car-gauge i b { display: block; height: 100%; background: var(--dz-stamina); }
+.dz-car-gauge[data-tone='warn'] i b { background: var(--dz-accent); }
+.dz-car-gauge[data-tone='danger'] i b { background: #e0644a; }
+.dz-car-gauge em { color: var(--dz-ink); font-style: normal; font-variant-numeric: tabular-nums; }
+.dz-car-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; font-size: 12px; }
+.dz-car-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--dz-line); }
+.dz-car-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-bottom: -1px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--dz-muted); font-size: 13px; font-weight: 700; }
+.dz-car-tabs button[aria-selected='true'] { border-bottom-color: var(--dz-accent); color: var(--dz-ink); }
+.dz-car-repairs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dz-car-repairs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .1); border-left: 2px solid rgba(228, 225, 214, .2); background: rgba(228, 225, 214, .03); }
+.dz-car-repairs li[data-ok] { border-left-color: var(--dz-accent); }
+.dz-car-repairs p { margin: 0; }
+.dz-car-repairs b { font-size: 14px; }
+.dz-car-repairs small { display: block; color: var(--dz-muted); font-size: 12px; }
+.dz-car-repairs button { grid-column: 2; grid-row: 1 / 3; min-height: 40px; padding: 0 16px; }
+.dz-car-result { margin: 6px 0; color: #cfcab9; font-size: 12px; line-height: 1.5; }
+.dz-car-note { margin: 10px 0 0; color: var(--dz-muted); font-size: 12px; }
+.dz-car-fuel { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dz-car-fuel section { padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .1); background: rgba(228, 225, 214, .03); }
+.dz-car-fuel h3 { margin: 0 0 8px; font-size: 13px; }
+.dz-car-fuel h3 small { margin-left: 6px; color: var(--dz-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.dz-car-fuel .dz-primary, .dz-car-actions button { min-height: 40px; padding: 0 14px; }
+.dz-car-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.dz-qty { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--dz-line); border-radius: 2px; }
+.dz-qty button, .dz-item-actions .dz-qty button { flex: none; width: 40px; min-height: 40px; padding: 0; border: 0; background: transparent; font-size: 18px; font-weight: 700; }
+.dz-qty output { min-width: 52px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.dz-qty output small { margin-left: 1px; color: var(--dz-muted); font-weight: 500; }
+@media (max-width: 640px) {
+  .dz-car-status, .dz-car-fuel { grid-template-columns: 1fr; }
+  .dz-car-tabs button { flex: 1; justify-content: center; padding: 0 6px; font-size: 12px; }
+  .dz-car-repairs li { grid-template-columns: 1fr; }
+  .dz-car-repairs button { grid-column: 1; grid-row: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .dz-carhud-bar[data-blink] svg { animation: none; } .dz-carhud-bar i b { transition: none; } }
