@@ -310,16 +310,16 @@ test('개체 차이: id로 정해지고(±8% 색, 0.95~1.05 배율), 충돌·빠
   assert.equal(m1.customProgramCacheKey(), m2.customProgramCacheKey());
 });
 
-test('휴대폰 그림자: 화면 가운데에서 15m 밖 좀비는 그림자를 끄고, 경계에서 깜빡이지 않는다', () => {
-  const layer = layerOf({ shadowRange: 15 });
+test('휴대폰 그림자: 화면 가운데에서 24m 밖 좀비는 그림자를 끄고, 경계에서 깜빡이지 않는다', () => {
+  const layer = layerOf({ shadowRange: 24 });
   const near = { x: 0, z: 0 };
-  const a = zombie(1, 'walker', { x: 10 }), b = zombie(2, 'walker', { x: 20 });
+  const a = zombie(1, 'walker', { x: 18 }), b = zombie(2, 'walker', { x: 30 });
   layer.sync([a, b], 1 / 60, 0, near);
   assert.ok(viewOf(layer, 1).meshes.every(m => m.castShadow));
   assert.ok(viewOf(layer, 2).meshes.every(m => !m.castShadow));
-  a.x = 15.6; layer.sync([a, b], 1 / 60, 0, near);
+  a.x = 24.6; layer.sync([a, b], 1 / 60, 0, near);
   assert.ok(viewOf(layer, 1).meshes.every(m => m.castShadow), '1m 여유 안에서는 그대로');
-  a.x = 16.2; layer.sync([a, b], 1 / 60, 0, near);
+  a.x = 25.2; layer.sync([a, b], 1 / 60, 0, near);
   assert.ok(viewOf(layer, 1).meshes.every(m => !m.castShadow));
   // PC(설정 없음)는 거리와 상관없이 그린다.
   const pc = layerOf();
