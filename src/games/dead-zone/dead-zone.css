@@ -374,13 +374,27 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-quality-opt[aria-checked='true'] { border-color: transparent; background: var(--dz-accent, #d9a441); color: #1b1a14; }
 .dz-quality-opt:focus-visible { outline: 2px solid var(--dz-accent, #d9a441); outline-offset: 2px; }
 .dz-quality p { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: 12px; line-height: 1.55; }
+/*
+ * 가로 휴대폰(13단계): 일시정지 창이 화면보다 길어 화면 품질이 아래로 밀렸다. 두 칸으로 나눠 왼쪽에 버튼·저장,
+ * 오른쪽 위에 화면 품질, 그 아래 소리 설정을 둔다. 오른쪽 품질은 왼쪽 세 줄(제목·요약·버튼)에 걸치고, 소리 설정은
+ * 저장 줄과 남는 줄에 걸쳐 왼쪽 줄 높이를 늘리지 않는다. PC·세로 화면은 그대로다.
+ */
+@media (max-height: 520px) and (min-width: 641px) {
+  .dz-pause.kit-dialog[open] { --kit-dialog-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 24px; align-items: start; padding: 18px 22px; }
+  .dz-pause > * { grid-column: 1; }
+  .dz-pause > .dz-quality { grid-column: 2; grid-row: 1 / 4; margin-top: 0; padding-top: 0; border-top: 0; }
+  .dz-pause > .kit-section { grid-column: 2; grid-row: 4 / 6; }
+}
 /* 13단계: 성능 표시(?perf, 개발·측정용). 생존 상태 아래 작은 판. 누르기를 막지 않는다. */
-.dz-perf { justify-self: start; max-width: min(320px, 100%); margin: 0; padding: 6px 8px; border-radius: 2px; background: rgba(14, 15, 12, .74); color: #dcd9cb; font: 600 11px/1.5 inherit; font-family: inherit; font-variant-numeric: tabular-nums; white-space: pre-wrap; pointer-events: none; }
-/* 가로 휴대폰: 생존 상태 아래는 조이스틱 자리라 판을 생존 상태 오른쪽에 둔다(알림 줄은 그 아래로 두 칸을 걸친다). */
+.dz-perf { justify-self: start; max-width: min(380px, 100%); margin: 0; padding: 6px 8px; border-radius: 2px; background: rgba(14, 15, 12, .74); color: #dcd9cb; font: 600 11px/1.5 inherit; font-family: inherit; font-variant-numeric: tabular-nums; white-space: pre-wrap; pointer-events: none; }
+/*
+ * 가로 휴대폰: 위 가운데는 감시탑 판·상호작용 안내·업적 알림·습격 경고 자리이고, 생존 상태 아래는 알림 줄 하나가
+ * 들어가면 조이스틱까지 남는 곳이 없다. 판은 HUD 위 여백(생존 상태 위)에 한 줄(FPS·프레임 시간·그리기 호출·삼각형·품질)로
+ * 띄워 다른 HUD를 밀지 않는다.
+ */
 @media (max-height: 520px) {
-  .dz-hud > .dz-left:has(> .dz-perf) { grid-template-columns: auto auto; justify-content: start; }
-  .dz-left > .dz-perf { grid-column: 2; grid-row: 1; align-self: start; max-width: 250px; font-size: 10px; }
-  .dz-left:has(> .dz-perf) > .dz-feed { grid-column: 1 / -1; }
+  .dz-perf { position: absolute; top: 0; left: max(16px, env(safe-area-inset-left)); max-width: none; height: max(14px, env(safe-area-inset-top)); padding: 0 6px; border-radius: 0 0 2px 2px; font-size: 9.5px; line-height: max(14px, env(safe-area-inset-top)); white-space: pre; }
+  .dz-perf-more { display: none; }
 }
 .dz-death .dz-dialog-actions { flex-wrap: wrap; }
 .dz-confirm { --kit-dialog-width: 400px; }

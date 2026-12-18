@@ -2236,7 +2236,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       perfTime += dt;
       if (perfTime > 0.5 && perfBox.current) {
         perfTime = 0;
-        perfBox.current.textContent = perfText(scene.perfStats());
+        const t = perfText(scene.perfStats()), [main, more] = perfBox.current.children;
+        if (main) main.textContent = t.main;
+        if (more) more.textContent = t.more;
       }
 
       // HUD는 0.1초마다, 바뀐 것이 있을 때만 React로 올린다(매 프레임 다시 그리지 않게).
@@ -2674,7 +2676,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   {hud.armor && <span><ShieldIcon weight="bold" aria-hidden="true" />{hud.armor}</span>}
                 </p>
               </div>
-              {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true">성능 재는 중…</pre>}
+              {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>성능 재는 중…</span><span className="dz-perf-more" /></pre>}
               <ol className="dz-feed" aria-live="polite" ref={feedRef}>
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
               </ol>
@@ -2843,7 +2845,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               recover={SLEEP.recoverPerHour} raid={run.current.raids.plan.state === 'coming'} onPick={until => startSleep(until)} onClose={() => setPanel(null)} />
           )}
           {paused && (
-            <PauseDialog title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
+            <PauseDialog className="dz-pause" title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
               <div className="dz-pause-save">
                 <p role="status">
                   {saveStatus.state === 'saving' ? '저장 중…'
@@ -2890,7 +2892,6 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   );
 }
 
-/** 생존 계기: 아이콘, 열 칸으로 나뉜 막대, 숫자. 이름은 화면에 쓰지 않고 읽어 주는 이름으로만 둔다. */
 /**
  * 화면 품질 고르기(13단계, 일시정지 창). 자동·낮음·보통·높음. 자동이면 지금 쓰는 단계를 함께 적는다.
  * 플랫폼 설정에 둔다(세이브와 따로라 저장을 지워도 남고, 세이브 형식은 그대로다).
@@ -2909,19 +2910,23 @@ function QualityPicker({ value, level, onPick }: { value: QualityChoice; level: 
   );
 }
 
-/** 성능 표시(?perf)의 글자. 지난 프레임의 그리기 호출·삼각형은 three.js가 센 값(그림자 그리기 포함)이다. */
-function perfText(p: ReturnType<DeadZoneScene['perfStats']>): string {
+/**
+ * 성능 표시(?perf)의 글자. 지난 프레임의 그리기 호출·삼각형은 three.js가 센 값(그림자 그리기 포함)이다.
+ * main은 한 줄(FPS·프레임 시간·그리기 호출·삼각형·품질), more는 그 밖의 줄이다. 가로 휴대폰은 main만 보인다.
+ */
+function perfText(p: ReturnType<DeadZoneScene['perfStats']>): { main: string; more: string } {
   const f = p.frame;
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   const q = p.quality;
-  return [
-    f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms (느린 5% ${f.p95.toFixed(1)}ms)` : 'FPS 재는 중',
-    `그리기 ${p.calls} · 삼각형 ${k(p.triangles)} · 픽셀 배율 ${p.pixelRatio}`,
-    `품질 ${q.label}${q.choice === 'auto' ? ` (자동${q.autoSteps ? `, ${q.autoSteps}단계 내림` : ''})` : ''} · 칸 ${p.chunks.shown}/${p.chunks.total}`,
+  const main = `${f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms` : 'FPS 재는 중'} · 그리기 ${p.calls} · 삼각형 ${k(p.triangles)} · 품질 ${q.label}`;
+  const more = [
+    `${f ? `느린 5% ${f.p95.toFixed(1)}ms · ` : ''}픽셀 배율 ${p.pixelRatio} · 칸 ${p.chunks.shown}/${p.chunks.total}${q.choice === 'auto' ? ` · 자동${q.autoSteps ? ` ${q.autoSteps}단계 내림` : ''}` : ''}`,
     `덮개 ${k(p.cover.shown)} · 길가 칸 ${p.roadside.shown} · 가로등 ${p.lamps.lit}/${p.lamps.lamps}`,
-  ].join('\n');
+  ];
+  return { main, more: `\n${more.join('\n')}` };
 }
 
+/** 생존 계기: 아이콘, 열 칸으로 나뉜 막대, 숫자. 이름은 화면에 쓰지 않고 읽어 주는 이름으로만 둔다. */
 function Meter({ label, icon, value, max, tone, note, denied, cap }: { label: string; icon: React.ReactNode; value: number; max: number; tone: string; note?: string; denied?: boolean; cap?: number }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
