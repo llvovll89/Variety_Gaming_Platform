@@ -31,13 +31,16 @@ export class Chunks {
     return cell.group;
   }
 
-  /** 초점이 2m 넘게 움직였을 때만 칸마다 보이기를 다시 정한다(칸 네모와 초점의 거리로). */
+  /**
+   * 초점이 2m 넘게 움직였을 때만 칸마다 보이기를 다시 정한다(칸 네모와 초점의 거리로). dist가 0 이하면 모두 감춘다
+   * (13단계: 품질 단계가 꾸밈을 끌 때).
+   */
   update(fx: number, fz: number, dist: number = RENDER.viewDist) {
     if (Math.abs(fx - this.lastX) < 2 && Math.abs(fz - this.lastZ) < 2) return;
     this.lastX = fx; this.lastZ = fz;
     for (const c of this.cells.values()) {
       const dx = Math.max(c.x0 - fx, fx - c.x1, 0), dz = Math.max(c.z0 - fz, fz - c.z1, 0);
-      c.group.visible = dx * dx + dz * dz <= dist * dist;
+      c.group.visible = dist > 0 && dx * dx + dz * dz <= dist * dist;
     }
   }
 

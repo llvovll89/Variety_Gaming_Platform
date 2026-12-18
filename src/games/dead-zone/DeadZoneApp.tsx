@@ -5,7 +5,7 @@ import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
 import { isKitDialogOpen } from '../../shared/kit/GameDialog';
 import { haptic } from '../../shared/kit/haptics';
-import { prefersReducedMotion } from '../../shared/kit/settings';
+import { prefersReducedMotion, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, CAMERA, COMBAT, DAY, FATIGUE, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP, VEHICLE } from './config';
@@ -24,6 +24,7 @@ import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type MapZoom, type SleepOption } from './panels';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidStatusText, type RaidEvent } from './raid';
+import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
 import { applyEquipment, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
@@ -49,6 +50,9 @@ import './dead-zone.css';
  * 차 화면(11단계)은 처음 화면을 가볍게 하려고 따로 묶었다. 계기판·운전 버튼은 판을 시작할 때 뒤에서 받아 두고(enter),
  * 차량 메뉴는 처음 열 때 받는다. 오는 사이(한 프레임 남짓)에는 비어 보일 뿐 운전은 키·입력 ref로 된다.
  */
+/** 플랫폼 설정에서 이 게임 칸의 이름(게임 목록의 id와 같다). */
+const GAME_ID = 'dead-zone';
+
 const loadVehicleUi = () => import('./vehicleUi');
 const VehicleHud = lazy(() => loadVehicleUi().then(m => ({ default: m.VehicleHud })));
 const DriveControls = lazy(() => loadVehicleUi().then(m => ({ default: m.DriveControls })));
@@ -288,6 +292,25 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 캔버스는 장면을 만들 때마다 새로 붙인다(지울 때 WebGL 문맥을 버리므로 다시 쓰지 않는다). */
   const stage = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<DeadZoneScene | null>(null);
+  /**
+   * 13단계 품질(플랫폼 설정의 이 게임 extra.quality, 세이브와 따로). 성능 표시는 주소에 ?perf가 있을 때만(개발·측정용):
+   * 0.5초마다 글자만 바꾼다(React를 다시 그리지 않는다).
+   */
+  const qualityChoice = useSettingsValue(st => parseQualityChoice(st.games[GAME_ID]?.extra?.quality));
+  const perfOn = useMemo(() => typeof location !== 'undefined' && new URLSearchParams(location.search).has('perf'), []);
+  const perfBox = useRef<HTMLPreElement>(null);
+  /** 일시정지 창에 보이는 지금 단계(auto가 고른 단계). 창을 열 때와 고를 때 장면에서 읽는다. */
+  const [qualityLabel, setQualityLabel] = useState<string | null>(null);
+  const pickQuality = useCallback((c: QualityChoice) => {
+    settingsStore.setGame(GAME_ID, { extra: { quality: c } });
+    const sc = sceneRef.current;
+    if (sc) { sc.setQualityChoice(c); setQualityLabel(sc.quality.label); }
+  }, []);
+  // 다른 탭·설정에서 바뀐 값도 장면에 넣는다(같으면 그대로 둔다: auto가 내린 단계를 되돌리지 않게).
+  useEffect(() => {
+    const sc = sceneRef.current;
+    if (sc && sc.quality.choice !== qualityChoice) sc.setQualityChoice(qualityChoice);
+  }, [qualityChoice]);
   const player = useRef<Player>(newPlayer(world));
   /** 이번 탐험의 가방·뒤진 곳·밝힌 지도와 좀비 무리. 지도 그림(painter)은 화면이 생긴 뒤 만든다. */
   const [initialRun] = useState(() => {
@@ -453,7 +476,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
   // 일시정지는 열린 가방을 닫고 멈춘다(가방은 게임을 멈추지 않아 창을 떠나도 자동 일시정지가 걸린다. 두 대화창이 겹치지 않게).
-  const pause = useCallback(() => { setPanel(pn => (pn === 'bag' ? null : pn)); setPaused(true); }, []);
+  const pause = useCallback(() => { setPanel(pn => (pn === 'bag' ? null : pn)); setQualityLabel(sceneRef.current?.quality.label ?? null); setPaused(true); }, []);
   useAutoPause({ active: playing, onPause: pause, keys: building ? ['KeyP'] : undefined });
 
   // 멈추거나 메뉴로 가거나 가방을 열면 눌려 있던 키를 놓는다(돌아왔을 때·가방을 보는 동안 혼자 걸어가지 않게).
@@ -1177,11 +1200,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     el.setAttribute('aria-label', '폐허가 된 주택가를 내려다보는 3D 화면');
     host.appendChild(el);
     let scene: DeadZoneScene;
-    try { scene = new DeadZoneScene(el, world, ALL_LOOTABLES); }
+    try { scene = new DeadZoneScene(el, world, ALL_LOOTABLES, { quality: parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality) }); }
     catch { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); return; }
     sceneRef.current = scene;
     run.current.painter ??= new MapPainter(world, OUTDOOR_LOOTABLES, run.current.exp);
-    let raf = 0, previous = 0, hudTime = 0;
+    let raf = 0, previous = 0, hudTime = 0, perfTime = 0;
     let last: Hud | null = null, lastPrompt = '';
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
     let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false, screamT = 0;
@@ -2209,6 +2232,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
       }
 
+      // 성능 표시(13단계 ?perf): 0.5초마다 글자만 바꾼다. 잴 수 없는 값은 적지 않는다.
+      perfTime += dt;
+      if (perfTime > 0.5 && perfBox.current) {
+        perfTime = 0;
+        const t = perfText(scene.perfStats()), [main, more] = perfBox.current.children;
+        if (main) main.textContent = t.main;
+        if (more) more.textContent = t.more;
+      }
+
       // HUD는 0.1초마다, 바뀐 것이 있을 때만 React로 올린다(매 프레임 다시 그리지 않게).
       hudTime += dt;
       if (hudTime > 0.1) {
@@ -2644,6 +2676,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   {hud.armor && <span><ShieldIcon weight="bold" aria-hidden="true" />{hud.armor}</span>}
                 </p>
               </div>
+              {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>성능 재는 중…</span><span className="dz-perf-more" /></pre>}
               <ol className="dz-feed" aria-live="polite" ref={feedRef}>
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
               </ol>
@@ -2812,7 +2845,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               recover={SLEEP.recoverPerHour} raid={run.current.raids.plan.state === 'coming'} onPick={until => startSleep(until)} onClose={() => setPanel(null)} />
           )}
           {paused && (
-            <PauseDialog title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
+            <PauseDialog className="dz-pause" title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
               <div className="dz-pause-save">
                 <p role="status">
                   {saveStatus.state === 'saving' ? '저장 중…'
@@ -2824,6 +2857,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />지금 저장
                 </button>
               </div>
+              <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
             </PauseDialog>
           )}
           {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} quick={quickUi.map(q => q.item)} actions={bagActions} onClose={() => setPanel(null)} />}
@@ -2856,6 +2890,40 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       )}
     </main>
   );
+}
+
+/**
+ * 화면 품질 고르기(13단계, 일시정지 창). 자동·낮음·보통·높음. 자동이면 지금 쓰는 단계를 함께 적는다.
+ * 플랫폼 설정에 둔다(세이브와 따로라 저장을 지워도 남고, 세이브 형식은 그대로다).
+ */
+function QualityPicker({ value, level, onPick }: { value: QualityChoice; level: string | null; onPick: (c: QualityChoice) => void }) {
+  return (
+    <fieldset className="dz-quality">
+      <legend>화면 품질{value === 'auto' && level ? <small> · 지금 {level}</small> : null}</legend>
+      <div className="dz-quality-row" role="radiogroup" aria-label="화면 품질">
+        {QUALITY_CHOICES.map(c => (
+          <button key={c} type="button" role="radio" aria-checked={value === c} className="dz-quality-opt" onClick={() => onPick(c)}>{CHOICE_LABEL[c]}</button>
+        ))}
+      </div>
+      <p>자동은 휴대폰이면 보통, 컴퓨터면 높음으로 시작하고, 화면이 오래 끊기면 한 단계 낮춥니다. 낮음은 풀과 작은 그림자를 줄여 발열과 배터리를 아낍니다.</p>
+    </fieldset>
+  );
+}
+
+/**
+ * 성능 표시(?perf)의 글자. 지난 프레임의 그리기 호출·삼각형은 three.js가 센 값(그림자 그리기 포함)이다.
+ * main은 한 줄(FPS·프레임 시간·그리기 호출·삼각형·품질), more는 그 밖의 줄이다. 가로 휴대폰은 main만 보인다.
+ */
+function perfText(p: ReturnType<DeadZoneScene['perfStats']>): { main: string; more: string } {
+  const f = p.frame;
+  const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  const q = p.quality;
+  const main = `${f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms` : 'FPS 재는 중'} · 그리기 ${p.calls} · 삼각형 ${k(p.triangles)} · 품질 ${q.label}`;
+  const more = [
+    `${f ? `느린 5% ${f.p95.toFixed(1)}ms · ` : ''}픽셀 배율 ${p.pixelRatio} · 칸 ${p.chunks.shown}/${p.chunks.total}${q.choice === 'auto' ? ` · 자동${q.autoSteps ? ` ${q.autoSteps}단계 내림` : ''}` : ''}`,
+    `덮개 ${k(p.cover.shown)} · 길가 칸 ${p.roadside.shown} · 가로등 ${p.lamps.lit}/${p.lamps.lamps}`,
+  ];
+  return { main, more: `\n${more.join('\n')}` };
 }
 
 /** 생존 계기: 아이콘, 열 칸으로 나뉜 막대, 숫자. 이름은 화면에 쓰지 않고 읽어 주는 이름으로만 둔다. */

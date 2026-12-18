@@ -65,12 +65,13 @@ export const grassDetail = () => canvasTexture(512, 11, (g, s, rand) => {
 /** 아스팔트(8m 한 장): 골재 알갱이, 바퀴 자국처럼 바랜 띠, 그물처럼 갈라진 금, 덧바른 자리. */
 export const asphalt = () => canvasTexture(512, 23, (g, s, rand) => {
   g.fillStyle = '#4b4c4b'; g.fillRect(0, 0, s, s);
-  // 넓게 바랜 얼룩
+  // 바랜 얼룩: 13단계에서 작고 옅게 줄였다(크고 짙은 얼룩이 8m마다 똑같이 되풀이돼 보였다). 넓은 밝기 차이는
+  // 질감이 아니라 포장 꼭짓점 색(art/ground.ts buildPavement의 20~50m 잡음)이 맡는다.
   for (let i = 0; i < 40; i++) {
-    const x = rand() * s, y = rand() * s, r = 30 + rand() * 90;
+    const x = rand() * s, y = rand() * s, r = 18 + rand() * 40;
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
     const light = rand() < 0.55;
-    grad.addColorStop(0, light ? 'rgba(120,120,116,.16)' : 'rgba(20,20,20,.2)');
+    grad.addColorStop(0, light ? 'rgba(120,120,116,.1)' : 'rgba(20,20,20,.11)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
@@ -239,8 +240,35 @@ export const leavesDecal = () => canvasTexture(256, 113, (g, s, rand) => {
   }
 }, false);
 
+/**
+ * 갓길 자갈 띠(13단계, 투명 배경): 자갈·흙 점을 촘촘히 찍고, 가장자리로 갈수록 성기게 해 풀밭에 스며들게 한다.
+ * 한 장이 띠 한 토막(가로 = 길 방향)을 덮는다. 길 쪽(아래 가장자리)은 덜 흐려 아스팔트에 붙어 보인다.
+ */
+export const gravelDecal = () => canvasTexture(256, 181, (g, s, rand) => {
+  for (let i = 0; i < 9000; i++) {
+    const x = rand() * s, y = rand() * s;
+    // 가로 끝 15%·세로 위쪽(풀밭 쪽)으로 갈수록 덜 찍는다.
+    const ex = Math.min(x, s - x) / (s * 0.15), ey = (s - y) / s;
+    const keep = Math.min(1, ex) * (ey > 0.35 ? 1 : ey / 0.35);
+    if (rand() > keep) continue;
+    const v = 85 + rand() * 75, r = 1.2 + rand() * 2.6;
+    g.fillStyle = `rgba(${v + 8 | 0},${v + 4 | 0},${v - 6 | 0},${0.55 + rand() * 0.4})`;
+    g.fillRect(x - r / 2, y - r / 2, r, r);
+  }
+}, false);
+
+/** 둥근 빛 번짐(13단계 가짜 가로등 빛). 흰색이고 가운데가 밝다. 색은 재질·인스턴스 색이 정한다. */
+export const glowTexture = () => canvasTexture(128, 191, (g, s) => {
+  const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.25, 'rgba(255,255,255,.62)');
+  grad.addColorStop(0.6, 'rgba(255,255,255,.18)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, s, s);
+}, false);
+
 /** 편의점 간판: 바랜 글자. */
-export const signTexture = () => canvasTexture(512, 127, (g, s, rand) => {
+export const signTexture =() => canvasTexture(512, 127, (g, s, rand) => {
   g.fillStyle = '#d2c7a4'; g.fillRect(0, 0, s, s);
   g.fillStyle = '#8c3a2c';
   g.font = `900 ${s * 0.42}px "Arial Black", Pretendard, sans-serif`;

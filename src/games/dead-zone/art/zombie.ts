@@ -456,7 +456,9 @@ export class ZombieLayer {
   private readonly blobGeo = new T.PlaneGeometry(1.2, 1.2);
   private readonly blobMat: T.MeshBasicMaterial;
   private readonly hitColor = new T.Color('#ff7a52');
-  private readonly shadowRange: number | null;
+  private shadowRange: number | null;
+  /** 그림자 거리를 바꾼다(13단계 품질 단계). 다음 sync에서 좀비마다 다시 정한다. */
+  setShadowRange(range: number | null) { this.shadowRange = range; }
 
   constructor(private readonly scene: T.Scene, private readonly surface: (x: number, z: number) => number, options: ZombieLayerOptions = {}) {
     this.blobMat = new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false });
