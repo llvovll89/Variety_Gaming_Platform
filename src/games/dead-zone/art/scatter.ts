@@ -17,8 +17,9 @@ type Item = { x: number; y: number; z: number; rx?: number; ry: number; rz?: num
  */
 export type Place = T.Object3D | ((x: number, z: number) => T.Object3D);
 
-function instanced(place: Place, geometry: T.BufferGeometry, material: T.Material, items: Item[], cast: boolean) {
-  if (!items.length) return;
+function instanced(place: Place, geometry: T.BufferGeometry, material: T.Material, items: Item[], cast: boolean): T.InstancedMesh[] {
+  const made: T.InstancedMesh[] = [];
+  if (!items.length) return made;
   const buckets = new Map<T.Object3D, Item[]>();
   for (const it of items) {
     const parent = typeof place === 'function' ? place(it.x, it.z) : place;
@@ -41,7 +42,9 @@ function instanced(place: Place, geometry: T.BufferGeometry, material: T.Materia
     // 칸마다 나눴으니 그 칸 인스턴스만 감싸는 구로 화면 밖 칸을 건너뛴다.
     mesh.computeBoundingSphere();
     parent.add(mesh);
+    made.push(mesh);
   }
+  return made;
 }
 
 const pick = <V,>(list: readonly V[], r: number) => list[Math.floor(r * list.length) % list.length];
@@ -126,7 +129,11 @@ function decalMaterial(map: T.Texture, color: string, opacity: number) {
 }
 const lifted = (g: T.BufferGeometry, y: number) => { g.translate(0, y, 0); return g; };
 
-export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number, z: number) => number) {
+/**
+ * 바닥 장식을 그린다. 그림자를 드리우는 작은 장식 묶음을 돌려준다(13단계: 품질 단계 low에서 그림자를 끈다).
+ */
+export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number, z: number) => number): T.InstancedMesh[] {
+  const casters: T.InstancedMesh[] = [];
   const blot = blotDecal();
   const can = new T.CylinderGeometry(0.05, 0.05, 0.14, 6); can.rotateZ(Math.PI / 2); can.translate(0, 0.05, 0);
   const tire = new T.TorusGeometry(0.32, 0.12, 6, 12); tire.rotateX(Math.PI / 2); tire.translate(0, 0.12, 0);
@@ -172,10 +179,12 @@ export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number
   for (const [kind, spec] of Object.entries(specs) as [DecalKind, Spec][]) {
     const list = decals.filter(d => d.kind === kind);
     const [sx, sz] = typeof spec.size === 'number' ? [spec.size, spec.size] : spec.size;
-    instanced(scene, spec.geometry, spec.material, list.map(d => ({
+    const made = instanced(scene, spec.geometry, spec.material, list.map(d => ({
       x: d.x, y: surfaceAt(d.x, d.z) + (spec.flat ? 0.006 : 0), z: d.z, ry: d.rot,
       sx: sx * d.s, sy: spec.flat ? 1 : d.s, sz: sz * d.s,
       color: spec.colors ? pick(spec.colors, rand()) : undefined,
     })), !!spec.cast);
+    if (spec.cast) casters.push(...made);
   }
+  return casters;
 }

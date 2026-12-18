@@ -36,8 +36,10 @@ export default function App() {
     if (initialId) {
       // Idempotent: StrictMode runs this twice in development.
       if ((window.history.state as { id?: string } | null)?.id === initialId) return;
+      // Keep the query (e.g. dead-zone's ?perf) on the game entry: games load lazily and read it after this runs.
+      const search = window.location.search;
       window.history.replaceState(null, "", "/");
-      window.history.pushState(GAME_STATE(initialId), "", gamePath(initialId));
+      window.history.pushState(GAME_STATE(initialId), "", gamePath(initialId) + search);
       recordRecentGame(initialId, GAMES);
     } else if (window.location.pathname !== "/") {
       window.history.replaceState(null, "", "/");

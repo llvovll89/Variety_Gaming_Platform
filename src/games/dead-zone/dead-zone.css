@@ -364,6 +364,24 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-pause-save p { margin: 0; color: var(--dz-muted, #a19e92); font-size: 13px; font-variant-numeric: tabular-nums; }
 .dz-pause-save button { min-height: 44px; padding: 0 16px; font-size: 14px; }
 .dz-pause-save button:disabled { opacity: .45; cursor: not-allowed; }
+/* 13단계: 화면 품질 고르기(일시정지 창). 네 칸 한 줄, 손가락 크기(44px). */
+.dz-quality { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid rgba(228, 225, 214, .12); min-width: 0; }
+.dz-quality legend { float: left; width: 100%; margin: 0 0 8px; padding: 0; color: var(--dz-ink, #e4e1d6); font-size: 14px; font-weight: 700; }
+.dz-quality legend small { color: var(--dz-muted, #a19e92); font-size: 13px; font-weight: 500; }
+.dz-quality-row { clear: both; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.dz-quality-opt { min-height: 44px; padding: 0 6px; border: 1px solid rgba(228, 225, 214, .18); border-radius: 2px; background: rgba(228, 225, 214, .06); color: var(--dz-ink, #e4e1d6); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.dz-quality-opt:hover { background: rgba(228, 225, 214, .12); }
+.dz-quality-opt[aria-checked='true'] { border-color: transparent; background: var(--dz-accent, #d9a441); color: #1b1a14; }
+.dz-quality-opt:focus-visible { outline: 2px solid var(--dz-accent, #d9a441); outline-offset: 2px; }
+.dz-quality p { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: 12px; line-height: 1.55; }
+/* 13단계: 성능 표시(?perf, 개발·측정용). 생존 상태 아래 작은 판. 누르기를 막지 않는다. */
+.dz-perf { justify-self: start; max-width: min(320px, 100%); margin: 0; padding: 6px 8px; border-radius: 2px; background: rgba(14, 15, 12, .74); color: #dcd9cb; font: 600 11px/1.5 inherit; font-family: inherit; font-variant-numeric: tabular-nums; white-space: pre-wrap; pointer-events: none; }
+/* 가로 휴대폰: 생존 상태 아래는 조이스틱 자리라 판을 생존 상태 오른쪽에 둔다(알림 줄은 그 아래로 두 칸을 걸친다). */
+@media (max-height: 520px) {
+  .dz-hud > .dz-left:has(> .dz-perf) { grid-template-columns: auto auto; justify-content: start; }
+  .dz-left > .dz-perf { grid-column: 2; grid-row: 1; align-self: start; max-width: 250px; font-size: 10px; }
+  .dz-left:has(> .dz-perf) > .dz-feed { grid-column: 1 / -1; }
+}
 .dz-death .dz-dialog-actions { flex-wrap: wrap; }
 .dz-confirm { --kit-dialog-width: 400px; }
 .dz-confirm p { margin: 10px 0 0; color: var(--dz-muted, #a19e92); font-size: 14px; line-height: 1.6; }

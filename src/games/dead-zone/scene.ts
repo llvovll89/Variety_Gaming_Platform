@@ -32,15 +32,13 @@ import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
 import type { VehicleLayer } from './art/vehicleArt';
 import type { Vehicle } from './vehicles';
+import { AutoQuality, autoLevel, FrameMeter, lowerLevel, QUALITY, type QualityChoice, type QualityLevel, type QualityProfile } from './quality';
+import { coverPlan, dressingAvoid, roadsidePlan, streetLamps } from './dressing';
+import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
 
 /** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
-/**
- * 휴대폰에서 좀비 그림자를 그리는 거리(m, 화면 가운데 기준). 해 그림자 카메라가 덮는 범위(±24m)와 맞춰,
- * 화면에 보이는 좀비가 다가올 때 그림자가 갑자기 생기지 않게 한다.
- */
-const ZOMBIE_SHADOW_RANGE = 24;
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
 const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS]);
 
@@ -124,12 +122,34 @@ export class DeadZoneScene {
   private readonly roomLights: T.PointLight[] = [];
   private pitch: number = CAMERA.pitch;
   private daylight: Light | null = null;
+  /**
+   * 품질 단계(13단계, quality.ts). choice는 사용자가 고른 것(auto 포함), level은 지금 쓰는 단계. auto면 처음 단계를
+   * 포인터 종류로 정하고, 바깥을 그리는 동안 프레임 시간이 오래 나쁘면 한 단계씩 내린다(autoSteps).
+   */
+  private choice: QualityChoice = 'auto';
+  private level: QualityLevel;
+  private profile: QualityProfile;
+  private readonly coarse: boolean;
+  private readonly autoQ = new AutoQuality();
+  /** 프레임 시간(성능 표시). render를 부른 간격으로 잰다. */
+  readonly meter = new FrameMeter(120);
+  private lastFrameAt = 0;
+  /** 13단계 월드 꾸밈: 바닥 덮개, 길가 꾸밈, 가로등 가짜 불빛. 그림자를 드리우는 작은 장식(품질 low에서 끈다). */
+  private readonly cover: CoverLayer;
+  private readonly roadside: RoadsideLayer;
+  private readonly streetLights: StreetLights;
+  private readonly decorCasters: T.Object3D[];
+  private lampNow = 0;
 
-  constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[]) {
+  constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[], options: { quality?: QualityChoice } = {}) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.coarse = coarse;
+    this.choice = options.quality ?? 'auto';
+    this.level = this.choice === 'auto' ? autoLevel(coarse) : this.choice;
+    this.profile = QUALITY[this.level];
     this.renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    // 휴대폰의 높은 화면 배율을 다 쓰면 픽셀 수가 너무 많다.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    // 휴대폰의 높은 화면 배율을 다 쓰면 픽셀 수가 너무 많다. 상한은 품질 단계가 정한다(applyQuality).
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.pixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.outputColorSpace = T.SRGBColorSpace;
@@ -147,7 +167,7 @@ export class DeadZoneScene {
     this.scene.add(this.lantern);
     // 해: 남남서쪽 높이(이른 오후). 카메라에 보이는 남쪽 벽이 밝고, 그림자는 적당히 짧게 화면 위쪽으로 진다.
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+    this.sun.shadow.mapSize.set(this.profile.shadowMap, this.profile.shadowMap);
     Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
@@ -192,11 +212,16 @@ export class DeadZoneScene {
     // 나무·바닥 자국도 칸마다 나눠 먼 칸·화면 밖 칸을 건너뛴다.
     const place = (x: number, z: number) => this.chunks.at(x, z);
     buildNature(place, world.solids, TOWN_HALF);
-    buildDecals(place, world.decals, this.surface);
+    this.decorCasters = buildDecals(place, world.decals, this.surface);
+    // 13단계 월드 꾸밈: 월드 데이터(buildWorld)는 읽기만 하고 따로 시드로 놓는다(dressing.ts). 부딪히지 않는다.
+    const avoid = dressingAvoid(world, lootables);
+    this.cover = new CoverLayer(this.outdoor, world, coverPlan(world, avoid));
+    this.roadside = new RoadsideLayer(this.outdoor, roadsidePlan(world, avoid), this.surface);
+    this.streetLights = new StreetLights(this.outdoor, streetLamps(world), this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
-    // 휴대폰은 24m 밖 좀비의 그림자를 그리지 않는다(그림자 카메라 범위 밖이라 어차피 거의 그려지지 않는 것을 건너뛴다).
-    // 세로 화면 위쪽 끝(30m 넘게)의 좀비는 그림자 없이 보이다가 24m 안으로 들어오면 그림자가 생긴다. PC는 거리 제한이 없다.
-    this.zombies = new ZombieLayer(this.scene, this.surface, { shadowRange: coarse ? ZOMBIE_SHADOW_RANGE : null });
+    // 좀비 그림자 거리는 품질 단계가 정한다(mid·low는 24m 밖 좀비의 그림자를 그리지 않는다. 그림자 카메라 범위 밖이라
+    // 어차피 거의 그려지지 않는 것을 건너뛴다. 세로 화면 위쪽 끝의 좀비는 그림자 없이 보이다가 24m 안으로 들어오면 생긴다).
+    this.zombies = new ZombieLayer(this.scene, this.surface, { shadowRange: this.profile.zombieShadowRange });
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.loadCars(0);
@@ -209,6 +234,58 @@ export class DeadZoneScene {
     this.scene.add(this.survivor.root);
     this.reticle = this.makeReticle();
     this.scene.add(this.reticle);
+    this.applyQuality(true);
+  }
+
+  /** 지금 품질: 고른 것(auto 포함), 쓰는 단계, auto가 내린 횟수. */
+  get quality() { return { choice: this.choice, level: this.level, label: this.profile.label, autoSteps: this.autoQ.steps }; }
+
+  /** 품질을 고른다(설정 창). auto면 포인터 종류로 다시 정하고 다시 잰다. */
+  setQualityChoice(choice: QualityChoice) {
+    this.choice = choice;
+    this.autoQ.steps = 0;
+    this.autoQ.reset();
+    this.setLevel(choice === 'auto' ? autoLevel(this.coarse) : choice);
+  }
+
+  private setLevel(level: QualityLevel) {
+    if (level === this.level) return;
+    this.level = level;
+    this.profile = QUALITY[level];
+    this.applyQuality(false);
+  }
+
+  /** 품질 단계를 그리기에 넣는다. 첫 번째(first)는 생성자에서 이미 맞춘 픽셀 비율·그림자 지도를 건드리지 않는다. */
+  private applyQuality(first: boolean) {
+    const p = this.profile;
+    if (!first) {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.pixelRatio));
+      if (this.width && this.height) this.renderer.setSize(this.width, this.height, false);
+      if (this.sun.shadow.mapSize.x !== p.shadowMap) {
+        // 그림자 지도는 다음 그리기에서 새 크기로 다시 만든다.
+        this.sun.shadow.mapSize.set(p.shadowMap, p.shadowMap);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
+    }
+    this.zombies.setShadowRange(p.zombieShadowRange);
+    for (const m of this.decorCasters) m.castShadow = p.decorShadows;
+    this.roadside.setShadows(p.decorShadows);
+    this.cover.setShare(p.cover.share, p.cover.shrubs);
+    this.cover.chunks.invalidate();
+    this.roadside.chunks.invalidate();
+  }
+
+  /**
+   * 성능 표시용(13단계 ?perf): 지난 프레임의 그리기 호출·삼각형(그림자 그리기 포함, three.js가 센 값), 프레임 시간,
+   * 보이는 칸, 그리는 덮개 수, 켜 둔 가로등 수, 품질.
+   */
+  perfStats() {
+    const info = this.renderer.info.render;
+    return {
+      calls: info.calls, triangles: info.triangles, frame: this.meter.summary(), pixelRatio: this.renderer.getPixelRatio(),
+      chunks: this.chunks.stats(), cover: this.cover.stats(), roadside: this.roadside.stats(), lamps: this.streetLights.stats(), quality: this.quality,
+    };
   }
 
   private buildSolid(g: T.Group, s: Solid, tx: ReturnType<typeof buildingTextures>) {
@@ -344,6 +421,7 @@ export class DeadZoneScene {
     const fog = this.scene.fog as T.Fog;
     fog.color.setHex(l.sky); fog.near = l.fogNear * this.fogScale; fog.far = l.fogFar * this.fogScale;
     this.lantern.intensity = l.lamp * 5.5;
+    this.lampNow = l.lamp;
     if (Math.abs(l.lamp - this.lampLevel) > 0.005) {
       this.lampLevel = l.lamp;
       for (const m of this.lamps) { m.light.intensity = l.lamp * 7; m.glow.emissiveIntensity = l.lamp * 2.4; }
@@ -600,6 +678,18 @@ export class DeadZoneScene {
   render(player: Player, aim: { x: number; z: number } | null, dt: number, zombies: readonly Zombie[] = [], building = false, hold?: HoldPose) {
     this.resize();
     this.time += dt;
+    // 프레임 시간(13단계): 성능 표시와 auto 품질 내리기가 쓴다. 바깥을 그릴 때만 auto가 본다(실내는 훨씬 가볍다).
+    const now = performance.now();
+    if (this.lastFrameAt) {
+      const ms = now - this.lastFrameAt;
+      this.meter.push(ms);
+      if (this.choice === 'auto' && !this.inside && this.autoQ.frame(ms, ms / 1000)) {
+        const lower = lowerLevel(this.level);
+        if (lower) { this.autoQ.steps++; this.setLevel(lower); }
+        this.autoQ.reset();
+      }
+    }
+    this.lastFrameAt = now;
     poseSurvivor(this.survivor, player, dt, hold);
     // 차를 타고 있으면 생존자는 차 안이라 보이지 않는다.
     this.survivor.root.visible = !this.driving;
@@ -653,6 +743,10 @@ export class DeadZoneScene {
     } else {
       this.fadeOccluders(player.x, player.z, dt);
       this.chunks.update(this.focus.x, this.focus.z);
+      // 13단계 꾸밈: 품질 단계의 거리 안 칸만, 가로등은 밤에만.
+      this.cover.update(this.focus.x, this.focus.z, this.profile.cover.radius);
+      this.roadside.update(this.focus.x, this.focus.z, this.profile.roadside);
+      this.streetLights.update(this.lampNow, this.focus.x, this.focus.z, this.time, this.profile, this.camera);
       // 지역 안개(10단계): 배율이 바뀌는 동안만 안개를 다시 맞춘다.
       if (Math.abs(this.fogTarget - this.fogScale) > 1e-3) {
         this.fogScale += (this.fogTarget - this.fogScale) * Math.min(1, dt * 0.8);

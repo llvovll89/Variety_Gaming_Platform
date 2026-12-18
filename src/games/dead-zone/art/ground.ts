@@ -120,8 +120,9 @@ export function buildPavement(scene: T.Object3D, strips: Strip[]) {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       uv.setXY(i, x / 8, z / 8);
-      // 주차장은 조금 더 밝고 바랬다.
-      const v = (s.kind === 'lot' ? 1.06 : 1) * (0.78 + fbm(x * 0.07 + 5, z * 0.07) * 0.32);
+      // 주차장은 조금 더 밝고 바랬다. 13단계: 20~50m 주기의 넓은 밝기 차이를 더해, 질감(8m 한 장)의 되풀이가 묻히게 한다.
+      const broad = (fbm(x * 0.022 - 2, z * 0.022 + 9) - 0.5) * 0.3;
+      const v = (s.kind === 'lot' ? 1.06 : 1) * (0.78 + fbm(x * 0.07 + 5, z * 0.07) * 0.3 + broad);
       colors[i * 3] = v; colors[i * 3 + 1] = v; colors[i * 3 + 2] = v * 0.98;
     }
     g.setAttribute('color', new T.BufferAttribute(colors, 3));
@@ -170,13 +171,16 @@ export function buildRoadLines(scene: T.Object3D, strips: Strip[], solids: Solid
   const lot = strips.find(s => s.kind === 'lot');
   if (lot) for (let x = lot.x - lot.w / 2 + 2; x < lot.x + lot.w / 2 - 1; x += 2.8) white.push([x, lot.z - lot.d / 2 + 2.6, Math.PI / 2, 4.8]);
   const blocked = (x: number, z: number) => solids.some(s => s.r === undefined && Math.abs(x - s.x) < (s.w ?? 0) / 2 && Math.abs(z - s.z) < (s.d ?? 0) / 2 && (s.kind === 'bus' || s.kind === 'van'));
-  const o = new T.Object3D();
+  const o = new T.Object3D(), tint = new T.Color();
   for (const [list, color, width] of [[yellow, '#bca865', 0.16], [white, '#c9c6b8', 0.14]] as const) {
     const keep = list.filter(([x, z]) => !blocked(x, z));
     const mesh = new T.InstancedMesh(new T.PlaneGeometry(1, width), new T.MeshStandardMaterial({ color, roughness: 0.85, transparent: true, opacity: 0.78, depthWrite: false }), keep.length);
     keep.forEach(([x, z, ry, len], i) => {
       o.position.set(x, ROAD_TOP + 0.004, z); o.rotation.set(-Math.PI / 2, 0, ry); o.scale.set(len, 1, 1); o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
+      // 13단계 차선 닳음: 열에 셋쯤은 바래 거의 지워졌다(자리로 정한 값이라 난수 순서와 상관없다).
+      const wear = noise(x * 3.1 + 17, z * 3.1 - 5);
+      mesh.setColorAt(i, tint.setScalar(wear < 0.3 ? 0.42 + wear : 0.82 + wear * 0.18));
     });
     mesh.receiveShadow = true; mesh.renderOrder = 1;
     scene.add(mesh);
