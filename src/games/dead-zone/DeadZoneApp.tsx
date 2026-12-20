@@ -44,6 +44,7 @@ import {
 } from './vehicles';
 import type { VehicleTab } from './vehicleUi';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
+import { districtAt, type DistrictId } from './districts';
 import './dead-zone.css';
 
 /**
@@ -282,7 +283,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   const indoors = new Indoors(world, horde, seed);
   indoors.link(exp);
   // 11단계: 월드에 세워 둔 차들(트렁크는 판 시드로)과 가득 찬 주유기. 걸어서 시작한다.
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles: newVehicles(seed), pumps: newPumps(), driving: null };
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles: newVehicles(seed), pumps: newPumps(), driving: null };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -440,6 +441,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const toast = toasts[0] ?? null;
   /** 이번 탐험에서 들른 지역(10단계). 세이브에 적고 지도 목록에 표시한다. */
   const regionsSeen = useRef(new Set<RegionId>());
+  /** 14단계: 들른 구역(처음 들어설 때만 알린다. 세이브에 적는다). */
+  const districtsSeen = useRef(new Set<DistrictId>());
   const [regionList, setRegionList] = useState<RegionId[]>([]);
   /** 전체 지도 보기(10단계): 둘레·전체. */
   const [mapZoom, setMapZoom] = useState<MapZoom>('near');
@@ -524,7 +527,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function snapshot(): SaveData | null {
     const r = run.current;
     return makeSave({
-      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current,
+      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current, districts: districtsSeen.current,
       clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving,
     });
   }
@@ -2317,6 +2320,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             showToastRef.current(`새 지역 · 위험 ${reg.riskLabel}`, reg.name);
             pushFeedRef.current(reg.intro, reg.risk >= 4 ? 'danger' : reg.risk >= 3 ? 'warn' : 'info');
           }
+          // 14단계: 새 구역에 처음 들어섰다(지역과 같은 알림).
+          const dist = hereNow || reg ? null : districtAt(p.x, p.z);
+          if (dist && !districtsSeen.current.has(dist.id)) {
+            districtsSeen.current.add(dist.id);
+            markDirty();
+            showToastRef.current(`새 구역 · 위험 ${dist.riskLabel}`, dist.name);
+            pushFeedRef.current(dist.intro, dist.risk >= 4 ? 'danger' : dist.risk >= 3 ? 'warn' : 'info');
+          }
         }
         // 탄 동안의 계기판(11단계).
         const dvh = run.current.driving, nextCar = dvh ? carHudOf(dvh, lowFuel(dvh)) : null;
@@ -2404,6 +2415,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setVisitedList([...visited.current]);
     regionsSeen.current = new Set(r.regions);
     setRegionList([...regionsSeen.current]);
+    districtsSeen.current = new Set(r.districts);
     setToasts([]);
     resetTouch();
     setPanel(null);
@@ -2868,7 +2880,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
               else {
                 // 11단계: 찾은 차와 탄 차도 그린다.
-                const r = run.current, extras = { regions: regionsSeen.current, cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)) };
+                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)) };
                 if (mapZoom === 'near') r.painter?.draw(ctx, size, dpr, p, MAP.nearRadius, p, true, extras);
                 else r.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, (WORLD_HALF + 4) * Math.SQRT2, p, true, extras);
               }
@@ -2921,7 +2933,7 @@ function perfText(p: ReturnType<DeadZoneScene['perfStats']>): { main: string; mo
   const main = `${f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms` : 'FPS 재는 중'} · 그리기 ${p.calls} · 삼각형 ${k(p.triangles)} · 품질 ${q.label}`;
   const more = [
     `${f ? `느린 5% ${f.p95.toFixed(1)}ms · ` : ''}픽셀 배율 ${p.pixelRatio} · 칸 ${p.chunks.shown}/${p.chunks.total}${q.choice === 'auto' ? ` · 자동${q.autoSteps ? ` ${q.autoSteps}단계 내림` : ''}` : ''}`,
-    `덮개 ${k(p.cover.shown)} · 길가 칸 ${p.roadside.shown} · 가로등 ${p.lamps.lit}/${p.lamps.lamps}`,
+    `덮개 ${k(p.cover.shown)} · 길가 칸 ${p.roadside.shown} · 가로등 ${p.lamps.lit}/${p.lamps.lamps} · 작물 ${k(p.crops.shown)} · 랜드마크 ${p.landmarks.shown}`,
   ];
   return { main, more: `\n${more.join('\n')}` };
 }

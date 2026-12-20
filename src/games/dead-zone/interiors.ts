@@ -2,6 +2,7 @@ import type { ItemId } from './items';
 import { LOOTABLES, type Lootable } from './loot';
 import { REGION_DEFS } from './regionBuildings';
 import { REGION_LOOTABLES } from './regionWorld';
+import { DISTRICT_LOOTABLES } from './districtWorld';
 import type { Solid } from './world';
 import { EAST, F, L, memo, NORTH, origin, SOUTH, WALL, WEST, type BuildingDef, type BuildingId, type DoorDef, type RoomDef, type WallLine } from './interiorKit';
 
@@ -257,10 +258,10 @@ export function isBuildingId(v: unknown): v is BuildingId { return typeof v === 
 
 /** 건물 안의 뒤질 곳(세상 좌표). */
 export const INTERIOR_LOOTABLES: readonly Lootable[] = BUILDINGS.flatMap(b => b.loot);
-/** 바깥과 안의 뒤질 곳 모두. 판의 탐험(Expedition)은 이것을 쓴다(세이브가 ID로 가리킨다). */
-export const ALL_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...REGION_LOOTABLES, ...INTERIOR_LOOTABLES];
-/** 바깥의 뒤질 곳(동네와 새 지역). 지도가 그린다. */
-export const OUTDOOR_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...REGION_LOOTABLES];
+/** 바깥과 안의 뒤질 곳 모두. 판의 탐험(Expedition)은 이것을 쓴다(세이브가 ID로 가리킨다). 14단계 구역 것은 맨 끝에 덧붙인다. */
+export const ALL_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...REGION_LOOTABLES, ...INTERIOR_LOOTABLES, ...DISTRICT_LOOTABLES];
+/** 바깥의 뒤질 곳(동네, 새 지역, 14단계 구역). 지도가 그린다. */
+export const OUTDOOR_LOOTABLES: readonly Lootable[] = [...LOOTABLES, ...REGION_LOOTABLES, ...DISTRICT_LOOTABLES];
 /** 뒤질 수 있는(읽을 거리가 아닌) 곳의 수: 바깥과 건물 안 모두. */
 export const SEARCHABLE_ALL = ALL_LOOTABLES.filter(l => !l.note).length;
 

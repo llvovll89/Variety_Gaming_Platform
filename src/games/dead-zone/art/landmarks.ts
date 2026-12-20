@@ -1,0 +1,112 @@
+import * as T from 'three';
+import type { Solid } from '../world';
+import { RENDER } from '../config';
+import { box, cylinder, mat, mergeStatic } from './kit';
+
+/**
+ * 랜드마크(14단계): 구역에서 가장 높은 것. 지금은 남서 농경지의 풍차(20m) 하나다.
+ *
+ * 칸(art/chunks.ts)에 합치지 않고 따로 둔다. 날개가 돌아야 해서다. 몸은 재질별로 합치고, 날개 바퀴도 합친 한 덩어리째 돈다.
+ * 날개는 품질 단계가 허락할 때만 돌린다(낮음은 멈춘 그림). 초점에서 칸과 같은 거리(RENDER.viewDist)보다 멀면 감춘다.
+ *
+ * 주의: 지금 카메라(내려다보는 각 53°, 거리 23.5m)는 화면 위쪽 끝 너머가 초점에서 12m 남짓이라, 높은 것도 멀리서는 화면에
+ * 들어오지 않는다(설계 문서 ④의 "화면 가장자리에서 먼저 보인다"는 카메라를 바꿔야 한다). 그래서 지도에 이름을 둔다.
+ */
+
+/** 초점에서 이보다 먼 랜드마크는 감춘다(m). */
+export const LANDMARK_VIEW = RENDER.viewDist;
+
+interface Mill { root: T.Group; wheel: T.Group; x: number; z: number; speed: number }
+
+/**
+ * 철골 풍차: 네 다리 철탑(가새), 꼭대기의 바퀴 날개(18장)와 꼬리 날개, 사다리, 철탑 안의 물통. 날개는 남동쪽을 본다.
+ * 다리 발끝(대각)은 충돌 반지름 r 안에 든다(base = r/√2 − 0.1).
+ */
+function windmill(s: Solid): Mill {
+  const h = s.h ?? 20, base = (s.r ?? 2.4) / Math.SQRT2 - 0.1, topW = 0.45, hubY = h - 1.6;
+  const root = new T.Group(); root.position.set(s.x, 0, s.z);
+  const body = new T.Group();
+  const steel = mat('#6f7476', { roughness: 0.6, metalness: 0.45 });
+  const rust = mat('#7a4a2e', { roughness: 0.8, metalness: 0.2 });
+  const legTop = hubY - 0.4;
+  const at = (k: number) => base + (topW - base) * k; // 높이 비율 k의 반폭
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const leg = cylinder(body, 0.07, 0.11, Math.hypot(legTop, base - topW), sx * (base + topW) / 2, legTop / 2, sz * (base + topW) / 2, steel, 5);
+    const lean = Math.atan2(base - topW, legTop);
+    leg.rotation.set(-sz * lean, 0, sx * lean);
+  }
+  // 층마다 가로대와 X 가새(네 면)
+  const levels = 6;
+  for (let i = 1; i <= levels; i++) {
+    const k = i / (levels + 0.4), y = legTop * k, hw = at(k);
+    for (const sz of [-1, 1]) box(body, hw * 2, 0.06, 0.06, 0, y, sz * hw, steel);
+    for (const sx of [-1, 1]) box(body, 0.06, 0.06, hw * 2, sx * hw, y, 0, steel);
+    const k0 = (i - 1) / (levels + 0.4), y0 = legTop * k0, hw0 = at(k0), mid = (hw + hw0) / 2, span = y - y0;
+    for (const sz of [-1, 1]) for (const dir of [-1, 1]) {
+      const brace = box(body, Math.hypot(mid * 2, span), 0.04, 0.04, 0, (y + y0) / 2, sz * mid, rust);
+      brace.rotation.z = dir * Math.atan2(span, mid * 2);
+    }
+  }
+  // 사다리(남쪽 면)와 꼭대기 받침
+  for (const sx of [-0.18, 0.18]) box(body, 0.04, legTop, 0.04, sx, legTop / 2, base * 0.55, steel);
+  box(body, 1.4, 0.1, 1.4, 0, legTop, 0, steel);
+  // 머리(축통)와 꼬리 날개
+  const head = new T.Group(); head.position.set(0, hubY, 0); head.rotation.y = Math.PI * 0.8; body.add(head);
+  box(head, 0.5, 0.5, 1.3, 0, 0, 0, rust);
+  box(head, 0.08, 0.08, 3.2, 0, 0.05, -2, steel);
+  const blade = mat('#a7a9a3', { roughness: 0.6, metalness: 0.35 });
+  const tail = box(head, 0.04, 1.4, 2.2, 0, 0.3, -3.6, blade);
+  tail.rotation.x = 0.05;
+  // 철탑 안의 물통(사다리 반대쪽, 가운데 펌프 관 옆)과 펌프 관
+  cylinder(body, 0.7, 0.7, 1.1, base * 0.47, 0.55, -base * 0.47, steel, 14);
+  box(body, 0.08, legTop * 0.9, 0.08, 0, legTop * 0.45, 0, steel);
+  const merged = mergeStatic(body);
+  root.add(merged);
+  // 바퀴 날개: 머리 앞(+z 머리 기준)에서 돈다.
+  const wheel = new T.Group();
+  const hubAt = new T.Vector3(0, 0, 0.8).applyAxisAngle(new T.Vector3(0, 1, 0), head.rotation.y);
+  wheel.position.set(hubAt.x, hubY, hubAt.z); wheel.rotation.y = head.rotation.y;
+  // 날개 바퀴도 재질별로 합쳐 둔다(재질 둘: 철, 날개)(날개 18장을 따로 그리면 그리기 호출이 그만큼 는다). 합친 덩어리째 돈다.
+  const parts = new T.Group();
+  const ring = new T.Mesh(new T.TorusGeometry(2.1, 0.04, 4, 24), steel); ring.castShadow = true; parts.add(ring);
+  const inner = new T.Mesh(new T.TorusGeometry(1.1, 0.03, 4, 18), steel); inner.castShadow = true; parts.add(inner);
+  for (let i = 0; i < 18; i++) {
+    const arm = new T.Group(); arm.rotation.z = (i / 18) * Math.PI * 2; parts.add(arm);
+    const b = box(arm, 1.35, 0.32, 0.03, 1.55, 0, 0, blade, true);
+    b.rotation.x = 0.45;
+  }
+  cylinder(parts, 0.18, 0.18, 0.3, 0, 0, 0, steel, 8).rotation.x = Math.PI / 2;
+  const spin = mergeStatic(parts);
+  spin.matrixAutoUpdate = true;
+  wheel.add(spin);
+  root.add(wheel);
+  return { root, wheel: spin, x: s.x, z: s.z, speed: 0.9 + ((s.x * 7 + s.z * 3) % 5 + 5) % 5 * 0.08 };
+}
+
+/** 랜드마크 층. 월드의 풍차를 짓고, 매 프레임 거리로 감추고 날개를 돌린다. */
+export class LandmarkLayer {
+  private readonly mills: Mill[] = [];
+  private spin = true;
+  constructor(parent: T.Object3D, solids: readonly Solid[], surface: (x: number, z: number) => number) {
+    for (const s of solids) if (s.kind === 'windmill') {
+      const m = windmill(s);
+      m.root.position.y = surface(s.x, s.z);
+      parent.add(m.root);
+      this.mills.push(m);
+    }
+  }
+
+  /** 품질 단계: 날개를 돌리는가. */
+  setSpin(on: boolean) { this.spin = on; }
+
+  update(dt: number, fx: number, fz: number) {
+    for (const m of this.mills) {
+      const near = Math.hypot(m.x - fx, m.z - fz) <= LANDMARK_VIEW;
+      m.root.visible = near;
+      if (near && this.spin) m.wheel.rotation.z += dt * m.speed;
+    }
+  }
+
+  /** 시험·성능 표시용. */
+  stats() { return { total: this.mills.length, shown: this.mills.filter(m => m.root.visible).length }; }
+}

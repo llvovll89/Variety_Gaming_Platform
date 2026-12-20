@@ -1,0 +1,315 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadBundle } from './bundle.mjs';
+
+// 데드 존 14단계: 구역(남서 농경지). 기존 월드 불변, 새 배치의 자리, 길, 출현 지점, 뒤질 곳, 세이브, 이름·지도, 차.
+const G = await loadBundle(`
+  export * from './src/games/dead-zone/engine.ts';
+  export * from './src/games/dead-zone/world.ts';
+  export * from './src/games/dead-zone/config.ts';
+  export * from './src/games/dead-zone/nav.ts';
+  export * from './src/games/dead-zone/horde.ts';
+  export * from './src/games/dead-zone/explore.ts';
+  export * from './src/games/dead-zone/inventory.ts';
+  export * from './src/games/dead-zone/save.ts';
+  export * from './src/games/dead-zone/shelter.ts';
+  export * from './src/games/dead-zone/raid.ts';
+  export * from './src/games/dead-zone/indoor.ts';
+  export * from './src/games/dead-zone/interiors.ts';
+  export * from './src/games/dead-zone/districts.ts';
+  export * from './src/games/dead-zone/districtWorld.ts';
+  export * from './src/games/dead-zone/quality.ts';
+  export { REGIONS, regionAt } from './src/games/dead-zone/regions.ts';
+  export { EXTRA_LABELS } from './src/games/dead-zone/regionWorld.ts';
+  export { MAP_LABELS } from './src/games/dead-zone/minimap.ts';
+  export { zoneAt, EXPLORE_ZONES } from './src/games/dead-zone/zones.ts';
+  export { newQuickSlots } from './src/games/dead-zone/quickslots.ts';
+  export { TABLES } from './src/games/dead-zone/loot.ts';
+  export { ITEMS } from './src/games/dead-zone/items.ts';
+  export { VEHICLE_SPAWNS, PUMP_SPAWNS, VEHICLE_TYPES, NO_INPUT, newVehicles, newPumps, driveStep } from './src/games/dead-zone/vehicles.ts';
+  export { CAR_CLEAR, dressingAvoid, coverPlan, roadsidePlan } from './src/games/dead-zone/dressing.ts';
+`);
+
+const world = G.buildWorld();
+const base = G.baseWorld();
+const grid = new G.SolidGrid(world.solids);
+const nav = new G.NavGrid(world.solids, world.half);
+const farm = G.district('farmland');
+const ext = s => (s.r !== undefined ? { x: s.x, z: s.z, w: s.r * 2, d: s.r * 2 } : { x: s.x, z: s.z, w: s.w ?? 1, d: s.d ?? 1 });
+const overlap = (a, b, pad = 0) => Math.abs(a.x - b.x) < a.w / 2 + b.w / 2 + pad && Math.abs(a.z - b.z) < a.d / 2 + b.d / 2 + pad;
+const inDistrict = (x, z) => Math.abs(x - farm.x) <= farm.w / 2 && Math.abs(z - farm.z) <= farm.d / 2;
+const added = [...G.DISTRICT_SOLIDS, ...G.districtLootSolids()];
+
+function freshRun(seed = 4242, at = world.spawn) {
+  const exp = new G.Expedition(G.ALL_LOOTABLES, seed, world.half);
+  const horde = new G.Horde(world, grid, nav, G.hordeSeed(seed));
+  const shelter = new G.Shelter(nav);
+  horde.host = shelter;
+  horde.populate(at.x, at.z, []);
+  const player = G.newPlayer(world), eq = G.newEquipment();
+  G.applyEquipment(player, eq);
+  return { seed, player, exp, horde, eq, quick: G.newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], districts: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed), indoors: new G.Indoors(world, horde, seed), vehicles: G.newVehicles(seed), pumps: G.newPumps(), driving: null };
+}
+const snap = r => G.makeSave({ ...r, bag: r.exp.bag }, 1_000_000);
+const restore = data => G.restoreRun(G.parseSave(JSON.parse(JSON.stringify(data))).data, world, grid, nav);
+
+// ── 기존 월드
+
+test('구역은 기존 월드 뒤에 덧붙는다: 구역 자리의 바깥 숲 나무·바위만 빠지고 나머지는 순서·값 그대로', () => {
+  const removed = base.solids.filter(s => G.clearedByDistrict(s));
+  assert.ok(removed.every(s => ['tree', 'pine', 'rock'].includes(s.kind)));
+  assert.equal(removed.length, 4, '치운 나무·바위 수(바뀌면 구역 자리가 숲을 더 먹었다)');
+  const kept = base.solids.filter(s => !G.clearedByDistrict(s));
+  assert.deepEqual(world.solids.slice(0, kept.length), kept, '기존 물체는 순서 그대로 앞에');
+  assert.deepEqual(world.solids.slice(kept.length), added, '구역 물체는 뒤에');
+  assert.deepEqual(world.strips.slice(0, base.strips.length), base.strips);
+  assert.deepEqual(world.strips.slice(base.strips.length), G.DISTRICT_STRIPS);
+  // 바닥 장식: 기존 것은 순서 그대로(구역 자리의 풀·잎만 빠진다), 구역 장식은 뒤에.
+  const baseKeys = base.decals.map(d => JSON.stringify(d));
+  let i = 0, keptDecals = 0;
+  for (const d of world.decals) {
+    const k = JSON.stringify(d);
+    while (i < baseKeys.length && baseKeys[i] !== k) i++;
+    if (i === baseKeys.length) break;
+    i++; keptDecals++;
+  }
+  assert.ok(keptDecals >= base.decals.length - 40 && keptDecals <= base.decals.length, `남은 기존 장식 ${keptDecals}`);
+  for (const d of world.decals.slice(keptDecals)) assert.ok(inDistrict(d.x, d.z), '덧붙인 장식은 구역 안');
+  assert.equal(JSON.stringify(G.buildWorld()), JSON.stringify(world), '두 번 지어도 같다');
+  assert.equal(world.half, base.half);
+  assert.deepEqual(world.spawn, base.spawn);
+});
+
+test('건물 목록(실내 좌표)·지역·업적 구역 수는 그대로다', () => {
+  assert.equal(G.BUILDINGS.length, 12);
+  assert.ok(!G.BUILDINGS.some(b => ['barn', 'windmill'].includes(b.id)));
+  assert.equal(G.REGIONS.length, 7);
+  assert.equal(G.EXPLORE_ZONES.length, 11);
+  assert.ok(!G.EXPLORE_ZONES.includes(farm.name));
+});
+
+// ── 새 배치의 자리
+
+test('구역 물체는 구역 안·월드 안에 있고, 길·차 자리·주유기·쉘터 건설 구역·기존 뒤질 곳·기존 물체를 피한다', () => {
+  const kept = base.solids.filter(s => !G.clearedByDistrict(s));
+  const paved = world.strips.filter(s => s.kind === 'road' || s.kind === 'lot');
+  const oldLoot = G.ALL_LOOTABLES.filter(l => !G.DISTRICT_LOOTABLES.includes(l));
+  for (const s of added) {
+    const e = ext(s), at = `${s.kind}(${s.x}, ${s.z})`;
+    assert.ok(inDistrict(s.x, s.z), `${at} 구역 안`);
+    assert.ok(Math.abs(s.x) + e.w / 2 < world.half - 3 && Math.abs(s.z) + e.d / 2 < world.half - 3, `${at} 월드 안`);
+    assert.ok(!paved.some(r => overlap(e, r, 2.5)), `${at} 길에서 2.5m`);
+    for (const v of G.VEHICLE_SPAWNS) assert.ok(Math.hypot(v.x - s.x, v.z - s.z) >= G.CAR_CLEAR + Math.max(e.w, e.d) / 2, `${at} ↔ 차 ${v.id}`);
+    for (const p of G.PUMP_SPAWNS) assert.ok(Math.hypot(p.x - s.x, p.z - s.z) > 10, `${at} ↔ 주유기`);
+    const a = G.SHELTER_AREA;
+    assert.ok(s.x + e.w / 2 < a.x0 || s.x - e.w / 2 > a.x1 || s.z + e.d / 2 < a.z0 || s.z - e.d / 2 > a.z1, `${at} 건설 구역 밖`);
+    assert.ok(!oldLoot.some(l => overlap(e, l, 0.5)), `${at} ↔ 기존 뒤질 곳`);
+    assert.ok(!kept.some(o => overlap(e, ext(o), 0.3)), `${at} ↔ 기존 물체`);
+  }
+  for (let i = 0; i < added.length; i++) for (let j = i + 1; j < added.length; j++)
+    assert.ok(!overlap(ext(added[i]), ext(added[j]), 0.2), `${added[i].kind}(${added[i].x},${added[i].z}) ↔ ${added[j].kind}(${added[j].x},${added[j].z})`);
+  // 구역 땅 띠는 기존 차 자리를 덮지 않는다(차가 밭 한가운데 서 있지 않게).
+  for (const s of G.DISTRICT_STRIPS) for (const v of G.VEHICLE_SPAWNS) assert.ok(!overlap(s, { x: v.x, z: v.z, w: 0, d: 0 }, G.CAR_CLEAR), `띠 ↔ 차 ${v.id}`);
+});
+
+test('구역은 지역·동네와 겹치지 않는다', () => {
+  for (const d of G.DISTRICTS) {
+    for (const r of G.REGIONS) assert.ok(!overlap(d, r), `${d.id} ↔ ${r.id}`);
+    assert.ok(d.x + d.w / 2 <= -57 || d.x - d.w / 2 >= 57 || d.z + d.d / 2 <= -57 || d.z - d.d / 2 >= 57, `${d.id} 동네 밖`);
+    assert.ok(Math.abs(d.x) + d.w / 2 <= world.half && Math.abs(d.z) + d.d / 2 <= world.half);
+  }
+});
+
+test('쉘터에서 구역의 뒤질 곳·풍차·과수원까지 걸어서 갈 수 있다', () => {
+  for (const l of G.DISTRICT_LOOTABLES) {
+    const fx = l.x + Math.sin(l.face) * (l.face === 0 || Math.abs(l.face) === Math.PI ? l.d / 2 + 0.6 : l.w / 2 + 0.6);
+    const fz = l.z + Math.cos(l.face) * (l.face === 0 || Math.abs(l.face) === Math.PI ? l.d / 2 + 0.6 : l.w / 2 + 0.6);
+    assert.ok(nav.nearestWalkable(fx, fz, 0.6), `${l.id} 앞에 설 자리`);
+    assert.ok(nav.findPath(world.spawn.x, world.spawn.z, fx, fz, 2e6), `${l.id}까지 길`);
+  }
+  for (const [x, z] of [[-84, 126], [-70.5, 110.5], [-75, 65]]) assert.ok(nav.findPath(world.spawn.x, world.spawn.z, x, z, 2e6), `(${x}, ${z})`);
+});
+
+// ── 뒤질 곳과 보상표
+
+test('구역 뒤질 곳: id가 겹치지 않고, 표·아이템이 있고, 위험 3 미만이라 귀한 것이 없다', () => {
+  const ids = G.ALL_LOOTABLES.map(l => l.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(G.DISTRICT_LOOTABLES.length >= 6 && G.DISTRICT_LOOTABLES.length <= 8);
+  const rare = new Set(['adrenaline', 'surgicalKit', 'rifle', 'ammo556', 'hazmatSuit', 'combatVest', 'policeVest', 'medkit']);
+  for (const l of G.DISTRICT_LOOTABLES) {
+    assert.ok(inDistrict(l.x, l.z), l.id);
+    if (l.note) continue;
+    const t = G.TABLES[l.table];
+    assert.ok(t, `${l.id} 표`);
+    for (const e of t.entries) { assert.ok(G.ITEMS[e.item], `${l.table}: ${e.item}`); assert.ok(!rare.has(e.item), `${l.table}에 귀한 것 ${e.item}`); }
+  }
+  assert.equal(G.OUTDOOR_LOOTABLES.slice(-G.DISTRICT_LOOTABLES.length).map(l => l.id).join(), G.DISTRICT_LOOTABLES.map(l => l.id).join());
+  assert.equal(G.ALL_LOOTABLES.slice(-G.DISTRICT_LOOTABLES.length).map(l => l.id).join(), G.DISTRICT_LOOTABLES.map(l => l.id).join(), '맨 끝에 덧붙인다');
+});
+
+// ── 출현 지점
+
+test('구역 출현 지점: 걸을 수 있고, 쉘터에서 멀고, 쉘터까지 이어지고, 목록 끝에 있다', () => {
+  const pts = G.SPAWN_POINTS.filter(sp => sp.district);
+  assert.equal(pts.length, 4);
+  assert.equal(G.SPAWN_POINTS.length, 55 + 4);
+  assert.deepEqual(G.SPAWN_POINTS.slice(-4), pts, '기존 55곳 뒤에');
+  for (const sp of pts) {
+    assert.ok(inDistrict(sp.x, sp.z), sp.id);
+    assert.ok(nav.nearestWalkable(sp.x, sp.z, 0.5), `${sp.id} 걸을 수 있다`);
+    assert.ok(Math.hypot(sp.x - G.SHELTER_CENTER.x, sp.z - G.SHELTER_CENTER.z) > G.HORDE.shelterSafe + 20, sp.id);
+    assert.ok(nav.findPath(sp.x, sp.z, world.spawn.x, world.spawn.z, 2e6), `${sp.id}에서 쉘터까지`);
+    assert.ok(!sp.region && !sp.armored);
+    assert.ok(sp.runner >= 0.3, '탁 트인 들판: 러너가 많다');
+  }
+});
+
+test('구역 밖에서는 구역 지점이 나오지 않아, 처음 세우기·채우기가 13단계와 똑같다', () => {
+  // 13단계(06db757)에서 잰 지문: 쉘터에서 세운 뒤 서쪽 국도의 농가 흙길 입구(구역 바로 밖)에 100초 서 있었을 때의
+  // 좀비(번호·종류·자리·사는 곳). 구역 지점은 구역 밖에서 고를 수 있는 목록에 들지 않아 난수 순서까지 같다.
+  const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+  for (const [seed, n, sig] of [[1, 13, '5ca72dc9'], [7, 14, '83aea4f5'], [4242, 13, 'f6544120']]) {
+    const h = new G.Horde(world, grid, nav, G.hordeSeed(seed));
+    h.populate(world.spawn.x, world.spawn.z, []);
+    const p = G.newPlayer(world); p.x = -95; p.z = 30;
+    const out = [];
+    for (let i = 0; i < 400; i++) h.update(0.25, p, out);
+    assert.equal(h.zombies.length, n, `${seed}`);
+    assert.equal(fnv(h.zombies.map(z => [z.id, z.kind, Math.round(z.x * 100), Math.round(z.z * 100), z.home.x, z.home.z].join()).join('|')), sig, `${seed}`);
+    assert.ok(!h.zombies.some(z => G.SPAWN_POINTS.some(sp => sp.district && sp.x === z.home.x && sp.z === z.home.z)));
+  }
+});
+
+test('구역 안에서는 구역 지점이 쓰이고, 상한이 구역 몫만큼 오른다', () => {
+  const r = freshRun(5), p = r.player;
+  const outside = r.horde.cap(world.spawn.x, world.spawn.z);
+  assert.equal(r.horde.cap(-80, 100), outside + farm.extraAlive);
+  p.x = -95; p.z = 100; // 농가 마당 남쪽 샛길
+  const out = [];
+  for (let i = 0; i < 800; i++) r.horde.update(0.25, p, out);
+  assert.ok(r.horde.zombies.some(z => G.SPAWN_POINTS.some(sp => sp.district && sp.x === z.home.x && sp.z === z.home.z)), '구역 지점에서 나온 좀비가 있다');
+});
+
+test('습격 무리와 물러가는 무리는 구역 지점을 쓰지 않는다', () => {
+  const r = freshRun(11), out = [];
+  const made = r.horde.raid(G.SHELTER_CENTER, 6, -100, 100, out);
+  assert.ok(made.length > 0);
+  for (const z of made) assert.ok(!inDistrict(z.x, z.z) || !G.SPAWN_POINTS.some(sp => sp.district && Math.hypot(sp.x - z.x, sp.z - z.z) <= sp.r), '구역 지점에서 습격 무리가 나왔다');
+});
+
+// ── 세이브
+
+test('세이브: 들른 구역을 적고 되살린다. 들른 구역이 없으면 13단계와 같은 모양이다', () => {
+  const r = freshRun();
+  const empty = snap(r);
+  assert.ok(!('districts' in empty.world), '들른 구역이 없으면 적지 않는다');
+  assert.deepEqual(restore(empty).districts, []);
+  r.districts = ['farmland'];
+  const data = snap(r);
+  assert.deepEqual(data.world.districts, ['farmland']);
+  assert.deepEqual(restore(data).districts, ['farmland']);
+  // 모르는 구역(나중 버전)과 겹친 것은 버리고 읽는다.
+  const odd = structuredClone(data); odd.world.districts = ['farmland', 'moon', 'farmland'];
+  assert.ok(G.parseSave(odd).ok);
+  assert.deepEqual(restore(odd).districts, ['farmland']);
+  const bad = structuredClone(data); bad.world.districts = 'farmland';
+  assert.equal(G.parseSave(bad).ok, false);
+});
+
+test('세이브: 새 물체 자리에 저장된 플레이어·차·좀비는 밖으로 나온다', () => {
+  const barn = G.DISTRICT_SOLIDS.find(s => s.kind === 'barn');
+  const r = freshRun();
+  const data = snap(r);
+  data.player.x = barn.x; data.player.z = barn.z;
+  // 헛간 벽에 반쯤 걸친 차(13단계에 그 자리에 세워 둔 차)
+  const car = data.vehicles.list.find(v => v.id === 'farm-pickup');
+  car.x = barn.x - barn.w / 2 + 0.8; car.z = barn.z; car.heading = 0;
+  if (data.horde.zombies.length) { data.horde.zombies[0].x = barn.x + 1; data.horde.zombies[0].z = barn.z; }
+  const back = restore(data);
+  const inBarn = (x, z, pad = 0) => Math.abs(x - barn.x) < barn.w / 2 + pad && Math.abs(z - barn.z) < barn.d / 2 + pad;
+  assert.ok(!inBarn(back.player.x, back.player.z), '플레이어');
+  const v = back.vehicles.find(v => v.id === 'farm-pickup');
+  assert.ok(!inBarn(v.x, v.z, 0.5), `차 (${v.x.toFixed(2)}, ${v.z.toFixed(2)})`);
+  if (data.horde.zombies.length) assert.ok(!inBarn(back.horde.zombies[0].x, back.horde.zombies[0].z), '좀비');
+});
+
+test('세이브 크기: 새 판은 그대로 작고, 구역 뒤질 곳을 다 열어도 비상 사본 한도 안이다', () => {
+  const r = freshRun(57);
+  assert.ok(JSON.stringify(snap(r)).length < 11_500);
+  for (const l of G.DISTRICT_LOOTABLES.filter(l => !l.note)) { r.exp.begin(l.x, l.z); r.exp.tick(10, l.x, l.z, false); }
+  for (const l of G.ALL_LOOTABLES.filter(l => l.id.startsWith('gas-') || l.id.startsWith('mart-') || l.id.startsWith('camp-')).filter(l => !l.locked && !l.note)) { r.exp.begin(l.x, l.z); r.exp.tick(10, l.x, l.z, false); }
+  r.districts = ['farmland'];
+  const data = snap(r);
+  assert.ok(data.world.containers.length >= G.DISTRICT_LOOTABLES.length - 1);
+  assert.ok(JSON.stringify(data).length < 16_000, `${JSON.stringify(data).length}바이트`);
+});
+
+// ── 이름과 지도
+
+test('이름: 밭·과수원·풍차는 남서 농경지, 농가 마당은 그대로 농가, 동네·지역은 그대로다', () => {
+  for (const [x, z] of [[-75, 65], [-70, 110], [-84, 126], [-140, 140], [-118, 120]]) assert.equal(G.zoneAt(x, z), '남서 농경지', `(${x}, ${z})`);
+  assert.equal(G.zoneAt(-95, 86), '농가');
+  assert.equal(G.zoneAt(-95, 0), '서쪽 국도');
+  assert.equal(G.zoneAt(-27, 27), '쉘터 마당');
+  assert.equal(G.zoneAt(-112, -101), '캠핑장');
+  assert.equal(G.districtAt(-60, 60), farm);
+  assert.equal(G.districtAt(-55, 60), null, '동네 둘레 숲은 구역이 아니다');
+  assert.equal(G.districtAt(-100, 0), null);
+  assert.equal(G.regionAt(-80, 100), null, '구역은 지역이 아니다');
+  assert.ok(G.isDistrictId('farmland') && !G.isDistrictId('gas'));
+});
+
+// ── 그리기·품질·차
+
+test('품질 단계: 작물은 낮을수록 적게, 풍차 날개는 낮음에서 멈춘다', () => {
+  assert.ok(G.QUALITY.low.district.crops < G.QUALITY.mid.district.crops && G.QUALITY.mid.district.crops <= G.QUALITY.high.district.crops);
+  assert.equal(G.QUALITY.high.district.crops, 1);
+  assert.equal(G.QUALITY.low.district.spin, false);
+  assert.equal(G.QUALITY.high.district.spin, true);
+  assert.equal(G.DISTRICT_SOLIDS.filter(s => s.kind === 'windmill').length, 1);
+  assert.ok(G.DISTRICT_SOLIDS.find(s => s.kind === 'windmill').h >= 12 && G.DISTRICT_SOLIDS.find(s => s.kind === 'windmill').h <= 25, '랜드마크 높이 12~25m');
+});
+
+test('지도: 구역 이름은 다른 지도 이름과 겹치지 않는다', () => {
+  const others = [...G.MAP_LABELS, ...G.EXTRA_LABELS, ...G.DISTRICT_LABELS, ...G.REGIONS.map(r => ({ name: r.name, ...r.label }))];
+  for (const d of G.DISTRICTS) {
+    assert.equal(G.districtAt(d.label.x, d.label.z)?.id, d.id, `${d.name} 이름은 구역 안`);
+    for (const o of others) assert.ok(Math.hypot(o.x - d.label.x, o.z - d.label.z) >= 20, `${d.name}·${o.name} 이름 사이 20m 이상`);
+  }
+});
+
+test('풍차: 충돌 반지름이 그림의 다리 발끝을 덮고, 뒤질 곳이 몸에 박히지 않는다', () => {
+  const mill = G.DISTRICT_SOLIDS.find(s => s.kind === 'windmill');
+  const base = mill.r / Math.SQRT2 - 0.1; // art/landmarks.ts와 같은 식
+  assert.ok(base * Math.SQRT2 + 0.11 <= mill.r, '다리 발끝(대각 + 굵기)');
+  assert.ok(base * 0.47 * Math.SQRT2 + 0.7 <= mill.r, '물통');
+  for (const l of G.DISTRICT_LOOTABLES) {
+    const nx = Math.max(l.x - (l.w ?? 0.6) / 2, Math.min(mill.x, l.x + (l.w ?? 0.6) / 2));
+    const nz = Math.max(l.z - (l.d ?? 0.6) / 2, Math.min(mill.z, l.z + (l.d ?? 0.6) / 2));
+    assert.ok(Math.hypot(nx - mill.x, nz - mill.z) > mill.r, l.id);
+  }
+});
+
+test('꾸밈(13단계)은 구역 물체·뒤질 곳 위에 놓이지 않는다', () => {
+  const avoid = G.dressingAvoid(world, G.ALL_LOOTABLES);
+  const cover = G.coverPlan(world, avoid), road = G.roadsidePlan(world, avoid);
+  const solid = G.DISTRICT_SOLIDS.filter(s => s.kind !== 'tree');
+  for (const c of [...cover, ...road.props]) {
+    if (!inDistrict(c.x, c.z)) continue;
+    assert.ok(!solid.some(s => overlap(ext(s), { x: c.x, z: c.z, w: 0, d: 0 }, -0.05)), `${c.kind}(${c.x.toFixed(1)}, ${c.z.toFixed(1)})`);
+    assert.ok(!G.DISTRICT_LOOTABLES.some(l => overlap(l, { x: c.x, z: c.z, w: 0, d: 0 })), c.kind);
+  }
+});
+
+test('차: 농가 픽업으로 흙길을 따라 남쪽 샛길까지 막히지 않고 달린다', () => {
+  const v = G.newVehicles(3).find(c => c.id === 'farm-pickup');
+  assert.ok(v);
+  // 흙길(x −95, 농가 마당 남쪽)에 남쪽(+z)을 보게 세우고, 몇 초 앞으로 간다(driveStep은 13단계 그대로).
+  Object.assign(v, { x: -95, z: 98, heading: 0, fuel: 30, dur: G.VEHICLE_TYPES.pickup.maxDur, battery: 90, parts: 0, lock: null, engine: 'running', crank: 0, speed: 0, slip: 0, yawRate: 0, steer: 0 });
+  const env = { grid, extra: null, others: null, half: world.half, zombies: [] };
+  const z0 = v.z;
+  for (let i = 0; i < 150; i++) G.driveStep(v, { ...G.NO_INPUT, throttle: true }, 1 / 60, env, []);
+  assert.ok(v.z > z0 + 10, `앞으로 갔다 (${v.z.toFixed(1)})`);
+  assert.ok(Math.abs(v.x + 95) < 1.5, '샛길 위');
+});

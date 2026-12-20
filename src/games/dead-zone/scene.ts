@@ -35,12 +35,15 @@ import type { Vehicle } from './vehicles';
 import { AutoQuality, autoLevel, FrameMeter, lowerLevel, QUALITY, type QualityChoice, type QualityLevel, type QualityProfile } from './quality';
 import { coverPlan, dressingAvoid, roadsidePlan, streetLamps } from './dressing';
 import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
+import { districtProp, FieldLayer } from './art/districtArt';
+import { LandmarkLayer } from './art/landmarks';
+import { DISTRICT_FIELDS } from './districtWorld';
 
 /** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
-const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS]);
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn']);
 
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
@@ -138,6 +141,9 @@ export class DeadZoneScene {
   private readonly cover: CoverLayer;
   private readonly roadside: RoadsideLayer;
   private readonly streetLights: StreetLights;
+  /** 14단계 구역: 밭과 랜드마크. */
+  private readonly fields: FieldLayer;
+  private readonly landmarks: LandmarkLayer;
   private readonly decorCasters: T.Object3D[];
   private lampNow = 0;
 
@@ -196,7 +202,8 @@ export class DeadZoneScene {
     buildSidewalks(sidewalks, world.strips);
     this.outdoor.add(mergeStatic(sidewalks));
     for (const s of world.solids) {
-      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot') continue;
+      // 풍차(14단계 랜드마크)는 칸 감추기에서 빼고 LandmarkLayer가 따로 짓는다.
+      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot' || s.kind === 'windmill') continue;
       const g = new T.Group();
       g.position.set(s.x, this.surface(s.x, s.z), s.z);
       this.buildSolid(g, s, tx);
@@ -218,6 +225,9 @@ export class DeadZoneScene {
     this.cover = new CoverLayer(this.outdoor, world, coverPlan(world, avoid));
     this.roadside = new RoadsideLayer(this.outdoor, roadsidePlan(world, avoid), this.surface);
     this.streetLights = new StreetLights(this.outdoor, streetLamps(world), this.surface);
+    // 14단계 구역: 밭(고랑·작물)과 랜드마크(풍차).
+    this.fields = new FieldLayer(this.chunks, DISTRICT_FIELDS, this.surface);
+    this.landmarks = new LandmarkLayer(this.outdoor, world.solids, this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
     // 좀비 그림자 거리는 품질 단계가 정한다(mid·low는 24m 밖 좀비의 그림자를 그리지 않는다. 그림자 카메라 범위 밖이라
     // 어차피 거의 그려지지 않는 것을 건너뛴다. 세로 화면 위쪽 끝의 좀비는 그림자 없이 보이다가 24m 안으로 들어오면 생긴다).
@@ -272,6 +282,8 @@ export class DeadZoneScene {
     for (const m of this.decorCasters) m.castShadow = p.decorShadows;
     this.roadside.setShadows(p.decorShadows);
     this.cover.setShare(p.cover.share, p.cover.shrubs);
+    this.fields.setShare(p.district.crops);
+    this.landmarks.setSpin(p.district.spin);
     this.cover.chunks.invalidate();
     this.roadside.chunks.invalidate();
   }
@@ -285,6 +297,7 @@ export class DeadZoneScene {
     return {
       calls: info.calls, triangles: info.triangles, frame: this.meter.summary(), pixelRatio: this.renderer.getPixelRatio(),
       chunks: this.chunks.stats(), cover: this.cover.stats(), roadside: this.roadside.stats(), lamps: this.streetLights.stats(), quality: this.quality,
+      crops: this.fields.stats(), landmarks: this.landmarks.stats(),
     };
   }
 
@@ -324,7 +337,8 @@ export class DeadZoneScene {
       case 'bin': bin(g, s); break;
       case 'woodpile': woodpile(g, s); break;
       case 'bed': cot(g, s); break;
-      case 'tree': case 'pine': case 'rock': case 'loot': break;
+      case 'barn': case 'hay': case 'scarecrow': districtProp(g, tx, s); break;
+      case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': break;
     }
   }
 
@@ -743,6 +757,7 @@ export class DeadZoneScene {
     } else {
       this.fadeOccluders(player.x, player.z, dt);
       this.chunks.update(this.focus.x, this.focus.z);
+      this.landmarks.update(dt, this.focus.x, this.focus.z);
       // 13단계 꾸밈: 품질 단계의 거리 안 칸만, 가로등은 밤에만.
       this.cover.update(this.focus.x, this.focus.z, this.profile.cover.radius);
       this.roadside.update(this.focus.x, this.focus.z, this.profile.roadside);

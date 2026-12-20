@@ -9,6 +9,7 @@ import { ITEMS, itemInfo, wearOf, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
 import type { NavGrid } from './nav';
+import { isDistrictId, type DistrictId } from './districts';
 import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './regions';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
@@ -200,6 +201,11 @@ export const saveSchema = z.object({
     /** 들른 지역(10단계). */
     regions: z.array(z.string().refine(isRegionId, '알 수 없는 지역').transform(id => id as RegionId)).max(REGIONS.length)
       .refine(list => new Set(list).size === list.length, '지역이 겹친다'),
+    /**
+     * 들른 구역(14단계). 버전을 올리지 않은 선택 필드다: 없으면 빈 목록, 모르는 구역(나중 버전의 것)과 겹친 것은 버린다.
+     * 들른 구역이 없으면 적지 않아 세이브가 13단계와 같다.
+     */
+    districts: z.array(z.string().max(40)).max(16).optional(),
   }),
   horde: z.object({
     kills: z.number().int().min(0).max(1e9),
@@ -342,6 +348,8 @@ export interface RunSnapshot {
   zones: Iterable<string>;
   /** 들른 지역(10단계). */
   regions?: Iterable<RegionId>;
+  /** 들른 구역(14단계). */
+  districts?: Iterable<DistrictId>;
   /** 게임 시계(분), 자는 중이면 깰 시각, 밤 습격(7단계). */
   clock: number;
   sleepUntil: number | null;
@@ -373,12 +381,18 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
     equipment: { weapon: s.eq.weapon, armor: s.eq.armor, wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
     quick: [...s.quick],
-    world: { ...world, zones: [...s.zones], regions: [...new Set(s.regions ?? [])] },
+    world: { ...world, zones: [...s.zones], regions: [...new Set(s.regions ?? [])], ...districtsField(s.districts) },
     horde: s.horde.exportState(),
     shelter: s.shelter.exportState(),
     indoor,
     vehicles: exportVehicles(s.vehicles ?? newVehicles(s.seed), s.pumps ?? newPumps(), s.indoors.active ? null : s.driving ?? null),
   };
+}
+
+/** 들른 구역(14단계): 있을 때만 적는다. */
+function districtsField(list: Iterable<DistrictId> | undefined): { districts?: string[] } {
+  const ds = [...new Set(list ?? [])];
+  return ds.length ? { districts: ds } : {};
 }
 
 /** 세이브에서 되살린 판. DeadZoneApp이 그대로 run에 넣는다. */
@@ -393,6 +407,8 @@ export interface RestoredRun {
   played: number;
   zones: string[];
   regions: RegionId[];
+  /** 14단계: 들른 구역. */
+  districts: DistrictId[];
   clock: number;
   sleepUntil: number | null;
   raids: NightRaids;
@@ -445,7 +461,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const driving = indoors.active ? null : cars.driving;
   if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
   return {
-    seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions],
+    seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
     clock: data.time.clock, sleepUntil: indoors.active || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving,
   };
 }
