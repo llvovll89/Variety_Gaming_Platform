@@ -4,6 +4,7 @@ import { damageAt, rayHits, type GunSpec } from './guns';
 import type { Stack } from './items';
 import { rollTable } from './loot';
 import type { NavGrid, Point } from './nav';
+import { districtAt, type DistrictId } from './districts';
 import { regionAt, type RegionId } from './regions';
 import { NoiseBus } from './noise';
 import { hurtPlayer, swingHits, type Weapon } from './weapons';
@@ -32,6 +33,11 @@ export interface SpawnPoint {
   /** 10단계: 새 지역의 지점이면 그 지역. 방호복 감염자가 나올 확률(없으면 0). */
   region?: RegionId;
   armored?: number;
+  /**
+   * 14단계: 구역의 지점. 플레이어가 그 구역 안에 있을 때만 나온다(구역 밖에서는 고를 수 있는 지점 목록이 13단계와 같아
+   * 난수 순서도 같다). 습격 무리와 물러가는 무리도 이 지점을 쓰지 않는다.
+   */
+  district?: DistrictId;
 }
 
 /**
@@ -98,7 +104,15 @@ export const SPAWN_POINTS: SpawnPoint[] = [
   { id: 'road-south', area: '남쪽 국도', x: -2, z: 122, r: 5, runner: 0.2, cap: 1 },
   { id: 'lab-road', area: '연구소 가는 길', x: 58, z: -90, r: 4, runner: 0.25, cap: 1 },
   { id: 'mil-road', area: '군 진입로', x: 50, z: 128, r: 4, runner: 0.25, cap: 1 },
+  // ── 14단계 구역: 남서 농경지. 탁 트인 들판이라 러너가 많다. 그 구역에 들어섰을 때만 나온다.
+  { id: 'sw-field', area: '남서 농경지', district: 'farmland', x: -74.5, z: 62, r: 6, runner: 0.35, cap: 2 },
+  { id: 'sw-orchard', area: '남서 농경지', district: 'farmland', x: -70.5, z: 110.5, r: 5, runner: 0.35, cap: 2 },
+  { id: 'sw-windmill', area: '남서 농경지', district: 'farmland', x: -92, z: 122, r: 4, runner: 0.3, cap: 1 },
+  { id: 'sw-lane-w', area: '남서 농경지', district: 'farmland', x: -124, z: 124, r: 4, runner: 0.3, cap: 2 },
 ];
+
+/** 13단계까지의 지점(구역 지점 제외). 습격·물러가기가 쓴다. */
+const BASE_POINTS = SPAWN_POINTS.filter(sp => !sp.district);
 
 /** 살아 있는 좀비 수의 상한(평소·밤·습격·물러가다 남은 것 모두). 세이브 검사의 상한 40보다 조금 낮다. */
 const MAX_TOTAL = 36;
@@ -161,6 +175,8 @@ export class Horde {
   private fastFill = 0;
   /** 마지막으로 본 지역(지역이 바뀔 때 그 몫을 fastFill에 더한다). undefined면 아직 못 봤다. */
   private lastRegion: RegionId | null | undefined = undefined;
+  /** 14단계: 마지막으로 본 구역(지역과 같은 방식으로, 구역이 바뀌면 그 몫을 빨리 채운다). */
+  private lastDistrict: DistrictId | null | undefined = undefined;
   private readonly rand: () => number;
   private readonly zev: ZombieEvent[] = [];
   /** 쉘터 구조물(6단계). 판마다 DeadZoneApp(또는 restoreRun)이 붙인다. 없으면 구조물이 없는 것과 같다. */
@@ -216,8 +232,8 @@ export class Horde {
    * extraAlive만큼 더 있다(자리를 주지 않으면 마지막으로 본 자리).
    */
   cap(px = this.at.x, pz = this.at.z): number {
-    const r = regionAt(px, pz);
-    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night))) + (r ? r.extraAlive : 0);
+    const r = regionAt(px, pz), d = districtAt(px, pz);
+    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night))) + (r ? r.extraAlive : 0) + (d ? d.extraAlive : 0);
   }
 
   /**
@@ -225,6 +241,7 @@ export class Horde {
    * HORDE.spawnMaxDist보다 먼 지점에는 나오지 않는다(넓은 월드의 먼 곳에 좀비를 쌓아 두지 않는다).
    */
   private canSpawnAt(sp: SpawnPoint, px: number, pz: number) {
+    if (sp.district && districtAt(px, pz)?.id !== sp.district) return false;
     const d = Math.hypot(sp.x - px, sp.z - pz);
     if (d < HORDE.spawnMinDist || d > HORDE.spawnMaxDist) return false;
     if (Math.hypot(sp.x - SHELTER_CENTER.x, sp.z - SHELTER_CENTER.z) < HORDE.shelterSafe) return false;
@@ -343,6 +360,11 @@ export class Horde {
       if (this.lastRegion !== undefined && region) this.fastFill += region.extraAlive;
       this.lastRegion = rid;
     }
+    const dist = districtAt(player.x, player.z), did = dist?.id ?? null;
+    if (did !== this.lastDistrict) {
+      if (this.lastDistrict !== undefined && dist) this.fastFill += dist.extraAlive;
+      this.lastDistrict = did;
+    }
     // 습격 무리는 상한 위에 잠깐 더해진다. 상한은 습격 무리를 뺀 수로 센다(습격이 평소 무리의 자리를 빼앗지 않게).
     // 밤에는 상한이 조금 오른다(7단계).
     // 10단계: 멀어져 치웠거나 새 지역에 들어서 많이 모자라면 빨리 채운다(처치·밤으로 모자란 것은 예전 빠르기).
@@ -419,8 +441,8 @@ export class Horde {
    * 나오고, 쉘터로 살피러 가는 상태로 시작한다. 길이 구조물에 막히면 부수고, 다 와서는 쉘터 둘레를 어슬렁거린다.
    */
   raid(target: Point, count: number, px: number, pz: number, out: HordeEvent[]): Zombie[] {
-    const far = SPAWN_POINTS.filter(sp => Math.hypot(sp.x - px, sp.z - pz) >= HORDE.spawnMinDist && Math.hypot(sp.x - target.x, sp.z - target.z) >= RAID.roam * 3);
-    const pts = (far.length ? far : SPAWN_POINTS).slice().sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z));
+    const far = BASE_POINTS.filter(sp => Math.hypot(sp.x - px, sp.z - pz) >= HORDE.spawnMinDist && Math.hypot(sp.x - target.x, sp.z - target.z) >= RAID.roam * 3);
+    const pts = (far.length ? far : BASE_POINTS).slice().sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z));
     const made: Zombie[] = [];
     // 남아 있는 습격 무리가 많으면 그만큼 덜 온다(쌓이지 않게). 모두 합친 수도 MAX_TOTAL을 넘지 않는다(세이브 상한 40).
     const alive = this.alive();
@@ -451,7 +473,7 @@ export class Horde {
       if (!z.raider || z.state === 'dead') continue;
       if (Math.hypot(z.x - px, z.z - pz) > RETREAT_HIDE) { this.zombies.splice(i, 1); gone++; continue; }
       z.raider = false;
-      const home = SPAWN_POINTS.filter(sp => Math.hypot(sp.x - SHELTER_CENTER.x, sp.z - SHELTER_CENTER.z) >= HORDE.shelterSafe)
+      const home = BASE_POINTS.filter(sp => Math.hypot(sp.x - SHELTER_CENTER.x, sp.z - SHELTER_CENTER.z) >= HORDE.shelterSafe)
         .reduce((b, sp) => (Math.hypot(sp.x - z.x, sp.z - z.z) < Math.hypot(b.x - z.x, b.z - z.z) ? sp : b));
       z.home = { x: home.x, z: home.z, r: home.r };
       if (z.state !== 'chase' && z.state !== 'attack' && z.state !== 'stagger') { z.state = 'investigate'; z.t = 0; z.path = []; z.goal = { x: home.x, z: home.z }; z.target = null; z.breachAt = null; }

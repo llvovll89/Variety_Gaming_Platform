@@ -23,15 +23,17 @@ const cover = G.coverPlan(world, avoid);
 const roadside = G.roadsidePlan(world, avoid);
 const inRect = (x, z, s, pad = 0) => Math.abs(x - s.x) <= s.w / 2 + pad && Math.abs(z - s.z) <= s.d / 2 + pad;
 
-test('월드(buildWorld)의 결과가 12단계와 똑같다: 막는 물체·바닥 장식·땅 띠의 자리와 순서', () => {
+test('구역을 빼고 지은 월드(baseWorld)가 12단계와 똑같다: 막는 물체·바닥 장식·땅 띠의 자리와 순서', () => {
   // 12단계(942490f)의 buildWorld 결과에서 잰 지문. 꾸밈은 이 결과를 읽기만 하고 난수기를 따로 쓴다.
-  assert.equal(world.solids.length, 1905);
-  assert.equal(world.decals.length, 1030);
-  assert.equal(world.strips.length, 41);
-  assert.equal(fnv(JSON.stringify(world.solids)), 'b20dba9c');
-  assert.equal(fnv(JSON.stringify(world.decals)), '9bf393dd');
-  assert.equal(fnv(JSON.stringify(world.strips)), '5ac3ac96');
-  assert.equal(fnv(JSON.stringify(world)), '04c974a0');
+  // 14단계부터 buildWorld는 이 월드에 구역을 덧붙인다(dead-zone-districts.test.mjs).
+  const base = G.baseWorld();
+  assert.equal(base.solids.length, 1905);
+  assert.equal(base.decals.length, 1030);
+  assert.equal(base.strips.length, 41);
+  assert.equal(fnv(JSON.stringify(base.solids)), 'b20dba9c');
+  assert.equal(fnv(JSON.stringify(base.decals)), '9bf393dd');
+  assert.equal(fnv(JSON.stringify(base.strips)), '5ac3ac96');
+  assert.equal(fnv(JSON.stringify(base)), '04c974a0');
 });
 
 test('꾸밈을 만들어도 월드는 그대로이고, 꾸밈은 늘 같은 자리에 놓인다', () => {

@@ -1,0 +1,47 @@
+/**
+ * 구역(14단계): 지역(regions.ts) 사이의 빈 땅을 성격 있는 곳으로 만든 넓은 구역. three.js를 모르는 순수 데이터다.
+ *
+ * 지역과 따로 둔다. 지역 표에 넣으면 들른 지역 업적(n/7), 세이브의 지역 목록 검사, 무리 상한·안개가 함께 바뀐다.
+ * 구역은 이름·위험도·얻는 것을 지도와 HUD에 보이고, 그 안에 서 있을 때만 그 구역의 출현 지점을 쓰고 상한을 조금 올린다.
+ *
+ * 설계(docs/dead-zone-world-expansion.md ③-1)는 네 구역(북부 주거 외곽·동부 산업 지대·남서 농경지·서부 숲 외곽)이다.
+ * 하나씩 넣는다. 지금은 남서 농경지만 있다. 배치는 districtWorld.ts.
+ */
+
+export type DistrictId = 'farmland';
+
+export interface District {
+  id: DistrictId;
+  name: string;
+  /** 1(낮음) ~ 5(매우 높음). 지도에는 위험 막대로, 처음 들어설 때는 riskLabel로 보인다. */
+  risk: 1 | 2 | 3 | 4 | 5;
+  riskLabel: string;
+  reward: string;
+  /** 처음 들어설 때 한 줄. */
+  intro: string;
+  /** 넓이(세상 좌표, 가운데·폭·깊이). 지역과 겹치지 않는다. */
+  x: number; z: number; w: number; d: number;
+  /** 지도에 이름을 쓰는 자리. */
+  label: { x: number; z: number };
+  /** 이 구역에 서 있으면 평소 무리 상한에 더하는 수. */
+  extraAlive: number;
+}
+
+export const DISTRICTS: readonly District[] = [
+  {
+    id: 'farmland', name: '남서 농경지', risk: 2, riskLabel: '중간', reward: '식량·목재',
+    intro: '버려진 밭과 과수원. 탁 트여 멀리서도 보이고, 숨을 곳이 적다.',
+    // x −150~−57, z 57~150: 설계의 범위(−150~−50, 50~150)에서 동네 둘레 숲(±57m)을 뺐다.
+    x: -103.5, z: 103.5, w: 93, d: 93, label: { x: -126, z: 128 }, extraAlive: 1,
+  },
+];
+
+const BY_ID = new Map(DISTRICTS.map(d => [d.id, d]));
+export function district(id: DistrictId): District { return BY_ID.get(id)!; }
+export function isDistrictId(v: unknown): v is DistrictId { return typeof v === 'string' && BY_ID.has(v as DistrictId); }
+
+/** (x, z)가 어느 구역 안인가. 구역 넓이는 동네 둘레 숲(±57m) 밖에만 있다. */
+export function districtAt(x: number, z: number): District | null {
+  for (const d of DISTRICTS) if (Math.abs(x - d.x) <= d.w / 2 && Math.abs(z - d.z) <= d.d / 2) return d;
+  return null;
+}

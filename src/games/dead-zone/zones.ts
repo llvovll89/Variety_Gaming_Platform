@@ -1,4 +1,5 @@
 import { buildingAt, roomAt } from './interiors';
+import { districtAt } from './districts';
 import { regionAt, TOWN_HALF } from './regions';
 
 /**
@@ -33,6 +34,7 @@ export const TOWER_ZONE = '물탱크 탑 아래';
 /**
  * 동네 밖(10단계). 지역(regions.ts) 이름이 먼저고, 큰길이 이어진 국도와 농가, 나머지는 바깥 숲이다.
  * 지역은 둘러본 구역(EXPLORE_ZONES, 업적)과 따로 세고(들른 지역), 이 이름들은 구역 업적에 들지 않는다.
+ * 14단계 구역(districts.ts)의 이름도 업적에 들지 않는다.
  */
 const TOWN_EDGE = TOWN_HALF + 7;
 const OUTER: Zone[] = [
@@ -53,7 +55,8 @@ export function zoneAt(x: number, z: number): string {
   if (Math.abs(x) > TOWN_EDGE || Math.abs(z) > TOWN_EDGE) {
     const reg = regionAt(x, z);
     if (reg) return reg.name;
-    return OUTER.find(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)?.name ?? OUTER_FOREST;
+    // 14단계: 좁은 바깥 이름(농가·국도)이 먼저고, 그 밖의 구역 땅은 구역 이름이다.
+    return OUTER.find(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)?.name ?? districtAt(x, z)?.name ?? OUTER_FOREST;
   }
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return FOREST;
   return ZONES.find(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)?.name ?? ELSEWHERE;

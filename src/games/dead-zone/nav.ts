@@ -15,7 +15,9 @@ import type { Solid, SolidKind } from './world';
  * (총알도 여기서 멈춘다, sightReach).
  */
 const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster', 'shop', 'warehouse', 'office',
-  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'truck', 'container', 'booth', 'tank']);
+  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'truck', 'container', 'booth', 'tank',
+  // 14단계: 붉은 헛간(풍차는 철골이라 시야를 막지 않는다)
+  'barn']);
 
 export interface Point { x: number; z: number }
 

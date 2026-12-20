@@ -3,8 +3,10 @@ import type { Expedition } from './explore';
 import type { Interior } from './indoor';
 import { roomAt, WALL, wallSpans } from './interiors';
 import type { Lootable } from './loot';
+import { DISTRICTS, type DistrictId } from './districts';
 import { REGIONS, WORLD_HALF, type RegionId } from './regions';
 import { EXTRA_LABELS } from './regionWorld';
+import { DISTRICT_LABELS } from './districtWorld';
 import type { World } from './world';
 
 /**
@@ -53,6 +55,8 @@ export interface MapExtras {
   watch?: { x: number; z: number; r: number } | null;
   /** 들른 지역(10단계): 전체 지도에서 지역 이름 옆에 표시한다. */
   regions?: ReadonlySet<RegionId>;
+  /** 들른 구역(14단계). */
+  districts?: ReadonlySet<DistrictId>;
   /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
   cars?: readonly { x: number; z: number; heading: number; length: number; width: number; mine: boolean }[];
 }
@@ -74,7 +78,9 @@ export const MAP_LABELS: { name: string; x: number; z: number }[] = [
   { name: '사무실', x: 12, z: -41 },
 ];
 
-const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'booth', 'container', 'tank', 'generator']);
+const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'booth', 'container', 'tank', 'generator',
+  // 14단계 구역: 헛간, 풍차(지도에서는 철골 탑 자리)
+  'barn', 'windmill']);
 const VEHICLES = new Set(['car', 'van', 'bus', 'truck']);
 
 export class MapPainter {
@@ -114,6 +120,10 @@ export class MapPainter {
     g.setLineDash([PX * 2, PX * 2]);
     g.strokeStyle = 'rgba(217,164,65,.35)'; g.lineWidth = 1.5;
     for (const r of REGIONS) g.strokeRect(px(r.x - r.w / 2), px(r.z - r.d / 2), r.w * PX, r.d * PX);
+    // 구역 둘레(14단계): 지역보다 옅고 성긴 점선.
+    g.setLineDash([PX * 1, PX * 3]);
+    g.strokeStyle = 'rgba(228,225,214,.22)'; g.lineWidth = 1;
+    for (const d of DISTRICTS) g.strokeRect(px(d.x - d.w / 2), px(d.z - d.d / 2), d.w * PX, d.d * PX);
     g.setLineDash([]);
   }
 
@@ -216,15 +226,20 @@ export class MapPainter {
         ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(14,15,13,.85)'; ctx.strokeText(name, x, y);
         ctx.fillStyle = color; ctx.fillText(name, x, y);
       };
-      for (const lb of [...MAP_LABELS, ...EXTRA_LABELS]) {
+      for (const lb of [...MAP_LABELS, ...EXTRA_LABELS, ...DISTRICT_LABELS]) {
         if (!this.exp.isExplored(lb.x, lb.z)) continue;
         const p = toScreen(lb.x, lb.z);
         text(lb.name, p.x, p.y, '#e4e1d6');
       }
       // 지역(10단계): 안개와 상관없이 이름과 위험도(작은 막대 다섯)를 쓴다. 가 본 지역은 밝게, 아직이면 흐리게.
-      ctx.font = `800 ${13 * dpr}px Pretendard, system-ui, sans-serif`;
-      for (const r of REGIONS) {
-        const p = toScreen(r.label.x, r.label.z), seen = extras.regions?.has(r.id) ?? false;
+      // 14단계 구역도 같은 모양이고, 글씨가 조금 작고 옅다(지역보다 넓은 땅의 이름).
+      const named = [
+        ...REGIONS.map(r => ({ name: r.name, label: r.label, risk: r.risk, seen: extras.regions?.has(r.id) ?? false, size: 13 })),
+        ...DISTRICTS.map(d => ({ name: d.name, label: d.label, risk: d.risk, seen: extras.districts?.has(d.id) ?? false, size: 12 })),
+      ];
+      for (const r of named) {
+        ctx.font = `800 ${r.size * dpr}px Pretendard, system-ui, sans-serif`;
+        const p = toScreen(r.label.x, r.label.z), seen = r.seen;
         text(r.name, p.x, p.y, seen ? '#f1ede0' : 'rgba(228,225,214,.62)');
         const bw = 5 * dpr, gap = 2 * dpr, y = p.y + 11 * dpr, x0 = p.x - (5 * bw + 4 * gap) / 2;
         for (let i = 0; i < 5; i++) {

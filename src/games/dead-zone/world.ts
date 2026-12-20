@@ -6,6 +6,7 @@
 
 import { LOOTABLES } from './loot';
 import { WORLD_HALF } from './regions';
+import { DISTRICT_SEED, withDistricts } from './districtWorld';
 import { OLD_ROADBLOCKS, PUSHED_BARRIERS, REGION_LOOTABLES, REGION_ROOFS, REGION_SOLIDS, REGION_STRIPS, regionNature, TOWN_GAPS, type Roof } from './regionWorld';
 
 export type SolidKind =
@@ -16,6 +17,8 @@ export type SolidKind =
   | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab'
   /** 10단계 소품: 주유기, 지상 연료 탱크, 간판(text), 트럭, 초소, 컨테이너, 발전기, 위성 안테나, 텐트, 피크닉 탁자. */
   | 'pump' | 'tank' | 'sign' | 'truck' | 'booth' | 'container' | 'generator' | 'dish' | 'tent' | 'picnic'
+  /** 14단계 구역 소품: 붉은 헛간(들어갈 수 없다), 건초(둥근 것 r, 네모 더미 variant 1), 허수아비, 풍차(랜드마크). */
+  | 'barn' | 'hay' | 'scarecrow' | 'windmill'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'
@@ -440,7 +443,16 @@ const LATE_SOLIDS: Solid[] = [
 ];
 const LATE_STRIPS: Strip[] = [{ kind: 'lot', x: 43.5, z: -12.6, w: 9, d: 8.6 }];
 
+/**
+ * 월드. 13단계까지의 월드(baseWorld)를 그대로 짓고, 14단계 구역을 따로 시드로 덧붙인다(districtWorld.ts).
+ * 구역 자리의 바깥 숲 나무·바위만 빠지고, 기존 물체·장식의 순서와 값은 그대로다.
+ */
 export function buildWorld(): World {
+  return withDistricts(baseWorld(), seeded(DISTRICT_SEED));
+}
+
+/** 13단계까지의 월드(구역 없음). 시험이 이 지문을 고정해 기존 배치가 바뀌지 않았음을 본다. */
+export function baseWorld(): World {
   const rand = seeded(20261215);
   const solids = [...SOLIDS, ...lootSolids(), ...boundary(rand)];
   solids.push(...scatter(rand, (x, z, r) => overlapsStrip(x, z, r, STRIPS) || overlapsSolid(x, z, r, solids) || nearLoot(x, z, r)));

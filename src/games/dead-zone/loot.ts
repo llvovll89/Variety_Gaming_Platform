@@ -32,7 +32,9 @@ export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'stor
   | 'hospitalEr' | 'hospitalWard' | 'hospitalPharmacy' | 'hospitalRare' | 'hospitalSupply'
   | 'barracks' | 'command' | 'militaryArms' | 'militaryAmmo' | 'militarySupply'
   | 'labLobby' | 'labOffice' | 'labLab' | 'labRare' | 'labVault' | 'labControl' | 'labDecon'
-  | 'roadside' | 'farm' | 'armored';
+  | 'roadside' | 'farm' | 'armored'
+  // 14단계 구역: 남서 농경지의 헛간(자재), 밭·과수원(먹을 것). 위험 2라 귀한 것은 넣지 않는다.
+  | 'farmBarn' | 'farmField';
 
 export interface Note { title: string; body: string }
 
@@ -152,6 +154,9 @@ export const TABLES: Record<TableId, Table> = {
   // 바깥: 국도의 버려진 차, 농가, 방호복 감염자가 떨어뜨리는 것.
   roadside: { rolls: [1, 2], entries: [{ item: 'water', weight: 2, n: [1, 1] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'parts', weight: 2, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'fuelCan', weight: 1, n: [1, 1] }, { item: 'emptyCan', weight: 1, n: [1, 1] }, { item: 'carBattery', weight: 1, n: [1, 1] }] },
   farm: { rolls: [1, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'planks', weight: 3, n: [2, 3] }, { item: 'axe', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'shells', weight: 1, n: [2, 4] }, { item: 'emptyCan', weight: 1, n: [1, 1] }] },
+  // 14단계 구역(남서 농경지)
+  farmBarn: { rolls: [2, 3], entries: [{ item: 'planks', weight: 4, n: [2, 4] }, { item: 'scrap', weight: 3, n: [1, 3] }, { item: 'parts', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'emptyCan', weight: 1, n: [1, 1] }] },
+  farmField: { rolls: [1, 3], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'jerky', weight: 2, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
   armored: { rolls: [1, 1], entries: [{ item: 'ammo9', weight: 3, n: [3, 6] }, { item: 'ammo556', weight: 2, n: [4, 8] }, { item: 'shells', weight: 2, n: [2, 4] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'policeVest', weight: 1, n: [1, 1] }] },
 };
 

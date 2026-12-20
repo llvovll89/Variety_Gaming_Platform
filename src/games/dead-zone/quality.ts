@@ -39,20 +39,25 @@ export interface QualityProfile {
   roadside: number;
   /** 밤 가로등 가짜 불빛: 한꺼번에 켜 두는 수, 초점에서 이 거리(m) 안만, 머리 둘레 번짐을 그리는가. */
   lamps: { count: number; radius: number; halo: boolean };
+  /** 14단계 구역: 밭 작물을 그리는 몫(0~1), 랜드마크(풍차) 날개를 돌리는가. */
+  district: { crops: number; spin: boolean };
 }
 
 export const QUALITY: Record<QualityLevel, QualityProfile> = {
   low: {
     level: 'low', label: '낮음', pixelRatio: 1, shadowMap: 1024, zombieShadowRange: 24, decorShadows: false,
     cover: { share: 0.3, radius: 26, shrubs: false }, roadside: 0, lamps: { count: 4, radius: 45, halo: false },
+    district: { crops: 0.4, spin: false },
   },
   mid: {
     level: 'mid', label: '보통', pixelRatio: 1.25, shadowMap: 1024, zombieShadowRange: 24, decorShadows: true,
     cover: { share: 0.55, radius: 42, shrubs: true }, roadside: 70, lamps: { count: 10, radius: 60, halo: false },
+    district: { crops: 0.7, spin: true },
   },
   high: {
     level: 'high', label: '높음', pixelRatio: 1.5, shadowMap: 2048, zombieShadowRange: null, decorShadows: true,
     cover: { share: 1, radius: 52, shrubs: true }, roadside: 100, lamps: { count: 16, radius: 75, halo: true },
+    district: { crops: 1, spin: true },
   },
 };
 
