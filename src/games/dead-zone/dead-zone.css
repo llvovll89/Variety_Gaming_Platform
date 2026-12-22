@@ -871,3 +871,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 @media (prefers-reduced-motion: reduce) { .dz-mark-hint { transition: none; } }
 /* 가방은 게임을 멈추지 않는다(플레이 다듬기): 뒤의 세상이 잘 보이게 가림막을 엷게 한다(다가오는 좀비를 보고 닫을 수 있게). */
 .dz-bag.kit-dialog::backdrop { background: rgba(8, 9, 7, .28); }
+/* 16단계: 장소의 얻는 것 한 줄과 정리한 건물의 표시. */
+.dz-regions li:has(.dz-place-reward) { flex-wrap: wrap; row-gap: 1px; }
+.dz-place-reward { flex-basis: 100%; font-size: 11px; color: #8a877c; }
+.dz-safe { font-style: normal; font-size: 11px; font-weight: 700; color: #9db86f; }

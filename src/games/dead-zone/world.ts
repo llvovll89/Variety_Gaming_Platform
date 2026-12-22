@@ -14,20 +14,20 @@ export type SolidKind =
   /** 9단계: 들어갈 수 있는 건물(동네 약국, 자재 창고, 작은 사무실). 주택·편의점은 그대로 house·store. */
   | 'shop' | 'warehouse' | 'office'
   /** 10단계: 새 지역의 들어갈 수 있는 건물(이름은 실내 건물 ID와 같다). */
-  | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab'
+  | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab' | 'autoshop'
   /** 10단계 소품: 주유기, 지상 연료 탱크, 간판(text), 트럭, 초소, 컨테이너, 발전기, 위성 안테나, 텐트, 피크닉 탁자. */
   | 'pump' | 'tank' | 'sign' | 'truck' | 'booth' | 'container' | 'generator' | 'dish' | 'tent' | 'picnic'
   /** 14단계 구역 소품: 붉은 헛간(들어갈 수 없다), 건초(둥근 것 r, 네모 더미 variant 1), 허수아비, 풍차(랜드마크). */
   | 'barn' | 'hay' | 'scarecrow' | 'windmill'
   /**
-   * 14단계 동부 산업 지대: 물류 창고(들어갈 수 없다, 9단계 'warehouse'와 다르다), 타워 크레인·사일로(랜드마크), 지게차, 화차,
+   * 14단계 동부 산업 지대: 물류 창고(16단계부터 들어간다, 9단계 'warehouse'와 다르다), 타워 크레인·사일로(랜드마크), 지게차, 화차,
    * 무너진 고가(variant 0 북쪽 교각, 2 남쪽 교각, 1 떨어진 상판).
    */
   | 'depot' | 'crane' | 'silo' | 'forklift' | 'boxcar' | 'overpass'
   /** 14단계 서부 숲 외곽: 교회 본당(들어갈 수 없다), 첨탑(랜드마크, 정문), 묘비(variant 0 둥근 비석, 1 십자가, 2 낮은 비석, 3 기운 비석). */
   | 'church' | 'steeple' | 'grave'
   /**
-   * 14단계 북부 주거 외곽: 불탄 집(variant 0 벽이 선 것, 1 무너진 것), 초등학교 본관(들어갈 수 없다), 버스 정류장,
+   * 14단계 북부 주거 외곽: 불탄 집(variant 0 벽이 선 것, 1 무너진 것), 초등학교 본관(16단계부터 들어간다), 버스 정류장,
    * 놀이터·운동장 기구(0 미끄럼틀, 1 그네, 2 정글짐, 3 골대), 통신탑(랜드마크), 검문소의 시신 수습 자루.
    */
   | 'ruin' | 'school' | 'busstop' | 'playset' | 'radiotower' | 'bodybags'

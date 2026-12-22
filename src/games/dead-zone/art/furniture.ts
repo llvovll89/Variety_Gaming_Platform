@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { FurnKind } from '../interiors';
 import type { BuildingTextures } from './buildings';
 import { box, cylinder, mat, PALETTE } from './kit';
+import { vehicle } from './props';
 
 /**
  * 건물 안 가구(9단계, 뒤질 수 없는 것). 손으로 짠 낮은 폴리곤 모형으로, 실제 크기(침대 2m, 식탁 높이 0.75m,
@@ -538,6 +539,62 @@ export function furniture(g: T.Group, kind: FurnKind, W: number, D: number, v: n
       box(g, W, 0.06, 0.06, 0, 2.2, -D / 2 + 0.03, steel, false);
       cylinder(g, 0.12, 0.08, 0.08, 0, 2.1, -D * 0.1, steel, 10, false);
       box(g, W, 0.1, 0.01, 0, 0.12, D / 2, mat('#b49a3a', { roughness: 0.6 }), false);
+      break;
+    }
+    case 'parkedCar': vehicle(g, { kind: 'car', x: 0, z: 0, w: W, d: D, variant: v }); break;
+    case 'schoolDesk': {
+      // 1인용 책걸상(앞이 칠판 쪽): 쇠다리에 나무판. 변형 1은 의자가 넘어졌다.
+      const frame = mat('#5f7a74', { roughness: 0.5, metalness: 0.4 }), top = mat('#a38a5e', { map: tx.wood, tile: [0.6, 1.2] });
+      const z = D / 2 - 0.24;
+      box(g, W, 0.04, 0.44, 0, 0.66, z, top);
+      box(g, W - 0.08, 0.12, 0.36, 0, 0.57, z, frame, false);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.035, 0.62, 0.035, sx * (W / 2 - 0.05), 0.32, z + sz * 0.17, frame, false);
+      const c = new T.Group(); c.position.set(0, 0, -D / 2 + 0.16); g.add(c);
+      if (v === 1) { c.rotation.z = Math.PI / 2 - 0.1; c.position.set(0.24, 0.2, -D / 2 + 0.16); }
+      box(c, 0.38, 0.03, 0.34, 0, 0.4, 0, top);
+      box(c, 0.38, 0.18, 0.03, 0, 0.68, -0.15, top, false);
+      for (const sx of [-1, 1]) { box(c, 0.03, 0.78, 0.03, sx * 0.17, 0.39, -0.15, frame, false); box(c, 0.03, 0.4, 0.03, sx * 0.17, 0.2, 0.14, frame, false); }
+      break;
+    }
+    case 'lunchTable': {
+      // 급식실 긴 탁자와 붙박이 긴 의자 둘. 식판이 남았다. 변형 1은 한쪽 의자가 넘어졌다.
+      const top = mat('#b9b6a6', { roughness: 0.5 }), bench = mat('#58786f', { roughness: 0.6 });
+      box(g, W, 0.05, D * 0.5, 0, 0.73, 0, top);
+      for (const sx of [-1, 1]) { box(g, 0.06, 0.7, D * 0.4, sx * W * 0.38, 0.36, 0, steel, false); box(g, 0.06, 0.06, D * 0.92, sx * W * 0.38, 0.05, 0, steel, false); }
+      for (const sz of [-1, 1]) {
+        const down = v === 1 && sz === 1;
+        const b = box(g, W, 0.05, 0.28, 0, down ? 0.16 : 0.43, sz * (D / 2 - 0.15), bench); if (down) b.rotation.x = 1.3;
+        if (!down) for (const sx of [-1, 1]) box(g, 0.05, 0.42, 0.05, sx * W * 0.38, 0.21, sz * (D / 2 - 0.15), steel, false);
+      }
+      const tray = mat('#9aa0a0', { roughness: 0.35, metalness: 0.5 }), food = mat('#6d5a3a', { roughness: 0.9 });
+      for (const [x, z, r] of [[-0.8, 0.1, 0.1], [0.2, -0.12, -0.3], [0.95, 0.08, 0.5]] as const) {
+        const t = box(g, 0.38, 0.025, 0.27, x, 0.77, z, tray, false); t.rotation.y = r;
+        box(g, 0.11, 0.02, 0.09, x - 0.07, 0.79, z, food, false);
+      }
+      break;
+    }
+    case 'hoop': {
+      // 세워 놓는 농구대: 무거운 받침, 기둥, 백보드와 테두리(그물은 뜯겼다).
+      const pole = mat('#4a5f6d', { roughness: 0.5, metalness: 0.45 }), rim = mat('#a8522f', { roughness: 0.5, metalness: 0.4 });
+      box(g, W, 0.3, D, 0, 0.15, 0, mat('#3f4446', { roughness: 0.7 }));
+      box(g, 0.14, 2.3, 0.14, 0, 1.3, -D * 0.2, pole);
+      box(g, 1.6, 0.95, 0.05, 0, 2.55, D * 0.1, mat('#d5d2c6', { roughness: 0.5 }));
+      box(g, 0.55, 0.05, 0.02, 0, 2.62, D * 0.1 + 0.035, rim, false); box(g, 0.55, 0.05, 0.02, 0, 2.28, D * 0.1 + 0.035, rim, false);
+      const ring = new T.Mesh(new T.TorusGeometry(0.23, 0.018, 5, 14), rim); ring.rotation.x = Math.PI / 2; ring.position.set(0, 2.25, D * 0.1 + 0.28); g.add(ring);
+      break;
+    }
+    case 'cot': {
+      // 대피소 접이침대: 낮은 쇠틀에 천, 담요와 베개. 변형 1은 담요가 바닥으로 흘렀고 얼룩이 있다.
+      const frame = mat('#6b6f68', { roughness: 0.5, metalness: 0.45 }), cloth = mat('#6f7a5c', { roughness: 0.95 });
+      for (const sx of [-1, 1]) { box(g, 0.05, 0.05, D, sx * (W / 2 - 0.03), 0.36, 0, frame, false); for (const z of [-D * 0.4, 0, D * 0.4]) box(g, 0.04, 0.36, 0.04, sx * (W / 2 - 0.05), 0.18, z, frame, false); }
+      box(g, W - 0.08, 0.05, D - 0.06, 0, 0.37, 0, cloth);
+      box(g, W * 0.6, 0.09, 0.3, 0, 0.44, -D / 2 + 0.24, mat('#c4bda8', { roughness: 0.95 }), false);
+      const blanket = mat(v === 1 ? '#7a4f42' : '#8a8f86', { roughness: 0.95 });
+      if (v === 1) {
+        box(g, W * 0.55, 0.05, D * 0.5, W * 0.22, 0.42, D * 0.12, blanket, false);
+        box(g, 0.05, 0.34, D * 0.44, W / 2 + 0.02, 0.24, D * 0.12, blanket, false);
+        box(g, W * 0.4, 0.008, D * 0.22, -W * 0.18, 0.4, 0, mat('#4d2019', { roughness: 0.9 }), false);
+      } else box(g, W - 0.04, 0.06, D * 0.5, 0, 0.42, D * 0.2, blanket, false);
       break;
     }
   }

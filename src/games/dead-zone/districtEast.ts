@@ -6,7 +6,7 @@ import type { Decal, DecalKind, Solid, Strip } from './world';
  * 동부 산업 지대(14단계 두 번째 구역, x 57~150, z 9~72)와 동쪽 국도의 길가 이야기 둘. 순수 데이터다.
  *
  * 동쪽 국도(z −4.5~4.5) 남쪽, 군사시설(z 74~) 앞의 빈 땅이다. 국도에서 시멘트 샛길(x 91)이 내려와
- * 서쪽의 물류 창고(들어갈 수 없음, 실내는 16단계), 동쪽의 컨테이너 야적장과 타워 크레인(랜드마크), 남쪽의 사일로(랜드마크)·
+ * 서쪽의 물류 창고(16단계부터 남쪽 문으로 들어간다), 동쪽의 컨테이너 야적장과 타워 크레인(랜드마크), 남쪽의 사일로(랜드마크)·
  * 철로·고철 더미로 이어진다. 국도에는 차 여덟 대가 선 정체 구간과 무너진 고가(한 차선만 열림)가 있다.
  */
 
@@ -30,7 +30,7 @@ const container = (x: number, z: number, stacked: boolean, variant: number): Sol
   ({ kind: 'container', x, z, w: 6.1, d: 2.5, h: stacked ? 5.2 : 2.6, variant });
 
 export const EAST_SOLIDS: Solid[] = [
-  // ── 물류 창고(들어갈 수 없다): 셔터 문은 동쪽(하역장·샛길 쪽). 둘레에 팔레트, 드럼통, 지게차
+  // ── 물류 창고(남쪽 문으로 들어간다, districtBuildings.ts): 셔터 문은 동쪽(하역장·샛길 쪽). 둘레에 팔레트, 드럼통, 지게차
   { kind: 'depot', x: 74, z: 25, w: 20, d: 14, h: 7, rot: EAST },
   { kind: 'pallet', x: 70, z: 35.4, w: 1.3, d: 1.2, h: 1.1 },
   { kind: 'pallet', x: 72.6, z: 35.8, w: 1.3, d: 1.2, h: 0.7 },
@@ -52,6 +52,13 @@ export const EAST_SOLIDS: Solid[] = [
   { kind: 'rubble', x: 106, z: 58.5, w: 2.6, d: 2 },
   { kind: 'rubble', x: 95, z: 57.8, w: 2.2, d: 1.8 },
   { kind: 'boxcar', x: 121, z: 65.5, w: 12, d: 2.9, h: 3.9 },
+];
+
+/** 자동차 정비소(16단계): 샛길 남쪽, 철로 앞. 문과 셔터가 남쪽 앞마당을 본다. 구역 목록의 맨 끝에 덧붙인다. */
+export const AUTOSHOP_STRIPS: Strip[] = [{ kind: 'lot', x: 120, z: 61.2, w: 16, d: 3.4 }];
+export const AUTOSHOP_SOLIDS: Solid[] = [
+  { kind: 'autoshop', x: 120, z: 55.5, w: 14, d: 8, h: 4.2 },
+  { kind: 'barrel', x: 128.2, z: 58.6, r: 0.45, variant: 1 },
 ];
 
 /**
@@ -96,6 +103,7 @@ export const EAST_LABELS: { name: string; x: number; z: number }[] = [
   { name: '사일로', x: 68, z: 49.5 },
   { name: '물류 창고', x: 74, z: 25 },
   { name: '무너진 고가', x: 132, z: -15 },
+  { name: '자동차 정비소', x: 124.5, z: 53 },
 ];
 
 /** 바깥 숲이 흩어 둔 나무·바위를 치우는 자리. 구역 가장자리 몇 m의 나무는 남긴다. */

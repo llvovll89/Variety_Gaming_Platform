@@ -57,11 +57,15 @@ export interface MapExtras {
   regions?: ReadonlySet<RegionId>;
   /** 들른 구역(14단계). */
   districts?: ReadonlySet<DistrictId>;
+  /** 정리한 건물(16단계): 출입문 자리에 "안전"을 쓴다. */
+  safe?: readonly { x: number; z: number }[];
   /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
   cars?: readonly { x: number; z: number; heading: number; length: number; width: number; mine: boolean }[];
 }
 
 /** 위험도 색(10단계): 낮음 → 매우 높음. 지역 이름 옆 작은 막대와 지도 목록이 같이 쓴다. */
+/** 정리한 건물의 표시 색. */
+const SAFE_COLOR = '#9db86f';
 export const RISK_COLOR = ['#8fae7a', '#c9b45a', '#d9a441', '#d0763b', '#d0533b'] as const;
 
 /** 지도에 쓰는 지명과 자리(구역 가운데, 겹치는 큰 구역은 빼고). */
@@ -78,7 +82,7 @@ export const MAP_LABELS: { name: string; x: number; z: number }[] = [
   { name: '사무실', x: 12, z: -41 },
 ];
 
-const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'booth', 'container', 'tank', 'generator',
+const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'booth', 'container', 'tank', 'generator',
   // 14단계 구역: 헛간, 풍차(지도에서는 철골 탑 자리), 물류 창고, 크레인, 사일로, 화차, 고가, 교회, 불탄 집, 학교, 정류장, 통신탑, 추락한 헬기
   'barn', 'windmill', 'depot', 'crane', 'silo', 'boxcar', 'overpass', 'church', 'steeple', 'ruin', 'school', 'busstop', 'radiotower', 'heli', 'helitail']);
 const VEHICLES = new Set(['car', 'van', 'bus', 'truck']);
@@ -231,6 +235,7 @@ export class MapPainter {
         const p = toScreen(lb.x, lb.z);
         text(lb.name, p.x, p.y, '#e4e1d6');
       }
+      for (const b of extras.safe ?? []) { const q = toScreen(b.x, b.z); text('안전', q.x, q.y + 13 * dpr, SAFE_COLOR); }
       // 지역(10단계): 안개와 상관없이 이름과 위험도(작은 막대 다섯)를 쓴다. 가 본 지역은 밝게, 아직이면 흐리게.
       // 14단계 구역도 같은 모양이고, 글씨가 조금 작고 옅다(지역보다 넓은 땅의 이름).
       const named = [

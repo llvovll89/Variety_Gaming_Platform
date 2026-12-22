@@ -158,7 +158,7 @@ export function lockModel(w: number, side: 1 | -1) {
  */
 export function exteriorSpec(b: BuildingDef) {
   const d = b.doors.find(x => x.entrance)!;
-  return { y: 0.2, w: d.w - 0.1, h: 2.2, color: '#4b4f50', ...b.art?.exterior };
+  return { y: 0.2, w: d.w - 0.1, h: 2.2, color: '#4b4f50', inset: 0, ...b.art?.exterior };
 }
 
 export class ExteriorDoors {
@@ -172,7 +172,7 @@ export class ExteriorDoors {
       const look = lookOf(b, d);
       // 바깥에서 보이는 덧붙임: 창고 쪽문의 사슬, 약국 정문의 자물쇠.
       const extra = d.kind === 'breakable' ? chainModel(spec.w, 1) : d.kind === 'locked' ? lockModel(spec.w, 1) : null;
-      this.doors.set(b.id, new DoorVisual(g, b.door.x - spec.w / 2, spec.y, b.door.z - 0.08, 0, 1.45, spec.w, spec.h, look, tx, spec.color, extra));
+      this.doors.set(b.id, new DoorVisual(g, b.door.x - spec.w / 2, spec.y, b.door.z - 0.08 - spec.inset, 0, 1.45, spec.w, spec.h, look, tx, spec.color, extra));
     }
   }
 

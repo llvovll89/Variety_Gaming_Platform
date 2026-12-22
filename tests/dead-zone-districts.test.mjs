@@ -96,9 +96,11 @@ test('구역은 기존 월드 뒤에 덧붙는다: 구역 자리의 바깥 숲 �
   assert.deepEqual(world.spawn, base.spawn);
 });
 
-test('건물 목록(실내 좌표)·지역·업적 구역 수는 그대로다', () => {
-  assert.equal(G.BUILDINGS.length, 12);
-  assert.ok(!G.BUILDINGS.some(b => ['barn', 'windmill', 'depot', 'crane', 'silo'].includes(b.id)));
+test('건물 목록은 기존 열두 채 뒤에 16단계 세 채가 붙고, 지역·업적 구역 수는 그대로다', () => {
+  // 실내 좌표는 순서로 정해져 세이브가 기댄다: 새 건물은 늘 맨 끝에.
+  assert.deepEqual(G.BUILDINGS.map(b => b.id), ['house', 'pharmacy', 'store', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school']);
+  G.BUILDINGS.forEach((b, i) => assert.deepEqual([b.ox, b.oz], [600 + i * 40, 600], b.id));
+  assert.ok(!G.BUILDINGS.some(b => ['barn', 'windmill', 'crane', 'silo'].includes(b.id)));
   assert.equal(G.REGIONS.length, 7);
   assert.equal(G.EXPLORE_ZONES.length, 11);
   for (const d of G.DISTRICTS) assert.ok(!G.EXPLORE_ZONES.includes(d.name));
@@ -319,8 +321,9 @@ test('세이브 크기: 새 판은 그대로 작고, 구역 뒤질 곳을 다 �
   for (const l of G.ALL_LOOTABLES.filter(l => l.id.startsWith('gas-') || l.id.startsWith('mart-') || l.id.startsWith('camp-')).filter(l => !l.locked && !l.note)) { r.exp.begin(l.x, l.z); r.exp.tick(10, l.x, l.z, false); }
   r.districts = ['farmland', 'industrial', 'woodland', 'suburb'];
   const data = snap(r);
+  // 16단계 건물 세 채의 문 상태가 더해져 16.6KB 남짓.
   assert.ok(data.world.containers.length >= G.DISTRICT_LOOTABLES.filter(l => !l.note).length);
-  assert.ok(JSON.stringify(data).length < 16_000, `${JSON.stringify(data).length}바이트`);
+  assert.ok(JSON.stringify(data).length < 17_000, `${JSON.stringify(data).length}바이트`);
 });
 
 // ── 이름과 지도

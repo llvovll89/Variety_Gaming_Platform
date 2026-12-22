@@ -1,8 +1,8 @@
-import { INDOOR, PLAYER } from './config';
+import { INDOOR, NOISE, PLAYER } from './config';
 import { crossesSolid, resolveSolids, SolidGrid, type Player } from './engine';
 import { countItem, type Bag, type Expedition } from './explore';
 import { Horde, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
-import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
+import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, tallSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
 import { hashId } from './loot';
 import { NavGrid } from './nav';
 import type { World } from './world';
@@ -86,7 +86,7 @@ export class Interior implements StructureHost {
     // 0.25m까지 줄어 문이 막힐 수 있어, 실내는 0.25m 칸으로 센다(문 가운데에서 0.125m 안에 늘 칸이 있다).
     // 가구 모서리는 둥글게 센다(몸이 실제로 들어가는 대각선 틈을 막지 않게).
     const body = Math.max(...Object.values(ZOMBIE_TYPES).map(t => t.radius));
-    this.nav = new NavGrid(staticSolids(def), half, body, { cx: def.ox, cz: def.oz, cell: 0.25, round: true });
+    this.nav = new NavGrid(staticSolids(def), half, body, { cx: def.ox, cz: def.oz, cell: 0.25, round: true, sightOnly: tallSolids(def) });
     const index = BUILDINGS.indexOf(def);
     this.horde = new Horde(this.world, this.grid, this.nav, this.seed, { respawn: false, firstId: ID_BLOCK * (index + 1) });
     this.horde.host = this;
@@ -149,8 +149,8 @@ export class Interior implements StructureHost {
       // 방호복 감염자(10단계)를 먼저 굴리고, 아니면 러너, 아니면 감염자. 같은 난수 하나를 나눠 쓴다(옛 건물은 armored가
       // 없어 9단계와 같은 결과가 나온다).
       const armored = sp.armored ?? 0;
-      const kind = kindRoll < armored ? 'armored' : sp.runner !== undefined && kindRoll - armored < sp.runner * (1 - armored) ? 'runner' : 'walker';
-      this.horde.place(this.horde.variantFor(kind), this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
+      const kind = sp.kind ?? (kindRoll < armored ? 'armored' : sp.runner !== undefined && kindRoll - armored < sp.runner * (1 - armored) ? 'runner' : 'walker');
+      this.horde.place(sp.kind ?? this.horde.variantFor(kind), this.def.ox + sp.x, this.def.oz + sp.z, roomHome(this.def, sp.room), out);
     }
   }
 
@@ -162,6 +162,38 @@ export class Interior implements StructureHost {
     const hw = (box.w ?? 0) / 2, hd = (box.d ?? 0) / 2;
     const tx = Math.max(box.x - hw, Math.min(px, box.x + hw)), tz = Math.max(box.z - hd, Math.min(pz, box.z + hd));
     return !crossesSolid(px, pz, tx, tz, this.reachGrid);
+  }
+
+  /** 정리한 건물인가(16단계): 들어가 본 적이 있고 안에 살아 있는 좀비가 없다. 실내 좀비는 다시 나지 않으므로 조용한 채로 남는다. */
+  get safe(): boolean { return this.populated && !this.horde.zombies.some(z => z.state !== 'dead'); }
+
+  /** 울리는 도난 경보(16단계): 자리, 남은 울림 수, 다음 울림까지(초). 세이브에는 적지 않는다(이어하면 그쳐 있다). */
+  private alarm: { x: number; z: number; left: number; next: number } | null = null;
+  private readonly tripped = new Set<string>();
+
+  /** 경보가 걸린 것에 손댔다. 처음이면 울리기 시작하고 true(손을 놓았다 다시 대도 또 울리지는 않는다). */
+  trip(l: { id: string; x: number; z: number; alarm?: boolean }): boolean {
+    if (!l.alarm || this.tripped.has(l.id)) return false;
+    this.tripped.add(l.id);
+    this.alarm = { x: l.x, z: l.z, left: Math.round(NOISE.carAlarm.seconds / NOISE.carAlarm.every), next: 0 };
+    return true;
+  }
+
+  /**
+   * 경보 한 프레임: every초마다 건물 안에 울리고, 새어 나간 소리가 문 앞 바깥에도 들린다. 울린 프레임이면 true.
+   * inside: 플레이어가 이 건물 안에 있는가. 밖이면 안의 무리는 멈춰 있어 소리도 늙지 않으므로, 안에는 울리지 않는다
+   * (쌓인 소리에 나중에 들어갔을 때 다시 깨지 않게).
+   */
+  ring(dt: number, outdoor: Horde, inside: boolean): boolean {
+    const a = this.alarm;
+    if (!a) return false;
+    a.next -= dt;
+    if (a.next > 0) return false;
+    a.next += NOISE.carAlarm.every;
+    if (--a.left <= 0) this.alarm = null;
+    if (inside) this.horde.noise.emit('carAlarm', a.x, a.z);
+    outdoor.noise.emit('carAlarm', this.def.door.stand.x, this.def.door.stand.z, this.def.leak);
+    return true;
   }
 
   /** 지금 서 있는 방을 들른 곳으로 적는다. 새 방이면 true. */
@@ -348,6 +380,9 @@ export class Indoors {
 
   get(id: BuildingId): Interior { return this.list.get(id)!; }
 
+  /** 들어가 본 건물과 그중 정리한 건물(16단계, 지도). */
+  entered(): Interior[] { return [...this.list.values()].filter(it => it.populated); }
+
   /** 들어가 있는 건물에서 그 상자에 손이 닿는가(벽·가구·닫힌 문 너머는 아니다). 바깥이면 늘 그렇다. */
   canReach(px: number, pz: number, box: { x: number; z: number; w?: number; d?: number }): boolean {
     return this.active ? this.active.canReach(px, pz, box) : true;
@@ -374,6 +409,8 @@ export class Indoors {
     const it = this.active;
     if (!it) return;
     this.active = null;
+    // 나가는 순간 남아 있던 소리는 지운다(안의 무리는 다시 들어올 때까지 멈춰 있다).
+    it.horde.noise.clear();
     const s = it.def.door.stand;
     p.x = s.x; p.z = s.z; p.vx = p.vz = 0; p.facing = 0;
   }

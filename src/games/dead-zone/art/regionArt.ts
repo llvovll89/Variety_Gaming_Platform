@@ -15,8 +15,8 @@ import { reliefTent } from './woodlandArt';
  * 그래서 평면을 고치면 겉모습도 저절로 맞는다. 건물마다 다른 것(벽 색·지붕·간판·덧붙임)은 STYLE 표에 있다.
  */
 
-export type RegionBuildingKind = 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab';
-export const REGION_BUILDING_KINDS: readonly RegionBuildingKind[] = ['garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab'];
+export type RegionBuildingKind = 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab' | 'autoshop';
+export const REGION_BUILDING_KINDS: readonly RegionBuildingKind[] = ['garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop'];
 
 interface Style {
   wall: string; base: string; trim: string; roofColor: string;
@@ -38,6 +38,7 @@ const STYLE: Record<RegionBuildingKind, Style> = {
   hospital: { wall: '#c8c6bc', base: '#7d7a72', band: '#8a8d88', trim: '#4a4e4f', roof: 'flat', roofColor: '#aaa69a', storeys: 2, sign: { text: '병원', bg: '#d9d8cf', fg: '#8c2f26', w: 4 } },
   barracks: { wall: '#7e8268', base: '#55584a', trim: '#3a3d33', roof: 'metal', roofColor: '#4d5240', sign: { text: '제3 보급대', bg: '#4b5233', fg: '#d8d2b0', w: 4 } },
   lab: { wall: '#d2d3cc', base: '#86898a', band: '#2b3436', trim: '#3f4446', roof: 'flat', roofColor: '#b3b4ad', sign: { text: '생명과학 연구동', bg: '#e1e2dc', fg: '#2b3436', w: 7, stripes: true } },
+  autoshop: { wall: '#a8a291', base: '#5d5a53', band: '#b08a34', trim: '#3a3d3b', roof: 'flat', roofColor: '#96928a', sign: { text: '자동차 정비', bg: '#b08a34', fg: '#23231f', w: 5 } },
 };
 
 /** 실내 바닥 높이와 같은 문턱(문짝 기본값 exteriorSpec의 y와 같다). */
@@ -177,6 +178,14 @@ export function regionBuilding(g: T.Group, tx: BuildingTextures, s: Solid) {
       // 옥상 배기 덕트 둘, 출입문 옆 카드 단말기
       for (const x of [-w / 3, w / 3]) { cylinder(g, 0.35, 0.35, 1.6, x, h + 0.8, -d / 4, mat('#8d918b', { metalness: 0.5 }), 10); cylinder(g, 0.42, 0.42, 0.1, x, h + 1.65, -d / 4, mat('#5f6566', { metalness: 0.5 }), 10, false); }
       box(g, 0.16, 0.24, 0.06, (def?.doors.find(x => x.entrance)?.x ?? 0) + 0.95, 1.3, d / 2 + 0.04, mat('#24272a', { roughness: 0.4 }), false);
+      break;
+    }
+    case 'autoshop': {
+      // 셔터 사이 벽에 세운 헌 타이어와 문 옆 가격판(지워졌다)
+      const rubber = mat(PALETTE.tire, { roughness: 0.85 });
+      for (let k = 0; k < 3; k++) cylinder(g, 0.33, 0.33, 0.2, -2.4, 0.1 + k * 0.21, d / 2 + 0.42, rubber, 12);
+      box(g, 1.1, 1.3, 0.06, -w / 2 + 0.9, 1.75, d / 2 + 0.04, mat('#d2c7a4', { roughness: 0.9 }), false);
+      for (const y of [1.5, 1.75, 2.0]) box(g, 0.8, 0.07, 0.02, -w / 2 + 0.9, y, d / 2 + 0.08, mat('#7d7563', { roughness: 1 }), false);
       break;
     }
     case 'barracks': {

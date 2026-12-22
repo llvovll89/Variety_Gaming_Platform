@@ -1,13 +1,14 @@
 import type { ItemId } from './items';
 import { LOOTABLES, type Lootable } from './loot';
 import { REGION_DEFS } from './regionBuildings';
+import { DISTRICT_DEFS } from './districtBuildings';
 import { REGION_LOOTABLES } from './regionWorld';
 import { DISTRICT_LOOTABLES } from './districtWorld';
 import type { Solid } from './world';
-import { EAST, F, L, memo, NORTH, origin, SOUTH, WALL, WEST, type BuildingDef, type BuildingId, type DoorDef, type RoomDef, type WallLine } from './interiorKit';
+import { EAST, F, L, memo, NORTH, origin, SOUTH, WALL, WEST, type BuildingDef, type BuildingId, type DoorDef, type PlaceInfo, type RoomDef, type WallLine } from './interiorKit';
 
 export { WALL } from './interiorKit';
-export type { BuildingDef, BuildingId, DoorDef, DoorKind, DoorState, FloorKind, FurnDef, FurnKind, Lamp, Opening, RoomDef, WallLine, WindowLook, ZombieSpot } from './interiorKit';
+export type { BuildingDef, BuildingId, DoorDef, DoorKind, DoorState, FloorKind, FurnDef, FurnKind, Lamp, Opening, PlaceInfo, RoomDef, WallLine, WindowLook, ZombieSpot } from './interiorKit';
 
 /**
  * 들어갈 수 있는 건물(9단계)의 데이터. three.js를 모르는 순수 데이터라 node로 시험한다.
@@ -15,7 +16,7 @@ export type { BuildingDef, BuildingId, DoorDef, DoorKind, DoorState, FloorKind, 
  * 실내는 바깥 맵과 겹치지 않는 먼 자리(x 600 둘레)에 건물마다 따로 놓는다. 그래서 뒤지기(explore.ts)·좀비
  * (horde.ts)·충돌(engine.ts)·길찾기(nav.ts)를 그대로 쓰고, 화면은 들어간 건물 하나만 짓는다(카메라가 닿는 거리
  * 220m보다 멀어 바깥에서는 보이지 않는다). 모양·짓는 도구는 interiorKit.ts, 10단계 새 지역의 일곱 채는
- * regionBuildings.ts에 있다(같은 모양으로 여기 목록에 더한다).
+ * regionBuildings.ts, 16단계 구역의 세 채는 districtBuildings.ts에 있다(같은 모양으로 여기 목록 끝에 더한다).
  */
 
 const TOWN_DEFS: BuildingDef[] = [
@@ -250,7 +251,9 @@ function placed(b: BuildingDef): Lootable[] {
 }
 
 /** 들어갈 수 있는 건물: 동네 다섯 채와 새 지역 일곱 채(10단계). 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
-export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS].map(b => ({ ...b, loot: placed(b) }));
+export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS, ...DISTRICT_DEFS].map(b => ({ ...b, loot: placed(b) }));
+/** 장소 안내가 있는 건물(16단계): 지도 옆 목록에 위험도와 얻는 것을 함께 보인다. */
+export const PLACES = BUILDINGS.filter((b): b is BuildingDef & { place: PlaceInfo } => !!b.place);
 export const BUILDING_IDS = BUILDINGS.map(b => b.id) as readonly BuildingId[];
 const BY_ID = new Map(BUILDINGS.map(b => [b.id, b]));
 export function building(id: BuildingId): BuildingDef { return BY_ID.get(id)!; }
@@ -325,6 +328,13 @@ export function staticSolids(b: BuildingDef): Solid[] {
   const furniture = b.furniture.filter(f => f.solid !== false).map(f => ({ kind: 'loot' as const, x: b.ox + f.x, z: b.oz + f.z, w: f.w, d: f.d }));
   const loot = b.loot.filter(l => l.solid).map(l => ({ kind: 'loot' as const, x: l.x, z: l.z, w: l.w, d: l.d }));
   return [...wallSolids(b), ...furniture, ...loot, entranceBarrier(b)];
+}
+
+/** 눈과 총알을 막는 높은 선반(tallRacks인 건물만). 몸은 staticSolids가 막는다. */
+export function tallSolids(b: BuildingDef): Solid[] {
+  if (!b.tallRacks) return [];
+  return [...b.furniture.filter(f => f.kind === 'racking').map(f => ({ x: b.ox + f.x, z: b.oz + f.z, w: f.w, d: f.d })), ...b.loot.filter(l => l.kind === 'shelf')]
+    .map(s => ({ kind: 'loot' as const, x: s.x, z: s.z, w: s.w, d: s.d }));
 }
 
 /**
