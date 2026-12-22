@@ -161,6 +161,8 @@ export const NOISE = {
   /** 도난 경보(16단계): 경적과 같은 크기로 every초마다 seconds초 동안 울린다. */
   carAlarm: { radius: 42, strength: 5, every: 1, seconds: 7 },
   carForce: { radius: 14, strength: 2.5, every: 0.5 },
+  /** 호스로 연료 빼기(19단계): 뒤지기보다 조금 멀리 들린다. */
+  siphon: { radius: 9, strength: 1.4, every: 0.7 },
   /** 작업대의 망치질(17단계): 뒤지기보다 멀리, 문을 부수는 것보다 가까이 들린다. */
   craft: { radius: 10, strength: 1.6, every: 0.8 },
   /** 발전기(18단계): 도는 동안 every초마다. 마당 울타리 밖까지 들려, 밤새 켜 두면 몇 마리가 살피러 온다. 더 작으면(18m) 아무도 오지 않는다. */
@@ -363,6 +365,8 @@ export const SLEEP = {
   wakeDist: 9,
   /** 고를 수 있는 잠의 길이(시간). "아침까지"는 저녁·밤에만 따로 보인다. */
   hours: [2, 4, 8] as const,
+  /** 차에서 쪽잠(19단계): 2시간만, 피로는 침대의 절반만 풀리고, 이만큼은 졸려야 잠이 온다. */
+  nap: { hours: 2, recoverMul: 0.5, minFatigue: 40 },
 } as const;
 
 /**
@@ -406,6 +410,9 @@ export const RAID = {
   /** 습격 무리는 쉘터 가운데 이 반지름 안을 어슬렁거린다. */
   roam: 7,
 } as const;
+
+/** 버려진 차에서 연료 빼기(19단계, siphon.ts). 비었으면 check초에 알아챈다. chance: 연료 한 통이 남아 있을 확률. */
+export const SIPHON = { time: 6, check: 2, reach: 0.9, chance: 0.3 } as const;
 
 /**
  * 차(11단계). 차종마다 다른 수치(크기·빠르기·연료통·트렁크)는 vehicles.ts의 VEHICLE_TYPES에 있고, 여기는 모든 차가
@@ -454,6 +461,8 @@ export const VEHICLE = {
   repairTime: 4,
   engineTime: 6,
   batteryTime: 3,
+  /** 개조 하나를 다는 시간(초, 19단계). */
+  modTime: 8,
   forceTime: 3,
   /** 억지로 열면 깎이는 내구도. */
   forceDamage: 5,

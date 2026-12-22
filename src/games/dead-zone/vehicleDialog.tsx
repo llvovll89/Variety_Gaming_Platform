@@ -1,15 +1,16 @@
 import { useId, useState } from 'react';
-import { CarIcon, EngineIcon, GasPumpIcon, PackageIcon, WrenchIcon } from '@phosphor-icons/react';
+import { CarIcon, CarProfileIcon, EngineIcon, GasPumpIcon, PackageIcon, WrenchIcon } from '@phosphor-icons/react';
 import { GameDialog } from '../../shared/kit/GameDialog';
-import { VEHICLE } from './config';
+import type { CarMod, ModOption } from './carMods';
+import { SIPHON, VEHICLE } from './config';
 import type { Bag } from './explore';
 import { ITEMS } from './items';
 import { TransferPanel } from './panels';
 import { BATTERY_ICON, type VehicleTab } from './vehicleUi';
-import { BATTERY_LABEL, batteryState, conditionOf, durPct, pourPlan, specOf, type Pump, type RepairKind, type RepairOption, type Vehicle } from './vehicles';
+import { BATTERY_LABEL, batteryState, conditionOf, drainable, durPct, pourPlan, specOf, type Pump, type RepairKind, type RepairOption, type Vehicle } from './vehicles';
 
 /**
- * 차량 메뉴(11단계): 트렁크·상태와 수리·주유 세 갈래. 처음 화면을 가볍게 하려고 처음 열 때 받는다(DeadZoneApp의 lazy).
+ * 차량 메뉴(11단계): 트렁크·상태와 수리·개조(19단계)·주유 네 갈래. 처음 화면을 가볍게 하려고 처음 열 때 받는다(DeadZoneApp의 lazy).
  * 계산은 vehicles.ts가 하고, 여기서는 보이고 고른 것을 DeadZoneApp에 넘긴다. 창이 열린 동안 게임은 멈춘다.
  */
 
@@ -28,16 +29,19 @@ const fuelTone = (v: Vehicle) => (v.fuel <= 0 ? 'danger' : v.fuel <= specOf(v).m
 const durTone = (v: Vehicle) => { const p = durPct(v); return p < 20 ? 'danger' : p < 50 ? 'warn' : 'ok'; };
 
 /**
- * 차량 메뉴(T, 휴대폰은 차량 버튼): 위에 차 이름과 상태(연료·내구도·배터리·엔진), 아래에 세 갈래.
+ * 차량 메뉴(T, 휴대폰은 차량 버튼): 위에 차 이름과 상태(연료·내구도·배터리·엔진), 아래에 네 갈래.
  * - 트렁크: 가방과 주고받는다(창고와 같은 옮기기 창, 개수 고르기).
  * - 상태·수리: 고칠 것마다 드는 재료·걸리는 시간·결과·할 수 있는지. 누르면 창을 닫고 그 자리에서 고친다.
- * - 주유: 연료통 붓기(몇 통, 넘치면 흘린다), 주유기 옆이면 주유기로 넣기·빈 통 채우기.
+ * - 개조(19단계): 넷 가운데 단 것과 달 수 있는 것, 드는 재료와 효과.
+ * - 주유: 연료통 붓기(몇 통, 넘치면 흘린다), 주유기 옆이면 주유기로 넣기·빈 통 채우기, 호스가 있으면 차에서 빼기.
  */
-export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, pump, onMove, onRepair, onPour, onPump, onFill, onClose }: {
+export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods, garage, pump, onMove, onRepair, onMod, onDrain, onPour, onPump, onFill, onClose }: {
   v: Vehicle; place: string; bag: Bag; tab: VehicleTab; onTab: (t: VehicleTab) => void;
-  repairs: RepairOption[]; pump: Pump | null;
+  repairs: RepairOption[]; mods: ModOption[]; garage: boolean; pump: Pump | null;
   onMove: (from: 'bag' | 'store', slot: number, n: number) => string;
   onRepair: (kind: RepairKind) => string | null;
+  onMod: (mod: CarMod) => string | null;
+  onDrain: (cans: number) => string | null;
   onPour: (cans: number) => string | null;
   onPump: (liters: number) => string | null;
   onFill: (cans: number) => string | null;
@@ -51,6 +55,7 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, pump
   const tabs: { id: VehicleTab; label: string; Icon: typeof PackageIcon }[] = [
     { id: 'trunk', label: `트렁크 ${v.trunk.filter(Boolean).length}/${s.trunk}`, Icon: PackageIcon },
     { id: 'status', label: '상태·수리', Icon: WrenchIcon },
+    { id: 'mods', label: `개조 ${v.mods.length}/${mods.length}`, Icon: CarProfileIcon },
     { id: 'fuel', label: '주유', Icon: GasPumpIcon },
   ];
   return (
@@ -65,6 +70,7 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, pump
         <p className="dz-car-chips">
           <span data-tone={bat === 'ok' ? 'ok' : bat === 'weak' ? 'warn' : 'danger'}><BatIcon size={15} weight="bold" aria-hidden="true" />배터리 {BATTERY_LABEL[bat]} {Math.round(v.battery)}%</span>
           <span data-tone={v.parts ? 'danger' : 'ok'}><EngineIcon size={15} weight="bold" aria-hidden="true" />엔진 {v.parts ? `고장(부품 ${v.parts})` : '정상'}</span>
+          {garage && <span data-tone="ok">차고 안</span>}
           {v.glass && <span data-tone="warn">창 깨짐</span>}
         </p>
       </div>
@@ -81,7 +87,7 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, pump
           <ul className="dz-car-repairs">
             {repairs.map(o => (
               <li key={o.kind} data-ok={o.ok || undefined}>
-                <p><b>{o.label}</b><small>{o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · {o.time}초 · 렌치</small></p>
+                <p><b>{o.label}</b><small>{o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · {o.time}초{garage ? '' : ' · 렌치'}</small></p>
                 <p className="dz-car-result">{o.ok ? o.result : o.reason}</p>
                 <button type="button" className={o.ok ? 'dz-primary' : 'dz-secondary'} disabled={!o.ok} onClick={() => run(onRepair(o.kind))}>고치기</button>
               </li>
@@ -92,18 +98,35 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, pump
           <div className="dz-item-actions">{close}</div>
         </>
       )}
-      {tab === 'fuel' && <FuelPanel v={v} bag={bag} pump={pump} onPour={n => run(onPour(n))} onPump={l => run(onPump(l))} onFill={n => run(onFill(n))} notice={notice} close={close} />}
+      {tab === 'mods' && (
+        <>
+          <ul className="dz-car-repairs">
+            {mods.map(o => (
+              <li key={o.mod} data-ok={o.ok || o.done || undefined} data-done={o.done || undefined}>
+                <p><b>{o.name}</b><small>{o.done ? '달려 있다' : `${o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · ${o.time}초${garage ? '' : ' · 렌치'}`}</small></p>
+                <p className="dz-car-result">{o.result}{!o.ok && !o.done && <em>{o.reason}</em>}</p>
+                {!o.done && <button type="button" className={o.ok ? 'dz-primary' : 'dz-secondary'} disabled={!o.ok} onClick={() => run(onMod(o.mod))}>달기</button>}
+              </li>
+            ))}
+          </ul>
+          <p className="dz-car-note">타이어·범퍼 철판·호스는 동부 정비소에서 나온다. 한 번 단 것은 떼지 못한다.</p>
+          {notice && <p className="dz-notice" role="status">{notice}</p>}
+          <div className="dz-item-actions">{close}</div>
+        </>
+      )}
+      {tab === 'fuel' && <FuelPanel v={v} bag={bag} pump={pump} onDrain={n => run(onDrain(n))} onPour={n => run(onPour(n))} onPump={l => run(onPump(l))} onFill={n => run(onFill(n))} notice={notice} close={close} />}
     </GameDialog>
   );
 }
 
 /** 주유 갈래: 연료통 붓기(통 수 고르기, 넘치면 흘린다고 미리 알린다), 주유기 옆이면 주유기로 넣기·빈 통 채우기. */
-function FuelPanel({ v, bag, pump, onPour, onPump, onFill, notice, close }: {
-  v: Vehicle; bag: Bag; pump: Pump | null; onPour: (n: number) => void; onPump: (l: number) => void; onFill: (n: number) => void; notice: string; close: React.ReactNode;
+function FuelPanel({ v, bag, pump, onDrain, onPour, onPump, onFill, notice, close }: {
+  v: Vehicle; bag: Bag; pump: Pump | null; onDrain: (n: number) => void; onPour: (n: number) => void; onPump: (l: number) => void; onFill: (n: number) => void; notice: string; close: React.ReactNode;
 }) {
   const s = specOf(v);
   const cans = bag.reduce((n, st) => n + (st?.item === 'fuelCan' ? st.n : 0), 0);
   const empty = bag.reduce((n, st) => n + (st?.item === 'emptyCan' ? st.n : 0), 0);
+  const drain = bag.some(st => st?.item === 'hose') ? drainable(v, bag) : 0;
   const [count, setCount] = useState(1);
   const n = Math.max(1, Math.min(count, cans));
   const plan = pourPlan(v, bag, n);
@@ -127,6 +150,11 @@ function FuelPanel({ v, bag, pump, onPour, onPump, onFill, notice, close }: {
               <button type="button" className="dz-primary" disabled={room <= 0.05} onClick={() => onPour(n)}>붓기</button>
             </>
           ) : <p className="dz-car-result">가방에 연료통이 없다 · 주유소 창고·국도 갓길에서 찾거나, 빈 통을 주유기에서 채운다</p>}
+          {drain > 0 && (
+            <p className="dz-car-actions">
+              <button type="button" className="dz-secondary" onClick={() => onDrain(drain)}>호스로 {drain}통 빼기 <small>{drain * SIPHON.time}초</small></button>
+            </p>
+          )}
         </section>
         <section>
           <h3>주유기 {pump && <small>남은 휘발유 {pump.fuel.toFixed(0)} / {pump.max}L</small>}</h3>

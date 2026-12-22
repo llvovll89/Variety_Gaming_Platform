@@ -71,6 +71,8 @@ function materialHint(item: ItemId): string {
   if (item === 'seeds') return '쉘터 마당에 지은 텃밭에 심는다.';
   if (craft) return `쉘터 작업대에서 쓰는 재료다.${facility ? ` ${facility}를 지을 때도 든다.` : ''}`;
   if (facility) return `쉘터에 ${facility}를 지을 때 쓴다.`;
+  if (item === 'hose') return '버려진 차 옆에서 연료를 뺄 때 쓴다. 차에 보조 연료통을 달 때도 든다.';
+  if (item === 'tire' || item === 'bumper') return '차량 메뉴의 개조에서 차 앞에 단다.';
   return itemInfo(item).category === 'material' ? '차에 쓰는 물건이다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.';
 }
 

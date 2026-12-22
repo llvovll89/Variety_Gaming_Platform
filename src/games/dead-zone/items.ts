@@ -121,10 +121,10 @@ export const ITEMS = {
   carBattery: { name: '자동차 배터리', category: 'material', rarity: 'uncommon', stack: 1, desc: '아직 힘이 남은 12V 자동차 배터리. 방전된 차에 갈아 끼우면 시동이 걸린다. 렌치가 있어야 한다.' },
   patrolKey: { name: '순찰차 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 로고가 찍힌 차 열쇠. 경찰서 앞 주차장의 순찰 SUV 것이다.', keep: true },
   truckKey: { name: '군용 픽업 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '군번 줄에 매단 차 열쇠. 군사시설 연병장의 픽업트럭 것이다.', keep: true },
-  // ── 16단계: 새 장소에서만 나오는 것. 쓰는 규칙은 뒤 단계(17 제작·업그레이드, 19 차 개조, 20 가방 확장)에서 붙으므로 설명에 적어 둔다.
-  tire: { name: '타이어', category: 'material', rarity: 'uncommon', stack: 2, desc: '트레드가 살아 있는 새 타이어. 아직은 끼울 방법이 없다. 차 개조가 생기면 쓴다.', later: true },
-  bumper: { name: '범퍼 철판', category: 'material', rarity: 'uncommon', stack: 2, desc: '볼트 구멍을 뚫어 둔 두꺼운 철판. 아직은 달 방법이 없다. 차 앞을 덧대는 개조에 쓴다.', later: true },
-  hose: { name: '호스', category: 'material', rarity: 'uncommon', stack: 3, desc: '기름에 삭지 않는 고무호스. 아직은 쓸 데가 없다. 버려진 차에서 연료를 뺄 때 쓴다.', later: true },
+  // ── 16단계: 새 장소에서만 나오는 것. 등산 배낭의 쓰임은 20단계(가방 확장)에서 붙는다.
+  tire: { name: '타이어', category: 'material', rarity: 'uncommon', stack: 2, desc: '트레드가 살아 있는 새 타이어. 범퍼 철판 앞에 덧대면 부딪힐 때 충격을 먹는다.' },
+  bumper: { name: '범퍼 철판', category: 'material', rarity: 'uncommon', stack: 2, desc: '볼트 구멍을 뚫어 둔 두꺼운 철판. 타이어와 함께 차 앞에 덧대면 좀비를 더 세게 밀어낸다.' },
+  hose: { name: '호스', category: 'material', rarity: 'uncommon', stack: 3, desc: '기름에 삭지 않는 고무호스. 빈 연료통이 있으면 버려진 차에서 연료를 뺀다. 빼는 데는 닳지 않는다.' },
   nails: { name: '못 상자', category: 'material', rarity: 'uncommon', stack: 5, desc: '녹슬지 않은 못이 가득한 상자. 쉘터 작업대에서 못 바리케이드와 가시 바리케이드를 만든다.' },
   hinge: { name: '경첩', category: 'material', rarity: 'uncommon', stack: 5, desc: '무거운 문을 버티는 철제 경첩. 쉘터에 발전기를 놓을 때 틀에 단다.' },
   hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 아직은 옮겨 담을 수 없다. 가방 칸을 넓힐 때 쓴다.', later: true, keep: true },

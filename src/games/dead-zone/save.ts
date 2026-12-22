@@ -15,7 +15,9 @@ import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
-import { exportVehicles, importVehicles, newPumps, newVehicles, PUMP_IDS, PUMP_SPAWNS, settle, VEHICLE_IDS, VEHICLE_KINDS, VEHICLE_SPAWNS, VEHICLE_TYPES, type Pump, type Vehicle } from './vehicles';
+import { exportVehicles, importVehicles, newPumps, newVehicles, PUMP_IDS, PUMP_SPAWNS, settle, specOf, VEHICLE_IDS, VEHICLE_KINDS, VEHICLE_SPAWNS, VEHICLE_TYPES, type Pump, type Vehicle } from './vehicles';
+import { CAR_MODS } from './carMods';
+import { Wrecks } from './siphon';
 import type { World } from './world';
 import { ZOMBIE_KINDS, ZOMBIE_TYPES } from './zombies';
 import { zoneAt } from './zones';
@@ -41,10 +43,11 @@ import { zoneAt } from './zones';
  *     타고 있으면 player.x·z는 그 차 가운데다).
  * 8 = 17단계(작업대와 작업대에서 만든 구조물 셋, 그 한 벌 아이템, 고쳐 쓴 무기의 줄어든 최대 내구도 cap).
  * 9 = 18단계(빗물 수집기·텃밭·발전기와 그 상태 fac, 씨앗·채소).
+ * 10 = 19단계(차마다 개조 mods, 연료를 살핀 버려진 차 wrecks, 차고).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -144,8 +147,9 @@ const savedVehicle = z.object({
   engine: z.enum(['off', 'running']),
   /** 트렁크 칸(끝의 빈 칸은 적지 않는다). */
   trunk: z.array(slot).max(40),
+  mods: z.array(z.enum(CAR_MODS)).max(CAR_MODS.length).optional(),
 }).refine(v => {
-  const spawn = VEHICLE_SPAWNS.find(sp => sp.id === v.id), spec = Object.hasOwn(VEHICLE_TYPES, v.type) ? VEHICLE_TYPES[v.type] : null;
+  const spawn = VEHICLE_SPAWNS.find(sp => sp.id === v.id), spec = Object.hasOwn(VEHICLE_TYPES, v.type) ? specOf(v) : null;
   return !!spawn && !!spec && spawn.type === v.type && v.fuel <= spec.maxFuel && v.dur <= spec.maxDur && v.trunk.length <= spec.trunk;
 }, '차 상태가 차종과 맞지 않는다');
 const vehiclesSchema = z.object({
@@ -228,6 +232,8 @@ export const saveSchema = z.object({
   indoor: indoorSchema,
   /** 차와 주유기(11단계). */
   vehicles: vehiclesSchema,
+  /** 연료를 빼냈거나 비어 있던 버려진 차(19단계). 없으면 적지 않는다. 월드에 없는 것은 되살릴 때 버린다. */
+  wrecks: z.array(z.string().max(40)).max(200).optional(),
 }).refine(s => s.horde.zombies.every(fitsHealth), '좀비 체력이 최대치를 넘는다')
   .refine(s => !s.vehicles.driving || (!s.indoor.inside && !s.sleep), '차에 탄 채로 건물 안이거나 자고 있다')
   .refine(s => {
@@ -287,6 +293,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   7: old => ({ ...old, version: 8 }),
   // 8 → 9(18단계): 더한 것(시설 셋과 그 상태, 씨앗·채소)뿐이다. 번호를 올리는 까닭은 7 → 8과 같다.
   8: old => ({ ...old, version: 9 }),
+  // 9 → 10(19단계): 개조한 차도, 연료를 살핀 차도, 차고도 없었다. 모두 선택 필드라 번호만 올린다.
+  9: old => ({ ...old, version: 10 }),
 };
 
 /** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */
@@ -375,6 +383,8 @@ export interface RunSnapshot {
   vehicles?: readonly Vehicle[];
   pumps?: readonly Pump[];
   driving?: Vehicle | null;
+  /** 버려진 차(19단계). */
+  wrecks?: Wrecks;
 }
 
 /** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
@@ -391,7 +401,8 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
       x: out.x, z: out.z, facing: p.facing, health: p.health, stamina: p.stamina, winded: p.winded,
       hunger: p.hunger, thirst: p.thirst, warned: { hunger: p.warned.hunger, thirst: p.warned.thirst, fatigue: p.warned.fatigue }, fatigue: p.fatigue,
     },
-    sleep: p.asleep && s.sleepUntil !== null ? { until: s.sleepUntil } : null,
+    // 차에서 자는 쪽잠(19단계)은 적지 않는다: 이어하면 그 차에 깨어 앉아 있다.
+    sleep: p.asleep && s.sleepUntil !== null && !s.driving ? { until: s.sleepUntil } : null,
     raid: s.raids.exportState(),
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
     equipment: { weapon: s.eq.weapon, armor: s.eq.armor, wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
@@ -402,6 +413,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     shelter: s.shelter.exportState(),
     indoor,
     vehicles: exportVehicles(s.vehicles ?? newVehicles(s.seed), s.pumps ?? newPumps(), s.indoors.active ? null : s.driving ?? null),
+    ...(s.wrecks?.exportState().length ? { wrecks: s.wrecks.exportState() } : {}),
   };
 }
 
@@ -441,6 +453,8 @@ export interface RestoredRun {
   vehicles: Vehicle[];
   pumps: Pump[];
   driving: Vehicle | null;
+  /** 19단계: 버려진 차. */
+  wrecks: Wrecks;
 }
 
 /** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
@@ -484,10 +498,12 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const cars = importVehicles(data.vehicles, data.seed);
   for (const v of cars.list) settle(v, grid, shelter.zombieGrid, world.half);
   const driving = indoors.active ? null : cars.driving;
+  const wrecks = new Wrecks(world.solids, data.seed);
+  wrecks.importState(data.wrecks ?? []);
   if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
   return {
     seed: data.seed, player: p, exp, horde, eq, quick, torch: data.torch ? { ...data.torch } : newTorch(), shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
-    clock: data.time.clock, sleepUntil: indoors.active || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving,
+    clock: data.time.clock, sleepUntil: indoors.active || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks,
   };
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BatteryFullIcon, BatteryLowIcon, BatteryWarningIcon, CaretLeftIcon, CaretRightIcon, CarIcon, GasPumpIcon, HandPalmIcon, MegaphoneIcon, PowerIcon, SignOutIcon, WrenchIcon } from '@phosphor-icons/react';
+import { BatteryFullIcon, BatteryLowIcon, BatteryWarningIcon, CaretLeftIcon, CaretRightIcon, CarIcon, GasPumpIcon, HandPalmIcon, MegaphoneIcon, MoonIcon, PowerIcon, SignOutIcon, WrenchIcon } from '@phosphor-icons/react';
 import { BATTERY_LABEL, ENGINE_LABEL, type BatteryState, type CarHud, type DriveTouch, type EngineState } from './vehicles';
 
 /**
@@ -7,7 +7,7 @@ import { BATTERY_LABEL, ENGINE_LABEL, type BatteryState, type CarHud, type Drive
  * 차량 메뉴(트렁크·수리·주유)는 처음 열 때 받도록 vehicleDialog.tsx에 따로 두었다. 계기판 값(carHudOf)은 vehicles.ts가 만든다.
  */
 
-export type VehicleTab = 'trunk' | 'status' | 'fuel';
+export type VehicleTab = 'trunk' | 'status' | 'mods' | 'fuel';
 
 export const BATTERY_ICON: Record<BatteryState, typeof BatteryFullIcon> = { ok: BatteryFullIcon, weak: BatteryLowIcon, dead: BatteryWarningIcon };
 
@@ -38,7 +38,7 @@ export function VehicleHud({ hud, coarse }: { hud: CarHud; coarse: boolean }) {
       </div>
       {!coarse && (
         <p className="dz-carhud-keys">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>가고 싶은 쪽</span><span><kbd>Space</kbd>브레이크</span><span><kbd>R</kbd>시동</span><span><kbd>H</kbd>경적</span><span><kbd>F</kbd>내리기</span>
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>가고 싶은 쪽</span><span><kbd>Space</kbd>브레이크</span><span><kbd>R</kbd>시동</span><span><kbd>H</kbd>경적</span><span><kbd>Z</kbd>쪽잠</span><span><kbd>F</kbd>내리기</span>
         </p>
       )}
     </section>
@@ -68,11 +68,11 @@ function tap(fn: () => void) {
 }
 
 /**
- * 휴대폰 운전 버튼(11단계): 왼쪽에 핸들(◀ ▶), 오른쪽에 페달(후진·브레이크·가속, 가속이 가장 크다), 그 위에 시동·경적·내리기.
+ * 휴대폰 운전 버튼(11단계): 왼쪽에 핸들(◀ ▶), 오른쪽에 페달(후진·브레이크·가속, 가속이 가장 크다), 그 위에 시동·경적·쪽잠·내리기.
  * 여러 손가락으로 함께 누를 수 있다(핸들을 꺾으며 가속).
  */
-export function DriveControls({ input, engine, onEngine, onHorn, onExit, canExit }: {
-  input: React.RefObject<DriveTouch>; engine: EngineState; onEngine: () => void; onHorn: () => void; onExit: () => void; canExit: boolean;
+export function DriveControls({ input, engine, onEngine, onHorn, onNap, onExit, canExit }: {
+  input: React.RefObject<DriveTouch>; engine: EngineState; onEngine: () => void; onHorn: () => void; onNap: () => void; onExit: () => void; canExit: boolean;
 }) {
   const [held, setHeld] = useState<Partial<Record<keyof DriveTouch, boolean>>>({});
   const bind = (k: keyof DriveTouch) => holdHandlers(on => { input.current[k] = on; setHeld(h => (h[k] === on ? h : { ...h, [k]: on })); });
@@ -86,6 +86,7 @@ export function DriveControls({ input, engine, onEngine, onHorn, onExit, canExit
         <div className="dz-drive-row">
           <button type="button" className="dz-drive-small" data-on={engine !== 'off' || undefined} {...tap(onEngine)}><PowerIcon size={18} weight="bold" aria-hidden="true" />{engine === 'off' ? '시동' : '끄기'}</button>
           <button type="button" className="dz-drive-small" {...tap(onHorn)}><MegaphoneIcon size={18} weight="bold" aria-hidden="true" />경적</button>
+          <button type="button" className="dz-drive-small" data-dim={!canExit || undefined} {...tap(onNap)}><MoonIcon size={18} weight="bold" aria-hidden="true" />쪽잠</button>
           <button type="button" className="dz-drive-small" data-dim={!canExit || undefined} {...tap(onExit)}><SignOutIcon size={18} weight="bold" aria-hidden="true" />내리기</button>
         </div>
         <div className="dz-drive-row">

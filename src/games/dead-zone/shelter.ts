@@ -17,7 +17,7 @@ import type { Solid } from './world';
  * 좀비 길찾기의 구조물 칸을 다시 만든다. 구조물은 많아야 60개라 통째로 다시 만들어도 싸다.
  */
 
-export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine' | FacilityKind;
+export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine' | 'garage' | FacilityKind;
 
 export interface StructureInfo {
   name: string;
@@ -45,6 +45,8 @@ export interface StructureInfo {
   thorns?: number;
   /** 막지 않고, 좀비가 넘으면 울린다(깡통 경보 줄, 17단계). 한 번 걸릴 때 닳는 내구도. */
   trip?: number;
+  /** 지붕만 있어 아무것도 막지 않는다(차고, 19단계): 사람·좀비·차가 지나간다. */
+  open?: boolean;
   /** 쉘터에 이만큼까지만 둔다(시설, 18단계). 잔해도 센다. 없으면 제한 없음. */
   max?: number;
 }
@@ -116,12 +118,20 @@ export const STRUCTURES: Record<StructureKind, StructureInfo> = {
     cost: [{ item: 'scrap', n: 5 }, { item: 'parts', n: 3 }, { item: 'hinge', n: 2 }], rebuild: [{ item: 'scrap', n: 3 }, { item: 'parts', n: 2 }], maxHp: 160, w: 1.2, d: 0.9, h: 1.1,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 45 }, max: 1,
   },
+  // 19단계: 차를 몰고 들어가 세우는 지붕.
+  garage: {
+    name: '차고', desc: '공구를 걸어 둔 차 지붕. 안에 세운 차는 렌치 없이 고치고, 차체 수리에 부품이 들지 않는다.',
+    cost: [{ item: 'planks', n: 8 }, { item: 'scrap', n: 6 }], maxHp: 200, w: 3.6, d: 6, h: 2.7,
+    repair: { cost: [{ item: 'planks', n: 1 }], amount: 50 }, open: true, max: 1,
+  },
 };
 
 /** 건설 창에 늘 보이는 차례(숫자 키 1~6). */
 export const STRUCTURE_ORDER: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'storage', 'watchtower', 'workbench'];
 /** 시설(18단계). 건설 창에서 위의 여섯 다음에 늘 보인다(Z·X·C 키). */
 export const FACILITY_ORDER: readonly FacilityKind[] = ['rainBarrel', 'garden', 'generator'];
+/** 건설 창에서 시설 줄에 늘 보이는 것(Z·X·C·V 키): 시설 셋과 차고(19단계). */
+export const YARD_ORDER: readonly StructureKind[] = [...FACILITY_ORDER, 'garage'];
 /** 작업대에서 만든 한 벌로 세우는 것(숫자 키 7~9). 건설 창에는 가지고 있을 때만 보인다. */
 export const KIT_ORDER: readonly StructureKind[] = ['nailWall', 'spikeWall', 'canLine'];
 
@@ -370,7 +380,7 @@ export class Shelter {
   /** 충돌 격자와 길찾기 칸을 지금 구조물에 맞춘다. */
   private rebuild() {
     const standing = this.standing();
-    const solids = standing.filter(s => !STRUCTURES[s.kind].trip).map(solidOf);
+    const solids = standing.filter(s => !STRUCTURES[s.kind].trip && !STRUCTURES[s.kind].open).map(solidOf);
     this.lines = standing.filter(s => STRUCTURES[s.kind].trip).map(s => ({ s, grid: new SolidGrid([solidOf(s)]) }));
     if (!this.lines.length) this.walkers.clear();
     const blocking = solids.filter(s => !STRUCTURES[this.get(s.id!)!.kind].passable);
@@ -467,6 +477,15 @@ export class Shelter {
     const met = [up.filter(s => WALLS.includes(s.kind)).length >= 4, has('workbench'), has('rainBarrel') && has('garden'), has('generator')];
     const miss = met.indexOf(false);
     return miss < 0 ? met.length : miss;
+  }
+
+  /** (x, z)에 가운데를 둔 차가 차고 안에 있는가(19단계). 가장자리에 걸친 것은 치지 않는다. */
+  garaged(x: number, z: number): boolean {
+    return this.structures.some(s => {
+      if (s.kind !== 'garage' || s.hp <= 0) return false;
+      const { w, d } = footprint(s.kind, s.rot), long = (n: number) => n / 2 - (n > 4 ? 1.4 : 0.8);
+      return Math.abs(x - s.x) <= long(w) && Math.abs(z - s.z) <= long(d);
+    });
   }
 
   /** 지금 지을 수 있는 수. */
