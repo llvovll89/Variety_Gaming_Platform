@@ -1,6 +1,7 @@
-import { INTERACT, MAP } from './config';
+import { INTERACT, MAP, RESTOCK } from './config';
 import { ITEMS, wearOf, type ItemId, type Stack } from './items';
-import { hashId, LOOTABLES, rollLoot, type Lootable } from './loot';
+import { hashId, LOOTABLES, rollLoot, rollTable, type Lootable } from './loot';
+import { restockTable, restockWeek, weekRand } from './restock';
 import { seeded } from './world';
 
 /**
@@ -59,7 +60,8 @@ export type SearchEvent =
   | { type: 'read'; loot: Lootable }
   | { type: 'cancelled'; loot: Lootable };
 
-interface Container { status: LootStatus; items: Stack[] | null; unlocked: boolean }
+/** week: 마지막으로 비운 주, refill: 몇째 주의 보급으로 다시 찼는가(20단계, 0이면 처음 그대로). */
+interface Container { status: LootStatus; items: Stack[] | null; unlocked: boolean; week?: number; refill?: number }
 
 /**
  * 세이브(5단계)에 적는 한 판의 월드 상태. 가방은 따로 적는다. 뒤지는 중인 것은 적지 않는다(이어하면
@@ -67,7 +69,7 @@ interface Container { status: LootStatus; items: Stack[] | null; unlocked: boole
  */
 export interface ExpeditionState {
   /** 뒤질 곳마다: 상태, 남은 내용물(아직 열지 않았으면 null: 열 때 시드로 굴린다), 열쇠로 열었는지. */
-  containers: { id: string; status: LootStatus; items: Stack[] | null; unlocked: boolean }[];
+  containers: { id: string; status: LootStatus; items: Stack[] | null; unlocked: boolean; week?: number; refill?: number }[];
   /** 땅에 있는 것(좀비가 떨어뜨린 것, 플레이어가 버린 것). */
   drops: { id: string; name: string; x: number; z: number; own: boolean; status: LootStatus; items: Stack[] }[];
   /** 떨어뜨린 것의 다음 번호(이어한 뒤 새로 생기는 것과 ID가 겹치지 않게). */
@@ -125,6 +127,8 @@ export class Expedition {
   /** 좀비가 떨어뜨린 것(3단계). 판 중에 생기고, 다 주우면 빠진다. 뒤진 곳 수에는 세지 않는다. */
   readonly drops: Lootable[] = [];
   private dropCount = 0;
+  /** 지금이 몇째 주인가(20단계). 화면이 게임 시계로 맞춘다. 비운 때를 적는 데 쓴다. */
+  week = 0;
   /**
    * 손이 닿는지 더 보는 것(9단계): 건물 안에서는 거리만이 아니라 벽·가구·닫힌 문 너머가 아니어야 한다
    * (Indoors.link가 붙인다). 없으면 거리만 본다.
@@ -145,7 +149,8 @@ export class Expedition {
 
   /** 뒤진(한 번이라도 연) 곳의 수. 쪽지는 세지 않는다. */
   searched(): number {
-    return this.lootables.filter(l => !l.note && this.status(l.id) !== 'closed').length;
+    // 다시 찬 곳(20단계)도 한 번 뒤진 곳이다.
+    return this.lootables.filter(l => !l.note && (this.status(l.id) !== 'closed' || !!this.containers.get(l.id)?.refill)).length;
   }
 
   /**
@@ -214,12 +219,39 @@ export class Expedition {
     const unlocked = !c.unlocked;
     c.unlocked = true;
     // 처음 열 때 굴린다(같은 판·같은 상자는 늘 같은 것).
-    c.items ??= rollLoot(l, seeded((this.seed ^ hashId(l.id)) >>> 0));
+    const again = c.refill ? restockTable(l) : null;
+    c.items ??= again ? rollTable(again, this.refillRand(l.id, c.refill!)) : rollLoot(l, seeded((this.seed ^ hashId(l.id)) >>> 0));
     const { added, left } = addToBag(this.bag, c.items);
     c.items = left;
     c.status = left.length ? 'open' : 'empty';
+    if (c.status === 'empty') c.week = this.week;
     if (l.drop && c.status === 'empty') this.drops.splice(this.drops.indexOf(l), 1);
     return { type: 'looted', loot: l, added, left, unlocked };
+  }
+
+  /** 다시 찬 것의 내용물 난수: 그 주의 첫 수는 찰지를 정하는 데 썼으니 하나 버린다. */
+  private refillRand(id: string, week: number) {
+    const rand = weekRand(this.seed, id, week);
+    rand();
+    return rand;
+  }
+
+  /**
+   * 보급 순환(20단계): 지금 주(week)까지 다시 찼어야 할 곳을 채우고, 채운 곳의 ID를 돌려준다. 남은 것이 있는 곳(open)은 두고,
+   * (px, pz)에서 가까운 곳은 눈앞에서 차지 않게 다음으로 미룬다.
+   */
+  restock(px: number, pz: number): string[] {
+    const out: string[] = [];
+    if (this.week <= 0) return out;
+    for (const l of this.lootables) {
+      const c = this.containers.get(l.id)!;
+      if (c.status !== 'empty' || !restockTable(l) || boxDistance(px, pz, l) < RESTOCK.minDist) continue;
+      const k = restockWeek(this.seed, l.id, c.week ?? 0, this.week);
+      if (!k) continue;
+      c.status = 'closed'; c.items = null; c.refill = k;
+      out.push(l.id);
+    }
+    return out;
   }
 
   /** 뒤지던 것을 그만둔다(맞았을 때). 그만둔 것을 돌려준다. */
@@ -274,8 +306,8 @@ export class Expedition {
       // 늘어 모두 적으면 세이브가 비상 사본(localStorage) 한도를 넘는다. 불러올 때 없는 곳은 처음 상태로 둔다.
       containers: this.lootables.flatMap(l => {
         const c = this.containers.get(l.id)!;
-        if (c.status === 'closed' && c.items === null && c.unlocked === !l.locked) return [];
-        return [{ id: l.id, status: c.status, items: copy(c.items), unlocked: c.unlocked }];
+        if (c.status === 'closed' && c.items === null && c.unlocked === !l.locked && !c.refill) return [];
+        return [{ id: l.id, status: c.status, items: copy(c.items), unlocked: c.unlocked, ...(c.week ? { week: c.week } : {}), ...(c.refill ? { refill: c.refill } : {}) }];
       }),
       drops: this.drops.map(d => ({ id: d.id, name: d.name, x: d.x, z: d.z, own: !!d.own, status: this.status(d.id), items: (this.containers.get(d.id)?.items ?? []).map(x => ({ ...x })) })),
       dropCount: this.dropCount,
@@ -292,7 +324,7 @@ export class Expedition {
       const l = this.lootables.find(x => x.id === c.id);
       if (!l) continue;
       // 잠긴 곳이 아니면 늘 열려 있다(세이브가 잘못 적었어도 막히지 않게).
-      this.containers.set(c.id, { status: c.status, items: c.items?.map(x => ({ ...x })) ?? null, unlocked: c.unlocked || !l.locked });
+      this.containers.set(c.id, { status: c.status, items: c.items?.map(x => ({ ...x })) ?? null, unlocked: c.unlocked || !l.locked, week: c.week, refill: c.refill });
     }
     this.drops.length = 0;
     for (const d of s.drops) {

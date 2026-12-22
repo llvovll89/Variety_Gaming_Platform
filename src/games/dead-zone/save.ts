@@ -4,13 +4,14 @@ import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine'
 import { Expedition, remapExplored, type Bag } from './explore';
 import { Horde } from './horde';
 import { GUNS } from './guns';
-import { applyEquipment, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
-import { ITEMS, itemInfo, wearOf, type ItemId, type Wear } from './items';
+import { applyEquipment, bagSize, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
+import { ITEMS, itemInfo, wearOf, type EquipSlot, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
 import type { NavGrid } from './nav';
 import { isDistrictId, type DistrictId } from './districts';
 import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './regions';
+import { weekOf } from './restock';
 import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
@@ -44,10 +45,11 @@ import { zoneAt } from './zones';
  * 8 = 17단계(작업대와 작업대에서 만든 구조물 셋, 그 한 벌 아이템, 고쳐 쓴 무기의 줄어든 최대 내구도 cap).
  * 9 = 18단계(빗물 수집기·텃밭·발전기와 그 상태 fac, 씨앗·채소).
  * 10 = 19단계(차마다 개조 mods, 연료를 살핀 버려진 차 wrecks, 차고).
+ * 11 = 20단계(멘 배낭 pack과 그만큼 늘어난 가방 칸, 비운 주 week·다시 찬 주 refill, 국도를 지나는 무리 march).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -78,7 +80,7 @@ const pile = z.object({ item: itemId, n: z.number().int().min(1).max(999), ...we
 /** 가방 한 칸: 그 아이템이 한 칸에 쌓이는 수까지만. */
 const slot = pile.refine(s => isItem(s.item) && s.n <= ITEMS[s.item].stack, '한 칸에 너무 많다').nullable();
 const status = z.enum(['closed', 'open', 'empty']);
-const equipOf = (which: 'weapon' | 'armor') => itemId.refine(id => isItem(id) && itemInfo(id).equip?.slot === which, '그 칸에 낄 수 없다').nullable();
+const equipOf = (which: EquipSlot) => itemId.refine(id => isItem(id) && itemInfo(id).equip?.slot === which, '그 칸에 낄 수 없다').nullable();
 
 const zombieFields = {
   id: z.number().int().min(1).max(1e9),
@@ -87,6 +89,8 @@ const zombieFields = {
   health: z.number().min(1),
   /** 쉘터 습격 무리(6단계). 없으면 평소 좀비. */
   raider: z.boolean().optional(),
+  /** 밤에 국도를 지나는 무리(20단계). */
+  march: z.object({ axis: z.enum(['x', 'z']), dir: z.union([z.literal(1), z.literal(-1)]), off: z.number().min(-6).max(6) }).optional(),
 };
 const zombie = z.object({ ...zombieFields, x: coord, z: coord, home: z.object({ x: coord, z: coord, r: z.number().min(0).max(30) }) });
 const fitsHealth = (zz: { kind: string; health: number }) => Object.hasOwn(ZOMBIE_TYPES, zz.kind) && zz.health <= ZOMBIE_TYPES[zz.kind as keyof typeof ZOMBIE_TYPES].health;
@@ -197,13 +201,14 @@ export const saveSchema = z.object({
   /** 쉘터 침대에서 자는 중이면 깰 시각(게임 분, 7단계). 깨어 있으면 null. */
   sleep: z.object({ until: clockValue }).nullable(),
   raid: raidPlan,
-  bag: z.array(slot).length(INTERACT.bagSlots),
-  equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor'), wear: z.object(wearFields) })
+  /** 가방 칸 수는 멘 배낭이 정한다(20단계, 아래 refine). */
+  bag: z.array(slot).max(40),
+  equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor'), pack: equipOf('pack').optional(), wear: z.object(wearFields) })
     .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined), '든 무기의 상태가 맞지 않는다'),
   /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
   quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({
-    containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean() })).max(400),
+    containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean(), week: z.number().int().min(0).max(1e6).optional(), refill: z.number().int().min(0).max(1e6).optional() })).max(400),
     drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: finite, z: finite, own: z.boolean(), status, items: z.array(pile).max(40) }).refine(inWorld, '맵 밖')).max(INTERACT.maxDrops),
     dropCount: z.number().int().min(0).max(1e9),
     explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
@@ -235,6 +240,7 @@ export const saveSchema = z.object({
   /** 연료를 빼냈거나 비어 있던 버려진 차(19단계). 없으면 적지 않는다. 월드에 없는 것은 되살릴 때 버린다. */
   wrecks: z.array(z.string().max(40)).max(200).optional(),
 }).refine(s => s.horde.zombies.every(fitsHealth), '좀비 체력이 최대치를 넘는다')
+  .refine(s => s.equipment.pack && !isItem(s.equipment.pack) ? false : s.bag.length === bagSize(s.equipment.pack ?? null), '가방 칸 수가 배낭과 맞지 않는다')
   .refine(s => !s.vehicles.driving || (!s.indoor.inside && !s.sleep), '차에 탄 채로 건물 안이거나 자고 있다')
   .refine(s => {
     const ids = [...s.horde.zombies.map(zz => zz.id), ...s.indoor.buildings.flatMap(b => b.zombies.map(zz => zz.id))];
@@ -295,6 +301,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   8: old => ({ ...old, version: 9 }),
   // 9 → 10(19단계): 개조한 차도, 연료를 살핀 차도, 차고도 없었다. 모두 선택 필드라 번호만 올린다.
   9: old => ({ ...old, version: 10 }),
+  // 10 → 11(20단계): 배낭도 보급 순환도 무리 이동도 없었다. 모두 선택 필드라 번호만 올린다(비운 주가 없으면 첫 주에 비운 것으로 본다).
+  10: old => ({ ...old, version: 11 }),
 };
 
 /** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */
@@ -405,7 +413,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     sleep: p.asleep && s.sleepUntil !== null && !s.driving ? { until: s.sleepUntil } : null,
     raid: s.raids.exportState(),
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
-    equipment: { weapon: s.eq.weapon, armor: s.eq.armor, wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
+    equipment: { weapon: s.eq.weapon, armor: s.eq.armor, ...(s.eq.pack ? { pack: s.eq.pack } : {}), wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
     quick: [...s.quick],
     ...torchField(s.torch),
     world: { ...world, zones: [...s.zones], regions: [...new Set(s.regions ?? [])], ...districtsField(s.districts) },
@@ -480,11 +488,12 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const exp = new Expedition(ALL_LOOTABLES, data.seed, world.half);
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
   exp.importState(data.world);
+  exp.week = weekOf(data.time.clock);
   freeTrappedDrops(exp, grid, nav, world, shelter.playerGrid);
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
   horde.host = shelter;
-  const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor, wear: wearOf(data.equipment.wear) };
+  const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor, pack: data.equipment.pack ?? null, wear: wearOf(data.equipment.wear) };
   applyEquipment(p, eq);
   const quick = data.quick.length === QUICK_SLOTS ? [...data.quick] : newQuickSlots(eq);
   const raids = new NightRaids(data.seed);

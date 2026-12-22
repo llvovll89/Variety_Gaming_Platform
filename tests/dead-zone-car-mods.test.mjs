@@ -211,7 +211,7 @@ test('세이브 v10: 개조·늘어난 트렁크와 연료·살핀 차·차고�
   old.version = 9;
   const up = G.parseSave(old);
   assert.equal(up.ok, true);
-  assert.equal(up.data.version, 10);
+  assert.equal(up.data.version, G.SAVE_VERSION);
   assert.ok(restore(up.data).vehicles.every(c => c.mods.length === 0));
 });
 

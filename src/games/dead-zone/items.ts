@@ -24,11 +24,13 @@ export interface ItemUse {
   verb: string;
 }
 
-export type EquipSlot = 'weapon' | 'armor';
+export type EquipSlot = 'weapon' | 'armor' | 'pack';
 
 /** 장착할 수 있는 것. 무기는 weapons.ts의 수치를, 방어구는 막는 피해 비율을 가진다. */
 export interface ItemEquip {
   slot: EquipSlot;
+  /** 배낭(20단계): 메면 가방에 더해지는 칸 수. */
+  slots?: number;
   /** 근접 무기(weapons.ts). */
   weapon?: WeaponId;
   /** 총(guns.ts, 8단계). 무기 칸에 낀다. */
@@ -121,13 +123,15 @@ export const ITEMS = {
   carBattery: { name: '자동차 배터리', category: 'material', rarity: 'uncommon', stack: 1, desc: '아직 힘이 남은 12V 자동차 배터리. 방전된 차에 갈아 끼우면 시동이 걸린다. 렌치가 있어야 한다.' },
   patrolKey: { name: '순찰차 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 로고가 찍힌 차 열쇠. 경찰서 앞 주차장의 순찰 SUV 것이다.', keep: true },
   truckKey: { name: '군용 픽업 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '군번 줄에 매단 차 열쇠. 군사시설 연병장의 픽업트럭 것이다.', keep: true },
-  // ── 16단계: 새 장소에서만 나오는 것. 등산 배낭의 쓰임은 20단계(가방 확장)에서 붙는다.
+  // ── 16단계: 새 장소에서만 나오는 것. 등산 배낭은 20단계부터 멘다.
   tire: { name: '타이어', category: 'material', rarity: 'uncommon', stack: 2, desc: '트레드가 살아 있는 새 타이어. 범퍼 철판 앞에 덧대면 부딪힐 때 충격을 먹는다.' },
   bumper: { name: '범퍼 철판', category: 'material', rarity: 'uncommon', stack: 2, desc: '볼트 구멍을 뚫어 둔 두꺼운 철판. 타이어와 함께 차 앞에 덧대면 좀비를 더 세게 밀어낸다.' },
   hose: { name: '호스', category: 'material', rarity: 'uncommon', stack: 3, desc: '기름에 삭지 않는 고무호스. 빈 연료통이 있으면 버려진 차에서 연료를 뺀다. 빼는 데는 닳지 않는다.' },
   nails: { name: '못 상자', category: 'material', rarity: 'uncommon', stack: 5, desc: '녹슬지 않은 못이 가득한 상자. 쉘터 작업대에서 못 바리케이드와 가시 바리케이드를 만든다.' },
   hinge: { name: '경첩', category: 'material', rarity: 'uncommon', stack: 5, desc: '무거운 문을 버티는 철제 경첩. 쉘터에 발전기를 놓을 때 틀에 단다.' },
-  hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 아직은 옮겨 담을 수 없다. 가방 칸을 넓힐 때 쓴다.', later: true, keep: true },
+  hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 메면 가방이 네 칸 는다.', equip: { slot: 'pack', slots: 4 } },
+  // 20단계: 군사시설 무기고에 하나 있고, 위험 5 지역에 다시 들어오는 보급에 이따금 섞인다.
+  militaryPack: { name: '군용 배낭', category: 'special', rarity: 'rare', stack: 1, desc: '철제 틀이 든 대형 군장. 메면 가방이 여덟 칸 는다.', equip: { slot: 'pack', slots: 8 } },
   partsKey: { name: '부품 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '기름때 묻은 열쇠. 동부 산업 지대 자동차 정비소의 부품 창고 것이다.', keep: true },
   // ── 17단계: 작업대에서 만드는 구조물. 건설 모드에서 세운다. 멀쩡한 것을 철거하면 다시 이 한 벌로 돌아온다.
   nailWall: { name: '못 바리케이드', category: 'material', rarity: 'uncommon', stack: 3, desc: '각목을 엇대고 못을 촘촘히 박은 벽 한 벌. 울타리보다 두 배 넘게 버틴다. 쉘터 마당에서 세운다.', kit: true },

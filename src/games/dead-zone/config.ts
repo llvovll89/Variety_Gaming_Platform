@@ -58,7 +58,7 @@ export const INTERACT = {
   searchTime: 1.1,
   /** 잠긴 곳을 열쇠로 열 때 더 걸리는 시간. */
   unlockTime: 0.6,
-  /** 가방 칸 수. 4단계에서 배낭 장비로 늘린다. */
+  /** 배낭을 메지 않았을 때의 가방 칸 수. 배낭(20단계)이 칸을 더한다(inventory.bagSize). */
   bagSlots: 12,
   /** 좀비가 떨어뜨린 것을 줍는 시간(뒤지기보다 짧다). */
   pickupTime: 0.45,
@@ -409,6 +409,19 @@ export const RAID = {
   alive: 10,
   /** 습격 무리는 쉘터 가운데 이 반지름 안을 어슬렁거린다. */
   roam: 7,
+} as const;
+
+/** 보급 순환(20단계, restock.ts): days일마다 한 번, 비운 바깥 자리가 chance의 확률로 다시 찬다. 이보다 가까우면 눈앞에서 차지 않게 미룬다. */
+export const RESTOCK = { days: 7, chance: 0.3, minDist: 30 } as const;
+
+/**
+ * 밤 무리 이동(20단계, herd.ts). 둘째 밤부터 chance의 확률로, from~to(하루 안의 분, 24시를 넘으면 다음 날) 사이에 국도 끝에서 나선다.
+ * 수는 base에서 시작해 perNights밤마다 하나씩 max까지. 길 끝 end(m)까지 걷고, 늘 step m 앞을 목표로 삼아 ahead m 안에 들면 다음으로 옮긴다.
+ * 길이 막혀(세워 둔 차) 나아가지 못하면 길 가운데에서 aside m 옆으로 비켜 돌아간다. notice m 안으로 오면 한 번 알린다.
+ */
+export const HERD = {
+  fromNight: 2, chance: 0.6, from: 20 * 60 + 30, to: 25 * 60, base: 4, perNights: 3, max: 8,
+  end: 138, step: 18, ahead: 7, lane: 3, aside: 5.5, notice: 45,
 } as const;
 
 /** 버려진 차에서 연료 빼기(19단계, siphon.ts). 비었으면 check초에 알아챈다. chance: 연료 한 통이 남아 있을 확률. */

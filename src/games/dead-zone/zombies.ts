@@ -1,6 +1,7 @@
 import { torchSightMul } from './flashlight';
 import { ALARM, BUILD, NIGHT } from './config';
 import { closestOnHull, crossesSolid, resolveSolids, touching, turnToward, type Body, type Hull, type SolidGrid } from './engine';
+import type { March } from './herd';
 import type { TableId } from './loot';
 import type { NavGrid, Point } from './nav';
 import type { NoiseBus } from './noise';
@@ -168,6 +169,12 @@ export interface Zombie extends Body {
   breachT: number;
   /** 습격 무리(6단계): 쉘터를 노리고 온 것. 어슬렁거리다가도 구조물에 막히면 부순다. */
   raider: boolean;
+  /** 밤에 국도를 따라 지나가는 무리(20단계, herd.ts). Horde가 앞의 목표점을 이어 준다. 평소 좀비는 없다. */
+  march?: March;
+  /** Horde가 이어 준 목표점(소리를 살피러 가는 목표와 가른다), 그때 길 위의 자리, 막혀서 옆으로 비키는 중인가. */
+  lead?: { goal: Point; t: number; aside: boolean };
+  /** 지나가던 무리에서 흩어진 것: 멀어져 치워도 평소 무리의 몫으로 빨리 채우지 않는다. */
+  passer?: boolean;
   /** 비명 감염자: 다시 비명을 지를 수 있을 때까지 남은 시간, 지금 지르는 비명의 남은 시간(없으면 0). */
   screamCool?: number;
   screaming?: number;

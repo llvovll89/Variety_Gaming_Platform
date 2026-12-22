@@ -1,9 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, AsteriskIcon, BedIcon, BellRingingIcon, BowlFoodIcon, CheckIcon, CubeIcon, BatteryHighIcon, DropIcon, FirstAidKitIcon, FlashlightIcon, HammerIcon, HandFistIcon, HashIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, AsteriskIcon, BackpackIcon, BedIcon, BellRingingIcon, BowlFoodIcon, CheckIcon, CubeIcon, BatteryHighIcon, DropIcon, FirstAidKitIcon, FlashlightIcon, HammerIcon, HandFistIcon, HashIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { WeaponIcon } from './weaponIcons';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { objectParticle } from '../../shared/korean';
-import { INTERACT } from './config';
 import type { Bag } from './explore';
 import type { Player } from './engine';
 import { GUNS } from './guns';
@@ -36,7 +35,7 @@ export const KIT_ICON: Partial<Record<ItemId, typeof CubeIcon>> = { nailWall: Ha
 export function ItemIcon({ item, size = 22 }: { item: ItemId; size?: number }) {
   const info = itemInfo(item);
   if (info.equip?.weapon || info.equip?.gun || info.ammoFor) return <WeaponIcon item={item} size={size} />;
-  const Icon = info.torch ? FlashlightIcon : item === BATTERY_ITEM ? BatteryHighIcon : KIT_ICON[item] ?? CATEGORY_ICON[info.category];
+  const Icon = info.torch ? FlashlightIcon : item === BATTERY_ITEM ? BatteryHighIcon : KIT_ICON[item] ?? (info.equip?.slots ? BackpackIcon : CATEGORY_ICON[info.category]);
   return <Icon size={size} weight="duotone" aria-hidden="true" />;
 }
 
@@ -80,7 +79,7 @@ function materialHint(item: ItemId): string {
 const topic = (word: string) => `${word}${objectParticle(word) === '을' ? '은' : '는'}`;
 
 /** 장비 칸 이름. */
-const SLOT_LABEL: Record<EquipSlot, string> = { weapon: '무기', armor: '방어구' };
+const SLOT_LABEL: Record<EquipSlot, string> = { weapon: '무기', armor: '방어구', pack: '배낭' };
 
 /** 가방에서 고른 것: 가방 칸, 또는 장비 칸. */
 type Pick = { kind: 'bag'; slot: number } | { kind: 'equip'; which: EquipSlot };
@@ -97,7 +96,7 @@ export interface BagActions {
 }
 
 /**
- * 가방(I): 위에 장비 두 칸과 지금 몸 상태, 가운데 가방 열두 칸, 아래에 고른 것의 설명·효과와 할 일
+ * 가방(I): 위에 장비 세 칸과 지금 몸 상태, 가운데 가방(열두 칸, 배낭을 메면 스무 칸까지), 아래에 고른 것의 설명·효과와 할 일
  * (사용·장착·버리기·해제). 쓸 수 없는 것은 버튼을 끄고 왜 안 되는지 적는다. 게임은 멈추지 않는다(좀비가 다가온다).
  */
 export function BagDialog({ bag, equipment, player, quick, torch, actions, onClose }: { bag: Bag; equipment: Equipment; player: Player; quick: QuickSlots; torch: Torch; actions: BagActions; onClose: () => void }) {
@@ -117,14 +116,14 @@ export function BagDialog({ bag, equipment, player, quick, torch, actions, onClo
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-bag">
       <header className="dz-dialog-head">
         <h2 id={titleId}>가방</h2>
-        <span>{used} / {INTERACT.bagSlots}칸</span>
+        <span>{used} / {bag.length}칸</span>
       </header>
       <p className="dz-bag-vitals" aria-label="지금 몸 상태">
         {vital('체력', player.health, 30)}{vital('허기', player.hunger, 25)}{vital('갈증', player.thirst, 25)}{vital('스태미나', player.stamina, 20)}
       </p>
       <ul className="dz-equip" aria-label="장비">
-        {(['weapon', 'armor'] as const).map(which => {
-          const id = equipment[which], Icon = which === 'weapon' ? HandFistIcon : ShieldIcon;
+        {(['weapon', 'armor', 'pack'] as const).map(which => {
+          const id = equipment[which], Icon = which === 'weapon' ? HandFistIcon : which === 'armor' ? ShieldIcon : BackpackIcon;
           const on = pick.kind === 'equip' && pick.which === which;
           return (
             <li key={which}>
@@ -138,7 +137,7 @@ export function BagDialog({ bag, equipment, player, quick, torch, actions, onClo
           );
         })}
       </ul>
-      <ul className="dz-slots">
+      <ul className="dz-slots" data-many={bag.length > 12 ? '' : undefined}>
         {bag.map((s, i) => {
           const on = pick.kind === 'bag' && pick.slot === i;
           if (!s) return <li key={i}><button type="button" className="dz-slot" data-empty="" aria-pressed={on} aria-label="빈 칸" onClick={() => choose({ kind: 'bag', slot: i })} /></li>;

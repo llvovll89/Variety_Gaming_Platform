@@ -319,7 +319,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-bag-vitals { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: -6px 0 12px; color: #a19e92; font-size: var(--dz-fs-xs); }
 .dz-bag-vitals b { color: #e4e1d6; font-variant-numeric: tabular-nums; }
 .dz-bag-vitals [data-low] b { color: #f2a58f; }
-.dz-equip { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid rgba(228, 225, 214, .1); list-style: none; }
+.dz-equip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid rgba(228, 225, 214, .1); list-style: none; }
 .dz-equip-slot { grid-template-columns: auto 1fr; justify-items: start; align-items: center; min-height: 56px; padding: 8px 10px; text-align: left; }
 .dz-equip-slot small { grid-column: 1 / -1; color: #a19e92; font-size: var(--dz-fs-xs); }
 .dz-equip-slot svg { color: #d9a441; }
@@ -934,3 +934,17 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 19단계: 개조 목록. 단 것은 초록 띠, 못 다는 까닭은 한 줄 아래에. */
 .dz-car-repairs li[data-done] { border-left-color: var(--dz-stamina); }
 .dz-car-repairs em { display: block; color: #f0d39a; font-style: normal; }
+/* 20단계: 배낭을 메면 칸이 는다. 많아진 칸은 촘촘히 놓고, 가방의 할 일 단추는 밀어도 늘 아래에 보인다. */
+.dz-bag .dz-slots[data-many] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dz-bag .dz-slots[data-many] .dz-slot { min-height: 62px; padding: 6px 3px; }
+.dz-bag .dz-item-actions { position: sticky; bottom: calc(-1 * var(--dz-bag-pad, 24px)); z-index: 2; margin: 14px calc(-1 * var(--dz-bag-pad, 24px)) calc(-1 * var(--dz-bag-pad, 24px)); padding: 10px var(--dz-bag-pad, 24px) 14px; background: #1b1a17; }
+.dz-equip-slot span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dz-bag .dz-slots[data-many] .dz-slot { min-height: 56px; font-size: var(--dz-fs-xs); }
+  .dz-equip-slot { padding: 6px; column-gap: 4px; font-size: var(--dz-fs-xs); }
+}
+@media (max-height: 520px) and (min-width: 641px) {
+  .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .dz-bag .dz-slots[data-many] .dz-slot { min-height: 52px; font-size: var(--dz-fs-xs); }
+}

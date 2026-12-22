@@ -8,11 +8,12 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE } from './config';
-import { clockText, dayOf, lightAt, minuteOfDay, nextAt, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
+import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE } from './config';
+import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
 import { ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec } from './guns';
+import { herdPlan } from './herd';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
 import type { Note } from './loot';
@@ -20,6 +21,7 @@ import { drawInterior, MapPainter, type MapExtras } from './minimap';
 import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
 import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHABLE_ALL, type BuildingId } from './interiors';
 import { regionAt, WORLD_HALF, type RegionId } from './regions';
+import { weekOf } from './restock';
 import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type MapZoom, type SleepOption } from './panels';
 import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
@@ -29,7 +31,7 @@ import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './tex
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
-import { applyEquipment, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
+import { applyEquipment, bagSize, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
 import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, needLevel, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type FatigueLevel, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
 import { facilityAction, facilityText, isFacility, type FacilityAction } from './facilities';
@@ -557,6 +559,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setFeed(f => [...f.slice(-(max - 1)), { id, text, tone }]);
   }
   /** 소식 줄 목록. 줄이 바뀌거나 화면 크기가 바뀌면 아래 조작에 닿는 만큼 오래된 줄을 뺀다(그리기 전에). */
+  /** 20단계: 이 판에서 이미 알린 보급 주, 지나가는 무리를 알렸는가. 판이 바뀌면 처음으로 돌린다. */
+  const cycleTold = useRef({ week: 0, herd: false });
   const feedRef = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
     const ol = feedRef.current;
@@ -1208,12 +1212,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (p.swing) return '휘두르는 중에는 바꿀 수 없다';
     const isWeapon = itemInfo(item).equip?.slot === 'weapon';
     const wasReloading = isWeapon && cancelReload(arm);
-    if (equipFromBag(exp.bag, eq, slot) === 'notEquip') return '장착할 수 없는 물건이다';
+    const done = equipFromBag(exp.bag, eq, slot);
+    if (done === 'notEquip') return '장착할 수 없는 물건이다';
+    if (done === 'noRoom') return '짐이 넘쳐 이 배낭으로는 바꿀 수 없다. 가방을 조금 비우자.';
     if (isWeapon) afterWeaponChange();
     else { applyEquipment(p, eq); sceneRef.current?.dress(heldOf(eq), !!eq.armor); setBag([...exp.bag]); setEquipment({ ...eq, wear: { ...eq.wear } }); markDirty(); }
     sound.play(isWeapon && gunOf(eq) ? 'draw' : 'equip');
     const name = ITEMS[item].name;
-    return `${name}${objectParticle(name)} ${isWeapon ? '꺼내 들었다' : '장착했다'}${wasReloading ? ' · 장전을 멈췄다' : ''}`;
+    return `${name}${objectParticle(name)} ${isWeapon ? '꺼내 들었다' : itemInfo(item).equip?.slot === 'pack' ? `멨다 · 가방 ${exp.bag.length}칸` : '장착했다'}${wasReloading ? ' · 장전을 멈췄다' : ''}`;
   }
 
   /**
@@ -1448,6 +1454,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       else if (e === 'dead') { sound.play('deny'); pushFeed('손전등이 꺼졌다 · 건전지가 다 닳았다', 'warn'); }
     };
     const raidEv: RaidEvent[] = [];
+    // 20단계: 보급 순환을 살필 때까지 남은 시간.
+    let restockT = 0;
     const latch = new DiagonalLatch();
     /** 화면 가장자리 어둠의 지난 세기(바뀔 때만 DOM을 건드린다). */
     let veil = -1;
@@ -2207,7 +2215,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 게임 시계(7단계): 깨어 있으면 현실 1초에 1분, 자는 동안은 훨씬 빨리. 쓰러진 뒤에는 멈춘다.
         // 생존 수치도 게임이 돌아가는 동안만 준다(멈춤·가방·지도를 연 동안은 이 블록이 돌지 않는다).
         needEv.length = 0; fatigueEv.length = 0;
-        const sl = run.current.sleep;
+        const sl = run.current.sleep, before = clock.current.game;
         if (!p.dead && p.asleep && sl) {
           const minutes = Math.min(sim * SLEEP.minutesPerSecond, Math.max(0, sl.until - clock.current.game));
           clock.current.game += minutes;
@@ -2232,6 +2240,33 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
         const gen = shelter.power();
         if (gen && !p.dead && (genNoiseT -= sim) <= 0) { genNoiseT = NOISE.generator.every; horde.noise.emit('generator', gen.x, gen.z); }
+
+        // 보급 순환(20단계): 새 주가 되면 위험한 지역의 비운 바깥 자리 일부가 다시 찬다. 가까운 곳은 멀어진 뒤에 찬다.
+        exp.week = weekOf(clock.current.game);
+        if (!p.dead && (restockT -= sim) <= 0) {
+          restockT = 2;
+          const at = inside?.def.door.stand ?? p, ids = exp.restock(at.x, at.z);
+          if (ids.length) {
+            for (const id of ids) scene.setLoot(id, 'closed');
+            if (cycleTold.current.week !== exp.week) pushFeed('한 주가 지났다 · 위험한 지역에 누군가 새 짐을 두고 갔다', 'info');
+            cycleTold.current.week = exp.week;
+            markDirty();
+          }
+        }
+
+        // 밤 무리 이동(20단계): 정한 시각을 넘는 순간 국도 끝에서 나선다. 습격이 코앞이거나 왔으면 그 밤은 거른다.
+        const herdNight = nightOf(clock.current.game), herd = herdNight === null ? null : herdPlan(run.current.seed, herdNight);
+        if (herd && !p.dead && before < herd.at && clock.current.game >= herd.at && !run.current.raids.pressing) {
+          const at = inside?.def.door.stand ?? p;
+          hev.length = 0;
+          if (horde.passBy(herd, at.x, at.z, hev)) { cycleTold.current.herd = false; markDirty(); }
+          hev.forEach(onHorde);
+        }
+        if (!cycleTold.current.herd && !inside && horde.zombies.some(z => z.march && z.state !== 'dead' && Math.hypot(z.x - p.x, z.z - p.z) < HERD.notice)) {
+          cycleTold.current.herd = true;
+          sound.play('groanFar');
+          pushFeed('국도를 따라 무리가 지나간다 · 소리를 죽이고 비켜서자', 'warn');
+        }
 
         // 밤 습격(7단계): 게임 시계로만 정하고 진행한다. 경고가 오면 잠을 깨운다.
         if (!p.dead) {
@@ -2792,6 +2827,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setCarPanel(null);
     // 경적 간격은 판의 게임 시간으로 잰다. 새 판·이어하기는 시간이 처음부터라 지난 판의 값을 지운다.
     hornAt.current = -99;
+    cycleTold.current = { week: 0, herd: false };
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     for (const l of ALL_LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
     // 9단계: 건물 안에서 저장했으면 그 건물 안에서 이어 간다.
@@ -2992,6 +3028,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const item = eq[which];
       if (which === 'weapon' && player.current.swing) return '휘두르는 중에는 바꿀 수 없다';
       const r = unequip(exp.bag, eq, which);
+      if (r === 'bagFull' && which === 'pack') return `짐이 넘쳐 벗을 수 없다. 배낭까지 ${bagSize(null)}칸에 들어가야 한다.`;
       if (r === 'bagFull') return '가방이 가득 차서 벗을 수 없다. 가방에 한 칸을 비우자.';
       if (r === 'empty' || !item) return '';
       if (which === 'weapon') { cancelReload(arm); afterWeaponChange(false); }
@@ -3105,8 +3142,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-side">
               <div className="dz-buttons">
                 <button type="button" className="dz-icon" aria-label="일시정지" onClick={pause}><PauseIcon size={20} weight="bold" /></button>
-                <button type="button" className="dz-icon dz-bagbtn" aria-label={`가방 열기, ${used}/${INTERACT.bagSlots}칸`} onClick={() => togglePanel('bag')}>
-                  <BackpackIcon size={20} weight="bold" aria-hidden="true" /><small>{used}/{INTERACT.bagSlots}</small>
+                <button type="button" className="dz-icon dz-bagbtn" aria-label={`가방 열기, ${used}/${bag.length}칸`} onClick={() => togglePanel('bag')}>
+                  <BackpackIcon size={20} weight="bold" aria-hidden="true" /><small>{used}/{bag.length}</small>
                 </button>
                 <button type="button" className="dz-icon dz-buildbtn" aria-pressed={building} aria-label={building ? '건설 모드 닫기' : '건설 모드'} onClick={() => toggleBuild()} disabled={!!watch || !!sleeping || drivingUi}>
                   <HardHatIcon size={20} weight="bold" aria-hidden="true" />{standing > 0 && <small>{standing}</small>}
