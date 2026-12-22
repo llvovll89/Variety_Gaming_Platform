@@ -9,7 +9,7 @@ import type { Player } from './engine';
 import { GUNS } from './guns';
 import { canUse, durabilityOf, effectText, maxDurability, usableWalking, type Equipment } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId, type Wear } from './items';
-import { BATTERY_ITEM, FLASHLIGHT, type Torch } from './flashlight';
+import { BATTERY_ITEM, torchPercent, type Torch } from './flashlight';
 import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import type { Note } from './loot';
 import { savedAtText } from './save';
@@ -152,7 +152,7 @@ export function BagDialog({ bag, equipment, player, quick, torch, actions, onClo
             <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip || info.torch) ? '' : undefined}>
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
                 : info.use ? (check?.ok ? (usableWalking(item) ? '지금 쓸 수 있다. 걸으면서 먹을 수 있고, 달리거나 맞으면 그만둔다.' : '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.') : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
-                : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${Math.ceil((torch.left / FLASHLIGHT.minutes) * 100)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
+                : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
                 : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
                 : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}

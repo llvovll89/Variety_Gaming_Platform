@@ -85,6 +85,11 @@ export function torchPower(t: Torch): number {
   return t.left <= FLASHLIGHT.low ? 0.6 : 1;
 }
 
+/** 넣은 건전지에 남은 양(0~100, 올림). 화면에는 이 값만 쓴다: 1%가 바뀔 때만 화면을 다시 그린다. */
+export function torchPercent(t: Torch): number {
+  return Math.ceil((t.left / FLASHLIGHT.minutes) * 100);
+}
+
 /**
  * 좀비가 보는 거리의 배율. exposure = 빛이 두드러지는 정도(0~1: 꺼졌거나 한낮이면 0, 한밤이면 1).
  * 0이면 정확히 1이라 손전등이 없던 때와 시야가 같다.

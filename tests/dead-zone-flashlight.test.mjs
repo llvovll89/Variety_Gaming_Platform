@@ -71,6 +71,16 @@ test('차에 타거나 자거나 쓰러지면 비추지 않는다', () => {
   assert.ok(G.torchPower({ on: true, left: 10 }) < G.torchPower(on));
 });
 
+test('화면에 쓰는 남은 양은 1% 단위로만 바뀐다(켜 둔 동안 화면을 계속 다시 그리지 않게)', () => {
+  assert.equal(G.torchPercent({ on: true, left: G.FLASHLIGHT.minutes }), 100);
+  assert.equal(G.torchPercent({ on: true, left: 0 }), 0);
+  assert.equal(G.torchPercent({ on: true, left: 0.1 }), 1);
+  // 게임 1시간을 0.1분씩: 값은 많아야 26가지(25% + 양 끝)
+  const seen = new Set();
+  for (let left = 200; left > 140; left -= 0.1) seen.add(G.torchPercent({ on: true, left }));
+  assert.ok(seen.size <= 26, `${seen.size}가지`);
+});
+
 test('퀵슬롯: 손전등을 올릴 수 있고, 주우면 빈 칸에 올라가며, 누르면 켜고 끈다', () => {
   const eq = G.newEquipment(), q = G.newQuickSlots(eq), bag = bagOf(light);
   assert.equal(G.canQuick('flashlight'), true);

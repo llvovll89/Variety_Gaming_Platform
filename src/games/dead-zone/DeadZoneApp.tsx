@@ -22,7 +22,7 @@ import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHAB
 import { regionAt, WORLD_HALF, type RegionId } from './regions';
 import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type MapZoom, type SleepOption } from './panels';
-import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPower, type Torch, type TorchEvent } from './flashlight';
+import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidStatusText, type RaidEvent } from './raid';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
@@ -204,7 +204,7 @@ function hudOf(p: Player, eq: Equipment, zone: string, torch: Torch, bag: Bag): 
     health: Math.round(p.health), stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: g ? true : canSwing(p, w), zone,
     hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: g ? g.name : w.name, weaponId: eq.weapon ?? 'fists', armor: eq.armor ? ITEMS[eq.armor].name : '',
     fatigue: Math.ceil(p.fatigue),
-    torch: torch.on ? `${Math.ceil((torch.left / FLASHLIGHT.minutes) * 100)}% · 건전지 ${countItem(bag, BATTERY_ITEM)}` : '', torchLow: torch.on && torch.left <= FLASHLIGHT.low,
+    torch: torch.on ? `${torchPercent(torch)}% · 건전지 ${countItem(bag, BATTERY_ITEM)}` : '', torchLow: torch.on && torch.left <= FLASHLIGHT.low,
   };
 }
 
@@ -213,7 +213,7 @@ function quickUiOf(slots: QuickSlots, bag: Bag, eq: Equipment, torch: Torch): Qu
   return slots.map(item => {
     if (!item) return { item: null, n: 0, held: false, wear: null };
     // 손전등(15단계): 켜져 있으면 든 무기처럼 테두리를 밝히고, 막대는 넣은 건전지에 남은 양이다.
-    if (itemInfo(item).torch) return { item, n: quickCount(bag, eq, item), held: torch.on, wear: torch.left / FLASHLIGHT.minutes };
+    if (itemInfo(item).torch) return { item, n: quickCount(bag, eq, item), held: torch.on, wear: torchPercent(torch) / 100 };
     const held = eq.weapon === item, max = maxDurability(item);
     // 내구도: 들고 있으면 그 자루, 아니면 가방의 첫 자루.
     const st = held ? eq.wear : bag.find(s => s?.item === item) ?? {};
