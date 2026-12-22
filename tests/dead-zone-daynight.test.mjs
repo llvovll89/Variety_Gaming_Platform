@@ -55,6 +55,13 @@ test('빛: 낮은 6단계 장면과 같고, 밤은 어둡지만 보이며, 시�
   assert.ok(night.hemi >= 0.9, '하늘빛을 넉넉히 남겨 물체 모양이 보인다');
   assert.ok(night.fogFar < noon.fogFar && night.fogFar >= 50, '밤에는 멀리가 흐려지지만 둘레는 보인다');
   assert.ok(dusk.dark > 0 && dusk.dark < 1, '저녁은 그 사이');
+  assert.ok(dusk.sun > night.sun * 2 && dusk.sun < noon.sun, '저녁 19시는 한밤만큼 어둡지 않다');
+  // 하늘빛은 색이 저물며 어두워지므로 세기에 색의 밝기를 곱해 견준다. 18시부터 21시까지 계속 어두워진다.
+  const sky = l => l.hemi * (((l.hemiSky >> 16) & 255) * 0.21 + ((l.hemiSky >> 8) & 255) * 0.72 + (l.hemiSky & 255) * 0.07) ** 2.2;
+  const fall = [16, 18, 19, 19.5, 20, 21].map(h => sky(G.lightAt(at(1, h))));
+  for (let i = 1; i < fall.length; i++) assert.ok(fall[i] < fall[i - 1], `저녁 하늘빛 ${i}`);
+  assert.equal(G.zombieLift(noon.dark), 0, '낮에는 좀비를 따로 밝히지 않는다');
+  assert.equal(G.zombieLift(night.dark), 0.3); assert.ok(G.zombieLift(dusk.dark) > 0.25);
   // 하루를 1분씩 돌며 한 번에 크게 바뀌는 곳이 없다(낮 → 밤 전환이 부드럽다).
   let prev = G.lightAt(0), maxJump = 0;
   for (let m = 1; m <= D; m++) {

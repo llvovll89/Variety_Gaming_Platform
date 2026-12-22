@@ -25,6 +25,7 @@ import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog,
 import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidStatusText, type RaidEvent } from './raid';
+import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
@@ -326,6 +327,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
    * 0.5초마다 글자만 바꾼다(React를 다시 그리지 않는다).
    */
   const qualityChoice = useSettingsValue(st => parseQualityChoice(st.games[GAME_ID]?.extra?.quality));
+  /** 글자 크기(플랫폼 설정의 이 게임 extra.text). 크기는 CSS가 data-text를 보고 정한다. */
+  const textSize = useSettingsValue(st => parseTextSize(st.games[GAME_ID]?.extra?.text));
   const perfOn = useMemo(() => typeof location !== 'undefined' && new URLSearchParams(location.search).has('perf'), []);
   const perfBox = useRef<HTMLPreElement>(null);
   /** 일시정지 창에 보이는 지금 단계(auto가 고른 단계). 창을 열 때와 고를 때 장면에서 읽는다. */
@@ -335,6 +338,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sc = sceneRef.current;
     if (sc) { sc.setQualityChoice(c); setQualityLabel(sc.quality.label); }
   }, []);
+  const pickTextSize = useCallback((text: TextSize) => settingsStore.setGame(GAME_ID, { extra: { text } }), []);
   // 다른 탭·설정에서 바뀐 값도 장면에 넣는다(같으면 그대로 둔다: auto가 내린 단계를 되돌리지 않게).
   useEffect(() => {
     const sc = sceneRef.current;
@@ -2844,7 +2848,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const low = hud.health <= PLAYER.maxHealth * 0.3;
 
   return (
-    <main className="dz-app" data-screen={screen}>
+    <main className="dz-app" data-screen={screen} data-text={textSize}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }} />
       {/* 밤(7단계): 화면 가장자리가 어두워져 둘레만 보인다(세기는 프레임마다 시계에 맞춘다). */}
       <div ref={nightVeil} className="dz-night" aria-hidden="true" />
@@ -3119,7 +3123,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />지금 저장
                 </button>
               </div>
-              <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
+              <div className="dz-pause-look">
+                <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
+                <TextSizePicker value={textSize} onPick={pickTextSize} />
+              </div>
             </PauseDialog>
           )}
           {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} quick={quickUi.map(q => q.item)} torch={run.current.torch} actions={bagActions} onClose={() => setPanel(null)} />}
@@ -3168,6 +3175,20 @@ function QualityPicker({ value, level, onPick }: { value: QualityChoice; level: 
         ))}
       </div>
       <p>자동은 휴대폰이면 보통, 컴퓨터면 높음으로 시작하고, 화면이 오래 끊기면 한 단계 낮춥니다. 낮음은 풀과 작은 그림자를 줄여 발열과 배터리를 아낍니다.</p>
+    </fieldset>
+  );
+}
+
+/** 글자 크기 고르기(일시정지 창). 고르면 바로 바뀌어 이 창의 글자로 견줘 볼 수 있다. */
+function TextSizePicker({ value, onPick }: { value: TextSize; onPick: (t: TextSize) => void }) {
+  return (
+    <fieldset className="dz-quality">
+      <legend>글자 크기</legend>
+      <div className="dz-quality-row" data-n="2" role="radiogroup" aria-label="글자 크기">
+        {TEXT_SIZES.map(t => (
+          <button key={t} type="button" role="radio" aria-checked={value === t} className="dz-quality-opt" onClick={() => onPick(t)}>{TEXT_SIZE_LABEL[t]}</button>
+        ))}
+      </div>
     </fieldset>
   );
 }

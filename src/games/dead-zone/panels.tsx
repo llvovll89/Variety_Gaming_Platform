@@ -354,7 +354,7 @@ export function MapDialog({ draw, visited, regions, entered, safe, searched, tot
               <button type="button" aria-pressed={zoom === 'all'} onClick={() => onZoom('all')}>전체</button>
             </div>
           )}
-          <p className="dz-legend"><i data-k="loot" />뒤질 곳 <i data-k="empty" />비운 곳 <i data-k="car" />찾은 차 <i data-k="me" />나</p>
+          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="me" />나</span></p>
           <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
           <ul className="dz-regions">
             {REGIONS.map(r => (

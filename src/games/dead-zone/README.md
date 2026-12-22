@@ -117,6 +117,7 @@ IndexedDB에 본 저장과 직전 저장(백업)을 한 트랜잭션으로 쓰�
 | `art/zombie.ts`·`art/fx.ts` | 좀비 모델과 자세, 피·부채꼴 같은 효과 |
 | `shelter.ts` | 쉘터 구조물 표·자리 판정·짓기·피해·수리·철거·창고 |
 | `crafting.ts`·`craftDialog.tsx` | 작업대의 만들기 목록과 무기 수리(가방·창고 재료), 제작 창 |
+| `textSize.ts` | 글자 크기 설정(보통·크게). 실제 크기는 `dead-zone.css`의 `--dz-fs-*` 단계 |
 | `daynight.ts` | 게임 시계 → 날짜·시각·때, 시각마다의 빛 |
 | `raid.ts` | 밤 습격 계획(해 질 녘에 정하고 경고·도착·끝), 결과 |
 | `art/structures.ts` | 구조물 모델(내구도 단계별 모습·잔해), 미리보기, 내구도 막대 |
