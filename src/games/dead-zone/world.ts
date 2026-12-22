@@ -31,6 +31,8 @@ export type SolidKind =
    * 놀이터·운동장 기구(0 미끄럼틀, 1 그네, 2 정글짐, 3 골대), 통신탑(랜드마크), 검문소의 시신 수습 자루.
    */
   | 'ruin' | 'school' | 'busstop' | 'playset' | 'radiotower' | 'bodybags'
+  /** 14단계 길가 이야기: 남쪽 숲에 추락한 헬기의 기체와 끊어진 꼬리. */
+  | 'heli' | 'helitail'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'

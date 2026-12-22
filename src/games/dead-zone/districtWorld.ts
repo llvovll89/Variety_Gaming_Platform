@@ -1,6 +1,7 @@
 import { EAST_CLEARINGS, EAST_LABELS, EAST_LOOTABLES, EAST_SOLIDS, EAST_STRIPS, EAST_TRACKS, STORY_LOOTABLES as EAST_STORY_LOOTABLES, STORY_SOLIDS as EAST_STORY_SOLIDS, eastDecals } from './districtEast';
 import { WEST_CLEARINGS, WEST_LABELS, WEST_LOOTABLES, WEST_SOLIDS, WEST_STRIPS, westDecals } from './districtWest';
 import { NORTH_CLEARINGS, NORTH_LABELS, NORTH_LOOTABLES, NORTH_SOLIDS, NORTH_STORY_LOOTABLES, NORTH_STORY_SOLIDS, NORTH_STRIPS, northDecals } from './districtNorth';
+import { HELI_LABELS, HELI_LOOTABLES, HELI_SOLIDS, HELI_STRIPS, heliDecals } from './heliCrash';
 import type { DistrictId } from './districts';
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
@@ -20,7 +21,8 @@ export type { Track } from './districtEast';
  * 농가 마당 동쪽에 붉은 헛간. 마당에서 남쪽으로 샛길이 이어져 과수원과 풍차(랜드마크), 급수탑을 돌아 서쪽 끝에 닿는다.
  *
  * 동부 산업 지대와 동쪽 국도의 길가 이야기(정체 구간·무너진 고가)는 districtEast.ts, 서부 숲 외곽은 districtWest.ts,
- * 북부 주거 외곽과 북쪽 국도의 길가 이야기(군 검문소)는 districtNorth.ts.
+ * 북부 주거 외곽과 북쪽 국도의 길가 이야기(군 검문소)는 districtNorth.ts,
+ * 남쪽 숲의 추락한 헬기는 heliCrash.ts.
  * 구역마다 넣은 순서대로 덧붙인다(앞 구역의 배치·장식 난수는 뒤 구역을 넣기 전과 같다).
  */
 
@@ -104,13 +106,13 @@ const FARM_CLEARINGS: readonly { x: number; z: number; w: number; d: number }[] 
 // ── 모든 구역을 합친 목록(구역 순서대로).
 
 /** 구역 안의 땅 띠·물체(길가 이야기는 STORY_SOLIDS로 따로). */
-export const DISTRICT_STRIPS: Strip[] = [...FARM_STRIPS, ...EAST_STRIPS, ...WEST_STRIPS, ...NORTH_STRIPS];
+export const DISTRICT_STRIPS: Strip[] = [...FARM_STRIPS, ...EAST_STRIPS, ...WEST_STRIPS, ...NORTH_STRIPS, ...HELI_STRIPS];
 export const DISTRICT_SOLIDS: Solid[] = [...FARM_SOLIDS, ...EAST_SOLIDS, ...WEST_SOLIDS, ...NORTH_SOLIDS];
-/** 국도의 길가 이야기: 동쪽 국도(정체 구간·무너진 고가), 북쪽 국도(군 검문소). */
-export const STORY_SOLIDS: Solid[] = [...EAST_STORY_SOLIDS, ...NORTH_STORY_SOLIDS];
-export const STORY_LOOTABLES: Lootable[] = [...EAST_STORY_LOOTABLES, ...NORTH_STORY_LOOTABLES];
+/** 국도의 길가 이야기: 동쪽 국도(정체 구간·무너진 고가), 북쪽 국도(군 검문소), 남쪽 국도 서편 숲(추락한 헬기). */
+export const STORY_SOLIDS: Solid[] = [...EAST_STORY_SOLIDS, ...NORTH_STORY_SOLIDS, ...HELI_SOLIDS];
+export const STORY_LOOTABLES: Lootable[] = [...EAST_STORY_LOOTABLES, ...NORTH_STORY_LOOTABLES, ...HELI_LOOTABLES];
 /** 14단계에 더한 뒤질 곳 전부(구역 안 + 국도의 길가 이야기). 넣은 순서대로 덧붙인다. */
-export const DISTRICT_LOOTABLES: Lootable[] = [...FARM_LOOTABLES, ...EAST_LOOTABLES, ...EAST_STORY_LOOTABLES, ...WEST_LOOTABLES, ...NORTH_LOOTABLES, ...NORTH_STORY_LOOTABLES];
+export const DISTRICT_LOOTABLES: Lootable[] = [...FARM_LOOTABLES, ...EAST_LOOTABLES, ...EAST_STORY_LOOTABLES, ...WEST_LOOTABLES, ...NORTH_LOOTABLES, ...NORTH_STORY_LOOTABLES, ...HELI_LOOTABLES];
 export const DISTRICT_TRACKS = EAST_TRACKS;
 export const DISTRICT_CLEARINGS: readonly { x: number; z: number; w: number; d: number }[] = [...FARM_CLEARINGS, ...EAST_CLEARINGS, ...WEST_CLEARINGS, ...NORTH_CLEARINGS];
 
@@ -119,7 +121,7 @@ export const DISTRICT_CLEARINGS: readonly { x: number; z: number; w: number; d: 
  * 랜드마크는 지금 카메라(내려다보는 각 53°, 화면 위쪽 끝 너머가 12m 남짓)로는 멀리서 화면에 들지 않는다. 그래서 지도에 이름을
  * 두고, 들른 구역의 랜드마크는 화면 가장자리 표시(LANDMARKS)로 방향을 알린다.
  */
-export const DISTRICT_LABELS: { name: string; x: number; z: number }[] = [...FARM_LABELS, ...EAST_LABELS, ...WEST_LABELS, ...NORTH_LABELS];
+export const DISTRICT_LABELS: { name: string; x: number; z: number }[] = [...FARM_LABELS, ...EAST_LABELS, ...WEST_LABELS, ...NORTH_LABELS, ...HELI_LABELS];
 
 /** 랜드마크: 멀리서 길잡이가 되는 높은 것. 그 구역에 들어가 본 뒤부터 화면 밖이면 가장자리에 방향과 거리를 띄운다. */
 export interface Landmark { id: string; name: string; district: DistrictId; x: number; z: number }
@@ -173,10 +175,11 @@ function districtDecals(rand: () => number, added: readonly Solid[]): Decal[] {
     && !DISTRICT_LOOTABLES.some(l => inBox(x, z, l, 0.6));
   const put = (kind: DecalKind, x: number, z: number, s: number) => { if (free(x, z)) out.push({ kind, x, z, s, rot: rand() * Math.PI * 2 }); };
   farmDecals(put, rand);
-  // 동부 산업 지대(농경지 다음 난수), 서부 숲 외곽(동부 다음 난수), 북부 주거 외곽(서부 다음 난수)
+  // 동부 산업 지대(농경지 다음 난수), 서부 숲 외곽(동부 다음 난수), 북부 주거 외곽(서부 다음 난수), 추락한 헬기(북부 다음 난수)
   out.push(...eastDecals(rand, free));
   out.push(...westDecals(rand, free));
   out.push(...northDecals(rand, free));
+  out.push(...heliDecals(rand, free));
   return out;
 }
 

@@ -21,7 +21,9 @@ const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 
   // 서부 숲 외곽: 교회 본당·첨탑(묘비는 낮아 막지 않는다)
   'church', 'steeple',
   // 북부 주거 외곽: 불탄 집, 학교(통신탑은 철골, 정류장·놀이터는 틈이 많아 막지 않는다)
-  'ruin', 'school']);
+  'ruin', 'school',
+  // 추락한 헬기의 기체(꼬리는 가늘어 막지 않는다)
+  'heli']);
 
 export interface Point { x: number; z: number }
 

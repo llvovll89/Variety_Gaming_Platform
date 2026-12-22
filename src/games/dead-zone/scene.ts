@@ -38,6 +38,7 @@ import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
 import { districtProp, FieldLayer } from './art/districtArt';
 import { industrialProp, industrialReach, TrackLayer } from './art/industrialArt';
 import { woodlandProp } from './art/woodlandArt';
+import { heliProp } from './art/heliArt';
 import { suburbProp } from './art/suburbArt';
 import { LandmarkLayer } from './art/landmarks';
 import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
@@ -349,6 +350,7 @@ export class DeadZoneScene {
       case 'depot': case 'crane': case 'silo': case 'forklift': case 'boxcar': case 'overpass': industrialProp(g, tx, s); break;
       case 'church': case 'steeple': case 'grave': woodlandProp(g, tx, s); break;
       case 'ruin': case 'school': case 'busstop': case 'playset': case 'bodybags': suburbProp(g, tx, s); break;
+      case 'heli': case 'helitail': heliProp(g, s); break;
       case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': case 'radiotower': break;
     }
   }
