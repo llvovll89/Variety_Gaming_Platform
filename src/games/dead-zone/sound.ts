@@ -297,6 +297,9 @@ export class EngineLoop {
   private nodes: { ctx: AudioContext; a: OscillatorNode; b: OscillatorNode; noise: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
   private base = 1;
 
+  /** vol: 소리 크기(발전기는 멀수록 작다, 18단계). */
+  constructor(private vol = 1) {}
+
   /** 차종마다 다른 굵기(세단 1, SUV 0.85, 픽업 0.75). */
   start(base = 1) {
     this.base = base;
@@ -326,19 +329,20 @@ export class EngineLoop {
       noise.connect(nf).connect(ng).connect(filter);
       filter.connect(gain);
       a.start(); b.start(); noise.start();
-      gain.gain.setTargetAtTime(0.11, ctx.currentTime, 0.15);
+      gain.gain.setTargetAtTime(0.11 * this.vol, ctx.currentTime, 0.15);
       this.nodes = { ctx, a, b, noise, filter, gain };
     } catch { this.nodes = null; }
   }
 
-  update(rpm: number, load: number) {
+  update(rpm: number, load: number, vol = this.vol) {
+    this.vol = vol;
     const n = this.nodes;
     if (!n) return;
     const t = n.ctx.currentTime, f = (38 + rpm * 70 + load * 8) * this.base;
     n.a.frequency.setTargetAtTime(f, t, 0.08);
     n.b.frequency.setTargetAtTime(f * 1.018, t, 0.08);
     n.filter.frequency.setTargetAtTime(300 + rpm * 900 + load * 400, t, 0.1);
-    n.gain.gain.setTargetAtTime(0.09 + rpm * 0.06 + load * 0.04, t, 0.1);
+    n.gain.gain.setTargetAtTime((0.09 + rpm * 0.06 + load * 0.04) * vol, t, 0.1);
   }
 
   stop() {

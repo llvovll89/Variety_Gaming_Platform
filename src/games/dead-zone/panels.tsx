@@ -9,7 +9,7 @@ import type { Player } from './engine';
 import { GUNS } from './guns';
 import { canUse, capOf, durabilityOf, effectText, maxDurability, usableWalking, type Equipment } from './inventory';
 import { CRAFT_MATERIALS } from './crafting';
-import { BUILD_MATERIALS } from './shelter';
+import { BUILD_MATERIALS, FACILITY_ORDER, STRUCTURES } from './shelter';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId, type Wear } from './items';
 import { BATTERY_ITEM, torchPercent, type Torch } from './flashlight';
 import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
@@ -59,12 +59,18 @@ function WearBar({ item, w }: { item: ItemId; w: Wear }) {
 }
 const RARITY_LABEL = { common: '흔함', uncommon: '드묾', rare: '귀함' } as const;
 
+/** 시설을 지을 때만 드는 재료(18단계): 경첩·천이 어느 시설에 드는지. */
+const facilityUse = (item: ItemId) => FACILITY_ORDER.filter(k => STRUCTURES[k].cost.some(c => c.item === item)).map(k => STRUCTURES[k].name).join('·');
+
 /** 바로 쓰지 않는 재료·도구가 어디에 쓰이는지. */
 function materialHint(item: ItemId): string {
   if (itemInfo(item).kit) return '쉘터 마당에서 건설 모드를 열어 세운다.';
   const build = BUILD_MATERIALS.includes(item), craft = CRAFT_MATERIALS.has(item);
   if (build) return `쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.${craft ? ' 작업대에서도 쓴다.' : ''}`;
-  if (craft) return '쉘터 작업대에서 쓰는 재료다.';
+  const facility = facilityUse(item);
+  if (item === 'seeds') return '쉘터 마당에 지은 텃밭에 심는다.';
+  if (craft) return `쉘터 작업대에서 쓰는 재료다.${facility ? ` ${facility}를 지을 때도 든다.` : ''}`;
+  if (facility) return `쉘터에 ${facility}를 지을 때 쓴다.`;
   return itemInfo(item).category === 'material' ? '차에 쓰는 물건이다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.';
 }
 

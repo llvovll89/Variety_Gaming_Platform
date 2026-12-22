@@ -34,13 +34,15 @@ function outText(out: Stack): string {
   return `${s.desc} 내구도 ${s.maxHp}.`;
 }
 
-export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow, onCraft, onRepair, onClose }: {
+export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow, powered, onCraft, onRepair, onClose }: {
   name: string; hp: number; maxHp: number;
   /** 가방, 그다음 쉘터 창고들. */
   sources: readonly Bag[];
   equipment: Equipment;
-  /** 피곤해서 늘어나는 시간 배율(1이면 그대로). */
+  /** 걸리는 시간의 배율: 피곤하면 늘고 전기가 들어오면 준다(1이면 그대로). */
   slow: number;
+  /** 발전기가 돌아 전기 공구를 쓴다(18단계). */
+  powered: boolean;
   onCraft: (id: RecipeId, n: number) => string | null;
   onRepair: (ref: WeaponRef) => string | null;
   onClose: () => void;
@@ -109,7 +111,7 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
       ) : <p className="dz-craft-empty">고칠 무기가 없다. 무기를 들거나 가방에 넣고 오자.</p>}
       <p className="dz-car-note">
         {tab === 'repair' ? '고칠 때마다 최대 내구도가 새것의 10%씩 준다. 절반 밑으로는 더 고칠 수 없다.' : `가방 ${used}/${bag.length}칸. 만드는 동안 움직이거나 맞으면 그만둔다.`}
-        {' '}{stores ? `창고 ${stores}곳의 재료도 함께 쓴다.` : '창고를 지으면 그 안의 재료도 함께 쓴다.'}
+        {' '}{stores ? `창고 ${stores}곳의 재료도 함께 쓴다.` : '창고를 지으면 그 안의 재료도 함께 쓴다.'}{powered && ' 전기 공구로 더 빨리 만든다.'}
       </p>
       {notice && <p className="dz-notice" role="status">{notice}</p>}
       <div className="dz-item-actions"><button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button></div>

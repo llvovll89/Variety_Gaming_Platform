@@ -40,10 +40,11 @@ import { zoneAt } from './zones';
  * 7 = 11단계(차: 차마다 자리·방향·연료·내구도·배터리·잠금·엔진 고장·깨진 창·시동·트렁크, 주유기마다 남은 휘발유, 타고 있는 차.
  *     타고 있으면 player.x·z는 그 차 가운데다).
  * 8 = 17단계(작업대와 작업대에서 만든 구조물 셋, 그 한 벌 아이템, 고쳐 쓴 무기의 줄어든 최대 내구도 cap).
+ * 9 = 18단계(빗물 수집기·텃밭·발전기와 그 상태 fac, 씨앗·채소).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -120,6 +121,8 @@ const structure = z.object({
   rot: z.number().int().min(0).max(3),
   hp: z.number().min(0),
   items: z.array(slot).max(40).nullable(),
+  // 시설의 상태(18단계): 적은 시각과 그때의 양. 시설마다의 한도는 Shelter.importState가 자른다.
+  fac: z.object({ at: z.number().min(0), n: z.number().min(0).max(1000), left: z.number().min(0).max(1000).optional(), on: z.boolean().optional() }).optional(),
 }).refine(s => Object.hasOwn(STRUCTURES, s.kind) && s.hp <= STRUCTURES[s.kind].maxHp, '내구도가 최대치를 넘는다')
   .refine(s => Object.hasOwn(STRUCTURES, s.kind) && (STRUCTURES[s.kind].slots ? s.items?.length === STRUCTURES[s.kind].slots : s.items === null), '창고 칸이 맞지 않는다');
 
@@ -282,6 +285,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // 7 → 8(17단계): 더한 것(새 구조물 종류, 고쳐 쓴 무기의 cap)뿐이라 옛 세이브의 값은 그대로 맞다. 번호를 올리는 것은 옛 게임이
   // 모르는 구조물이 든 세이브를 깨진 것으로 보고 지우지 않게 하려는 것이다(새 버전이라고 알린다).
   7: old => ({ ...old, version: 8 }),
+  // 8 → 9(18단계): 더한 것(시설 셋과 그 상태, 씨앗·채소)뿐이다. 번호를 올리는 까닭은 7 → 8과 같다.
+  8: old => ({ ...old, version: 9 }),
 };
 
 /** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */
@@ -449,6 +454,7 @@ export function hordeSeed(seed: number, played = 0) {
  */
 export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   const shelter = new Shelter(nav);
+  shelter.now = data.time.clock;
   shelter.importState(data.shelter);
   const p = newPlayer(world);
   const sp = data.player;

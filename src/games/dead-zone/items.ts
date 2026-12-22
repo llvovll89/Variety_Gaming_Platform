@@ -76,7 +76,7 @@ export const ITEMS = {
   planks: { name: '목재', category: 'material', rarity: 'common', stack: 10, desc: '못을 뽑아낸 판자와 각목. 울타리·문·창고를 짓고 고치는 데 쓴다.' },
   scrap: { name: '고철', category: 'material', rarity: 'common', stack: 10, desc: '찌그러진 철판과 파이프 토막. 바리케이드를 덧대고 감시탑을 받친다.' },
   parts: { name: '부품', category: 'material', rarity: 'uncommon', stack: 10, desc: '나사, 경첩, 스프링, 볼트 한 줌. 문과 창고처럼 움직이는 것을 만들 때 필요하다.' },
-  cloth: { name: '천 조각', category: 'material', rarity: 'common', stack: 10, desc: '찢어 쓴 옷감. 쉘터 작업대에서 붕대를 만들고, 깡통을 엮는 끈으로도 쓴다.' },
+  cloth: { name: '천 조각', category: 'material', rarity: 'common', stack: 10, desc: '찢어 쓴 옷감. 쉘터 작업대에서 붕대를 만들고 깡통을 엮는다. 빗물 수집기의 필터로도 쓴다.' },
   tape: { name: '덕트 테이프', category: 'material', rarity: 'uncommon', stack: 5, desc: '무엇이든 붙여 놓는다. 쉘터 작업대에서 닳은 무기를 고치고, 차 엔진을 고칠 때도 쓴다.' },
   batteries: { name: '건전지', category: 'tool', rarity: 'uncommon', stack: 5, desc: '아직 힘이 남은 AA 건전지. 하나로 손전등을 4시간 켠다.' },
   flashlight: { name: '손전등', category: 'tool', rarity: 'uncommon', stack: 1, desc: '밤길과 어두운 실내를 비춘다. 가슴에 걸어 두 손이 빈다. 어두운 곳에서 켜면 좀비 눈에 더 잘 띈다.', torch: true },
@@ -107,7 +107,7 @@ export const ITEMS = {
   policeVest: { name: '방탄조끼', category: 'armor', rarity: 'rare', stack: 1, desc: '경찰용 방탄·방검 조끼. 물리고 할퀴는 것을 꽤 막아 준다.', equip: { slot: 'armor', armor: 0.4 } },
   combatVest: { name: '군용 방탄복', category: 'armor', rarity: 'rare', stack: 1, desc: '판을 넣은 군용 방탄복. 무겁지만 가장 단단하다.', equip: { slot: 'armor', armor: 0.5 } },
   hazmatSuit: { name: '화학 보호복', category: 'armor', rarity: 'rare', stack: 1, desc: '연구시설의 두꺼운 고무 보호복. 이빨이 잘 들어가지 않는다.', equip: { slot: 'armor', armor: 0.35 } },
-  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 차 옆에서 T(휴대폰은 차량 버튼)로 차량 메뉴의 주유를 열어 붓는다. 부으면 빈 통이 남는다.', fuel: 10 },
+  fuelCan: { name: '연료통', category: 'material', rarity: 'uncommon', stack: 1, desc: '휘발유 10L가 든 철제 연료통. 차 옆에서 T(휴대폰은 차량 버튼)로 차량 메뉴의 주유를 열어 붓는다. 쉘터 발전기에도 붓는다. 부으면 빈 통이 남는다.', fuel: 10 },
   cellKey: { name: '유치장 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"유치장 2호"라고 새긴 묵직한 열쇠. 남쪽 경찰서 것이다.', keep: true },
   armoryKey: { name: '무기고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 무기 보관실 열쇠. 반장의 열쇠고리에 달려 있었다.', keep: true },
   dispensaryKey: { name: '약제실 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"약제실 — 수간호사"라고 적힌 꼬리표가 달린 열쇠. 북쪽 병원 것이다.', keep: true },
@@ -126,13 +126,16 @@ export const ITEMS = {
   bumper: { name: '범퍼 철판', category: 'material', rarity: 'uncommon', stack: 2, desc: '볼트 구멍을 뚫어 둔 두꺼운 철판. 아직은 달 방법이 없다. 차 앞을 덧대는 개조에 쓴다.', later: true },
   hose: { name: '호스', category: 'material', rarity: 'uncommon', stack: 3, desc: '기름에 삭지 않는 고무호스. 아직은 쓸 데가 없다. 버려진 차에서 연료를 뺄 때 쓴다.', later: true },
   nails: { name: '못 상자', category: 'material', rarity: 'uncommon', stack: 5, desc: '녹슬지 않은 못이 가득한 상자. 쉘터 작업대에서 못 바리케이드와 가시 바리케이드를 만든다.' },
-  hinge: { name: '경첩', category: 'material', rarity: 'uncommon', stack: 5, desc: '무거운 문을 버티는 철제 경첩. 아직은 쓸 데가 없다. 쉘터의 새 시설을 지을 때 쓴다.', later: true },
+  hinge: { name: '경첩', category: 'material', rarity: 'uncommon', stack: 5, desc: '무거운 문을 버티는 철제 경첩. 쉘터에 발전기를 놓을 때 틀에 단다.' },
   hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 아직은 옮겨 담을 수 없다. 가방 칸을 넓힐 때 쓴다.', later: true, keep: true },
   partsKey: { name: '부품 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '기름때 묻은 열쇠. 동부 산업 지대 자동차 정비소의 부품 창고 것이다.', keep: true },
   // ── 17단계: 작업대에서 만드는 구조물. 건설 모드에서 세운다. 멀쩡한 것을 철거하면 다시 이 한 벌로 돌아온다.
   nailWall: { name: '못 바리케이드', category: 'material', rarity: 'uncommon', stack: 3, desc: '각목을 엇대고 못을 촘촘히 박은 벽 한 벌. 울타리보다 두 배 넘게 버틴다. 쉘터 마당에서 세운다.', kit: true },
   spikeWall: { name: '가시 바리케이드', category: 'material', rarity: 'uncommon', stack: 3, desc: '못과 뾰족한 고철을 바깥으로 내민 벽 한 벌. 두드리는 좀비가 찔린다. 쉘터 마당에서 세운다.', kit: true },
   canLine: { name: '깡통 경보 줄', category: 'material', rarity: 'common', stack: 5, desc: '빈 깡통을 끈에 꿴 줄 한 벌. 좀비가 걸리면 요란하게 울린다. 쉘터 마당에서 친다.', kit: true },
+  // ── 18단계: 텃밭에 심는 것과 거두는 것.
+  seeds: { name: '씨앗', category: 'material', rarity: 'uncommon', stack: 5, desc: '봉투에 든 채소 씨앗. 쉘터 마당의 텃밭에 심으면 사흘 뒤 거둔다. 거둔 뒤에는 씨를 받아 저절로 다시 자란다.' },
+  veggies: { name: '채소', category: 'food', rarity: 'common', stack: 5, desc: '쉘터 텃밭에서 거둔 무와 푸성귀. 흙만 털면 그 자리에서 먹을 수 있다.', use: { hunger: 22, thirst: 4, time: 1.2, verb: '먹는' } },
   pantryKey: { name: '급식 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"급식 창고"라고 적힌 나무 꼬리표가 달린 열쇠. 북쪽 초등학교 것이다.', keep: true },
 } satisfies Record<string, ItemInfo>;
 

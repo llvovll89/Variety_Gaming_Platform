@@ -1,11 +1,12 @@
 import * as T from 'three';
+import { facilityLook, isFacility } from '../facilities';
 import { footprint, SHELTER_AREA, STRUCTURES, type Structure, type StructureKind } from '../shelter';
 import type { BuildingTextures } from './buildings';
 import { box, cylinder, mat, mergeStatic, PALETTE } from './kit';
 
 /**
  * 쉘터 구조물의 그림(6단계). 기획 7.2(낡은 판자·녹슨 철판·모래주머니, 살아남은 사람이 손으로 덧댄 결)에
- * 맞춰 아홉 가지를 따로 짓는다(17단계: 작업대와, 작업대에서 만든 못·가시 바리케이드·깡통 줄). 상자 하나가 아니라 기둥·가로대·판자·철판·볼트를 하나씩 놓고 재질별로 합친다.
+ * 맞춰 열두 가지를 따로 짓는다(17단계: 작업대와, 작업대에서 만든 못·가시 바리케이드·깡통 줄. 18단계: 빗물 수집기·텃밭·발전기). 상자 하나가 아니라 기둥·가로대·판자·철판·볼트를 하나씩 놓고 재질별로 합친다.
  *
  * 좌표: 구조물 가운데가 원점, 길이는 x(−w/2~w/2), 깊이는 z, 바깥(좀비가 오는 쪽으로 놓을 면)이 +z다.
  * rot만큼 90°씩 돌린다. 내구도에 따라 세 단계(멀쩡·상함·많이 상함)와 잔해로 다시 짓는다: 판자가 빠지고
@@ -39,6 +40,8 @@ function seeded(seed: number) {
 interface Kit {
   rand: () => number;
   tier: Tier;
+  /** 시설의 모습(18단계, facilities.ts의 facilityLook): 찬 물, 자란 정도, 도는지. */
+  look: number;
   woods: T.Material[];
   post: T.Material;
   dark: T.Material;
@@ -482,9 +485,165 @@ function canLine(g: T.Group, k: Kit) {
 }
 
 /** 한 구조물을 짓는다(가운데 원점, 돌리기 전). 문짝은 따로 돌리므로 합치지 않고 돌려준다. */
-function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed: number): { body: T.Group; leaf: T.Group | null } {
+/** 빗물 수집기(18단계): 네 기둥에 가운데가 처진 천을 매고, 깔때기로 파란 드럼통에 받는다. 앞의 수도꼭지와 눈금 창으로 찬 물이 보인다. */
+function rainBarrel(g: T.Group, k: Kit) {
+  const S = STRUCTURES.rainBarrel.w, P = S / 2 - 0.07;
+  const blue = mat('#3f6076', { roughness: 0.7 }), sheet = mat('#a9a48d', { roughness: 0.95 });
+  // 이 색은 여기서만 쓴다(mat은 같은 색을 나눠 쓴다). 천은 아래에서도 보인다.
+  sheet.side = T.DoubleSide;
+  if (k.tier === 3) {
+    const barrel = cylinder(g, 0.3, 0.3, 0.8, 0.1, 0.3, 0.1, blue, 14);
+    barrel.rotation.set(0, 0.5, Math.PI / 2);
+    for (const x of [-0.45, 0.4]) box(g, 0.08, 0.5, 0.08, x, 0.24, -0.4, k.post).rotation.z = 0.3;
+    const rag = box(g, 0.9, 0.03, 0.6, -0.1, 0.05, -0.25, sheet, false);
+    rag.rotation.y = 0.4;
+    debris(g, k, S, S, 5);
+    return;
+  }
+  // 기둥은 뒤가 조금 높다. 천은 네 귀에서 가운데로 처진다.
+  const top = (x: number, z: number) => (z < 0 ? 1.86 : 1.66) - (k.tier === 2 && x > 0 && z > 0 ? 0.35 : 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const h = top(sx, sz);
+    box(g, 0.08, h, 0.08, sx * P, h / 2, sz * P, k.post);
+  }
+  for (const s of [-1, 1]) box(g, 0.05, 0.05, S - 0.1, s * P, 0.42, 0, k.woods[0], false);
+  const N = 6, geo = new T.PlaneGeometry(1, 1, N, N);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) * 2, v = pos.getY(i) * 2, sag = (1 - u * u) * (1 - v * v);
+    const a = top(-1, -1) * (1 - u) * (1 - v) + top(1, -1) * (1 + u) * (1 - v) + top(-1, 1) * (1 - u) * (1 + v) + top(1, 1) * (1 + u) * (1 + v);
+    pos.setXYZ(i, u * (P + 0.04), a / 4 - sag * 0.46 + 0.02, v * (P + 0.04));
+  }
+  geo.computeVertexNormals();
+  const cloth = new T.Mesh(geo, sheet);
+  cloth.castShadow = cloth.receiveShadow = true;
+  g.add(cloth);
+  // 깔때기와 드럼통: 테 둘, 뚜껑의 천 필터.
+  cylinder(g, 0.13, 0.04, 0.2, 0, 1.18, 0, k.steel, 10);
+  cylinder(g, 0.31, 0.31, 0.86, 0, 0.55, 0, blue, 16);
+  for (const y of [0.32, 0.78]) cylinder(g, 0.325, 0.325, 0.035, 0, y, 0, k.dark, 16);
+  cylinder(g, 0.27, 0.27, 0.04, 0, 1, 0, sheet, 14);
+  box(g, 0.7, 0.1, 0.7, 0, 0.06, 0, k.woods[1]);
+  // 앞 눈금 창: 병 수만큼 물이 차오른다.
+  box(g, 0.09, 0.6, 0.02, 0.14, 0.56, 0.29, mat('#20262a', { roughness: 0.5 }), false);
+  const fill = 0.56 * Math.min(1, k.look / 4);
+  if (fill > 0) box(g, 0.065, fill, 0.02, 0.14, 0.28 + fill / 2, 0.3, mat('#7fc4dd', { roughness: 0.3, emissive: '#2f6f86', emissiveIntensity: 0.35 }), false);
+  cylinder(g, 0.025, 0.025, 0.12, -0.1, 0.3, 0.34, k.steel, 8).rotation.x = Math.PI / 2;
+  box(g, 0.08, 0.02, 0.03, -0.1, 0.34, 0.37, k.rust, false);
+  // 받쳐 둔 생수병.
+  if (k.look > 0) for (let i = 0; i < Math.min(2, k.look); i++) cylinder(g, 0.035, 0.035, 0.18, -0.3 + i * 0.1, 0.2, 0.36, mat('#9fd0de', { roughness: 0.25 }), 8);
+  if (k.tier >= 1) debris(g, k, S, S, k.tier * 2);
+}
+
+/** 텃밭(18단계): 판자로 두른 높은 이랑. 빈 밭은 갈아 둔 흙과 이름표뿐이고, 심으면 새싹 → 잎 → 무와 푸성귀로 자란다. */
+function garden(g: T.Group, k: Kit) {
+  const { w: L, d: D } = STRUCTURES.garden, H = 0.36;
+  const soil = mat('#4a3626', { roughness: 1 }), ridge = mat('#5a4330', { roughness: 1 });
+  if (k.tier === 3) {
+    for (let i = 0; i < 5; i++) {
+      const clod = new T.Mesh(new T.SphereGeometry(0.5, 7, 5), i % 2 ? soil : ridge);
+      clod.scale.set(0.7 + k.rand() * 0.5, 0.18, 0.5 + k.rand() * 0.3);
+      clod.position.set((k.rand() - 0.5) * L * 0.7, 0.03, (k.rand() - 0.5) * D * 0.6);
+      clod.receiveShadow = true;
+      g.add(clod);
+    }
+    debris(g, k, L, D, 8);
+    return;
+  }
+  // 두른 판자: 상하면 앞판이 벌어진다.
+  for (const s of [-1, 1]) {
+    const long = box(g, L, H, 0.07, 0, H / 2, s * (D / 2 - 0.035), k.woods[s > 0 ? 0 : 2]);
+    if (k.tier === 2 && s > 0) { long.rotation.x = 0.22; long.position.z += 0.05; }
+    box(g, 0.07, H, D - 0.14, s * (L / 2 - 0.035), H / 2, 0, k.woods[1]);
+    for (const e of [-1, 1]) box(g, 0.09, H + 0.1, 0.09, s * (L / 2 - 0.06), (H + 0.1) / 2, e * (D / 2 - 0.06), k.post);
+  }
+  box(g, L - 0.14, H - 0.08, D - 0.14, 0, (H - 0.08) / 2, 0, soil);
+  const rows = [-0.32, 0, 0.32];
+  for (const z of rows) {
+    const r = cylinder(g, 0.1, 0.1, L - 0.22, 0, H - 0.07, z, ridge, 8);
+    r.rotation.z = Math.PI / 2;
+    r.scale.x = 0.7;
+  }
+  // 이름표를 꽂은 막대.
+  box(g, 0.03, 0.34, 0.03, L / 2 - 0.2, H + 0.12, 0.16, k.post, false);
+  box(g, 0.2, 0.12, 0.02, L / 2 - 0.2, H + 0.27, 0.18, mat('#cfc6a8', { roughness: 0.9 }), false);
+  if (!k.look) return;
+  const greens = ['#6f8f45', '#5b7d3a', '#86a052'].map(c => mat(c, { roughness: 0.85 }));
+  const root = mat('#e2ddc8', { roughness: 0.7 }), blush = mat('#c25a4a', { roughness: 0.7 });
+  const size = [0, 0.09, 0.2, 0.3][k.look], leaves = [0, 2, 4, 6][k.look];
+  rows.forEach((z, ri) => {
+    for (let i = 0; i < 7; i++) {
+      const x = -L / 2 + 0.3 + i * ((L - 0.75) / 6) + (k.rand() - 0.5) * 0.06, zz = z + (k.rand() - 0.5) * 0.05;
+      // 상한 밭은 군데군데 뭉개졌다.
+      if (k.tier && k.rand() < k.tier * 0.18) continue;
+      const turn = k.rand() * Math.PI, s = size * (0.85 + k.rand() * 0.3);
+      for (let j = 0; j < leaves; j++) {
+        const leaf = new T.Mesh(new T.ConeGeometry(s * 0.26, s, 4), greens[(ri + j) % 3]);
+        const a = turn + (j / leaves) * Math.PI * 2;
+        leaf.scale.z = 0.35;
+        leaf.position.set(x + Math.sin(a) * s * 0.28, H - 0.02 + s * 0.42, zz + Math.cos(a) * s * 0.28);
+        leaf.rotation.set(Math.cos(a) * 0.6, a, -Math.sin(a) * 0.6, 'YXZ');
+        leaf.castShadow = k.look > 1;
+        g.add(leaf);
+      }
+      // 다 자라면 흙 위로 무가 올라온다.
+      if (k.look === 3) {
+        const r = new T.Mesh(new T.SphereGeometry(0.075, 6, 4), ri === 1 ? blush : root);
+        r.position.set(x, H + 0.02, zz);
+        r.castShadow = true;
+        g.add(r);
+      }
+    }
+  });
+}
+
+/** 발전기(18단계): 파이프 틀 안의 엔진과 연료통, 배기관, 콘센트 판. 돌 때는 표시등과 작업등이 켜진다. 등의 빛은 scene.ts가 맡는다. */
+function generator(g: T.Group, k: Kit) {
+  const { w: W, d: D } = STRUCTURES.generator, X = W / 2 - 0.05, Z = D / 2 - 0.05, H = 0.78;
+  const on = k.look > 0 && k.tier < 3;
+  const yellow = mat('#b98a2e', { roughness: 0.55, metalness: 0.25 }), engine = mat('#4b4d49', { roughness: 0.6, metalness: 0.45 });
+  const glow = mat(on ? '#ffe9bd' : '#6d6a5e', on ? { roughness: 0.4, emissive: '#ffd58a', emissiveIntensity: 1.8 } : { roughness: 0.5 });
+  if (k.tier === 3) {
+    box(g, 0.6, 0.3, 0.46, 0.05, 0.17, 0, engine).rotation.set(0.2, 0.4, 0.15);
+    box(g, 0.5, 0.2, 0.4, -0.35, 0.12, 0.25, yellow).rotation.set(0.5, 0.2, 0.3);
+    for (const x of [-0.4, 0.4]) box(g, 0.05, 0.05, 0.9, x, 0.05, 0, k.rust).rotation.y = x;
+    debris(g, k, W, D, 3);
+    return;
+  }
+  // 틀: 아래 레일 둘(경첩으로 문 손잡이), 네 기둥, 위 테.
+  for (const s of [-1, 1]) {
+    box(g, W, 0.05, 0.05, 0, 0.09, s * Z, k.steel);
+    box(g, W, 0.05, 0.05, 0, H, s * Z, k.steel);
+    box(g, 0.05, 0.05, D - 0.1, s * X, H, 0, k.steel);
+    for (const e of [-1, 1]) box(g, 0.05, H, 0.05, s * X, H / 2 + 0.06, e * Z, k.steel);
+    box(g, 0.1, 0.08, D, s * (X - 0.15), 0.04, 0, k.dark, false);
+  }
+  // 엔진: 몸통, 냉각핀, 당김 시동 덮개.
+  box(g, 0.52, 0.4, 0.5, 0.22, 0.34, 0, engine);
+  for (let i = 0; i < 5; i++) box(g, 0.03, 0.34, 0.54, 0.04 + i * 0.09, 0.35, 0, k.steel, false);
+  const pull = cylinder(g, 0.16, 0.16, 0.06, 0.5, 0.34, 0, k.dark, 14);
+  pull.rotation.z = Math.PI / 2;
+  // 발전통과 콘센트 판, 표시등.
+  const coil = cylinder(g, 0.2, 0.2, 0.44, -0.27, 0.32, 0, k.rust, 14);
+  coil.rotation.z = Math.PI / 2;
+  box(g, 0.36, 0.22, 0.05, -0.26, 0.36, Z - 0.06, mat('#25282a', { roughness: 0.6 }));
+  for (const x of [-0.34, -0.22]) box(g, 0.07, 0.07, 0.02, x, 0.35, Z - 0.03, mat('#c9c5b6', { roughness: 0.6 }), false);
+  box(g, 0.035, 0.035, 0.02, -0.12, 0.42, Z - 0.03, on ? mat('#a8e07a', { roughness: 0.4, emissive: '#7fd04a', emissiveIntensity: 1.6 }) : mat('#5a2f28', { roughness: 0.6 }), false);
+  // 위에 얹은 연료통과 마개, 배기관.
+  const tank = box(g, 0.8, 0.2, 0.52, -0.04, 0.68, 0, yellow);
+  if (k.tier === 2) tank.rotation.z = 0.07;
+  cylinder(g, 0.05, 0.05, 0.05, -0.2, 0.8, 0, k.dark, 10);
+  cylinder(g, 0.035, 0.035, 0.34, 0.46, 0.62, -0.22, k.rust, 8);
+  // 작업등: 뒤 기둥에 단 갓등이 앞마당을 비춘다.
+  box(g, 0.04, 0.5, 0.04, -X, H + 0.3, -Z, k.post, false);
+  box(g, 0.24, 0.16, 0.08, -X + 0.06, H + 0.56, -Z + 0.05, k.dark, false);
+  box(g, 0.19, 0.11, 0.02, -X + 0.06, H + 0.56, -Z + 0.1, glow, false);
+  if (k.tier >= 1) debris(g, k, W, D, k.tier);
+}
+
+function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed: number, look = 0): { body: T.Group; leaf: T.Group | null } {
   const k: Kit = {
-    rand: seeded(seed), tier,
+    rand: seeded(seed), tier, look,
     woods: PALETTE.wood.map(c => mat(c, { map: tx.wood, tile: [0.6, 1.4] })),
     post: mat('#5c4b3a', { map: tx.wood, tile: [0.5, 1.6] }),
     dark: mat('#2b2722', { roughness: 0.9 }),
@@ -503,6 +662,9 @@ function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed:
     case 'nailWall': nailWall(body, k); break;
     case 'spikeWall': spikeWall(body, k); break;
     case 'canLine': canLine(body, k); break;
+    case 'rainBarrel': rainBarrel(body, k); break;
+    case 'garden': garden(body, k); break;
+    case 'generator': generator(body, k); break;
   }
   if (leaf) body.remove(leaf);
   return { body, leaf };
@@ -511,6 +673,7 @@ function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed:
 interface Shown {
   kind: StructureKind;
   tier: Tier;
+  look: number;
   rot: number;
   x: number;
   z: number;
@@ -597,29 +760,29 @@ export class StructureLayer {
   }
 
   /** 구조물 목록에 맞춘다. version이 그대로면 아무것도 하지 않는다(매 프레임 불러도 싸다). */
-  sync(list: readonly Structure[], version: number) {
+  sync(list: readonly Structure[], version: number, now: number) {
     if (version === this.version) return;
     this.version = version;
     const seen = new Set<string>();
     for (const s of list) {
       seen.add(s.id);
-      const tier = tierOf(s), old = this.shown.get(s.id);
+      const tier = tierOf(s), look = s.fac && isFacility(s.kind) ? facilityLook(s.kind, s.fac, now) : 0, old = this.shown.get(s.id);
       const maxHp = STRUCTURES[s.kind].maxHp;
-      if (old && old.tier === tier && old.kind === s.kind && old.rot === s.rot && old.x === s.x && old.z === s.z) {
+      if (old && old.tier === tier && old.look === look && old.kind === s.kind && old.rot === s.rot && old.x === s.x && old.z === s.z) {
         if (s.hp < old.hp) old.hit = 2.5;
         old.hp = s.hp;
         continue;
       }
       const wasHit = old ? s.hp < old.hp : false;
       if (old) this.drop(s.id);
-      this.show(s, tier, maxHp, wasHit);
+      this.show(s, tier, look, maxHp, wasHit);
     }
     for (const id of [...this.shown.keys()]) if (!seen.has(id)) this.drop(id);
   }
 
-  private show(s: Structure, tier: Tier, maxHp: number, hit: boolean) {
+  private show(s: Structure, tier: Tier, look: number, maxHp: number, hit: boolean) {
     const seed = (Number(s.id.slice(2)) || 1) * 7919 + Math.round(s.x * 13 + s.z * 31);
-    const { body, leaf } = buildModel(s.kind, tier, this.tx, seed);
+    const { body, leaf } = buildModel(s.kind, tier, this.tx, seed, look);
     const root = new T.Group();
     root.position.set(s.x, this.surface(s.x, s.z), s.z);
     root.rotation.y = s.rot * (Math.PI / 2);
@@ -653,7 +816,7 @@ export class StructureLayer {
     bar.position.set(s.x, this.surface(s.x, s.z) + top, s.z);
     bar.visible = false;
     this.scene.add(bar);
-    this.shown.set(s.id, { kind: s.kind, tier, rot: s.rot, x: s.x, z: s.z, root: holder, leaf: swing, open: 0, bar, fill, hp: s.hp, maxHp, hit: hit ? 2.5 : 0 });
+    this.shown.set(s.id, { kind: s.kind, tier, look, rot: s.rot, x: s.x, z: s.z, root: holder, leaf: swing, open: 0, bar, fill, hp: s.hp, maxHp, hit: hit ? 2.5 : 0 });
   }
 
   private drop(id: string) {
