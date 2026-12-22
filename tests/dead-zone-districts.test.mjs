@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBundle } from './bundle.mjs';
 
-// 데드 존 14단계: 구역(남서 농경지·동부 산업 지대·서부 숲 외곽·북부 주거 외곽)과 동쪽·북쪽 국도 길가 이야기. 기존 월드 불변, 새 배치의 자리, 길, 출현 지점,
+// 데드 존 14단계: 구역(남서 농경지·동부 산업 지대·서부 숲 외곽·북부 주거 외곽)과 동쪽·북쪽 국도·남쪽 숲의 길가 이야기. 기존 월드 불변, 새 배치의 자리, 길, 출현 지점,
 // 뒤질 곳, 세이브, 이름·지도, 랜드마크 안내, 차.
 const G = await loadBundle(`
   export * from './src/games/dead-zone/engine.ts';
@@ -44,8 +44,8 @@ const ext = s => (s.r !== undefined ? { x: s.x, z: s.z, w: s.r * 2, d: s.r * 2 }
 const overlap = (a, b, pad = 0) => Math.abs(a.x - b.x) < a.w / 2 + b.w / 2 + pad && Math.abs(a.z - b.z) < a.d / 2 + b.d / 2 + pad;
 const inBoxOf = (d, x, z) => Math.abs(x - d.x) <= d.w / 2 && Math.abs(z - d.z) <= d.d / 2;
 const inDistrict = (x, z) => G.DISTRICTS.some(d => inBoxOf(d, x, z));
-/** 국도 길가 이야기의 자리: 동쪽 국도(정체 구간·무너진 고가), 북쪽 국도(군 검문소). */
-const STORY_AREAS = [{ x: 106, z: 0, w: 70, d: 36 }, { x: 0, z: -74, w: 24, d: 26 }];
+/** 국도 길가 이야기의 자리: 동쪽 국도(정체 구간·무너진 고가), 북쪽 국도(군 검문소), 남쪽 국도 서편 숲(추락한 헬기). */
+const STORY_AREAS = [{ x: 106, z: 0, w: 70, d: 36 }, { x: 0, z: -74, w: 24, d: 26 }, { x: -22, z: 104, w: 34, d: 24 }];
 const onStory = (x, z) => STORY_AREAS.some(a => inBoxOf(a, x, z));
 const added = [...G.DISTRICT_SOLIDS, ...G.STORY_SOLIDS, ...G.districtLootSolids()];
 const removedBy = d => base.solids.filter(s => G.clearedByDistrict(s) && inBoxOf(d, s.x, s.z)).length;
@@ -171,6 +171,8 @@ test('구역 뒤질 곳: id가 겹치지 않고, 표·아이템이 있고, 위�
     const t = G.TABLES[l.table];
     assert.ok(t, `${l.id} 표`);
     // 귀한 것(rarity 'rare': 총·소총탄·구급상자 등)은 위험 4~5 장소에만 둔다(설계 ③-3). 구역은 위험 3 이하다.
+    // 예외는 하나: 추락한 헬기의 의무병 가방(설계 ③-1 "희귀 의료품 한 곳").
+    if (l.id === 's-heli-medbag') continue;
     for (const e of t.entries) { assert.ok(G.ITEMS[e.item], `${l.table}: ${e.item}`); assert.notEqual(G.ITEMS[e.item].rarity, 'rare', `${l.id}(${l.table})에 귀한 것 ${e.item}`); }
   }
   assert.equal(G.OUTDOOR_LOOTABLES.slice(-G.DISTRICT_LOOTABLES.length).map(l => l.id).join(), G.DISTRICT_LOOTABLES.map(l => l.id).join());
@@ -556,4 +558,27 @@ test('설계 완료 기준: 구역 넷, 랜드마크 다섯, 구역 뒤질 곳 2
   assert.equal(G.DISTRICTS.length, 4);
   assert.equal(G.LANDMARKS.length, 5);
   assert.ok(districtLoot.length >= 20 && districtLoot.length <= 30, `${districtLoot.length}곳`);
+});
+
+// ── 추락한 헬기
+
+test('추락한 헬기: 남쪽 숲 빈터에 있고, 국도에서 자국을 따라 걸어가 의무병 가방을 뒤질 수 있다', () => {
+  const heli = G.STORY_SOLIDS.find(s => s.kind === 'heli'), tail = G.STORY_SOLIDS.find(s => s.kind === 'helitail');
+  assert.equal(G.zoneAt(heli.x, heli.z), '바깥 숲', '이름은 바깥 숲 그대로');
+  assert.equal(G.districtAt(heli.x, heli.z), null);
+  assert.equal(G.regionAt(heli.x, heli.z), null);
+  // 국도 물체가 아니라 숲 안이다: 국도(z 방향, x ±4.5)에서 5m 넘게 떨어져 차 길을 막지 않는다.
+  for (const s of G.STORY_SOLIDS.filter(s => onStory(s.x, s.z) && s.z > 50)) assert.ok(ext(s).x + ext(s).w / 2 < -9.5, `${s.kind}(${s.x}, ${s.z})`);
+  assert.ok(tail.x > heli.x, '꼬리는 미끄러져 온 쪽(동쪽)에 떨어졌다');
+  const bag = G.DISTRICT_LOOTABLES.find(l => l.id === 's-heli-medbag');
+  assert.ok(Math.abs(bag.z - bag.d / 2 - (heli.z + heli.d / 2)) < 0.8, '가방은 기체 옆');
+  const path = nav.findPath(-5, 104, bag.x, bag.z + 0.9, 2e6);
+  assert.ok(path && path.length < 40, `국도에서 가방까지 ${path?.length}`);
+});
+
+test('귀한 의료품: 헬기 가방 표를 쓰는 곳은 월드에 하나뿐이고, 무기·탄약·열쇠는 없다', () => {
+  assert.deepEqual(G.ALL_LOOTABLES.filter(l => l.table === 'heliMedic').map(l => l.id), ['s-heli-medbag']);
+  const rare = G.TABLES.heliMedic.entries.filter(e => G.ITEMS[e.item].rarity === 'rare').map(e => e.item);
+  assert.deepEqual(rare.sort(), ['adrenaline', 'medkit', 'surgicalKit']);
+  assert.ok(G.TABLES.heliMedic.entries.every(e => G.ITEMS[e.item]));
 });
