@@ -24,6 +24,8 @@ export type SolidKind =
    * 무너진 고가(variant 0 북쪽 교각, 2 남쪽 교각, 1 떨어진 상판).
    */
   | 'depot' | 'crane' | 'silo' | 'forklift' | 'boxcar' | 'overpass'
+  /** 14단계 서부 숲 외곽: 교회 본당(들어갈 수 없다), 첨탑(랜드마크, 정문), 묘비(variant 0 둥근 비석, 1 십자가, 2 낮은 비석, 3 기운 비석). */
+  | 'church' | 'steeple' | 'grave'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'

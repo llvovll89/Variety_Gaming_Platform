@@ -59,7 +59,30 @@ export function mat(color: string, o: MatOptions = {}) {
   return m;
 }
 
-export function clearMaterials() { cache.clear(); }
+export function clearMaterials() { cache.clear(); tinted.clear(); }
+
+/**
+ * 색만 다른 재질을 한 재질로 모은다(mergeStatic의 tint). 같은 질감·거칠기·금속성·자체 발광이면 색은 꼭짓점 색으로 옮기고
+ * 흰 재질 하나를 나눠 쓴다. 투명·양면·다른 종류 재질은 모으지 않는다(키 없음).
+ */
+const tinted = new Map<string, T.MeshStandardMaterial>();
+function tintKey(m: T.Material): string | null {
+  if (m.type !== 'MeshStandardMaterial') return null;
+  const s = m as T.MeshStandardMaterial;
+  if (s.transparent || s.opacity !== 1 || s.side !== T.FrontSide || s.vertexColors || s.alphaMap || s.normalMap || s.alphaTest || !s.flatShading || !s.fog || !s.toneMapped || !s.depthWrite) return null;
+  return `${s.map?.uuid ?? ''}|${s.roughness}|${s.metalness}|${s.emissive.getHexString()}|${s.emissiveIntensity}`;
+}
+function tintedMaterial(key: string, s: T.MeshStandardMaterial) {
+  let m = tinted.get(key);
+  if (!m) {
+    m = new T.MeshStandardMaterial({
+      color: '#ffffff', roughness: s.roughness, metalness: s.metalness, flatShading: true, map: s.map, vertexColors: true,
+      emissive: s.emissive.clone(), emissiveIntensity: s.emissiveIntensity,
+    });
+    tinted.set(key, m);
+  }
+  return m;
+}
 
 export function box(parent: T.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, material: T.Material, shadow = true) {
   const m = new T.Mesh(new T.BoxGeometry(w, h, d), material);
@@ -126,8 +149,11 @@ export function faceUV(geometry: T.BufferGeometry, tileU: number, tileV: number)
 /**
  * 움직이지 않는 물체 묶음을 재질별로 한 덩어리씩 합친다(그리기 호출 수백 번 → 수십 번).
  * 질감이 있는 재질은 여기서 월드 좌표로 면 기준 UV를 다시 잰다. 불빛(PointLight)은 따로 옮겨 둔다.
+ *
+ * tint를 켜면 색만 다른 재질끼리 한 덩어리로 모은다(색은 꼭짓점 색). 바깥 정적 물체 칸처럼 합친 뒤 재질을 따로 바꾸지
+ * 않는 곳에서만 쓴다(재질 하나를 여러 색이 나눠 쓰게 되므로).
  */
-export function mergeStatic(group: T.Object3D): T.Group {
+export function mergeStatic(group: T.Object3D, opts: { tint?: boolean } = {}): T.Group {
   group.updateMatrixWorld(true);
   const buckets = new Map<string, { material: T.Material; cast: boolean; parts: T.BufferGeometry[] }>();
   const out = new T.Group();
@@ -147,9 +173,15 @@ export function mergeStatic(group: T.Object3D): T.Group {
     const tile = material.userData.tile as [number, number] | undefined;
     if (tile) faceUV(g, tile[0], tile[1]);
     else if (!g.attributes.uv) g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    const key = `${material.uuid}|${o.castShadow}`;
+    const tk = opts.tint ? tintKey(material) : null;
+    if (tk) {
+      const c = material.color, n = g.attributes.position.count, rgb = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { rgb[i * 3] = c.r; rgb[i * 3 + 1] = c.g; rgb[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new T.BufferAttribute(rgb, 3));
+    }
+    const key = tk ? `tint|${tk}|${o.castShadow}` : `${material.uuid}|${o.castShadow}`;
     let bucket = buckets.get(key);
-    if (!bucket) { bucket = { material, cast: o.castShadow, parts: [] }; buckets.set(key, bucket); }
+    if (!bucket) { bucket = { material: tk ? tintedMaterial(tk, material) : material, cast: o.castShadow, parts: [] }; buckets.set(key, bucket); }
     bucket.parts.push(g);
   });
   for (const { material, cast, parts } of buckets.values()) {

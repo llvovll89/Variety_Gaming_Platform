@@ -5,10 +5,10 @@
  * 구역은 이름·위험도·얻는 것을 지도와 HUD에 보이고, 그 안에 서 있을 때만 그 구역의 출현 지점을 쓰고 상한을 조금 올린다.
  *
  * 설계(docs/dead-zone-world-expansion.md ③-1)는 네 구역(북부 주거 외곽·동부 산업 지대·남서 농경지·서부 숲 외곽)이다.
- * 하나씩 넣는다. 지금은 남서 농경지와 동부 산업 지대가 있다. 배치는 districtWorld.ts·districtEast.ts.
+ * 하나씩 넣는다. 지금은 남서 농경지, 동부 산업 지대, 서부 숲 외곽이 있다. 배치는 districtWorld.ts·districtEast.ts·districtWest.ts.
  */
 
-export type DistrictId = 'farmland' | 'industrial';
+export type DistrictId = 'farmland' | 'industrial' | 'woodland';
 
 export interface District {
   id: DistrictId;
@@ -39,6 +39,12 @@ export const DISTRICTS: readonly District[] = [
     intro: '녹슨 컨테이너와 창고가 늘어선 물류 단지. 넓게 트여 무리가 크게 몰린다.',
     // x 57~150, z 9~72: 동쪽 국도(보도 끝 z 7.5) 남쪽부터 군사시설(z 74) 앞까지. 설계 범위(55~150, −5~70)에서 국도·주유소를 뺐다.
     x: 103.5, z: 40.5, w: 93, d: 63, label: { x: 104, z: 56 }, extraAlive: 2,
+  },
+  {
+    id: 'woodland', name: '서부 숲 외곽', risk: 2, riskLabel: '중간', reward: '식량·식수·의약품',
+    intro: '숲 가장자리의 교회와 무너진 구호소. 나무가 빽빽해 가까이 올 때까지 보이지 않는다.',
+    // x −150~−57, z 9~57: 서쪽 국도(z ±4.5) 남쪽부터 농경지(z 57) 앞까지. 설계 범위(−150~−55, −5~50)에서 국도와 동네 둘레 숲을 뺐다.
+    x: -103.5, z: 33, w: 93, d: 48, label: { x: -138, z: 40 }, extraAlive: 1,
   },
 ];
 

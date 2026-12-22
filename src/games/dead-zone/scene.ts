@@ -37,6 +37,7 @@ import { coverPlan, dressingAvoid, roadsidePlan, streetLamps } from './dressing'
 import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
 import { districtProp, FieldLayer } from './art/districtArt';
 import { industrialProp, industrialReach, TrackLayer } from './art/industrialArt';
+import { woodlandProp } from './art/woodlandArt';
 import { LandmarkLayer } from './art/landmarks';
 import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
 
@@ -44,7 +45,7 @@ import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
-const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar']);
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar', 'church', 'steeple']);
 /** 가림 물체인가. 컨테이너는 두 단(높이 4m 넘음)만: 한 단은 몸 높이라 가리지 않고, 수가 많아 따로 합치면 그리기 호출이 는다. */
 const occludes = (s: Solid) => OCCLUDERS.has(s.kind) || (s.kind === 'container' && (s.h ?? 0) > 4);
 
@@ -213,12 +214,13 @@ export class DeadZoneScene {
       this.buildSolid(g, s, tx);
       if (occludes(s)) {
         // 가림 건물은 건물마다 따로 합쳐 재질을 복제한다(그 건물만 흐리게).
-        const merged = mergeStatic(g);
+        const merged = mergeStatic(g, { tint: true });
         this.chunks.at(s.x, s.z, s.r ?? (s.w ?? 1) / 2, s.r ?? (s.d ?? 1) / 2).add(merged);
         this.addOccluder(merged, s);
       } else rawAt(s).add(g);
     }
-    for (const [chunk, g] of raw) chunk.add(mergeStatic(g));
+    // 칸 안에서 색만 다른 재질은 하나로 모은다(14단계: 구역 소품이 늘며 칸마다 재질 수만큼 늘던 그리기 호출을 줄인다).
+    for (const [chunk, g] of raw) chunk.add(mergeStatic(g, { tint: true }));
     for (const r of world.roofs ?? []) this.addRoof(r, tx);
     // 나무·바닥 자국도 칸마다 나눠 먼 칸·화면 밖 칸을 건너뛴다.
     const place = (x: number, z: number) => this.chunks.at(x, z);
@@ -344,6 +346,7 @@ export class DeadZoneScene {
       case 'bed': cot(g, s); break;
       case 'barn': case 'hay': case 'scarecrow': districtProp(g, tx, s); break;
       case 'depot': case 'crane': case 'silo': case 'forklift': case 'boxcar': case 'overpass': industrialProp(g, tx, s); break;
+      case 'church': case 'steeple': case 'grave': woodlandProp(g, tx, s); break;
       case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': break;
     }
   }
