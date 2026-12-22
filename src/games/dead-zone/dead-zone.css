@@ -455,7 +455,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-build-keys { display: flex; align-items: center; gap: 6px; margin-left: auto !important; color: var(--dz-muted); font-size: 12px; }
 .dz-build-keys kbd { padding: 2px 5px; border-radius: 2px; background: rgba(228, 225, 214, .14); color: var(--dz-ink); font: 700 11px/1.2 Pretendard, system-ui, sans-serif; }
 .dz-build-keys .dz-link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; text-decoration: none; }
-.dz-buildbar ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dz-buildbar ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .dz-buildbar li button {
   position: relative; display: grid; justify-items: center; gap: 3px; width: 100%; min-height: 84px; padding: 8px 4px 6px;
   border: 1px solid rgba(228, 225, 214, .12); border-radius: 2px; background: rgba(228, 225, 214, .04); text-align: center;
@@ -506,6 +506,15 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-storage-body { grid-template-columns: 1fr; gap: 10px; }
   .dz-storage .dz-slots[data-side='bag'], .dz-storage .dz-slots[data-side='store'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dz-storage .dz-slot { min-height: 56px; padding: 6px 2px; font-size: 11px; }
+}
+/* 가로로 든 휴대폰: 건설 띠를 조이스틱과 오른쪽 버튼 사이에 두고 옆으로 민다(양 끝 칸이 버튼에 가리지 않게). */
+@media (max-height: 520px) and (min-width: 641px) and (pointer: coarse) {
+  .dz-buildbar { left: 166px; right: 304px; bottom: 10px; width: auto; transform: none; padding: 8px 6px 6px; }
+  .dz-buildbar header { gap: 4px 10px; margin-bottom: 6px; }
+  .dz-buildbar ul { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .dz-buildbar li { flex: 0 0 80px; }
+  .dz-buildbar li button { min-height: 76px; padding: 6px 2px 5px; }
+  .dz-build-desc { display: none; }
 }
 /* ── 낮과 밤(7단계): 시계 칩, 피로 계기, 밤 어둠, 잠 덮개, 습격 알림, 침대 창 */
 /* 밤 어둠: 가운데(생존자 둘레)는 비우고 가장자리를 푸르스름하게 덮는다. 세기는 프레임마다 시계에 맞춘다. */
@@ -840,6 +849,28 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-car-tabs button { flex: 1; justify-content: center; padding: 0 6px; font-size: 12px; }
   .dz-car-repairs li { grid-template-columns: 1fr; }
   .dz-car-repairs button { grid-column: 1; grid-row: auto; }
+}
+/* 작업대의 제작 창(17단계): 그림 · 이름과 드는 재료(가진 수/드는 수) · 개수와 단추. 만들 수 있는 줄은 왼쪽 테가 앰버. */
+.dz-craft-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dz-craft-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .1); border-left: 2px solid rgba(228, 225, 214, .2); background: rgba(228, 225, 214, .03); }
+.dz-craft-list li[data-ok] { border-left-color: var(--dz-accent); }
+.dz-craft-list li > svg { justify-self: center; color: #c9c3b0; }
+.dz-craft-list h3 { margin: 0; font-size: 15px; }
+.dz-craft-list h3 small { margin-left: 6px; color: var(--dz-muted); font-size: 12px; font-weight: 500; }
+.dz-craft-list p { margin: 3px 0 0; color: #cfcab9; font-size: 13px; line-height: 1.45; word-break: keep-all; }
+.dz-craft-list p b { color: var(--dz-ink); font-variant-numeric: tabular-nums; }
+.dz-craft-cost { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.dz-craft-cost span[data-short], .dz-craft-cost span[data-short] b { color: #f0a08a; }
+.dz-craft-list .dz-craft-why { color: #f0a08a; }
+.dz-craft-act { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.dz-craft-act > button { display: inline-flex; justify-content: center; align-items: center; min-width: 112px; min-height: 42px; padding: 0 16px; }
+.dz-craft-act > button small { margin-left: 4px; font-size: 12px; font-weight: 600; opacity: .8; }
+.dz-craft-act .dz-craft-why { flex-basis: 100%; text-align: right; }
+.dz-craft-empty { margin: 18px 0; color: var(--dz-muted); }
+@media (max-width: 640px) {
+  .dz-craft-list li { grid-template-columns: 28px minmax(0, 1fr); padding: 10px; }
+  .dz-craft-act { grid-column: 1 / -1; }
+  .dz-craft-act > button { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-carhud-bar[data-blink] svg { animation: none; } .dz-carhud-bar i b { transition: none; } }
 /* 출구 안내: 건물 안에서 출입문이 화면 밖이면 가장자리에 그쪽을 가리킨다(자리는 프레임마다 transform으로 옮긴다). */

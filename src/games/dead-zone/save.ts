@@ -4,7 +4,7 @@ import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine'
 import { Expedition, remapExplored, type Bag } from './explore';
 import { Horde } from './horde';
 import { GUNS } from './guns';
-import { applyEquipment, maxDurability, type Equipment } from './inventory';
+import { applyEquipment, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
 import { ITEMS, itemInfo, wearOf, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
@@ -39,10 +39,11 @@ import { zoneAt } from './zones';
  *     감염자(armored). 새 건물 일곱 채는 같은 indoor 칸에 적는다).
  * 7 = 11단계(차: 차마다 자리·방향·연료·내구도·배터리·잠금·엔진 고장·깨진 창·시동·트렁크, 주유기마다 남은 휘발유, 타고 있는 차.
  *     타고 있으면 player.x·z는 그 차 가운데다).
+ * 8 = 17단계(작업대와 작업대에서 만든 구조물 셋, 그 한 벌 아이템, 고쳐 쓴 무기의 줄어든 최대 내구도 cap).
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -56,14 +57,15 @@ const inWorld = (p: { x: number; z: number }) => (Math.abs(p.x) <= EDGE && Math.
 const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId);
 /**
  * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
- * 무기가 아닌 것에 적혀 있으면 잘못된 것이다.
+ * 고쳐 쓴 무기(17단계)는 줄어든 최대 내구도(cap)까지다. 무기가 아닌 것에 적혀 있으면 잘못된 것이다.
  */
-const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional() };
+const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional(), cap: z.number().int().min(1).max(10000).optional() };
 function wearFits(item: unknown, w: Wear): boolean {
-  if (w.dur === undefined && w.mag === undefined) return true;
+  if (w.dur === undefined && w.mag === undefined && w.cap === undefined) return true;
   if (!isItem(item)) return false;
   const e = itemInfo(item).equip;
-  if (w.dur !== undefined && (w.dur > maxDurability(item) || w.dur < 1)) return false;
+  if (w.cap !== undefined && (w.cap > maxDurability(item) || w.cap < minCapOf(item))) return false;
+  if (w.dur !== undefined && (w.dur > capOf(item, w) || w.dur < 1)) return false;
   if (w.mag !== undefined && (!e?.gun || w.mag > GUNS[e.gun].mag)) return false;
   return ITEMS[item].stack === 1;
 }
@@ -190,7 +192,7 @@ export const saveSchema = z.object({
   raid: raidPlan,
   bag: z.array(slot).length(INTERACT.bagSlots),
   equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor'), wear: z.object(wearFields) })
-    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined), '든 무기의 상태가 맞지 않는다'),
+    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined), '든 무기의 상태가 맞지 않는다'),
   /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
   quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({
@@ -277,6 +279,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const seed = typeof old.seed === 'number' && Number.isInteger(old.seed) ? old.seed >>> 0 : 0;
     return { ...old, version: 7, world: addCarKeys(old.world), vehicles: exportVehicles(newVehicles(seed), newPumps(), null) };
   },
+  // 7 → 8(17단계): 더한 것(새 구조물 종류, 고쳐 쓴 무기의 cap)뿐이라 옛 세이브의 값은 그대로 맞다. 번호를 올리는 것은 옛 게임이
+  // 모르는 구조물이 든 세이브를 깨진 것으로 보고 지우지 않게 하려는 것이다(새 버전이라고 알린다).
+  7: old => ({ ...old, version: 8 }),
 };
 
 /** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */

@@ -154,6 +154,9 @@ export type HordeEvent =
   | { type: 'drop'; z: Zombie; x: number; zz: number; items: Stack[] }
   /** 좀비가 구조물을 쳤다(6단계). destroyed면 그 한 대로 부서졌다. (x, zz)는 맞은 자리. */
   | { type: 'structureHit'; z: Zombie; id: string; x: number; zz: number; hp: number; destroyed: boolean }
+  /** 가시 바리케이드에 찔렸다, 깡통 경보 줄에 걸렸다(17단계). */
+  | { type: 'pricked'; z: Zombie; damage: number; killed: boolean }
+  | { type: 'tripped'; z: Zombie; id: string; x: number; zz: number; destroyed: boolean }
   /** 플레이어가 탄 차를 할퀴었다(11단계). 차 내구도는 화면이 깎는다(damage는 좀비 공격력). */
   | { type: 'vehicleHit'; z: Zombie; damage: number }
   /** 비명 감염자가 비명을 질렀다(둘레 좀비를 부르는 소리는 이미 냈다). */
@@ -168,6 +171,9 @@ export interface StructureHost {
   playerGrid: SolidGrid | null;
   intact(id: string): boolean;
   damage(id: string, amount: number): { structure: { hp: number }; destroyed: boolean } | null;
+  /** 두드리는 좀비가 입는 피해(가시 바리케이드), 이번에 깡통 경보 줄에 걸린 좀비(17단계). 건물 안에는 없다. */
+  thorns?(id: string): number;
+  trips?(zombies: readonly { id: number; x: number; z: number }[]): { zombie: number; structure: { id: string }; x: number; z: number; destroyed: boolean }[];
 }
 
 /**
@@ -357,6 +363,7 @@ export class Horde {
       }
     }
     this.separate(player);
+    if (host?.trips) this.tripLines(host.trips(this.zombies.filter(z => z.state !== 'dead')), out);
     this.noise.update(dt);
 
     // 쓰러진 지 오래된 것은 치운다. 10단계: 플레이어에게서 아주 멀어진 평소 좀비(쫓거나 살피는 중이 아닌 것)도
@@ -415,13 +422,35 @@ export class Horde {
       else out.push({ type: 'zombieMiss', z });
     } else if (e.type === 'bash') {
       // 구조물을 쳤다: 내구도를 깎고, 부수는 소리가 둘레 좀비를 부른다.
+      const thorns = this.host?.thorns?.(e.target) ?? 0;
       const r = this.host?.damage(e.target, ZOMBIE_TYPES[z.kind].damage);
       this.noise.emit('hit', e.x, e.zz);
       if (r) out.push({ type: 'structureHit', z, id: e.target, x: e.x, zz: e.zz, hp: r.structure.hp, destroyed: r.destroyed });
+      if (r && thorns) this.prick(z, thorns, e.x, e.zz, out);
     } else if (e.type === 'scream') {
       // 비명: 넓고 센 소리라 가까이서 들은 좀비는 달려오고(ALARM), 먼 좀비는 살피러 온다.
       this.noise.emit('scream', z.x, z.z);
       out.push({ type: 'scream', z });
+    }
+  }
+
+  /** 가시에 찔렸다(17단계): 두드리던 박자는 끊기지 않는다(비틀거리면 벽이 부서지지 않는다). 다 닳으면 쓰러진다. */
+  private prick(z: Zombie, damage: number, fromX: number, fromZ: number, out: HordeEvent[]) {
+    if (z.state === 'dead') return;
+    const killed = z.health <= damage;
+    if (killed) hitZombie(z, damage, fromX, fromZ, 1);
+    else { z.health -= damage; z.flash = 0.18; z.hitDir = Math.atan2(z.x - fromX, z.z - fromZ); }
+    out.push({ type: 'pricked', z, damage, killed });
+    if (killed) this.onKill(z, out);
+  }
+
+  /** 깡통 경보 줄이 울렸다(17단계): 줄 자리에서 소리가 나고, 가까운 좀비가 살피러 온다. */
+  private tripLines(trips: ReturnType<NonNullable<StructureHost['trips']>>, out: HordeEvent[]) {
+    for (const t of trips) {
+      const z = this.zombies.find(o => o.id === t.zombie);
+      if (!z) continue;
+      this.noise.emit('cans', t.x, t.z);
+      out.push({ type: 'tripped', z, id: t.structure.id, x: t.x, zz: t.z, destroyed: t.destroyed });
     }
   }
 

@@ -1,4 +1,4 @@
-import { PLAYER } from './config';
+import { PLAYER, WEAPON_REPAIR } from './config';
 import type { Player } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
 import { GUNS, type GunSpec } from './guns';
@@ -43,9 +43,33 @@ export function maxDurability(item: ItemId): number {
   return e?.gun ? GUNS[e.gun].durability : e?.weapon ? WEAPONS[e.weapon].durability : 0;
 }
 
+/** 그 한 자루의 최대 내구도(17단계): 고쳐 쓴 것이면 줄어든 값, 아니면 새것 값. */
+export function capOf(item: ItemId, w: Wear): number {
+  return w.cap ?? maxDurability(item);
+}
+
 /** 무기 한 자루의 남은 내구도(적혀 있지 않으면 새것). */
 export function durabilityOf(item: ItemId, w: Wear): number {
-  return w.dur ?? maxDurability(item);
+  return w.dur ?? capOf(item, w);
+}
+
+/** 고쳐 쓸 수 있는 가장 낮은 최대 내구도(이 밑으로는 더 못 고친다). */
+export function minCapOf(item: ItemId): number {
+  return Math.ceil(maxDurability(item) * WEAPON_REPAIR.minCap);
+}
+
+/**
+ * 무기 수리(17단계)를 하면 어떻게 되는가: 줄어든 최대 내구도(cap)까지 가득 찬다. 고쳐도 나아지지 않거나(거의 새것)
+ * 너무 여러 번 고쳤으면 까닭을 돌려준다. 재료는 보지 않는다(crafting.ts).
+ */
+export function repairedWear(item: ItemId, w: Wear): { ok: true; wear: Wear; cap: number } | { ok: false; reason: string } {
+  const max = maxDurability(item);
+  if (!max) return { ok: false, reason: '닳지 않는 물건이다' };
+  const cap = capOf(item, w) - Math.round(max * WEAPON_REPAIR.capStep), dur = durabilityOf(item, w);
+  if (dur >= capOf(item, w)) return { ok: false, reason: '고칠 데가 없다' };
+  if (cap < minCapOf(item)) return { ok: false, reason: '너무 여러 번 고쳤다 · 더는 못 버틴다' };
+  if (cap <= dur) return { ok: false, reason: '아직 멀쩡하다 · 더 닳은 뒤에 고치자' };
+  return { ok: true, wear: { ...wearOf(w), dur: cap, cap }, cap };
 }
 
 /** 지금 든 총의 탄창에 든 탄(없으면 0). */

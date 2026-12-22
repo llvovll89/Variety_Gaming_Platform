@@ -5,7 +5,7 @@ import { box, cylinder, mat, mergeStatic, PALETTE } from './kit';
 
 /**
  * 쉘터 구조물의 그림(6단계). 기획 7.2(낡은 판자·녹슨 철판·모래주머니, 살아남은 사람이 손으로 덧댄 결)에
- * 맞춰 다섯 가지를 따로 짓는다. 상자 하나가 아니라 기둥·가로대·판자·철판·볼트를 하나씩 놓고 재질별로 합친다.
+ * 맞춰 아홉 가지를 따로 짓는다(17단계: 작업대와, 작업대에서 만든 못·가시 바리케이드·깡통 줄). 상자 하나가 아니라 기둥·가로대·판자·철판·볼트를 하나씩 놓고 재질별로 합친다.
  *
  * 좌표: 구조물 가운데가 원점, 길이는 x(−w/2~w/2), 깊이는 z, 바깥(좀비가 오는 쪽으로 놓을 면)이 +z다.
  * rot만큼 90°씩 돌린다. 내구도에 따라 세 단계(멀쩡·상함·많이 상함)와 잔해로 다시 짓는다: 판자가 빠지고
@@ -325,6 +325,162 @@ function watchtower(g: T.Group, k: Kit) {
   if (k.tier >= 1) debris(g, k, L, L, k.tier * 3);
 }
 
+/** 작업대(17단계): 두꺼운 상판과 굵은 다리, 아래 선반의 공구함·깡통, 바이스, 뒤 공구판에 건 망치·톱·렌치, 흩어진 못. */
+function workbench(g: T.Group, k: Kit) {
+  const { w: L, d: D } = STRUCTURES.workbench, H = 0.9;
+  const red = mat('#8a3b2c', { roughness: 0.6, metalness: 0.3 }), blade = mat('#9a9c96', { roughness: 0.4, metalness: 0.7 });
+  if (k.tier === 3) {
+    const top = box(g, L * 0.9, 0.1, D * 0.8, 0.1, 0.24, 0, k.woods[0]);
+    top.rotation.set(0.12, 0.15, 0.16);
+    for (const x of [-0.9, 0.8]) box(g, 0.14, 0.4, 0.14, x, 0.2, -0.2, k.post).rotation.z = 0.2;
+    box(g, 0.44, 0.2, 0.24, -0.5, 0.1, 0.5, red).rotation.y = 0.6;
+    debris(g, k, L, D, 8);
+    return;
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.14, H, 0.14, sx * (L / 2 - 0.16), H / 2, sz * (D / 2 - 0.14), k.post);
+  // 상판: 두꺼운 판자 셋. 앞 가장자리에 덧댄 각목.
+  for (let i = 0; i < 3; i++) {
+    const plank = box(g, L, 0.09, D / 3 - 0.012, 0, H + 0.03, -D / 2 + (i + 0.5) * (D / 3), k.woods[i]);
+    if (k.tier === 2 && i === 2) plank.rotation.z = 0.04;
+  }
+  box(g, L, 0.12, 0.05, 0, H - 0.04, D / 2 - 0.02, k.woods[1], false);
+  // 아래 선반과 그 위의 공구함, 깡통 둘.
+  box(g, L - 0.3, 0.05, D - 0.24, 0, 0.26, 0, k.woods[2]);
+  box(g, 0.5, 0.22, 0.26, -0.55, 0.4, 0.05, red);
+  box(g, 0.24, 0.04, 0.03, -0.55, 0.55, 0.05, k.dark, false);
+  for (const x of [0.35, 0.56]) cylinder(g, 0.08, 0.08, 0.2, x, 0.39, 0.08, k.steel, 10);
+  // 바이스: 몸통, 물림쇠 둘, 손잡이.
+  box(g, 0.2, 0.14, 0.26, 0.82, H + 0.14, 0.2, k.steel);
+  for (const z of [0.18, 0.36]) box(g, 0.26, 0.12, 0.05, 0.82, H + 0.25, z, k.steel, false);
+  box(g, 0.34, 0.025, 0.025, 0.82, H + 0.14, 0.44, k.dark, false);
+  // 상판 위의 일감: 반쯤 고친 쇠지렛대, 테이프 뭉치, 천 두루마리, 못 상자.
+  const bar = box(g, 0.75, 0.03, 0.04, -0.12, H + 0.09, 0.2, blade, false);
+  bar.rotation.y = 0.25;
+  cylinder(g, 0.07, 0.07, 0.05, 0.36, H + 0.1, 0.24, mat('#b7b3a4', { roughness: 0.8 }), 12);
+  const roll = cylinder(g, 0.07, 0.07, 0.3, -0.85, H + 0.14, 0.18, mat('#c9c2ae', { roughness: 1 }), 10);
+  roll.rotation.z = Math.PI / 2;
+  box(g, 0.2, 0.08, 0.14, -0.5, H + 0.11, 0.06, mat('#7a6a45', { roughness: 0.95 }), false);
+  // 뒤 공구판: 세로 받침 둘에 판자 석 줄, 건 공구(망치·톱·렌치).
+  for (const s of [-1, 1]) box(g, 0.08, 0.86, 0.06, s * (L / 2 - 0.2), H + 0.44, -D / 2 + 0.05, k.post, false);
+  for (let i = 0; i < 3; i++) if (wear(k) !== 'gone') box(g, L - 0.26, 0.2, 0.03, 0, H + 0.3 + i * 0.22, -D / 2 + 0.09, k.woods[(i + 2) % 3]);
+  const z = -D / 2 + 0.13;
+  box(g, 0.035, 0.34, 0.03, -0.7, H + 0.5, z, k.woods[0], false);
+  box(g, 0.17, 0.07, 0.05, -0.7, H + 0.68, z, blade, false);
+  if (k.tier < 2) {
+    box(g, 0.46, 0.12, 0.015, -0.18, H + 0.58, z, blade, false).rotation.z = 0.12;
+    box(g, 0.12, 0.16, 0.04, 0.1, H + 0.61, z, k.woods[1], false);
+  }
+  box(g, 0.05, 0.36, 0.02, 0.5, H + 0.52, z, k.steel, false).rotation.z = -0.15;
+  box(g, 0.12, 0.09, 0.025, 0.53, H + 0.71, z, k.steel, false);
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.5, k.tier * 2);
+}
+
+/** 못 바리케이드(17단계): 기둥 셋에 비스듬히 엇댄 각목, 앞면에 촘촘한 못 끝, 뒤의 버팀목. */
+function nailWall(g: T.Group, k: Kit) {
+  const L = STRUCTURES.nailWall.w;
+  if (k.tier === 3) {
+    for (const x of [-1, 0.1, 1]) box(g, 0.15, 0.3 + k.rand() * 0.4, 0.15, x, 0.25, 0, k.post);
+    debris(g, k, L, 1.1, 11);
+    return;
+  }
+  for (const x of [-1.08, 0, 1.08]) box(g, 0.15, 1.5, 0.15, x, 0.75, -0.06, k.post);
+  // 가로 각목 넷: 조금씩 기울고, 하나 건너 결이 다르다.
+  for (let i = 0; i < 4; i++) {
+    const state = wear(k);
+    if (state === 'gone') continue;
+    const y = 0.24 + i * 0.36;
+    const b = box(g, L, 0.2, 0.07, 0, y, 0.06, k.woods[i % 3]);
+    b.rotation.z = (k.rand() - 0.5) * 0.05 + (state === 'tilt' ? (k.rand() < 0.5 ? -0.16 : 0.16) : 0);
+    // 못: 각목 앞으로 끝이 나왔다.
+    for (let x = -L / 2 + 0.12 + (i % 2) * 0.1; x < L / 2 - 0.05; x += 0.22) {
+      const nail = cylinder(g, 0, 0.014, 0.13, x, y + (k.rand() - 0.5) * 0.1, 0.15, k.steel, 5);
+      nail.rotation.x = Math.PI / 2;
+    }
+  }
+  // 엇댄 각목 둘(X자)과 뒤 버팀목.
+  for (const s of [-1, 1]) {
+    if (k.tier === 2 && s === 1) continue;
+    box(g, 1.5, 0.13, 0.05, s * 0.55, 0.78, 0.12, k.woods[1]).rotation.z = s * 0.78;
+  }
+  for (const x of [-1.08, 1.08]) box(g, 0.09, 1.15, 0.09, x, 0.5, -0.12, k.post, false).rotation.x = 0.22;
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.5, k.tier * 2);
+}
+
+/** 가시 바리케이드(17단계): X자로 엮은 말뚝 틀(가로 통나무 하나)에 바깥으로 내민 뾰족한 말뚝과 쇠꼬챙이, 감은 철사. */
+function spikeWall(g: T.Group, k: Kit) {
+  const L = STRUCTURES.spikeWall.w;
+  if (k.tier === 3) {
+    const log = cylinder(g, 0.08, 0.08, L * 0.7, 0.2, 0.1, 0, k.post, 8);
+    log.rotation.set(0, 0.35, Math.PI / 2);
+    for (let i = 0; i < 4; i++) {
+      const s = cylinder(g, 0, 0.05, 0.9, -0.9 + i * 0.6, 0.06, (k.rand() - 0.5) * 0.8, i % 2 ? k.rust : k.post, 6);
+      s.rotation.set(Math.PI / 2, 0, k.rand() * 3);
+    }
+    debris(g, k, L, 0.9, 6);
+    return;
+  }
+  const log = cylinder(g, 0.085, 0.085, L, 0, 0.62, 0, k.post, 8);
+  log.rotation.z = Math.PI / 2;
+  for (const x of [-0.95, 0.95]) for (const s of [-1, 1]) {
+    const leg = box(g, 0.1, 1.42, 0.1, x, 0.6, 0, k.post);
+    leg.rotation.x = s * 0.62;
+  }
+  // 바깥(+z)·위로 내민 말뚝: 나무와 녹슨 쇠를 번갈아. 끝이 뾰족하다.
+  for (let i = 0; i < 9; i++) {
+    const state = wear(k);
+    if (state === 'gone') continue;
+    const x = -L / 2 + 0.14 + i * ((L - 0.28) / 8), iron = i % 3 === 1;
+    const sp = cylinder(g, 0, iron ? 0.028 : 0.05, 1.0, x, 0.76, 0.26, iron ? k.rust : k.woods[i % 3], 6);
+    sp.rotation.x = 1.0 + (i % 2) * 0.25 + (state === 'tilt' ? 0.4 : 0);
+    sp.rotation.z = (k.rand() - 0.5) * 0.2;
+  }
+  // 아래쪽 낮은 말뚝(무릎 높이).
+  for (let i = 0; i < 5; i++) {
+    if (k.tier >= 1 && k.rand() < 0.2 * k.tier) continue;
+    const sp = cylinder(g, 0, 0.04, 0.7, -0.9 + i * 0.45, 0.32, 0.2, k.post, 6);
+    sp.rotation.x = 1.25;
+  }
+  // 통나무에 감은 철사.
+  for (let i = 0; i < 7; i++) {
+    const wire = box(g, 0.02, 0.2, 0.2, -1.0 + i * 0.33, 0.62, 0, k.steel, false);
+    wire.rotation.x = Math.PI / 4;
+  }
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.6, k.tier * 2);
+}
+
+/** 깡통 경보 줄(17단계): 낮은 말뚝 셋에 두 줄을 매고 깡통을 꿰었다. 낮아서 넘어 다닐 수 있다. */
+function canLine(g: T.Group, k: Kit) {
+  const L = STRUCTURES.canLine.w, rope = mat('#8d8266', { roughness: 1 });
+  const cans = [mat('#8f928c', { roughness: 0.45, metalness: 0.6 }), mat('#9a4a34', { roughness: 0.6, metalness: 0.3 }), mat('#6d7f5b', { roughness: 0.6, metalness: 0.3 })];
+  if (k.tier === 3) {
+    for (const x of [-L / 2 + 0.06, 0, L / 2 - 0.06]) box(g, 0.07, 0.2, 0.07, x, 0.1, 0, k.post);
+    for (let i = 0; i < 7; i++) {
+      const c = cylinder(g, 0.05, 0.05, 0.13, -2 + i * 0.66, 0.05, (k.rand() - 0.5) * 0.7, cans[i % 3], 10);
+      c.rotation.set(Math.PI / 2, 0, k.rand() * 3);
+    }
+    return;
+  }
+  for (const x of [-L / 2 + 0.06, 0, L / 2 - 0.06]) {
+    const post = box(g, 0.08, 0.62, 0.08, x, 0.31, 0, k.post);
+    post.rotation.z = (k.rand() - 0.5) * 0.12 * (1 + k.tier);
+  }
+  for (const s of [-1, 1]) {
+    // 말뚝 사이의 줄은 가운데가 처진다: 짧은 토막 넷으로.
+    const span = L / 2 - 0.1, x0 = s < 0 ? -L / 2 + 0.06 : 0.04;
+    const y = (t: number) => 0.52 - Math.sin(t * Math.PI) * 0.1;
+    for (let i = 0; i < 4; i++) {
+      const a = i / 4, b = (i + 1) / 4, seg = box(g, span / 4 + 0.01, 0.018, 0.018, x0 + ((a + b) / 2) * span, (y(a) + y(b)) / 2, 0, rope, false);
+      seg.rotation.z = Math.atan2(y(b) - y(a), span / 4);
+    }
+    for (let i = 0; i < 5; i++) {
+      if (k.tier >= 1 && k.rand() < 0.22 * k.tier) continue;
+      const t = (i + 0.6) / 5.2, c = cylinder(g, 0.055, 0.055, 0.14, x0 + t * span, y(t) - 0.12, 0, cans[(i + (s > 0 ? 1 : 0)) % 3], 10);
+      c.rotation.set((k.rand() - 0.5) * 0.3, 0, (k.rand() - 0.5) * 0.5);
+      box(g, 0.01, 0.07, 0.01, x0 + t * span, y(t) - 0.03, 0, rope, false);
+    }
+  }
+}
+
 /** 한 구조물을 짓는다(가운데 원점, 돌리기 전). 문짝은 따로 돌리므로 합치지 않고 돌려준다. */
 function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed: number): { body: T.Group; leaf: T.Group | null } {
   const k: Kit = {
@@ -343,6 +499,10 @@ function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed:
     case 'gate': leaf = gate(body, k); break;
     case 'storage': storage(body, k); break;
     case 'watchtower': watchtower(body, k); break;
+    case 'workbench': workbench(body, k); break;
+    case 'nailWall': nailWall(body, k); break;
+    case 'spikeWall': spikeWall(body, k); break;
+    case 'canLine': canLine(body, k); break;
   }
   if (leaf) body.remove(leaf);
   return { body, leaf };

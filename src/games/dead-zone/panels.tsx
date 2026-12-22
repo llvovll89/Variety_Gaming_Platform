@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BowlFoodIcon, CheckIcon, CubeIcon, BatteryHighIcon, DropIcon, FirstAidKitIcon, FlashlightIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, AsteriskIcon, BedIcon, BellRingingIcon, BowlFoodIcon, CheckIcon, CubeIcon, BatteryHighIcon, DropIcon, FirstAidKitIcon, FlashlightIcon, HammerIcon, HandFistIcon, HashIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { WeaponIcon } from './weaponIcons';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { objectParticle } from '../../shared/korean';
@@ -7,7 +7,9 @@ import { INTERACT } from './config';
 import type { Bag } from './explore';
 import type { Player } from './engine';
 import { GUNS } from './guns';
-import { canUse, durabilityOf, effectText, maxDurability, usableWalking, type Equipment } from './inventory';
+import { canUse, capOf, durabilityOf, effectText, maxDurability, usableWalking, type Equipment } from './inventory';
+import { CRAFT_MATERIALS } from './crafting';
+import { BUILD_MATERIALS } from './shelter';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId, type Wear } from './items';
 import { BATTERY_ITEM, torchPercent, type Torch } from './flashlight';
 import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
@@ -27,11 +29,14 @@ const CATEGORY_ICON: Record<ItemCategory, typeof CubeIcon> = {
   food: BowlFoodIcon, drink: DropIcon, medical: FirstAidKitIcon, weapon: HammerIcon, ammo: CubeIcon, armor: TShirtIcon, material: CubeIcon, tool: WrenchIcon, special: KeyIcon,
 };
 
+/** 작업대에서 만든 구조물 한 벌(17단계)의 그림. 건설 창의 그림과 같다. */
+export const KIT_ICON: Partial<Record<ItemId, typeof CubeIcon>> = { nailWall: HashIcon, spikeWall: AsteriskIcon, canLine: BellRingingIcon };
+
 /** 아이템 칸의 그림: 무기·탄약은 실루엣 그림(weaponIcons), 나머지는 분류 기호. */
 export function ItemIcon({ item, size = 22 }: { item: ItemId; size?: number }) {
   const info = itemInfo(item);
   if (info.equip?.weapon || info.equip?.gun || info.ammoFor) return <WeaponIcon item={item} size={size} />;
-  const Icon = info.torch ? FlashlightIcon : item === BATTERY_ITEM ? BatteryHighIcon : CATEGORY_ICON[info.category];
+  const Icon = info.torch ? FlashlightIcon : item === BATTERY_ITEM ? BatteryHighIcon : KIT_ICON[item] ?? CATEGORY_ICON[info.category];
   return <Icon size={size} weight="duotone" aria-hidden="true" />;
 }
 
@@ -39,7 +44,8 @@ export function ItemIcon({ item, size = 22 }: { item: ItemId; size?: number }) {
 export function wearText(item: ItemId, w: Wear): string {
   const max = maxDurability(item), gun = itemInfo(item).equip?.gun;
   const parts: string[] = [];
-  if (max) parts.push(`내구도 ${durabilityOf(item, w)}/${max}`);
+  // 고쳐 쓴 무기(17단계)는 줄어든 최대치와 새것의 값을 함께 적는다.
+  if (max) parts.push(`내구도 ${durabilityOf(item, w)}/${capOf(item, w)}${capOf(item, w) < max ? ` (새것 ${max})` : ''}`);
   if (gun) parts.push(`탄창 ${w.mag ?? 0}/${GUNS[gun].mag}`);
   return parts.join(' · ');
 }
@@ -52,6 +58,15 @@ function WearBar({ item, w }: { item: ItemId; w: Wear }) {
   return <i className="dz-wear" data-low={k <= 0.25 || undefined} style={{ transform: `scaleX(${k})` }} aria-hidden="true" />;
 }
 const RARITY_LABEL = { common: '흔함', uncommon: '드묾', rare: '귀함' } as const;
+
+/** 바로 쓰지 않는 재료·도구가 어디에 쓰이는지. */
+function materialHint(item: ItemId): string {
+  if (itemInfo(item).kit) return '쉘터 마당에서 건설 모드를 열어 세운다.';
+  const build = BUILD_MATERIALS.includes(item), craft = CRAFT_MATERIALS.has(item);
+  if (build) return `쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.${craft ? ' 작업대에서도 쓴다.' : ''}`;
+  if (craft) return '쉘터 작업대에서 쓰는 재료다.';
+  return itemInfo(item).category === 'material' ? '차에 쓰는 물건이다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.';
+}
 
 /** 받침에 따라 '은'·'는'을 붙인다(을/를과 같은 규칙). */
 const topic = (word: string) => `${word}${objectParticle(word) === '을' ? '은' : '는'}`;
@@ -156,7 +171,7 @@ export function BagDialog({ bag, equipment, player, quick, torch, actions, onClo
                 : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
                 : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
-                : info.later ? `아직 쓸 데가 없다${info.keep ? ' · 버릴 수는 없다' : ' · 쉘터 창고에 모아 둘 수 있다'}.` : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}
+                : info.later ? `아직 쓸 데가 없다${info.keep ? ' · 버릴 수는 없다' : ' · 쉘터 창고에 모아 둘 수 있다'}.` : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : materialHint(item)}
             </p>
           </>
         ) : <p>{pick.kind === 'equip' ? `${SLOT_LABEL[pick.which]} 칸이 비었다. 가방에서 장착할 것을 골라 보자.` : used ? '빈 칸이다.' : '아직 빈 가방이에요. 호박색 표식이 뜬 곳에 다가가 F를 눌러 뒤져 보세요.'}</p>}

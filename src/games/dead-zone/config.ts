@@ -161,6 +161,10 @@ export const NOISE = {
   /** 도난 경보(16단계): 경적과 같은 크기로 every초마다 seconds초 동안 울린다. */
   carAlarm: { radius: 42, strength: 5, every: 1, seconds: 7 },
   carForce: { radius: 14, strength: 2.5, every: 0.5 },
+  /** 작업대의 망치질(17단계): 뒤지기보다 멀리, 문을 부수는 것보다 가까이 들린다. */
+  craft: { radius: 10, strength: 1.6, every: 0.8 },
+  /** 깡통 경보 줄(17단계): 가까운 좀비가 살피러 온다. 놀라 달려올 만큼(ALARM) 세지는 않다. */
+  cans: { radius: 13, strength: 2.2 },
   // 다듬기: 비명 감염자의 비명. 총소리만큼 세서 가까이(반지름의 절반 남짓) 있던 좀비는 소리 난 곳으로 달려온다.
   scream: { radius: 26, strength: 4.2 },
   /** 소리가 남아 있는 시간(초). 그동안 범위 안에 든 좀비가 듣는다. */
@@ -271,7 +275,15 @@ export const BUILD = {
   /** 감시탑 위에서 위협을 보는 반지름(m)과, 미니맵·카메라를 넓히는 배율. */
   watchRadius: 46,
   watchZoom: 1.35,
+  /** 깡통 경보 줄(17단계): 한 번 울린 좀비는 이만큼(m) 떨어져야 다시 울린다(줄 곁을 서성이며 끊어 먹지 않게). */
+  tripRearm: 6,
 } as const;
+
+/**
+ * 무기 수리(17단계). 고치면 가득 차지만, 고칠 때마다 최대 내구도가 새것의 capStep만큼 줄고, 새것의 minCap 밑으로는
+ * 더 고칠 수 없다(다섯 번). 새 무기를 찾을 이유를 남긴다.
+ */
+export const WEAPON_REPAIR = { capStep: 0.1, minCap: 0.5 } as const;
 
 /**
  * 게임 시계(7단계). 시각은 1일차 0시부터 센 게임 분(分)이다. 현실 시계와 상관없이 게임이 돌아갈 때만 흐른다

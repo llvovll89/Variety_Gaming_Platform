@@ -86,6 +86,19 @@ const RECIPES = {
     { f: 82, to: 40, dur: 0.5, type: 'sawtooth', gain: 0.09 },
     { kind: 'noise', dur: 0.55, at: 0.22, filter: 'lowpass', freq: 420, sweepTo: 120, gain: 0.28, attack: 0.03 },
   ],
+  /** 깡통 경보 줄(17단계): 빈 깡통이 서로 부딪는 소리. */
+  cans: [
+    { f: 1850, to: 1500, dur: 0.07, type: 'square', gain: 0.045 },
+    { f: 2480, to: 2100, dur: 0.06, at: 0.07, type: 'square', gain: 0.045 },
+    { f: 1620, to: 1380, dur: 0.08, at: 0.15, type: 'square', gain: 0.04 },
+    { f: 2250, to: 1900, dur: 0.06, at: 0.25, type: 'square', gain: 0.035 },
+    { kind: 'noise', dur: 0.4, filter: 'bandpass', freq: 3600, sweepTo: 2400, gain: 0.1 },
+  ],
+  cansFar: [
+    { f: 1850, to: 1500, dur: 0.07, type: 'square', gain: 0.018 },
+    { f: 2480, to: 2100, dur: 0.06, at: 0.08, type: 'square', gain: 0.018 },
+    { kind: 'noise', dur: 0.3, filter: 'bandpass', freq: 3000, sweepTo: 2200, gain: 0.035 },
+  ],
   /** 지었다·고쳤다: 망치질 세 번. */
   build: [
     { f: 420, to: 260, dur: 0.05, type: 'square', gain: 0.06 },
