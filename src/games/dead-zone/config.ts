@@ -158,6 +158,8 @@ export const NOISE = {
   rev: { radius: 30, strength: 3.5, every: 0.3 },
   crash: { radius: 30, strength: 4.5 },
   horn: { radius: 42, strength: 5 },
+  /** 도난 경보(16단계): 경적과 같은 크기로 every초마다 seconds초 동안 울린다. */
+  carAlarm: { radius: 42, strength: 5, every: 1, seconds: 7 },
   carForce: { radius: 14, strength: 2.5, every: 0.5 },
   // 다듬기: 비명 감염자의 비명. 총소리만큼 세서 가까이(반지름의 절반 남짓) 있던 좀비는 소리 난 곳으로 달려온다.
   scream: { radius: 26, strength: 4.2 },

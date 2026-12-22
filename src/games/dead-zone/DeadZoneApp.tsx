@@ -1244,6 +1244,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let raf = 0, previous = 0, hudTime = 0, perfTime = 0;
     let last: Hud | null = null, lastPrompt = '';
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
+    let safeSeen: { it: Interior | null; safe: boolean } = { it: null, safe: false };
     let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false, screamT = 0;
     /**
      * 8단계: 지금 맞힌 것이 총알인가(총은 맞힐 때 세상을 멈추지 않는다. 이어 쏘면 끊겨 보인다), 근접 무기의 맞는 소리,
@@ -1845,6 +1846,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               hev.length = 0;
               ind.enter(tr.it.def.id, p, light.dark, hev);
               scene.setInterior(tr.it.def);
+              const place = tr.it.def.place;
+              // 16단계: 구역의 새 장소는 지역처럼 위험도와 한 줄 안내를 띄운다.
+              if (first && place) {
+                showToastRef.current(`새 장소 · 위험 ${place.riskLabel}`, tr.it.def.name);
+                pushFeed(place.intro, place.risk >= 4 ? 'danger' : 'warn');
+              }
               pushFeed(`${tr.it.def.name}에 들어왔다${first && light.dark > 0.5 ? ' · 밤이라 안이 더 어둡다' : ''}`, 'info');
             } else {
               ind.exit(p);
@@ -1945,6 +1952,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
         if (exp.search && searchT <= 0) { H.noise.emit('search', p.x, p.z); searchT = NOISE.search.every; }
 
+        // 16단계: 경보가 걸린 것에 처음 손댔다. 울리는 동안 건물 안과 문 앞 바깥에 경적만큼 들린다(나가도 이어 울린다).
+        const touching = exp.search?.loot;
+        if (inside && touching?.alarm && exp.status(touching.id) === 'closed' && inside.trip(touching)) pushFeed('도난 경보가 울린다 · 안팎의 좀비가 몰려온다', 'danger');
+        for (const it of run.current.indoors.list.values()) {
+          const at = it.def.door.stand;
+          if (it.ring(sim, horde, inside === it) && (inside === it || (!inside && Math.hypot(at.x - p.x, at.z - p.z) <= HEAR_FAR))) sound.play('horn');
+        }
         const ev = p.dead ? null : exp.tick(sim, p.x, p.z, moving);
         if (ev) onEvent(ev);
 
@@ -1965,6 +1979,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           for (const e of hevOut) if (e.type === 'removed') scene.clearCorpse(e.z.id);
           for (const e of indEv) onIndoor(e);
         }
+        // 16단계: 건물 안의 마지막 좀비가 쓰러졌다(실내 좀비는 다시 나지 않는다).
+        const safeNow = inside?.safe ? inside : null;
+        if (safeNow && safeSeen.it === safeNow && !safeSeen.safe) { pushFeed(`${safeNow.def.name}: 남은 좀비가 없다 · 지도에 안전으로 적었다`, 'info'); markDirty(); }
+        safeSeen = { it: inside, safe: !!safeNow };
         const shelter = run.current.shelter;
         if (build.current.on) buildFrame(p, aim, sim);
 
@@ -2200,7 +2218,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const d = t.door, k = d.def.key;
         const action: PromptAction = t.action === 'open' ? 'doorOpen' : t.action === 'close' ? 'doorClose' : t.action;
         const detail = t.action === 'locked' && k ? `${ITEMS[k].name} 필요` : t.action === 'unlock' && k ? `${ITEMS[k].name} 사용`
-          : t.action === 'force' ? '근접 무기 · 소리가 크다' : t.action === 'enter' ? (d.state === 'broken' ? '문이 부서져 있다' : !t.it.populated && light.dark > 0.5 ? '밤이라 안이 더 위험하다' : undefined)
+          : t.action === 'force' ? '근접 무기 · 소리가 크다' : t.action === 'enter' ? (d.state === 'broken' ? '문이 부서져 있다' : t.it.safe ? '정리한 곳 · 안에 좀비가 없다' : !t.it.populated && light.dark > 0.5 ? '밤이라 안이 더 위험하다' : !t.it.populated && t.it.def.place ? `위험 ${t.it.def.place.riskLabel} · ${t.it.def.place.reward}` : undefined)
           : t.action === 'exit' ? '바깥으로' : undefined;
         return { name: t.outside ? `${t.it.def.name} · ${d.def.name}` : d.def.name, action, busy: false, detail };
       };
@@ -2215,7 +2233,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const cwCar = cw?.car ? run.current.vehicles.find(x => x.id === cw.car) ?? null : null;
       const key = cw ? `cw:${cw.car}:${cw.kind}:${cw.n}` : dw ? `dw:${dw.building}:${dw.door}:${dw.kind}` : using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
         : p.perch && !p.dead && live.current ? 'perch' : bed ? `bed:${fatigueLevel(p.fatigue)}:${Math.ceil(p.fatigue / 5)}` : st ? `s:${st.s.id}:${st.action}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
-        : door ? `d:${door.it.def.id}:${door.door.def.id}:${door.action}:${door.door.state}:${door.it.populated}:${light.dark > 0.5}`
+        : door ? `d:${door.it.def.id}:${door.door.def.id}:${door.action}:${door.door.state}:${door.it.populated}:${door.it.safe}:${light.dark > 0.5}`
         : carT ? `c:${carT.v.id}:${carAction(carT.v, exp.bag, run.current.eq.weapon)}:${Math.round(carT.v.fuel)}:${Math.round(carT.v.dur)}`
         : pumpT ? `p:${pumpT.id}:${Math.round(pumpT.fuel)}:${countItem(exp.bag, 'emptyCan')}`
         : target ? `t:${target.loot.id}:${target.action}` : '';
@@ -2961,12 +2979,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
               else {
                 // 11단계: 찾은 차와 탄 차도 그린다.
-                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)) };
+                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)) };
                 if (mapZoom === 'near') r.painter?.draw(ctx, size, dpr, p, MAP.nearRadius, p, true, extras);
                 else r.painter?.draw(ctx, size, dpr, { x: 0, z: 0 }, (WORLD_HALF + 4) * Math.SQRT2, p, true, extras);
               }
             }}
-              visited={visitedList} regions={regionList} searched={searched} total={SEARCHABLE_ALL}
+              visited={visitedList} regions={regionList} entered={run.current.indoors.entered().map(it => it.def.id)} safe={run.current.indoors.entered().filter(it => it.safe).map(it => it.def.id)} searched={searched} total={SEARCHABLE_ALL}
               zoom={run.current.indoors.active ? null : mapZoom} onZoom={setMapZoom} onClose={() => setPanel(null)} />
           )}
           {panel === 'note' && note && <NoteDialog note={note} onClose={() => setPanel(null)} />}

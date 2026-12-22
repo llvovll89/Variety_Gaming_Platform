@@ -42,7 +42,9 @@ export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'stor
   // 14단계 북부 주거 외곽: 학교 급식실(먹을 것), 검문소에 남은 상자(식량·건전지, 가끔 권총탄). 귀한 것은 넣지 않는다.
   | 'schoolFood' | 'checkpoint'
   // 14단계 추락한 헬기: 월드에 한 곳뿐인 의무병 가방. 위험 4 미만 자리 가운데 여기에만 귀한 의료품을 둔다(설계 ③-1).
-  | 'heliMedic';
+  | 'heliMedic'
+  // 16단계 새 장소. 정비소(부품 창고·정비 공간), 물류 창고(선반·대량 자재), 학교(교실·양호실·급식 창고). 위험 3~4라 귀한 것은 넣지 않는다.
+  | 'shopParts' | 'shopBay' | 'depotRack' | 'depotStock' | 'schoolClass' | 'schoolNurse' | 'schoolStock';
 
 export interface Note { title: string; body: string }
 
@@ -70,6 +72,8 @@ export interface Lootable {
   note?: Note;
   /** 차 트렁크·뒷문: 그 차의 색 번호(PALETTE.car). 열린 문짝을 차와 같은 색으로 칠한다. */
   paint?: number;
+  /** 도난 경보가 걸려 있다(16단계): 처음 손대면 경적이 이어 울려 건물 안팎의 좀비를 부른다(indoor.ts의 ring). */
+  alarm?: boolean;
   /** 좀비가 떨어뜨린 것. 뒤진 곳 수에 세지 않고, 다 주우면 사라진다. */
   drop?: boolean;
   /** 플레이어가 가방에서 버린 더미(4단계). 손 닿는 곳을 고를 때 다른 것보다 뒤로 미룬다. */
@@ -172,6 +176,14 @@ export const TABLES: Record<TableId, Table> = {
   schoolFood: { rolls: [2, 3], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 2] }, { item: 'knife', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 1, n: [1, 2] }] },
   checkpoint: { rolls: [2, 3], entries: [{ item: 'ration', weight: 3, n: [1, 1] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 1, n: [4, 8] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
   heliMedic: { rolls: [2, 3], entries: [{ item: 'medkit', weight: 2, n: [1, 1] }, { item: 'surgicalKit', weight: 1, n: [1, 1] }, { item: 'adrenaline', weight: 1, n: [1, 1] }, { item: 'saline', weight: 3, n: [1, 2] }, { item: 'painkillers', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 3, n: [1, 2] }] },
+  // ── 16단계. 타이어·범퍼 철판·호스는 정비소에만, 못·경첩은 물류 창고에만 나온다(시험이 확인한다).
+  shopParts: { rolls: [2, 3], entries: [{ item: 'tire', weight: 3, n: [1, 1] }, { item: 'bumper', weight: 3, n: [1, 1] }, { item: 'hose', weight: 3, n: [1, 1] }, { item: 'parts', weight: 3, n: [1, 3] }, { item: 'carBattery', weight: 2, n: [1, 1] }, { item: 'tape', weight: 1, n: [1, 2] }] },
+  shopBay: { rolls: [2, 3], entries: [{ item: 'parts', weight: 4, n: [1, 3] }, { item: 'scrap', weight: 3, n: [2, 4] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'hose', weight: 1, n: [1, 1] }, { item: 'carBattery', weight: 1, n: [1, 1] }, { item: 'emptyCan', weight: 1, n: [1, 1] }] },
+  depotRack: { rolls: [2, 3], entries: [{ item: 'nails', weight: 4, n: [1, 2] }, { item: 'hinge', weight: 3, n: [1, 2] }, { item: 'parts', weight: 2, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 2] }, { item: 'planks', weight: 2, n: [2, 3] }, { item: 'cloth', weight: 1, n: [1, 3] }] },
+  depotStock: { rolls: [2, 3], entries: [{ item: 'planks', weight: 4, n: [3, 5] }, { item: 'scrap', weight: 4, n: [3, 5] }, { item: 'nails', weight: 2, n: [1, 2] }, { item: 'hinge', weight: 1, n: [1, 1] }] },
+  schoolClass: { rolls: [1, 2], entries: [{ item: 'cloth', weight: 3, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'bat', weight: 1, n: [1, 1] }] },
+  schoolNurse: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 4, n: [1, 3] }, { item: 'antiseptic', weight: 3, n: [1, 2] }, { item: 'painkillers', weight: 3, n: [1, 2] }, { item: 'saline', weight: 2, n: [1, 1] }] },
+  schoolStock: { rolls: [2, 3], entries: [{ item: 'canned', weight: 4, n: [2, 4] }, { item: 'water', weight: 4, n: [2, 4] }, { item: 'crackers', weight: 3, n: [2, 3] }, { item: 'ration', weight: 1, n: [1, 1] }] },
   armored: { rolls: [1, 1], entries: [{ item: 'ammo9', weight: 3, n: [3, 6] }, { item: 'ammo556', weight: 2, n: [4, 8] }, { item: 'shells', weight: 2, n: [2, 4] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'policeVest', weight: 1, n: [1, 1] }] },
 };
 

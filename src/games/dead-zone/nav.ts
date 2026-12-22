@@ -15,7 +15,7 @@ import type { Solid, SolidKind } from './world';
  * (총알도 여기서 멈춘다, sightReach).
  */
 const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 'tower', 'bus', 'van', 'wall', 'dumpster', 'shop', 'warehouse', 'office',
-  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'truck', 'container', 'booth', 'tank',
+  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'truck', 'container', 'booth', 'tank',
   // 14단계: 붉은 헛간(풍차·크레인은 철골이라 시야를 막지 않는다), 물류 창고, 사일로, 화차, 고가 교각·상판
   'barn', 'depot', 'silo', 'boxcar', 'overpass',
   // 서부 숲 외곽: 교회 본당·첨탑(묘비는 낮아 막지 않는다)

@@ -69,8 +69,8 @@ function walkable(it, margin = 0) {
 /** 걸어 닿는 칸 중 거기서 손이 닿는 곳이 있는가(거리, 그리고 벽·가구·닫힌 문 너머가 아닌지). */
 const reachable = (cells, l, it) => cells.some(c => boxDist(c.x, c.z, l) <= G.INTERACT.reach - 0.02 && (!it || it.canReach(c.x, c.z, l)));
 
-test('들어갈 수 있는 건물은 동네 다섯 채와 새 지역 일곱 채, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
-  assert.deepEqual([...G.BUILDING_IDS].sort(), ['barracks', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'office', 'pharmacy', 'police', 'store', 'warehouse']);
+test('들어갈 수 있는 건물은 동네 다섯 채·지역 일곱 채·구역 세 채, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
+  assert.deepEqual([...G.BUILDING_IDS].sort(), ['autoshop', 'barracks', 'depot', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'office', 'pharmacy', 'police', 'school', 'store', 'warehouse']);
   for (const b of G.BUILDINGS) {
     assert.equal(b.doors.filter(d => d.entrance).length, 1, `${b.id}: 출입문은 하나`);
     // 실내는 바깥 세상 밖(카메라 먼 평면 220m 너머가 아니어도 서로 겹치지 않고, 동네 가장자리 바깥).
@@ -96,7 +96,7 @@ test('바깥 출입문: 문 앞 자리는 비어 있고, 문 앞에서만 닿으
     // 건물 벽 바로 안쪽(북쪽)에서는 닿지 않는다.
     assert.equal(G.exteriorDoorAt(b.door.x, b.door.z - 0.4, G.INDOOR.reach), null, `${b.id}: 벽 너머`);
     // 출입문 앞에 그 건물(바깥 모양)이 서 있다.
-    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab'].includes(o.kind)
+    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school'].includes(o.kind)
       && Math.abs(o.x - b.door.x) <= (o.w ?? 0) / 2 + 0.01 && Math.abs(b.door.z - (o.z + (o.d ?? 0) / 2)) < 0.1);
     assert.ok(solid, `${b.id}: 문이 건물 남쪽 벽에 붙어 있다`);
   }
@@ -207,7 +207,8 @@ test('열쇠 사슬: 동네를 돌며 얻은 열쇠로 모든 건물·방의 뒤
   assert.deepEqual(missing, [], '손이 닿지 않는 뒤질 곳이 없다');
   // 열쇠로 여는 문이 모두 열린다(집 주방 서랍 → 안방 협탁 → 편의점 창고 → 사물함 → 소장실, 약국 열쇠는 사무실 안내 데스크).
   // 10단계: 경찰서 유치장 → 무기고, 병원 약제실, 마트 창고, 군 지휘실 → 무기고, 연구시설 통제실·보관실(카드는 군 지휘실).
-  assert.deepEqual([...order].sort(), ['bar-arms', 'bar-command', 'hosp-pharm', 'house-bed', 'lab-control', 'lab-vault', 'mart-stock', 'office-boss', 'pharm-front', 'police-armory', 'police-cell2', 'store-stock']);
+  // 16단계: 정비소 부품 창고(열쇠는 경보 차 트렁크), 학교 급식 창고(열쇠는 교무실 책상).
+  assert.deepEqual([...order].sort(), ['bar-arms', 'bar-command', 'hosp-pharm', 'house-bed', 'lab-control', 'lab-vault', 'mart-stock', 'office-boss', 'pharm-front', 'police-armory', 'police-cell2', 'school-pantry', 'shop-parts', 'store-stock']);
   assert.ok(order.indexOf('house-bed') < order.indexOf('store-stock') && order.indexOf('store-stock') < order.indexOf('office-boss'));
   assert.ok(order.indexOf('police-cell2') < order.indexOf('police-armory'), '유치장 2호의 짐가방에서 무기고 열쇠');
   assert.ok(order.indexOf('bar-command') < order.indexOf('bar-arms') && order.indexOf('bar-command') < order.indexOf('lab-vault'), '지휘실 책상에서 무기고 열쇠와 연구소 출입 카드');

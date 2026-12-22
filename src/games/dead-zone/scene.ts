@@ -331,7 +331,7 @@ export class DeadZoneScene {
     switch (s.kind) {
       case 'house': case 'shelter': house(g, tx, s, s.kind === 'shelter', enterable(s)); break;
       // 10단계 지역 건물과 소품(art/regionArt.ts)
-      case 'garage': case 'lodge': case 'market': case 'police': case 'hospital': case 'barracks': case 'lab': regionBuilding(g, tx, s); break;
+      case 'garage': case 'lodge': case 'market': case 'police': case 'hospital': case 'barracks': case 'lab': case 'autoshop': regionBuilding(g, tx, s); break;
       case 'pump': pump(g, tx, s); break;
       case 'tank': tank(g, s); break;
       case 'sign': signpost(g, tx, s); break;

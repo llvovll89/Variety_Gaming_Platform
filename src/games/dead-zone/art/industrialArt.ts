@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Track } from '../districtWorld';
 import type { Solid } from '../world';
-import type { BuildingTextures } from './buildings';
+import { doorway, type BuildingTextures } from './buildings';
 import type { Chunks } from './chunks';
 import { box, cylinder, mat, mergeStatic, prism } from './kit';
 
@@ -29,9 +29,11 @@ export function strut(g: T.Object3D, a: T.Vector3, b: T.Vector3, t: number, m: T
 const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
 
 /**
- * 물류 창고(들어갈 수 없다, 실내는 16단계): 바랜 청회색 골강판 벽, 아래 시멘트 띠, 낮은 박공지붕(용마루는 x 방향),
+ * 물류 창고(16단계부터 남쪽 문으로 들어간다): 바랜 청회색 골강판 벽, 아래 시멘트 띠, 낮은 박공지붕(용마루는 x 방향),
  * 문 쪽 벽(rot: 동 +x / 서 −x)에 셔터 둘과 쪽문 자리(문짝은 뒤질 곳 그림), 낮은 하역 턱, 노란 띠.
+ * 남쪽 벽에는 드나드는 문의 문간을 낸다(문짝은 art/interior.ts의 ExteriorDoors, 자리는 DEPOT_DOOR_X).
  */
+export const DEPOT_DOOR_X = 1;
 export function depot(g: T.Group, tx: BuildingTextures, s: Solid) {
   const w = s.w ?? 20, d = s.d ?? 14, top = s.h ?? 7, wallH = top - 1.6;
   const side = (s.rot ?? Math.PI / 2) >= 0 ? 1 : -1;
@@ -66,6 +68,11 @@ export function depot(g: T.Group, tx: BuildingTextures, s: Solid) {
   box(g, 0.08, 2.2, 1.1, fx, 1.35, d * 0.37, dark, false);
   box(g, 0.1, 0.35, d * 0.9, fx + side * 0.04, wallH - 0.1, 0, mat('#c9a23a', { roughness: 0.7 }), false);
   box(g, 1.2, 0.35, d * 0.7, side * (w / 2 + 0.6), 0.175, -d * 0.12, conc);
+  // 남쪽 문간: 밑동 띠보다 앞에 틀을 세우고, 디딤판과 문 위 갓등을 둔다.
+  const u = new T.Group(); u.position.set(DEPOT_DOOR_X, 0.25, d / 2 + 0.03); g.add(u);
+  doorway(u, 1.3, 2.25, '#3f4648', true);
+  box(u, 0.5, 0.14, 0.3, 0, 2.62, 0.18, dark, false);
+  box(g, 2.2, 0.2, 0.7, DEPOT_DOOR_X, 0.1, d / 2 + 0.4, conc);
 }
 
 /**

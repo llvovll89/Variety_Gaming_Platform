@@ -15,6 +15,7 @@ import type { Note } from './loot';
 import { savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
 import { REGIONS, type RegionId } from './regions';
+import { PLACES, type BuildingId } from './interiors';
 import { RISK_COLOR } from './minimap';
 
 /**
@@ -155,7 +156,7 @@ export function BagDialog({ bag, equipment, player, quick, torch, actions, onClo
                 : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
                 : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
-                : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}
+                : info.later ? `아직 쓸 데가 없다${info.keep ? ' · 버릴 수는 없다' : ' · 쉘터 창고에 모아 둘 수 있다'}.` : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}
             </p>
           </>
         ) : <p>{pick.kind === 'equip' ? `${SLOT_LABEL[pick.which]} 칸이 비었다. 가방에서 장착할 것을 골라 보자.` : used ? '빈 칸이다.' : '아직 빈 가방이에요. 호박색 표식이 뜬 곳에 다가가 F를 눌러 뒤져 보세요.'}</p>}
@@ -300,8 +301,10 @@ export type MapZoom = 'near' | 'all';
  * 전체 지도: 밝힌 땅, 뒤질 곳(남은 곳·비운 곳), 지역(이름·위험도·가 봤는지), 둘러본 구역 목록.
  * 10단계: 넓어진 월드라 "둘레"(내 둘레 70m)와 "전체"를 고른다. 건물 안이면 고르는 단추를 감춘다(평면도 하나뿐).
  */
-export function MapDialog({ draw, visited, regions, searched, total, zoom, onZoom, onClose }: {
+export function MapDialog({ draw, visited, regions, entered, safe, searched, total, zoom, onZoom, onClose }: {
   draw: (ctx: CanvasRenderingContext2D, size: number, dpr: number) => void; visited: string[]; regions: readonly RegionId[];
+  /** 들어가 본 건물과 그중 정리한 건물(16단계). */
+  entered: readonly BuildingId[]; safe: readonly BuildingId[];
   searched: number; total: number; zoom: MapZoom | null; onZoom: (z: MapZoom) => void; onClose: () => void;
 }) {
   const titleId = useId();
@@ -341,12 +344,23 @@ export function MapDialog({ draw, visited, regions, searched, total, zoom, onZoo
           <ul className="dz-regions">
             {REGIONS.map(r => (
               <li key={r.id} data-seen={regions.includes(r.id) ? '' : undefined}>
-                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}</span>
-                <span className="dz-risk" aria-label={`위험 ${r.riskLabel}`} style={{ '--risk': RISK_COLOR[r.risk - 1] } as CSSProperties}>
-                  {[1, 2, 3, 4, 5].map(i => <i key={i} data-on={i <= r.risk ? '' : undefined} />)}
-                </span>
+                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(r.building) && <em className="dz-safe">안전</em>}</span>
+                <RiskBars info={r} />
               </li>
             ))}
+          </ul>
+          <h3>장소 <small>{PLACES.filter(b => entered.includes(b.id)).length} / {PLACES.length}</small></h3>
+          <ul className="dz-regions">
+            {PLACES.map(b => {
+              const seen = entered.includes(b.id);
+              return (
+                <li key={b.id} data-seen={seen ? '' : undefined}>
+                  <span className="dz-region-name">{seen && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{b.name}{seen && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(b.id) && <em className="dz-safe">안전</em>}</span>
+                  <RiskBars info={b.place} />
+                  <small className="dz-place-reward">{b.place.reward}</small>
+                </li>
+              );
+            })}
           </ul>
           <h3>둘러본 구역 <small>{visited.length} / {EXPLORE_ZONES.length}</small></h3>
           <ul className="dz-zones">
@@ -357,6 +371,15 @@ export function MapDialog({ draw, visited, regions, searched, total, zoom, onZoo
       </div>
       <div className="dz-dialog-actions"><button type="button" className="dz-secondary" onClick={onClose} data-kit-autofocus="">닫기 (M)</button></div>
     </GameDialog>
+  );
+}
+
+/** 위험도 막대 다섯 칸(지역·장소 목록). */
+function RiskBars({ info }: { info: { risk: number; riskLabel: string } }) {
+  return (
+    <span className="dz-risk" role="img" aria-label={`위험 ${info.riskLabel}`} style={{ '--risk': RISK_COLOR[info.risk - 1] } as CSSProperties}>
+      {[1, 2, 3, 4, 5].map(i => <i key={i} data-on={i <= info.risk ? '' : undefined} />)}
+    </span>
   );
 }
 

@@ -56,6 +56,8 @@ export interface ItemInfo {
   fuel?: number;
   /** 켜고 끄는 등(15단계, flashlight.ts). 퀵슬롯에 올릴 수 있다. */
   torch?: boolean;
+  /** 쓰는 규칙이 아직 없다(16단계에 먼저 나온다). 가방에서 다른 재료처럼 안내하지 않는다. 쓰임이 생기면 지운다. */
+  later?: boolean;
 }
 
 export const ITEMS = {
@@ -117,6 +119,15 @@ export const ITEMS = {
   carBattery: { name: '자동차 배터리', category: 'material', rarity: 'uncommon', stack: 1, desc: '아직 힘이 남은 12V 자동차 배터리. 방전된 차에 갈아 끼우면 시동이 걸린다. 렌치가 있어야 한다.' },
   patrolKey: { name: '순찰차 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '경찰서 로고가 찍힌 차 열쇠. 경찰서 앞 주차장의 순찰 SUV 것이다.', keep: true },
   truckKey: { name: '군용 픽업 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '군번 줄에 매단 차 열쇠. 군사시설 연병장의 픽업트럭 것이다.', keep: true },
+  // ── 16단계: 새 장소에서만 나오는 것. 쓰는 규칙은 뒤 단계(17 제작·업그레이드, 19 차 개조, 20 가방 확장)에서 붙으므로 설명에 적어 둔다.
+  tire: { name: '타이어', category: 'material', rarity: 'uncommon', stack: 2, desc: '트레드가 살아 있는 새 타이어. 아직은 끼울 방법이 없다. 차 개조가 생기면 쓴다.', later: true },
+  bumper: { name: '범퍼 철판', category: 'material', rarity: 'uncommon', stack: 2, desc: '볼트 구멍을 뚫어 둔 두꺼운 철판. 아직은 달 방법이 없다. 차 앞을 덧대는 개조에 쓴다.', later: true },
+  hose: { name: '호스', category: 'material', rarity: 'uncommon', stack: 3, desc: '기름에 삭지 않는 고무호스. 아직은 쓸 데가 없다. 버려진 차에서 연료를 뺄 때 쓴다.', later: true },
+  nails: { name: '못 상자', category: 'material', rarity: 'uncommon', stack: 5, desc: '녹슬지 않은 못이 가득한 상자. 아직은 쓸 데가 없다. 쉘터 구조물을 더 튼튼하게 고칠 때 쓴다.', later: true },
+  hinge: { name: '경첩', category: 'material', rarity: 'uncommon', stack: 5, desc: '무거운 문을 버티는 철제 경첩. 아직은 쓸 데가 없다. 쉘터의 새 시설을 지을 때 쓴다.', later: true },
+  hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 아직은 옮겨 담을 수 없다. 가방 칸을 넓힐 때 쓴다.', later: true, keep: true },
+  partsKey: { name: '부품 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '기름때 묻은 열쇠. 동부 산업 지대 자동차 정비소의 부품 창고 것이다.', keep: true },
+  pantryKey: { name: '급식 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"급식 창고"라고 적힌 나무 꼬리표가 달린 열쇠. 북쪽 초등학교 것이다.', keep: true },
 } satisfies Record<string, ItemInfo>;
 
 export type ItemId = keyof typeof ITEMS;

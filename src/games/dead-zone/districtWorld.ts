@@ -1,4 +1,4 @@
-import { EAST_CLEARINGS, EAST_LABELS, EAST_LOOTABLES, EAST_SOLIDS, EAST_STRIPS, EAST_TRACKS, STORY_LOOTABLES as EAST_STORY_LOOTABLES, STORY_SOLIDS as EAST_STORY_SOLIDS, eastDecals } from './districtEast';
+import { AUTOSHOP_SOLIDS, AUTOSHOP_STRIPS, EAST_CLEARINGS, EAST_LABELS, EAST_LOOTABLES, EAST_SOLIDS, EAST_STRIPS, EAST_TRACKS, STORY_LOOTABLES as EAST_STORY_LOOTABLES, STORY_SOLIDS as EAST_STORY_SOLIDS, eastDecals } from './districtEast';
 import { WEST_CLEARINGS, WEST_LABELS, WEST_LOOTABLES, WEST_SOLIDS, WEST_STRIPS, westDecals } from './districtWest';
 import { NORTH_CLEARINGS, NORTH_LABELS, NORTH_LOOTABLES, NORTH_SOLIDS, NORTH_STORY_LOOTABLES, NORTH_STORY_SOLIDS, NORTH_STRIPS, northDecals } from './districtNorth';
 import { HELI_LABELS, HELI_LOOTABLES, HELI_SOLIDS, HELI_STRIPS, heliDecals } from './heliCrash';
@@ -106,8 +106,8 @@ const FARM_CLEARINGS: readonly { x: number; z: number; w: number; d: number }[] 
 // ── 모든 구역을 합친 목록(구역 순서대로).
 
 /** 구역 안의 땅 띠·물체(길가 이야기는 STORY_SOLIDS로 따로). */
-export const DISTRICT_STRIPS: Strip[] = [...FARM_STRIPS, ...EAST_STRIPS, ...WEST_STRIPS, ...NORTH_STRIPS, ...HELI_STRIPS];
-export const DISTRICT_SOLIDS: Solid[] = [...FARM_SOLIDS, ...EAST_SOLIDS, ...WEST_SOLIDS, ...NORTH_SOLIDS];
+export const DISTRICT_STRIPS: Strip[] = [...FARM_STRIPS, ...EAST_STRIPS, ...WEST_STRIPS, ...NORTH_STRIPS, ...HELI_STRIPS, ...AUTOSHOP_STRIPS];
+export const DISTRICT_SOLIDS: Solid[] = [...FARM_SOLIDS, ...EAST_SOLIDS, ...WEST_SOLIDS, ...NORTH_SOLIDS, ...AUTOSHOP_SOLIDS];
 /** 국도의 길가 이야기: 동쪽 국도(정체 구간·무너진 고가), 북쪽 국도(군 검문소), 남쪽 국도 서편 숲(추락한 헬기). */
 export const STORY_SOLIDS: Solid[] = [...EAST_STORY_SOLIDS, ...NORTH_STORY_SOLIDS, ...HELI_SOLIDS];
 export const STORY_LOOTABLES: Lootable[] = [...EAST_STORY_LOOTABLES, ...NORTH_STORY_LOOTABLES, ...HELI_LOOTABLES];

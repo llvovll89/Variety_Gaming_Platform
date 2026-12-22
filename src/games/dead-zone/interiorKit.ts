@@ -1,6 +1,7 @@
 import type { ItemId } from './items';
 import type { Lootable, LootKind, Note, TableId } from './loot';
 import type { DecalKind } from './world';
+import type { ZombieKind } from './zombies';
 
 /**
  * 들어갈 수 있는 건물의 데이터 모양과 짓는 도구(9단계에 만들고 10단계에 interiors.ts에서 떼어 냈다). 동네 다섯 채
@@ -12,7 +13,9 @@ import type { DecalKind } from './world';
 
 export type BuildingId = 'house' | 'pharmacy' | 'store' | 'warehouse' | 'office'
   /** 10단계: 주유소, 캠핑장 관리동, 대형 마트, 경찰서, 병원, 군 본부, 연구시설. */
-  | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab';
+  | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab'
+  /** 16단계: 구역의 자동차 정비소, 물류 창고, 초등학교. */
+  | 'autoshop' | 'depot' | 'school';
 /** 문 종류: 보통 문, 열쇠로 여는 문, 근접 무기로 부술 수 있는 잠긴 문, 안에서 막혀 열 수 없는 문. */
 export type DoorKind = 'normal' | 'locked' | 'breakable' | 'barred';
 /** 문 상태: 열림, 닫힘, 잠김, 부서짐(늘 열려 있다). */
@@ -75,20 +78,28 @@ export type FurnKind =
   // 10단계: 정비소 리프트에 올린 차, 타이어 더미, 대기 의자 줄, 쇼핑 카트 줄, 이층 침대, 병상, 병상 가림막, 이동 침대,
   // 휠체어, 작전 지도 탁자, 무전기 선반, 실험대, 흄 후드, 서버 선반, 제독 샤워 칸.
   | 'carLift' | 'tires' | 'seatRow' | 'carts' | 'bunk' | 'hospBed' | 'curtain' | 'gurney' | 'wheelchair'
-  | 'mapTable' | 'radioRack' | 'labBench' | 'fumeHood' | 'serverRack' | 'decon';
+  | 'mapTable' | 'radioRack' | 'labBench' | 'fumeHood' | 'serverRack' | 'decon'
+  // 16단계: 세워 둔 차(경보 차), 학교 책걸상, 급식실 긴 탁자, 농구대, 대피소 간이침대.
+  | 'parkedCar' | 'schoolDesk' | 'lunchTable' | 'hoop' | 'cot';
 
 /** 가구: 가운데·폭(x)·깊이(z)는 세상 축 그대로, face는 앞이 보는 쪽(0 남, π/2 동). solid가 false면 밟고 지나간다. */
 export interface FurnDef { kind: FurnKind; x: number; z: number; w: number; d: number; face: number; solid?: boolean; v?: number }
 
 /**
  * 처음 들어갈 때 세울 좀비. chance: 나올 확률(없으면 늘), runner: 러너일 확률, armored(10단계): 방호복 감염자일
- * 확률(러너보다 먼저 굴린다), night: 밤에만 더 나온다.
+ * 확률(러너보다 먼저 굴린다), night: 밤에만 더 나온다. kind(16단계): 종류를 못박는다(리프트 밑의 기는 감염자 등).
  */
-export interface ZombieSpot { room: string; x: number; z: number; chance?: number; runner?: number; armored?: number; night?: boolean }
+export interface ZombieSpot { room: string; x: number; z: number; chance?: number; runner?: number; armored?: number; night?: boolean; kind?: ZombieKind }
+
+/** 장소 안내(16단계, 지역 표에 없는 구역의 건물): 위험도, 얻는 것, 처음 들어설 때 한 줄. 지역(regions.ts)과 같은 뜻이다. */
+export interface PlaceInfo { risk: 1 | 2 | 3 | 4 | 5; riskLabel: string; reward: string; intro: string }
 
 export interface BuildingDef {
   id: BuildingId;
   name: string;
+  place?: PlaceInfo;
+  /** 높은 선반(적재 랙과 뒤질 선반)이 눈과 총알을 막는다(16단계 물류 창고). 없으면 가구는 눈을 가리지 않는다. */
+  tallRacks?: boolean;
   /** 실내 원점(세상 좌표)과 크기. */
   ox: number; oz: number; w: number; d: number;
   /** 바깥 출입문: 벽면 가운데(세상 좌표)와, 나올 때 서는 자리. */
@@ -115,7 +126,7 @@ export interface BuildingDef {
    */
   art?: {
     /** 바깥 출입문 문짝(없으면 문턱 0.2m, 출입문 폭, 키 2.2m, 짙은 철색). */
-    exterior?: { y: number; w: number; h: number; color?: string };
+    exterior?: { y: number; w: number; h: number; color?: string; /** 문짝을 벽 안쪽으로 들이는 거리(m, 문 앞에 계단이 있는 학교). */ inset?: number };
     metal?: boolean;
     papers?: number;
     debris?: number;

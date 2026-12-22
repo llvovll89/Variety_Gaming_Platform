@@ -38,7 +38,7 @@ export const DISTRICTS: readonly District[] = [
     id: 'industrial', name: '동부 산업 지대', risk: 3, riskLabel: '중간~높음', reward: '목재·고철·부품',
     intro: '녹슨 컨테이너와 창고가 늘어선 물류 단지. 넓게 트여 무리가 크게 몰린다.',
     // x 57~150, z 9~72: 동쪽 국도(보도 끝 z 7.5) 남쪽부터 군사시설(z 74) 앞까지. 설계 범위(55~150, −5~70)에서 국도·주유소를 뺐다.
-    x: 103.5, z: 40.5, w: 93, d: 63, label: { x: 104, z: 56 }, extraAlive: 2,
+    x: 103.5, z: 40.5, w: 93, d: 63, label: { x: 100, z: 40 }, extraAlive: 2,
   },
   {
     id: 'woodland', name: '서부 숲 외곽', risk: 2, riskLabel: '중간', reward: '식량·식수·의약품',
