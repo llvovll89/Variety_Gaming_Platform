@@ -56,9 +56,8 @@ test('새 장소 셋: 구역 안에 서 있고, 위험도·얻는 것·한 줄 �
 test('장소마다 거기서만 나오는 것이 있고, 위험 5가 아니라 귀한 물건은 열쇠뿐이다', () => {
   const only = { tire: 'autoshop', bumper: 'autoshop', hose: 'autoshop', partsKey: 'autoshop', nails: 'depot', hinge: 'depot', hikingPack: 'school', pantryKey: 'school' };
   for (const [item, at] of Object.entries(only)) assert.deepEqual([...sources(item)], [at], item);
-  // 아직 쓸 데가 없는 것은 설명과 가방 안내(later)가 그렇다고 말한다(20단계에서 쓴다). 못은 17단계, 경첩은 18단계, 타이어·범퍼 철판·호스는 19단계에 쓰임이 생겼다.
-  assert.deepEqual(Object.keys(G.ITEMS).filter(i => G.ITEMS[i].later).sort(), ['hikingPack']);
-  assert.match(G.ITEMS.hikingPack.desc, /아직은/);
+  // 아직 쓸 데가 없는 것(later)은 이제 없다. 못은 17단계, 경첩은 18단계, 타이어·범퍼 철판·호스는 19단계, 등산 배낭은 20단계에 쓰임이 생겼다.
+  assert.deepEqual(Object.keys(G.ITEMS).filter(i => G.ITEMS[i].later), []);
   for (const b of G.PLACES) for (const l of b.loot) {
     const items = [...(l.guaranteed ?? []).map(s => s.item), ...(l.table ? G.TABLES[l.table].entries.map(e => e.item) : [])];
     for (const i of items) assert.ok(!['rare', 'epic', 'legendary'].includes(G.ITEMS[i].rarity) || i.endsWith('Key'), `${l.id}: ${i}`);

@@ -1,8 +1,9 @@
-import { HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
+import { HERD, HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
 import { resolveSolids, type Hull, type Player, type SolidGrid } from './engine';
 import { damageAt, rayHits, type GunSpec } from './guns';
 import type { Stack } from './items';
 import { rollTable } from './loot';
+import { along, roadPoint, type HerdPlan, type March } from './herd';
 import type { NavGrid, Point } from './nav';
 import { districtAt, type DistrictId } from './districts';
 import { regionAt, type RegionId } from './regions';
@@ -180,7 +181,7 @@ export interface StructureHost {
  * 세이브(5단계)에 적는 좀비 한 마리. 살아 있는 것만, 자리·체력·사는 곳만 적는다. 쫓던 중이었어도
  * 이어하면 서 있는 상태로 돌아온다(가까이 있으면 금방 다시 알아챈다). 시체는 적지 않는다.
  */
-export interface SavedZombie { id: number; kind: ZombieKind; x: number; z: number; facing: number; health: number; home: { x: number; z: number; r: number }; raider?: boolean }
+export interface SavedZombie { id: number; kind: ZombieKind; x: number; z: number; facing: number; health: number; home: { x: number; z: number; r: number }; raider?: boolean; march?: March }
 export interface HordeState { kills: number; nextId: number; zombies: SavedZombie[] }
 
 export class Horde {
@@ -307,7 +308,7 @@ export class Horde {
   exportState(): HordeState {
     return {
       kills: this.kills, nextId: this.nextId,
-      zombies: this.alive().map(z => ({ id: z.id, kind: z.kind, x: z.x, z: z.z, facing: z.facing, health: z.health, home: { ...z.home }, ...(z.raider ? { raider: true } : {}) })),
+      zombies: this.alive().map(z => ({ id: z.id, kind: z.kind, x: z.x, z: z.z, facing: z.facing, health: z.health, home: { ...z.home }, ...(z.raider ? { raider: true } : {}), ...(z.march ? { march: { ...z.march } } : {}) })),
     };
   }
 
@@ -324,6 +325,7 @@ export class Horde {
       z.facing = sz.facing;
       z.health = Math.min(sz.health, ZOMBIE_TYPES[sz.kind].health);
       z.raider = !!sz.raider;
+      if (sz.march) z.march = { ...sz.march };
       this.zombies.push(z);
     }
     this.kills = s.kills;
@@ -346,6 +348,7 @@ export class Horde {
     this.at.x = player.x; this.at.z = player.z;
     const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night, torch: this.torch, vehicles: this.vehicles, hull: this.hull };
     for (const z of this.zombies) {
+      if (z.march) this.lead(z);
       const far = Math.hypot(z.x - player.x, z.z - player.z) > HORDE.activeDist;
       z.sleep += dt;
       // 먼 좀비는 몰아서 생각한다. 10단계: 간격을 id마다 0.25~0.33초로 달리 줘서, 수가 늘어도 같은 프레임에
@@ -371,10 +374,10 @@ export class Horde {
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
       const stale = z.state === 'dead' ? z.t > HORDE.corpseTime
-        : this.refills && !z.raider && (z.state === 'idle' || z.state === 'patrol') && Math.hypot(z.x - player.x, z.z - player.z) > HORDE.despawnDist;
+        : this.refills && !z.raider && !z.march && (z.state === 'idle' || z.state === 'patrol') && Math.hypot(z.x - player.x, z.z - player.z) > HORDE.despawnDist;
       if (stale) {
         this.zombies.splice(i, 1); out.push({ type: 'removed', z });
-        if (z.state !== 'dead') this.fastFill++;
+        if (z.state !== 'dead' && !z.passer) this.fastFill++;
       }
     }
     const region = regionAt(player.x, player.z);
@@ -393,7 +396,10 @@ export class Horde {
     // 밤에는 상한이 조금 오른다(7단계).
     // 10단계: 멀어져 치웠거나 새 지역에 들어서 많이 모자라면 빨리 채운다(처치·밤으로 모자란 것은 예전 빠르기).
     // 지점은 여전히 화면 밖(spawnMinDist 밖)이다.
-    const short = this.cap(player.x, player.z) - this.alive().filter(z => !z.raider).length;
+    // 지나가는 무리(20단계)도 습격 무리처럼 따로 센다. 다만 그 무리가 있는 동안은 습격이 올 자리를 남기고 채운다.
+    const living = this.alive();
+    const room = living.some(z => z.march) ? MAX_TOTAL - living.length - this.raidRoom(living) : Infinity;
+    const short = Math.min(this.cap(player.x, player.z) - living.filter(z => !z.raider && !z.march).length, room);
     if (short <= 0) this.fastFill = 0;
     else this.fastFill = Math.min(this.fastFill, short);
     if (this.refills && short > 0) {
@@ -505,6 +511,60 @@ export class Horde {
       made.push(z);
     }
     return made;
+  }
+
+  /** 앞으로 올 습격 무리에게 남겨 둘 자리. */
+  private raidRoom(alive: Zombie[]): number {
+    return Math.max(0, RAID.alive - alive.filter(z => z.raider).length);
+  }
+
+  /**
+   * 무리 이동(20단계): 국도 끝에 감염자 무리를 세운다. 플레이어와 가까운 끝이면 반대쪽에서 나선다. 습격 무리의 자리(RAID.alive)는
+   * 남겨 두고 MAX_TOTAL 안에서만 세운다. 세운 수를 돌려준다.
+   */
+  passBy(plan: Pick<HerdPlan, 'axis' | 'dir' | 'size'>, px: number, pz: number, out: HordeEvent[]): number {
+    const start = (dir: 1 | -1) => roadPoint({ axis: plan.axis, dir, off: 0 }, -HERD.end);
+    const near = (dir: 1 | -1) => { const s = start(dir); return Math.hypot(s.x - px, s.z - pz) < HORDE.spawnMinDist + 12; };
+    const dir = near(plan.dir) ? (plan.dir === 1 ? -1 : 1) : plan.dir;
+    const alive = this.alive(), room = MAX_TOTAL - alive.length - this.raidRoom(alive);
+    let made = 0;
+    for (let i = 0; i < Math.min(plan.size, room); i++) {
+      // 두셋씩 어긋나게 늘어선다.
+      const march: March = { axis: plan.axis, dir, off: ((i % 3) - 1) * HERD.lane + (this.rand() - 0.5) };
+      const at = roadPoint(march, -HERD.end + Math.floor(i / 3) * 2.4 + this.rand()), spot = this.nav.nearestWalkable(at.x, at.z);
+      if (!spot) continue;
+      const z = newZombie(this.nextId++, 'walker', spot.x, spot.z, { x: spot.x, z: spot.z, r: 5 }, this.rand);
+      z.march = march;
+      this.zombies.push(z);
+      out.push({ type: 'spawned', z });
+      made++;
+    }
+    return made;
+  }
+
+  /**
+   * 지나가는 무리 하나를 이끈다: 할 일이 없거나 이어 준 목표에 다 와 가면 조금 앞의 길을 새 목표로 준다. 쫓거나 소리를 살피는 동안은
+   * 두고, 끝나면 다시 길로 돌아온다. 길 끝에 닿거나 날이 밝으면 그 자리의 평소 좀비가 된다.
+   */
+  private lead(z: Zombie) {
+    const m = z.march!, t = along(m, z.x, z.z);
+    if (z.state === 'dead') return;
+    if (this.night <= 0 || t >= HERD.end) {
+      z.march = undefined; z.lead = undefined; z.passer = true;
+      z.home = { x: z.x, z: z.z, r: 5 };
+      return;
+    }
+    // 두리번거림은 잠깐만(소리를 살핀 뒤에는 그대로 두리번거린다).
+    const idle = z.state === 'patrol' || (z.state === 'idle' && z.t > Math.min(z.wait, 2));
+    const close = z.state === 'investigate' && z.goal !== null && z.goal === z.lead?.goal && Math.hypot(z.goal.x - z.x, z.goal.z - z.z) < (z.lead.aside ? 1 : HERD.ahead);
+    if (!idle && !close) return;
+    // 지난번 목표를 받은 뒤로 나아가지 못했다: 길찾기가 모르는 것(세워 둔 차)에 막혔다. 반대쪽 옆으로 비킨 뒤 다시 걷는다.
+    const aside = idle && !!z.lead && t - z.lead.t < 1.5;
+    if (aside) m.off = m.off > 0 ? -HERD.aside : HERD.aside;
+    const want = roadPoint(m, Math.min(HERD.end + 2, t + (aside ? -1 : HERD.step))), spot = this.nav.nearestWalkable(want.x, want.z) ?? want;
+    if (idle) { z.state = 'investigate'; z.t = 0; z.path = []; }
+    z.goal = { x: spot.x, z: spot.z };
+    z.lead = { goal: z.goal, t, aside };
   }
 
   /**

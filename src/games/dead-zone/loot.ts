@@ -44,7 +44,9 @@ export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'stor
   // 14단계 추락한 헬기: 월드에 한 곳뿐인 의무병 가방. 위험 4 미만 자리 가운데 여기에만 귀한 의료품을 둔다(설계 ③-1).
   | 'heliMedic'
   // 16단계 새 장소. 정비소(부품 창고·정비 공간), 물류 창고(선반·대량 자재), 학교(교실·양호실·급식 창고). 위험 3~4라 귀한 것은 넣지 않는다.
-  | 'shopParts' | 'shopBay' | 'depotRack' | 'depotStock' | 'schoolClass' | 'schoolNurse' | 'schoolStock';
+  | 'shopParts' | 'shopBay' | 'depotRack' | 'depotStock' | 'schoolClass' | 'schoolNurse' | 'schoolStock'
+  // 20단계 보급 순환(restock.ts): 위험 3·4·5 지역의 바깥 자리가 다시 찰 때.
+  | 'restock3' | 'restock4' | 'restock5';
 
 export interface Note { title: string; body: string }
 
@@ -184,6 +186,10 @@ export const TABLES: Record<TableId, Table> = {
   schoolClass: { rolls: [1, 2], entries: [{ item: 'cloth', weight: 3, n: [1, 3] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'water', weight: 2, n: [1, 1] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 1, n: [1, 2] }, { item: 'bat', weight: 1, n: [1, 1] }] },
   schoolNurse: { rolls: [2, 3], entries: [{ item: 'bandage', weight: 4, n: [1, 3] }, { item: 'antiseptic', weight: 3, n: [1, 2] }, { item: 'painkillers', weight: 3, n: [1, 2] }, { item: 'saline', weight: 2, n: [1, 1] }] },
   schoolStock: { rolls: [2, 3], entries: [{ item: 'canned', weight: 4, n: [2, 4] }, { item: 'water', weight: 4, n: [2, 4] }, { item: 'crackers', weight: 3, n: [2, 3] }, { item: 'ration', weight: 1, n: [1, 1] }] },
+  // ── 20단계. 처음 뒤질 때보다 적다. 귀한 것은 위험 4부터.
+  restock3: { rolls: [1, 2], entries: [{ item: 'canned', weight: 3, n: [1, 2] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 1] }, { item: 'parts', weight: 2, n: [1, 2] }, { item: 'scrap', weight: 2, n: [1, 3] }, { item: 'batteries', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 1, n: [3, 6] }] },
+  restock4: { rolls: [1, 2], entries: [{ item: 'bandage', weight: 3, n: [1, 2] }, { item: 'antiseptic', weight: 3, n: [1, 1] }, { item: 'painkillers', weight: 2, n: [1, 2] }, { item: 'saline', weight: 2, n: [1, 1] }, { item: 'ration', weight: 2, n: [1, 1] }, { item: 'medkit', weight: 1, n: [1, 1] }] },
+  restock5: { rolls: [2, 2], entries: [{ item: 'ammo556', weight: 3, n: [6, 12] }, { item: 'ammo9', weight: 3, n: [6, 12] }, { item: 'shells', weight: 2, n: [3, 6] }, { item: 'ration', weight: 3, n: [1, 2] }, { item: 'medkit', weight: 1, n: [1, 1] }, { item: 'militaryPack', weight: 1, n: [1, 1] }] },
   armored: { rolls: [1, 1], entries: [{ item: 'ammo9', weight: 3, n: [3, 6] }, { item: 'ammo556', weight: 2, n: [4, 8] }, { item: 'shells', weight: 2, n: [2, 4] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'policeVest', weight: 1, n: [1, 1] }] },
 };
 

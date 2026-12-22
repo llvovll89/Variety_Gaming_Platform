@@ -458,11 +458,11 @@ function savedRun() {
 test('save v4: quick slots, held gun magazine, durability and ammo come back after a refresh', () => {
   const { data } = savedRun();
   assert.equal(data.version, G.SAVE_VERSION);
-  assert.equal(G.SAVE_VERSION, 10, '19단계: 차 개조와 버려진 차까지 적는 v10');
+  assert.equal(G.SAVE_VERSION, 11, '20단계: 배낭·보급 순환·무리 이동까지 적는 v11');
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
   const back = G.restoreRun(parsed.data, world, grid, nav);
-  assert.deepEqual(back.eq, { weapon: 'pistol', armor: null, wear: { mag: 7, dur: 300 } });
+  assert.deepEqual(back.eq, { weapon: 'pistol', armor: null, pack: null, wear: { mag: 7, dur: 300 } });
   assert.deepEqual(back.quick, ['pistol', 'bat', 'water']);
   assert.equal(G.countItem(back.exp.bag, 'ammo9'), 17);
   assert.deepEqual(back.exp.bag.find(s => s?.item === 'bat'), { item: 'bat', n: 1, dur: 33 });

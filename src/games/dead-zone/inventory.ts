@@ -1,4 +1,4 @@
-import { PLAYER, WEAPON_REPAIR } from './config';
+import { INTERACT, PLAYER, WEAPON_REPAIR } from './config';
 import type { Player } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
 import { GUNS, type GunSpec } from './guns';
@@ -15,14 +15,26 @@ import { WEAPONS, type Weapon } from './weapons';
  */
 
 /**
- * 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. wear는 든 무기 한 자루의 상태(8단계: 내구도·
+ * 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. pack은 멘 배낭(20단계: 가방 칸이 는다). wear는 든 무기 한 자루의 상태(8단계: 내구도·
  * 탄창의 탄). 무기를 바꾸면 가방 칸과 함께 맞바꾼다.
  */
-export interface Equipment { weapon: ItemId | null; armor: ItemId | null; wear: Wear }
+export interface Equipment { weapon: ItemId | null; armor: ItemId | null; pack: ItemId | null; wear: Wear }
 
 /** 탐험을 시작할 때: 새 쇠지렛대를 들고, 방어구는 없다. */
 export function newEquipment(): Equipment {
-  return { weapon: 'crowbar', armor: null, wear: {} };
+  return { weapon: 'crowbar', armor: null, pack: null, wear: {} };
+}
+
+/** 그 배낭을 멨을 때의 가방 칸 수(없으면 맨 가방). */
+export function bagSize(pack: ItemId | null): number {
+  return INTERACT.bagSlots + (pack ? itemInfo(pack).equip?.slots ?? 0 : 0);
+}
+
+/** 가방을 size칸으로 맞춘 새 배열. 줄일 때는 넘치는 칸의 것을 앞의 빈자리로 옮긴다. 다 못 옮기면 null(가방은 그대로다). */
+export function resizedBag(bag: Bag, size: number): Bag | null {
+  const next: Bag = Array.from({ length: size }, (_, i) => (bag[i] ? { ...bag[i]! } : null));
+  const over = bag.slice(size).filter(s => s !== null);
+  return addToBag(next, over).left.length ? null : next;
 }
 
 /** 지금 근접 무기. 아무것도 들지 않았거나 총을 들었으면 맨주먹(총은 gunOf). */
@@ -182,7 +194,8 @@ export function dropFromBag(bag: Bag, slot: number, n = 1): Stack | null {
   return takeFromSlot(bag, slot, n);
 }
 
-export type EquipResult = 'equipped' | 'swapped' | 'notEquip';
+/** noRoom: 더 작은 배낭으로 바꾸면 짐이 넘친다(아무것도 바꾸지 않았다). */
+export type EquipResult = 'equipped' | 'swapped' | 'notEquip' | 'noRoom';
 
 /**
  * 가방 칸의 것을 장착한다. 그 자리에 무언가 있었으면 그것이 가방의 같은 칸으로 들어간다(자리를
@@ -193,6 +206,13 @@ export function equipFromBag(bag: Bag, eq: Equipment, slot: number): EquipResult
   const e = s ? itemInfo(s.item).equip : undefined;
   if (!s || !e) return 'notEquip';
   const prev = eq[e.slot];
+  if (e.slot === 'pack') {
+    const next = resizedBag(bag.map((x, i) => (i === slot ? (prev ? { item: prev, n: 1 } : null) : x)), bagSize(s.item));
+    if (!next) return 'noRoom';
+    eq.pack = s.item;
+    bag.splice(0, bag.length, ...next);
+    return prev ? 'swapped' : 'equipped';
+  }
   const prevWear = e.slot === 'weapon' ? eq.wear : {};
   eq[e.slot] = s.item;
   if (e.slot === 'weapon') eq.wear = wearOf(s);
@@ -207,6 +227,14 @@ export type UnequipResult = 'unequipped' | 'empty' | 'bagFull';
 export function unequip(bag: Bag, eq: Equipment, which: EquipSlot): UnequipResult {
   const item = eq[which];
   if (!item) return 'empty';
+  if (which === 'pack') {
+    // 벗은 배낭도 줄어든 가방에 들어가야 한다.
+    const next = resizedBag([...bag, { item, n: 1 }], bagSize(null));
+    if (!next) return 'bagFull';
+    eq.pack = null;
+    bag.splice(0, bag.length, ...next);
+    return 'unequipped';
+  }
   const { left } = addToBag(bag, [{ item, n: 1, ...(which === 'weapon' ? wearOf(eq.wear) : {}) }]);
   if (left.length) return 'bagFull';
   eq[which] = null;
@@ -270,6 +298,7 @@ export function effectText(item: ItemId): string {
     return `총 · 피해 ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · 거리 ${g.range}m · 탄창 ${g.mag}발 · ${itemInfo(g.ammo).name}${g.auto ? ' · 이어 쏘기' : ''}${g.pierce > 1 ? ` · ${g.pierce}마리 관통` : ''}`;
   }
   if (info.ammoFor) return `${GUNS[info.ammoFor].name}에 넣는 탄`;
+  if (info.equip?.slots) return `배낭 · 가방 +${info.equip.slots}칸`;
   if (info.equip?.armor) return `방어구 · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;
   return '';
 }

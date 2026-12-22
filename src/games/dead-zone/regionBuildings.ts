@@ -339,7 +339,7 @@ export const REGION_DEFS: BuildingDef[] = [
       L('bar-cmd-desk', 'desk', '지휘관 책상', 3.5, -5.0, 0.7, 1.6, WEST, 'command', { guaranteed: [{ item: 'armsKey', n: 1 }, { item: 'labCard', n: 1 }] }),
       L('bar-gunrack', 'gunrack', '소총 거치대', 7.0, -6.62, 2.4, 0.6, SOUTH, 'militaryArms', { guaranteed: [{ item: 'rifle', n: 1 }, { item: 'ammo556', n: 20 }] }),
       L('bar-ammo', 'military', '탄약 상자', 4.75, -3.8, 1.2, 0.8, EAST, 'militaryAmmo'),
-      L('bar-vest', 'locker', '방탄복 보관함', 9.67, -4.0, 0.5, 1.2, WEST, 'militaryArms', { guaranteed: [{ item: 'combatVest', n: 1 }] }),
+      L('bar-vest', 'locker', '방탄복 보관함', 9.67, -4.0, 0.5, 1.2, WEST, 'militaryArms', { guaranteed: [{ item: 'combatVest', n: 1 }, { item: 'militaryPack', n: 1 }] }),
       L('bar-depot-shelf', 'shelf', '보급품 선반', 9.57, 1.2, 0.7, 2.0, WEST, 'militarySupply'),
       L('bar-depot-crate', 'military', '군수품 상자', 5.0, 2.4, 1.2, 0.8, SOUTH, 'militarySupply'),
       L('bar-pallet', 'pallet', '보급 짐 더미', 6.4, 5.4, 1.3, 1.2, SOUTH, 'militaryAmmo'),
