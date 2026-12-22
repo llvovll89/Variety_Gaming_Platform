@@ -173,7 +173,7 @@ test('가로등: 가로등 팔이 있는 전봇대마다 하나, 셋에 둘쯤 �
   const lamps = G.streetLamps(world);
   const poles = world.solids.filter(s => s.kind === 'pole' && s.variant !== 1);
   assert.equal(lamps.length, poles.length);
-  assert.equal(lamps.length, 17);
+  assert.equal(lamps.length, 19); // 13단계 17곳 + 북부 주거 외곽 골목 2곳
   const lit = lamps.filter(l => l.state !== 'off').length;
   assert.ok(lit >= lamps.length * 0.5 && lit < lamps.length, `켜진 등 ${lit}/${lamps.length}`);
   assert.ok(lamps.filter(l => Math.abs(l.x) < 50 && Math.abs(l.z) < 50 && l.state !== 'off').length >= 2, '동네 교차로에도 켜진 등이 있다');

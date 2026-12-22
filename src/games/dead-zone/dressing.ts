@@ -361,6 +361,18 @@ export function lampGlow(lamp: number, state: LampState, time: number, phase = 0
 }
 
 /**
+ * 통신탑 붉은 항공등의 세기(0~1). 가로등처럼 해가 지면 켜지고, 2.4초마다 한 번 켜졌다 서서히 꺼진다(비상 발전기로 도는 등이라
+ * 꺼진 동안에도 희미하게 남는다).
+ */
+export function beaconGlow(lamp: number, time: number): number {
+  const base = smooth(0.15, 0.6, lamp);
+  if (base <= 0) return 0;
+  const t = (((time % 2.4) + 2.4) % 2.4) / 2.4;
+  const pulse = t < 0.12 ? t / 0.12 : t < 0.4 ? 1 : Math.max(0, 1 - (t - 0.4) / 0.25);
+  return base * (0.08 + 0.92 * pulse);
+}
+
+/**
  * 지금 켜 둘 가로등: 초점에서 radius 안의 켜진 등을 가까운 순으로 count개까지. 세기는 lampGlow에 거리 흐림
  * (radius 끝 12m에서 0으로)을 곱한다. 낮이면 빈 목록이다. 그리기(art/dressing.ts StreetLights)가 매 프레임 부른다.
  */

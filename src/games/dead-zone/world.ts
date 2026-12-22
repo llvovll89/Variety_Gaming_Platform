@@ -26,6 +26,11 @@ export type SolidKind =
   | 'depot' | 'crane' | 'silo' | 'forklift' | 'boxcar' | 'overpass'
   /** 14단계 서부 숲 외곽: 교회 본당(들어갈 수 없다), 첨탑(랜드마크, 정문), 묘비(variant 0 둥근 비석, 1 십자가, 2 낮은 비석, 3 기운 비석). */
   | 'church' | 'steeple' | 'grave'
+  /**
+   * 14단계 북부 주거 외곽: 불탄 집(variant 0 벽이 선 것, 1 무너진 것), 초등학교 본관(들어갈 수 없다), 버스 정류장,
+   * 놀이터·운동장 기구(0 미끄럼틀, 1 그네, 2 정글짐, 3 골대), 통신탑(랜드마크), 검문소의 시신 수습 자루.
+   */
+  | 'ruin' | 'school' | 'busstop' | 'playset' | 'radiotower' | 'bodybags'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'

@@ -38,6 +38,7 @@ import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
 import { districtProp, FieldLayer } from './art/districtArt';
 import { industrialProp, industrialReach, TrackLayer } from './art/industrialArt';
 import { woodlandProp } from './art/woodlandArt';
+import { suburbProp } from './art/suburbArt';
 import { LandmarkLayer } from './art/landmarks';
 import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
 
@@ -45,7 +46,7 @@ import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
-const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar', 'church', 'steeple']);
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar', 'church', 'steeple', 'ruin', 'school']);
 /** 가림 물체인가. 컨테이너는 두 단(높이 4m 넘음)만: 한 단은 몸 높이라 가리지 않고, 수가 많아 따로 합치면 그리기 호출이 는다. */
 const occludes = (s: Solid) => OCCLUDERS.has(s.kind) || (s.kind === 'container' && (s.h ?? 0) > 4);
 
@@ -100,7 +101,7 @@ export class DeadZoneScene {
   private shakeAmount = 0;
   private time = 0;
   /** cover: 밑에 들어서면 흐려지는 지붕(10단계 주유소 캐노피·진료 천막)의 반폭·반깊이. */
-  private readonly occluders: { x: number; z: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number; cover?: { hw: number; hd: number } }[] = [];
+  private readonly occluders: { x: number; z: number; hw: number; hd: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number; cover?: { hw: number; hd: number } }[] = [];
   /**
    * 바깥 월드(10단계): 건물 안에 있는 동안은 통째로 감춘다(그림자·컬링 계산에서도 빠진다). 땅·건물·나무·소품은
    * 칸(chunks)마다 묶어 초점에서 먼 칸을 감춘다. 안개 배율은 지역(캠핑장 숲·연구시설)에 들어서면 천천히 바뀐다.
@@ -207,8 +208,8 @@ export class DeadZoneScene {
     buildSidewalks(sidewalks, world.strips);
     this.outdoor.add(mergeStatic(sidewalks));
     for (const s of world.solids) {
-      // 풍차(14단계 랜드마크)는 칸 감추기에서 빼고 LandmarkLayer가 따로 짓는다.
-      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot' || s.kind === 'windmill') continue;
+      // 풍차·통신탑(14단계 랜드마크)은 칸 감추기에서 빼고 LandmarkLayer가 따로 짓는다.
+      if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot' || s.kind === 'windmill' || s.kind === 'radiotower') continue;
       const g = new T.Group();
       g.position.set(s.x, this.surface(s.x, s.z), s.z);
       this.buildSolid(g, s, tx);
@@ -231,7 +232,7 @@ export class DeadZoneScene {
     this.cover = new CoverLayer(this.outdoor, world, coverPlan(world, avoid));
     this.roadside = new RoadsideLayer(this.outdoor, roadsidePlan(world, avoid), this.surface);
     this.streetLights = new StreetLights(this.outdoor, streetLamps(world), this.surface);
-    // 14단계 구역: 밭(고랑·작물), 철로(동부 산업 지대), 랜드마크(풍차). 크레인·사일로는 정적 물체로 칸에 합친다.
+    // 14단계 구역: 밭(고랑·작물), 철로(동부 산업 지대), 랜드마크(풍차·통신탑). 크레인·사일로는 정적 물체로 칸에 합친다.
     this.fields = new FieldLayer(this.chunks, DISTRICT_FIELDS, this.surface);
     new TrackLayer(this.chunks, DISTRICT_TRACKS, this.surface);
     this.landmarks = new LandmarkLayer(this.outdoor, world.solids, this.surface);
@@ -347,7 +348,8 @@ export class DeadZoneScene {
       case 'barn': case 'hay': case 'scarecrow': districtProp(g, tx, s); break;
       case 'depot': case 'crane': case 'silo': case 'forklift': case 'boxcar': case 'overpass': industrialProp(g, tx, s); break;
       case 'church': case 'steeple': case 'grave': woodlandProp(g, tx, s); break;
-      case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': break;
+      case 'ruin': case 'school': case 'busstop': case 'playset': case 'bodybags': suburbProp(g, tx, s); break;
+      case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': case 'radiotower': break;
     }
   }
 
@@ -365,7 +367,7 @@ export class DeadZoneScene {
       o.material = c;
     });
     const top = s.kind === 'tower' ? (s.h ?? 10) : (s.h ?? 3) * 1.6;
-    this.occluders.push({ x: s.x, z: s.z, radius: s.r ?? Math.max(s.w ?? 1, s.d ?? 1) / 2, top, materials: [...clones.values()], opacity: 1 });
+    this.occluders.push({ x: s.x, z: s.z, hw: s.r ?? (s.w ?? 1) / 2, hd: s.r ?? (s.d ?? 1) / 2, radius: s.r ?? Math.max(s.w ?? 1, s.d ?? 1) / 2, top, materials: [...clones.values()], opacity: 1 });
     return this.occluders[this.occluders.length - 1];
   }
 
@@ -393,7 +395,9 @@ export class DeadZoneScene {
       const dx = px - o.x, dz = pz - o.z;
       const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
       // along > 0: 건물 가운데보다 카메라에서 먼 쪽에 있을 때만. 앞(카메라 쪽) 벽을 따라 걸을 때는 흐리지 않는다.
-      const behind = (along > 0 && along < o.radius + o.top * reach + 0.6 && side < o.radius + 0.9)
+      // 카메라 쪽 벽면(남·동) 바깥에 있으면 건물이 가릴 수 없다. radius는 긴 건물(학교)의 앞마당까지 덮으므로 따로 거른다.
+      const front = dx * Math.sign(-fx) > o.hw || dz * Math.sign(-fz) > o.hd;
+      const behind = (!front && along > 0 && along < o.radius + o.top * reach + 0.6 && side < o.radius + 0.9)
         || (!!o.cover && Math.abs(dx) < o.cover.hw && Math.abs(dz) < o.cover.hd);
       const want = behind ? 0.28 : 1;
       if (Math.abs(want - o.opacity) < 1e-3) continue;
@@ -766,7 +770,7 @@ export class DeadZoneScene {
     } else {
       this.fadeOccluders(player.x, player.z, dt);
       this.chunks.update(this.focus.x, this.focus.z);
-      this.landmarks.update(dt, this.focus.x, this.focus.z);
+      this.landmarks.update(dt, this.focus.x, this.focus.z, this.lampNow, this.time, this.camera);
       // 13단계 꾸밈: 품질 단계의 거리 안 칸만, 가로등은 밤에만.
       this.cover.update(this.focus.x, this.focus.z, this.profile.cover.radius);
       this.roadside.update(this.focus.x, this.focus.z, this.profile.roadside);

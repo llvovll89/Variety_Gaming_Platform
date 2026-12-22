@@ -38,7 +38,9 @@ export type TableId = 'shelter' | 'house' | 'kitchen' | 'car' | 'travel' | 'stor
   // 14단계 동부 산업 지대: 물류 창고(목재·고철 많이), 야적장·고철 더미(고철·부품, 가끔 배터리·연료통).
   | 'indDepot' | 'indYard'
   // 14단계 서부 숲 외곽: 교회·구호품 상자(물·통조림), 구호 텐트·군 트럭(붕대·소독약·진통제). 귀한 것은 넣지 않는다.
-  | 'churchAid' | 'reliefTent';
+  | 'churchAid' | 'reliefTent'
+  // 14단계 북부 주거 외곽: 학교 급식실(먹을 것), 검문소에 남은 상자(식량·건전지, 가끔 권총탄). 귀한 것은 넣지 않는다.
+  | 'schoolFood' | 'checkpoint';
 
 export interface Note { title: string; body: string }
 
@@ -165,6 +167,8 @@ export const TABLES: Record<TableId, Table> = {
   indYard: { rolls: [2, 3], entries: [{ item: 'scrap', weight: 4, n: [2, 4] }, { item: 'parts', weight: 3, n: [1, 2] }, { item: 'tape', weight: 2, n: [1, 1] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'wrench', weight: 1, n: [1, 1] }, { item: 'carBattery', weight: 1, n: [1, 1] }, { item: 'fuelCan', weight: 1, n: [1, 1] }] },
   churchAid: { rolls: [2, 3], entries: [{ item: 'water', weight: 4, n: [1, 3] }, { item: 'canned', weight: 4, n: [1, 2] }, { item: 'crackers', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 2, n: [1, 2] }, { item: 'bandage', weight: 1, n: [1, 1] }] },
   reliefTent: { rolls: [1, 3], entries: [{ item: 'bandage', weight: 4, n: [1, 2] }, { item: 'antiseptic', weight: 2, n: [1, 1] }, { item: 'painkillers', weight: 2, n: [1, 2] }, { item: 'saline', weight: 1, n: [1, 1] }, { item: 'water', weight: 2, n: [1, 2] }, { item: 'cloth', weight: 2, n: [1, 2] }] },
+  schoolFood: { rolls: [2, 3], entries: [{ item: 'canned', weight: 4, n: [1, 3] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'crackers', weight: 3, n: [1, 2] }, { item: 'soda', weight: 2, n: [1, 2] }, { item: 'knife', weight: 1, n: [1, 1] }, { item: 'cloth', weight: 1, n: [1, 2] }] },
+  checkpoint: { rolls: [2, 3], entries: [{ item: 'ration', weight: 3, n: [1, 1] }, { item: 'water', weight: 3, n: [1, 2] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'batteries', weight: 2, n: [1, 2] }, { item: 'tape', weight: 1, n: [1, 1] }, { item: 'ammo9', weight: 1, n: [4, 8] }, { item: 'flashlight', weight: 1, n: [1, 1] }] },
   armored: { rolls: [1, 1], entries: [{ item: 'ammo9', weight: 3, n: [3, 6] }, { item: 'ammo556', weight: 2, n: [4, 8] }, { item: 'shells', weight: 2, n: [2, 4] }, { item: 'bandage', weight: 2, n: [1, 2] }, { item: 'ration', weight: 1, n: [1, 1] }, { item: 'policeVest', weight: 1, n: [1, 1] }] },
 };
 

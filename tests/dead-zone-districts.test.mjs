@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadBundle } from './bundle.mjs';
 
-// 데드 존 14단계: 구역(남서 농경지·동부 산업 지대·서부 숲 외곽)과 동쪽 국도 길가 이야기. 기존 월드 불변, 새 배치의 자리, 길, 출현 지점,
+// 데드 존 14단계: 구역(남서 농경지·동부 산업 지대·서부 숲 외곽·북부 주거 외곽)과 동쪽·북쪽 국도 길가 이야기. 기존 월드 불변, 새 배치의 자리, 길, 출현 지점,
 // 뒤질 곳, 세이브, 이름·지도, 랜드마크 안내, 차.
 const G = await loadBundle(`
   export * from './src/games/dead-zone/engine.ts';
@@ -21,7 +21,6 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/districtWorld.ts';
   export * from './src/games/dead-zone/quality.ts';
   export * from './src/games/dead-zone/landmarkHints.ts';
-  export { STORY_LOOTABLES } from './src/games/dead-zone/districtEast.ts';
   export { REGIONS, regionAt } from './src/games/dead-zone/regions.ts';
   export { EXTRA_LABELS } from './src/games/dead-zone/regionWorld.ts';
   export { MAP_LABELS } from './src/games/dead-zone/minimap.ts';
@@ -30,7 +29,7 @@ const G = await loadBundle(`
   export { TABLES } from './src/games/dead-zone/loot.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
   export { VEHICLE_SPAWNS, PUMP_SPAWNS, VEHICLE_TYPES, NO_INPUT, newVehicles, newPumps, driveStep } from './src/games/dead-zone/vehicles.ts';
-  export { CAR_CLEAR, dressingAvoid, coverPlan, roadsidePlan } from './src/games/dead-zone/dressing.ts';
+  export { CAR_CLEAR, beaconGlow, dressingAvoid, coverPlan, roadsidePlan } from './src/games/dead-zone/dressing.ts';
 `);
 
 const world = G.buildWorld();
@@ -40,14 +39,16 @@ const nav = new G.NavGrid(world.solids, world.half);
 const farm = G.district('farmland');
 const east = G.district('industrial');
 const wood = G.district('woodland');
+const north = G.district('suburb');
 const ext = s => (s.r !== undefined ? { x: s.x, z: s.z, w: s.r * 2, d: s.r * 2 } : { x: s.x, z: s.z, w: s.w ?? 1, d: s.d ?? 1 });
 const overlap = (a, b, pad = 0) => Math.abs(a.x - b.x) < a.w / 2 + b.w / 2 + pad && Math.abs(a.z - b.z) < a.d / 2 + b.d / 2 + pad;
 const inBoxOf = (d, x, z) => Math.abs(x - d.x) <= d.w / 2 && Math.abs(z - d.z) <= d.d / 2;
 const inDistrict = (x, z) => G.DISTRICTS.some(d => inBoxOf(d, x, z));
-/** 동쪽 국도 길가 이야기(정체 구간·무너진 고가)의 자리: 국도와 그 둘레. */
-const STORY_AREA = { x: 106, z: 0, w: 70, d: 36 };
-const onStory = (x, z) => inBoxOf(STORY_AREA, x, z);
+/** 국도 길가 이야기의 자리: 동쪽 국도(정체 구간·무너진 고가), 북쪽 국도(군 검문소). */
+const STORY_AREAS = [{ x: 106, z: 0, w: 70, d: 36 }, { x: 0, z: -74, w: 24, d: 26 }];
+const onStory = (x, z) => STORY_AREAS.some(a => inBoxOf(a, x, z));
 const added = [...G.DISTRICT_SOLIDS, ...G.STORY_SOLIDS, ...G.districtLootSolids()];
+const removedBy = d => base.solids.filter(s => G.clearedByDistrict(s) && inBoxOf(d, s.x, s.z)).length;
 const districtLoot = G.DISTRICT_LOOTABLES.filter(l => !G.STORY_LOOTABLES.includes(l));
 
 function freshRun(seed = 4242, at = world.spawn) {
@@ -68,9 +69,10 @@ const restore = data => G.restoreRun(G.parseSave(JSON.parse(JSON.stringify(data)
 test('구역은 기존 월드 뒤에 덧붙는다: 구역 자리의 바깥 숲 나무·바위만 빠지고 나머지는 순서·값 그대로', () => {
   const removed = base.solids.filter(s => G.clearedByDistrict(s));
   assert.ok(removed.every(s => ['tree', 'pine', 'rock'].includes(s.kind)));
-  assert.equal(removed.length, 79, '치운 나무·바위 수(바뀌면 구역 자리가 숲을 더 먹었다). 농경지 4, 동부 산업 지대 45, 서부 숲 외곽 30');
+  assert.equal(removed.length, 113, '치운 나무·바위 수(바뀌면 구역 자리가 숲을 더 먹었다). 농경지 4, 동부 산업 지대 45, 서부 숲 외곽 30, 북부 주거 외곽 34');
   assert.equal(removed.filter(s => inBoxOf(farm, s.x, s.z)).length, 4);
-  assert.equal(removed.filter(s => inBoxOf(wood, s.x, s.z)).length, 30);
+  assert.equal(removedBy(wood), 30);
+  assert.equal(removedBy(north), 34);
   // 서부 숲 외곽은 숲이 주인공이다: 구역 안 바깥 숲 나무는 절반쯤(58그루 중 28) 남는다.
   assert.equal(base.solids.filter(s => ['tree', 'pine'].includes(s.kind) && inBoxOf(wood, s.x, s.z) && !G.clearedByDistrict(s)).length, 28);
   const kept = base.solids.filter(s => !G.clearedByDistrict(s));
@@ -151,7 +153,8 @@ test('쉘터에서 구역의 뒤질 곳·풍차·과수원·야적장·사일로
     assert.ok(nav.nearestWalkable(fx, fz, 0.6), `${l.id} 앞에 설 자리`);
     assert.ok(nav.findPath(world.spawn.x, world.spawn.z, fx, fz, 2e6), `${l.id}까지 길`);
   }
-  for (const [x, z] of [[-84, 126], [-70.5, 110.5], [-75, 65], [121, 28.25], [120, 35], [68, 61], [137, 59], [132, 2], [-97, 24], [-111, 42], [-81, 23], [-76, 36], [-134, 30]]) assert.ok(nav.findPath(world.spawn.x, world.spawn.z, x, z, 2e6), `(${x}, ${z})`);
+  for (const [x, z] of [[-84, 126], [-70.5, 110.5], [-75, 65], [121, 28.25], [120, 35], [68, 61], [137, 59], [132, 2], [-97, 24], [-111, 42], [-81, 23], [-76, 36], [-134, 30],
+    [24, -130], [47, -116], [27, -68.5], [45, -75], [56, -76.5], [2, -79], [47, -125]]) assert.ok(nav.findPath(world.spawn.x, world.spawn.z, x, z, 2e6), `(${x}, ${z})`);
 });
 
 // ── 뒤질 곳과 보상표
@@ -178,9 +181,9 @@ test('구역 뒤질 곳: id가 겹치지 않고, 표·아이템이 있고, 위�
 
 test('구역 출현 지점: 걸을 수 있고, 쉘터에서 멀고, 쉘터까지 이어지고, 목록 끝에 있다', () => {
   const pts = G.SPAWN_POINTS.filter(sp => sp.district);
-  assert.equal(pts.length, 12);
-  assert.equal(G.SPAWN_POINTS.length, 55 + 12);
-  assert.deepEqual(G.SPAWN_POINTS.slice(-12), pts, '기존 55곳 뒤에');
+  assert.equal(pts.length, 16);
+  assert.equal(G.SPAWN_POINTS.length, 55 + 16);
+  assert.deepEqual(G.SPAWN_POINTS.slice(-16), pts, '기존 55곳 뒤에');
   for (const d of G.DISTRICTS) assert.equal(pts.filter(sp => sp.district === d.id).length, 4, `${d.id} 4곳`);
   for (const sp of pts) {
     assert.ok(inBoxOf(G.district(sp.district), sp.x, sp.z), sp.id);
@@ -190,6 +193,7 @@ test('구역 출현 지점: 걸을 수 있고, 쉘터에서 멀고, 쉘터까지
     assert.ok(!sp.region && !sp.armored);
     if (sp.district === 'farmland') assert.ok(sp.runner >= 0.3, '탁 트인 들판: 러너가 많다');
     if (sp.district === 'woodland') assert.ok(sp.runner <= 0.15, '빽빽한 숲: 러너가 적다');
+    if (sp.district === 'suburb') assert.ok(sp.runner <= 0.15, '주택가: 거의 감염자');
   }
   // 산업 지대: 상한이 높은 무리 지점(설계 ③-4)
   assert.ok(pts.filter(sp => sp.district === 'industrial').some(sp => sp.cap >= 3));
@@ -257,6 +261,19 @@ test('서부 숲 외곽 안에서는 그 구역 지점이 쓰이고, 상한이 +
   assert.ok(!homes.some(sp => sp.district && sp.district !== 'woodland'), '다른 구역 지점은 쓰지 않는다');
 });
 
+test('북부 주거 외곽 안에서는 그 구역 지점이 쓰이고, 상한이 +2 오른다', () => {
+  const r = freshRun(17), p = r.player;
+  const outside = r.horde.cap(world.spawn.x, world.spawn.z);
+  assert.equal(r.horde.cap(40, -110), outside + north.extraAlive);
+  assert.equal(north.extraAlive, 2);
+  p.x = 24; p.z = -100; // 골목 어귀
+  const out = [];
+  for (let i = 0; i < 800; i++) r.horde.update(0.25, p, out);
+  const homes = r.horde.zombies.map(z => G.SPAWN_POINTS.find(sp => sp.x === z.home.x && sp.z === z.home.z)).filter(Boolean);
+  assert.ok(homes.some(sp => sp.district === 'suburb'), '북부 주거 외곽 지점에서 나온 좀비가 있다');
+  assert.ok(!homes.some(sp => sp.district && sp.district !== 'suburb'), '다른 구역 지점은 쓰지 않는다');
+});
+
 // ── 세이브
 
 test('세이브: 들른 구역을 적고 되살린다. 들른 구역이 없으면 13단계와 같은 모양이다', () => {
@@ -264,10 +281,10 @@ test('세이브: 들른 구역을 적고 되살린다. 들른 구역이 없으�
   const empty = snap(r);
   assert.ok(!('districts' in empty.world), '들른 구역이 없으면 적지 않는다');
   assert.deepEqual(restore(empty).districts, []);
-  r.districts = ['farmland', 'industrial', 'woodland'];
+  r.districts = ['farmland', 'industrial', 'woodland', 'suburb'];
   const data = snap(r);
-  assert.deepEqual(data.world.districts, ['farmland', 'industrial', 'woodland']);
-  assert.deepEqual(restore(data).districts, ['farmland', 'industrial', 'woodland']);
+  assert.deepEqual(data.world.districts, ['farmland', 'industrial', 'woodland', 'suburb']);
+  assert.deepEqual(restore(data).districts, ['farmland', 'industrial', 'woodland', 'suburb']);
   // 모르는 구역(나중 버전)과 겹친 것은 버리고 읽는다.
   const odd = structuredClone(data); odd.world.districts = ['farmland', 'moon', 'farmland'];
   assert.ok(G.parseSave(odd).ok);
@@ -298,7 +315,7 @@ test('세이브 크기: 새 판은 그대로 작고, 구역 뒤질 곳을 다 �
   assert.ok(JSON.stringify(snap(r)).length < 11_500);
   for (const l of G.DISTRICT_LOOTABLES.filter(l => !l.note)) { r.exp.begin(l.x, l.z); r.exp.tick(10, l.x, l.z, false); }
   for (const l of G.ALL_LOOTABLES.filter(l => l.id.startsWith('gas-') || l.id.startsWith('mart-') || l.id.startsWith('camp-')).filter(l => !l.locked && !l.note)) { r.exp.begin(l.x, l.z); r.exp.tick(10, l.x, l.z, false); }
-  r.districts = ['farmland', 'industrial', 'woodland'];
+  r.districts = ['farmland', 'industrial', 'woodland', 'suburb'];
   const data = snap(r);
   assert.ok(data.world.containers.length >= G.DISTRICT_LOOTABLES.filter(l => !l.note).length);
   assert.ok(JSON.stringify(data).length < 16_000, `${JSON.stringify(data).length}바이트`);
@@ -329,6 +346,13 @@ test('이름: 밭·과수원·풍차는 남서 농경지, 농가 마당은 그�
   assert.equal(G.zoneAt(-107, -25), '대형 마트');
   assert.equal(G.districtAt(-95, 57)?.id, 'farmland', '경계(z 57)는 농경지');
   assert.equal(G.districtAt(-56, 30), null, '동네 둘레 숲은 구역이 아니다');
+  // 북부 주거 외곽: 골목·학교·집·통신탑은 구역 이름. 국도(검문소)와 연구소 가는 길, 병원·연구시설은 그대로.
+  for (const [x, z] of [[24, -120], [47, -116], [27, -69], [56, -70], [12, -140]]) assert.equal(G.zoneAt(x, z), '북부 주거 외곽', `(${x}, ${z})`);
+  assert.equal(G.zoneAt(1, -79), '북쪽 국도');
+  assert.equal(G.zoneAt(40, -90), '연구소 가는 길');
+  assert.equal(G.zoneAt(-20, -90), '병원');
+  assert.equal(G.zoneAt(80, -110), '연구시설');
+  assert.equal(G.districtAt(30, -56), null, '동네 둘레 숲은 구역이 아니다');
 });
 
 // ── 그리기·품질·차
@@ -408,9 +432,9 @@ test('동쪽 국도: 정체 구간과 무너진 고가 사이로 차 한 대가 
   assert.equal(G.STORY_SOLIDS.filter(s => s.kind === 'overpass').length, 3);
 });
 
-test('랜드마크: 풍차·타워 크레인·사일로·교회 첨탑이 그 물체 자리에 있고, 높이가 12m 이상이다', () => {
-  const kinds = { windmill: 'windmill', crane: 'crane', silo: 'silo', steeple: 'steeple' };
-  assert.equal(G.LANDMARKS.length, 4);
+test('랜드마크: 풍차·타워 크레인·사일로·교회 첨탑·통신탑이 그 물체 자리에 있고, 높이가 12m 이상이다', () => {
+  const kinds = { windmill: 'windmill', crane: 'crane', silo: 'silo', steeple: 'steeple', radiotower: 'radiotower' };
+  assert.equal(G.LANDMARKS.length, 5);
   for (const l of G.LANDMARKS) {
     const s = G.DISTRICT_SOLIDS.find(o => o.kind === kinds[l.id] && Math.hypot(o.x - l.x, o.z - l.z) < 4);
     assert.ok(s, l.id);
@@ -473,6 +497,12 @@ test('랜드마크 안내: 들어가 본 구역의 것만, 30m 밖이면 가장�
   const moved = G.landmarkHints(mill.x + 60, mill.z + 60, new Set(['farmland']), project, sw, sh, [panel])[0];
   assert.ok(moved.y - 13 >= panel.bottom, '상태판 아래로');
   assert.equal(moved.turn, nw.turn, '화살표 방향은 그대로');
+  // 가로 휴대폰(844×390): 오른쪽 끝이 지도 칸·버튼으로 꽉 차 있으면 그 안쪽 옆으로 들인다. 안쪽도 막히면 띄우지 않는다.
+  const wall = [{ left: 624, top: 14, right: 664, bottom: 198 }, { left: 672, top: 14, right: 828, bottom: 230 }, { left: 634, top: 260, right: 822, bottom: 363 }];
+  const inner = G.placeHint(844, 390, { x: 788, y: 150 }, wall);
+  const ib = G.hintBox(inner);
+  assert.ok(ib.right < 624 && ib.left >= 422 && inner.y === 150, JSON.stringify(ib));
+  assert.equal(G.placeHint(844, 390, { x: 788, y: 150 }, [...wall, { left: 430, top: 0, right: 620, bottom: 390 }]), null);
   // 서부 숲 외곽만 가 봤으면 교회 첨탑만 띄운다(쉘터에서 북서쪽).
   const fromShelter = G.landmarkHints(-26, 27, new Set(['woodland']), (x, z) => ({ x: sw / 2 + (x + 26) * 10, y: sh / 2 + (z - 27) * 10 }), sw, sh);
   assert.deepEqual(fromShelter.map(h => h.id), ['steeple']);
@@ -480,4 +510,50 @@ test('랜드마크 안내: 들어가 본 구역의 것만, 30m 밖이면 가장�
   assert.equal(G.hintDistance(84), '80m');
   assert.equal(G.hintDistance(176), '200m');
   assert.deepEqual(G.edgeSpot(sw, sh, 1, 0), { x: sw - 56, y: sh / 2 });
+});
+
+// ── 북부 주거 외곽과 군 검문소
+
+test('북쪽 국도: 검문소와 기존 사고 차 사이로 차 한 대가 지나갈 틈(3m)이 이어진다', () => {
+  const near = world.solids.filter(s => s.kind !== 'loot' && Math.abs(s.x) < 14 && s.z > -100 && s.z < -50).map(ext);
+  let prev = null;
+  for (let z = -95; z <= -58; z += 0.25) {
+    const cuts = near.filter(e => Math.abs(e.z - z) < e.d / 2 + 0.3).map(e => [e.x - e.w / 2 - 0.3, e.x + e.w / 2 + 0.3]).sort((a, b) => a[0] - b[0]);
+    const open = [];
+    let x = -4.5;
+    for (const [a, b] of cuts) { if (a > x) open.push([x, Math.min(a, 4.5)]); x = Math.max(x, b); if (x >= 4.5) break; }
+    if (x < 4.5) open.push([x, 4.5]);
+    const wide = open.filter(([a, b]) => b - a >= 3);
+    assert.ok(wide.length, `z ${z}: 지나갈 틈 없음 ${JSON.stringify(open)}`);
+    if (prev) assert.ok(wide.some(([a, b]) => prev.some(([c, d]) => Math.min(b, d) - Math.max(a, c) >= 2.4)), `z ${z}: 앞 구간과 이어지지 않음`);
+    prev = wide;
+  }
+  assert.equal(G.STORY_SOLIDS.filter(s => s.kind === 'sandbag').length, 2);
+  assert.equal(G.STORY_SOLIDS.filter(s => s.kind === 'bodybags').length, 1);
+});
+
+test('학교: 급식실 쪽문이 남쪽 벽면에 붙고 그 앞에 설 자리가 있다. 통신탑 철망에는 문이 있다', () => {
+  const school = G.DISTRICT_SOLIDS.find(s => s.kind === 'school'), door = G.DISTRICT_LOOTABLES.find(l => l.id === 'n-school-door');
+  // art/suburbArt.ts의 식: 벽은 충돌 상자 남쪽 끝에서 돌계단 몫 0.6m 안쪽, 문은 가운데에서 동쪽 8m.
+  assert.ok(Math.abs(door.z - door.d / 2 - (school.z + school.d / 2 - 0.6)) < 1e-9, '쪽문이 벽면에 붙는다');
+  assert.equal(door.x - school.x, 8);
+  assert.ok(nav.nearestWalkable(door.x, school.z + school.d / 2 + 0.6, 0.4), '쪽문 앞');
+  const tower = G.DISTRICT_SOLIDS.find(s => s.kind === 'radiotower'), base = tower.r / Math.SQRT2 - 0.15; // art/landmarks.ts와 같은 식
+  assert.ok(base * Math.SQRT2 + 0.11 <= tower.r, '다리 발끝(대각 + 굵기)');
+  const path = nav.findPath(56, -83, 57, -76.5, 2e6);
+  assert.ok(path && path.length < 30, `철망 문으로 들어간다 ${path?.length}`);
+});
+
+test('통신탑 항공등: 낮에는 꺼지고, 밤에는 켜졌다 꺼지기를 되풀이한다', () => {
+  for (let t = 0; t < 5; t += 0.1) assert.equal(G.beaconGlow(0, t), 0);
+  const night = Array.from({ length: 48 }, (_, i) => G.beaconGlow(1, i * 0.1));
+  assert.ok(night.every(g => g > 0 && g <= 1), '밤에는 희미하게라도 켜져 있다');
+  assert.ok(Math.max(...night) > 0.95 && Math.min(...night) < 0.15);
+  assert.ok(Math.abs(G.beaconGlow(1, 0.7) - G.beaconGlow(1, 0.7 + 2.4)) < 1e-9);
+});
+
+test('설계 완료 기준: 구역 넷, 랜드마크 다섯, 구역 뒤질 곳 20~30곳, 새 출현 지점 12~16곳', () => {
+  assert.equal(G.DISTRICTS.length, 4);
+  assert.equal(G.LANDMARKS.length, 5);
+  assert.ok(districtLoot.length >= 20 && districtLoot.length <= 30, `${districtLoot.length}곳`);
 });
