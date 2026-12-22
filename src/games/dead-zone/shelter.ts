@@ -1,8 +1,8 @@
 import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, INTERACT } from './config';
-import { SolidGrid } from './engine';
+import { crossesSolid, SolidGrid } from './engine';
 import { addToBag, countItem, newBag, type Bag } from './explore';
-import { ITEMS, type ItemId, type Stack } from './items';
+import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
 import type { Lootable } from './loot';
 import type { NavGrid } from './nav';
 import type { Solid } from './world';
@@ -16,13 +16,15 @@ import type { Solid } from './world';
  * 좀비 길찾기의 구조물 칸을 다시 만든다. 구조물은 많아야 40개라 통째로 다시 만들어도 싸다.
  */
 
-export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower';
+export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine';
 
 export interface StructureInfo {
   name: string;
   desc: string;
-  /** 짓는 데 드는 재료. 부서진 것을 다시 지을 때는 그 반(올림). */
+  /** 짓는 데 드는 재료. 작업대에서 만든 것(kit)은 그 한 벌이다. */
   cost: Stack[];
+  /** 부서진 것을 다시 지을 때 드는 재료. 없으면 cost의 반(올림). */
+  rebuild?: Stack[];
   maxHp: number;
   /** 돌리지 않았을 때(rot 0)의 크기: w = x 폭, d = z 깊이(m). 90°로 돌리면 둘이 바뀐다. 보이는 높이 h. */
   w: number;
@@ -36,6 +38,12 @@ export interface StructureInfo {
   slots?: number;
   /** 올라서는 발판 높이(m, 감시탑). */
   perch?: number;
+  /** 작업대(17단계): 손이 닿으면 제작 창을 연다. */
+  bench?: boolean;
+  /** 이것을 두드리는 좀비가 한 번에 입는 피해(가시 바리케이드, 17단계). */
+  thorns?: number;
+  /** 막지 않고, 좀비가 넘으면 울린다(깡통 경보 줄, 17단계). 한 번 걸릴 때 닳는 내구도. */
+  trip?: number;
 }
 
 /**
@@ -68,10 +76,44 @@ export const STRUCTURES: Record<StructureKind, StructureInfo> = {
     cost: [{ item: 'planks', n: 8 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 2 }], maxHp: 260, w: 2.4, d: 2.4, h: 4.6,
     repair: { cost: [{ item: 'planks', n: 2 }], amount: 60 }, perch: 3.1,
   },
+  workbench: {
+    name: '작업대', desc: '바이스와 공구를 걸어 둔 튼튼한 작업대. 무기를 고치고 붕대와 방어물을 만든다.',
+    cost: [{ item: 'planks', n: 6 }, { item: 'scrap', n: 4 }, { item: 'parts', n: 2 }], maxHp: 180, w: 2.4, d: 0.9, h: 1.3,
+    repair: { cost: [{ item: 'planks', n: 1 }], amount: 45 }, bench: true,
+  },
+  // 17단계: 작업대에서 만들어 세우는 셋. 다시 지을 때는 작업대 없이 재료만 든다.
+  nailWall: {
+    name: '못 바리케이드', desc: '각목을 엇대고 못을 촘촘히 박았다. 고철 없이 세우는 단단한 벽.',
+    cost: [{ item: 'nailWall', n: 1 }], rebuild: [{ item: 'planks', n: 3 }], maxHp: 260, w: 2.4, d: 0.4, h: 1.5,
+    repair: { cost: [{ item: 'planks', n: 1 }], amount: 65 },
+  },
+  spikeWall: {
+    name: '가시 바리케이드', desc: '두드리는 좀비가 찔린다. 그만큼 빨리 망가진다.',
+    cost: [{ item: 'spikeWall', n: 1 }], rebuild: [{ item: 'planks', n: 2 }, { item: 'scrap', n: 2 }], maxHp: 170, w: 2.4, d: 0.9, h: 1.2,
+    repair: { cost: [{ item: 'scrap', n: 1 }], amount: 50 }, thorns: 12,
+  },
+  canLine: {
+    name: '깡통 경보 줄', desc: '막지는 못하지만, 좀비가 걸리면 울려 어느 쪽인지 알려 준다. 가까운 좀비도 듣는다.',
+    cost: [{ item: 'canLine', n: 1 }], rebuild: [{ item: 'cloth', n: 1 }, { item: 'scrap', n: 1 }], maxHp: 60, w: 4.8, d: 0.3, h: 0.6,
+    repair: { cost: [{ item: 'scrap', n: 1 }], amount: 60 }, trip: 6,
+  },
 };
 
-/** 건설 창에 보이는 차례(숫자 키 1~5). */
-export const STRUCTURE_ORDER: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'storage', 'watchtower'];
+/** 건설 창에 늘 보이는 차례(숫자 키 1~6). */
+export const STRUCTURE_ORDER: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'storage', 'watchtower', 'workbench'];
+/** 작업대에서 만든 한 벌로 세우는 것(숫자 키 7~9). 건설 창에는 가지고 있을 때만 보인다. */
+export const KIT_ORDER: readonly StructureKind[] = ['nailWall', 'spikeWall', 'canLine'];
+
+/** 작업대에서 만든 한 벌이면 그 아이템. */
+export function kitOf(kind: StructureKind): ItemId | null {
+  const c = STRUCTURES[kind].cost;
+  return c.length === 1 && itemInfo(c[0].item).kit ? c[0].item : null;
+}
+
+/** 지을 재료가 모자랄 때의 말. 한 벌이 없으면 어디서 만드는지 알린다. */
+export function lackText(kind: StructureKind, lack: readonly Stack[]): string {
+  return kitOf(kind) ? `가진 것이 없다 · 작업대에서 만들자` : `재료가 모자란다 · ${costText(lack)}`;
+}
 
 /**
  * 지을 수 있는 곳: 쉘터 마당과 그 둘레(울타리 밖으로 몇 미터). 마당 울타리는 x −40~−14, z 15.5~38.5이고,
@@ -192,6 +234,23 @@ export function costText(cost: readonly Stack[]): string {
   return cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ');
 }
 
+/** 부서진 것을 다시 짓는 재료. */
+function rebuildCost(kind: StructureKind): Stack[] {
+  const info = STRUCTURES[kind];
+  return info.rebuild ? info.rebuild.map(c => ({ ...c })) : info.cost.map(c => ({ item: c.item, n: Math.ceil(c.n / 2) }));
+}
+
+/**
+ * 철거하면 돌려받는 것: 서 있던 것이면 재료의 반(내림). 작업대에서 만든 것은 멀쩡하면 그 한 벌 그대로(자리를 옮길 수 있게),
+ * 상했으면 다시 짓는 재료의 반이다. 잔해는 없다.
+ */
+export function refundOf(s: Structure): Stack[] {
+  if (s.hp <= 0) return [];
+  const info = STRUCTURES[s.kind], kit = kitOf(s.kind);
+  if (kit && s.hp >= info.maxHp) return [{ item: kit, n: 1 }];
+  return (kit ? rebuildCost(s.kind) : info.cost).map(c => ({ item: c.item, n: Math.floor(c.n * BUILD.refund) })).filter(c => c.n > 0);
+}
+
 /** 고치기 계획: 무엇을(고치기·다시 짓기), 얼마에, 얼마나. 가득 찬 것은 'full'. */
 export type RepairPlan =
   | { kind: 'repair' | 'rebuild'; cost: Stack[]; amount: number; time: number }
@@ -199,7 +258,7 @@ export type RepairPlan =
 
 export function repairPlan(s: Structure): RepairPlan {
   const info = STRUCTURES[s.kind];
-  if (s.hp <= 0) return { kind: 'rebuild', cost: info.cost.map(c => ({ item: c.item, n: Math.ceil(c.n / 2) })), amount: info.maxHp, time: BUILD.rebuildTime };
+  if (s.hp <= 0) return { kind: 'rebuild', cost: rebuildCost(s.kind), amount: info.maxHp, time: BUILD.rebuildTime };
   if (s.hp >= info.maxHp) return { kind: 'full' };
   return { kind: 'repair', cost: info.repair.cost.map(c => ({ ...c })), amount: Math.min(info.repair.amount, info.maxHp - s.hp), time: BUILD.repairTime };
 }
@@ -222,6 +281,9 @@ export class Shelter {
   /** 좀비를 막는 것(서 있는 모든 구조물)과 플레이어를 막는 것(출입문 제외). 하나도 없으면 null. */
   zombieGrid: SolidGrid | null = null;
   playerGrid: SolidGrid | null = null;
+  /** 깡통 경보 줄(17단계): 막지 않으므로 위 두 격자에 없다. 줄마다의 상자와, 좀비마다 지난번 자리·이미 울린 줄. */
+  private lines: { s: Structure; grid: SolidGrid }[] = [];
+  private readonly walkers = new Map<number, { x: number; z: number; on: Set<string> }>();
 
   /** nav: 좀비 길찾기 격자. 구조물 칸을 여기에 적는다(판마다 같은 격자를 쓰므로 새 판에서 지워진다). */
   constructor(private readonly nav: NavGrid | null = null) {
@@ -245,7 +307,10 @@ export class Shelter {
 
   /** 충돌 격자와 길찾기 칸을 지금 구조물에 맞춘다. */
   private rebuild() {
-    const solids = this.standing().map(solidOf);
+    const standing = this.standing();
+    const solids = standing.filter(s => !STRUCTURES[s.kind].trip).map(solidOf);
+    this.lines = standing.filter(s => STRUCTURES[s.kind].trip).map(s => ({ s, grid: new SolidGrid([solidOf(s)]) }));
+    if (!this.lines.length) this.walkers.clear();
     const blocking = solids.filter(s => !STRUCTURES[this.get(s.id!)!.kind].passable);
     this.zombieGrid = solids.length ? new SolidGrid(solids) : null;
     this.playerGrid = blocking.length ? new SolidGrid(blocking) : null;
@@ -284,7 +349,7 @@ export class Shelter {
     if (!at.ok) return at;
     const info = STRUCTURES[kind];
     const lack = missingItems(bag, info.cost);
-    if (lack.length) return { ok: false, reason: `재료가 모자란다 · ${costText(lack)}` };
+    if (lack.length) return { ok: false, reason: lackText(kind, lack) };
     takeItems(bag, info.cost);
     const s: Structure = { id: `s-${this.nextId++}`, kind, x, z, rot: ((rot % 4) + 4) % 4, hp: info.maxHp, items: info.slots ? newBag(info.slots) : null };
     this.structures.push(s);
@@ -301,6 +366,49 @@ export class Shelter {
     if (destroyed) this.rebuild();
     else this.version++;
     return { structure: s, destroyed };
+  }
+
+  /** 이 구조물을 두드리는 좀비가 입는 피해(가시 바리케이드, 17단계). */
+  thorns(id: string): number {
+    const s = this.get(id);
+    return s && s.hp > 0 ? STRUCTURES[s.kind].thorns ?? 0 : 0;
+  }
+
+  /**
+   * 깡통 경보 줄을 넘는 좀비(17단계). 매 프레임 살아 있는 좀비를 넘기면, 이번에 새로 걸린 것마다 줄이 조금 닳고 하나씩
+   * 돌려준다. 한 번 울린 좀비는 줄에서 BUILD.tripRearm 넘게 멀어져야 다시 울린다. 먼 좀비는 몰아서 움직이므로 지난 자리에서 온 선분으로 본다.
+   */
+  trips(zombies: readonly { id: number; x: number; z: number }[]): { zombie: number; structure: Structure; x: number; z: number; destroyed: boolean }[] {
+    const out: { zombie: number; structure: Structure; x: number; z: number; destroyed: boolean }[] = [];
+    if (!this.lines.length) return out;
+    const seen = new Set<number>();
+    for (const z of zombies) {
+      seen.add(z.id);
+      const last = this.walkers.get(z.id);
+      const on = new Set<string>();
+      for (const { s, grid } of this.lines) {
+        if (s.hp <= 0) continue;
+        const { w, d } = footprint(s.kind, s.rot);
+        const gap = Math.hypot(Math.max(Math.abs(z.x - s.x) - w / 2, 0), Math.max(Math.abs(z.z - s.z) - d / 2, 0));
+        if (last?.on.has(s.id)) { if (gap <= BUILD.tripRearm) on.add(s.id); continue; }
+        if (!(gap === 0 || (last && crossesSolid(last.x, last.z, z.x, z.z, grid)))) continue;
+        on.add(s.id);
+        // 처음 보는 좀비(판 시작·출현)가 이미 줄 위에 있으면 걸린 것으로 치지 않는다.
+        if (!last) continue;
+        s.hp = Math.max(0, s.hp - STRUCTURES[s.kind].trip!);
+        this.version++;
+        out.push({ zombie: z.id, structure: s, x: z.x, z: z.z, destroyed: s.hp <= 0 });
+      }
+      this.walkers.set(z.id, { x: z.x, z: z.z, on });
+    }
+    for (const id of [...this.walkers.keys()]) if (!seen.has(id)) this.walkers.delete(id);
+    if (out.some(t => t.destroyed)) this.rebuild();
+    return out;
+  }
+
+  /** 서 있는 창고의 칸들(17단계: 작업대가 창고의 재료도 바로 쓴다). */
+  stores(): Bag[] {
+    return this.structures.filter(s => s.hp > 0 && s.items).map(s => s.items!);
   }
 
   /**
@@ -329,24 +437,25 @@ export class Shelter {
   }
 
   /**
-   * 철거: 서 있던 것이면 재료의 반(내림)을 돌려받는다. 가방에 다 안 들어가면 남은 것(left)을 부른 쪽이
+   * 철거: 돌려받는 것은 refundOf. 가방에 다 안 들어가면 남은 것(left)을 부른 쪽이
    * 땅에 둔다. 물건이 든 창고는 비운 뒤에 철거한다.
    */
   demolish(id: string, bag: Bag): DemolishResult {
     const s = this.get(id);
     if (!s) return { ok: false, reason: '없는 구조물이다' };
     if (s.items?.some(Boolean)) return { ok: false, reason: '창고를 비운 뒤에 철거할 수 있다' };
-    const refund = s.hp > 0 ? STRUCTURES[s.kind].cost.map(c => ({ item: c.item, n: Math.floor(c.n * BUILD.refund) })).filter(c => c.n > 0) : [];
+    const refund = refundOf(s);
     const { left } = addToBag(bag, refund);
     this.structures.splice(this.structures.indexOf(s), 1);
     this.rebuild();
     return { ok: true, structure: s, refund, left };
   }
 
-  /** 손이 닿는 구조물 중 가장 가까운 것(몸 가운데에서 상자 가장자리까지). */
-  target(px: number, pz: number, reach: number = INTERACT.reach + 0.15): Structure | null {
+  /** 손이 닿는 구조물 중 가장 가까운 것(몸 가운데에서 상자 가장자리까지). want로 고를 것을 좁힌다. */
+  target(px: number, pz: number, reach: number = INTERACT.reach + 0.15, want: (s: Structure) => boolean = () => true): Structure | null {
     let best: Structure | null = null, bestD = Infinity;
     for (const s of this.structures) {
+      if (!want(s)) continue;
       const { w, d } = footprint(s.kind, s.rot);
       const dx = Math.max(Math.abs(px - s.x) - w / 2, 0), dz = Math.max(Math.abs(pz - s.z) - d / 2, 0);
       const dist = Math.hypot(dx, dz);

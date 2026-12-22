@@ -1,0 +1,118 @@
+import { useId, useState } from 'react';
+import { HammerIcon, ToolboxIcon, WrenchIcon } from '@phosphor-icons/react';
+import { GameDialog } from '../../shared/kit/GameDialog';
+import { countAll, craftable, craftCheck, RECIPES, weaponRepairs, type RecipeId, type WeaponRef } from './crafting';
+import type { Bag } from './explore';
+import { effectText, type Equipment } from './inventory';
+import { ITEMS, itemInfo, type Stack } from './items';
+import { ItemIcon, wearText } from './panels';
+import { STRUCTURES, type StructureKind } from './shelter';
+
+/**
+ * 작업대의 제작 창(17단계): 만들기·무기 수리 두 갈래. 처음 열 때 받는다(DeadZoneApp의 lazy). 계산은 crafting.ts가 하고,
+ * 여기서는 재료를 가진 수/드는 수로 보이고 고른 것을 넘긴다. 시작하면 창이 닫히고 그 자리에서 만든다. 창이 열린 동안 게임은 멈춘다.
+ */
+
+type Tab = 'make' | 'repair';
+
+/** 드는 재료: "천 조각 1/2"(가진 수/드는 수). 모자란 것은 붉게. */
+function Cost({ cost, sources, n = 1 }: { cost: readonly Stack[]; sources: readonly Bag[]; n?: number }) {
+  return (
+    <p className="dz-craft-cost">
+      {cost.map(c => {
+        const have = countAll(sources, c.item);
+        return <span key={c.item} data-short={have < c.n * n || undefined}>{ITEMS[c.item].name} <b>{have}/{c.n * n}</b></span>;
+      })}
+    </p>
+  );
+}
+
+/** 만들면 무엇이 되는가: 쓰는 것이면 효과, 세우는 것이면 그 구조물의 설명과 내구도. */
+function outText(out: Stack): string {
+  if (!itemInfo(out.item).kit) return effectText(out.item);
+  const s = STRUCTURES[out.item as StructureKind];
+  return `${s.desc} 내구도 ${s.maxHp}.`;
+}
+
+export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow, onCraft, onRepair, onClose }: {
+  name: string; hp: number; maxHp: number;
+  /** 가방, 그다음 쉘터 창고들. */
+  sources: readonly Bag[];
+  equipment: Equipment;
+  /** 피곤해서 늘어나는 시간 배율(1이면 그대로). */
+  slow: number;
+  onCraft: (id: RecipeId, n: number) => string | null;
+  onRepair: (ref: WeaponRef) => string | null;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const [tab, setTab] = useState<Tab>('make');
+  const [qty, setQty] = useState<Partial<Record<RecipeId, number>>>({});
+  const [notice, setNotice] = useState('');
+  const run = (why: string | null) => { if (why) setNotice(why); };
+  const bag = sources[0], stores = sources.length - 1, used = bag.filter(Boolean).length;
+  const weapons = weaponRepairs(sources, equipment);
+  const secs = (t: number) => `${Math.round(t * slow * 10) / 10}초`;
+  return (
+    <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-storage dz-craft kit-wide">
+      <header className="dz-dialog-head">
+        <h2 id={titleId}><ToolboxIcon size={20} weight="bold" aria-hidden="true" />{name}</h2>
+        <span>내구도 {Math.ceil(hp)} / {maxHp}</span>
+      </header>
+      <div className="dz-car-tabs" role="tablist" aria-label="작업대">
+        <button type="button" role="tab" aria-selected={tab === 'make'} onClick={() => { setTab('make'); setNotice(''); }}><HammerIcon size={16} weight="bold" aria-hidden="true" />만들기</button>
+        <button type="button" role="tab" aria-selected={tab === 'repair'} onClick={() => { setTab('repair'); setNotice(''); }}><WrenchIcon size={16} weight="bold" aria-hidden="true" />무기 수리</button>
+      </div>
+      {tab === 'make' ? (
+        <ul className="dz-craft-list">
+          {RECIPES.map(r => {
+            const check = craftCheck(r, sources), most = craftable(r, sources), n = Math.max(1, Math.min(qty[r.id] ?? 1, most)), info = itemInfo(r.out.item);
+            return (
+              <li key={r.id} data-ok={check.ok || undefined}>
+                <ItemIcon item={r.out.item} size={26} />
+                <div>
+                  <h3>{info.name} <small>가방에 {countAll([bag], r.out.item)}개</small></h3>
+                  <p>{outText(r.out)}</p>
+                  <Cost cost={r.cost} sources={sources} n={n} />
+                </div>
+                <div className="dz-craft-act">
+                  {most > 1 && (
+                    <div className="dz-qty" role="group" aria-label={`${info.name} 만들 개수`}>
+                      <button type="button" aria-label="하나 덜" disabled={n <= 1} onClick={() => setQty(q => ({ ...q, [r.id]: n - 1 }))}>−</button>
+                      <output aria-live="polite">{n}<small>/{most}</small></output>
+                      <button type="button" aria-label="하나 더" disabled={n >= most} onClick={() => setQty(q => ({ ...q, [r.id]: n + 1 }))}>+</button>
+                    </div>
+                  )}
+                  <button type="button" className={check.ok ? 'dz-primary' : 'dz-secondary'} disabled={!check.ok} onClick={() => run(onCraft(r.id, n))}>만들기 <small>{secs(r.time * n)}</small></button>
+                  {!check.ok && check.reason.startsWith('가방') && <p className="dz-craft-why">{check.reason}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : weapons.length ? (
+        <ul className="dz-craft-list">
+          {weapons.map(w => (
+            <li key={w.ref} data-ok={w.ok || undefined}>
+              <ItemIcon item={w.item} size={30} />
+              <div>
+                <h3>{ITEMS[w.item].name} <small>{w.ref === 'held' ? '손에 들었다' : `가방 ${w.ref + 1}번 칸`}</small></h3>
+                <p>{wearText(w.item, w.wear)}{w.after !== null && <> → 고치면 <b>{w.after}/{w.after}</b></>}</p>
+                {w.after !== null ? <Cost cost={w.cost} sources={sources} /> : <p className="dz-craft-why">{w.reason}</p>}
+              </div>
+              <div className="dz-craft-act">
+                <button type="button" className={w.ok ? 'dz-primary' : 'dz-secondary'} disabled={!w.ok} onClick={() => run(onRepair(w.ref))}>고치기 <small>{secs(w.time)}</small></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="dz-craft-empty">고칠 무기가 없다. 무기를 들거나 가방에 넣고 오자.</p>}
+      <p className="dz-car-note">
+        {tab === 'repair' ? '고칠 때마다 최대 내구도가 새것의 10%씩 준다. 절반 밑으로는 더 고칠 수 없다.' : `가방 ${used}/${bag.length}칸. 만드는 동안 움직이거나 맞으면 그만둔다.`}
+        {' '}{stores ? `창고 ${stores}곳의 재료도 함께 쓴다.` : '창고를 지으면 그 안의 재료도 함께 쓴다.'}
+      </p>
+      {notice && <p className="dz-notice" role="status">{notice}</p>}
+      <div className="dz-item-actions"><button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button></div>
+    </GameDialog>
+  );
+}

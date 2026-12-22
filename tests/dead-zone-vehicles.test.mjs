@@ -502,7 +502,7 @@ test('세이브 v7: 차의 자리·방향·연료·내구도·배터리·잠금�
   car.trunk[17] = { item: 'water', n: 3 };
   r.pumps[0].fuel = 17;
   const data = snap(r);
-  assert.equal(data.version, 7);
+  assert.equal(data.version, G.SAVE_VERSION);
   const back = restore(data);
   const b = back.vehicles.find(v => v.id === 'police-suv');
   for (const k of ['x', 'z', 'heading', 'fuel', 'dur', 'battery', 'lock', 'glass', 'parts']) assert.ok(Math.abs((b[k] ?? 0) - (car[k] ?? 0)) < 1e-3 || b[k] === car[k], k);
@@ -576,7 +576,7 @@ test('옛 세이브(v6) 올리기: 잃는 것 없이, 처음 차들(판 시드�
   const up = G.parseSave(v6);
   assert.ok(up.ok, JSON.stringify(up));
   assert.equal(up.migrated, true);
-  assert.equal(up.data.version, 7);
+  assert.equal(up.data.version, G.SAVE_VERSION);
   assert.deepEqual(up.data.vehicles, v7.vehicles, '판 시드로 만든 처음 차들과 같다');
   const rest = d => { const c = structuredClone(d); delete c.vehicles; c.savedAt = 0; return c; };
   assert.deepEqual(rest(up.data), rest(v7), '나머지는 그대로');

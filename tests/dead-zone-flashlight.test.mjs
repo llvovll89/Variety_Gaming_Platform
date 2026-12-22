@@ -143,7 +143,7 @@ test('세이브: 켜짐과 남은 양이 왕복하고, 쓰지 않은 판은 예�
   const data = snapshot({ on: true, left: 123.5 });
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok, JSON.stringify(parsed));
-  assert.equal(parsed.data.version, 7, '버전은 그대로');
+  assert.equal(parsed.data.version, G.SAVE_VERSION, '손전등 때문에 버전을 올리지는 않았다(선택 필드)');
   assert.deepEqual(restore(parsed.data).torch, { on: true, left: 123.5 });
   assert.equal(restore(parsed.data).quick[1], 'flashlight');
   assert.ok(!('torch' in snapshot(G.newTorch())));

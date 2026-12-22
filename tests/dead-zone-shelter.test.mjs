@@ -89,8 +89,8 @@ function inside(shelter, x, z, r) {
   });
 }
 
-test('구조물 다섯: 이름·비용·내구도·크기·수리가 있고, 비용은 목재·고철·부품으로만', () => {
-  assert.deepEqual([...G.STRUCTURE_ORDER], ['fence', 'barricade', 'gate', 'storage', 'watchtower']);
+test('늘 짓는 구조물 여섯: 이름·비용·내구도·크기·수리가 있고, 비용은 목재·고철·부품으로만', () => {
+  assert.deepEqual([...G.STRUCTURE_ORDER], ['fence', 'barricade', 'gate', 'storage', 'watchtower', 'workbench']);
   for (const k of G.STRUCTURE_ORDER) {
     const s = G.STRUCTURES[k];
     assert.ok(s.name && s.desc && s.maxHp > 0 && s.w > 0 && s.d > 0 && s.h > 0, k);
