@@ -54,6 +54,8 @@ export interface ItemInfo {
    * 연료(10단계, 리터). 11단계부터 차에 붓는다(vehicles.ts의 pourCans). 가방에서 바로 쓰지 않으므로 쓰는 동작(use)은 없다.
    */
   fuel?: number;
+  /** 켜고 끄는 등(15단계, flashlight.ts). 퀵슬롯에 올릴 수 있다. */
+  torch?: boolean;
 }
 
 export const ITEMS = {
@@ -72,8 +74,8 @@ export const ITEMS = {
   parts: { name: '부품', category: 'material', rarity: 'uncommon', stack: 10, desc: '나사, 경첩, 스프링, 볼트 한 줌. 문과 창고처럼 움직이는 것을 만들 때 필요하다.' },
   cloth: { name: '천 조각', category: 'material', rarity: 'common', stack: 10, desc: '찢어 쓴 옷감. 붕대나 끈이 된다.' },
   tape: { name: '덕트 테이프', category: 'material', rarity: 'uncommon', stack: 5, desc: '무엇이든 붙여 놓는다.' },
-  batteries: { name: '건전지', category: 'tool', rarity: 'uncommon', stack: 5, desc: '아직 힘이 남은 AA 건전지.' },
-  flashlight: { name: '손전등', category: 'tool', rarity: 'uncommon', stack: 1, desc: '밤길과 어두운 실내를 비춘다.' },
+  batteries: { name: '건전지', category: 'tool', rarity: 'uncommon', stack: 5, desc: '아직 힘이 남은 AA 건전지. 하나로 손전등을 4시간 켠다.' },
+  flashlight: { name: '손전등', category: 'tool', rarity: 'uncommon', stack: 1, desc: '밤길과 어두운 실내를 비춘다. 가슴에 걸어 두 손이 빈다. 어두운 곳에서 켜면 좀비 눈에 더 잘 띈다.', torch: true },
   wrench: { name: '렌치', category: 'tool', rarity: 'uncommon', stack: 1, desc: '묵직한 렌치. 볼트를 풀고, 급하면 휘두른다. 쇠지렛대보다 약하지만 빠르고 숨이 덜 찬다.', equip: { slot: 'weapon', weapon: 'wrench' } },
   // 8단계: 근접 무기 둘과 총 셋, 탄약 셋.
   bat: { name: '야구방망이', category: 'weapon', rarity: 'uncommon', stack: 1, desc: '못을 몇 개 박아 넣은 알루미늄 방망이. 크게 휘둘러 셋까지 쓸어 낸다. 느리고 숨이 많이 찬다.', equip: { slot: 'weapon', weapon: 'bat' } },

@@ -222,6 +222,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-gear { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: #b9b29d; font-size: 12px; }
 .dz-gear span { display: inline-flex; align-items: center; gap: 5px; }
 .dz-gear svg { color: var(--dz-accent); font-size: 13px; }
+.dz-gear span[data-low], .dz-gear span[data-low] svg { color: var(--dz-danger); }
 .dz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dz-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 

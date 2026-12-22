@@ -1,3 +1,4 @@
+import { torchSightMul } from './flashlight';
 import { ALARM, BUILD, NIGHT } from './config';
 import { closestOnHull, crossesSolid, resolveSolids, touching, turnToward, type Body, type Hull, type SolidGrid } from './engine';
 import type { TableId } from './loot';
@@ -185,6 +186,8 @@ export interface ZombieEnv {
   half: number;
   /** 밤 정도(7단계, 0~1). 밤에는 더 잘 듣고 더 빨리 쫓으며, 보는 거리는 조금 준다(config.NIGHT). 없으면 낮. */
   night?: number;
+  /** 손전등 빛이 두드러지는 정도(15단계, 0~1). 보는 거리만 늘린다(flashlight.torchSightMul). 없거나 0이면 그대로. */
+  torch?: number;
   /** 차(11단계): 좀비를 막는 차체의 격자. 차는 부수지 않고 비켜 간다. */
   vehicles?: SolidGrid | null;
   /**
@@ -308,6 +311,8 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   const dl = Math.hypot(dx, dz);
   const ux = dl < 1e-3 ? 0 : dx / dl, uz = dl < 1e-3 ? 0 : dz / dl;
   const night = env.night ?? 0;
+  /** 보는 거리의 배율: 밤에는 줄고, 손전등을 켰으면 는다. */
+  const sightMul = nightMul(night, NIGHT.sightMul) * torchSightMul(env.torch ?? 0);
   if (z.screamCool) z.screamCool = Math.max(0, z.screamCool - dt);
   if (z.screaming) z.screaming = Math.max(0, z.screaming - dt);
 
@@ -316,7 +321,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   z.senseT -= dt;
   if (z.senseT <= 0) {
     z.senseT = 0.15 + env.rand() * 0.1;
-    if (!p.dead && !p.hidden && canSee(z, p.x, p.z, env.nav, nightMul(night, NIGHT.sightMul))) {
+    if (!p.dead && !p.hidden && canSee(z, p.x, p.z, env.nav, sightMul)) {
       z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
       if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') { setState(z, 'chase'); out.push({ type: 'spotted', z }); }
     }
@@ -414,7 +419,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
       if (z.t >= cycle) {
         z.breachT += z.t; z.t = 0; z.struck = false;
         // 한동안 부순 뒤에만 다시 따진다: 플레이어가 벽 없이 곧장 닿는 곳에 보이면 그쪽으로 간다.
-        if (z.breachT >= BUILD.breachCommit && !p.dead && z.unseen < 0.5 && dist < type.sight * nightMul(night, NIGHT.sightMul) && env.nav.clearLine(z.x, z.z, p.x, p.z)) {
+        if (z.breachT >= BUILD.breachCommit && !p.dead && z.unseen < 0.5 && dist < type.sight * sightMul && env.nav.clearLine(z.x, z.z, p.x, p.z)) {
           z.target = null; z.breachAt = null;
           setState(z, 'chase');
         }

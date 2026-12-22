@@ -10,6 +10,8 @@ import type { Roof } from './regionWorld';
 import { Chunks } from './art/chunks';
 import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generator, picnic, pump, regionBuilding, REGION_BUILDING_KINDS, roofMesh, signpost, tank, tent, truck } from './art/regionArt';
 import type { Light } from './daynight';
+import { eyeGlow, murk } from './flashlight';
+import { TorchLight } from './art/torch';
 import { buildingTextures, house, office, shed, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
 import { ExteriorDoors } from './art/interior';
 import type { InteriorView } from './art/interiorView';
@@ -66,10 +68,12 @@ export class DeadZoneScene {
   private readonly hemi = new T.HemisphereLight('#d9dfdb', '#4f5044', 1.75);
   private readonly fill = new T.DirectionalLight('#c9d4dc', 0.45);
   /**
-   * 밤의 빛(7단계): 생존자가 든 손전등(몸 앞 위에서 둘레를 비춘다)과 쉘터 집의 등불 둘. 그림자는 드리우지 않는다.
+   * 밤의 빛(7단계): 생존자 둘레의 약한 빛(눈이 어둠에 익은 만큼, 15단계에서 줄였다)과 쉘터 집의 등불 둘, 앞을 비추는
+   * 손전등(15단계, art/torch.ts). 그림자는 드리우지 않는다.
    * 낮에도 장면에 두고 세기만 0으로 둔다(빛의 수가 바뀌면 재질을 다시 만들어 한순간 멈칫한다).
    */
-  private readonly lantern = new T.PointLight('#ffd29a', 0, 15, 1.2);
+  private readonly lantern = new T.PointLight('#e6d3b4', 0, 15, 1.2);
+  private torch!: TorchLight;
   private readonly lamps: { light: T.PointLight; glow: T.MeshStandardMaterial }[] = [];
   private lampLevel = -1;
   private readonly survivor: Survivor;
@@ -251,6 +255,7 @@ export class DeadZoneScene {
 
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
+    this.torch = new TorchLight(this.scene, this.survivor.body);
     this.reticle = this.makeReticle();
     this.scene.add(this.reticle);
     this.applyQuality(true);
@@ -449,7 +454,7 @@ export class DeadZoneScene {
     (this.scene.background as T.Color).setHex(l.sky);
     const fog = this.scene.fog as T.Fog;
     fog.color.setHex(l.sky); fog.near = l.fogNear * this.fogScale; fog.far = l.fogFar * this.fogScale;
-    this.lantern.intensity = l.lamp * 5.5;
+    this.lantern.intensity = eyeGlow(l.lamp, l.dark, null);
     this.lampNow = l.lamp;
     if (Math.abs(l.lamp - this.lampLevel) > 0.005) {
       this.lampLevel = l.lamp;
@@ -459,17 +464,17 @@ export class DeadZoneScene {
 
   /**
    * 건물 안의 빛(9단계): 바깥 하늘·안개 대신 어둠, 해는 창으로 드는 정도로 약하게(그림자는 남긴다), 하늘빛도
-   * 건물 분위기(mood.dark)만큼 줄인다. 손전등은 낮에도 켠다. 밤이면 더 어둡다.
+   * 건물 분위기(mood.dark)만큼 줄인다. 몸 둘레의 약한 빛은 낮에도 둔다(어두운 건물일수록 약하다: 손전등이 필요하다). 밤이면 더 어둡다.
    */
   private indoorLight(l: Light, def: BuildingDef) {
     const day = 1 - l.dark, dim = 1 - def.mood.dark * 0.55;
     this.sun.intensity = (0.25 + 0.55 * day) * dim; this.sun.color.set(def.mood.window);
-    this.hemi.intensity = (0.32 + 0.6 * day) * dim; this.hemi.color.set(def.mood.window); this.hemi.groundColor.setHex(0x1d1e1b);
+    this.hemi.intensity = (0.32 + 0.6 * day) * dim * (1 - 0.35 * murk(def.mood.dark)); this.hemi.color.set(def.mood.window); this.hemi.groundColor.setHex(0x1d1e1b);
     this.fill.intensity = 0.08;
     (this.scene.background as T.Color).setHex(0x060706);
     const fog = this.scene.fog as T.Fog;
     fog.color.setHex(0x060706); fog.near = 60; fog.far = 200;
-    this.lantern.intensity = 2.6 + l.dark * 2.4;
+    this.lantern.intensity = eyeGlow(l.lamp, l.dark, def.mood.dark);
   }
 
   /**
@@ -640,6 +645,11 @@ export class DeadZoneScene {
   corpseFx(x: number, z: number, key: number) { this.fx.bloodPool(x, this.surface(x, z), z, key); }
   clearCorpse(key: number) { this.fx.clearPool(key); }
   /** 장비가 바뀌었을 때 생존자의 겉모습(든 무기, 겉옷). */
+  /** 손전등(15단계): 지니고 있는가, 빛의 세기(0 = 꺼짐), 건물 안에서 앞쪽 벽까지의 거리(바깥은 null). */
+  setTorch(carried: boolean, power: number, reach: number | null) { this.torch.set(carried, power, reach); }
+  /** 확인용: 손전등 빛의 세기와 지금까지 지은 셰이더 수(켜고 꺼도 늘지 않아야 한다). */
+  torchDebug() { return { beam: Math.round(this.torch.intensity * 10) / 10, glow: Math.round(this.lantern.intensity * 10) / 10, programs: this.renderer.info.programs?.length ?? 0 }; }
+
   dress(held: HeldId | 'fists', armored: boolean) { dressSurvivor(this.survivor, held, armored); }
   /** 근접 무기가 지나간 자국(width: 야구방망이는 넓게, 식칼은 좁게). */
   swingFx(x: number, z: number, dir: number, reach: number, width = 1) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach, width); }
@@ -733,8 +743,10 @@ export class DeadZoneScene {
       const climb = Math.abs(ground - root.position.y) > 0.5 ? 2.6 : 14;
       root.position.y = this.placed ? root.position.y + (ground - root.position.y) * Math.min(1, dt * climb) : ground;
     }
-    // 손전등: 몸 앞 1m, 머리 위에서 비춘다(밤에만 켜진다, setDaylight).
+    // 몸 둘레의 약한 빛: 몸 앞 1m, 머리 위(밤과 건물 안에서만, setDaylight).
     this.lantern.position.set(player.x + Math.sin(player.facing) * 1.1, this.surface(player.x, player.z) + player.perch + 2.6, player.z + Math.cos(player.facing) * 1.1);
+    // 손전등(15단계): 건물 안은 낮에도 어두워 빛이 드러난다.
+    this.torch.update(dt, player.x, this.surface(player.x, player.z) + player.perch, player.z, player.facing, Math.max(this.daylight?.dark ?? 0, this.inside ? this.inside.mood.dark : 0));
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
     // 차를 타면(11단계) 가는 쪽으로 빠르기만큼 앞을 본다(후진이면 뒤를 조금). 빠를수록 조금 물러선다.

@@ -8,6 +8,7 @@ import { itemInfo, type ItemId } from './items';
  *
  * - 무기(근접·총)를 고르면 장착한다(가방의 그 칸과 맞바꾼다). 이미 든 무기면 아무 일도 없다.
  * - 먹고 마시고 감는 것을 고르면 가방의 그 아이템으로 쓰기를 시작한다(가방에서 쓰는 것과 같다).
+ * - 손전등을 고르면 켜고 끈다(15단계).
  * - 다 쓰거나 버려서 하나도 없으면 칸을 비운다(pruneQuick).
  * three.js·React를 모르는 순수 로직이다.
  */
@@ -22,10 +23,10 @@ export function newQuickSlots(eq?: Equipment): QuickSlots {
   return out;
 }
 
-/** 퀵슬롯에 올릴 수 있는 것: 무기(근접·총)와 쓰는 것(식량·음료·의료). */
+/** 퀵슬롯에 올릴 수 있는 것: 무기(근접·총), 쓰는 것(식량·음료·의료), 손전등. */
 export function canQuick(item: ItemId): boolean {
   const info = itemInfo(item);
-  return info.equip?.slot === 'weapon' || !!info.use;
+  return info.equip?.slot === 'weapon' || !!info.use || !!info.torch;
 }
 
 /** 무기인가(고르면 장착한다). */
@@ -67,11 +68,11 @@ export function pruneQuick(slots: QuickSlots, bag: Bag, eq: Equipment): boolean 
 }
 
 /**
- * 새로 주운 무기를 빈 칸에 올린다(이미 어느 칸에 있으면 그대로). 올린 칸 번호(없으면 -1).
- * 무기만 올린다: 먹을 것까지 저절로 올리면 칸이 금방 찬다.
+ * 새로 주운 무기나 손전등을 빈 칸에 올린다(이미 어느 칸에 있으면 그대로). 올린 칸 번호(없으면 -1).
+ * 먹을 것은 올리지 않는다: 그것까지 저절로 올리면 칸이 금방 찬다.
  */
 export function autoQuick(slots: QuickSlots, item: ItemId): number {
-  if (!isQuickWeapon(item) || slots.includes(item)) return -1;
+  if (!(isQuickWeapon(item) || itemInfo(item).torch) || slots.includes(item)) return -1;
   const i = slots.indexOf(null);
   if (i < 0) return -1;
   slots[i] = item;
@@ -82,12 +83,14 @@ export function autoQuick(slots: QuickSlots, item: ItemId): number {
  * 칸을 눌렀을 때 할 일.
  * - equip: 가방 칸 slot의 무기를 장착한다.
  * - use: 가방 칸 slot의 것을 쓴다.
+ * - torch: 손전등을 켜거나 끈다.
  * - held: 이미 든 무기다.
  * - empty: 빈 칸이다. gone: 칸에 적힌 것이 하나도 없다(칸을 비운다).
  */
 export type QuickAction =
   | { type: 'equip'; item: ItemId; slot: number }
   | { type: 'use'; item: ItemId; slot: number }
+  | { type: 'torch'; item: ItemId }
   | { type: 'held'; item: ItemId }
   | { type: 'empty' }
   | { type: 'gone'; item: ItemId };
@@ -100,6 +103,7 @@ export function quickAction(slots: QuickSlots, i: number, bag: Bag, eq: Equipmen
     const slot = bag.findIndex(s => s?.item === item);
     return slot < 0 ? { type: 'gone', item } : { type: 'equip', item, slot };
   }
+  if (itemInfo(item).torch) return countItem(bag, item) > 0 ? { type: 'torch', item } : { type: 'gone', item };
   // 쓰는 것: 덜 찬 묶음부터(가방 칸을 빨리 비운다).
   let slot = -1;
   bag.forEach((s, k) => { if (s?.item === item && (slot < 0 || s.n < bag[slot]!.n)) slot = k; });
