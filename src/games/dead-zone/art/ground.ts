@@ -34,7 +34,7 @@ function rectDistance(x: number, z: number, cx: number, cz: number, hw: number, 
 
 /** 흙빛을 칠하는 건물 바닥 자리(건물 밑동이 닳은 흙). 10단계 지역 건물도 함께. */
 const FOOTPRINT_KINDS = new Set(['house', 'shelter', 'shed', 'store', 'woodpile', 'pallet', 'dumpster', 'shop', 'warehouse', 'office',
-  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'container', 'booth', 'tent', 'generator', 'barn', 'depot']);
+  'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'container', 'booth', 'tent', 'generator', 'barn', 'depot', 'church', 'steeple']);
 
 /**
  * 땅의 꼭짓점 색(선형 RGB). 땅을 칠할 때와 테스트에서 쓴다. area를 주면 그 네모(+여유) 둘레의 흙 띠·건물만 본다

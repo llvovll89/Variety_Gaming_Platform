@@ -166,9 +166,10 @@ test('지역 출현 지점: 모두 걸을 수 있고 쉘터까지 이어지며, 
     assert.ok(gap <= 30, `${sp.id}는 ${sp.region} 둘레`);
   }
   // 지역 건물 정문에 서 있어도 둘레(출현 거리 안)에 채울 지점이 넉넉하다. 위험한 지역일수록 더 많이 채울 수 있다.
+  // 14단계 구역 지점은 그 구역 안에 서 있을 때만 쓰므로(정문은 구역 밖) 세지 않는다.
   const room = id => {
     const b = G.BUILDINGS.find(x => x.id === G.region(id).building), p = b.door.stand;
-    return G.SPAWN_POINTS.filter(sp => { const d = Math.hypot(sp.x - p.x, sp.z - p.z); return d >= G.HORDE.spawnMinDist && d <= G.HORDE.spawnMaxDist; }).reduce((n, sp) => n + sp.cap, 0);
+    return G.SPAWN_POINTS.filter(sp => !sp.district).filter(sp => { const d = Math.hypot(sp.x - p.x, sp.z - p.z); return d >= G.HORDE.spawnMinDist && d <= G.HORDE.spawnMaxDist; }).reduce((n, sp) => n + sp.cap, 0);
   };
   for (const r of G.REGIONS) assert.ok(room(r.id) >= 6, `${r.id} 정문 둘레 자리 ${room(r.id)}`);
   assert.ok(room('military') >= room('market') && room('lab') >= room('market'));

@@ -5,6 +5,7 @@ import { seeded, type Solid } from '../world';
 import { doorway, flatRoof, gableRoof, onWall, windowUnit, type BuildingTextures, type Side, type WindowState } from './buildings';
 import { box, cylinder, mat, PALETTE, prism } from './kit';
 import { chainLink, clearLabels, labelTexture } from './textures';
+import { reliefTent } from './woodlandArt';
 
 /**
  * 10단계: 새 지역의 바깥 그림. 반쯤 낮은 폴리곤(도형 조립, 납작한 면), 바래고 탁한 색. 이미지 파일 없이 모두 코드로 짓는다.
@@ -344,8 +345,9 @@ export function dish(g: T.Group, s: Solid) {
   box(head, 0.16, 0.16, 0.16, 0, 1.05, 0, mat('#3a3b37'), false);
 }
 
-/** 텐트: 천 A자 텐트(변형마다 색), 변형 3은 숲속 은신처(기운 방수포와 가지). */
+/** 텐트: 천 A자 텐트(변형마다 색), 변형 3은 숲속 은신처(기운 방수포와 가지), 4·5는 14단계 구호 텐트(art/woodlandArt.ts). */
 export function tent(g: T.Group, s: Solid) {
+  if ((s.variant ?? 0) >= 4) { reliefTent(g, s); return; }
   const w = s.w ?? 3, d = s.d ?? 2.6, h = s.h ?? 1.6, v = s.variant ?? 0, along = w >= d, len = Math.max(w, d), wid = Math.min(w, d);
   const color = ['#5d6447', '#6e5446', '#4f6a7c', '#4e5a5c'][v % 4];
   const cloth = mat(color, { roughness: 0.95 });
