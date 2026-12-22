@@ -158,7 +158,8 @@ export class VehicleLayer {
   private readonly root = new T.Group();
   private readonly views = new Map<string, CarView>();
   /** 밤에 타고 있는 차의 전조등(하나). 낮에는 세기 0. */
-  private readonly beam = new T.SpotLight('#fff1d6', 0, 30, 0.55, 0.55, 1.1);
+  /** 광원(LightRig에 맡긴다). */
+  readonly beam = new T.SpotLight('#fff1d6', 0, 30, 0.55, 0.55, 1.1);
   private readonly puffs: T.InstancedMesh;
   private readonly puffList: Puff[] = [];
   private readonly m = new T.Matrix4();
@@ -170,8 +171,6 @@ export class VehicleLayer {
 
   constructor(scene: T.Scene, private readonly surface: (x: number, z: number) => number) {
     scene.add(this.root);
-    this.beam.castShadow = false;
-    scene.add(this.beam, this.beam.target);
     this.puffs = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.42, depthWrite: false }), PUFFS);
     this.puffs.frustumCulled = false;
     this.puffs.count = 0;
@@ -207,7 +206,6 @@ export class VehicleLayer {
       const s = specOf(d), fxv = Math.sin(d.heading), fzv = Math.cos(d.heading), y = this.surface(d.x, d.z);
       this.beam.position.set(d.x + fxv * (s.length / 2 + 0.2), y + 1.1, d.z + fzv * (s.length / 2 + 0.2));
       this.beam.target.position.set(d.x + fxv * 14, y, d.z + fzv * 14);
-      this.beam.target.updateMatrixWorld();
     }
     this.updatePuffs(dt);
   }

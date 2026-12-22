@@ -39,7 +39,8 @@ export class FxLayer {
   private readonly spark: Spark[] = [];
   private readonly flash: T.Group;
   private flashT = 1;
-  private readonly flashLight = new T.PointLight('#ffb862', 0, 10, 1.6);
+  /** 총구 섬광의 광원(LightRig에 맡긴다). */
+  readonly flashLight = new T.PointLight('#ffb862', 0, 10, 1.6);
   private readonly m = new T.Matrix4();
   private readonly q = new T.Quaternion();
   private readonly s = new T.Vector3();
@@ -111,7 +112,6 @@ export class FxLayer {
     this.flash.add(new T.Mesh(new T.SphereGeometry(0.11, 8, 6), flashMat));
     this.flash.visible = false;
     scene.add(this.flash);
-    scene.add(this.flashLight);
   }
 
   /**
@@ -370,7 +370,7 @@ export class FxLayer {
       o.geometry.dispose();
       (o.material as T.Material).dispose();
     }
-    this.scene.remove(this.flash, this.flashLight);
+    this.scene.remove(this.flash);
     this.flashLight.dispose();
   }
 }

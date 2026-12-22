@@ -12,6 +12,7 @@ import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generat
 import type { Light } from './daynight';
 import { eyeGlow, murk } from './flashlight';
 import { TorchLight } from './art/torch';
+import { LightRig, pickSet, viewRadius } from './art/lights';
 import { buildingTextures, house, office, shed, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
 import { ExteriorDoors } from './art/interior';
 import type { InteriorView } from './art/interiorView';
@@ -70,10 +71,13 @@ export class DeadZoneScene {
   /**
    * 밤의 빛(7단계): 생존자 둘레의 약한 빛(눈이 어둠에 익은 만큼, 15단계에서 줄였다)과 쉘터 집의 등불 둘, 앞을 비추는
    * 손전등(15단계, art/torch.ts). 그림자는 드리우지 않는다.
-   * 낮에도 장면에 두고 세기만 0으로 둔다(빛의 수가 바뀌면 재질을 다시 만들어 한순간 멈칫한다).
+   * 이 조명들은 장면에 넣지 않고 조명 모으기(rig, art/lights.ts)에 맡긴다: 켜진 것 가운데 가까운 몇 개만 진짜 조명이 된다.
    */
   private readonly lantern = new T.PointLight('#e6d3b4', 0, 15, 1.2);
   private torch!: TorchLight;
+  private readonly rig: LightRig;
+  /** 새 재질이 생겨 지금 쓰지 않는 조명 구성의 셰이더를 미리 지어야 하면, 지을 때까지 남은 시간(초). */
+  private warmIn: number | null = null;
   private readonly lamps: { light: T.PointLight; glow: T.MeshStandardMaterial }[] = [];
   private lampLevel = -1;
   private readonly survivor: Survivor;
@@ -167,6 +171,8 @@ export class DeadZoneScene {
     // 휴대폰의 높은 화면 배율을 다 쓰면 픽셀 수가 너무 많다. 상한은 품질 단계가 정한다(applyQuality).
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.profile.pixelRatio));
     this.renderer.shadowMap.enabled = true;
+    // 셰이더 오류 확인은 개발할 때만: 확인하려면 셰이더마다 다 지어질 때까지 기다려야 해서 화면이 멈칫한다.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -180,7 +186,8 @@ export class DeadZoneScene {
     // 반대편에서 오는 약한 보조광(그림자 없음): 해를 등진 면이 평평한 검정이 되지 않게.
     this.fill.position.set(18, 14, -10);
     this.scene.add(this.fill);
-    this.scene.add(this.lantern);
+    this.rig = new LightRig(this.scene);
+    this.rig.add(this.lantern);
     // 해: 남남서쪽 높이(이른 오후). 카메라에 보이는 남쪽 벽이 밝고, 그림자는 적당히 짧게 화면 위쪽으로 진다.
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.profile.shadowMap, this.profile.shadowMap);
@@ -251,14 +258,19 @@ export class DeadZoneScene {
     this.entrances = new ExteriorDoors(this.outdoor, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
     void this.loadInterior().catch(() => undefined);
-    for (let i = 0; i < 3; i++) { const l = new T.PointLight('#ffffff', 0, 8, 1.6); this.roomLights.push(l); this.scene.add(l); }
+    for (let i = 0; i < 3; i++) { const l = new T.PointLight('#ffffff', 0, 8, 1.6); this.roomLights.push(l); this.rig.add(l); }
 
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
-    this.torch = new TorchLight(this.scene, this.survivor.body);
+    this.torch = new TorchLight(this.survivor.body);
+    this.rig.add(this.fx.flashLight, this.torch.beam);
+    this.rig.adopt(this.outdoor);
     this.reticle = this.makeReticle();
     this.scene.add(this.reticle);
     this.applyQuality(true);
+    // 셰이더는 화면이 뜨기 전에 모두 짓는다(처음 가는 구역, 해 질 녘, 건물에 들어갈 때 멈칫하지 않게).
+    this.rig.chill();
+    while (this.rig.warm(this.renderer, this.camera));
   }
 
   /** 지금 품질: 고른 것(auto 포함), 쓰는 단계, auto가 내린 횟수. */
@@ -436,7 +448,7 @@ export class DeadZoneScene {
       this.scene.add(shade, bulb, arm);
       const light = new T.PointLight('#ffc77a', 0, 12, 1.3);
       light.position.set(sp.x, y - 0.1, sp.z);
-      this.scene.add(light);
+      this.rig.addFixed(light);
       this.lamps.push({ light, glow });
     }
   }
@@ -615,6 +627,9 @@ export class DeadZoneScene {
       if (this.disposed || this.cars) return;
       this.cars = new m.VehicleLayer(this.scene, this.surface);
       this.cars.setVisible(!this.inside);
+      this.rig.add(this.cars.beam);
+      this.rig.chill();
+      this.warmIn = 1;
     }, () => { if (!this.disposed && tries < 4) setTimeout(() => this.loadCars(tries + 1), 2000 * (tries + 1)); });
   }
 
@@ -648,6 +663,7 @@ export class DeadZoneScene {
   /** 손전등(15단계): 지니고 있는가, 빛의 세기(0 = 꺼짐), 건물 안에서 앞쪽 벽까지의 거리(바깥은 null). */
   setTorch(carried: boolean, power: number, reach: number | null) { this.torch.set(carried, power, reach); }
   /** 확인용: 손전등 빛의 세기와 지금까지 지은 셰이더 수(켜고 꺼도 늘지 않아야 한다). */
+  lightDebug() { return { set: this.rig.current, points: this.rig.levels(), programs: this.renderer.info.programs?.length ?? 0 }; }
   torchDebug() { return { beam: Math.round(this.torch.intensity * 10) / 10, glow: Math.round(this.lantern.intensity * 10) / 10, programs: this.renderer.info.programs?.length ?? 0 }; }
 
   dress(held: HeldId | 'fists', armored: boolean) { dressSurvivor(this.survivor, held, armored); }
@@ -805,6 +821,12 @@ export class DeadZoneScene {
     this.reticle.visible = !!aim;
     if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
 
+    // 조명: 지금 켜진 것을 모두 담는 가장 작은 구성을 쓴다(art/lights.ts). 빠지는 빛이 없어 구성이 바뀌어도 티가 나지 않는다.
+    const view = viewRadius(this.camera.fov, this.camera.aspect, this.pitch, dist);
+    const dim = (this.daylight?.dark ?? 0) > 0 || this.lampNow > 0;
+    this.rig.use(pickSet({ inside: !!this.inside, dim, near: this.rig.nearLamps(this.focus.x, this.focus.z, view), spot: this.rig.spotLit }));
+    this.rig.update(this.focus.x, this.focus.z, view);
+    if (this.warmIn !== null && (this.warmIn -= dt) <= 0) this.warmIn = this.rig.warm(this.renderer, this.camera) ? 0.3 : null;
     this.renderer.render(this.scene, this.camera);
   }
 

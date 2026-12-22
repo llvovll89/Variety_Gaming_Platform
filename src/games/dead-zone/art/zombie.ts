@@ -457,12 +457,21 @@ export class ZombieLayer {
   private readonly blobMat: T.MeshBasicMaterial;
   private readonly hitColor = new T.Color('#ff7a52');
   private shadowRange: number | null;
+  /**
+   * 감춰 둔 좀비 조각 하나. 좀비가 모두 사라지면 three.js가 좀비 셰이더를 버려 다음 좀비가 나올 때 다시 짓느라 멈칫하므로,
+   * 이 재질이 셰이더를 붙들고 있는다. 장면에 있어 미리 짓기(lights.ts의 warm)에도 함께 들어간다.
+   */
+  private readonly keeper: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
   /** 그림자 거리를 바꾼다(13단계 품질 단계). 다음 sync에서 좀비마다 다시 정한다. */
   setShadowRange(range: number | null) { this.shadowRange = range; }
 
   constructor(private readonly scene: T.Scene, private readonly surface: (x: number, z: number) => number, options: ZombieLayerOptions = {}) {
     this.blobMat = new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false });
     this.shadowRange = options.shadowRange ?? null;
+    const look = zombieLook(1, 'walker');
+    this.keeper = new T.Mesh(this.shapeOf('walker', look).torso, zombieMaterial(look));
+    this.keeper.visible = false;
+    scene.add(this.keeper);
   }
 
   private shapeOf(kind: ZombieKind, look: ZombieLook): RigShape {
@@ -810,6 +819,8 @@ export class ZombieLayer {
 
   dispose() {
     this.clear();
+    this.scene.remove(this.keeper);
+    this.keeper.material.dispose();
     for (const s of this.shapes.values()) [s.torso, s.head, ...s.arm, ...s.leg].forEach(g => g.dispose());
     this.shapes.clear();
     this.blobGeo.dispose();
