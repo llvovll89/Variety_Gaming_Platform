@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { loadBundle } from './bundle.mjs';
 
@@ -8,6 +9,7 @@ const G = await loadBundle(`
   export * from './src/games/dead-zone/quality.ts';
   export * from './src/games/dead-zone/dressing.ts';
   export { lightAt } from './src/games/dead-zone/daynight.ts';
+  export * from './src/games/dead-zone/textSize.ts';
   export { OUTDOOR_LOOTABLES, ALL_LOOTABLES, BUILDINGS } from './src/games/dead-zone/interiors.ts';
   export { VEHICLE_SPAWNS, PUMP_SPAWNS } from './src/games/dead-zone/vehicles.ts';
   export { SHELTER_AREA } from './src/games/dead-zone/shelter.ts';
@@ -240,4 +242,17 @@ test('바닥 덮개 그림: 칸마다 몫만큼만 그리고, 관목을 끌 수 
   assert.ok(shown > 0 && shown < drawn(), `보이는 칸의 덮개 ${shown}`);
   layer.chunks.invalidate(); layer.update(0, 0, 0);
   assert.equal(layer.stats().shown, 0);
+});
+
+test('글자 크기: 모르는 값은 보통이고, 두 크기 모두 가장 작은 글자가 13px 이상이며 "크게"가 단계마다 더 크다', () => {
+  for (const bad of [undefined, null, 1, 'huge', '']) assert.equal(G.parseTextSize(bad), 'normal');
+  for (const t of G.TEXT_SIZES) assert.equal(G.parseTextSize(t), t);
+  const css = readFileSync(new URL('../src/games/dead-zone/dead-zone.css', import.meta.url), 'utf8');
+  const steps = [...css.matchAll(/--dz-fs-(\w+): ([\d.]+)px/g)].map(m => [m[1], Number(m[2])]);
+  const normal = steps.slice(0, steps.length / 2), large = new Map(steps.slice(steps.length / 2));
+  assert.equal(normal.length, 8); assert.equal(large.size, 8);
+  for (const [name, px] of normal) { assert.ok(px >= 13, name); assert.ok(large.get(name) > px, `${name} 크게`); }
+  // 새로 쓰는 글자도 단계를 쓴다. 성능 표시(개발용)만 뺀다.
+  const raw = css.split('\n').filter(l => !l.startsWith('.dz-perf')).flatMap(l => [...l.matchAll(/font(?:-size)?: (?:\d+ )?([\d.]+)px/g)].map(m => Number(m[1])));
+  assert.ok(raw.every(px => px >= 24), `단계를 쓰지 않은 작은 글자: ${raw.filter(px => px < 24)}`);
 });

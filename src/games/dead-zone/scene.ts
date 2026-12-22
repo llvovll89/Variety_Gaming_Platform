@@ -9,7 +9,7 @@ import { BED, type Solid, type World } from './world';
 import type { Roof } from './regionWorld';
 import { Chunks } from './art/chunks';
 import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generator, picnic, pump, regionBuilding, REGION_BUILDING_KINDS, roofMesh, signpost, tank, tent, truck } from './art/regionArt';
-import type { Light } from './daynight';
+import { zombieLift, type Light } from './daynight';
 import { eyeGlow, murk } from './flashlight';
 import { TorchLight } from './art/torch';
 import { LightRig, pickSet, viewRadius } from './art/lights';
@@ -459,6 +459,8 @@ export class DeadZoneScene {
    */
   setDaylight(l: Light) {
     this.daylight = l;
+    // 건물 안은 손전등으로 살피는 곳이라 좀비를 따로 밝히지 않는다.
+    this.zombies.setLift(this.inside ? 0 : zombieLift(l.dark));
     if (this.inside) { this.indoorLight(l, this.inside); return; }
     this.sun.intensity = l.sun; this.sun.color.setHex(l.sunColor);
     this.hemi.intensity = l.hemi; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);

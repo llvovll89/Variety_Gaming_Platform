@@ -84,6 +84,7 @@ export interface Light {
 /**
  * 시각마다의 빛(하루 안의 분, 앞뒤 칸 사이는 섞는다). 한낮 값은 6단계 장면과 같다(흐린 낮). 밤도 너무 어둡지 않게:
  * 하늘빛(hemi)을 넉넉히 남기고(15단계: 땅에서 올라오는 빛을 조금 올려 건물·차의 윤곽이 읽힌다) 푸른 달빛을 해 자리에 둔다. 안개가 가까이 와서 멀리는 흐려진다(시야 제한).
+ * 저녁(18~20시)은 색으로 저물고 밝기는 낮과 밤의 중간에 둔다. 예전에는 19시가 이미 한밤만큼 어두웠다.
  */
 const KEYS: readonly [number, Light][] = [
   [0, { sun: 0.55, sunColor: 0x9fb2d6, hemi: 0.95, hemiSky: 0x7d8fae, hemiGround: 0x3d414b, fill: 0.22, sky: 0x1b222e, fogNear: 14, fogFar: 56, lamp: 1, dark: 1 }],
@@ -92,8 +93,8 @@ const KEYS: readonly [number, Light][] = [
   [7.5 * 60, { sun: 2.0, sunColor: 0xffecd6, hemi: 1.7, hemiSky: 0xd6dcd8, hemiGround: 0x4f5044, fill: 0.45, sky: 0xa0a7a3, fogNear: 34, fogFar: 102, lamp: 0, dark: 0 }],
   [9 * 60, { sun: 2.1, sunColor: 0xfff1dc, hemi: 1.75, hemiSky: 0xd9dfdb, hemiGround: 0x4f5044, fill: 0.45, sky: 0xa3aaa6, fogNear: 36, fogFar: 105, lamp: 0, dark: 0 }],
   [16 * 60, { sun: 2.1, sunColor: 0xfff1dc, hemi: 1.75, hemiSky: 0xd9dfdb, hemiGround: 0x4f5044, fill: 0.45, sky: 0xa3aaa6, fogNear: 36, fogFar: 105, lamp: 0, dark: 0 }],
-  [18 * 60, { sun: 1.25, sunColor: 0xffb47c, hemi: 1.35, hemiSky: 0xc4b4a6, hemiGround: 0x4a4038, fill: 0.36, sky: 0x9c8778, fogNear: 28, fogFar: 88, lamp: 0.4, dark: 0.3 }],
-  [19.5 * 60, { sun: 0.7, sunColor: 0xb7a6c4, hemi: 1.05, hemiSky: 0x8a8aa2, hemiGround: 0x34323a, fill: 0.28, sky: 0x4a4a5c, fogNear: 20, fogFar: 68, lamp: 0.85, dark: 0.7 }],
+  [18 * 60, { sun: 1.6, sunColor: 0xffb47c, hemi: 1.85, hemiSky: 0xc4b4a6, hemiGround: 0x4a4038, fill: 0.45, sky: 0x9c8778, fogNear: 28, fogFar: 88, lamp: 0.4, dark: 0.3 }],
+  [19.5 * 60, { sun: 1.65, sunColor: 0xb7a6c4, hemi: 2.35, hemiSky: 0x8a8aa2, hemiGround: 0x34323a, fill: 0.55, sky: 0x4a4a5c, fogNear: 20, fogFar: 68, lamp: 0.85, dark: 0.7 }],
   [21 * 60, { sun: 0.55, sunColor: 0x9fb2d6, hemi: 0.95, hemiSky: 0x7d8fae, hemiGround: 0x3d414b, fill: 0.22, sky: 0x1b222e, fogNear: 14, fogFar: 56, lamp: 1, dark: 1 }],
   [24 * 60, { sun: 0.55, sunColor: 0x9fb2d6, hemi: 0.95, hemiSky: 0x7d8fae, hemiGround: 0x3d414b, fill: 0.22, sky: 0x1b222e, fogNear: 14, fogFar: 56, lamp: 1, dark: 1 }],
 ];
@@ -101,6 +102,14 @@ const KEYS: readonly [number, Light][] = [
 function mixColor(a: number, b: number, t: number) {
   const ch = (shift: number) => Math.round(((a >> shift) & 255) + ((((b >> shift) & 255) - ((a >> shift) & 255)) * t));
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
+/**
+ * 어두울 때 좀비를 제 색으로 밝히는 정도(0~0.3). 밤에는 바닥과 옷이 비슷하게 어두워 좀비가 묻히므로, 배경은 어두운
+ * 채로 두고 좀비만 또렷하게 한다.
+ */
+export function zombieLift(dark: number): number {
+  return 0.3 * Math.max(0, Math.min(1, dark / 0.6));
 }
 
 /** 그 시각의 빛. clock은 시각(분)이며 하루 안의 분으로 바꿔 쓴다. */
