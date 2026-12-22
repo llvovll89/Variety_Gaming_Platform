@@ -2,6 +2,15 @@ import * as T from 'three';
 import { RENDER } from '../config';
 
 /**
+ * 감춰 둔 동안 이 묶음 안의 자리 계산을 건너뛴다. three.js는 감춘 물체도 매 프레임 모두 훑어 자리를 다시 계산하는데, 월드가
+ * 넓어져 그런 물체가 수천 개다. 다시 보이면 그 프레임의 그리기 앞에서 밀린 것이 모두 계산된다.
+ */
+export function skipHidden(group: T.Object3D) {
+  const run = group.updateMatrixWorld;
+  group.updateMatrixWorld = function (force?: boolean) { if (this.visible) run.call(this, force); };
+}
+
+/**
  * 바깥 월드를 칸(RENDER.chunk m 네모)으로 나눠 묶는다(10단계). 월드가 300m로 넓어져 한 덩어리로 합치면 늘 전부
  * 그리게 되므로, 칸마다 따로 합쳐 두고:
  * - 화면 밖 칸은 three.js가 프러스텀 컬링으로 건너뛰고,
@@ -22,6 +31,7 @@ export class Chunks {
     if (!cell) {
       const group = new T.Group();
       group.name = `chunk ${key}`;
+      skipHidden(group);
       this.parent.add(group);
       cell = { group, x0: i * this.size, z0: j * this.size, x1: (i + 1) * this.size, z1: (j + 1) * this.size };
       this.cells.set(key, cell);
