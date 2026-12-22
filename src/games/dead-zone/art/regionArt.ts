@@ -301,6 +301,14 @@ export function booth(g: T.Group, tx: BuildingTextures, s: Solid) {
 
 /** 화물 컨테이너: 골진 철벽, 한쪽 끝 문과 걸쇠, 녹물. 변형마다 색이 다르다. */
 export function container(g: T.Group, tx: BuildingTextures, s: Solid) {
+  // 14단계: 높이가 4m를 넘으면 두 단으로 쌓은 것(아래·위 색이 다르다).
+  if ((s.h ?? 2.6) > 4) {
+    const hh = (s.h ?? 5.2) / 2, upper = new T.Group();
+    upper.position.y = hh; upper.rotation.y = 0.03; g.add(upper);
+    container(g, tx, { ...s, h: hh });
+    container(upper, tx, { ...s, h: hh, variant: (s.variant ?? 0) + 1 });
+    return;
+  }
   const w = s.w ?? 6.1, d = s.d ?? 2.5, h = s.h ?? 2.6, v = s.variant ?? 0, along = w >= d;
   const color = ['#5a6b4f', '#6e3d32', '#3f5361'][v % 3];
   box(g, w, h, d, 0, h / 2, 0, mat(color, { map: tx.metal, tile: along ? [1, h] : [1, h], roughness: 0.7, metalness: 0.3 }));

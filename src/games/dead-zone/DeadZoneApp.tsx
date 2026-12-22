@@ -45,6 +45,7 @@ import {
 import type { VehicleTab } from './vehicleUi';
 import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
 import { districtAt, type DistrictId } from './districts';
+import { edgeSpot, hintDistance, landmarkHints, type ScreenBox } from './landmarkHints';
 import './dead-zone.css';
 
 /**
@@ -474,6 +475,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const fadeVeil = useRef<HTMLDivElement>(null);
   /** 건물 안에서 출구가 화면 밖이면 화면 가장자리에 그쪽을 가리키는 표시(프레임마다 자리를 직접 바꾼다). */
   const exitHint = useRef<HTMLDivElement>(null);
+  /** 들어가 본 구역의 랜드마크가 화면 밖이면 가장자리에 방향·이름·거리(14단계, 많아야 둘). */
+  const markHints = useRef<(HTMLDivElement | null)[]>([]);
+  /** 랜드마크 표시가 덮으면 안 되는 상태판·오른쪽 칸의 화면 자리. 레이아웃을 매 장면 읽지 않게 0.5초마다 다시 잰다. */
+  const markAvoid = useRef<{ at: number; boxes: ScreenBox[] }>({ at: -1, boxes: [] });
   const sleepBar = useRef<HTMLSpanElement>(null);
   const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches, []);
 
@@ -2200,20 +2205,45 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const { w: sw, h: sh } = scene.size;
         let shown = false;
         if (ex && sw && sh) {
-          // 문이 화면 안(가장자리 48px 안쪽)이면 문 위 표지가 보이니 띄우지 않는다. 띄울 자리의 여백은 옆 56px, 위는 상태판,
-          // 아래는 빠른 칸·터치 버튼을 피해 더 넓게(낮은 화면에서는 줄인다).
-          const sp = scene.toScreen(ex.x, ex.z), edge = 48, side = 56, top = Math.min(90, sh * 0.15), bottom = Math.min(120, sh * 0.2);
+          // 문이 화면 안(가장자리 48px 안쪽)이면 문 위 표지가 보이니 띄우지 않는다. 띄울 자리는 edgeSpot(위는 상태판,
+          // 아래는 빠른 칸·터치 버튼을 피한다).
+          const sp = scene.toScreen(ex.x, ex.z), edge = 48;
           if (sp.x < edge || sp.x > sw - edge || sp.y < edge || sp.y > sh - edge) {
             // 화면 가운데에서 출구 쪽으로 그은 선이 여백 안쪽 상자의 가장자리와 만나는 곳.
-            const cx = sw / 2, cy = sh / 2, dx = sp.x - cx, dy = sp.y - cy;
-            const kx = Math.abs((cx - side) / (dx || 1e-6)), ky = dy > 0 ? (sh - bottom - cy) / dy : dy < 0 ? (top - cy) / dy : Infinity;
-            const k = Math.max(0, Math.min(kx, ky));
-            hint.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px)`;
+            const dx = sp.x - sw / 2, dy = sp.y - sh / 2, at = edgeSpot(sw, sh, dx, dy);
+            hint.style.transform = `translate(${at.x}px, ${at.y}px)`;
             hint.style.setProperty('--dz-exit-turn', `${Math.atan2(dy, dx)}rad`);
             shown = true;
           }
         }
         if (hint.dataset.on !== String(shown)) hint.dataset.on = String(shown);
+      }
+      // 랜드마크 안내(14단계): 바깥에 있을 때, 들어가 본 구역의 랜드마크가 30m 넘게 떨어져 있으면 가장자리에 띄운다.
+      {
+        const { w: sw, h: sh } = scene.size;
+        const now = performance.now(), avoid = markAvoid.current;
+        if (now - avoid.at > 500 || now < avoid.at) {
+          avoid.at = now;
+          const root = stage.current?.getBoundingClientRect();
+          avoid.boxes = root ? [...document.querySelectorAll('.dz-vitals, .dz-side, .dz-quick, .dz-stick, .dz-touch button, .dz-prompt')].map(el => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left - root.left, top: r.top - root.top, right: r.right - root.left, bottom: r.bottom - root.top };
+          }) : [];
+        }
+        const marks = !inNow && live.current ? landmarkHints(p.x, p.z, districtsSeen.current, (x, z) => scene.toScreen(x, z), sw, sh, avoid.boxes) : [];
+        markHints.current.forEach((el, i) => {
+          if (!el) return;
+          const m = marks[i];
+          if (m) {
+            el.style.transform = `translate(${m.x}px, ${m.y}px) translate(${-100 * m.shift}%, -50%)`;
+            el.style.setProperty('--dz-mark-turn', `${m.turn}rad`);
+            const label = `${m.name} ${hintDistance(m.dist)}`;
+            const text = el.lastElementChild as HTMLElement | null;
+            if (text && text.textContent !== label) text.textContent = label;
+          }
+          const on = String(!!m);
+          if (el.dataset.on !== on) el.dataset.on = on;
+        });
       }
       // 잠 진행 막대(7단계): 잠든 시각부터 깰 시각까지.
       const slp = run.current.sleep;
@@ -2614,6 +2644,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       <div ref={nightVeil} className="dz-night" aria-hidden="true" />
       <div ref={fadeVeil} className="dz-fade" aria-hidden="true" />
       <div ref={exitHint} className="dz-exit-hint" data-on="false" aria-hidden="true"><span className="dz-exit-arrow" />출구</div>
+      {[0, 1].map(i => <div key={i} ref={el => { markHints.current[i] = el; }} className="dz-mark-hint" data-on="false" aria-hidden="true"><span className="dz-mark-arrow" /><span /></div>)}
       <div className="dz-film" aria-hidden="true" />
       {screen === 'play' && <div className="dz-hurt" key={hurtKey} data-low={low || undefined} data-hit={hurtKey > 0 || undefined} aria-hidden="true" />}
       {renderError && <p className="dz-error" role="alert">{renderError}</p>}

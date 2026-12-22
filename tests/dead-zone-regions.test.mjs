@@ -239,7 +239,8 @@ test('구역 이름: 동네 구역은 그대로(11곳), 지역 안은 지역 이
   for (const r of G.REGIONS) assert.equal(G.zoneAt(r.x, r.z), r.name);
   assert.equal(G.zoneAt(110, 0), '동쪽 국도');
   assert.equal(G.zoneAt(-80, 0), '서쪽 국도');
-  assert.equal(G.zoneAt(140, 40), G.OUTER_FOREST);
+  // (140, 40)은 14단계부터 동부 산업 지대다. 구역도 지역도 아닌 땅은 바깥 숲.
+  assert.equal(G.zoneAt(140, -40), G.OUTER_FOREST);
   assert.ok(G.EXPLORE_ZONES.includes(G.zoneAt(world.spawn.x, world.spawn.z)));
 });
 

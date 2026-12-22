@@ -36,14 +36,17 @@ import { AutoQuality, autoLevel, FrameMeter, lowerLevel, QUALITY, type QualityCh
 import { coverPlan, dressingAvoid, roadsidePlan, streetLamps } from './dressing';
 import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
 import { districtProp, FieldLayer } from './art/districtArt';
+import { industrialProp, industrialReach, TrackLayer } from './art/industrialArt';
 import { LandmarkLayer } from './art/landmarks';
-import { DISTRICT_FIELDS } from './districtWorld';
+import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
 
 /** 들어갈 수 있는 건물인가(9단계): 출입문이 그 건물 남쪽 벽 위에 있다. 문짝은 따로 그려 여닫는다. */
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
-const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn']);
+const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar']);
+/** 가림 물체인가. 컨테이너는 두 단(높이 4m 넘음)만: 한 단은 몸 높이라 가리지 않고, 수가 많아 따로 합치면 그리기 호출이 는다. */
+const occludes = (s: Solid) => OCCLUDERS.has(s.kind) || (s.kind === 'container' && (s.h ?? 0) > 4);
 
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
@@ -193,7 +196,8 @@ export class DeadZoneScene {
     // 정적 물체는 칸마다 모았다가 칸마다 재질별로 합친다. 보도는 동네를 길게 가로지르므로 따로 한 덩어리.
     const raw = new Map<T.Object3D, T.Group>();
     const rawAt = (s: Solid) => {
-      const chunk = this.chunks.at(s.x, s.z, s.r ?? (s.w ?? 1) / 2, s.r ?? (s.d ?? 1) / 2);
+      const reach = industrialReach(s);
+      const chunk = this.chunks.at(s.x, s.z, reach ?? s.r ?? (s.w ?? 1) / 2, reach ?? s.r ?? (s.d ?? 1) / 2);
       let g = raw.get(chunk);
       if (!g) { g = new T.Group(); raw.set(chunk, g); }
       return g;
@@ -207,10 +211,10 @@ export class DeadZoneScene {
       const g = new T.Group();
       g.position.set(s.x, this.surface(s.x, s.z), s.z);
       this.buildSolid(g, s, tx);
-      if (OCCLUDERS.has(s.kind)) {
+      if (occludes(s)) {
         // 가림 건물은 건물마다 따로 합쳐 재질을 복제한다(그 건물만 흐리게).
         const merged = mergeStatic(g);
-        this.chunks.at(s.x, s.z, (s.w ?? 1) / 2, (s.d ?? 1) / 2).add(merged);
+        this.chunks.at(s.x, s.z, s.r ?? (s.w ?? 1) / 2, s.r ?? (s.d ?? 1) / 2).add(merged);
         this.addOccluder(merged, s);
       } else rawAt(s).add(g);
     }
@@ -225,8 +229,9 @@ export class DeadZoneScene {
     this.cover = new CoverLayer(this.outdoor, world, coverPlan(world, avoid));
     this.roadside = new RoadsideLayer(this.outdoor, roadsidePlan(world, avoid), this.surface);
     this.streetLights = new StreetLights(this.outdoor, streetLamps(world), this.surface);
-    // 14단계 구역: 밭(고랑·작물)과 랜드마크(풍차).
+    // 14단계 구역: 밭(고랑·작물), 철로(동부 산업 지대), 랜드마크(풍차). 크레인·사일로는 정적 물체로 칸에 합친다.
     this.fields = new FieldLayer(this.chunks, DISTRICT_FIELDS, this.surface);
+    new TrackLayer(this.chunks, DISTRICT_TRACKS, this.surface);
     this.landmarks = new LandmarkLayer(this.outdoor, world.solids, this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
     // 좀비 그림자 거리는 품질 단계가 정한다(mid·low는 24m 밖 좀비의 그림자를 그리지 않는다. 그림자 카메라 범위 밖이라
@@ -338,6 +343,7 @@ export class DeadZoneScene {
       case 'woodpile': woodpile(g, s); break;
       case 'bed': cot(g, s); break;
       case 'barn': case 'hay': case 'scarecrow': districtProp(g, tx, s); break;
+      case 'depot': case 'crane': case 'silo': case 'forklift': case 'boxcar': case 'overpass': industrialProp(g, tx, s); break;
       case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': break;
     }
   }

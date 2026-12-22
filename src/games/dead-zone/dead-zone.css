@@ -855,5 +855,18 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   transform: rotate(var(--dz-exit-turn, 0rad));
 }
 @media (prefers-reduced-motion: reduce) { .dz-exit-hint { transition: none; } }
+/* 랜드마크 안내(14단계): 들어가 본 구역의 랜드마크가 화면 밖이면 가장자리에 방향·이름·거리. 출구(초록)와 헷갈리지 않게 어두운 판. */
+.dz-mark-hint {
+  position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 5px; border-radius: 3px;
+  background: rgba(24, 25, 21, .78); color: #e9e4d4; font-size: 12px; font-weight: 700;
+  border: 1px solid rgba(233, 228, 212, .22); white-space: nowrap; opacity: 0; transition: opacity .25s;
+}
+.dz-mark-hint[data-on='true'] { opacity: 1; }
+.dz-mark-arrow {
+  width: 0; height: 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 11px solid #d9b25a;
+  transform: rotate(var(--dz-mark-turn, 0rad));
+}
+@media (prefers-reduced-motion: reduce) { .dz-mark-hint { transition: none; } }
 /* 가방은 게임을 멈추지 않는다(플레이 다듬기): 뒤의 세상이 잘 보이게 가림막을 엷게 한다(다가오는 좀비를 보고 닫을 수 있게). */
 .dz-bag.kit-dialog::backdrop { background: rgba(8, 9, 7, .28); }

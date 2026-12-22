@@ -79,8 +79,8 @@ export const MAP_LABELS: { name: string; x: number; z: number }[] = [
 ];
 
 const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'booth', 'container', 'tank', 'generator',
-  // 14단계 구역: 헛간, 풍차(지도에서는 철골 탑 자리)
-  'barn', 'windmill']);
+  // 14단계 구역: 헛간, 풍차(지도에서는 철골 탑 자리), 물류 창고, 크레인, 사일로, 화차, 고가
+  'barn', 'windmill', 'depot', 'crane', 'silo', 'boxcar', 'overpass']);
 const VEHICLES = new Set(['car', 'van', 'bus', 'truck']);
 
 export class MapPainter {
