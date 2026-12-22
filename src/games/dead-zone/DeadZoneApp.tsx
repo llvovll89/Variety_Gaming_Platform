@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, BackpackIcon, BarricadeIcon, BedIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, GasPumpIcon, HammerIcon, HandGrabbingIcon, HardHatIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, BackpackIcon, BarricadeIcon, BedIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, GasPumpIcon, HammerIcon, FlashlightIcon, HandGrabbingIcon, HardHatIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -22,6 +22,7 @@ import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHAB
 import { regionAt, WORLD_HALF, type RegionId } from './regions';
 import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type MapZoom, type SleepOption } from './panels';
+import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidStatusText, type RaidEvent } from './raid';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
@@ -73,6 +74,8 @@ const QUICK_KEYS: Record<string, number> = { Digit1: 0, Digit2: 1, Digit3: 2, Nu
 interface Hud {
   health: number; stamina: number; winded: boolean; running: boolean; canAttack: boolean; zone: string;
   hunger: number; thirst: number; cap: number; weapon: string; weaponId: string; armor: string; fatigue: number;
+  /** 손전등(15단계): 켜져 있으면 남은 양과 여분 건전지, 꺼져 있으면 빈 글. */
+  torch: string; torchLow: boolean;
 }
 /**
  * 퀵슬롯 한 칸의 화면 값(8단계): 아이템, 보일 수, 든 무기인가, 내구도 비율(무기만, 0~1).
@@ -195,19 +198,22 @@ function heldOf(eq: Equipment): HeldId | 'fists' {
 }
 
 /** 계기판에 올릴 값. 허기·갈증은 올림해서 보인다(0.4가 0으로 보여 굶주림으로 착각하지 않게). 총을 들면 총 이름. */
-function hudOf(p: Player, eq: Equipment, zone: string): Hud {
+function hudOf(p: Player, eq: Equipment, zone: string, torch: Torch, bag: Bag): Hud {
   const w = weaponOf(eq), g = gunOf(eq);
   return {
     health: Math.round(p.health), stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: g ? true : canSwing(p, w), zone,
     hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: g ? g.name : w.name, weaponId: eq.weapon ?? 'fists', armor: eq.armor ? ITEMS[eq.armor].name : '',
     fatigue: Math.ceil(p.fatigue),
+    torch: torch.on ? `${torchPercent(torch)}% · 건전지 ${countItem(bag, BATTERY_ITEM)}` : '', torchLow: torch.on && torch.left <= FLASHLIGHT.low,
   };
 }
 
 /** 퀵슬롯 세 칸의 화면 값. */
-function quickUiOf(slots: QuickSlots, bag: Bag, eq: Equipment): QuickUi[] {
+function quickUiOf(slots: QuickSlots, bag: Bag, eq: Equipment, torch: Torch): QuickUi[] {
   return slots.map(item => {
     if (!item) return { item: null, n: 0, held: false, wear: null };
+    // 손전등(15단계): 켜져 있으면 든 무기처럼 테두리를 밝히고, 막대는 넣은 건전지에 남은 양이다.
+    if (itemInfo(item).torch) return { item, n: quickCount(bag, eq, item), held: torch.on, wear: torchPercent(torch) / 100 };
     const held = eq.weapon === item, max = maxDurability(item);
     // 내구도: 들고 있으면 그 자루, 아니면 가방의 첫 자루.
     const st = held ? eq.wear : bag.find(s => s?.item === item) ?? {};
@@ -284,7 +290,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   const indoors = new Indoors(world, horde, seed);
   indoors.link(exp);
   // 11단계: 월드에 세워 둔 차들(트렁크는 판 시드로)과 가득 찬 주유기. 걸어서 시작한다.
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles: newVehicles(seed), pumps: newPumps(), driving: null };
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), torch: newTorch(), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles: newVehicles(seed), pumps: newPumps(), driving: null };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -335,6 +341,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     sleep: null as Sleep | null,
     /** 퀵슬롯(8단계), 든 총의 한순간 상태(쏘는 간격·재장전), 무기를 꺼내 드는 진행(0~1, 1이면 다 꺼냈다). */
     quick: newQuickSlots() as QuickSlots,
+    /** 손전등(15단계): 켜짐과 넣은 건전지에 남은 양. */
+    torch: newTorch() as Torch,
     arm: newFirearm(),
     draw: 1,
     /** 11단계: 월드의 차들, 주유기, 타고 있는 차, 차에 하는 일. */
@@ -402,13 +410,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const onScreen = useRef(screen);
   onScreen.current = screen;
   const [renderError, setRenderError] = useState('');
-  const [hud, setHud] = useState<Hud>(() => hudOf(player.current, run.current.eq, zoneAt(world.spawn.x, world.spawn.z)));
+  const [hud, setHud] = useState<Hud>(() => hudOf(player.current, run.current.eq, zoneAt(world.spawn.x, world.spawn.z), run.current.torch, run.current.exp.bag));
   const [touchRunOn, setTouchRunOn] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [bag, setBag] = useState<Bag>(() => [...run.current.exp.bag]);
   const [equipment, setEquipment] = useState<Equipment>(() => ({ ...run.current.eq }));
   /** 퀵슬롯(8단계): 칸의 화면 값, 눌린 칸(잠깐 번쩍), 든 총의 화면 값과 재장전 막대. */
-  const [quickUi, setQuickUi] = useState<QuickUi[]>(() => quickUiOf(run.current.quick, run.current.exp.bag, run.current.eq));
+  const [quickUi, setQuickUi] = useState<QuickUi[]>(() => quickUiOf(run.current.quick, run.current.exp.bag, run.current.eq, run.current.torch));
   const [quickFlash, setQuickFlash] = useState<{ i: number; key: number } | null>(null);
   const [gunUi, setGunUi] = useState<GunUi | null>(null);
   const reloadBar = useRef<HTMLSpanElement>(null);
@@ -532,7 +540,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function snapshot(): SaveData | null {
     const r = run.current;
     return makeSave({
-      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current, districts: districtsSeen.current,
+      seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, torch: r.torch, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current, districts: districtsSeen.current,
       clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving,
     });
   }
@@ -1006,7 +1014,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setEquipment({ ...eq, wear: { ...eq.wear } });
     setBag([...r.exp.bag]);
     // 퀵슬롯·총 화면도 바로(0.1초 갱신을 기다리면 바꾼 뒤에도 앞 총의 재장전 단추가 잠깐 남는다).
-    setQuickUi(quickUiOf(r.quick, r.exp.bag, eq));
+    setQuickUi(quickUiOf(r.quick, r.exp.bag, eq, r.torch));
     setGunUi(gunUiOf(eq, r.exp.bag, false));
     markDirty();
   }
@@ -1040,6 +1048,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (a.type === 'empty') { pushFeed(`퀵슬롯 ${i + 1}이 비었다 · 가방(${coarse ? '오른쪽 위' : 'I'})에서 올리자`, 'info'); return; }
     if (a.type === 'gone') { pruneQuick(r.quick, r.exp.bag, r.eq); pushFeed(`${ITEMS[a.item].name}: 남은 것이 없다`, 'warn'); sound.play('deny'); return; }
     if (a.type === 'held') return;
+    if (a.type === 'torch') { switchTorch(); return; }
     if (a.type === 'equip') {
       const msg = equipSlot(a.slot);
       if (msg) pushFeed(msg, msg.includes('없다') ? 'warn' : 'item');
@@ -1052,6 +1061,25 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     r.repair = null;
     r.using = u;
   }
+  /** 손전등을 켜고 끈다(15단계: L, 퀵슬롯, 가방). 알릴 말을 돌려주고, quiet이 아니면 알림에도 띄운다. */
+  function switchTorch(quiet = false): string {
+    const r = run.current, p = player.current;
+    if (!live.current || p.dead || p.asleep) return '';
+    if (r.driving) return '운전하는 동안에는 손전등을 쓰지 않는다';
+    const res = toggleTorch(r.torch, r.exp.bag);
+    const text = res === 'none' ? '손전등이 없다 · 집이나 관리실을 뒤져 보자' : res === 'empty' ? '손전등에 넣을 건전지가 없다'
+      : res === 'loaded' ? '새 건전지를 넣고 손전등을 켰다' : res === 'on' ? '손전등을 켰다' : '손전등을 껐다';
+    const failed = res === 'none' || res === 'empty';
+    sound.play(failed ? 'deny' : 'equip');
+    if (!quiet && (failed || res === 'loaded')) pushFeed(text, failed ? 'warn' : 'item');
+    if (!failed) markDirty();
+    if (res === 'loaded') setBag([...r.exp.bag]);
+    setQuickUi(quickUiOf(r.quick, r.exp.bag, r.eq, r.torch));
+    return text;
+  }
+  const switchTorchRef = useRef(switchTorch);
+  switchTorchRef.current = switchTorch;
+
   const selectQuickRef = useRef(selectQuick);
   selectQuickRef.current = selectQuick;
 
@@ -1183,6 +1211,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 8단계: 1·2·3은 퀵슬롯(건설 모드에서는 위에서 구조물 고르기로 먼저 받는다). R은 수리 또는 재장전. T는 차량 메뉴(11단계).
       if (!build.current.on && e.code in QUICK_KEYS) { e.preventDefault(); if (!e.repeat) selectQuickRef.current(QUICK_KEYS[e.code]); return; }
       if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) pressRRef.current(); return; }
+      if (e.code === 'KeyL') { e.preventDefault(); if (!e.repeat) switchTorchRef.current(); return; }
       if (e.code === 'KeyT' && !build.current.on) { e.preventDefault(); if (!e.repeat) carMenuRef.current(); return; }
       if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) interactRef.current(); return; }
       if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) { attackRef.current(); triggerHeld.current = true; } return; }
@@ -1224,6 +1253,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let queuedAim: number | null = null;
     const needEv: NeedEvent[] = [];
     const fatigueEv: FatigueEvent[] = [];
+    const torchEv: TorchEvent[] = [];
+    const onTorch = (e: TorchEvent) => {
+      markDirty();
+      if (e === 'low') pushFeed('손전등 불빛이 약해진다 · 건전지가 거의 닳았다', 'warn');
+      else if (e === 'swap') { setBag([...run.current.exp.bag]); sound.play('equip'); pushFeed(`손전등에 새 건전지를 넣었다 · 남은 건전지 ${countItem(run.current.exp.bag, BATTERY_ITEM)}개`, 'item'); }
+      else if (e === 'dead') { sound.play('deny'); pushFeed('손전등이 꺼졌다 · 건전지가 다 닳았다', 'warn'); }
+    };
     const raidEv: RaidEvent[] = [];
     const latch = new DiagonalLatch();
     /** 화면 가장자리 어둠의 지난 세기(바뀔 때만 DOM을 건드린다). */
@@ -1461,7 +1497,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         pushFeed(`+ ${stackText(s)}`, 'item');
         // 새 무기는 빈 퀵슬롯에 올린다(8단계).
         const qi = autoQuick(run.current.quick, s.item);
-        if (qi >= 0) pushFeed(`${ITEMS[s.item].name} → 퀵슬롯 ${qi + 1} · ${coarse ? '칸을 눌러' : `${qi + 1} 키로`} 꺼내 든다`, 'info');
+        if (itemInfo(s.item).torch) pushFeed(qi >= 0 ? `손전등 → 퀵슬롯 ${qi + 1} · ${coarse ? '칸을 눌러' : `${qi + 1}이나 L 키로`} 켜고 끈다` : `손전등은 ${coarse ? '가방에서' : 'L 키로'} 켜고 끈다`, 'info');
+        else if (qi >= 0) pushFeed(`${ITEMS[s.item].name} → 퀵슬롯 ${qi + 1} · ${coarse ? '칸을 눌러' : `${qi + 1} 키로`} 꺼내 든다`, 'info');
       }
       if (ev.added.length) sound.play('pickup');
       if (ev.left.length) {
@@ -1780,7 +1817,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const light = lightAt(clock.current.game);
       scene.setDaylight(light);
       horde.night = light.dark;
-      for (const inside of run.current.indoors.list.values()) inside.horde.night = light.dark;
+      // 손전등(15단계): 비추는 동안 그 빛이 어둠 속에서 두드러지는 만큼 좀비가 멀리서 본다.
+      const torch = run.current.torch, lit = torchLit(torch, { driving: !!run.current.driving, asleep: p.asleep, dead: p.dead });
+      const inTorch = run.current.indoors.active;
+      scene.setTorch(!run.current.driving && hasTorch(exp.bag), lit ? torchPower(torch) : 0, inTorch ? inTorch.horde.nav.sightReach(p.x, p.z, p.facing, 24) : null);
+      horde.torch = torchExposure(lit, light.dark);
+      for (const inside of run.current.indoors.list.values()) { inside.horde.night = light.dark; inside.horde.torch = torchExposure(lit, light.dark, inside.def.mood.dark); }
       const v = Math.round(light.dark * 100) / 100;
       if (v !== veil && nightVeil.current) { veil = v; nightVeil.current.style.opacity = String(v); }
       if (live.current) {
@@ -1939,6 +1981,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           tickSurvival(p, sim, needEv);
           tickFatigue(p, sim, { working: !!exp.search || !!run.current.repair, night: light.dark }, fatigueEv);
         }
+        // 손전등 건전지(15단계): 비추는 동안만 게임 시간대로 닳는다.
+        torchEv.length = 0;
+        tickTorch(torch, exp.bag, lit ? sim * DAY.minutesPerSecond : 0, torchEv);
+        for (const e of torchEv) onTorch(e);
         for (const e of needEv) onNeed(e);
         for (const e of fatigueEv) onFatigue(e);
 
@@ -2362,11 +2408,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 탄 동안의 계기판(11단계).
         const dvh = run.current.driving, nextCar = dvh ? carHudOf(dvh, lowFuel(dvh)) : null;
         setCarHud(c => (sameCarHud(c, nextCar) ? c : nextCar));
-        const next = hudOf(p, eq, zone);
+        const next = hudOf(p, eq, zone, torch, exp.bag);
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
         // 퀵슬롯·총(8단계): 다 떨어진 칸을 비우고, 바뀐 것이 있을 때만 올린다.
         if (pruneQuick(run.current.quick, exp.bag, eq)) markDirty();
-        const nq = quickUiOf(run.current.quick, exp.bag, eq);
+        const nq = quickUiOf(run.current.quick, exp.bag, eq, torch);
         setQuickUi(q => (sameQuick(q, nq) ? q : nq));
         const ng = gunUiOf(eq, exp.bag, !!run.current.arm.reload);
         setGunUi(g => (sameGun(g, ng) ? g : ng));
@@ -2396,7 +2442,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
     if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
     r.player.asleep = !!sl;
-    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, carWork: null };
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, torch: r.torch, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, carWork: null };
     setSleeping(sl);
     setAlert(null);
     // 건설 모드·감시탑·창고는 닫힌 채 시작한다(구조물 그림은 다음 프레임에 쉘터에 맞춰 다시 짓는다).
@@ -2425,7 +2471,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (fadeVeil.current) fadeVeil.current.style.opacity = '0';
     for (const d of r.exp.drops) { scene?.addLoot(d); scene?.setLoot(d.id, r.exp.status(d.id)); }
     setEquipment({ ...r.eq, wear: { ...r.eq.wear } });
-    setQuickUi(quickUiOf(r.quick, r.exp.bag, r.eq));
+    setQuickUi(quickUiOf(r.quick, r.exp.bag, r.eq, r.torch));
     setGunUi(gunUiOf(r.eq, r.exp.bag, false));
     setQuickFlash(null);
     triggerHeld.current = false;
@@ -2582,6 +2628,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 가방 창의 할 일. 가방을 여는 동안에도 게임은 흐르지만, 가방·장비는 누르는 순간 바로 바꾸고 화면 상태를 따라 올린다. */
   const bagActions: BagActions = {
     onUse: slot => {
+      const picked = run.current.exp.bag[slot]?.item;
+      if (picked && itemInfo(picked).torch) return switchTorch(true);
       const r = run.current, u = startUse(player.current, r.exp.bag, slot);
       if ('reason' in u) return u.reason;
       // 가방을 닫고 그 자리에서 쓴다(뒤지던 것은 그만둔다).
@@ -2608,7 +2656,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const msg = equipSlot(slot);
       // 가방에서 새로 든 무기는 빈 퀵슬롯에 올린다(8단계).
       if (item && isQuickWeapon(item)) autoQuick(run.current.quick, item);
-      setQuickUi(quickUiOf(run.current.quick, run.current.exp.bag, run.current.eq));
+      setQuickUi(quickUiOf(run.current.quick, run.current.exp.bag, run.current.eq, run.current.torch));
       return msg;
     },
     onUnequip: which => {
@@ -2626,11 +2674,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     },
     onQuick: (i, item) => {
       const q = run.current.quick, name = ITEMS[item].name;
-      if (q[i] === item) { clearQuick(q, i); markDirty(); setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq)); return `${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에서 내렸다`; }
+      if (q[i] === item) { clearQuick(q, i); markDirty(); setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq, run.current.torch)); return `${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에서 내렸다`; }
       if (!assignQuick(q, i, item)) return '퀵슬롯에 올릴 수 없는 물건이다';
       markDirty();
-      setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq));
-      return `${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에 올렸다 · ${coarse ? '화면 아래 칸을 눌러' : `${i + 1} 키로`} ${isQuickWeapon(item) ? '꺼내 든다' : '쓴다'}`;
+      setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq, run.current.torch));
+      return `${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에 올렸다 · ${coarse ? '화면 아래 칸을 눌러' : `${i + 1} 키로`} ${isQuickWeapon(item) ? '꺼내 든다' : itemInfo(item).torch ? '켜고 끈다' : '쓴다'}`;
     },
   };
 
@@ -2673,7 +2721,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <dl className="dz-keys">
               <div><dt>왼쪽 원</dt><dd>끌어서 이동</dd></div>
               <div><dt>공격</dt><dd>휘두르기 · 총은 끌어서 겨누고 떼면 발사</dd></div>
-              <div><dt>아래 세 칸</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기</dd></div>
+              <div><dt>아래 세 칸</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기 · 손전등</dd></div>
               <div><dt>손 버튼</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 침대에서 잠</dd></div>
               <div><dt>달리기</dt><dd>눌러서 켜고 끄기</dd></div>
               <div><dt>안전모</dt><dd>쉘터 마당에서 건설 모드</dd></div>
@@ -2691,6 +2739,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>R</dt><dd>재장전 · 창고 수리 · 운전 중 시동 걸기·끄기</dd></div>
               <div><dt>T</dt><dd>차 옆에서 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
               <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑 · 잠</dd></div>
+              <div><dt>L</dt><dd>손전등 켜기·끄기(건전지 하나로 4시간)</dd></div>
               <div><dt>B</dt><dd>건설 모드 · 1~6 고르기 · R 돌리기 · 클릭 설치</dd></div>
               <div><dt>운전</dt><dd>F 타기·내리기 · WASD 가고 싶은 쪽(화면 기준, 뒤쪽이면 후진) · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
               <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
@@ -2714,9 +2763,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   <NeedMeter label="갈증" icon={<DropIcon weight="fill" aria-hidden="true" />} value={hud.thirst} />
                 </div>
                 <FatigueMeter value={hud.fatigue} />
-                <p className="dz-gear" aria-label={`장비: ${hud.weapon}${hud.armor ? `, ${hud.armor}` : ''}`}>
+                <p className="dz-gear" aria-label={`장비: ${hud.weapon}${hud.armor ? `, ${hud.armor}` : ''}${hud.torch ? `, 손전등 ${hud.torch}` : ''}`}>
                   <span><WeaponGlyph item={hud.weaponId as ItemId | 'fists'} size={15} />{hud.weapon}</span>
                   {hud.armor && <span><ShieldIcon weight="bold" aria-hidden="true" />{hud.armor}</span>}
+                  {hud.torch && <span data-low={hud.torchLow || undefined}><FlashlightIcon weight="fill" aria-hidden="true" />{hud.torch}</span>}
                 </p>
               </div>
               {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>성능 재는 중…</span><span className="dz-perf-more" /></pre>}
@@ -2903,7 +2953,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
             </PauseDialog>
           )}
-          {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} quick={quickUi.map(q => q.item)} actions={bagActions} onClose={() => setPanel(null)} />}
+          {panel === 'bag' && <BagDialog bag={bag} equipment={equipment} player={player.current} quick={quickUi.map(q => q.item)} torch={run.current.torch} actions={bagActions} onClose={() => setPanel(null)} />}
           {panel === 'map' && (
             <MapDialog draw={(ctx, size, dpr) => {
               const p = player.current, inside = run.current.indoors.active;
@@ -3166,7 +3216,7 @@ function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: {
         return (
           <li key={i}>
             <button type="button" className="dz-qslot" data-held={q.held || undefined} data-empty={q.item ? undefined : ''} key={flash?.i === i ? flash.key : undefined} data-flash={flash?.i === i || undefined}
-              aria-label={q.item ? `퀵슬롯 ${i + 1}: ${name}${q.n > 1 ? ` ${q.n}개` : ''}${q.held ? ', 들고 있음' : ''}` : `퀵슬롯 ${i + 1}: 비었음`}
+              aria-label={q.item ? `퀵슬롯 ${i + 1}: ${name}${q.n > 1 ? ` ${q.n}개` : ''}${q.held ? (itemInfo(q.item).torch ? ', 켜짐' : ', 들고 있음') : ''}` : `퀵슬롯 ${i + 1}: 비었음`}
               {...tapHandlers(() => onPick(i))}>
               {!coarse && <kbd>{i + 1}</kbd>}
               {q.item ? <ItemIcon item={q.item} size={coarse ? 26 : 28} /> : <span className="dz-qplus" aria-hidden="true">+</span>}

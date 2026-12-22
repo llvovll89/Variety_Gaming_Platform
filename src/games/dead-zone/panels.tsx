@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BowlFoodIcon, CheckIcon, CubeIcon, DropIcon, FirstAidKitIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
+import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BowlFoodIcon, CheckIcon, CubeIcon, BatteryHighIcon, DropIcon, FirstAidKitIcon, FlashlightIcon, HammerIcon, HandFistIcon, KeyIcon, ShieldIcon, TShirtIcon, WarehouseIcon, WrenchIcon } from '@phosphor-icons/react';
 import { WeaponIcon } from './weaponIcons';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { objectParticle } from '../../shared/korean';
@@ -9,6 +9,7 @@ import type { Player } from './engine';
 import { GUNS } from './guns';
 import { canUse, durabilityOf, effectText, maxDurability, usableWalking, type Equipment } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemCategory, type ItemId, type Wear } from './items';
+import { BATTERY_ITEM, torchPercent, type Torch } from './flashlight';
 import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import type { Note } from './loot';
 import { savedAtText } from './save';
@@ -29,7 +30,7 @@ const CATEGORY_ICON: Record<ItemCategory, typeof CubeIcon> = {
 export function ItemIcon({ item, size = 22 }: { item: ItemId; size?: number }) {
   const info = itemInfo(item);
   if (info.equip?.weapon || info.equip?.gun || info.ammoFor) return <WeaponIcon item={item} size={size} />;
-  const Icon = CATEGORY_ICON[info.category];
+  const Icon = info.torch ? FlashlightIcon : item === BATTERY_ITEM ? BatteryHighIcon : CATEGORY_ICON[info.category];
   return <Icon size={size} weight="duotone" aria-hidden="true" />;
 }
 
@@ -75,7 +76,7 @@ export interface BagActions {
  * 가방(I): 위에 장비 두 칸과 지금 몸 상태, 가운데 가방 열두 칸, 아래에 고른 것의 설명·효과와 할 일
  * (사용·장착·버리기·해제). 쓸 수 없는 것은 버튼을 끄고 왜 안 되는지 적는다. 게임은 멈추지 않는다(좀비가 다가온다).
  */
-export function BagDialog({ bag, equipment, player, quick, actions, onClose }: { bag: Bag; equipment: Equipment; player: Player; quick: QuickSlots; actions: BagActions; onClose: () => void }) {
+export function BagDialog({ bag, equipment, player, quick, torch, actions, onClose }: { bag: Bag; equipment: Equipment; player: Player; quick: QuickSlots; torch: Torch; actions: BagActions; onClose: () => void }) {
   const titleId = useId(), statusId = useId();
   const [pick, setPick] = useState<Pick>(() => ({ kind: 'bag', slot: Math.max(0, bag.findIndex(Boolean)) }));
   const [notice, setNotice] = useState('');
@@ -148,9 +149,11 @@ export function BagDialog({ bag, equipment, player, quick, actions, onClose }: {
                 ))}
               </div>
             )}
-            <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip) ? '' : undefined}>
+            <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip || info.torch) ? '' : undefined}>
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
                 : info.use ? (check?.ok ? (usableWalking(item) ? '지금 쓸 수 있다. 걸으면서 먹을 수 있고, 달리거나 맞으면 그만둔다.' : '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.') : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
+                : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
+                : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
                 : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : info.category === 'material' ? '쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.'}
             </p>
@@ -160,7 +163,7 @@ export function BagDialog({ bag, equipment, player, quick, actions, onClose }: {
       </div>
       <div className="dz-item-actions">
         {/* 장비가 아닌 것에는 늘 사용 버튼을 두고, 못 쓰면 끈다(왜 안 되는지는 위 문장이 말한다). */}
-        {pick.kind === 'bag' && info && !info.equip && <button type="button" className="dz-primary" disabled={!check?.ok} aria-describedby={statusId} onClick={() => run(actions.onUse(pick.slot))}>사용</button>}
+        {pick.kind === 'bag' && info && !info.equip && <button type="button" className="dz-primary" disabled={!check?.ok && !info.torch} aria-describedby={statusId} onClick={() => run(actions.onUse(pick.slot))}>{info.torch ? (torch.on ? '끄기' : '켜기') : '사용'}</button>}
         {pick.kind === 'bag' && info?.equip && <button type="button" className="dz-primary" onClick={() => {
           // 장착하면 그 장비 칸을 고른 채로 둔다(가방 칸은 비거나 벗은 것이 들어온다).
           const which = info.equip!.slot;

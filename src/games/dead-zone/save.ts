@@ -11,6 +11,7 @@ import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId,
 import type { NavGrid } from './nav';
 import { isDistrictId, type DistrictId } from './districts';
 import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './regions';
+import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
@@ -207,6 +208,8 @@ export const saveSchema = z.object({
      */
     districts: z.array(z.string().max(40)).max(16).optional(),
   }),
+  /** 손전등(15단계). 버전을 올리지 않은 선택 필드다: 없으면 새 판의 상태(꺼짐)로 둔다. */
+  torch: z.object({ on: z.boolean(), left: z.number().min(0).max(FLASHLIGHT.minutes) }).optional(),
   horde: z.object({
     kills: z.number().int().min(0).max(1e9),
     nextId: z.number().int().min(1).max(1e9),
@@ -341,6 +344,8 @@ export interface RunSnapshot {
   eq: Equipment;
   /** 퀵슬롯(8단계). */
   quick: QuickSlots;
+  /** 손전등(15단계). 없으면 적지 않는다. */
+  torch?: Torch;
   exp: Expedition;
   horde: Horde;
   shelter: Shelter;
@@ -381,6 +386,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
     equipment: { weapon: s.eq.weapon, armor: s.eq.armor, wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
     quick: [...s.quick],
+    ...torchField(s.torch),
     world: { ...world, zones: [...s.zones], regions: [...new Set(s.regions ?? [])], ...districtsField(s.districts) },
     horde: s.horde.exportState(),
     shelter: s.shelter.exportState(),
@@ -395,6 +401,12 @@ function districtsField(list: Iterable<DistrictId> | undefined): { districts?: s
   return ds.length ? { districts: ds } : {};
 }
 
+/** 손전등(15단계): 새 판의 상태에서 달라졌을 때만 적는다(손전등을 쓰지 않은 판의 세이브는 14단계와 같다). */
+function torchField(t: Torch | undefined): { torch?: Torch } {
+  const fresh = newTorch();
+  return t && (t.on !== fresh.on || t.left !== fresh.left) ? { torch: { on: t.on, left: t.left } } : {};
+}
+
 /** 세이브에서 되살린 판. DeadZoneApp이 그대로 run에 넣는다. */
 export interface RestoredRun {
   seed: number;
@@ -403,6 +415,8 @@ export interface RestoredRun {
   horde: Horde;
   eq: Equipment;
   quick: QuickSlots;
+  /** 손전등(15단계). */
+  torch: Torch;
   shelter: Shelter;
   played: number;
   zones: string[];
@@ -461,7 +475,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const driving = indoors.active ? null : cars.driving;
   if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
   return {
-    seed: data.seed, player: p, exp, horde, eq, quick, shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
+    seed: data.seed, player: p, exp, horde, eq, quick, torch: data.torch ? { ...data.torch } : newTorch(), shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
     clock: data.time.clock, sleepUntil: indoors.active || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving,
   };
 }
