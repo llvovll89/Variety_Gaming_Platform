@@ -109,6 +109,11 @@ export const SPAWN_POINTS: SpawnPoint[] = [
   { id: 'sw-orchard', area: '남서 농경지', district: 'farmland', x: -70.5, z: 110.5, r: 5, runner: 0.35, cap: 2 },
   { id: 'sw-windmill', area: '남서 농경지', district: 'farmland', x: -92, z: 122, r: 4, runner: 0.3, cap: 1 },
   { id: 'sw-lane-w', area: '남서 농경지', district: 'farmland', x: -124, z: 124, r: 4, runner: 0.3, cap: 2 },
+  // 14단계 동부 산업 지대: 넓은 야적장·창고 앞에 상한이 높은 무리(설계 ③-4). 러너는 보통.
+  { id: 'e-yard', area: '동부 산업 지대', district: 'industrial', x: 121, z: 28.25, r: 5, runner: 0.2, cap: 3 },
+  { id: 'e-depot', area: '동부 산업 지대', district: 'industrial', x: 74, z: 40.5, r: 5, runner: 0.15, cap: 3 },
+  { id: 'e-silo', area: '동부 산업 지대', district: 'industrial', x: 82, z: 57, r: 4, runner: 0.15, cap: 2 },
+  { id: 'e-rail', area: '동부 산업 지대', district: 'industrial', x: 137, z: 59, r: 5, runner: 0.2, cap: 2 },
 ];
 
 /** 13단계까지의 지점(구역 지점 제외). 습격·물러가기가 쓴다. */

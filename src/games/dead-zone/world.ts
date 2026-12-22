@@ -19,6 +19,11 @@ export type SolidKind =
   | 'pump' | 'tank' | 'sign' | 'truck' | 'booth' | 'container' | 'generator' | 'dish' | 'tent' | 'picnic'
   /** 14단계 구역 소품: 붉은 헛간(들어갈 수 없다), 건초(둥근 것 r, 네모 더미 variant 1), 허수아비, 풍차(랜드마크). */
   | 'barn' | 'hay' | 'scarecrow' | 'windmill'
+  /**
+   * 14단계 동부 산업 지대: 물류 창고(들어갈 수 없다, 9단계 'warehouse'와 다르다), 타워 크레인·사일로(랜드마크), 지게차, 화차,
+   * 무너진 고가(variant 0 북쪽 교각, 2 남쪽 교각, 1 떨어진 상판).
+   */
+  | 'depot' | 'crane' | 'silo' | 'forklift' | 'boxcar' | 'overpass'
   | 'car' | 'van' | 'bus' | 'barrier' | 'fence' | 'wall' | 'dumpster' | 'crate' | 'sandbag'
   | 'tree' | 'pine' | 'rock' | 'barrel' | 'pole'
   | 'log' | 'pallet' | 'rubble' | 'bin' | 'woodpile'

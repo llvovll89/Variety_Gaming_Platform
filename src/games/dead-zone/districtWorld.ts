@@ -1,6 +1,11 @@
+import { EAST_CLEARINGS, EAST_LABELS, EAST_LOOTABLES, EAST_SOLIDS, EAST_STRIPS, EAST_TRACKS, STORY_LOOTABLES, STORY_SOLIDS, eastDecals } from './districtEast';
+import type { DistrictId } from './districts';
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip, World } from './world';
+
+export { STORY_SOLIDS };
+export type { Track } from './districtEast';
 
 /**
  * 구역(14단계)의 바깥 배치. 순수 데이터다(three.js를 모른다). 구역 표는 districts.ts.
@@ -12,6 +17,9 @@ import type { Decal, DecalKind, Solid, Strip, World } from './world';
  *
  * 남서 농경지(x −150~−57, z 57~150): 서쪽 국도에서 내려오는 농가 흙길(x −95) 동편에 밭 둘과 건초, 허수아비.
  * 농가 마당 동쪽에 붉은 헛간. 마당에서 남쪽으로 샛길이 이어져 과수원과 풍차(랜드마크), 급수탑을 돌아 서쪽 끝에 닿는다.
+ *
+ * 동부 산업 지대와 동쪽 국도의 길가 이야기(정체 구간·무너진 고가)는 districtEast.ts. 구역마다 순서대로 덧붙인다
+ * (농경지가 먼저라 농경지의 배치·장식 난수는 동부를 넣기 전과 같다).
  */
 
 export const DISTRICT_SEED = 20261217;
@@ -24,7 +32,7 @@ export const DISTRICT_FIELDS: readonly Field[] = [
   { x: -67.5, z: 65, w: 10, d: 16, crop: false },
 ];
 
-export const DISTRICT_STRIPS: Strip[] = [
+const FARM_STRIPS: Strip[] = [
   ...DISTRICT_FIELDS.map((f): Strip => ({ kind: 'dirt', x: f.x, z: f.z, w: f.w, d: f.d })),
   // 농가 마당 → 헛간 문 앞
   { kind: 'dirt', x: -81, z: 90, w: 4, d: 6 },
@@ -39,7 +47,7 @@ export const DISTRICT_STRIPS: Strip[] = [
 const ORCHARD: [number, number][] = [];
 for (const x of [-78, -73, -68, -63]) for (const z of [103, 108, 113, 118]) ORCHARD.push([x, z]);
 
-export const DISTRICT_SOLIDS: Solid[] = [
+const FARM_SOLIDS: Solid[] = [
   // ── 밭: 허수아비 둘, 서쪽·남쪽 나무 울타리, 남쪽 가장자리와 동쪽 밭 북쪽의 둥근 건초
   { kind: 'scarecrow', x: -83, z: 63, r: 0.3, h: 2.2, variant: 0 },
   { kind: 'scarecrow', x: -67, z: 68, r: 0.3, h: 2.2, variant: 1, rot: 0.6 },
@@ -62,11 +70,11 @@ export const DISTRICT_SOLIDS: Solid[] = [
   { kind: 'tower', x: -118, z: 110, r: 1.6, h: 12, variant: 1 },
 ];
 
-export const DISTRICT_LOOTABLES: Lootable[] = [
+const FARM_LOOTABLES: Lootable[] = [
   { id: 'sw-barn-door', kind: 'shedDoor', name: '붉은 헛간 쪽문', x: -80.25, z: 92.6, w: 0.5, d: 1.2, face: WEST, table: 'farmBarn' },
   { id: 'sw-hay-cache', kind: 'duffel', name: '건초 사이에 숨긴 가방', x: -74.8, z: 77, w: 0.8, d: 0.5, face: SOUTH, table: 'farm' },
   { id: 'sw-orchard-box', kind: 'deckbox', name: '과수원 수확 상자', x: -60.6, z: 110.5, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'farmField' },
-  { id: 'sw-windmill-tools', kind: 'toolbox', name: '풍차 밑 공구함', x: -84, z: 124, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'shed' },
+  { id: 'sw-windmill-tools', kind: 'toolbox', name: '풍차 밑 공구함', x: -84, z: 124, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
   { id: 'sw-tower-pump', kind: 'toolbox', name: '급수탑 펌프 공구함', x: -118, z: 112.4, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
   { id: 'sw-lane-bag', kind: 'duffel', name: '샛길 끝에 버린 가방', x: -128, z: 130.4, w: 0.8, d: 0.5, face: SOUTH, table: 'travel' },
   {
@@ -75,17 +83,13 @@ export const DISTRICT_LOOTABLES: Lootable[] = [
   },
 ];
 
-/**
- * 지도에 쓰는 구역 안 이름(밝힌 땅에서만 보인다). 구역 이름은 districts.ts. 풍차는 랜드마크지만, 지금 카메라(내려다보는 각
- * 53°)로는 화면 위쪽 끝 너머가 12m 남짓이라 높이와 상관없이 가까이 가야 보인다. 그래서 지도에 이름을 둔다.
- */
-export const DISTRICT_LABELS: { name: string; x: number; z: number }[] = [
+const FARM_LABELS: { name: string; x: number; z: number }[] = [
   { name: '풍차', x: -84, z: 115.5 },
   { name: '과수원', x: -70, z: 100 },
 ];
 
 /** 바깥 숲(regionNature)이 흩어 둔 나무·바위를 치우는 자리(구역 물체·길 + 여유). */
-export const DISTRICT_CLEARINGS: readonly { x: number; z: number; w: number; d: number }[] = [
+const FARM_CLEARINGS: readonly { x: number; z: number; w: number; d: number }[] = [
   { x: -75, z: 66, w: 32, d: 25 },
   { x: -74, z: 89, w: 22, d: 17 },
   { x: -95, z: 113, w: 9, d: 36 },
@@ -93,6 +97,31 @@ export const DISTRICT_CLEARINGS: readonly { x: number; z: number; w: number; d: 
   { x: -70, z: 111, w: 26, d: 22 },
   { x: -84, z: 121, w: 12, d: 12 },
   { x: -118, z: 111, w: 10, d: 10 },
+];
+
+// ── 모든 구역을 합친 목록(구역 순서대로).
+
+/** 구역 안의 땅 띠·물체(길가 이야기는 STORY_SOLIDS로 따로). */
+export const DISTRICT_STRIPS: Strip[] = [...FARM_STRIPS, ...EAST_STRIPS];
+export const DISTRICT_SOLIDS: Solid[] = [...FARM_SOLIDS, ...EAST_SOLIDS];
+/** 14단계에 더한 뒤질 곳 전부(구역 안 + 국도의 길가 이야기). */
+export const DISTRICT_LOOTABLES: Lootable[] = [...FARM_LOOTABLES, ...EAST_LOOTABLES, ...STORY_LOOTABLES];
+export const DISTRICT_TRACKS = EAST_TRACKS;
+export const DISTRICT_CLEARINGS: readonly { x: number; z: number; w: number; d: number }[] = [...FARM_CLEARINGS, ...EAST_CLEARINGS];
+
+/**
+ * 지도에 쓰는 구역 안 이름(밝힌 땅에서만 보인다). 구역 이름은 districts.ts.
+ * 랜드마크는 지금 카메라(내려다보는 각 53°, 화면 위쪽 끝 너머가 12m 남짓)로는 멀리서 화면에 들지 않는다. 그래서 지도에 이름을
+ * 두고, 들른 구역의 랜드마크는 화면 가장자리 표시(LANDMARKS)로 방향을 알린다.
+ */
+export const DISTRICT_LABELS: { name: string; x: number; z: number }[] = [...FARM_LABELS, ...EAST_LABELS];
+
+/** 랜드마크: 멀리서 길잡이가 되는 높은 것. 그 구역에 들어가 본 뒤부터 화면 밖이면 가장자리에 방향과 거리를 띄운다. */
+export interface Landmark { id: string; name: string; district: DistrictId; x: number; z: number }
+export const LANDMARKS: readonly Landmark[] = [
+  { id: 'windmill', name: '풍차', district: 'farmland', x: -84, z: 121 },
+  { id: 'crane', name: '타워 크레인', district: 'industrial', x: 138.5, z: 20 },
+  { id: 'silo', name: '사일로', district: 'industrial', x: 68.2, z: 56.5 },
 ];
 
 const inBox = (x: number, z: number, b: { x: number; z: number; w: number; d: number }, pad = 0) =>
@@ -116,7 +145,7 @@ export function clearedByDistrict(s: Solid): boolean {
  */
 export function withDistricts(base: World, rand: () => number): World {
   const solids = base.solids.filter(s => !clearedByDistrict(s));
-  const added = [...DISTRICT_SOLIDS, ...districtLootSolids()];
+  const added = [...DISTRICT_SOLIDS, ...STORY_SOLIDS, ...districtLootSolids()];
   const overNew = (d: Decal) =>
     (SOFT.has(d.kind) && DISTRICT_STRIPS.some(s => inBox(d.x, d.z, s, 0.4)))
     || added.some(s => s.r !== undefined ? Math.hypot(d.x - s.x, d.z - s.z) < s.r + 0.4 : inBox(d.x, d.z, { x: s.x, z: s.z, w: s.w ?? 1, d: s.d ?? 1 }, 0.4));
@@ -129,13 +158,21 @@ export function withDistricts(base: World, rand: () => number): World {
   };
 }
 
-/** 구역 바닥 장식: 헛간 둘레의 판자·잡초, 과수원 나무 밑 낙엽, 밭 가장자리 잡초. */
+/** 구역 바닥 장식(구역 순서대로 같은 난수를 잇는다). */
 function districtDecals(rand: () => number, added: readonly Solid[]): Decal[] {
   const out: Decal[] = [];
   const free = (x: number, z: number) =>
     !added.some(s => s.r !== undefined ? Math.hypot(x - s.x, z - s.z) < s.r + 0.3 : inBox(x, z, { x: s.x, z: s.z, w: s.w ?? 1, d: s.d ?? 1 }, 0.3))
     && !DISTRICT_LOOTABLES.some(l => inBox(x, z, l, 0.6));
   const put = (kind: DecalKind, x: number, z: number, s: number) => { if (free(x, z)) out.push({ kind, x, z, s, rot: rand() * Math.PI * 2 }); };
+  farmDecals(put, rand);
+  // 동부 산업 지대(농경지 다음 난수)
+  out.push(...eastDecals(rand, free));
+  return out;
+}
+
+/** 농경지 바닥 장식: 헛간 둘레의 판자·잡초, 과수원 나무 밑 낙엽, 밭 가장자리 잡초. */
+function farmDecals(put: (kind: DecalKind, x: number, z: number, s: number) => void, rand: () => number) {
   // 헛간 둘레
   for (let i = 0; i < 18; i++) {
     const a = rand() * Math.PI * 2, r = 6.5 + rand() * 3;
@@ -149,5 +186,4 @@ function districtDecals(rand: () => number, added: readonly Solid[]): Decal[] {
     const side = rand() < 0.5 ? -1 : 1, along = (rand() - 0.5) * f.d;
     put(rand() < 0.6 ? 'weeds' : 'grass', f.x + side * (f.w / 2 + 0.4 + rand() * 0.8), f.z + along, 0.8 + rand() * 0.5);
   }
-  return out;
 }
