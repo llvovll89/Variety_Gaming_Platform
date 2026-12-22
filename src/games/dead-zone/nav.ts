@@ -19,7 +19,9 @@ const SIGHT_BLOCKERS = new Set<SolidKind>(['house', 'shelter', 'store', 'shed', 
   // 14단계: 붉은 헛간(풍차·크레인은 철골이라 시야를 막지 않는다), 물류 창고, 사일로, 화차, 고가 교각·상판
   'barn', 'depot', 'silo', 'boxcar', 'overpass',
   // 서부 숲 외곽: 교회 본당·첨탑(묘비는 낮아 막지 않는다)
-  'church', 'steeple']);
+  'church', 'steeple',
+  // 북부 주거 외곽: 불탄 집, 학교(통신탑은 철골, 정류장·놀이터는 틈이 많아 막지 않는다)
+  'ruin', 'school']);
 
 export interface Point { x: number; z: number }
 

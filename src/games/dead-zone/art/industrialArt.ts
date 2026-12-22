@@ -17,7 +17,7 @@ const darkMetal = () => mat('#2e3130', { roughness: 0.6, metalness: 0.45 });
 
 const Z_AXIS = new T.Vector3(0, 0, 1);
 /** 두 점(부모 기준 좌표)을 잇는 가는 각재(철골 부재). */
-function strut(g: T.Object3D, a: T.Vector3, b: T.Vector3, t: number, m: T.Material, shadow = true) {
+export function strut(g: T.Object3D, a: T.Vector3, b: T.Vector3, t: number, m: T.Material, shadow = true) {
   const len = a.distanceTo(b);
   const mesh = new T.Mesh(new T.BoxGeometry(t, t, len), m);
   mesh.position.copy(a).add(b).multiplyScalar(0.5);

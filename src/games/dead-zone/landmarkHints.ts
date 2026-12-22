@@ -48,7 +48,8 @@ const hits = (a: ScreenBox, b: ScreenBox) =>
 /**
  * 가장자리 자리(edgeSpot)를 표시 자리로 바꾼다. 옆 가장자리 쪽이면 표시를 그 끝에 붙이고, 피할 곳(avoid: 상태판·지도 칸·
  * 빠른 칸·터치 버튼)과 겹치면 가장자리를 따라 위나 아래의 가장 가까운 빈자리로 옮긴다(화살표는 그대로 랜드마크 쪽을 가리킨다).
- * 빈자리가 없으면 null(띄우지 않는다).
+ * 위아래에 빈자리가 없으면(가로 휴대폰은 오른쪽 끝이 지도·버튼으로 다 찬다) 막은 네모의 안쪽 옆으로 들인다. 화면 가운데를 넘게 되면
+ * null(띄우지 않는다).
  */
 export function placeHint(sw: number, sh: number, at: { x: number; y: number }, avoid: readonly ScreenBox[] = []): { x: number; y: number; shift: number } | null {
   const f = Math.max(-1, Math.min(1, (at.x - sw / 2) / Math.max(1, sw / 2 - 56)));
@@ -59,7 +60,14 @@ export function placeHint(sw: number, sh: number, at: { x: number; y: number }, 
   // 겹친 네모들의 바로 위·아래가 후보다. 처음 자리에서 가까운 것부터.
   const tries = avoid.flatMap(b => [b.top - HINT_PAD - HINT_H / 2 - 1, b.bottom + HINT_PAD + HINT_H / 2 + 1]).sort((a, b) => Math.abs(a - at.y) - Math.abs(b - at.y));
   const y = tries.find(free);
-  return y === undefined ? null : { x, y, shift };
+  if (y !== undefined) return { x, y, shift };
+  // 안쪽 옆: 오른쪽 가장자리면 네모들의 왼쪽, 왼쪽 가장자리면 오른쪽. 가장자리에서 가까운 것부터.
+  const lefts = avoid.map(b => (f > 0 ? b.left - HINT_PAD - 1 - HINT_W : b.right + HINT_PAD + 1)).sort((a, b) => (f > 0 ? b - a : a - b));
+  const left = lefts.find(l => {
+    const box = { left: l, right: l + HINT_W, top: at.y - HINT_H / 2, bottom: at.y + HINT_H / 2 };
+    return (f > 0 ? l >= sw / 2 && l + HINT_W <= sw : l + HINT_W <= sw / 2 && l >= 0) && !avoid.some(b => hits(box, b));
+  });
+  return left === undefined ? null : { x: left + shift * HINT_W, y: at.y, shift };
 }
 
 /**

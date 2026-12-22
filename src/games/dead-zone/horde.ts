@@ -119,6 +119,11 @@ export const SPAWN_POINTS: SpawnPoint[] = [
   { id: 'w-cemetery', area: '서부 숲 외곽', district: 'woodland', x: -111, z: 42, r: 4, runner: 0.1, cap: 2 },
   { id: 'w-village', area: '서부 숲 외곽', district: 'woodland', x: -76, z: 36, r: 4, runner: 0.1, cap: 2 },
   { id: 'w-forest', area: '서부 숲 외곽', district: 'woodland', x: -134, z: 30, r: 5, runner: 0.1, cap: 2 },
+  // 14단계 북부 주거 외곽: 주민과 피난민. 거의 감염자이고 수가 많다.
+  { id: 'n-yard', area: '북부 주거 외곽', district: 'suburb', x: 47, z: -116, r: 5, runner: 0.1, cap: 3 },
+  { id: 'n-alley', area: '북부 주거 외곽', district: 'suburb', x: 24, z: -130, r: 4, runner: 0.1, cap: 3 },
+  { id: 'n-homes', area: '북부 주거 외곽', district: 'suburb', x: 27, z: -68.5, r: 4, runner: 0.15, cap: 2 },
+  { id: 'n-tower', area: '북부 주거 외곽', district: 'suburb', x: 45, z: -75, r: 4, runner: 0.15, cap: 2 },
 ];
 
 /** 13단계까지의 지점(구역 지점 제외). 습격·물러가기가 쓴다. */

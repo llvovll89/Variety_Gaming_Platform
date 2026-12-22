@@ -5,10 +5,10 @@
  * 구역은 이름·위험도·얻는 것을 지도와 HUD에 보이고, 그 안에 서 있을 때만 그 구역의 출현 지점을 쓰고 상한을 조금 올린다.
  *
  * 설계(docs/dead-zone-world-expansion.md ③-1)는 네 구역(북부 주거 외곽·동부 산업 지대·남서 농경지·서부 숲 외곽)이다.
- * 하나씩 넣는다. 지금은 남서 농경지, 동부 산업 지대, 서부 숲 외곽이 있다. 배치는 districtWorld.ts·districtEast.ts·districtWest.ts.
+ * 하나씩 넣어 네 구역이 모두 있다. 배치는 districtWorld.ts(농경지)·districtEast.ts·districtWest.ts·districtNorth.ts.
  */
 
-export type DistrictId = 'farmland' | 'industrial' | 'woodland';
+export type DistrictId = 'farmland' | 'industrial' | 'woodland' | 'suburb';
 
 export interface District {
   id: DistrictId;
@@ -45,6 +45,12 @@ export const DISTRICTS: readonly District[] = [
     intro: '숲 가장자리의 교회와 무너진 구호소. 나무가 빽빽해 가까이 올 때까지 보이지 않는다.',
     // x −150~−57, z 9~57: 서쪽 국도(z ±4.5) 남쪽부터 농경지(z 57) 앞까지. 설계 범위(−150~−55, −5~50)에서 국도와 동네 둘레 숲을 뺐다.
     x: -103.5, z: 33, w: 93, d: 48, label: { x: -138, z: 40 }, extraAlive: 1,
+  },
+  {
+    id: 'suburb', name: '북부 주거 외곽', risk: 3, riskLabel: '중간~높음', reward: '식량·생활용품',
+    intro: '불탄 집과 비어 버린 대피소. 걸음은 느리지만 수가 많다.',
+    // x 6~66, z −150~−57: 병원(x −6까지)과 연구시설(x 66부터) 사이. 설계 범위(−5~65, −150~−55)에서 북쪽 국도와 동네 둘레 숲을 뺐다.
+    x: 36, z: -103.5, w: 60, d: 93, label: { x: 36, z: -108 }, extraAlive: 2,
   },
 ];
 
