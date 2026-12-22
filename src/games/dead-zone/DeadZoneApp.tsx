@@ -132,6 +132,8 @@ const FEED_MAX_SHORT = 3;
 const SHORT_SCREEN = '(max-width: 640px) and (max-height: 720px), (max-height: 520px)';
 /** 소식 줄이 덮으면 안 되는 것: 퀵슬롯·조이스틱·조작 버튼·안내 띠·총 탄 표시·감시탑·건설 띠. */
 const FEED_GUARDS = '.dz-qslot, .dz-stick, .dz-touch button, .dz-reload, .dz-ammo, .dz-prompt, .dz-watch, .dz-buildbar, .dz-carhud, .dz-drive button';
+/** 랜드마크 안내가 덮으면 안 되는 것(14단계): 상태판·지도 칸·퀵슬롯·알림과, 알림이 피하는 것 모두(계기판·건설 창·터치 버튼). */
+const MARK_GUARDS = `.dz-vitals, .dz-side, .dz-quick, .dz-feed li, ${FEED_GUARDS}`;
 /**
  * 소식 줄이 그 아래의 조작에 닿지 않으려면 앞(오래된 것)에서 몇 줄을 빼야 하는가(10단계). 소식 줄과 가로로 겹치고 그보다 아래에서
  * 시작하는 조작의 가장 높은 윗변(8px 띄움)을 바닥으로 삼는다. 가장 새 줄은 남긴다(그 한 줄은 CSS가 두 줄로 자른다).
@@ -2289,8 +2291,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (now - avoid.at > 500 || now < avoid.at) {
           avoid.at = now;
           const root = stage.current?.getBoundingClientRect();
-          avoid.boxes = root ? [...document.querySelectorAll('.dz-vitals, .dz-side, .dz-quick, .dz-stick, .dz-touch button, .dz-prompt')].map(el => {
-            const r = el.getBoundingClientRect();
+          avoid.boxes = root ? [...document.querySelectorAll(MARK_GUARDS)].map(el => el.getBoundingClientRect()).filter(r => r.width > 0).map(r => {
             return { left: r.left - root.left, top: r.top - root.top, right: r.right - root.left, bottom: r.bottom - root.top };
           }) : [];
         }
@@ -2764,7 +2765,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
           )}
-          <p className="dz-build">개발 11단계 시험판 · 길가·주차장에 버려진 차가 있습니다. 연료통과 부품으로 고치고 주유소에서 기름을 넣어 먼 지역까지 몰고 가 보세요. 엔진 소리와 부딪히는 소리는 좀비를 부르고, 부딪힐수록 차가 상하며, 기름은 달린 만큼 줍니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
+          <p className="dz-build">개발 중인 시험판 · 길가·주차장에 버려진 차가 있습니다. 연료통과 부품으로 고치고 주유소에서 기름을 넣어 먼 지역까지 몰고 가 보세요. 엔진 소리와 부딪히는 소리는 좀비를 부르고, 부딪힐수록 차가 상하며, 기름은 달린 만큼 줍니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
         </section>
       )}
 

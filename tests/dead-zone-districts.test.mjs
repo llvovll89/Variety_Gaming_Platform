@@ -508,6 +508,19 @@ test('랜드마크 안내: 들어가 본 구역의 것만, 30m 밖이면 가장�
   const ib = G.hintBox(inner);
   assert.ok(ib.right < 624 && ib.left >= 422 && inner.y === 150, JSON.stringify(ib));
   assert.equal(G.placeHint(844, 390, { x: 788, y: 150 }, [...wall, { left: 430, top: 0, right: 620, bottom: 390 }]), null);
+  // 운전 중(1920×1080에서 잰 자리): 아래쪽 랜드마크는 계기판 위로, 왼쪽 위 랜드마크는 소식 줄 아래로 비킨다.
+  const dash = { left: 740, top: 909, right: 1180, bottom: 1062 }, feed = { left: 16, top: 177, right: 248, bottom: 205 };
+  for (const [dx, dy, box] of [[0, 1, dash], [0.4, 1, dash], [-0.4, 1, dash], [-1, -0.42, feed]]) {
+    const at = G.edgeSpot(1920, 1080, dx, dy);
+    const h = G.hintBox(G.placeHint(1920, 1080, at, [dash, feed]));
+    assert.ok(h.right < box.left || h.left > box.right || h.bottom < box.top || h.top > box.bottom, JSON.stringify({ dx, dy, h }));
+  }
+  // 작은 세로 화면(360×640)의 건설 창은 가운데까지 올라온다: 비키다가 생존자를 덮지 않는다(띄우지 않거나 가운데 밖).
+  const bar = { left: 8, top: 329, right: 352, bottom: 472 }, stick = { left: 22, top: 482, right: 154, bottom: 614 };
+  for (const dx of [-0.2, 0, 0.2]) {
+    const p = G.placeHint(360, 640, G.edgeSpot(360, 640, dx, 1), [bar, stick]), b = p && G.hintBox(p);
+    assert.ok(!b || b.top > 422 || b.bottom < 218 || b.right < 78 || b.left > 282, JSON.stringify({ dx, b }));
+  }
   // 서부 숲 외곽만 가 봤으면 교회 첨탑만 띄운다(쉘터에서 북서쪽).
   const fromShelter = G.landmarkHints(-26, 27, new Set(['woodland']), (x, z) => ({ x: sw / 2 + (x + 26) * 10, y: sh / 2 + (z - 27) * 10 }), sw, sh);
   assert.deepEqual(fromShelter.map(h => h.id), ['steeple']);
