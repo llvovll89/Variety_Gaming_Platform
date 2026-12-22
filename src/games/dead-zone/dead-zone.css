@@ -27,7 +27,9 @@
   -webkit-user-select: none;
 }
 .dz-app *, .dz-app *::before, .dz-app *::after { box-sizing: border-box; }
-.dz-app button { font: inherit; color: inherit; cursor: pointer; }
+.dz-app button { font: inherit; cursor: pointer; }
+/* 색 물려받기는 우선순위를 0으로 둔다(:where). 높으면 .dz-primary처럼 클래스 하나로 정한 글자색을 덮어쓴다. 공용 버튼(.kit-btn)은 제 색이 있어 뺀다. */
+:where(.dz-app button:not(.kit-btn)) { color: inherit; }
 .dz-app button:focus-visible { outline: 2px solid var(--dz-accent); outline-offset: 3px; }
 .dz-app button:disabled { opacity: .45; cursor: default; }
 
@@ -63,12 +65,9 @@
 }
 
 /* ── 처음 화면: 월드가 그대로 배경으로 보이고, 왼쪽 아래에 한 덩어리로 정보를 둔다. */
-.dz-app[data-screen='menu']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
+/* 글자 뒤 배경막은 필름 층에 깐다: 3D 화면(.dz-stage)보다 위, 메뉴보다 아래다. .dz-app::before에 두면 3D 화면에 가려진다. */
+.dz-app[data-screen='menu'] .dz-film {
   background: linear-gradient(90deg, rgba(18, 16, 10, .88) 0, rgba(18, 16, 10, .58) 38%, rgba(18, 16, 10, 0) 70%);
-  pointer-events: none;
 }
 .dz-menu {
   position: absolute;
@@ -258,7 +257,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-error { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 420px; padding: 16px 18px; border: 1px solid var(--dz-danger); background: var(--dz-panel); line-height: 1.6; }
 
 @media (max-width: 640px) {
-  .dz-app[data-screen='menu']::before { background: linear-gradient(0deg, rgba(14, 16, 14, .9) 0, rgba(14, 16, 14, .6) 55%, rgba(14, 16, 14, .1) 100%); }
+  .dz-app[data-screen='menu'] .dz-film { background: linear-gradient(0deg, rgba(14, 16, 14, .9) 0, rgba(14, 16, 14, .6) 55%, rgba(14, 16, 14, .1) 100%); }
   .dz-menu { left: 20px; bottom: max(20px, env(safe-area-inset-bottom)); }
   .dz-lede { font-size: 14px; }
   .dz-vitals { width: 176px; gap: 5px; padding: 8px 10px 8px 8px; }

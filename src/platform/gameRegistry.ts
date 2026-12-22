@@ -46,7 +46,7 @@ export const GAMES: GameDefinition[] = [
     id: 'dead-zone',
     meta: DeadZoneMeta,
     title: '데드 존: 라스트 쉘터',
-    description: '무너진 주택가를 탐험하는 3D 쿼터뷰 좀비 생존 게임 · 개발 9단계 시험판(탐험, 뒤지기, 좀비와의 싸움, 허기·갈증과 가방 쓰기, 자동 저장과 이어하기, 쉘터 건설과 방어, 낮밤·피로·잠과 밤 습격, 퀵슬롯과 근접 무기·총, 건물 안 탐색)',
+    description: '무너진 주택가를 탐험하는 3D 쿼터뷰 좀비 생존 게임 · 개발 중인 시험판(탐험, 뒤지기, 좀비와의 싸움, 허기·갈증과 가방 쓰기, 자동 저장과 이어하기, 쉘터 건설과 방어, 낮밤·피로·잠과 밤 습격, 퀵슬롯과 근접 무기·총, 건물 안 탐색)',
     thumbnail: '/art/hub/dead-zone.jpg',
     cover: '/art/hub/dead-zone-large.jpg',
     previewThumbnail: '/art/hub/dead-zone-small.jpg',
