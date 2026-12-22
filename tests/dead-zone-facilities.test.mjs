@@ -223,7 +223,7 @@ test('세이브 v9: 시설의 상태가 돌아오고, 옛 세이브(v8)는 번�
   again.now = s.now;
   const { json, nav } = saved(s, s.now), parsed = G.parseSave(json);
   assert.ok(parsed.ok, JSON.stringify(parsed));
-  assert.equal(parsed.data.version, 9);
+  assert.equal(parsed.data.version, G.SAVE_VERSION);
   const back = G.restoreRun(parsed.data, world, grid, nav).shelter;
   assert.deepEqual([back.now, back.structures], [s.now, s.structures]);
   assert.equal(back.power().id, 's-3');

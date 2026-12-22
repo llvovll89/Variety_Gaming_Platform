@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { durPct, specOf, type Vehicle, type VehicleType } from '../vehicles';
-import { box, cylinder, mat, PALETTE, prism } from './kit';
+import { box, cylinder, mat, mergeStatic, PALETTE, prism } from './kit';
 
 /**
  * 탈 수 있는 차의 그림(11단계). 차마다 한 번 짓고, 매 프레임 자리·방향·바퀴·등·흔들림만 바꾼다.
@@ -28,6 +28,9 @@ interface CarView {
   /** 마지막으로 맞춘 파손 단계·창 상태(바뀔 때만 다시 맞춘다). */
   stage: number;
   glass: boolean;
+  /** 단 개조(19단계)와 그 그림. 개조를 달면 다시 짓는다. */
+  mods: T.Group | null;
+  modCount: number;
   /** 배기·연기를 내는 시계. */
   puff: number;
 }
@@ -151,7 +154,76 @@ function build(v: Vehicle): CarView {
     body.add(pivot);
     wheels.push({ pivot, spin, front: ax > 0 });
   }
-  return { root, body, wheels, head, tail, cabin, scrapes, hood, stage: -1, glass: v.glass, puff: 0 };
+  return { root, body, wheels, head, tail, cabin, scrapes, hood, stage: -1, glass: v.glass, mods: null, modCount: 0, puff: 0 };
+}
+
+/** 옆모습 선분 (x0,y0)→(x1,y1)을 따라 놓은 가는 막대. */
+function bar(g: T.Group, x0: number, y0: number, x1: number, y1: number, z: number, t: number, m: T.Material) {
+  const b = box(g, Math.hypot(x1 - x0, y1 - y0), t, t, (x0 + x1) / 2, (y0 + y1) / 2, z, m, false);
+  b.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+}
+
+/**
+ * 개조(19단계)의 그림: 앞 철판과 타이어, 창마다 두른 철망, 지붕의 짐칸과 짐, 뒤에 매단 연료통 둘. 위에서 내려다보는
+ * 화면에서도 무엇을 달았는지 보이게 크게 둔다. 재질별로 합쳐 차 한 대에 그리기 몇 번만 더한다.
+ */
+function buildMods(v: Vehicle): T.Group {
+  const s = specOf(v), L = s.length, W = s.width, H = s.height, h = L / 2, sh = shape(v.type, L, H), g = new T.Group();
+  const steel = mat('#6f726d', { roughness: 0.6, metalness: 0.5 }), dark = mat('#2f302d', { roughness: 0.85 }), wood = mat('#7b6243', { roughness: 0.95 });
+  if (v.mods.includes('bumper')) {
+    const y = sh.lift + 0.12;
+    box(g, 0.1, 0.4, W + 0.16, h + 0.2, y, 0, steel);
+    for (const sz of [-1, 1]) {
+      box(g, 0.5, 0.36, 0.06, h - 0.02, y, sz * (W / 2 + 0.06), steel);
+      box(g, 0.12, 0.3, 0.1, h + 0.27, y, sz * W * 0.36, dark, false);
+    }
+    const tire = cylinder(g, 0.3, 0.3, 0.16, h + 0.32, y + 0.06, 0, mat(PALETTE.tire), 14);
+    tire.rotation.z = Math.PI / 2;
+    const hole = cylinder(g, 0.15, 0.15, 0.17, h + 0.325, y + 0.06, 0, steel, 12, false);
+    hole.rotation.z = Math.PI / 2;
+  }
+  if (v.mods.includes('mesh')) {
+    const [fb, ft, bt, bb] = sh.cabin, side = (W - 0.12) / 2 + 0.03, T0 = 0.035;
+    /** 높이 y에서 유리 칸의 앞·뒤 끝. */
+    const at = (a: [number, number], b: [number, number], y: number) => a[0] + (b[0] - a[0]) * Math.max(0, Math.min(1, (y - a[1]) / (b[1] - a[1])));
+    const lo = Math.max(fb[1], bb[1]) + 0.04, hi = ft[1] - 0.05;
+    for (const sz of [-1, 1]) {
+      for (let i = 0; i < 3; i++) { const y = lo + ((hi - lo) * i) / 2; bar(g, at(bb, bt, y), y, at(fb, ft, y), y, sz * side, T0, steel); }
+      for (let x = bb[0] + 0.16; x < fb[0]; x += 0.24) {
+        const top = x > ft[0] ? fb[1] + ((fb[0] - x) / (fb[0] - ft[0])) * (ft[1] - fb[1]) : x < bt[0] ? bb[1] + ((x - bb[0]) / Math.max(1e-6, bt[0] - bb[0])) * (bt[1] - bb[1]) : hi;
+        if (top > lo + 0.1) bar(g, x, lo, x, Math.min(top, hi), sz * side, T0, steel);
+      }
+    }
+    // 앞뒤 유리: 세로 살과 가로 살 둘.
+    for (const [a, b, out] of [[fb, ft, 0.04], [bb, bt, -0.04]] as const) {
+      for (let i = -3; i <= 3; i++) bar(g, a[0] + out, a[1] + 0.02, b[0] + out, b[1] + 0.02, (i / 3) * (side - 0.06), T0, steel);
+      for (const k of [0.3, 0.7]) box(g, T0, T0, side * 2, a[0] + (b[0] - a[0]) * k + out, a[1] + (b[1] - a[1]) * k + 0.03, 0, steel, false);
+    }
+  }
+  if (v.mods.includes('rack')) {
+    const len = Math.max(1.3, sh.roof.len), w = W - 0.16, x = sh.roof.x, y = H + 0.24;
+    for (const sz of [-1, 1]) {
+      box(g, len, 0.06, 0.06, x, y, sz * w / 2, dark);
+      box(g, len, 0.05, 0.05, x, y + 0.2, sz * w / 2, dark, false);
+      for (const e of [-1, 1]) box(g, 0.05, 0.42, 0.05, x + e * (len / 2 - 0.05), y, sz * w / 2, dark, false);
+    }
+    for (const e of [-1, 1]) for (const dy of [0, 0.2]) box(g, 0.05, 0.05, w, x + e * (len / 2 - 0.03), y + dy, 0, dark, false);
+    for (let i = 0; i < 5; i++) box(g, len - 0.06, 0.04, w / 5 - 0.05, x, y + 0.02, (i - 2) * (w / 5), wood);
+    // 실어 둔 짐: 나무 상자와 말아 묶은 방수포.
+    box(g, 0.5, 0.26, 0.6, x + len / 2 - 0.42, y + 0.18, -w * 0.17, mat('#8a744f', { roughness: 0.95 })).rotation.y = 0.08;
+    const roll = cylinder(g, 0.13, 0.13, w * 0.72, x - len / 2 + 0.3, y + 0.18, 0, mat('#55624a', { roughness: 0.95 }), 10);
+    roll.rotation.x = Math.PI / 2;
+  }
+  if (v.mods.includes('tank')) {
+    const y = sh.lift + 0.42, z = v.type === 'sedan' ? 0.36 : 0.5;
+    box(g, 0.3, 0.05, z * 2 + 0.4, -h - 0.18, y - 0.25, 0, dark);
+    for (const sz of [-1, 1]) {
+      box(g, 0.2, 0.46, 0.3, -h - 0.2, y, sz * z, mat('#8c3a2a', { roughness: 0.6, metalness: 0.2 }));
+      box(g, 0.06, 0.06, 0.16, -h - 0.2, y + 0.26, sz * z, dark, false);
+      box(g, 0.22, 0.05, 0.32, -h - 0.2, y + 0.02, sz * z, dark, false);
+    }
+  }
+  return mergeStatic(g);
 }
 
 export class VehicleLayer {
@@ -239,6 +311,12 @@ export class VehicleLayer {
       view.hood.visible = stage >= 2;
       view.body.rotation.x = 0;
     }
+    if (v.mods.length !== view.modCount) {
+      view.modCount = v.mods.length;
+      this.dropMods(view);
+      view.mods = buildMods(v);
+      view.body.add(view.mods);
+    }
     if (v.glass !== view.glass) { view.glass = v.glass; view.cabin.material = v.glass ? BROKEN() : GLASS(); }
     // 배기: 시동이 걸려 있으면 뒤에서 옅은 연기(가속하면 더 자주), 심하게 부서졌으면 보닛에서 검은 연기.
     if (running || cranking) {
@@ -289,6 +367,13 @@ export class VehicleLayer {
 
   /** 시험용: 그린 차 수와 보이는 차 수. */
   stats() { let shown = 0; for (const v of this.views.values()) if (v.root.visible) shown++; return { built: this.views.size, shown }; }
+
+  private dropMods(view: CarView) {
+    if (!view.mods) return;
+    view.body.remove(view.mods);
+    view.mods.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
+    view.mods = null;
+  }
 
   private disposeView(view: CarView) {
     this.root.remove(view.root);

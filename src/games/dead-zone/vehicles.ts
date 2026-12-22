@@ -1,3 +1,4 @@
+import { CAR_MODS, modSpec, type CarMod } from './carMods';
 import { VEHICLE } from './config';
 import { pushOut, SolidGrid, type Body, type Hull } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
@@ -48,6 +49,8 @@ export interface VehicleSpec {
   armor: number;
   ram: number;
   mass: number;
+  /** 좀비가 두드릴 때 깎이는 내구도 배율(19단계: 창 철망을 달면 준다). */
+  claw: number;
 }
 
 /**
@@ -58,17 +61,17 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleSpec> = {
   sedan: {
     name: '세단', length: 4.4, width: 1.84, height: 1.42, wheelbase: 2.7, circles: [-1.3, -0.65, 0, 0.65, 1.3], radius: 0.92,
     maxFuel: 45, trunk: 12, maxDur: 100, accel: 6.2, top: 15, reverseTop: 5, brake: 13, steerLow: 0.6, steerHigh: 0.16,
-    fuelPerM: 0.025, idlePerS: 0.008, armor: 1, ram: 1, mass: 1,
+    fuelPerM: 0.025, idlePerS: 0.008, armor: 1, ram: 1, mass: 1, claw: 1,
   },
   suv: {
     name: 'SUV', length: 4.8, width: 1.96, height: 1.78, wheelbase: 2.85, circles: [-1.42, -0.71, 0, 0.71, 1.42], radius: 0.98,
     maxFuel: 65, trunk: 18, maxDur: 140, accel: 5.4, top: 13.5, reverseTop: 4.6, brake: 11.5, steerLow: 0.55, steerHigh: 0.15,
-    fuelPerM: 0.032, idlePerS: 0.01, armor: 0.8, ram: 1.2, mass: 1.35,
+    fuelPerM: 0.032, idlePerS: 0.01, armor: 0.8, ram: 1.2, mass: 1.35, claw: 1,
   },
   pickup: {
     name: '픽업트럭', length: 5.4, width: 2, height: 1.82, wheelbase: 3.2, circles: [-1.7, -1.02, -0.34, 0.34, 1.02, 1.7], radius: 1,
     maxFuel: 70, trunk: 24, maxDur: 130, accel: 5, top: 12.5, reverseTop: 4.3, brake: 10.5, steerLow: 0.52, steerHigh: 0.14,
-    fuelPerM: 0.036, idlePerS: 0.011, armor: 0.85, ram: 1.3, mass: 1.5,
+    fuelPerM: 0.036, idlePerS: 0.011, armor: 0.85, ram: 1.3, mass: 1.5, claw: 1,
   },
 };
 
@@ -106,6 +109,8 @@ export interface Vehicle {
   trunk: Bag;
   /** 차체 색(PALETTE.car 번호). */
   paint: number;
+  /** 단 개조(19단계, carMods.ts). */
+  mods: CarMod[];
   // ── 한순간의 것(세이브에 적지 않는다): 기어, 가속 중인가, 브레이크 등, 바퀴가 굴러간 각도, 부딪힌 번쩍임, 좀비마다 다시 칠 때까지.
   gear: Gear;
   throttle: boolean;
@@ -167,7 +172,8 @@ export const PUMP_SPAWNS: readonly { id: string; x: number; z: number; max: numb
 export const PUMP_IDS: readonly string[] = PUMP_SPAWNS.map(p => p.id);
 export function newPumps(): Pump[] { return PUMP_SPAWNS.map(p => ({ ...p, fuel: p.max })); }
 
-export function specOf(v: { type: VehicleType }): VehicleSpec { return VEHICLE_TYPES[v.type]; }
+/** 이 차의 수치: 차종 값에 개조를 얹은 것(19단계). 개조가 없으면 차종 표의 값 그대로다. */
+export function specOf(v: { type: VehicleType; mods?: readonly CarMod[] }): VehicleSpec { return modSpec(VEHICLE_TYPES[v.type], v.mods); }
 
 /** 새 판의 차들. 트렁크는 판 시드와 차 ID로 굴린다(같은 판은 같은 것이 든다). */
 export function newVehicles(seed: number): Vehicle[] {
@@ -185,7 +191,7 @@ function makeVehicle(sp: VehicleSpawn, trunk: Bag): Vehicle {
   return {
     id: sp.id, type: sp.type, place: sp.place, x: sp.x, z: sp.z, heading: sp.heading, speed: 0, slip: 0, yawRate: 0, steer: 0,
     fuel: sp.fuel, dur: sp.dur, battery: sp.battery, lock: sp.lock ?? null, parts: sp.parts ?? 0, glass: !!sp.glass,
-    engine: 'off', crank: 0, trunk, paint: sp.paint, gear: 'N', throttle: false, braking: false, wheel: 0, bump: 0, hits: new Map(),
+    engine: 'off', crank: 0, trunk, paint: sp.paint, mods: [], gear: 'N', throttle: false, braking: false, wheel: 0, bump: 0, hits: new Map(),
   };
 }
 
@@ -585,6 +591,20 @@ export function fillCans(bag: Bag, pump: Pump, max = Infinity): number {
   return n;
 }
 
+/** 차에서 빈 연료통으로 빼낼 수 있는 통 수(19단계): 통마다 10L가 온전히 있을 때만. */
+export function drainable(v: Vehicle, bag: Bag): number {
+  return Math.min(countItem(bag, 'emptyCan'), Math.floor(v.fuel / 10 + 1e-9));
+}
+
+/** 차 연료통에서 빈 연료통으로 최대 n통을 뺀다. 뺀 통 수를 돌려준다. */
+export function drainCans(v: Vehicle, bag: Bag, n: number): number {
+  const want = Math.min(n, drainable(v, bag));
+  let got = 0;
+  for (let i = 0; i < bag.length && got < want; i++) if (bag[i]?.item === 'emptyCan') { bag[i] = { item: 'fuelCan', n: 1 }; got++; }
+  v.fuel = Math.max(0, v.fuel - got * 10);
+  return got;
+}
+
 /** 차 가운데에서 가장 가까운 주유기(reach 안). */
 export function pumpNear(pumps: readonly Pump[], x: number, z: number, reach: number = VEHICLE.pumpReach): Pump | null {
   let best: Pump | null = null, bd = reach;
@@ -616,19 +636,23 @@ export function hasWrench(bag: Bag, weapon: ItemId | null): boolean {
   return weapon === 'wrench' || countItem(bag, 'wrench') > 0;
 }
 
-/** 차 점검 창의 수리 목록: 차체(고철·부품), 엔진(고장이면 부품·테이프), 배터리(약하거나 방전이면 자동차 배터리). */
-export function repairOptions(v: Vehicle, bag: Bag, wrench: boolean): RepairOption[] {
+/**
+ * 차 점검 창의 수리 목록: 차체(고철·부품), 엔진(고장이면 부품·테이프), 배터리(약하거나 방전이면 자동차 배터리).
+ * garage(19단계): 차고 안에 세웠다. 공구가 걸려 있어 렌치가 없어도 되고, 차체는 부품 없이 고철만 든다.
+ */
+export function repairOptions(v: Vehicle, bag: Bag, wrench: boolean, garage = false): RepairOption[] {
   const s = specOf(v), opts: RepairOption[] = [];
   const check = (cost: Stack[], need: boolean, nothing: string): { ok: boolean; reason: string } => {
     if (!need) return { ok: false, reason: nothing };
     if (v.engine !== 'off') return { ok: false, reason: '시동을 끄고 고쳐야 한다' };
-    if (!wrench) return { ok: false, reason: '렌치가 있어야 한다' };
+    if (!wrench && !garage) return { ok: false, reason: '렌치가 있어야 한다' };
     const miss = missingItems(bag, cost);
     return miss.length ? { ok: false, reason: `재료가 모자라다 · ${miss.map(m => `${itemName(m.item)} ${m.n}개`).join(', ')} 더` } : { ok: true, reason: '' };
   };
   const gain = Math.min(s.maxDur - v.dur, Math.round(s.maxDur * BODY_GAIN));
   const after = { ...v, dur: v.dur + gain } as Vehicle;
-  opts.push({ kind: 'body', label: '차체 수리', cost: [...BODY_COST], time: VEHICLE.repairTime, ...check([...BODY_COST], v.dur < s.maxDur, '차체는 멀쩡하다'), result: `내구도 ${durPct(v)}% → ${durPct(after)}% · ${conditionOf(after).label}` });
+  const bodyCost = garage ? BODY_COST.filter(c => c.item !== 'parts') : [...BODY_COST];
+  opts.push({ kind: 'body', label: '차체 수리', cost: bodyCost, time: VEHICLE.repairTime, ...check(bodyCost, v.dur < s.maxDur, '차체는 멀쩡하다'), result: `내구도 ${durPct(v)}% → ${durPct(after)}% · ${conditionOf(after).label}` });
   if (v.parts > 0) {
     const cost: Stack[] = [{ item: 'parts', n: v.parts }, { item: 'tape', n: 1 }];
     opts.push({ kind: 'engine', label: '엔진 수리', cost, time: VEHICLE.engineTime, ...check(cost, true, ''), result: '엔진이 다시 돈다' });
@@ -641,8 +665,8 @@ export function repairOptions(v: Vehicle, bag: Bag, wrench: boolean): RepairOpti
 }
 
 /** 수리를 마친다(재료를 쓰고 고친다). 할 수 없었으면 false(아무것도 바뀌지 않는다). */
-export function applyRepair(v: Vehicle, bag: Bag, kind: RepairKind, wrench: boolean): boolean {
-  const opt = repairOptions(v, bag, wrench).find(o => o.kind === kind);
+export function applyRepair(v: Vehicle, bag: Bag, kind: RepairKind, wrench: boolean, garage = false): boolean {
+  const opt = repairOptions(v, bag, wrench, garage).find(o => o.kind === kind);
   if (!opt?.ok || !takeItems(bag, opt.cost)) return false;
   const s = specOf(v);
   if (kind === 'body') { v.dur = Math.min(s.maxDur, v.dur + Math.round(s.maxDur * BODY_GAIN)); if (durPct(v) >= 50) v.glass = false; }
@@ -742,6 +766,8 @@ export interface SavedVehicle {
   glass: boolean;
   engine: 'off' | 'running';
   trunk: (Stack | null)[];
+  /** 단 개조(19단계). 없으면 적지 않는다. */
+  mods?: CarMod[];
 }
 
 export interface VehiclesState {
@@ -761,7 +787,7 @@ export function exportVehicles(list: readonly Vehicle[], pumps: readonly Pump[],
       while (trunk.length && !trunk[trunk.length - 1]) trunk.pop();
       return {
         id: v.id, type: v.type, x: round(v.x, 1000), z: round(v.z, 1000), heading: round(v.heading, 10000), fuel: round(v.fuel, 100), dur: round(v.dur, 100),
-        battery: round(v.battery, 100), lock: v.lock, parts: v.parts, glass: v.glass, engine: v.engine === 'running' ? 'running' : 'off', trunk,
+        battery: round(v.battery, 100), lock: v.lock, parts: v.parts, glass: v.glass, engine: v.engine === 'running' ? 'running' : 'off', trunk, ...(v.mods.length ? { mods: [...v.mods] } : {}),
       };
     }),
     pumps: pumps.map(p => ({ id: p.id, fuel: p.fuel })),
@@ -778,6 +804,7 @@ export function importVehicles(state: VehiclesState, seed: number): { list: Vehi
   for (const sv of state.list) {
     const v = list.find(x => x.id === sv.id);
     if (!v || v.type !== sv.type) continue;
+    v.mods = CAR_MODS.filter(m => sv.mods?.includes(m));
     const s = specOf(v);
     Object.assign(v, {
       x: sv.x, z: sv.z, heading: sv.heading, fuel: Math.min(s.maxFuel, sv.fuel), dur: Math.min(s.maxDur, sv.dur), battery: Math.min(100, sv.battery),

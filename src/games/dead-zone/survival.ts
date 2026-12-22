@@ -135,12 +135,12 @@ export function tickFatigue(p: Player, dt: number, act: Activity, out?: FatigueE
 
 /**
  * 잠든 동안 게임 분(minutes)만큼: 피로가 풀리고 허기·갈증이 느리게 준다(0일 때의 체력 벌도 그대로 받는다).
- * 시계는 부른 쪽이 돌린다. 줄어든 양(화면의 "잘 잤다" 안내에 쓴다)을 돌려준다.
+ * recoverMul: 피로가 풀리는 배율(차에서 쪽잠은 절반, 19단계). 시계는 부른 쪽이 돌린다. 줄어든 양(화면의 "잘 잤다" 안내에 쓴다)을 돌려준다.
  */
-export function tickSleep(p: Player, minutes: number, out?: NeedEvent[], fout?: FatigueEvent[]): { fatigue: number; hunger: number; thirst: number } {
+export function tickSleep(p: Player, minutes: number, out?: NeedEvent[], fout?: FatigueEvent[], recoverMul = 1): { fatigue: number; hunger: number; thirst: number } {
   if (p.dead || minutes <= 0) return { fatigue: 0, hunger: 0, thirst: 0 };
   const h = minutes / 60, before = { fatigue: p.fatigue, hunger: p.hunger, thirst: p.thirst };
-  p.fatigue = Math.max(0, p.fatigue - SLEEP.recoverPerHour * h);
+  p.fatigue = Math.max(0, p.fatigue - SLEEP.recoverPerHour * recoverMul * h);
   p.hunger = Math.max(0, p.hunger - SLEEP.hungerPerHour * h);
   p.thirst = Math.max(0, p.thirst - SLEEP.thirstPerHour * h);
   // 체력 벌은 현실 시간이 아니라 게임 시간으로 받는다(1분 = 깨어 있을 때 1초와 같다).

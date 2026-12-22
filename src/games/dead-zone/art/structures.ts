@@ -641,6 +641,43 @@ function generator(g: T.Group, k: Kit) {
   if (k.tier >= 1) debris(g, k, W, D, k.tier);
 }
 
+/**
+ * 차고(19단계): 여섯 기둥과 들보, 뒤쪽 1/3만 덮은 양철 지붕, 공구를 건 판, 바퀴 자리 널판. 지붕을 다 덮으면 위에서 내려다보는
+ * 화면에서 안의 차와 사람이 보이지 않아 앞쪽은 서까래만 둔다. 차는 ±z로 드나든다.
+ */
+function garage(g: T.Group, k: Kit) {
+  const { w: W, d: D } = STRUCTURES.garage, X = W / 2 - 0.1, Z = D / 2 - 0.1, H = 2.6;
+  if (k.tier === 3) {
+    for (const s of [-1, 1]) box(g, 0.14, 0.14, D * 0.7, s * X * 0.6, 0.1, s * 0.5, k.post).rotation.y = s * 0.2;
+    box(g, W * 0.7, 0.05, 1.5, 0.2, 0.16, -1.2, k.rust).rotation.set(0.1, 0.3, 0.06);
+    debris(g, k, W, D, 3);
+    return;
+  }
+  for (const s of [-1, 1]) {
+    for (const z of [-Z, 0, Z]) box(g, 0.16, H, 0.16, s * X, H / 2, z, k.post);
+    box(g, 0.14, 0.18, D, s * X, H, 0, k.post);
+    // 바퀴 자리 널판.
+    box(g, 0.5, 0.05, D - 0.3, s * 0.82, 0.03, 0, k.woods[0], false);
+    // 버팀대.
+    for (const z of [-Z, Z]) { const b = box(g, 0.08, 0.8, 0.08, s * X, H - 0.3, z - Math.sign(z) * 0.3, k.post, false); b.rotation.x = Math.sign(z) * 0.78; }
+  }
+  // 서까래와 뒤쪽 양철 지붕(골마다 빛깔을 조금씩 달리한다).
+  for (let i = 0; i < 6; i++) box(g, W + 0.2, 0.1, 0.1, 0, H + 0.13, -Z + (i * (D - 0.2)) / 5, k.post);
+  const tin = [k.steel, mat('#6b4e3f', { roughness: 0.85, metalness: 0.25 }), k.steel, mat('#7c7f79', { roughness: 0.6, metalness: 0.45 })];
+  for (let i = 0; i < 8; i++) {
+    const sheet = box(g, (W + 0.3) / 8 - 0.03, 0.05, D * 0.36, -(W + 0.3) / 2 + ((i + 0.5) * (W + 0.3)) / 8, H + 0.22 + (i % 2) * 0.03, -Z + D * 0.17, tin[i % 4]);
+    if (k.tier === 2 && i === 5) sheet.rotation.x = 0.16;
+  }
+  // 왼쪽 뒤 기둥 사이의 공구판: 렌치·망치·톱, 아래에 타이어 두 개.
+  box(g, 0.06, 0.9, 1.7, -X, 1.45, -Z / 2, k.woods[1]);
+  for (const [z, h, m] of [[-0.55, 0.5, k.steel], [-0.25, 0.4, k.dark], [0.05, 0.55, k.steel], [0.4, 0.34, k.rust]] as const) {
+    box(g, 0.04, h, 0.06, -X + 0.06, 1.45, -Z / 2 + z, m, false);
+    box(g, 0.05, 0.09, 0.16, -X + 0.06, 1.45 + h / 2, -Z / 2 + z, m, false);
+  }
+  for (const y of [0.13, 0.36]) cylinder(g, 0.3, 0.3, 0.22, -X + 0.1, y, -Z + 0.5, mat(PALETTE.tire), 14);
+  if (k.tier >= 1) debris(g, k, W, D, k.tier);
+}
+
 function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed: number, look = 0): { body: T.Group; leaf: T.Group | null } {
   const k: Kit = {
     rand: seeded(seed), tier, look,
@@ -665,6 +702,7 @@ function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed:
     case 'rainBarrel': rainBarrel(body, k); break;
     case 'garden': garden(body, k); break;
     case 'generator': generator(body, k); break;
+    case 'garage': garage(body, k); break;
   }
   if (leaf) body.remove(leaf);
   return { body, leaf };
