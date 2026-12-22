@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CAMERA, INDOOR } from './config';
+import { CAMERA, FACILITY, INDOOR } from './config';
 import { TOWN_HALF } from './regions';
 import type { Player } from './engine';
 import type { GunId } from './guns';
@@ -50,6 +50,8 @@ import { DISTRICT_FIELDS, DISTRICT_TRACKS } from './districtWorld';
 const enterable = (s: Solid) => BUILDINGS.some(b => Math.abs(b.door.x - s.x) <= (s.w ?? 0) / 2 && Math.abs(b.door.z - (s.z + (s.d ?? 0) / 2)) < 0.1);
 
 /** 카메라와 플레이어 사이에 서면 반투명해지는 높은 물체(10단계: 지역 건물도). */
+/** 쉘터 등불의 빛이 닿는 거리(m). 발전기가 돌면 FACILITY.generator.lampReach로 늘어난다. */
+const LAMP_REACH = 12;
 const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar', 'church', 'steeple', 'ruin', 'school']);
 /** 가림 물체인가. 컨테이너는 두 단(높이 4m 넘음)만: 한 단은 몸 높이라 가리지 않고, 수가 많아 따로 합치면 그리기 호출이 는다. */
 const occludes = (s: Solid) => OCCLUDERS.has(s.kind) || (s.kind === 'container' && (s.h ?? 0) > 4);
@@ -79,6 +81,9 @@ export class DeadZoneScene {
   /** 새 재질이 생겨 지금 쓰지 않는 조명 구성의 셰이더를 미리 지어야 하면, 지을 때까지 남은 시간(초). */
   private warmIn: number | null = null;
   private readonly lamps: { light: T.PointLight; glow: T.MeshStandardMaterial }[] = [];
+  /** 발전기의 작업등(18단계)과, 지금 전기가 들어오는가. */
+  private readonly workLamp = new T.PointLight('#ffe0a8', 0, 17, 1.1);
+  private powered = false;
   private lampLevel = -1;
   private readonly survivor: Survivor;
   private readonly reticle: T.Group;
@@ -431,6 +436,7 @@ export class DeadZoneScene {
    * 쉘터 집이 없는 월드(시험용)면 달지 않는다.
    */
   private addLamps(world: World) {
+    this.rig.addFixed(this.workLamp);
     const house = world.solids.find(s => s.kind === 'shelter');
     if (!house) return;
     const hw = (house.w ?? 0) / 2, hd = (house.d ?? 0) / 2;
@@ -446,11 +452,24 @@ export class DeadZoneScene {
       const arm = new T.Mesh(new T.BoxGeometry(0.04, 0.04, 0.3), metal);
       arm.position.set(sp.x, y + 0.16, sp.z);
       this.scene.add(shade, bulb, arm);
-      const light = new T.PointLight('#ffc77a', 0, 12, 1.3);
+      const light = new T.PointLight('#ffc77a', 0, LAMP_REACH, 1.3);
       light.position.set(sp.x, y - 0.1, sp.z);
       this.rig.addFixed(light);
       this.lamps.push({ light, glow });
     }
+  }
+
+  /**
+   * 쉘터의 전기(18단계): 돌고 있는 발전기의 자리(없으면 null). 쉘터 등불이 세지고 멀리 닿으며, 발전기에 단 작업등이 켜진다.
+   * 등불은 저녁부터만 켜지므로 낮에는 달라지는 것이 없다.
+   */
+  setPower(gen: { x: number; z: number } | null) {
+    if (gen) this.workLamp.position.set(gen.x, this.surface(gen.x, gen.z) + 2.6, gen.z);
+    if (!!gen === this.powered) return;
+    this.powered = !!gen;
+    for (const m of this.lamps) m.light.distance = gen ? FACILITY.generator.lampReach : LAMP_REACH;
+    // 다음 setDaylight가 세기를 다시 넣는다.
+    this.lampLevel = -1;
   }
 
   /**
@@ -472,7 +491,9 @@ export class DeadZoneScene {
     this.lampNow = l.lamp;
     if (Math.abs(l.lamp - this.lampLevel) > 0.005) {
       this.lampLevel = l.lamp;
-      for (const m of this.lamps) { m.light.intensity = l.lamp * 7; m.glow.emissiveIntensity = l.lamp * 2.4; }
+      const k = this.powered ? FACILITY.generator.lampMul : 1;
+      for (const m of this.lamps) { m.light.intensity = l.lamp * 7 * k; m.glow.emissiveIntensity = l.lamp * 2.4 * k; }
+      this.workLamp.intensity = this.powered ? l.lamp * 11 : 0;
     }
   }
 
@@ -636,7 +657,7 @@ export class DeadZoneScene {
   }
 
   /** 쉘터 구조물(6단계): 목록이 바뀌었을 때(version)만 다시 맞춘다. */
-  syncStructures(list: readonly Structure[], version: number) { this.structures.sync(list, version); }
+  syncStructures(list: readonly Structure[], version: number, now: number) { this.structures.sync(list, version, now); }
   /** 짓기 미리보기(null이면 감춘다)와 쉘터 구역 점선. */
   setGhost(g: { kind: StructureKind; x: number; z: number; rot: number; ok: boolean } | null) { this.structures.setGhost(g); }
   showBuildArea(on: boolean) { this.structures.showArea(on); }

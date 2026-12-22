@@ -1,7 +1,8 @@
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, INTERACT } from './config';
+import { BUILD, FACILITY, INTERACT } from './config';
 import { crossesSolid, SolidGrid } from './engine';
 import { addToBag, countItem, newBag, type Bag } from './explore';
+import { bottles, facilityAction, facilityLook, growth, isFacility, newFacility, running, settle, type Facility, type FacilityAction, type FacilityKind } from './facilities';
 import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
 import type { Lootable } from './loot';
 import type { NavGrid } from './nav';
@@ -13,10 +14,10 @@ import type { Solid } from './world';
  * 그림은 art/structures.ts, 화면은 DeadZoneApp이 맡는다.
  *
  * 구조물은 판(탐험)마다 이 Shelter 하나에 모인다. 짓거나 부서지거나 고칠 때마다 충돌 격자(플레이어용·좀비용)와
- * 좀비 길찾기의 구조물 칸을 다시 만든다. 구조물은 많아야 40개라 통째로 다시 만들어도 싸다.
+ * 좀비 길찾기의 구조물 칸을 다시 만든다. 구조물은 많아야 60개라 통째로 다시 만들어도 싸다.
  */
 
-export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine';
+export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine' | FacilityKind;
 
 export interface StructureInfo {
   name: string;
@@ -44,6 +45,8 @@ export interface StructureInfo {
   thorns?: number;
   /** 막지 않고, 좀비가 넘으면 울린다(깡통 경보 줄, 17단계). 한 번 걸릴 때 닳는 내구도. */
   trip?: number;
+  /** 쉘터에 이만큼까지만 둔다(시설, 18단계). 잔해도 센다. 없으면 제한 없음. */
+  max?: number;
 }
 
 /**
@@ -97,12 +100,43 @@ export const STRUCTURES: Record<StructureKind, StructureInfo> = {
     cost: [{ item: 'canLine', n: 1 }], rebuild: [{ item: 'cloth', n: 1 }, { item: 'scrap', n: 1 }], maxHp: 60, w: 4.8, d: 0.3, h: 0.6,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 60 }, trip: 6,
   },
+  // 18단계: 시간이 지나면 무언가를 내주는 시설(facilities.ts). 수를 묶어 두어 쉘터만으로는 먹고살 수 없다.
+  rainBarrel: {
+    name: '빗물 수집기', desc: '천으로 빗물과 이슬을 받아 거른다. 20시간에 생수 한 병, 네 병까지 모인다. 필터는 가끔 갈아야 한다.',
+    cost: [{ item: 'planks', n: 4 }, { item: 'scrap', n: 1 }, { item: 'cloth', n: 3 }], maxHp: 120, w: 1.2, d: 1.2, h: 1.9,
+    repair: { cost: [{ item: 'planks', n: 1 }], amount: 40 }, max: 1,
+  },
+  garden: {
+    name: '텃밭', desc: '씨앗을 심으면 사흘마다 채소를 거둔다. 부서지면 심은 것도 잃는다.',
+    cost: [{ item: 'planks', n: 4 }], maxHp: 90, w: 2.4, d: 1.2, h: 0.5,
+    repair: { cost: [{ item: 'planks', n: 1 }], amount: 45 }, max: 2,
+  },
+  generator: {
+    name: '발전기', desc: '연료를 넣고 켜면 마당이 밝아지고 작업대 일이 빨라진다. 도는 소리를 좀비도 듣는다.',
+    cost: [{ item: 'scrap', n: 5 }, { item: 'parts', n: 3 }, { item: 'hinge', n: 2 }], rebuild: [{ item: 'scrap', n: 3 }, { item: 'parts', n: 2 }], maxHp: 160, w: 1.2, d: 0.9, h: 1.1,
+    repair: { cost: [{ item: 'scrap', n: 1 }], amount: 45 }, max: 1,
+  },
 };
 
 /** 건설 창에 늘 보이는 차례(숫자 키 1~6). */
 export const STRUCTURE_ORDER: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'storage', 'watchtower', 'workbench'];
+/** 시설(18단계). 건설 창에서 위의 여섯 다음에 늘 보인다(Z·X·C 키). */
+export const FACILITY_ORDER: readonly FacilityKind[] = ['rainBarrel', 'garden', 'generator'];
 /** 작업대에서 만든 한 벌로 세우는 것(숫자 키 7~9). 건설 창에는 가지고 있을 때만 보인다. */
 export const KIT_ORDER: readonly StructureKind[] = ['nailWall', 'spikeWall', 'canLine'];
+
+/**
+ * 쉘터 단계(18단계): 갖춘 것으로 정한다(따로 적어 두지 않는다). 앞 단계를 모두 갖춰야 다음으로 오르고, 오를수록 더 많이
+ * 지을 수 있다(BUILD.maxStructures). 무너지면 도로 내려가지만, 이미 지은 것은 그대로 남는다.
+ */
+export const SHELTER_STAGES: readonly { name: string; need: string }[] = [
+  { name: '빈 마당', need: '' },
+  { name: '울타리', need: '벽 네 칸' },
+  { name: '작업장', need: '작업대' },
+  { name: '물과 밭', need: '빗물 수집기와 텃밭' },
+  { name: '전기', need: '발전기' },
+];
+const WALLS: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'nailWall', 'spikeWall'];
 
 /** 작업대에서 만든 한 벌이면 그 아이템. */
 export function kitOf(kind: StructureKind): ItemId | null {
@@ -132,6 +166,8 @@ export interface Structure {
   hp: number;
   /** 창고의 칸(창고가 아니면 null). 부서져도 안의 것은 그대로 남는다(다시 지으면 꺼낼 수 있다). */
   items: Bag | null;
+  /** 시설의 상태(18단계, facilities.ts). 시설이 아니면 없다. 부서진 동안은 멈춰 있다. */
+  fac?: Facility;
 }
 
 /** 놓으려는 자리를 판단할 때 필요한 둘레 사정. */
@@ -154,6 +190,11 @@ export type Reachable = Pick<Lootable, 'x' | 'z' | 'w' | 'd' | 'name'>;
 /** '와'인가 '과'인가: 받침이 있으면 '과'(주격 조사 규칙과 같다). */
 function withParticle(word: string) {
   return subjectParticle(word) === '이' ? '과' : '와';
+}
+
+/** '은'인가 '는'인가. */
+function topicParticle(word: string) {
+  return subjectParticle(word) === '이' ? '은' : '는';
 }
 
 /** 놓인 방향의 크기. */
@@ -265,19 +306,40 @@ export function repairPlan(s: Structure): RepairPlan {
 
 /** 세이브(5단계 shelter 칸)에 적는 쉘터. */
 export interface ShelterState {
-  structures: { id: string; kind: StructureKind; x: number; z: number; rot: number; hp: number; items: Bag | null }[];
+  structures: { id: string; kind: StructureKind; x: number; z: number; rot: number; hp: number; items: Bag | null; fac?: Facility }[];
   nextId: number;
 }
 
 export type BuildResult = { ok: true; structure: Structure } | { ok: false; reason: string };
 export type RepairResult = { ok: true; structure: Structure; amount: number; rebuilt: boolean } | { ok: false; reason: string };
+/** 시설에 한 일의 결과(18단계). got: 가방에 넣은 것, left: 자리가 없어 남은 수. */
+export type OperateResult = { ok: true; action: FacilityAction; got: Stack | null; left: number } | { ok: false; reason: string };
+/** 시간이 흘러 시설에 생긴 일: 채소가 다 자랐다, 발전기 연료가 떨어졌다. */
+export interface FacilityEvent { type: 'ripe' | 'out'; structure: Structure }
 export type DemolishResult = { ok: true; structure: Structure; refund: Stack[]; left: Stack[] } | { ok: false; reason: string };
+
+/** 가방에 넣고 못 넣은 수를 돌려준다. */
+function put(bag: Bag, s: Stack): number {
+  return addToBag(bag, [{ ...s }]).left.reduce((n, x) => n + x.n, 0);
+}
+
+/** 세이브에 적힌 시설 상태. 비었거나 앞선 시각이면 새것·지금으로, 넘치는 값은 그 시설의 최대로 자른다. */
+function loadFacility(kind: FacilityKind, f: Facility | undefined, now: number): Facility {
+  const fresh = newFacility(kind, now);
+  if (!f) return fresh;
+  const at = Math.min(f.at, now);
+  if (kind === 'rainBarrel') return { at, n: Math.min(f.n, FACILITY.rain.cap), left: Math.min(f.left ?? 0, FACILITY.rain.filter) };
+  if (kind === 'garden') return { at, n: f.n ? 1 : 0 };
+  return { at, n: Math.min(f.n, FACILITY.generator.cap), on: !!f.on && f.n > 0 };
+}
 
 export class Shelter {
   readonly structures: Structure[] = [];
   private nextId = 1;
   /** 무언가 바뀔 때마다 오른다. 그림(장면)이 다시 맞출 때를 안다. */
   version = 0;
+  /** 게임 시계(분). 시설의 지금 값은 이 시각으로 셈한다. 매 프레임 tick이, 이어할 때는 save.ts가 맞춘다. */
+  now = 0;
   /** 좀비를 막는 것(서 있는 모든 구조물)과 플레이어를 막는 것(출입문 제외). 하나도 없으면 null. */
   zombieGrid: SolidGrid | null = null;
   playerGrid: SolidGrid | null = null;
@@ -321,7 +383,9 @@ export class Shelter {
   /** 이 자리에 놓을 수 있는가. 재료는 보지 않는다(재료는 place가 따로 본다). */
   check(kind: StructureKind, x: number, z: number, rot: number, ctx: PlaceContext): PlaceCheck {
     const { w, d } = footprint(kind, rot);
-    if (this.structures.length >= BUILD.maxStructures) return { ok: false, reason: `더 지을 수 없다 · 최대 ${BUILD.maxStructures}개` };
+    const cap = this.cap(), max = STRUCTURES[kind].max;
+    if (this.structures.length >= cap) return { ok: false, reason: `더 지을 수 없다 · 최대 ${cap}개${this.stage() < SHELTER_STAGES.length - 1 ? ' (쉘터 단계를 올리면 늘어난다)' : ''}` };
+    if (max && this.structures.filter(s => s.kind === kind).length >= max) return { ok: false, reason: `${STRUCTURES[kind].name}${topicParticle(STRUCTURES[kind].name)} ${max}개까지만 둔다` };
     const a = SHELTER_AREA;
     if (x - w / 2 < a.x0 || x + w / 2 > a.x1 || z - d / 2 < a.z0 || z + d / 2 > a.z1) return { ok: false, reason: '쉘터 구역 밖이다' };
     for (const s of this.structures) {
@@ -352,6 +416,7 @@ export class Shelter {
     if (lack.length) return { ok: false, reason: lackText(kind, lack) };
     takeItems(bag, info.cost);
     const s: Structure = { id: `s-${this.nextId++}`, kind, x, z, rot: ((rot % 4) + 4) % 4, hp: info.maxHp, items: info.slots ? newBag(info.slots) : null };
+    if (isFacility(kind)) s.fac = newFacility(kind, this.now);
     this.structures.push(s);
     this.rebuild();
     return { ok: true, structure: s };
@@ -363,9 +428,104 @@ export class Shelter {
     if (!s || s.hp <= 0) return null;
     s.hp = Math.max(0, s.hp - amount);
     const destroyed = s.hp <= 0;
-    if (destroyed) this.rebuild();
+    if (destroyed) { this.ruin(s); this.rebuild(); }
     else this.version++;
     return { structure: s, destroyed };
+  }
+
+  /** 시설이 부서졌다(18단계): 받아 둔 물은 쏟아지고, 심은 것은 짓밟히고, 발전기는 꺼진다(연료와 필터는 남는다). */
+  private ruin(s: Structure) {
+    if (!s.fac || !isFacility(s.kind)) return;
+    const f = settle(s.kind, s.fac, this.now);
+    s.fac = s.kind === 'generator' ? { ...f, on: false } : { ...f, at: this.now, n: 0 };
+  }
+
+  /**
+   * 시계를 맞춘다(18단계). 시설의 값은 시각 차이로 셈하므로 여기서 쌓는 것은 없고, 지난번과 지금 사이에 일어난 일(채소가 다
+   * 자랐다, 연료가 떨어졌다)만 돌려준다. 보이는 모습이 달라지면 version을 올려 그림을 다시 맞추게 한다.
+   */
+  tick(now: number): FacilityEvent[] {
+    const out: FacilityEvent[] = [], last = this.now;
+    this.now = now;
+    for (const s of this.structures) {
+      if (!s.fac || s.hp <= 0 || !isFacility(s.kind)) continue;
+      if (facilityLook(s.kind, s.fac, last) !== facilityLook(s.kind, s.fac, now)) this.version++;
+      if (s.kind === 'garden' && growth(s.fac, last) < 1 && growth(s.fac, now) >= 1) out.push({ type: 'ripe', structure: s });
+      if (s.kind === 'generator' && s.fac.on && !running(s.fac, now)) { s.fac = settle(s.kind, s.fac, now); out.push({ type: 'out', structure: s }); }
+    }
+    return out;
+  }
+
+  /** 돌고 있는 발전기(18단계). 없으면 null. */
+  power(): Structure | null {
+    return this.structures.find(s => s.kind === 'generator' && s.hp > 0 && !!s.fac && running(s.fac, this.now)) ?? null;
+  }
+
+  /** 쉘터 단계 0~4(18단계, SHELTER_STAGES). */
+  stage(): number {
+    const up = this.standing(), has = (k: StructureKind) => up.some(s => s.kind === k);
+    const met = [up.filter(s => WALLS.includes(s.kind)).length >= 4, has('workbench'), has('rainBarrel') && has('garden'), has('generator')];
+    const miss = met.indexOf(false);
+    return miss < 0 ? met.length : miss;
+  }
+
+  /** 지금 지을 수 있는 수. */
+  cap(): number { return BUILD.maxStructures[this.stage()]; }
+
+  /**
+   * 시설에 지금 할 수 있는 일을 한다(18단계): 물 받기, 필터 갈기, 심기, 거두기, 켜고 끄기, 주유. 재료가 모자라거나 가방에
+   * 자리가 없으면 아무것도 바뀌지 않는다. 물은 들어가는 만큼만 받고 나머지는 통에 남는다.
+   */
+  operate(id: string, bag: Bag): OperateResult {
+    const s = this.get(id);
+    if (!s || s.hp <= 0 || !s.fac || !isFacility(s.kind)) return { ok: false, reason: '쓸 수 없는 시설이다' };
+    const action = facilityAction(s.kind, s.fac, this.now), f = settle(s.kind, s.fac, this.now);
+    const done = (fac: Facility, got: Stack | null = null, left = 0): OperateResult => { s.fac = fac; this.version++; return { ok: true, action, got, left }; };
+    switch (action) {
+      case 'collect': {
+        const n = bottles(s.fac, this.now), left = put(bag, { item: 'water', n });
+        if (left === n) return { ok: false, reason: '가방에 넣을 자리가 없다' };
+        return done({ ...f, n: Math.max(0, f.n - (n - left)) }, { item: 'water', n: n - left }, left);
+      }
+      case 'filter': {
+        const cost: Stack[] = [{ item: 'cloth', n: FACILITY.rain.filterCloth }], lack = missingItems(bag, cost);
+        if (lack.length) return { ok: false, reason: `새 필터를 만들 천이 모자란다 · ${costText(lack)}` };
+        takeItems(bag, cost);
+        return done({ ...f, left: FACILITY.rain.filter });
+      }
+      case 'plant':
+        if (!takeItems(bag, [{ item: 'seeds', n: 1 }])) return { ok: false, reason: '씨앗이 없다 · 농가나 과수원을 뒤져 보자' };
+        return done({ at: this.now, n: 1 });
+      case 'harvest': {
+        // 한꺼번에 다 들어갈 때만 거둔다(반만 거둔 밭은 없다). 씨를 받아 바로 다시 심는다.
+        const trial = bag.map(x => (x ? { ...x } : null)), crop: Stack = { item: 'veggies', n: FACILITY.garden.yield };
+        if (put(trial, crop)) return { ok: false, reason: '가방에 넣을 자리가 없다' };
+        trial.forEach((x, i) => { bag[i] = x; });
+        return done({ at: this.now, n: 1 }, crop);
+      }
+      case 'powerOn': return done({ ...f, on: true });
+      case 'powerOff': return done({ ...f, on: false });
+      case 'refuel': return this.refuel(id, bag);
+      case 'wait': return { ok: false, reason: '아직 기다려야 한다' };
+    }
+  }
+
+  /** 발전기에 연료통 하나를 다 붓고 빈 통을 돌려받는다. 통이 다 들어갈 자리가 있을 때만(남겨 버리지 않게). */
+  refuel(id: string, bag: Bag): OperateResult {
+    const s = this.get(id), g = FACILITY.generator;
+    if (!s || s.hp <= 0 || !s.fac || s.kind !== 'generator') return { ok: false, reason: '쓸 수 없는 시설이다' };
+    const i = bag.findIndex(x => x?.item === 'fuelCan'), f = settle(s.kind, s.fac, this.now);
+    if (i < 0) return { ok: false, reason: '연료통이 없다 · 주유소를 찾아보자' };
+    if (f.n + g.can > g.cap) return { ok: false, reason: '아직 한 통이 다 들어가지 않는다' };
+    bag[i] = { item: 'emptyCan', n: 1 };
+    s.fac = { ...f, n: f.n + g.can };
+    this.version++;
+    return { ok: true, action: 'refuel', got: null, left: 0 };
+  }
+
+  /** 연료통이 있고, 한 통이 다 들어갈 자리가 있는가(켜 둔 채로도 붓는다). */
+  canRefuel(s: Structure, bag: Bag): boolean {
+    return s.kind === 'generator' && s.hp > 0 && !!s.fac && countItem(bag, 'fuelCan') > 0 && settle(s.kind, s.fac, this.now).n + FACILITY.generator.can <= FACILITY.generator.cap;
   }
 
   /** 이 구조물을 두드리는 좀비가 입는 피해(가시 바리케이드, 17단계). */
@@ -432,6 +592,8 @@ export class Shelter {
     takeItems(bag, plan.cost);
     const before = s.hp;
     s.hp = Math.min(STRUCTURES[s.kind].maxHp, s.hp + plan.amount);
+    // 부서진 동안 멈춰 있던 시설은 지금부터 다시 센다.
+    if (before <= 0 && s.fac) s.fac = { ...s.fac, at: this.now };
     if (before <= 0) this.rebuild(); else this.version++;
     return { ok: true, structure: s, amount: s.hp - before, rebuilt: before <= 0 };
   }
@@ -444,11 +606,24 @@ export class Shelter {
     const s = this.get(id);
     if (!s) return { ok: false, reason: '없는 구조물이다' };
     if (s.items?.some(Boolean)) return { ok: false, reason: '창고를 비운 뒤에 철거할 수 있다' };
-    const refund = refundOf(s);
+    const refund = this.salvage(s);
     const { left } = addToBag(bag, refund);
     this.structures.splice(this.structures.indexOf(s), 1);
     this.rebuild();
     return { ok: true, structure: s, refund, left };
+  }
+
+  /** 지금 철거하면 돌려받는 것 모두: 재료와, 시설에 모여 있는 물·채소. */
+  salvage(s: Structure): Stack[] { return [...refundOf(s), ...this.produce(s)]; }
+
+  /** 철거하면 버리게 되는 연료(L, 18단계). */
+  spill(s: Structure): number { return s.kind === 'generator' && s.fac ? settle(s.kind, s.fac, this.now).n : 0; }
+
+  /** 시설에 지금 모여 있는 것: 물, 다 자란 채소. */
+  private produce(s: Structure): Stack[] {
+    if (!s.fac || s.hp <= 0) return [];
+    if (s.kind === 'rainBarrel') { const n = bottles(s.fac, this.now); return n ? [{ item: 'water', n }] : []; }
+    return s.kind === 'garden' && growth(s.fac, this.now) >= 1 ? [{ item: 'veggies', n: FACILITY.garden.yield }] : [];
   }
 
   /** 손이 닿는 구조물 중 가장 가까운 것(몸 가운데에서 상자 가장자리까지). want로 고를 것을 좁힌다. */
@@ -466,7 +641,7 @@ export class Shelter {
 
   exportState(): ShelterState {
     return {
-      structures: this.structures.map(s => ({ id: s.id, kind: s.kind, x: s.x, z: s.z, rot: s.rot, hp: s.hp, items: s.items ? s.items.map(x => (x ? { ...x } : null)) : null })),
+      structures: this.structures.map(s => ({ id: s.id, kind: s.kind, x: s.x, z: s.z, rot: s.rot, hp: s.hp, items: s.items ? s.items.map(x => (x ? { ...x } : null)) : null, ...(s.fac ? { fac: { ...s.fac } } : {}) })),
       nextId: this.nextId,
     };
   }
@@ -482,7 +657,9 @@ export class Shelter {
         items = newBag(info.slots);
         (r.items ?? []).slice(0, info.slots).forEach((x, i) => { items![i] = x ? { ...x } : null; });
       }
-      this.structures.push({ id: r.id, kind: r.kind, x: r.x, z: r.z, rot: ((r.rot % 4) + 4) % 4, hp: Math.max(0, Math.min(info.maxHp, r.hp)), items });
+      const s: Structure = { id: r.id, kind: r.kind, x: r.x, z: r.z, rot: ((r.rot % 4) + 4) % 4, hp: Math.max(0, Math.min(info.maxHp, r.hp)), items };
+      if (isFacility(r.kind)) s.fac = loadFacility(r.kind, r.fac, this.now);
+      this.structures.push(s);
     }
     const used = this.structures.map(s => Number(s.id.slice(2)) || 0);
     this.nextId = Math.max(st.nextId, ...used.map(n => n + 1), 1);

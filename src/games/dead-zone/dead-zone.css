@@ -460,7 +460,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 건설 창: 아래 가운데. 위 줄은 재료와 판정, 아래 줄은 구조물 칸. 모자란 재료는 녹슨 빨강. */
 .dz-buildbar {
   position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  width: min(780px, calc(100% - 32px)); padding: 10px 10px 8px;
+  width: min(1040px, calc(100% - 32px)); padding: 10px 10px 8px;
   border: 1px solid rgba(228, 225, 214, .12); border-top: 2px solid var(--dz-accent); border-radius: 3px;
   background: rgba(17, 17, 13, .86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
@@ -468,6 +468,9 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-buildbar header p { margin: 0; }
 .dz-build-mats { display: flex; gap: 12px; color: var(--dz-muted); font-size: var(--dz-fs-xs); }
 .dz-build-mats b { color: var(--dz-ink); font-variant-numeric: tabular-nums; }
+.dz-build-stage { display: flex; align-items: center; gap: 6px; color: var(--dz-muted); font-size: var(--dz-fs-xs); }
+.dz-build-stage b { color: var(--dz-ink); font-variant-numeric: tabular-nums; }
+.dz-build-stage small { font-size: inherit; }
 .dz-build-state { display: inline-flex; align-items: center; gap: 5px; color: #f2b9a8; font-size: var(--dz-fs-sm); font-weight: 600; }
 .dz-build-state[data-ok] { color: #a9c98c; }
 .dz-build-keys { display: flex; align-items: center; gap: 6px; margin-left: auto !important; color: var(--dz-muted); font-size: var(--dz-fs-xs); }
@@ -480,7 +483,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 }
 .dz-buildbar li button > svg { color: #c9c3b0; }
 .dz-buildbar li button > span { font-size: var(--dz-fs-xs); font-weight: 700; word-break: keep-all; line-height: 1.2; }
-.dz-buildbar li button small { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 5px; color: var(--dz-muted); font-size: var(--dz-fs-xs); line-height: 1.35; }
+.dz-buildbar li button small { word-break: keep-all; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 5px; color: var(--dz-muted); font-size: var(--dz-fs-xs); line-height: 1.35; }
 .dz-buildbar li button small i { font-style: normal; font-variant-numeric: tabular-nums; }
 .dz-buildbar li button small i[data-short] { color: #e98a72; }
 .dz-buildbar li button kbd { position: absolute; left: 4px; top: 3px; color: var(--dz-muted); font: 700 var(--dz-fs-xs)/1 Pretendard, system-ui, sans-serif; }
@@ -527,8 +530,9 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 }
 /* 가로로 든 휴대폰: 건설 띠를 조이스틱과 오른쪽 버튼 사이에 두고 옆으로 민다(양 끝 칸이 버튼에 가리지 않게). */
 @media (max-height: 520px) and (min-width: 641px) and (pointer: coarse) {
-  .dz-buildbar { left: 166px; right: 304px; bottom: 10px; width: auto; transform: none; padding: 8px 6px 6px; }
-  .dz-buildbar header { gap: 4px 10px; margin-bottom: 6px; }
+  .dz-buildbar { left: 166px; right: 304px; bottom: 6px; width: auto; transform: none; padding: 6px 6px 4px; }
+  .dz-build-stage small { display: none; }
+  .dz-buildbar header { gap: 2px 10px; margin-bottom: 4px; }
   .dz-buildbar ul { display: flex; overflow-x: auto; scrollbar-width: none; }
   .dz-buildbar li { flex: 0 0 80px; }
   .dz-buildbar li button { min-height: 76px; padding: 6px 2px 5px; }

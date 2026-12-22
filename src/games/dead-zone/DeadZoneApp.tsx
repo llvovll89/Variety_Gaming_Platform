@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, DoorIcon, DropIcon, FloppyDiskIcon, GasPumpIcon, HammerIcon, FlashlightIcon, HandGrabbingIcon, HardHatIcon, HashIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, ClockIcon, CloudRainIcon, DoorIcon, DropIcon, FloppyDiskIcon, GasPumpIcon, HammerIcon, FlashlightIcon, HandGrabbingIcon, HardHatIcon, HashIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PlantIcon, PlugsConnectedIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -8,7 +8,7 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, DAY, FATIGUE, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP, VEHICLE } from './config';
+import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SLEEP, VEHICLE } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
@@ -32,7 +32,8 @@ import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from 
 import { applyEquipment, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
 import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, needLevel, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type FatigueLevel, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
-import { BUILD_MATERIALS, costText, footprint, KIT_ORDER, kitOf, lackText, missingItems, refundOf, repairPlan, Shelter, SHELTER_AREA, snap, STRUCTURE_ORDER, STRUCTURES, transfer, type PlaceCheck, type Structure, type StructureKind } from './shelter';
+import { facilityAction, facilityText, isFacility, type FacilityAction } from './facilities';
+import { BUILD_MATERIALS, costText, FACILITY_ORDER, footprint, KIT_ORDER, kitOf, lackText, missingItems, repairPlan, Shelter, SHELTER_AREA, SHELTER_STAGES, snap, STRUCTURE_ORDER, STRUCTURES, transfer, type PlaceCheck, type Structure, type StructureKind } from './shelter';
 import { craft, craftCheck, recipeOf, repairWeapon, weaponAt, weaponRepair, type RecipeId, type WeaponRef } from './crafting';
 import { EngineLoop, HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
 import type { HeldId } from './survivor';
@@ -107,7 +108,9 @@ type PromptAction = Action | 'use' | 'repair' | 'rebuild' | 'open' | 'climb' | '
   // 11단계: 차. 타기, 열쇠로 열기·억지로 열기·잠김, 차에 하는 일(붓기·수리…), 주유기에서 빈 통 채우기.
   | 'board' | 'carUnlock' | 'carForce' | 'carLocked' | 'carWork' | 'fill'
   // 17단계: 작업대에서 제작 창 열기(하는 중에도 같은 이름).
-  | 'craft';
+  | 'craft'
+  // 18단계: 쉘터 시설. 물 받기·필터 갈기·심기·거두기·켜고 끄기·주유, 아직 할 일이 없다(wait).
+  | FacilityAction;
 /** 손 닿는 문(9단계): 그 건물, 문, 할 일, 바깥 출입문인가. */
 interface DoorTarget { it: Interior; door: DoorRuntime; action: DoorAction; outside: boolean }
 /** 문에 하는 일(9단계): 열쇠로 열기(짧다)·사슬 끊기(길고 시끄럽다). 움직이거나 맞으면 그만둔다. */
@@ -184,14 +187,17 @@ const ACTION_LABEL: Record<PromptAction, string> = {
   enter: '들어가기', exit: '나가기', doorOpen: '문 열기', doorClose: '문 닫기', force: '사슬 끊기', barred: '막혀 있다',
   board: '탑승', carUnlock: '열쇠로 열기', carForce: '억지로 열기', carLocked: '잠김', carWork: '작업', fill: '연료통 채우기',
   craft: '제작',
+  collect: '물 받기', filter: '필터 갈기', plant: '심기', harvest: '거두기', powerOn: '켜기', powerOff: '끄기', refuel: '주유', wait: '기다리는 중',
 };
 
 /** 건설 창의 구조물 아이콘. 철거는 휴지통. */
-const BUILD_ICON: Record<BuildPick, typeof WallIcon> = { fence: WallIcon, barricade: BarricadeIcon, gate: DoorIcon, storage: WarehouseIcon, watchtower: BinocularsIcon, workbench: ToolboxIcon, nailWall: HashIcon, spikeWall: AsteriskIcon, canLine: BellRingingIcon, demolish: TrashIcon };
-/** 건설 모드의 숫자 키: 1~6은 늘 짓는 것, 7~9는 작업대에서 만든 것, 0은 철거. */
-const BUILD_KEYS: Record<string, BuildPick> = Object.fromEntries([...[...STRUCTURE_ORDER, ...KIT_ORDER].map((k, i) => [`Digit${i + 1}`, k]), ['Digit0', 'demolish']]);
+const BUILD_ICON: Record<BuildPick, typeof WallIcon> = { fence: WallIcon, barricade: BarricadeIcon, gate: DoorIcon, storage: WarehouseIcon, watchtower: BinocularsIcon, workbench: ToolboxIcon, nailWall: HashIcon, spikeWall: AsteriskIcon, rainBarrel: CloudRainIcon, garden: PlantIcon, generator: PlugsConnectedIcon, canLine: BellRingingIcon, demolish: TrashIcon };
+/** 건설 모드의 키: 1~6은 늘 짓는 것, Z·X·C는 시설(18단계), 7~9는 작업대에서 만든 것, 0은 철거. */
+const BUILD_KEYS: Record<string, BuildPick> = Object.fromEntries([...[...STRUCTURE_ORDER, ...KIT_ORDER].map((k, i) => [`Digit${i + 1}`, k]), ...FACILITY_ORDER.map((k, i) => [['KeyZ', 'KeyX', 'KeyC'][i], k]), ['Digit0', 'demolish']]);
 /** 깡통 경보 줄이 들리는 거리(m). 이보다 멀면 울려도 모른다. */
 const HEAR_CANS = 45;
+/** 발전기 도는 소리가 들리는 거리(m, 18단계). */
+const GEN_HEAR = 24;
 /** 쉘터 가운데에서 본 쪽(네 방위). 북은 −z, 동은 +x. */
 function shelterSide(x: number, z: number) {
   const dx = x - SHELTER_CENTER.x, dz = z - SHELTER_CENTER.z;
@@ -643,10 +649,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
    * 않는다. 창고·감시탑은 F로 열거나 오르고, 상했으면 R로 고친다. 부서진 것은 무엇이든 다시 짓는다.
    * 깡통 줄(17단계)은 밟고 설 수 있어 늘 가장 가까우므로, 다른 구조물에 할 일이 없을 때만 고른다.
    */
-  function structureTarget(p: Player): { s: Structure; action: 'repair' | 'rebuild' | 'open' | 'climb' | 'craft'; alt: boolean } | null {
+  function structureTarget(p: Player): { s: Structure; action: 'repair' | 'rebuild' | 'open' | 'climb' | 'craft' | FacilityAction; alt: 'repair' | 'refuel' | null } | null {
     const { shelter } = run.current, line = (s: Structure) => !!STRUCTURES[s.kind].trip;
-    return actionOn(shelter.target(p.x, p.z, undefined, s => !line(s)), p) ?? actionOn(shelter.target(p.x, p.z, undefined, line), p);
+    return actionOn(shelter.target(p.x, p.z, undefined, s => !line(s) && !idle(s)), p) ?? actionOn(shelter.target(p.x, p.z, undefined, line), p);
   }
+  /** 아직 기다려야 하는 멀쩡한 시설(18단계). 할 일이 없으므로 옆의 차·문·물건을 가로채지 않게 맨 나중에만 고른다. */
+  function idle(s: Structure) {
+    return s.hp >= STRUCTURES[s.kind].maxHp && !!s.fac && isFacility(s.kind) && facilityAction(s.kind, s.fac, run.current.shelter.now) === 'wait';
+  }
+  function idleTarget(p: Player): ReturnType<typeof structureTarget> {
+    const { shelter, exp } = run.current, s = exp.target(p.x, p.z) ? null : shelter.target(p.x, p.z, undefined, idle);
+    return s && { s, action: 'wait', alt: null };
+  }
+  const idleTargetRef = useRef(idleTarget);
+  idleTargetRef.current = idleTarget;
   function actionOn(s: Structure | null, p: Player): ReturnType<typeof structureTarget> {
     if (!s) return null;
     const { exp } = run.current;
@@ -657,11 +673,19 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (lt.dist <= sd) return null;
     }
     const plan = repairPlan(s);
-    if (plan.kind === 'rebuild') return { s, action: 'rebuild', alt: false };
-    if (s.kind === 'storage') return { s, action: 'open', alt: plan.kind === 'repair' };
-    if (s.kind === 'watchtower') return { s, action: 'climb', alt: plan.kind === 'repair' };
-    if (STRUCTURES[s.kind].bench) return { s, action: 'craft', alt: plan.kind === 'repair' };
-    return plan.kind === 'repair' ? { s, action: 'repair', alt: false } : null;
+    if (plan.kind === 'rebuild') return { s, action: 'rebuild', alt: null };
+    const alt = plan.kind === 'repair' ? 'repair' : null;
+    if (s.kind === 'storage') return { s, action: 'open', alt };
+    if (s.kind === 'watchtower') return { s, action: 'climb', alt };
+    if (STRUCTURES[s.kind].bench) return { s, action: 'craft', alt };
+    // 18단계: 시설은 F로 그때 할 일 하나, R로 수리(다 멀쩡하면 발전기에 한 통 더 붓기).
+    if (s.fac && isFacility(s.kind)) {
+      const action = facilityAction(s.kind, s.fac, run.current.shelter.now);
+      // 기다리는 동안 상했으면 F가 바로 수리다(다른 구조물과 같다).
+      if (action === 'wait') return alt ? { s, action: 'repair', alt: null } : null;
+      return { s, action, alt: alt ?? (action !== 'refuel' && run.current.shelter.canRefuel(s, exp.bag) ? 'refuel' : null) };
+    }
+    return alt ? { s, action: 'repair', alt: null } : null;
   }
   const structureTargetRef = useRef(structureTarget);
   structureTargetRef.current = structureTarget;
@@ -676,6 +700,37 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 몹시 피곤하면 손이 느리다(7단계).
     r.repair = { id: s.id, kind: plan.kind, t: 0, total: plan.time * workMul(player.current) };
   }
+
+  /** 시설을 쓴다(18단계). refuel이면 켜 둔 발전기에 한 통 더 붓는다. 기다릴 일이면 얼마나 남았는지 알린다. */
+  function operateFacility(s: Structure, refuel = false) {
+    const r = run.current, name = STRUCTURES[s.kind].name;
+    if (!s.fac || !isFacility(s.kind)) return;
+    if (!refuel && facilityAction(s.kind, s.fac, r.shelter.now) === 'wait') { pushFeed(`${name}: ${facilityText(s.kind, s.fac, r.shelter.now)}`, 'info'); return; }
+    r.exp.cancel();
+    const res = refuel ? r.shelter.refuel(s.id, r.exp.bag) : r.shelter.operate(s.id, r.exp.bag);
+    if (!res.ok) { pushFeed(`${name}: ${res.reason}`, 'warn'); sound.play('deny'); return; }
+    const got = res.got ? stackText(res.got) : '';
+    const text: Partial<Record<FacilityAction, string>> = {
+      collect: `${got} 받았다${res.left ? ` · 가방이 차서 ${res.left}병은 통에 남겼다` : ''}`, filter: '필터를 새 천으로 갈았다', plant: '씨앗을 심었다 · 사흘 뒤에 거둔다',
+      harvest: `${got} 거두었다 · 씨를 받아 다시 심었다`, powerOn: '발전기를 켰다 · 도는 소리가 멀리 들린다', powerOff: '발전기를 껐다', refuel: '연료 10L를 부었다 · 빈 연료통이 남았다',
+    };
+    const noise: Partial<Record<FacilityAction, DeadZoneSound>> = { collect: 'pour', harvest: 'pickup', powerOn: 'engineCatch', powerOff: 'stall', refuel: 'pour' };
+    sound.play(noise[res.action] ?? 'use');
+    pushFeed(text[res.action] ?? name, 'item');
+    setBag([...r.exp.bag]);
+    markDirty();
+  }
+
+  /** 쉘터 단계가 이번 탐험에서 처음 오르면 알린다(18단계). 무너졌다 다시 세운 것은 알리지 않는다. */
+  const stageSeen = useRef(0);
+  function noteStage() {
+    const { shelter } = run.current, n = shelter.stage();
+    if (n <= stageSeen.current) return;
+    stageSeen.current = n;
+    pushFeed(`쉘터 ${n}단계 · ${SHELTER_STAGES[n].name} · 이제 ${shelter.cap()}개까지 지을 수 있다`, 'info');
+  }
+  const noteStageRef = useRef(noteStage);
+  noteStageRef.current = noteStage;
 
   /** 감시탑에 오른다(6단계): 탑 한가운데 발판 위에 서고, 카메라가 물러서며 미니맵에 둘레의 좀비가 보인다. */
   function climb(s: Structure) {
@@ -786,7 +841,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (st.action === 'open') { run.current.exp.cancel(); setStorage({ id: st.s.id, items: [...(st.s.items ?? [])] }); setPanel('storage'); }
       else if (st.action === 'climb') climb(st.s);
       else if (st.action === 'craft') { run.current.exp.cancel(); syncEquipment(); setBench(st.s.id); setPanel('craft'); }
-      else startRepair(st.s);
+      else if (st.action === 'repair' || st.action === 'rebuild') startRepair(st.s);
+      else operateFacility(st.s);
       return;
     }
     // 9단계: 문(뒤질 곳보다 가까우면).
@@ -797,6 +853,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (car) { carAct(car.v); return; }
     const pump = inside || run.current.exp.target(p.x, p.z) ? null : pumpNear(run.current.pumps, p.x, p.z, PUMP_REACH);
     if (pump) { startFill(pump, Infinity); return; }
+    const waiting = inside ? null : idleTarget(p);
+    if (waiting) { operateFacility(waiting.s); return; }
     const r = run.current.exp.begin(p.x, p.z, workMul(p));
     if (r?.result === 'locked') {
       const key = r.target.loot.locked;
@@ -885,7 +943,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current;
     if (p.dead || p.swing || p.perch || p.asleep || run.current.using || run.current.repair || run.current.craftWork) return;
     const st = structureTarget(p);
-    if (st?.alt) startRepair(st.s);
+    if (st?.alt === 'refuel') operateFacility(st.s, true);
+    else if (st?.alt) startRepair(st.s);
   }
   const repairAltRef = useRef(repairAlt);
   repairAltRef.current = repairAlt;
@@ -901,13 +960,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 작업대가 쓰는 칸들: 가방 먼저, 그다음 서 있는 창고들. */
   const benchSources = (): Bag[] => [run.current.exp.bag, ...run.current.shelter.stores()];
 
+  /** 작업대 일에 걸리는 시간의 배율: 피로, 그리고 발전기가 돌면 전기 공구(18단계). */
+  const benchMul = () => workMul(player.current) * (run.current.shelter.power() ? FACILITY.generator.workMul : 1);
+
   /** 만들기를 시작한다(제작 창에서). 못 하면 까닭을 돌려주고 창을 닫지 않는다. */
   function startCraft(id: string, recipe: RecipeId, n: number): string | null {
     const rc = recipeOf(recipe), check = craftCheck(rc, benchSources());
     if (!check.ok) return check.reason;
     const r = run.current;
     r.exp.cancel(); r.repair = null; r.using = null;
-    r.craftWork = { bench: id, recipe, weapon: null, left: n, made: 0, t: 0, total: rc.time * workMul(player.current), noiseT: 0, verb: rc.verb, loud: rc.loud };
+    r.craftWork = { bench: id, recipe, weapon: null, left: n, made: 0, t: 0, total: rc.time * benchMul(), noiseT: 0, verb: rc.verb, loud: rc.loud };
     return null;
   }
 
@@ -918,7 +980,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!w.ok) return w.reason;
     r.exp.cancel(); r.repair = null; r.using = null;
     const name = ITEMS[w.item].name;
-    r.craftWork = { bench: id, recipe: null, weapon: { ref, item: w.item, dur: durabilityOf(w.item, w.wear), cap: capOf(w.item, w.wear) }, left: 1, made: 0, t: 0, total: w.time * workMul(player.current), noiseT: 0, verb: `${name}${objectParticle(name)} 고치는`, loud: true };
+    r.craftWork = { bench: id, recipe: null, weapon: { ref, item: w.item, dur: durabilityOf(w.item, w.wear), cap: capOf(w.item, w.wear) }, left: 1, made: 0, t: 0, total: w.time * benchMul(), noiseT: 0, verb: `${name}${objectParticle(name)} 고치는`, loud: true };
     return null;
   }
 
@@ -1178,8 +1240,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function pressR() {
     const p = player.current;
     if (run.current.driving) { toggleEngine(); return; }
-    const st = !p.perch && gunOf(run.current.eq) ? structureTarget(p) : null;
-    if (!gunOf(run.current.eq) || st?.alt) repairAlt();
+    const gun = gunOf(run.current.eq), st = !p.perch && gun ? structureTarget(p) : null;
+    // 발전기 옆에서 싸우다 장전하려는데 연료를 붓지 않게, 장전할 것이 있으면 장전이 먼저다(18단계).
+    const loads = !!gun && canReload(run.current.arm, gun, run.current.eq.wear.mag ?? 0, countItem(run.current.exp.bag, gun.ammo)).ok;
+    if (!gun || (st?.alt && !(st.alt === 'refuel' && loads))) repairAlt();
     else reload();
   }
   const pressRRef = useRef(pressR);
@@ -1268,7 +1332,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (e.code === 'Space' || GAME_KEYS.has(e.code)) { e.preventDefault(); keys.current.add(e.code); }
         return;
       }
-      // 건설 모드(6단계): B·Esc로 닫고, 1~6으로 고르고, R로 돌리고, F·Space·Enter로 놓는다.
+      // 건설 모드(6단계): B·Esc로 닫고, 숫자·Z·X·C로 고르고, R로 돌리고, F·Space·Enter로 놓는다.
       if (e.code === 'KeyB') { e.preventDefault(); if (!e.repeat) toggleBuildRef.current(); return; }
       if (build.current.on) {
         if (e.code === 'Escape') { e.preventDefault(); toggleBuildRef.current(false); return; }
@@ -1371,7 +1435,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * 시동을 건다), 차 충돌 격자(세워 둔 차 모두: 걸어 다니는 몸·좀비가 부딪는다 / 탄 차를 뺀 것: 운전할 때 부딪는다).
      * 격자는 차 목록·탄 차가 바뀌거나 탄 차가 움직였을 때만 다시 만든다.
      */
-    const engineLoop = new EngineLoop();
+    const engineLoop = new EngineLoop(), genLoop = new EngineLoop(0);
+    let genNoiseT = 0;
     const dev: DriveEvent[] = [];
     let carNoiseT = 0, crashT = 0, clawT = 0, wasThrottle = false;
     const carGrids = { list: null as readonly Vehicle[] | null, car: null as Vehicle | null, x: 0, z: 0, h: 0, all: null as SolidGrid | null, others: null as SolidGrid | null };
@@ -1413,8 +1478,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (b.armed && (b.armed.id !== b.target || clock.current.played - b.armed.t > 3)) b.armed = null;
         scene.setGhost(null);
         scene.setStructureFocus(b.target, true);
-        const name = t ? STRUCTURES[t.kind].name : '', back = t ? refundOf(t) : [];
-        ui = { kind: 'demolish', rot: b.rot, target: b.target, ok: !!t, reason: !t ? '철거할 구조물을 가리키자' : b.armed ? `한 번 더 누르면 ${name}${objectParticle(name)} 철거한다` : t.hp <= 0 ? `${name} 잔해 · 치우기만 한다` : `${name} · ${back.length ? `철거하면 ${back.map(stackText).join(', ')} 돌려받음` : '철거해도 돌려받는 것이 없다'}` };
+        const name = t ? STRUCTURES[t.kind].name : '', back = t ? shelter.salvage(t) : [];
+        const spill = t ? shelter.spill(t) : 0, lost = spill >= 0.1 ? ` · 남은 연료 ${spill.toFixed(1)}L는 버린다` : '';
+        ui = { kind: 'demolish', rot: b.rot, target: b.target, ok: !!t, reason: !t ? '철거할 구조물을 가리키자' : b.armed ? `한 번 더 누르면 ${name}${objectParticle(name)} 철거한다${lost}` : t.hp <= 0 ? `${name} 잔해 · 치우기만 한다` : `${name} · ${back.length ? `철거하면 ${back.map(stackText).join(', ')} 돌려받음` : '철거해도 돌려받는 것이 없다'}${lost}` };
         if (b.place) {
           b.place = false;
           if (!t) { if (!denyT) { sound.play('deny'); denyT = 0.4; } }
@@ -1466,6 +1532,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             pushFeed(`${name}${objectParticle(name)} 세웠다${kitOf(b.kind) ? '' : ` · ${costText(STRUCTURES[b.kind].cost)} 씀`}`, 'item');
             setBag([...exp.bag]);
             setStanding(shelter.standing().length);
+            noteStageRef.current();
             markDirty();
             b.key = '';
           }
@@ -2102,6 +2169,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         for (const e of needEv) onNeed(e);
         for (const e of fatigueEv) onFatigue(e);
 
+        // 쉘터 시설(18단계): 시계만 맞추면 지금 값이 정해진다. 도는 발전기는 둘레 좀비를 부른다. 알림은 쉘터 가까이 있을 때만.
+        for (const e of shelter.tick(clock.current.game)) {
+          if (inside || Math.hypot(e.structure.x - p.x, e.structure.z - p.z) > HEAR_CANS) continue;
+          if (e.type === 'ripe') pushFeed('텃밭의 채소가 다 자랐다', 'info');
+          else { pushFeed('발전기 연료가 떨어졌다 · 마당이 어두워졌다', 'warn'); sound.play('stall'); }
+        }
+        const gen = shelter.power();
+        if (gen && !p.dead && (genNoiseT -= sim) <= 0) { genNoiseT = NOISE.generator.every; horde.noise.emit('generator', gen.x, gen.z); }
+
         // 밤 습격(7단계): 게임 시계로만 정하고 진행한다. 경고가 오면 잠을 깨운다.
         if (!p.dead) {
           raidEv.length = 0;
@@ -2195,6 +2271,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               pushFeed(r.rebuilt ? `${name}${objectParticle(name)} 다시 세웠다` : `${name} 수리 · 내구도 +${Math.round(r.amount)} (${Math.round(s.hp)}/${STRUCTURES[s.kind].maxHp})`, 'item');
               setBag([...exp.bag]);
               setStanding(shelter.standing().length);
+              noteStageRef.current();
               markDirty();
             }
           }
@@ -2326,36 +2403,43 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         engineLoop.start(drv.type === 'sedan' ? 1 : drv.type === 'suv' ? 0.85 : 0.75);
         engineLoop.update(Math.min(1, Math.abs(drv.speed) / specOf(drv).top), drv.throttle ? 1 : 0);
       } else engineLoop.stop();
+      // 발전기 소리(18단계): 가까울수록 크다. 건물 안에서는 들리지 않는다.
+      const humming = run.current.shelter.power(), far = humming ? Math.hypot(humming.x - p.x, humming.z - p.z) / GEN_HEAR : 1;
+      if (humming && far < 1 && live.current && !p.dead && !run.current.indoors.active) { genLoop.start(1.7); genLoop.update(0.15, 0, 0.5 * (1 - far) ** 1.5); } else genLoop.stop();
+      scene.setPower(humming);
 
       // 손 닿는 곳: 바닥 고리와 화면 안내. 안내는 바뀔 때만 React로 올리고, 진행 막대는 직접 늘인다.
       const using = run.current.using, { shelter } = run.current, rp = run.current.repair, b = build.current;
-      scene.syncStructures(shelter.structures, shelter.version);
+      scene.syncStructures(shelter.structures, shelter.version, shelter.now);
       // 6단계: 건설 모드·탑 위에서는 뒤질 곳을 고르지 않는다. 구조물(고치기·열기·오르기)이 더 가까우면 그것을.
       const dw = run.current.doorWork, inNow = run.current.indoors.active;
       const cw = run.current.carWork, kw = run.current.craftWork;
       const free = live.current && !exp.search && !using && !rp && !p.dead && !b.on && !p.asleep && !dw && !run.current.trans && !run.current.driving && !cw && !kw;
       // 7단계: 침대에 손이 닿으면(뒤질 곳이 없을 때) 잠자기를 안내한다.
       const bed = free && !inNow && !p.perch && bedDistance(p.x, p.z) <= INTERACT.reach && !exp.target(p.x, p.z);
-      const st = free && !inNow && !p.perch && !bed ? structureTargetRef.current(p) : null;
+      const acted = free && !inNow && !p.perch && !bed ? structureTargetRef.current(p) : null;
       // 9단계: 문(뒤질 곳보다 가까우면).
-      const door = free && !p.perch && !bed && !st ? doorTargetRef.current(p) : null;
+      const door = free && !p.perch && !bed && !acted ? doorTargetRef.current(p) : null;
       // 11단계: 차(뒤질 곳보다 가까우면), 주유기(빈 통 채우기, 뒤질 곳이 없을 때).
-      const carT = free && !inNow && !p.perch && !bed && !st && !door ? carTargetRef.current(p) : null;
-      const pumpT = free && !inNow && !p.perch && !bed && !st && !door && !carT && !exp.target(p.x, p.z) ? pumpNear(run.current.pumps, p.x, p.z, PUMP_REACH) : null;
-      const target = free && !p.perch && !st && !bed && !door && !carT ? exp.target(p.x, p.z) : null;
+      const carT = free && !inNow && !p.perch && !bed && !acted && !door ? carTargetRef.current(p) : null;
+      const pumpT = free && !inNow && !p.perch && !bed && !acted && !door && !carT && !exp.target(p.x, p.z) ? pumpNear(run.current.pumps, p.x, p.z, PUMP_REACH) : null;
+      const target = free && !p.perch && !acted && !bed && !door && !carT ? exp.target(p.x, p.z) : null;
+      // 18단계: 기다려야 하는 시설은 다른 할 일이 하나도 없을 때만 안내한다(interact와 같은 순서).
+      const st = acted ?? (free && !inNow && !p.perch && !bed && !door && !carT && !pumpT && !target ? idleTargetRef.current(p) : null);
       const busy = exp.search;
       const repairing = rp ? shelter.get(rp.id) ?? null : null;
       scene.setLootFocus(onScreen.current === 'play' ? (busy?.loot.id ?? target?.loot.id ?? null) : null);
       if (!b.on) scene.setStructureFocus(onScreen.current === 'play' ? (repairing?.id ?? st?.s.id ?? null) : null);
-      const structurePrompt = (s: Structure, action: PromptAction, isBusy: boolean, alt: boolean): Prompt => {
+      const structurePrompt = (s: Structure, action: PromptAction, isBusy: boolean, alt: 'repair' | 'refuel' | null): Prompt => {
         const info = STRUCTURES[s.kind], plan = repairPlan(s);
         const cost = plan.kind === 'full' ? '' : costText(plan.cost);
         const hp = `내구도 ${Math.ceil(s.hp)}/${info.maxHp}`;
         const stored = s.items ? s.items.reduce((n, x) => n + (x?.n ?? 0), 0) : 0;
         const detail = action === 'rebuild' ? `${cost}${stored ? ` · 안에 ${stored}개` : ''}`
           : action === 'open' ? `${s.items!.filter(Boolean).length}/${s.items!.length}칸 · ${hp}`
-          : action === 'climb' ? hp : action === 'craft' ? `무기 수리·붕대·방어물 · ${hp}` : `${hp} · ${cost}`;
-        return { name: info.name, action, busy: isBusy, detail, alt: alt && plan.kind === 'repair' ? `수리 · ${cost}` : undefined };
+          : action === 'climb' ? hp : action === 'craft' ? `무기 수리·붕대·방어물 · ${hp}`
+          : s.fac && isFacility(s.kind) && action !== 'repair' ? facilityText(s.kind, s.fac, shelter.now) : `${hp} · ${cost}`;
+        return { name: info.name, action, busy: isBusy, detail, alt: alt === 'refuel' ? '주유 · 연료통 1' : alt && plan.kind === 'repair' ? `수리 · ${cost}` : undefined, altLabel: alt === 'refuel' ? '주유' : undefined };
       };
       const doorPrompt = (t: DoorTarget): Prompt => {
         const d = t.door, k = d.def.key;
@@ -2375,7 +2459,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       };
       const cwCar = cw?.car ? run.current.vehicles.find(x => x.id === cw.car) ?? null : null;
       const key = kw ? `kw:${kw.bench}:${kw.verb}:${kw.left}` : cw ? `cw:${cw.car}:${cw.kind}:${cw.n}` : dw ? `dw:${dw.building}:${dw.door}:${dw.kind}` : using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
-        : p.perch && !p.dead && live.current ? 'perch' : bed ? `bed:${fatigueLevel(p.fatigue)}:${Math.ceil(p.fatigue / 5)}` : st ? `s:${st.s.id}:${st.action}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
+        : p.perch && !p.dead && live.current ? 'perch' : bed ? `bed:${fatigueLevel(p.fatigue)}:${Math.ceil(p.fatigue / 5)}` : st ? `s:${st.s.id}:${st.action}:${st.s.fac && isFacility(st.s.kind) ? facilityText(st.s.kind, st.s.fac, shelter.now) : ''}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
         : door ? `d:${door.it.def.id}:${door.door.def.id}:${door.action}:${door.door.state}:${door.it.populated}:${door.it.safe}:${light.dark > 0.5}`
         : carT ? `c:${carT.v.id}:${carAction(carT.v, exp.bag, run.current.eq.weapon)}:${Math.round(carT.v.fuel)}:${Math.round(carT.v.dur)}`
         : pumpT ? `p:${pumpT.id}:${Math.round(pumpT.fuel)}:${countItem(exp.bag, 'emptyCan')}`
@@ -2387,7 +2471,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           : dw && dwDoor ? { name: dwDoor.def.name, action: dw.kind, busy: true, verb: dw.kind === 'force' ? '사슬을 끊는' : '열쇠로 여는' }
           : using ? { name: ITEMS[using.item].name, action: 'use', busy: true, verb: itemInfo(using.item).use?.verb }
           : busy ? { name: busy.loot.name, action: busy.action, busy: true }
-          : repairing ? structurePrompt(repairing, rp!.kind, true, false)
+          : repairing ? structurePrompt(repairing, rp!.kind, true, null)
           : key === 'perch' ? { name: STRUCTURES.watchtower.name, action: 'descend', busy: false }
           : bed ? { name: BED.name, action: 'sleep', busy: false, detail: `피로 ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}` }
           : st ? structurePrompt(st.s, st.action, false, st.alt)
@@ -2584,7 +2668,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); engineLoop.stop(); sceneRef.current = null; scene.dispose(); el.remove(); };
+    return () => { cancelAnimationFrame(raf); engineLoop.stop(); genLoop.stop(); sceneRef.current = null; scene.dispose(); el.remove(); };
   }, [world, grid, nav, coarse]);
 
   function resetTouch() {
@@ -2613,6 +2697,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setBench(null);
     setWatch(null);
     setStanding(r.shelter.standing().length);
+    stageSeen.current = r.shelter.stage();
     const scene = sceneRef.current;
     scene?.resetRun();
     scene?.dress(heldOf(r.eq), !!r.eq.armor);
@@ -2902,7 +2987,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>T</dt><dd>차 옆에서 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
               <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑 · 잠</dd></div>
               <div><dt>L</dt><dd>손전등 켜기·끄기(건전지 하나로 4시간)</dd></div>
-              <div><dt>B</dt><dd>건설 모드 · 1~6 고르기 · R 돌리기 · 클릭 설치</dd></div>
+              <div><dt>B</dt><dd>건설 모드 · 1~6, Z·X·C 고르기 · R 돌리기 · 클릭 설치</dd></div>
               <div><dt>운전</dt><dd>F 타기·내리기 · WASD 가고 싶은 쪽(화면 기준, 뒤쪽이면 후진) · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
               <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
@@ -2963,7 +3048,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-prompt" data-action={prompt.action} data-busy={prompt.busy || undefined} data-coarse={coarse || undefined} role="status">
               {/* 가방에서 고른 것을 쓰는 중이면 F로 할 일이 없으니 키 표시 대신 그 분류 기호를 둔다. */}
               {prompt.action === 'use' ? <kbd><BackpackIcon size={14} weight="bold" aria-hidden="true" /></kbd>
-                : !coarse && <kbd>{prompt.action === 'locked' || prompt.action === 'barred' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
+                : !coarse && <kbd>{prompt.action === 'wait' ? <ClockIcon size={14} weight="bold" aria-hidden="true" /> : prompt.action === 'locked' || prompt.action === 'barred' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
               <span>
                 <b>{prompt.busy ? `${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…` : ACTION_LABEL[prompt.action]}</b> · {prompt.name}
                 {prompt.detail && <small> · {prompt.detail}</small>}
@@ -3015,7 +3100,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             </div>
           )}
 
-          {building && !over && <BuildBar ui={buildUi} bag={bag} materials={materials} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
+          {building && !over && <BuildBar ui={buildUi} bag={bag} materials={materials} stage={run.current.shelter.stage()} count={run.current.shelter.structures.length} cap={run.current.shelter.cap()} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
 
           {toast && <p className="dz-toast" role="status" key={toast.id} onAnimationEnd={() => setToasts(q => q.filter(t => t.id !== toast.id))}><span>{toast.label}</span>{toast.text}</p>}
           {coarse && !over && drivingUi && (
@@ -3046,7 +3131,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   fireWeapon.current = null;
                 },
               }}
-              interact={prompt && !prompt.busy && !building ? { label: ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current() } : null}
+              interact={prompt && !prompt.busy && prompt.action !== 'wait' && !building ? { label: ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current() } : null}
               alt={prompt?.alt && !prompt.busy && !building ? { label: prompt.altLabel ?? '수리', onPress: () => (prompt.altKey === 'T' ? carMenuRef : pressRRef).current() } : null}
               build={building ? { onPlace: () => { if (live.current) build.current.place = true; }, onRotate: rotateBuild, onClose: () => toggleBuild(false), ok: buildUi.ok, demolish: buildUi.kind === 'demolish' } : null} />
           )}
@@ -3060,7 +3145,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             const start = (why: string | null) => { if (why) sound.play('deny'); else shut(); return why; };
             return s ? (
               <Suspense fallback={null}>
-                <CraftDialog name={STRUCTURES[s.kind].name} hp={s.hp} maxHp={STRUCTURES[s.kind].maxHp} sources={[bag, ...r.shelter.stores()]} equipment={equipment} slow={workMul(player.current)}
+                <CraftDialog name={STRUCTURES[s.kind].name} hp={s.hp} maxHp={STRUCTURES[s.kind].maxHp} sources={[bag, ...r.shelter.stores()]} equipment={equipment} slow={benchMul()} powered={!!r.shelter.power()}
                   onCraft={(id, n) => start(startCraft(s.id, id, n))} onRepair={ref => start(startWeaponRepair(s.id, ref))} onClose={shut} />
               </Suspense>
             ) : null;
@@ -3321,21 +3406,27 @@ function SaveChip({ status }: { status: SaveStatus }) {
 }
 
 /**
- * 건설 창(6단계): 위에 가방의 재료 수와 지금 고른 것의 판정(못 놓는 까닭), 아래에 구조물 여섯, 작업대에서 만든 것(가진 것만), 철거.
+ * 건설 창(6단계): 위에 가방의 재료 수와 지금 고른 것의 판정(못 놓는 까닭), 아래에 구조물 여섯, 시설 셋(18단계), 작업대에서 만든 것(가진 것만), 철거.
  * 구조물마다 드는 재료를 보이고, 모자란 재료는 붉게 적는다. PC는 숫자 키, 휴대폰은 눌러서 고른다.
  */
-function BuildBar({ ui, bag, materials, coarse, onPick, onRotate, onClose }: {
-  ui: BuildUi; bag: Bag; materials: Stack[]; coarse: boolean; onPick: (k: BuildPick) => void; onRotate: () => void; onClose: () => void;
+function BuildBar({ ui, bag, materials, stage, count, cap, coarse, onPick, onRotate, onClose }: {
+  ui: BuildUi; bag: Bag; materials: Stack[]; stage: number; count: number; cap: number; coarse: boolean; onPick: (k: BuildPick) => void; onRotate: () => void; onClose: () => void;
 }) {
   const have = (item: Stack['item']) => countItem(bag, item);
   const kits = KIT_ORDER.filter(k => have(kitOf(k)!) > 0 || ui.kind === k);
-  const keyOf = (k: BuildPick) => Object.keys(BUILD_KEYS).find(c => BUILD_KEYS[c] === k)?.slice(5);
+  const keyOf = (k: BuildPick) => Object.keys(BUILD_KEYS).find(c => BUILD_KEYS[c] === k)?.replace(/^(Digit|Key)/, '');
   const picked = ui.kind === 'demolish' ? null : STRUCTURES[ui.kind];
+  // 늘 보이는 재료 셋에 없는 것(천·경첩)은 그것이 드는 시설을 골랐을 때만 덧붙인다.
+  const extra = picked && !kitOf(ui.kind as StructureKind) ? picked.cost.filter(c => !BUILD_MATERIALS.includes(c.item)).map(c => ({ item: c.item, n: have(c.item) })) : [];
+  const next = SHELTER_STAGES[stage + 1];
   return (
     <section className="dz-buildbar" aria-label="건설">
       <header>
         <p className="dz-build-mats" aria-label="가방의 재료">
-          {materials.map(m => <span key={m.item}>{ITEMS[m.item].name} <b>{m.n}</b></span>)}
+          {[...materials, ...extra].map(m => <span key={m.item}>{ITEMS[m.item].name} <b>{m.n}</b></span>)}
+        </p>
+        <p className="dz-build-stage">
+          쉘터 {stage}단계 <b>{count}/{cap}</b>{next && <small>다음 단계: {next.need}</small>}
         </p>
         <p className="dz-build-state" data-ok={ui.ok || undefined} role="status" aria-live="polite">
           {ui.ok ? <CheckIcon size={14} weight="bold" aria-hidden="true" /> : <WarningCircleIcon size={14} weight="bold" aria-hidden="true" />}
@@ -3350,7 +3441,7 @@ function BuildBar({ ui, bag, materials, coarse, onPick, onRotate, onClose }: {
         )}
       </header>
       <ul>
-        {[...STRUCTURE_ORDER, ...kits, 'demolish' as const].map(k => {
+        {[...STRUCTURE_ORDER, ...FACILITY_ORDER, ...kits, 'demolish' as const].map(k => {
           const Icon = BUILD_ICON[k], info = k === 'demolish' ? null : STRUCTURES[k], kit = info && k !== 'demolish' ? kitOf(k) : null;
           const short = info ? info.cost.some(c => have(c.item) < c.n) : false;
           return (
@@ -3444,7 +3535,7 @@ type TouchIcon = 'hand' | 'note' | 'lock' | 'tool' | 'box' | 'ladder' | 'bed' | 
 const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = {
   read: 'note', locked: 'lock', repair: 'tool', rebuild: 'tool', open: 'box', climb: 'ladder', descend: 'ladder', sleep: 'bed',
   enter: 'door', exit: 'door', doorOpen: 'door', doorClose: 'door', unlock: 'lock', force: 'tool', barred: 'lock',
-  board: 'car', carUnlock: 'lock', carForce: 'tool', carLocked: 'lock', carWork: 'tool', fill: 'fuel', craft: 'tool',
+  board: 'car', carUnlock: 'lock', carForce: 'tool', carLocked: 'lock', carWork: 'tool', fill: 'fuel', craft: 'tool', filter: 'tool', refuel: 'fuel',
 };
 /** 건설 모드의 휴대폰 버튼: 설치(철거), 돌리기, 닫기. ok가 아니면 설치 버튼을 흐리게(누르면 왜 안 되는지 알린다). */
 interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () => void; ok: boolean; demolish: boolean }
