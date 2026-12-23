@@ -321,6 +321,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-legend i[data-k='loot'] { background: #e7b552; }
 .dz-legend i[data-k='empty'] { border: 1.5px solid #7c7a72; }
 .dz-legend i[data-k='car'] { width: 12px; height: 7px; border-radius: 1px; background: #7fa6b5; }
+.dz-legend i[data-k='supply'] { width: 11px; height: 9px; border-radius: 6px 6px 1px 1px; background: #e07f45; }
 .dz-legend i[data-k='me'] { width: 0; height: 0; border-radius: 0; border-left: 9px solid #f1ede0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
 .dz-zones { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--dz-fs-xs); color: #e4e1d6; }
 .dz-zones li { display: flex; align-items: center; gap: 6px; }

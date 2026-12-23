@@ -8,7 +8,7 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE } from './config';
+import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, fits, isHold, type Action, type Bag, type SearchEvent } from './explore';
@@ -20,6 +20,7 @@ import type { Lootable, Note } from './loot';
 import { drawInterior, mapPoint, MapPainter, type MapExtras } from './minimap';
 import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
 import { scatterGround } from './ground';
+import { guardSpots, SupplyDrops, supplyGuards, supplyId, supplySites, supplySolid, type SupplyEvent } from './supply';
 import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHABLE_ALL, type BuildingId } from './interiors';
 import { SHELTER_CLEAR } from './shelterHome';
 import { regionAt, WORLD_HALF, type RegionId } from './regions';
@@ -28,7 +29,7 @@ import { NavGrid } from './nav';
 import { ConfirmDialog, DeathDialog, MapDialog, NoteDialog, SleepDialog, StorageDialog, type MapZoom, type SleepOption } from './panels';
 import { BagDialog, draggedOf, isDragged, type BagActions, type BagHandle } from './bagDialog';
 import { CastRing, Compass, KillFeed, NearList, StatusBar, type CastHandle, type CompassHandle, type CompassMark, type Kill } from './combatHud';
-import { bearingTo } from './compass';
+import { bearingTo, dirName } from './compass';
 import { byKind, sameRows, type NearRow } from './nearby';
 import { drawThumbs } from './art/thumbs';
 import { ItemIcon } from './itemIcon';
@@ -57,7 +58,7 @@ import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
 import {
-  applyRepair, batteryState, carAction, carHudOf, drainable, drainCans, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, mapCars, newPumps, newVehicles, pourCans, pourPlan,
+  applyRepair, batteryState, carAction, carHudOf, drainable, drainCans, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, makeRoom, mapCars, newPumps, newVehicles, pourCans, pourPlan,
   pumpInto, pumpNear, repairOptions, sameCarHud, screenDrive, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid, wrecked,
   type CarHud, type DriveEvent, type DriveInput, type DriveTouch, type MapCar, type Pump, type RepairKind, type Vehicle,
 } from './vehicles';
@@ -348,8 +349,10 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   indoors.link(exp, vehicles);
   // 27단계: 집 안과 길가의 바닥에 총·탄약·장비를 놓는다.
   exp.scatter(scatterGround(seed, world, grid));
+  // 29단계: 보급품 투하(시각과 자리는 판 시드로 정한다).
+  const supply = new SupplyDrops(seed, supplySites(world, grid, nav));
   // 11단계: 월드에 세워 둔 차들(트렁크는 판 시드로)과 가득 찬 주유기. 걸어서 시작한다.
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), torch: newTorch(), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles, pumps: newPumps(), driving: null, wrecks: new Wrecks(world.solids, seed) };
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), torch: newTorch(), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles, pumps: newPumps(), driving: null, wrecks: new Wrecks(world.solids, seed), supply };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -418,6 +421,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     driving: null as Vehicle | null,
     /** 19단계: 연료를 뺄 수 있는 버려진 차들. */
     wrecks: new Wrecks([], 1),
+    /** 29단계: 보급품 투하. */
+    supply: new SupplyDrops(1, []),
     carWork: null as CarWork | null,
     /** 17단계: 작업대에서 하는 일. */
     craftWork: null as CraftWork | null,
@@ -658,7 +663,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current;
     return makeSave({
       seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, torch: r.torch, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current, districts: districtsSeen.current,
-      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks,
+      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, supply: r.supply,
     });
   }
   const snapshotRef = useRef(snapshot);
@@ -1218,7 +1223,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current, r = run.current, v = r.driving;
     if (!v) return;
     if (Math.abs(v.speed) > VEHICLE.exitSpeed) { pushFeed(`차를 세워야 내릴 수 있다 · ${coarse ? '브레이크' : 'Space'}`, 'warn'); sound.play('deny'); return; }
-    const cars = vehicleGrid(r.vehicles, v), blockers = r.shelter.playerGrid, zs = r.horde.alive();
+    const cars = vehicleGrid(r.vehicles, v, r.exp.crates.map(supplySolid)), blockers = r.shelter.playerGrid, zs = r.horde.alive();
     const spot = exitSpot(v, (x, z) => !overlapsAt(x, z, PLAYER.radius, grid) && !(blockers && overlapsAt(x, z, PLAYER.radius, blockers)) && !overlapsAt(x, z, PLAYER.radius, cars)
       && nav.walkable(x, z) && !crossesSolid(v.x, v.z, x, z, grid) && !(blockers && crossesSolid(v.x, v.z, x, z, blockers)) && !crossesSolid(v.x, v.z, x, z, cars) && !zs.some(zz => Math.hypot(zz.x - x, zz.z - z) < PLAYER.radius + ZOMBIE_TYPES[zz.kind].radius + 0.1));
     if (!spot) { pushFeed('내릴 자리가 없다 · 문 옆이 막히지 않은 곳에 차를 세우자', 'warn'); sound.play('deny'); return; }
@@ -1655,6 +1660,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let marks: { shelter: Shelter | null; version: number; list: NonNullable<MapExtras['structures']> } = { shelter: null, version: -1, list: [] };
     const carMarks: MapCar[] = [];
     const seenAt = (x: number, z: number) => run.current.exp.isExplored(x, z);
+    /** 아직 열지 않은 보급품(29단계): 내려오는 중이거나 땅에 있다. 지도와 나침반이 같이 쓴다. */
+    const supplyAt = () => run.current.supply.mark(clock.current.game, id => run.current.exp.status(id));
     const mapExtras = (p: Player): MapExtras => {
       const { shelter, horde } = run.current;
       // 구조물 표시는 쉘터가 바뀔 때만 다시 만든다.
@@ -1664,9 +1671,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const structures = marks.list, mark = markRef.current;
       // 11단계: 찾은 차와 탄 차(같은 배열을 다시 채운다).
       const cars = mapCars(run.current.vehicles, run.current.driving, seenAt, carMarks);
-      if (!p.perch) return { structures, cars, mark };
+      const supply = supplyAt();
+      if (!p.perch) return { structures, cars, mark, supply };
       const r = BUILD.watchRadius;
-      return { structures, cars, mark, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
+      return { structures, cars, mark, supply, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
     };
     /** 구조물마다 "공격받고 있다"를 마지막으로 알린 게임 시각(같은 것을 거듭 알리지 않게). */
     const warnedAt = new Map<string, number>();
@@ -1683,12 +1691,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let genNoiseT = 0;
     const dev: DriveEvent[] = [];
     let carNoiseT = 0, crashT = 0, clawT = 0, wasThrottle = false;
-    const carGrids = { list: null as readonly Vehicle[] | null, car: null as Vehicle | null, x: 0, z: 0, h: 0, all: null as SolidGrid | null, others: null as SolidGrid | null };
+    const carGrids = { list: null as readonly Vehicle[] | null, car: null as Vehicle | null, x: 0, z: 0, h: 0, all: null as SolidGrid | null, others: null as SolidGrid | null, crate: null as Lootable | null };
     const syncCarGrids = (list: readonly Vehicle[], car: Vehicle | null) => {
-      const g = carGrids;
-      if (g.list !== list || g.car !== car) { g.list = list; g.car = car; g.others = car ? vehicleGrid(list, car) : null; g.all = null; }
+      const g = carGrids, crate = run.current.exp.crates[0] ?? null, more = crate ? [supplySolid(crate)] : [];
+      if (g.list !== list || g.car !== car || g.crate !== crate) { g.list = list; g.car = car; g.crate = crate; g.others = car ? vehicleGrid(list, car, more) : null; g.all = null; }
       if (!g.all || (car && Math.abs(car.x - g.x) + Math.abs(car.z - g.z) + Math.abs(car.heading - g.h) > 0.03)) {
-        g.all = vehicleGrid(list);
+        g.all = vehicleGrid(list, null, more);
         if (car) { g.x = car.x; g.z = car.z; g.h = car.heading; }
       }
       return g;
@@ -1811,6 +1819,25 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /**
      * 밤 습격의 사건(7단계): 해 질 녘 징후, 경고(자는 중이면 깬다), 도착(무리가 맵 가장자리에서 출발), 끝(결과 안내).
      */
+    /** 보급품 투하(29단계)의 소리와 알림. at은 바깥에서의 플레이어 자리. */
+    const onSupply = (e: SupplyEvent, at: { x: number; z: number }, asleep: boolean, indoors: boolean) => {
+      const { supply, horde } = run.current, plan = supply.now(clock.current.game)!.plan;
+      const dist = Math.hypot(plan.x - at.x, plan.z - at.z), where = `${dirName(bearingTo(at.x, at.z, plan.x, plan.z))}쪽 ${Math.round(dist)}m`;
+      if (e === 'land') {
+        horde.noise.emit('supply', plan.x, plan.z);
+        if (!asleep && dist < 90) sound.play(dist < 30 && !indoors ? 'crateLand' : 'crateLandFar');
+        pushFeed(`보급 상자가 떨어졌다 · ${where} · 감염자가 모인다`, 'warn');
+      } else if (asleep) return;
+      else if (e === 'plane') {
+        // 플레이어 위를 지나 떨어질 곳으로 간다: 그림자가 가는 쪽이 길잡이가 된다.
+        if (dist > 8) supply.dir = Math.atan2(plan.x - at.x, plan.z - at.z);
+        sound.play('plane');
+        pushFeed('비행기 소리가 다가온다', 'info');
+      } else {
+        if (dist < 60 && !indoors) sound.play('chute');
+        showToastRef.current('보급품 투하', `${where} · 지도에 표시했다`);
+      }
+    };
     const onRaid = (e: RaidEvent, p: Player) => {
       const { horde, raids } = run.current;
       switch (e.type) {
@@ -2510,6 +2537,27 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           pushFeed('국도를 따라 무리가 지나간다 · 소리를 죽이고 비켜서자', 'warn');
         }
 
+        // 보급품 투하(29단계): 낮에 비행기가 지나가며 상자를 떨어뜨린다. 자는 동안에는 소리 없이 지나가고 깬 뒤 알린다.
+        if (!p.dead) {
+          const sup = run.current.supply, at = inside?.def.door.stand ?? p, now = clock.current.game;
+          for (const e of sup.passed(before, now)) onSupply(e, at, !!p.asleep, !!inside);
+          const n = sup.now(now), id = n?.phase === 'down' ? supplyId(n.plan.day) : null;
+          if ((exp.crates[0]?.id ?? null) !== id) {
+            exp.setCrate(sup.crate(now));
+            for (const c of exp.crates) makeRoom(run.current.vehicles, supplySolid(c), grid, world.half);
+            markDirty();
+          }
+          // 상자 둘레의 무리: 플레이어가 가까이 있을 때 한 번만 세운다(먼 곳에 세우면 곧 치워진다).
+          if (n?.phase === 'down' && id && sup.guarded !== n.plan.day && exp.status(id) === 'closed' && Math.hypot(n.plan.x - at.x, n.plan.z - at.z) < SUPPLY.guardDist) {
+            sup.guarded = n.plan.day;
+            const kinds = supplyGuards(n.plan.day);
+            hev.length = 0;
+            horde.gather(kinds, guardSpots(n.plan, kinds.length), n.plan, at.x, at.z, hev);
+            hev.forEach(onHorde);
+            markDirty();
+          }
+        }
+
         // 밤 습격(7단계): 게임 시계로만 정하고 진행한다. 경고가 오면 잠을 깨운다.
         if (!p.dead) {
           raidEv.length = 0;
@@ -2781,6 +2829,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const using = run.current.using, { shelter } = run.current, rp = run.current.repair, b = build.current;
       scene.syncStructures(shelter.structures, shelter.version, shelter.now);
       scene.syncGround(exp);
+      const drop = run.current.supply.now(clock.current.game);
+      scene.setSupply(drop, !!drop && drop.phase === 'down' && exp.status(supplyId(drop.plan.day)) === 'empty', run.current.supply.dir);
       exp.hover = aim ? { x: aim.x, z: aim.z } : null;
       // 6단계: 건설 모드·탑 위에서는 뒤질 곳을 고르지 않는다. 구조물(고치기·열기·오르기)이 더 가까우면 그것을.
       const dw = run.current.doorWork, inNow = run.current.indoors.active;
@@ -2944,8 +2994,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (compass.current) {
         const at: CompassMark[] = [];
         if (!inNow) {
-          const home = Math.hypot(SHELTER_CENTER.x - p.x, SHELTER_CENTER.z - p.z), to = markRef.current;
+          const home = Math.hypot(SHELTER_CENTER.x - p.x, SHELTER_CENTER.z - p.z), to = markRef.current, box = supplyAt();
           if (home > 20) at.push({ id: 'home', bearing: bearingTo(p.x, p.z, SHELTER_CENTER.x, SHELTER_CENTER.z), dist: home });
+          if (box) at.push({ id: 'supply', bearing: bearingTo(p.x, p.z, box.x, box.z), dist: Math.hypot(box.x - p.x, box.z - p.z) });
           if (to) at.push({ id: 'mark', bearing: bearingTo(p.x, p.z, to.x, to.z), dist: Math.hypot(to.x - p.x, to.z - p.z) });
         }
         compass.current.update(p.facing, at, dt);
@@ -3110,7 +3161,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
     if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
     r.player.asleep = !!sl;
-    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, torch: r.torch, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, carWork: null, craftWork: null };
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, torch: r.torch, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, supply: r.supply, carWork: null, craftWork: null };
     setSleeping(sl);
     setAlert(null);
     // 건설 모드·감시탑·창고는 닫힌 채 시작한다(구조물 그림은 다음 프레임에 쉘터에 맞춰 다시 짓는다).
@@ -3720,7 +3771,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
               else {
                 // 11단계: 찾은 차와 탄 차도 그린다.
-                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)), mark };
+                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)), mark, supply: r.supply.mark(clock.current.game, id => r.exp.status(id)) };
                 const v = mapView();
                 r.painter?.draw(ctx, size, dpr, v.center, v.radius, p, true, extras);
               }

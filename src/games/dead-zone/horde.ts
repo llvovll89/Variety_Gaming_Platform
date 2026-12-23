@@ -544,6 +544,23 @@ export class Horde {
   }
 
   /**
+   * 보급 상자 둘레에 모인 감염자(29단계). spots마다 하나씩, 플레이어에게서 clear m(보통 출현과 같은 거리) 안이면 그만큼 밀어내 눈앞에 솟지 않게 한다. 습격
+   * 무리의 자리는 남겨 둔다. 세운 수를 돌려준다.
+   */
+  gather(kinds: readonly ZombieKind[], spots: readonly Point[], center: Point, px: number, pz: number, out: HordeEvent[], clear: number = HORDE.spawnMinDist): number {
+    const alive = this.alive(), room = MAX_TOTAL - alive.length - this.raidRoom(alive);
+    let made = 0;
+    for (let i = 0; i < Math.min(kinds.length, spots.length, room); i++) {
+      let { x, z } = spots[i];
+      const d = Math.hypot(x - px, z - pz);
+      if (d < clear) { const a = d > 0.1 ? Math.atan2(x - px, z - pz) : i; x = px + Math.sin(a) * clear; z = pz + Math.cos(a) * clear; }
+      const spot = this.nav.nearestWalkable(x, z);
+      if (spot && this.place(kinds[i], spot.x, spot.z, { x: center.x, z: center.z, r: 7 }, out)) made++;
+    }
+    return made;
+  }
+
+  /**
    * 지나가는 무리 하나를 이끈다: 할 일이 없거나 이어 준 목표에 다 와 가면 조금 앞의 길을 새 목표로 준다. 쫓거나 소리를 살피는 동안은
    * 두고, 끝나면 다시 길로 돌아온다. 길 끝에 닿거나 날이 밝으면 그 자리의 평소 좀비가 된다.
    */

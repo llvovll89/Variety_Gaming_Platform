@@ -326,6 +326,20 @@ const RECIPES = {
     { f: 210, to: 160, dur: 0.08, at: 0.1, type: 'sine', gain: 0.05 },
     { f: 230, to: 170, dur: 0.08, at: 0.32, type: 'sine', gain: 0.05 },
   ],
+  // ── 29단계: 보급품 투하
+  /** 수송기가 낮게 지나간다: 멀리서 커졌다 멀어지는 프로펠러 울림. */
+  plane: [
+    { f: 58, to: 74, dur: 9, type: 'sawtooth', gain: 0.05, attack: 5 },
+    { f: 61, to: 70, dur: 9, type: 'sawtooth', gain: 0.045, attack: 5.4 },
+    { kind: 'noise', dur: 9, filter: 'lowpass', freq: 240, sweepTo: 420, gain: 0.16, attack: 5 },
+    { f: 72, to: 50, dur: 6, at: 8.6, type: 'sawtooth', gain: 0.045, attack: 0.3 },
+    { kind: 'noise', dur: 6, at: 8.6, filter: 'lowpass', freq: 400, sweepTo: 150, gain: 0.14, attack: 0.3 },
+  ],
+  /** 낙하산이 펴진다. */
+  chute: [{ kind: 'noise', dur: 0.4, filter: 'bandpass', freq: 500, sweepTo: 1300, gain: 0.12, attack: 0.05 }, { kind: 'noise', dur: 0.12, at: 0.34, filter: 'lowpass', freq: 700, gain: 0.2 }],
+  /** 무거운 상자가 땅에 닿는다. Far는 멀리서. */
+  crateLand: [{ f: 90, to: 36, dur: 0.35, type: 'square', gain: 0.14 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 700, sweepTo: 120, gain: 0.4 }, { kind: 'noise', dur: 0.14, at: 0.12, filter: 'bandpass', freq: 1500, gain: 0.12 }],
+  crateLandFar: [{ f: 74, to: 38, dur: 0.4, type: 'sine', gain: 0.1 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 320, sweepTo: 100, gain: 0.16, attack: 0.03 }],
 } satisfies Record<string, Recipe>;
 
 export type DeadZoneSound = keyof typeof RECIPES;
