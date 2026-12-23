@@ -42,9 +42,9 @@ function freshRun(seed = 4242) {
 }
 const snap = r => JSON.parse(JSON.stringify(G.makeSave({ ...r, bag: r.exp.bag }, 1_000_000)));
 
-test('월드의 집은 모두 들어갈 수 있다(쉘터만 빼고). 교회와 헛간도 그렇다', () => {
+test('월드의 집은 쉘터까지 모두 들어갈 수 있다. 교회와 헛간도 그렇다', () => {
   const doorOn = s => G.BUILDINGS.filter(b => Math.abs(b.door.x - s.x) <= s.w / 2 && Math.abs(b.door.z - (s.z + s.d / 2)) < 0.1);
-  const list = world.solids.filter(s => ['house', 'shop', 'store', 'office', 'warehouse', 'church', 'barn'].includes(s.kind));
+  const list = world.solids.filter(s => ['house', 'shop', 'store', 'office', 'warehouse', 'church', 'barn', 'shelter'].includes(s.kind));
   assert.equal(list.filter(s => s.kind === 'house').length, 10);
   for (const s of list) assert.equal(doorOn(s).length, 1, `${s.kind} (${s.x}, ${s.z})`);
 });

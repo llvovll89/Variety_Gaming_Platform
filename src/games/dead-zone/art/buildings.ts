@@ -64,7 +64,8 @@ function door(parent: T.Object3D, tx: BuildingTextures, color: string, trim: str
   if (leaf) box(parent, 1.0, 2.1, 0.06, 0, 1.05, 0, mat(color, { map: tx.wood, tile: [1, 2.2] }), false);
   box(parent, 1.2, 0.1, 0.1, 0, 2.15, 0.02, frame, false);
   for (const sx of [-1, 1]) box(parent, 0.1, 2.15, 0.1, sx * 0.55, 1.07, 0.02, frame, false);
-  if (reinforced) {
+  // 24단계: 쉘터도 들어갈 수 있으면 문짝(철문)을 art/interior.ts가 그리므로 덧댄 것도 그리지 않는다(열린 문에 빗장이 떠 있지 않게).
+  if (reinforced && leaf) {
     // 쉘터: 문에 덧댄 철판과 가로 빗장
     box(parent, 0.86, 0.9, 0.04, 0, 0.6, 0.05, mat(PALETTE.steel, { roughness: 0.6, metalness: 0.5 }), false);
     box(parent, 1.4, 0.14, 0.1, 0, 1.35, 0.08, mat('#4c3b2c', { map: tx.wood, tile: [1, 1] }), false);

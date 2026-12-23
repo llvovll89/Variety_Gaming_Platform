@@ -89,6 +89,8 @@ export class InteriorView {
   private readonly walls: WallGroup[] = [];
   private readonly covers: Cover[] = [];
   readonly doors = new Map<string, DoorVisual>();
+  /** 습격 무리가 뜯는 창(24단계): 판자가 붙은 모습과 뜯긴 모습. 둘 중 하나만 보인다. */
+  private readonly gaps = new Map<string, { whole: T.Object3D; torn: T.Object3D; floor: T.Object3D }>();
   /** 낮빛(창·판자 틈)과 창 앞 바닥의 빛 웅덩이: 건물마다 따로(세기가 바뀐다). */
   private readonly sky: T.MeshStandardMaterial;
   private readonly pool: T.MeshBasicMaterial;
@@ -264,8 +266,11 @@ export class InteriorView {
         const unit = new T.Group();
         unit.position.set(horizontal ? o.at : c, (bottom + top) / 2, horizontal ? c : o.at);
         unit.rotation.y = horizontal ? 0 : Math.PI / 2;
-        upperS.add(unit);
-        windowModel(unit, o.w, top - bottom, o.window, tx, this.sky, this.pane);
+        if (o.breach) this.breach(o.breach, unit, o.w, top - bottom, upper, core, horizontal ? { x: o.at, z: c } : { x: c, z: o.at }, tx);
+        else {
+          upperS.add(unit);
+          windowModel(unit, o.w, top - bottom, o.window, tx, this.sky, this.pane);
+        }
         if (o.window !== 'boarded') this.lightPool(o.at, c, o.w, horizontal);
       } else if (o.shutter) {
         // 내린 셔터(창고 앞): 철판 띠, 아래 바닥 틈으로 새는 빛.
@@ -294,6 +299,40 @@ export class InteriorView {
       const onLine = horizontal ? d.axis === 'x' && Math.abs(d.z - c) < 0.01 && d.x >= a && d.x <= b : d.axis === 'z' && Math.abs(d.x - c) < 0.01 && d.z >= a && d.z <= b;
       if (onLine) this.door(core, d, tx);
     }
+  }
+
+  /** 뜯기는 창(24단계): 두 모습을 따로 묶어 두고 상태에 따라 바꿔 보인다. 떨어진 판자는 벽이 낮아져도 보이게 밑동 쪽에 둔다. */
+  private breach(id: string, at: T.Group, w: number, h: number, upper: T.Group, core: T.Group, wall: { x: number; z: number }, tx: BuildingTextures) {
+    const pack = (src: T.Group) => {
+      const m = mergeStatic(src);
+      src.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
+      return m;
+    };
+    const unit = (look: WindowLook) => {
+      const holder = new T.Group(), g = at.clone();
+      holder.add(g);
+      windowModel(g, w, h, look, tx, this.sky, this.pane);
+      return pack(holder);
+    };
+    const whole = unit('boarded'), torn = unit('broken');
+    const debris = new T.Group(), plank = mat(PALETTE.board, { map: tx.wood, tile: [1, 1] });
+    const inX = Math.abs(wall.x) < this.def.w / 2 - 0.01 ? 0 : -Math.sign(wall.x), inZ = inX ? 0 : -Math.sign(wall.z);
+    for (const [n, t, r] of [[0.55, -0.25, 0.5], [0.95, 0.3, -0.7], [0.75, 0.05, 1.5]] as const) {
+      box(debris, 1.0, 0.04, 0.17, wall.x + inX * n + (inX ? 0 : t), 0.04, wall.z + inZ * n + (inZ ? 0 : t), plank, false).rotation.y = r;
+    }
+    const floor = pack(debris);
+    upper.add(whole, torn);
+    core.add(floor);
+    torn.visible = floor.visible = false;
+    this.gaps.set(id, { whole, torn, floor });
+  }
+
+  /** 창 상태를 맞춘다(24단계). */
+  setWindow(id: string, broken: boolean) {
+    const g = this.gaps.get(id);
+    if (!g) return;
+    g.whole.visible = !broken;
+    g.torn.visible = g.floor.visible = broken;
   }
 
   /** 창 앞 바닥에 드는 빛(가산 혼합 판). */

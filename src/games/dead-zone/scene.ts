@@ -588,6 +588,7 @@ export class DeadZoneScene {
       this.entrances.set(it.def.id, it.entrance.state);
       const v = this.views.get(it.def.id);
       if (v) for (const d of it.doors.values()) v.setDoor(d.def.id, d.state);
+      for (const w of it.windows.values()) { this.entrances.setWindow(w.def.id, w.state === 'broken'); v?.setWindow(w.def.id, w.state === 'broken'); }
     }
   }
 
@@ -792,7 +793,10 @@ export class DeadZoneScene {
     const root = this.survivor.root;
     if (player.asleep) {
       // 자는 중(7단계): 몸은 침대 옆에 서 있지만(좀비가 그 자리를 노린다), 그림은 침대 위에 눕힌다. 발이 남쪽.
-      root.position.set(BED.x, this.surface(BED.x, BED.z) + 0.62, BED.z + 0.86);
+      // 쉘터 안의 침대(24단계)도 머리가 북쪽이다.
+      const home = this.inside?.home ? { x: this.inside.ox + this.inside.home.bed.x, z: this.inside.oz + this.inside.home.bed.z } : null;
+      if (home) root.position.set(home.x, 0.62, home.z + 0.86);
+      else root.position.set(BED.x, this.surface(BED.x, BED.z) + 0.62, BED.z + 0.86);
     } else {
       const ground = this.surface(player.x, player.z) + player.perch;
       const climb = Math.abs(ground - root.position.y) > 0.5 ? 2.6 : 14;

@@ -17,7 +17,9 @@ export type BuildingId = 'house' | 'pharmacy' | 'store' | 'warehouse' | 'office'
   /** 16단계: 구역의 자동차 정비소, 물류 창고, 초등학교. */
   | 'autoshop' | 'depot' | 'school'
   /** 22단계: 바깥에 서 있던 집 아홉 채와 교회·헛간(homeBuildings.ts). */
-  | 'cottage' | 'patchhouse' | 'twostory' | 'farmhouse' | 'woodhouse' | 'woodcabin' | 'culdesac' | 'suburbhouse' | 'northhouse' | 'church' | 'barn';
+  | 'cottage' | 'patchhouse' | 'twostory' | 'farmhouse' | 'woodhouse' | 'woodcabin' | 'culdesac' | 'suburbhouse' | 'northhouse' | 'church' | 'barn'
+  /** 24단계: 쉘터 집(shelterHome.ts). */
+  | 'shelter';
 /** 문 종류: 보통 문, 열쇠로 여는 문, 근접 무기로 부술 수 있는 잠긴 문, 안에서 막혀 열 수 없는 문. */
 export type DoorKind = 'normal' | 'locked' | 'breakable' | 'barred';
 /** 문 상태: 열림, 닫힘, 잠김, 부서짐(늘 열려 있다). */
@@ -34,7 +36,7 @@ export const WALL = { t: 0.16, h: 2.7, doorH: 2.1 } as const;
  * 벽 한 줄(축에 맞춘 선분)의 구멍. door: 문(그 ID), window: 창(막힌 벽으로 친다), shutter: 내려 둔 셔터(막힌 벽),
  * 아무것도 없으면 아치(뚫린 통로).
  */
-export interface Opening { at: number; w: number; door?: string; window?: WindowLook; shutter?: boolean }
+export interface Opening { at: number; w: number; door?: string; window?: WindowLook; shutter?: boolean; /** 습격 무리가 뜯는 창(24단계): home.windows의 ID. */ breach?: string }
 /** bars(10단계): 쇠창살 벽(유치장). 몸은 막지만 그림은 창살이라 너머가 보인다. */
 export interface WallLine { x0: number; z0: number; x1: number; z1: number; open?: Opening[]; bars?: boolean }
 
@@ -98,10 +100,21 @@ export interface ZombieSpot { room: string; x: number; z: number; chance?: numbe
 /** 장소 안내(16단계, 지역 표에 없는 구역의 건물): 위험도, 얻는 것, 처음 들어설 때 한 줄. 지역(regions.ts)과 같은 뜻이다. */
 export interface PlaceInfo { risk: 1 | 2 | 3 | 4 | 5; riskLabel: string; reward: string; intro: string }
 
+/**
+ * 플레이어의 집(24단계, 쉘터). at: 바깥 집의 가운데(실내와 바깥의 크기가 같아, 안 좌표를 더하면 바깥 자리다). windows: 습격 무리가
+ * 뜯고 들어오는 창(문과 같은 모양의 데이터, 몸은 늘 막는다). bed: 자는 침대와 잘 때 몸이 서는 자리(안 좌표).
+ */
+export interface HomeDef {
+  at: { x: number; z: number };
+  windows: DoorDef[];
+  bed: { x: number; z: number; w: number; d: number; name: string; side: { x: number; z: number } };
+}
+
 export interface BuildingDef {
   id: BuildingId;
   name: string;
   place?: PlaceInfo;
+  home?: HomeDef;
   /** 높은 선반(적재 랙과 뒤질 선반)이 눈과 총알을 막는다(16단계 물류 창고). 없으면 가구는 눈을 가리지 않는다. */
   tallRacks?: boolean;
   /** 실내 원점(세상 좌표)과 크기. */

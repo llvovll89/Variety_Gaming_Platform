@@ -49,7 +49,7 @@ import { zoneAt } from './zones';
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -313,6 +313,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   // 12 → 13(22단계): 들어갈 수 있는 집이 늘었을 뿐이다. 옛 세이브에 없는 건물은 처음 상태로 둔다. 번호를 올리는 까닭은 7 → 8과 같다.
   12: old => ({ ...old, version: 13 }),
+  // 13 → 14(24단계): 쉘터 안에 들어갈 수 있게 됐다. 옛 세이브의 쉘터 안은 처음 상태다. 번호를 올리는 까닭은 7 → 8과 같다.
+  13: old => ({ ...old, version: 14 }),
 };
 
 interface Spot { id: string; items: readonly { item: ItemId; n: number }[] }
@@ -523,7 +525,9 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const indoors = new Indoors(world, horde, data.seed);
   indoors.importState(data.indoor, p);
   indoors.link(exp);
-  if (indoors.active) p.asleep = false;
+  // 건물 안에서는 침대가 있는 쉘터에서만 잔다(24단계).
+  const canSleep = !indoors.active || !!indoors.active.def.home;
+  if (!canSleep) p.asleep = false;
   // 차(11단계): 물체 속에 있으면 밖으로 민다. 타고 있었으면 그 차 가운데에 앉는다(깨어 있다).
   const cars = importVehicles(data.vehicles, data.seed);
   for (const v of cars.list) settle(v, grid, shelter.zombieGrid, world.half);
@@ -533,7 +537,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
   return {
     seed: data.seed, player: p, exp, horde, eq, quick, torch: data.torch ? { ...data.torch } : newTorch(), shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
-    clock: data.time.clock, sleepUntil: indoors.active || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks,
+    clock: data.time.clock, sleepUntil: !canSleep || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks,
   };
 }
 

@@ -458,7 +458,7 @@ function savedRun() {
 test('save v4: quick slots, held gun magazine, durability and ammo come back after a refresh', () => {
   const { data } = savedRun();
   assert.equal(data.version, G.SAVE_VERSION);
-  assert.equal(G.SAVE_VERSION, 13, '22단계: 집·교회·헛간까지 적는 v13');
+  assert.equal(G.SAVE_VERSION, 14, '24단계: 쉘터 안까지 적는 v14');
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
   const back = G.restoreRun(parsed.data, world, grid, nav);

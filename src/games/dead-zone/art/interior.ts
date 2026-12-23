@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { BUILDINGS, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from '../interiors';
+import { windowStand } from '../shelterHome';
 import type { BuildingTextures } from './buildings';
 import { box, mat, PALETTE } from './kit';
 
@@ -163,6 +164,8 @@ export function exteriorSpec(b: BuildingDef) {
 
 export class ExteriorDoors {
   readonly doors = new Map<BuildingId, DoorVisual>();
+  /** 습격 무리에 뜯긴 쉘터 창(24단계): 벽 그림의 판자 앞을 덮는 뚫린 모습. 뜯겼을 때만 보인다. */
+  private readonly torn = new Map<string, T.Object3D>();
 
   constructor(scene: T.Object3D, tx: BuildingTextures) {
     const g = new T.Group();
@@ -173,9 +176,25 @@ export class ExteriorDoors {
       // 바깥에서 보이는 덧붙임: 창고 쪽문의 사슬, 약국 정문의 자물쇠.
       const extra = d.kind === 'breakable' ? chainModel(spec.w, 1) : d.kind === 'locked' ? lockModel(spec.w, 1) : null;
       this.doors.set(b.id, new DoorVisual(g, b.door.x - spec.w / 2, spec.y, b.door.z - 0.08 - spec.inset, 0, 1.45, spec.w, spec.h, look, tx, spec.color, extra));
+      for (const w of b.home?.windows ?? []) {
+        // 벽면은 서는 자리에서 0.9m 안쪽이다. 앞이 +z인 그림을 동쪽 벽이면 돌려 단다.
+        const at = windowStand(b, w), east = w.axis === 'z', hole = new T.Group();
+        hole.position.set(at.x - (east ? 0.9 : 0), 1.6, at.z - (east ? 0 : 0.9));
+        hole.rotation.y = east ? Math.PI / 2 : 0;
+        box(hole, w.w + 0.1, 1.2, 0.03, 0, 0, 0.14, mat(PALETTE.interior), false);
+        const plank = mat(PALETTE.board, { map: tx.wood, tile: [1, 1] });
+        box(hole, 0.5, 0.17, 0.05, -0.42, 0.42, 0.17, plank, false).rotation.z = 0.5;
+        box(hole, 0.42, 0.17, 0.05, 0.46, -0.4, 0.17, plank, false).rotation.z = -0.35;
+        box(hole, 1.1, 0.05, 0.17, 0.2, -1.55, 0.55, plank, false).rotation.y = 0.5;
+        hole.visible = false;
+        g.add(hole);
+        this.torn.set(w.id, hole);
+      }
     }
   }
 
   set(id: BuildingId, state: DoorState) { this.doors.get(id)?.set(state); }
+  /** 쉘터 창이 뜯겼는가(24단계). */
+  setWindow(id: string, broken: boolean) { const t = this.torn.get(id); if (t) t.visible = broken; }
   update(dt: number) { for (const d of this.doors.values()) d.update(dt); }
 }
