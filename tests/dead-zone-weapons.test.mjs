@@ -194,12 +194,12 @@ test('a worn weapon keeps its wear in the bag, on the ground, in the storage and
   assert.deepEqual(bag[2], { item: 'bat', n: 1, dur: 12 });
   const dropped = G.dropFromBag(bag, 2);
   assert.deepEqual(dropped, { item: 'bat', n: 1, dur: 12 });
-  // 같은 자리에 내려놓아도 한 자루짜리는 쌓이지 않는다(내구도가 섞이지 않는다).
+  // 같은 자리에 내려놓아도 한 자루짜리는 쌓이지 않고 따로 놓인다(내구도가 섞이지 않는다).
   const exp = new G.Expedition(G.LOOTABLES, 3);
   const a = exp.dropHere(0, 0, dropped, 'a');
   exp.dropHere(0, 0, { item: 'bat', n: 1 }, 'b');
-  const pile = exp.exportState().drops.find(d => d.id === a.loot.id).items;
-  assert.deepEqual(pile, [{ item: 'bat', n: 1, dur: 12 }, { item: 'bat', n: 1 }]);
+  assert.deepEqual(exp.exportState().drops.map(d => d.items), [[{ item: 'bat', n: 1, dur: 12 }], [{ item: 'bat', n: 1 }]]);
+  assert.equal(exp.drops[0], a.loot);
 });
 
 test('a gun moved to the storage and back keeps its magazine and wear; its quick slot empties while it is away', () => {
@@ -458,7 +458,7 @@ function savedRun() {
 test('save v4: quick slots, held gun magazine, durability and ammo come back after a refresh', () => {
   const { data } = savedRun();
   assert.equal(data.version, G.SAVE_VERSION);
-  assert.equal(G.SAVE_VERSION, 14, '24단계: 쉘터 안까지 적는 v14');
+  assert.equal(G.SAVE_VERSION, 15, '27단계: 주운 바닥 아이템까지 적는 v15');
   const parsed = G.parseSave(JSON.parse(JSON.stringify(data)));
   assert.ok(parsed.ok);
   const back = G.restoreRun(parsed.data, world, grid, nav);

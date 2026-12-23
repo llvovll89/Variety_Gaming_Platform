@@ -239,7 +239,7 @@ test('a dropped item lands on the ground and can be picked up again', () => {
   assert.equal(G.countItem(exp.bag, 'water'), 2);
 });
 
-test('dropping again at the same spot adds to the same pile instead of making new ones', () => {
+test('dropping more of the same thing adds to the same pile; another thing lies next to it', () => {
   const exp = new G.Expedition(G.LOOTABLES, 5, world.half);
   G.addToBag(exp.bag, [{ item: 'planks', n: 10 }, { item: 'cloth', n: 1 }]);
   const p = player();
@@ -252,12 +252,10 @@ test('dropping again at the same spot adds to the same pile instead of making ne
   assert.equal(G.countItem(exp.bag, 'planks'), 0);
   assert.equal(exp.drops.length, 1);
   exp.dropHere(p.x, p.z, G.dropFromBag(exp.bag, slotOf(exp.bag, 'cloth'), 1), '내려놓은 천');
-  assert.equal(exp.drops.length, 1);
-  assert.equal(first.loot.name, '내려놓은 물건');
-  // 모두 주우면 판자 10개와 천이 그대로 돌아온다.
-  exp.begin(p.x, p.z);
-  let ev = null;
-  for (let i = 0; i < 600 && !ev; i++) ev = exp.tick(DT, p.x, p.z, false);
+  assert.equal(exp.drops.length, 2);
+  assert.ok(Math.hypot(exp.drops[0].x - exp.drops[1].x, exp.drops[0].z - exp.drops[1].z) >= 0.4, 'they do not overlap');
+  // 두 번 주우면 판자 10개와 천이 그대로 돌아온다.
+  for (let i = 0; i < 2; i++) { exp.begin(p.x, p.z); assert.equal(exp.tick(DT, p.x, p.z, false).type, 'looted'); }
   assert.equal(G.countItem(exp.bag, 'planks'), 10);
   assert.equal(G.countItem(exp.bag, 'cloth'), 1);
 });

@@ -118,13 +118,7 @@ test('저장한 판을 되살리면 플레이어·가방·장비·생존 수치�
 
 test('뒤진 곳·남은 내용물·잠금·땅의 것·밝힌 지도가 되살아난다', () => {
   const r = playedRun();
-  // 상자 하나는 가방이 차서 남은 것이 있게 만든다.
-  const full = plain[2];
-  const saveBag = r.exp.bag.map(s => s && { ...s });
-  for (let i = 0; i < r.exp.bag.length; i++) r.exp.bag[i] = { item: 'medkit', n: 1 };
-  const ev = loot(r.exp, full);
-  assert.equal(r.exp.status(full.id), ev.left.length ? 'open' : 'empty');
-  saveBag.forEach((s, i) => { r.exp.bag[i] = s; });
+  assert.ok(r.exp.drops.length > 2, '연 상자 둘에서 나온 것이 땅에 있다');
   const back = G.restoreRun(snap(r), world, grid, nav);
   for (const l of G.ALL_LOOTABLES) assert.equal(back.exp.status(l.id), r.exp.status(l.id), `${l.id} 상태`);
   assert.equal(back.exp.searched(), r.exp.searched());
@@ -198,7 +192,7 @@ test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outda
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
   assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안), 10단계: 5 → 6(넓은 월드·지역), 11단계: 6 → 7(차), 17단계: 7 → 8(작업대)');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안), 10단계: 5 → 6(넓은 월드·지역), 11단계: 6 → 7(차), 17단계: 7 → 8(작업대), 27단계: 14 → 15(바닥 아이템)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);

@@ -52,7 +52,7 @@ const NIGHT: Step = {
 const STEPS: readonly Step[] = [
   {
     id: 'search', title: '쓸 만한 것 찾기',
-    hint: coarse => `호박색 표식이 뜬 곳에 다가가 ${coarse ? '손 버튼을 누른다' : 'F를 누른다'}`,
+    hint: coarse => `호박색 표식이 뜬 상자에 다가가 ${coarse ? '손 버튼을 꾹 누른다' : 'F를 꾹 누른다'}`,
     done: s => s.searched >= GOAL_SEARCH, count: s => ({ have: s.searched, need: GOAL_SEARCH }),
   },
   {

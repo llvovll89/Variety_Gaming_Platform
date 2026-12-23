@@ -252,20 +252,6 @@ test('습격: 잡지 않고 두어도 습격 무리는 상한 넘게 쌓이지 �
   assert.equal(shelter.structures.length, 0);
 });
 
-test('다시 짓기: 잔해 위에 떨어진 것이 있으면 짓지 않는다(구조물 속에 갇히지 않게)', () => {
-  const { shelter } = arena();
-  const at = firstSpot(shelter, 'storage');
-  const bag = rich();
-  const s = shelter.place('storage', at.x, at.z, 0, bag, ctxOf()).structure;
-  shelter.damage(s.id, 9999);
-  const drop = { id: 'drop-1', kind: 'drop', name: '감염자가 떨어뜨린 것', x: s.x, z: s.z, w: 0.6, d: 0.6, face: 0, drop: true };
-  const r = shelter.repair(s.id, bag, [], [drop]);
-  assert.equal(r.ok, false);
-  assert.match(r.reason, /가린다/);
-  assert.equal(s.hp, 0);
-  assert.ok(shelter.repair(s.id, bag, [], []).ok, '치우면 짓는다');
-});
-
 test('길찾기: 구조물 칸은 지날 수 있지만 비싸서, 열린 길이 있으면 그리로 간다', () => {
   const { nav, shelter } = arena();
   const c = openField(nav);

@@ -26,6 +26,7 @@ import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt }
 import { castShadows, clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
+import { GroundLayer, type Lying } from './art/items';
 import { LootLayer } from './art/loot';
 import type { LootStatus } from './explore';
 import type { Lootable } from './loot';
@@ -100,6 +101,7 @@ export class DeadZoneScene {
   private height = 0;
   private placed = false;
   private readonly loot: LootLayer;
+  private readonly lying: GroundLayer;
   private readonly zombies: ZombieLayer;
   private readonly fx: FxLayer;
   private readonly structures: StructureLayer;
@@ -261,6 +263,7 @@ export class DeadZoneScene {
     new TrackLayer(this.chunks, DISTRICT_TRACKS, this.surface);
     this.landmarks = new LandmarkLayer(this.outdoor, world.solids, this.surface);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
+    this.lying = new GroundLayer(this.scene, this.surface);
     // 좀비 그림자 거리는 품질 단계가 정한다(mid·low는 24m 밖 좀비의 그림자를 그리지 않는다. 그림자 카메라 범위 밖이라
     // 어차피 거의 그려지지 않는 것을 건너뛴다. 세로 화면 위쪽 끝의 좀비는 그림자 없이 보이다가 24m 안으로 들어오면 생긴다).
     this.zombies = new ZombieLayer(this.scene, this.surface, { shadowRange: this.profile.zombieShadowRange });
@@ -634,15 +637,14 @@ export class DeadZoneScene {
 
   /** 뒤질 곳의 상태(닫힘·열림·비움)와, 지금 손이 닿는 곳(바닥 고리). */
   setLoot(id: string, status: LootStatus) { this.loot.setStatus(id, status); }
-  setLootFocus(id: string | null) { this.loot.setFocus(id); }
-  /** 판 중에 생기는 뒤질 곳(좀비가 떨어뜨린 것). */
-  addLoot(l: Lootable) { this.loot.add(l); }
-  removeLoot(id: string) { this.loot.remove(id); }
+  setLootFocus(id: string | null) { this.loot.setFocus(id); this.lying.setFocus(id); }
+  /** 바닥에 놓인 것(27단계)을 판과 맞춘다. 바뀐 것이 없으면 아무것도 하지 않는다. */
+  syncGround(l: Lying) { this.lying.sync(l, this.focus.x, this.focus.z); }
   /**
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.setInterior(null); this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
+  resetRun() { this.setInterior(null); this.lying.clear(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
 
   /** 차 목록(11단계). 판이 바뀔 때(새 탐험·이어하기) 새 목록을 준다. */
   setVehicles(list: readonly Vehicle[]) { this.carList = list; }
@@ -864,6 +866,7 @@ export class DeadZoneScene {
     }
     this.entrances.update(dt);
     this.loot.update(dt);
+    this.lying.update(dt);
     this.zombies.sync(zombies, dt, this.time, this.focus);
     this.fx.update(dt, this.surface);
     this.structures.update(dt, player.x, player.z, this.camera, building);
@@ -887,6 +890,7 @@ export class DeadZoneScene {
     for (const v of this.views.values()) v.dispose();
     this.zombies.dispose();
     this.fx.dispose();
+    this.lying.dispose();
     this.structures.dispose();
     this.cars?.dispose();
     const textures = new Set<T.Texture>();

@@ -365,6 +365,21 @@ function weapons(grip: T.Object3D, legacy: T.Object3D, carry: T.Object3D, materi
   return { held: { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle, smg, hunter, marksman } as Record<HeldId, T.Group>, optic, pump, tips: { crowbar: tip(crowbar, -0.15, 0.83), bat: tip(bat, -0.54, 0.8), knife: tip(knife, -0.63, 0.32) } };
 }
 
+/**
+ * 바닥에 놓을 장비의 모양(27단계, art/items.ts). 손에 들고 몸에 걸치는 것과 같은 도형을 떼어 온다. 좌표는 매단 자리 기준 그대로라
+ * 쓰는 쪽이 눕히고 가운데로 옮긴다. kind는 눕히는 법을 고르는 데 쓴다.
+ */
+export function looseGear(): { id: string; kind: 'gun' | 'melee' | 'optic' | 'head' | 'vest' | 'pack'; object: T.Object3D }[] {
+  const material = new T.MeshBasicMaterial(), g = () => new T.Group();
+  const w = weapons(g(), g(), g(), material);
+  const guns = new Set<string>(Object.keys(MUZZLE)), list = (kind: 'head' | 'vest' | 'pack', of: Record<string, T.Object3D>) => Object.entries(of).map(([id, object]) => ({ id, kind, object }));
+  return [
+    ...Object.entries(w.held).map(([id, object]) => ({ id, kind: guns.has(id) ? 'gun' as const : 'melee' as const, object })),
+    ...Object.entries(w.optic).map(([id, object]) => ({ id, kind: 'optic' as const, object })),
+    ...list('head', helmets(g(), material)), ...list('vest', vests(g(), material)), ...list('pack', packs(g(), material)).filter(p => p.id !== 'none'),
+  ];
+}
+
 export function makeSurvivor(): Survivor {
   const root = new T.Group();
   root.scale.setScalar(SURVIVOR_SCALE);

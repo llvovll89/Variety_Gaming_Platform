@@ -457,7 +457,7 @@ test('손은 벽·닫힌 문 너머로 닿지 않는다: 잠긴 안방 서랍장
   const horde = new G.Horde(world, grid, nav, 41);
   const ins = new G.Indoors(world, horde, 41);
   const exp = new G.Expedition(G.ALL_LOOTABLES, 41, world.half);
-  ins.link(exp);
+  ins.link(exp, []);
   const p = G.newPlayer(world);
   const it = ins.enter('house', p, 0, []);
   const b = it.def, drawer = b.loot.find(l => l.id === 'house-drawer');
