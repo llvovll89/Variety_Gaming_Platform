@@ -705,7 +705,7 @@ export class DeadZoneScene {
   lightDebug() { return { set: this.rig.current, points: this.rig.levels(), programs: this.renderer.info.programs?.length ?? 0 }; }
   torchDebug() { return { beam: Math.round(this.torch.intensity * 10) / 10, glow: Math.round(this.lantern.intensity * 10) / 10, programs: this.renderer.info.programs?.length ?? 0 }; }
 
-  dress(eq: Equipment) { dressSurvivor(this.survivor, (eq.weapon ?? 'fists') as HeldId | 'fists', !!eq.armor, eq.head, eq.wear.optic); }
+  dress(eq: Equipment) { dressSurvivor(this.survivor, (eq.weapon ?? 'fists') as HeldId | 'fists', { armor: eq.armor, head: eq.head, pack: eq.pack, optic: eq.wear.optic }); }
   /** 근접 무기가 지나간 자국(width: 야구방망이는 넓게, 식칼은 좁게). */
   swingFx(x: number, z: number, dir: number, reach: number, width = 1) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach, width); }
   /**

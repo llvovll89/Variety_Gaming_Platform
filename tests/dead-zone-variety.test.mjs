@@ -121,7 +121,9 @@ test('비명을 들은 가까운 좀비는 소리 난 곳으로 온다', () => {
 const layerOf = () => new G.ZombieLayer(new T.Scene(), () => 0);
 const zombie = (id, kind, over = {}) => Object.assign(G.newZombie(id, kind, 0, 0, { x: 0, z: 0, r: 4 }, () => 0.5), { facing: 0, vx: 0, vz: 0, stride: 0, flash: 0 }, over);
 function shownBox(root) {
-  root.updateWorldMatrix(true, true);
+  // 뼈로 움직이는 메시는 updateMatrixWorld에서만 제 뼈대를 새 자리에 맞춘다.
+  root.updateWorldMatrix(true, false);
+  root.updateMatrixWorld(true);
   const box = new T.Box3();
   root.traverse(o => { if (!o.isMesh || o.geometry.type === 'PlaneGeometry') return; let q = o; while (q) { if (!q.visible) return; q = q.parent; } box.expandByObject(o, true); });
   return box;

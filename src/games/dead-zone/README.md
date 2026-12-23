@@ -107,7 +107,9 @@ IndexedDB에 본 저장과 직전 저장(백업)을 한 트랜잭션으로 쓰�
 | `zones.ts` | HUD 지명, 탐험 업적이 세는 구역 |
 | `scene.ts` | 3D 장면 조립·조명·카메라, 건물이 가리면 반투명 |
 | `art/` | 그림 재료: 팔레트·질감(`kit`·`textures`), 땅(`ground`), 건물(`buildings`), 소품(`props`), 나무·바닥 장식(`scatter`) |
-| `survivor.ts` | 생존자 모델과 걷기 자세 |
+| `survivor.ts` | 생존자 모델(옷·조끼·헬멧·배낭·든 것)과 걷기 자세 |
+| `art/figure.ts` | 사람 모양을 짓는 도구: 단면을 이은 살, 뼈, 꼭짓점 색. 생존자와 좀비가 함께 쓴다 |
+| `art/carBody.ts`·`art/vehicleArt.ts` | 차체(버려진 차와 탈 수 있는 차가 함께 쓴다), 탈 수 있는 차의 바퀴·등·파손·개조 |
 | `items.ts`·`loot.ts` | 아이템 정의, 뒤질 곳과 구역별 보상표 |
 | `explore.ts` | 한 판의 가방·뒤진 곳·뒤지는 중·밝힌 지도 |
 | `minimap.ts`·`panels.tsx` | 미니맵·전체 지도, 가방·지도·쪽지 창 |
@@ -121,7 +123,7 @@ IndexedDB에 본 저장과 직전 저장(백업)을 한 트랜잭션으로 쓰�
 | `save.ts`·`saveStore.ts` | 세이브 스키마·버전·옛 버전 올리기·되살리기, 저장소(IndexedDB·백업·비상 사본·중복 저장 막기) |
 | `resume.ts` | 허브 "이어하기" 라벨 |
 | `zombies.ts`·`horde.ts` | 좀비 종류·상태 기계, 무리·출현·떨어뜨리기 |
-| `art/zombie.ts`·`art/fx.ts` | 좀비 모델과 자세, 피·부채꼴 같은 효과 |
+| `art/zombieShapes.ts`·`art/zombie.ts`·`art/fx.ts` | 좀비 종류별 모양, 자세, 피·부채꼴 같은 효과 |
 | `shelter.ts` | 쉘터 구조물 표·자리 판정·짓기·피해·수리·철거·창고·시설 쓰기·쉘터 단계 |
 | `restock.ts` | 보급 순환: 다시 차는 곳(위험 3 이상의 바깥)과 차는 주. 상태는 `explore.ts`가 가진다 |
 | `herd.ts` | 밤 무리 이동의 계획(시각·길·수)과 길 위의 자리. 세우고 이끄는 것은 `horde.ts`의 `passBy`·`lead` |

@@ -24,7 +24,9 @@ const swingAt = (id, t) => ({ weapon: G.WEAPONS[id], t, dir: 0, struck: false, q
 const world = o => { o.updateMatrixWorld(true); return o.getWorldPosition(new T.Vector3()); };
 /** 보이는 메시만 꼭짓점 하나하나로 잰 경계 상자(땅 y = 0을 뚫는지 본다). skip은 발밑 그림자 같은 판. */
 function shownBox(root, skip = () => false) {
-  root.updateWorldMatrix(true, true);
+  // 뼈로 움직이는 메시는 updateMatrixWorld에서만 제 뼈대를 새 자리에 맞춘다.
+  root.updateWorldMatrix(true, false);
+  root.updateMatrixWorld(true);
   const box = new T.Box3();
   root.traverse(o => { if (!o.isMesh || skip(o)) return; let q = o; while (q) { if (!q.visible) return; q = q.parent; } box.expandByObject(o, true); });
   return box;
@@ -67,7 +69,7 @@ test('swingPhase: 마지막 28% 동안 내려쳐 windup 끝에서 정확히 닿�
 test('생존자 공격: 판정 순간(windup 끝)에 무기가 앞의 목표 높이에 닿아 있고, 그 전에는 들어 올린 채다', () => {
   const s = G.makeSurvivor();
   for (const id of ['crowbar', 'bat', 'knife', 'fists']) {
-    G.dressSurvivor(s, id, false);
+    G.dressSurvivor(s, id);
     const w = G.WEAPONS[id];
     const contact = reachAt(s, id, w.windup);
     const cocked = reachAt(s, id, w.windup * (1 - G.STRIKE_SHARE));
@@ -98,7 +100,7 @@ test('생존자 공격: 판정 순간(windup 끝)에 무기가 앞의 목표 높
 test('연속으로 휘둘러도 판정이 나는 프레임마다 무기는 닿는 자세다', () => {
   for (const id of ['crowbar', 'bat', 'knife', 'fists']) {
     const s = G.makeSurvivor();
-    G.dressSurvivor(s, id, false);
+    G.dressSurvivor(s, id);
     const w = G.WEAPONS[id];
     const contact = reachAt(s, id, w.windup);
     const p = player({ stamina: 100 });
@@ -133,24 +135,28 @@ test('쇠지렛대: 서 있을 때는 다리 옆으로 늘어뜨리고, 갈고�
   assert.ok(bar && bar.geometry.attributes.color, '합친 쇠지렛대 메시');
 });
 
-test('그리기 비용: 생존자는 마디마다 하나로 합쳐 메시 10개 안팎, 재질 몇 개뿐이고 재킷 색 바꾸기와 번쩍임은 그대로다', () => {
+test('그리기 비용: 생존자는 몸 하나에 든 무기와 가방뿐이고(메시 3개), 재킷 색 바꾸기와 번쩍임은 그대로다', () => {
   const s = G.makeSurvivor();
   const visible = [];
   s.root.traverse(o => { if (!o.isMesh || o.geometry.type === 'PlaneGeometry' || o.geometry.type === 'RingGeometry') return; let q = o; while (q) { if (!q.visible) return; q = q.parent; } visible.push(o); });
-  assert.ok(visible.length <= 12, `보이는 메시 ${visible.length}개`);
-  assert.ok(new Set(visible.map(o => o.material)).size <= 3, '재질 3개 이하');
+  assert.ok(visible.length <= 3, `보이는 메시 ${visible.length}개`);
+  assert.ok(new Set(visible.map(o => o.material)).size <= 2, '재질 2개 이하');
   assert.ok(visible.every(o => o.castShadow), '모두 그림자를 드리운다');
   // 키(화면 크기)는 그대로(안 쓴 투구는 빼고 잰다): 비니 꼭대기 1.933m × 1.12.
   s.root.updateMatrixWorld(true);
   const top = visible.reduce((b, o) => b.union(new T.Box3().setFromObject(o)), new T.Box3()).max.y;
   assert.ok(Math.abs(top - 1.933 * G.SURVIVOR_SCALE) < 0.01, `화면 키 ${top.toFixed(3)}m`);
   // 가죽 재킷: 재킷 꼭짓점만 갈색으로, 벗으면 다시 데님.
-  const r = s.gear.jacket[0];
-  const before = [r.attr.getX(r.start), r.attr.getY(r.start), r.attr.getZ(r.start)];
-  G.dressSurvivor(s, 'crowbar', true);
-  assert.notDeepEqual([r.attr.getX(r.start), r.attr.getY(r.start), r.attr.getZ(r.start)], before);
-  G.dressSurvivor(s, 'crowbar', false);
-  assert.deepEqual([r.attr.getX(r.start), r.attr.getY(r.start), r.attr.getZ(r.start)], before);
+  const { geometry, ranges } = s.gear.figure, color = geometry.attributes.color;
+  const read = paint => { const r = ranges.find(q => q.paint === paint); return [color.getX(r.start), color.getY(r.start), color.getZ(r.start)]; };
+  const jacket = read('jacket'), skin = read('skin'), pants = read('pants');
+  G.dressSurvivor(s, 'crowbar', { armor: 'jacket' });
+  assert.notDeepEqual(read('jacket'), jacket);
+  assert.deepEqual([read('skin'), read('pants')], [skin, pants], '살과 바지는 그대로다');
+  G.dressSurvivor(s, 'crowbar', { armor: 'hazmatSuit' });
+  assert.notDeepEqual(read('pants'), pants, '보호복은 바지까지 덮는다');
+  G.dressSurvivor(s, 'crowbar');
+  assert.deepEqual([read('jacket'), read('pants')], [jacket, pants]);
   // 맞으면 모든 재질이 붉게 번쩍인다.
   G.poseSurvivor(s, player({ hurt: G.COMBAT.hurtFlash }), 1 / 60);
   assert.ok(s.materials.every(m => m.emissive.r > 0.3));
@@ -158,7 +164,7 @@ test('그리기 비용: 생존자는 마디마다 하나로 합쳐 메시 10개 
 
 test('총을 겨누면 오른 팔꿈치를 펴서 총구 자리(MUZZLE)가 예전과 같다', () => {
   const s = G.makeSurvivor();
-  G.dressSurvivor(s, 'pistol', false);
+  G.dressSurvivor(s, 'pistol');
   const hold = { gun: 'pistol', kick: 0, reload: -1, draw: 1 };
   for (let i = 0; i < 30; i++) G.poseSurvivor(s, player(), 1 / 60, hold);
   assert.ok(s.fore[1].rotation.x === 0, '오른 팔꿈치를 곧게 편다');
@@ -348,7 +354,7 @@ test('쓰러지는 동안에도 좀비 팔다리는 땅을 뚫지 않는다(무�
 test('탈진해 숙여도 늘어뜨린 근접 무기 끝은 땅을 뚫지 않는다', () => {
   for (const id of ['crowbar', 'wrench', 'bat', 'knife', 'axe', 'baton']) {
     const s = G.makeSurvivor();
-    G.dressSurvivor(s, id, false);
+    G.dressSurvivor(s, id);
     for (let i = 0; i < 120; i++) G.poseSurvivor(s, player({ winded: true }), 1 / 30);
     assert.ok(s.pant > 0.9, '숨이 차 숙였다');
     const low = shownBox(s.gear.held[id]).min.y;
@@ -358,7 +364,7 @@ test('탈진해 숙여도 늘어뜨린 근접 무기 끝은 땅을 뚫지 않는
 
 test('총을 겨눈 채 맞거나 서서 숨 쉬어도 총은 총구 자리(MUZZLE)에서 거의 벗어나지 않는다', () => {
   const s = G.makeSurvivor();
-  G.dressSurvivor(s, 'pistol', false);
+  G.dressSurvivor(s, 'pistol');
   const hold = { gun: 'pistol', kick: 0, reload: -1, draw: 1 };
   const muzzle = new T.Object3D(); muzzle.position.set(0, -0.86, 0.07); s.gear.held.pistol.add(muzzle);
   const p = player();

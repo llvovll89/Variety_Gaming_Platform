@@ -175,13 +175,13 @@ test('얻는 곳: 새 총·조준경·투구·책가방은 정해진 자리에 �
 
 test('겉모습: 쓴 투구 하나와 단 조준경 하나만 보이고, 총이 아니면 조준경은 감춘다', () => {
   const s = G.makeSurvivor(), on = o => Object.entries(o).filter(([, g]) => g.visible).map(([k]) => k);
-  G.dressSurvivor(s, 'hunter', false, 'combatHelmet', 'scope4');
+  G.dressSurvivor(s, 'hunter', { head: 'combatHelmet', optic: 'scope4' });
   assert.deepEqual([on(s.gear.held), on(s.gear.head), on(s.gear.optic)], [['hunter'], ['combatHelmet'], ['scope4']]);
-  G.dressSurvivor(s, 'crowbar', true, null, 'scope4');
+  G.dressSurvivor(s, 'crowbar', { armor: 'jacket', optic: 'scope4' });
   assert.deepEqual([on(s.gear.head), on(s.gear.optic)], [[], []]);
   const p = { ...G.newPlayer(world) };
   for (const id of NEW_GUNS) {
-    G.dressSurvivor(s, id, false, 'bikeHelmet', 'reflex');
+    G.dressSurvivor(s, id, { head: 'bikeHelmet', optic: 'reflex' });
     for (let i = 0; i < 20; i++) G.poseSurvivor(s, p, 1 / 60, { gun: id, kick: 0.5, reload: -1, draw: 1 });
     assert.ok(Number.isFinite(s.body.position.y));
   }
