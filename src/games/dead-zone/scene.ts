@@ -5,7 +5,7 @@ import type { Player } from './engine';
 import type { GunId } from './guns';
 import type { ShotTrace } from './horde';
 import type { Equipment } from './inventory';
-import { dressSurvivor, makeSurvivor, MUZZLE, poseSurvivor, type HeldId, type HoldPose, type Survivor } from './survivor';
+import { dressSurvivor, makeSurvivor, MUZZLE, SUPPRESSOR_LENGTH, poseSurvivor, type HeldId, type HoldPose, type Survivor } from './survivor';
 import { BED, type Solid, type World } from './world';
 import type { Roof } from './regionWorld';
 import { Chunks } from './art/chunks';
@@ -722,18 +722,18 @@ export class DeadZoneScene {
   lightDebug() { return { set: this.rig.current, points: this.rig.levels(), programs: this.renderer.info.programs?.length ?? 0 }; }
   torchDebug() { return { beam: Math.round(this.torch.intensity * 10) / 10, glow: Math.round(this.lantern.intensity * 10) / 10, programs: this.renderer.info.programs?.length ?? 0 }; }
 
-  dress(eq: Equipment) { dressSurvivor(this.survivor, (eq.weapon ?? 'fists') as HeldId | 'fists', { armor: eq.armor, head: eq.head, pack: eq.pack, optic: eq.wear.optic }); }
+  dress(eq: Equipment) { dressSurvivor(this.survivor, (eq.weapon ?? 'fists') as HeldId | 'fists', { armor: eq.armor, head: eq.head, pack: eq.pack, optic: eq.wear.optic, muzzle: eq.wear.muzzle, magazine: eq.wear.magazine, grip: eq.wear.grip }); }
   /** 근접 무기가 지나간 자국(width: 야구방망이는 넓게, 식칼은 좁게). */
   swingFx(x: number, z: number, dir: number, reach: number, width = 1) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach, width); }
   /**
    * 총을 쐈다(8단계): 총구 불꽃, 탄피, 알마다 탄도. 꿰뚫지 못하고 벽에 닿은 알은 그 자리에 불티가 튄다.
-   * perch는 감시탑 위 높이(총구도 그만큼 높다).
+   * perch는 감시탑 위 높이(총구도 그만큼 높다). quiet: 소음기를 달아 불꽃이 작다(30단계).
    */
-  shotFx(px: number, pz: number, perch: number, gun: GunId, traces: readonly ShotTrace[], dir: number) {
-    const mz = MUZZLE[gun], fx = Math.sin(dir), fz = Math.cos(dir), rx = Math.cos(dir), rz = -Math.sin(dir);
+  shotFx(px: number, pz: number, perch: number, gun: GunId, traces: readonly ShotTrace[], dir: number, quiet = false) {
+    const mz = quiet ? { ...MUZZLE[gun], ahead: MUZZLE[gun].ahead + SUPPRESSOR_LENGTH } : MUZZLE[gun], fx = Math.sin(dir), fz = Math.cos(dir), rx = Math.cos(dir), rz = -Math.sin(dir);
     const base = this.surface(px, pz) + perch;
     const x = px + fx * mz.ahead - rx * mz.side, z = pz + fz * mz.ahead - rz * mz.side, y = base + mz.height;
-    this.fx.muzzle(x, y, z, dir, FLASH[gun]);
+    this.fx.muzzle(x, y, z, dir, FLASH[gun] * (quiet ? 0.3 : 1));
     // 산탄총은 펌프를 당길 때 탄피가 나오지만, 쏜 순간에 함께 튕겨 손맛을 맞춘다.
     this.fx.eject(px + fx * 0.45 - rx * 0.05, y - 0.05, pz + fz * 0.45 - rz * 0.05, dir, gun === 'shotgun');
     for (const t of traces) {

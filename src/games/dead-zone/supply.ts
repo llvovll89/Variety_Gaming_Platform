@@ -72,6 +72,8 @@ const ARMS: readonly (readonly [ItemId, ItemId, readonly [number, number], numbe
 ];
 const GEAR: Weighted = [['combatVest', 4], ['combatHelmet', 4], ['hikingPack', 2], ['militaryPack', 1]];
 const SIGHT: Weighted = [['scope4', 3], ['reflexSight', 2]];
+/** 조준경과 따로 하나 더 드는 부착물(30단계). 상자에 드는 총 모두에 맞는다. */
+const PART: Weighted = [['suppressor', 3], ['extMag', 2], ['foregrip', 2]];
 
 function pick<T extends readonly unknown[]>(list: readonly T[], weight: (t: T) => number, rand: () => number): T {
   let r = rand() * list.reduce((n, t) => n + weight(t), 0);
@@ -79,13 +81,13 @@ function pick<T extends readonly unknown[]>(list: readonly T[], weight: (t: T) =
   return list[list.length - 1];
 }
 
-/** 상자에 든 것: 총과 넉넉한 탄, 방어 장비 하나, 조준경, 구급상자, 비상식량. */
+/** 상자에 든 것: 총과 넉넉한 탄, 방어 장비 하나, 조준경, 구급상자, 비상식량, 부착물 하나. */
 export function supplyItems(seed: number, day: number): Stack[] {
   const rand = randOf(seed, day, 0x10a7), [gun, ammo, [lo, hi]] = pick(ARMS, a => a[3], rand);
   return [
     { item: gun, n: 1 }, { item: ammo, n: lo + Math.floor(rand() * (hi - lo + 1)) },
     { item: pick(GEAR, g => g[1], rand)[0], n: 1 }, { item: pick(SIGHT, g => g[1], rand)[0], n: 1 },
-    { item: 'medkit', n: 1 }, { item: 'ration', n: 2 },
+    { item: 'medkit', n: 1 }, { item: 'ration', n: 2 }, { item: pick(PART, g => g[1], rand)[0], n: 1 },
   ];
 }
 

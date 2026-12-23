@@ -76,8 +76,8 @@ export interface Target { loot: Lootable; action: Action; dist: number; yields?:
 export type SearchEvent =
   /** 상자를 열었다: 든 것이 발밑에 나왔다(27단계). items는 나온 것. */
   | { type: 'opened'; loot: Lootable; items: Stack[]; unlocked: boolean }
-  /** 바닥의 것을 주웠다. */
-  | { type: 'looted'; loot: Lootable; added: Stack[]; left: Stack[] }
+  /** 바닥의 것을 주웠다. mounted는 가방을 거치지 않고 든 총에 바로 단 것(30단계). */
+  | { type: 'looted'; loot: Lootable; added: Stack[]; left: Stack[]; mounted: ItemId[] }
   | { type: 'read'; loot: Lootable }
   | { type: 'cancelled'; loot: Lootable };
 
@@ -169,6 +169,9 @@ export class Expedition {
   /** (ax, az)에서 (bx, bz)에 물건을 놓을 수 있는가: 벽·가구 속이나 그 너머가 아니다. 없으면 어디든 놓는다. */
   clear: ((ax: number, az: number, bx: number, bz: number) => boolean) | null = null;
 
+  /** 주운 것을 가방에 넣지 않고 든 총에 바로 다는 길(30단계, 화면이 붙인다). 없으면 모두 가방으로 간다. */
+  mount: { can: (item: ItemId) => boolean; put: (item: ItemId) => boolean } | null = null;
+
   constructor(readonly lootables: readonly Lootable[] = LOOTABLES, readonly seed = 1, half = 50) {
     this.bag = newBag();
     for (const l of lootables) this.containers.set(l.id, { status: 'closed', items: null, unlocked: !l.locked });
@@ -212,7 +215,7 @@ export class Expedition {
       const near = boxDistance(px, pz, l);
       if (near > INTERACT.reach || (this.reach && !this.reach(px, pz, l))) continue;
       const h = this.hover, aimed = !!l.drop && !!h && Math.hypot(h.x - l.x, h.z - l.z) < 0.3, dist = aimed ? -1 : near;
-      if ((l.own && !aimed) || (l.drop && !fits(this.bag, this.containers.get(l.id)!.items ?? []))) {
+      if ((l.own && !aimed) || (l.drop && !this.takes(this.containers.get(l.id)!.items ?? []))) {
         if (dist < lateDist) { late = { loot: l, action: this.actionFor(l), dist: Infinity, yields: true }; lateDist = dist; }
         continue;
       }
@@ -300,11 +303,17 @@ export class Expedition {
     return s.loot.drop ? this.pick(s.loot) : this.finish(s.loot, px, pz);
   }
 
-  /** 바닥의 것을 가방에 담는다. 가방이 차서 남은 것은 그 자리에 둔다. */
+  /** 이 묶음에서 하나라도 주울 수 있는가: 가방에 들어가거나 든 총에 바로 달린다. */
+  takes(stacks: readonly Stack[]): boolean {
+    return fits(this.bag, stacks) || stacks.some(s => !!this.mount?.can(s.item));
+  }
+
+  /** 바닥의 것을 줍는다. 든 총에 맞는 부착물은 바로 달고 나머지는 가방에 담는다. 가방이 차서 남은 것은 그 자리에 둔다. */
   private pick(l: Lootable): SearchEvent {
     const c = this.containers.get(l.id)!;
-    const { added, left } = addToBag(this.bag, c.items ?? []);
-    if (added.length) {
+    const mounted: ItemId[] = [], rest = (c.items ?? []).filter(s => !(s.n === 1 && this.mount?.put(s.item) && mounted.push(s.item)));
+    const { added, left } = addToBag(this.bag, rest);
+    if (added.length || mounted.length) {
       this.version++;
       const g = this.ground.indexOf(l);
       if (!left.length || g >= 0) {
@@ -314,7 +323,7 @@ export class Expedition {
         if (left.length) this.addDrop(l.x, l.z, left, l.name);
       } else { c.items = left; c.status = 'open'; }
     }
-    return { type: 'looted', loot: l, added, left };
+    return { type: 'looted', loot: l, added, left, mounted };
   }
 
   /** 상자를 열거나 쪽지를 읽는다. 상자에 든 것은 가방에 바로 담지 않고 발밑에 하나씩 꺼내 놓는다(27단계). */

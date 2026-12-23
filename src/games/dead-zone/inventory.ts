@@ -1,7 +1,7 @@
 import { INTERACT, PLAYER, WEAPON_REPAIR } from './config';
 import type { Player } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
-import { GUNS, OPTICS, type GunSpec, type OpticId } from './guns';
+import { fitsGun, fitted, GUNS, OPTICS, PART_EFFECT, PART_SLOTS, PARTS, type GunSpec, type PartId, type PartSlot } from './guns';
 import { itemInfo, ITEMS, wearOf, type EquipSlot, type ItemId, type ItemUse, type Stack, type Wear } from './items';
 import { staminaCap } from './survival';
 import { WEAPONS, type Weapon } from './weapons';
@@ -16,7 +16,7 @@ import { WEAPONS, type Weapon } from './weapons';
 
 /**
  * 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. pack은 멘 배낭(20단계: 가방 칸이 는다). head는 쓴 투구(21단계). wear는 든 무기 한 자루의 상태(8단계: 내구도·
- * 탄창의 탄, 21단계: 단 조준경). 무기를 바꾸면 가방 칸과 함께 맞바꾼다.
+ * 탄창의 탄, 21단계: 단 조준경, 30단계: 그 밖의 부착물). 무기를 바꾸면 가방 칸과 함께 맞바꾼다.
  */
 export interface Equipment { weapon: ItemId | null; head: ItemId | null; armor: ItemId | null; pack: ItemId | null; wear: Wear }
 
@@ -43,10 +43,10 @@ export function weaponOf(eq: Equipment): Weapon {
   return id ? WEAPONS[id] : WEAPONS.fists;
 }
 
-/** 지금 든 총. 총이 아니면 null. */
+/** 지금 든 총(부착물을 단 수치, 30단계). 총이 아니면 null. */
 export function gunOf(eq: Equipment): GunSpec | null {
   const id = eq.weapon ? itemInfo(eq.weapon).equip?.gun : undefined;
-  return id ? GUNS[id] : null;
+  return id ? fitted(GUNS[id], eq.wear) : null;
 }
 
 /** 무기 아이템의 새것 내구도(근접 무기·총). 닳지 않는 것은 0. */
@@ -138,33 +138,62 @@ export function armorOf(eq: Equipment): number {
   return Math.round((1 - (1 - of(eq.armor)) * (1 - of(eq.head))) * 1000) / 1000;
 }
 
-/** 조준경의 아이템(21단계). */
-export function opticItem(id: OpticId): ItemId {
-  return (Object.keys(ITEMS) as ItemId[]).find(k => itemInfo(k).optic === id)!;
+/** 그 부착물의 아이템. */
+export function partItem(id: PartId): ItemId {
+  return (Object.keys(ITEMS) as ItemId[]).find(k => itemInfo(k).part === id)!;
 }
 
-export type OpticResult = 'attached' | 'swapped' | 'notOptic' | 'noGun' | 'notFit' | 'same';
+/** 그 총에 단 부착물의 아이템들. */
+export function partsOf(w: Wear): ItemId[] {
+  return PART_SLOTS.flatMap(k => (w[k] ? [partItem(w[k])] : []));
+}
 
-/** 가방 칸의 조준경을 지금 든 총에 단다(21단계). 달려 있던 것은 그 칸으로 돌아온다. */
-export function attachOptic(bag: Bag, eq: Equipment, slot: number): OpticResult {
-  const s = bag[slot], optic = s ? itemInfo(s.item).optic : undefined;
-  if (!optic) return 'notOptic';
+const setPart = (w: Wear, id: PartId) => { Object.assign(w, { [PARTS[id].slot]: id }); };
+
+export type PartResult = 'attached' | 'swapped' | 'notPart' | 'noGun' | 'notFit' | 'same';
+
+/** 가방 칸의 부착물을 지금 든 총에 단다(조준경 21단계, 그 밖 30단계). 달려 있던 것은 그 칸으로 돌아온다. */
+export function attachPart(bag: Bag, eq: Equipment, slot: number): PartResult {
+  const s = bag[slot], part = s ? itemInfo(s.item).part : undefined;
+  if (!part) return 'notPart';
   const g = gunOf(eq);
   if (!g) return 'noGun';
-  if (!g.optics.includes(optic)) return 'notFit';
-  const prev = eq.wear.optic;
-  if (prev === optic) return 'same';
-  eq.wear.optic = optic;
-  bag[slot] = prev ? { item: opticItem(prev), n: 1 } : null;
+  if (!fitsGun(g, part)) return 'notFit';
+  const prev = eq.wear[PARTS[part].slot];
+  if (prev === part) return 'same';
+  setPart(eq.wear, part);
+  bag[slot] = prev ? { item: partItem(prev), n: 1 } : null;
   return prev ? 'swapped' : 'attached';
 }
 
-/** 든 총에서 조준경을 떼어 가방에 넣는다. 자리가 없으면 떼지 않는다. */
-export function detachOptic(bag: Bag, eq: Equipment): 'detached' | 'empty' | 'bagFull' {
-  const optic = eq.wear.optic;
-  if (!optic) return 'empty';
-  if (addToBag(bag, [{ item: opticItem(optic), n: 1 }]).left.length) return 'bagFull';
-  delete eq.wear.optic;
+/** 부착물(item)을 든 총의 빈자리에 바로 달 수 있는가(30단계). */
+export function canMount(eq: Equipment, item: ItemId): boolean {
+  const part = itemInfo(item).part, g = gunOf(eq);
+  return !!part && !!g && fitsGun(g, part) && !eq.wear[PARTS[part].slot];
+}
+
+/** 막 주운 부착물을 든 총의 빈자리에 바로 단다. 가방을 거치지 않아 가방이 꽉 차도 달린다. 달 수 없으면 false. */
+export function autoAttach(eq: Equipment, item: ItemId): boolean {
+  if (!canMount(eq, item)) return false;
+  setPart(eq.wear, itemInfo(item).part!);
+  return true;
+}
+
+/**
+ * 든 총에서 which 자리의 부착물을 떼어 가방에 넣는다. 대용량 탄창을 떼면 넘치는 탄도 함께 가방으로 돌아온다. 자리가 모자라면
+ * 아무것도 떼지 않는다.
+ */
+export function detachPart(bag: Bag, eq: Equipment, which: PartSlot): 'detached' | 'empty' | 'bagFull' {
+  const part = eq.wear[which];
+  if (!part) return 'empty';
+  const rest = { ...eq.wear };
+  delete rest[which];
+  const g = GUNS[itemInfo(eq.weapon!).equip!.gun!], extra = Math.max(0, (rest.mag ?? 0) - fitted(g, rest).mag);
+  const next = bag.map(s => (s ? { ...s } : null));
+  if (addToBag(next, [{ item: partItem(part), n: 1 }, ...(extra ? [{ item: g.ammo, n: extra }] : [])]).left.length) return 'bagFull';
+  next.forEach((s, i) => { bag[i] = s; });
+  if (extra) rest.mag = (rest.mag ?? 0) - extra;
+  eq.wear = rest;
   return 'detached';
 }
 
@@ -179,7 +208,7 @@ export type UseCheck = { ok: true } | { ok: false; reason: string };
 /** 아이템을 지금 쓸 수 있는가: 쓰는 물건이어야 하고, 채울 것이 하나라도 남아 있어야 한다. */
 export function canUse(p: Player, item: ItemId): UseCheck {
   const use = itemInfo(item).use;
-  if (!use) return { ok: false, reason: itemInfo(item).equip ? '장착하는 물건이다' : itemInfo(item).optic ? '총에 다는 물건이다' : '쓸 수 없는 물건이다' };
+  if (!use) return { ok: false, reason: itemInfo(item).equip ? '장착하는 물건이다' : itemInfo(item).part ? '총에 다는 물건이다' : '쓸 수 없는 물건이다' };
   if (p.dead) return { ok: false, reason: '쓰러졌다' };
   if (helps(p, use)) return { ok: true };
   if (use.health) return { ok: false, reason: '체력이 가득하다' };
@@ -347,9 +376,13 @@ export function effectText(item: ItemId): string {
     return `총 · 피해 ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · 거리 ${g.range}m · 탄창 ${g.mag}발 · ${itemInfo(g.ammo).name}${g.auto ? ' · 이어 쏘기' : ''}${g.pierce > 1 ? ` · ${g.pierce}마리 관통` : ''}`;
   }
   if (info.ammoFor) return `${Object.values(GUNS).filter(g => g.ammo === item).map(g => g.name).join('·')}에 넣는 탄`;
-  if (info.optic) {
-    const o = OPTICS[info.optic];
-    return `조준경 · 조준할 때 흩어짐 -${Math.round((1 - o.spread) * 100)}% · 사거리 +${Math.round((o.range - 1) * 100)}% · ${Object.values(GUNS).filter(g => (g.optics as readonly OpticId[]).includes(info.optic!)).map(g => g.name).join('·')}`;
+  if (info.part) {
+    const part = info.part, guns = Object.values(GUNS).filter(g => fitsGun(g, part)).map(g => g.name).join('·'), pct = (k: number) => Math.round(Math.abs(1 - k) * 100);
+    if (part === 'suppressor') return `총구 · 총소리 반경 절반 아래 · 사거리 -${pct(PART_EFFECT.suppressor.range)}% · ${guns}`;
+    if (part === 'extMag') return `탄창 · ${Object.values(GUNS).flatMap(g => ('bigMag' in g ? [`${g.name} ${g.mag}→${g.bigMag}발`] : [])).join(' · ')}`;
+    if (part === 'foregrip') return `손잡이 · 흩어짐 -${pct(PART_EFFECT.foregrip.spread)}% · 반동 -${pct(PART_EFFECT.foregrip.recoil)}% · ${guns}`;
+    const o = OPTICS[part];
+    return `조준경 · 조준할 때 흩어짐 -${pct(o.spread)}% · 사거리 +${pct(o.range)}% · ${guns}`;
   }
   if (info.equip?.slots) return `배낭 · 가방 +${info.equip.slots}칸`;
   if (info.equip?.armor) return `${info.equip.slot === 'head' ? '투구' : '방어구'} · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;

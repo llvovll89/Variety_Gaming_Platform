@@ -105,19 +105,19 @@ test('조준하는 동안은 느리게 걷고 달리지 못한다', () => {
 test('조준경 달기·떼기: 맞는 총에만, 바꾸면 달려 있던 것이 돌아오고, 총과 함께 다닌다', () => {
   const eq = G.newEquipment(), bag = G.newBag(4);
   bag[0] = { item: 'scope4', n: 1 };
-  assert.equal(G.attachOptic(bag, eq, 0), 'noGun');
-  assert.equal(G.attachOptic(bag, eq, 1), 'notOptic');
+  assert.equal(G.attachPart(bag, eq, 0), 'noGun');
+  assert.equal(G.attachPart(bag, eq, 1), 'notPart');
   eq.weapon = 'pistol'; eq.wear = { mag: 3, dur: 50 };
-  assert.equal(G.attachOptic(bag, eq, 0), 'notFit');
+  assert.equal(G.attachPart(bag, eq, 0), 'notFit');
   assert.deepEqual([bag[0].item, eq.wear], ['scope4', { mag: 3, dur: 50 }]);
   eq.weapon = 'hunter';
-  assert.equal(G.attachOptic(bag, eq, 0), 'attached');
+  assert.equal(G.attachPart(bag, eq, 0), 'attached');
   assert.deepEqual([bag[0], eq.wear.optic], [null, 'scope4']);
   bag[1] = { item: 'reflexSight', n: 1 };
-  assert.equal(G.attachOptic(bag, eq, 1), 'swapped');
+  assert.equal(G.attachPart(bag, eq, 1), 'swapped');
   assert.deepEqual([bag[1].item, eq.wear.optic], ['scope4', 'reflex']);
   bag[2] = { item: 'reflexSight', n: 1 };
-  assert.equal(G.attachOptic(bag, eq, 2), 'same');
+  assert.equal(G.attachPart(bag, eq, 2), 'same');
   // 총을 가방에 넣었다 다시 들어도, 내려놓았다 주워도, 고쳐도 달려 있다.
   assert.equal(G.unequip(bag, eq, 'weapon'), 'unequipped');
   const at = bag.findIndex(s => s?.item === 'hunter');
@@ -133,10 +133,10 @@ test('조준경 달기·떼기: 맞는 총에만, 바꾸면 달려 있던 것이
   // 떼기: 자리가 없으면 그대로.
   const full = [{ item: 'medkit', n: 1 }];
   full[0].n = G.ITEMS.medkit.stack;
-  assert.equal(G.detachOptic(full, eq), 'bagFull');
+  assert.equal(G.detachPart(full, eq, 'optic'), 'bagFull');
   assert.equal(eq.wear.optic, 'reflex');
-  assert.equal(G.detachOptic(other, eq), 'detached');
-  assert.equal(G.detachOptic(other, eq), 'empty');
+  assert.equal(G.detachPart(other, eq, 'optic'), 'detached');
+  assert.equal(G.detachPart(other, eq, 'optic'), 'empty');
   assert.equal(G.canQuick('scope4'), false);
 });
 
@@ -176,9 +176,9 @@ test('얻는 곳: 새 총·조준경·투구·책가방은 정해진 자리에 �
 test('겉모습: 쓴 투구 하나와 단 조준경 하나만 보이고, 총이 아니면 조준경은 감춘다', () => {
   const s = G.makeSurvivor(), on = o => Object.entries(o).filter(([, g]) => g.visible).map(([k]) => k);
   G.dressSurvivor(s, 'hunter', { head: 'combatHelmet', optic: 'scope4' });
-  assert.deepEqual([on(s.gear.held), on(s.gear.head), on(s.gear.optic)], [['hunter'], ['combatHelmet'], ['scope4']]);
+  assert.deepEqual([on(s.gear.held), on(s.gear.head), on(s.gear.part)], [['hunter'], ['combatHelmet'], ['scope4']]);
   G.dressSurvivor(s, 'crowbar', { armor: 'jacket', optic: 'scope4' });
-  assert.deepEqual([on(s.gear.head), on(s.gear.optic)], [[], []]);
+  assert.deepEqual([on(s.gear.head), on(s.gear.part)], [[], []]);
   const p = { ...G.newPlayer(world) };
   for (const id of NEW_GUNS) {
     G.dressSurvivor(s, id, { head: 'bikeHelmet', optic: 'reflex' });

@@ -12,6 +12,9 @@ export const SHOT_FEEL: Record<GunId, { shake: number; buzz: number }> = {
   smg: { shake: 0.035, buzz: 8 }, hunter: { shake: 0.18, buzz: 32 }, marksman: { shake: 0.11, buzz: 20 },
 };
 
+/** 소음기를 단 총소리의 빠르기(30단계): 권총·기관단총은 가볍게, 지정사수 소총은 묵직하게. */
+export const QUIET_RATE: Partial<Record<GunId, number>> = { pistol: 1.15, smg: 1.3, rifle: 1, marksman: 0.8 };
+
 /** 맞힌 순간: 세상을 멈추는 시간(초), 흔들림, 진동(ms). */
 export interface HitFeel { stop: number; shake: number; buzz: number }
 

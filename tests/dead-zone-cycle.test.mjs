@@ -120,7 +120,7 @@ test('귀한 것은 위험 3 미만의 표에 새로 들어가지 않는다(예�
   }
   assert.deepEqual(low, legacy);
   const rares = t => G.TABLES[t].entries.filter(e => G.ITEMS[e.item].rarity === 'rare').map(e => e.item).sort();
-  assert.deepEqual([rares('restock3'), rares('restock4'), rares('restock5')], [[], ['medkit'], ['ammo556', 'combatHelmet', 'medkit', 'militaryPack', 'scope4']]);
+  assert.deepEqual([rares('restock3'), rares('restock4'), rares('restock5')], [[], ['medkit'], ['ammo556', 'combatHelmet', 'medkit', 'militaryPack', 'scope4', 'suppressor']]);
 });
 
 const fill = (bag, n) => { for (let i = 0; i < n; i++) bag[i] = { item: 'medkit', n: 1 }; };
