@@ -2,10 +2,11 @@ import type { ItemId } from './items';
 import { LOOTABLES, type Lootable } from './loot';
 import { REGION_DEFS } from './regionBuildings';
 import { DISTRICT_DEFS } from './districtBuildings';
+import { HOME_DEFS } from './homeBuildings';
 import { REGION_LOOTABLES } from './regionWorld';
 import { DISTRICT_LOOTABLES } from './districtWorld';
 import type { Solid } from './world';
-import { EAST, F, L, memo, NORTH, origin, SOUTH, WALL, WEST, type BuildingDef, type BuildingId, type DoorDef, type PlaceInfo, type RoomDef, type WallLine } from './interiorKit';
+import { EAST, F, HOUSE_DOOR_INSET, L, memo, NORTH, origin, SOUTH, WALL, WEST, type BuildingDef, type BuildingId, type DoorDef, type PlaceInfo, type RoomDef, type WallLine } from './interiorKit';
 
 export { WALL } from './interiorKit';
 export type { BuildingDef, BuildingId, DoorDef, DoorKind, DoorState, FloorKind, FurnDef, FurnKind, Lamp, Opening, PlaceInfo, RoomDef, WallLine, WindowLook, ZombieSpot } from './interiorKit';
@@ -16,7 +17,7 @@ export type { BuildingDef, BuildingId, DoorDef, DoorKind, DoorState, FloorKind, 
  * 실내는 바깥 맵과 겹치지 않는 먼 자리(x 600 둘레)에 건물마다 따로 놓는다. 그래서 뒤지기(explore.ts)·좀비
  * (horde.ts)·충돌(engine.ts)·길찾기(nav.ts)를 그대로 쓰고, 화면은 들어간 건물 하나만 짓는다(카메라가 닿는 거리
  * 220m보다 멀어 바깥에서는 보이지 않는다). 모양·짓는 도구는 interiorKit.ts, 10단계 새 지역의 일곱 채는
- * regionBuildings.ts, 16단계 구역의 세 채는 districtBuildings.ts에 있다(같은 모양으로 여기 목록 끝에 더한다).
+ * regionBuildings.ts, 16단계 구역의 세 채는 districtBuildings.ts, 22단계 집·교회·헛간은 homeBuildings.ts에 있다(같은 모양으로 여기 목록 끝에 더한다).
  */
 
 const TOWN_DEFS: BuildingDef[] = [
@@ -25,7 +26,7 @@ const TOWN_DEFS: BuildingDef[] = [
     id: 'house', name: '단층 주택', ...origin(0), w: 10, d: 8,
     door: { x: 18, z: 24.02, stand: { x: 18, z: 25.05 } }, entry: { x: 0, z: 3.15 },
     mood: { lamp: '#ffcf8a', window: '#dfe6d8', dark: 0.55 }, echo: 1, leak: 0.55,
-    art: { exterior: { y: 0.45, w: 1.0, h: 2.1, color: '#5a3a2c' }, papers: 7, debris: 4, litter: ['can', 'debris'] },
+    art: { exterior: { y: 0.45, w: 1.0, h: 2.1, color: '#5a3a2c', inset: HOUSE_DOOR_INSET }, papers: 7, debris: 4, litter: ['can', 'debris'] },
     rooms: [
       { id: 'entry', name: '현관', rects: [[-1.2, 2.7, 1.2, 4]], floor: 'tile', paint: '#a8a08c', zone: true },
       { id: 'bed', name: '안방', rects: [[-5, -4, -0.5, 0]], floor: 'wood', paint: '#8f9a92', lamps: [{ x: -2.75, z: -2, kind: 'bulb' }] },
@@ -250,8 +251,8 @@ function placed(b: BuildingDef): Lootable[] {
   return b.loot.map(l => ({ ...l, x: b.ox + l.x, z: b.oz + l.z }));
 }
 
-/** 들어갈 수 있는 건물: 동네 다섯 채와 새 지역 일곱 채(10단계). 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
-export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS, ...DISTRICT_DEFS].map(b => ({ ...b, loot: placed(b) }));
+/** 들어갈 수 있는 건물: 동네 다섯 채, 새 지역 일곱 채(10단계), 구역 세 채(16단계), 집과 교회·헛간 열한 채(22단계). 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
+export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS, ...DISTRICT_DEFS, ...HOME_DEFS].map(b => ({ ...b, loot: placed(b) }));
 /** 장소 안내가 있는 건물(16단계): 지도 옆 목록에 위험도와 얻는 것을 함께 보인다. */
 export const PLACES = BUILDINGS.filter((b): b is BuildingDef & { place: PlaceInfo } => !!b.place);
 export const BUILDING_IDS = BUILDINGS.map(b => b.id) as readonly BuildingId[];

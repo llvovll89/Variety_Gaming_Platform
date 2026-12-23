@@ -289,7 +289,8 @@ export class Interior implements StructureHost {
     const stand = this.def.door.stand, d = this.entrance;
     for (const z of [...outdoor.zombies]) {
       if (z.state === 'dead' || z.raider) continue;
-      const near = Math.hypot(z.x - stand.x, z.z - stand.z) <= INDOOR.doorNear;
+      // 담 너머는 문 앞이 아니다(벽돌집은 문 앞 바로 남쪽이 담이다). 돌아와야 두드린다.
+      const near = Math.hypot(z.x - stand.x, z.z - stand.z) <= INDOOR.doorNear && !crossesSolid(z.x, z.z, stand.x, stand.z, outdoor.grid);
       const hunting = z.state === 'chase' || z.state === 'investigate' || z.state === 'attack';
       // 쫓거나 살피러 문 앞에 온 놈만 붙든다. 다 와서 플레이어를 놓치면(대기·배회로 돌아서면) 그 자리에서 문을
       // 보고 선다(그대로 두면 몇 초 뒤 어슬렁거리며 떠나 버려, 문을 두드리지도 따라오지도 않는다).
@@ -324,6 +325,11 @@ export class Interior implements StructureHost {
       const e = this.def.entry;
       this.horde.noise.emit('hit', this.def.ox + e.x, this.def.oz + e.z);
     }
+  }
+
+  /** 처음 상태 그대로인가(22단계): 들어가지도, 문을 건드리지도 않았다. 건물이 많아 이런 곳은 세이브에 적지 않는다. */
+  get untouched(): boolean {
+    return !this.populated && !this.seen.size && !this.horde.zombies.length && [...this.doors.values()].every(d => d.state === d.def.start && d.hp === d.def.hp);
   }
 
   /** 세이브에 적을 것. */
@@ -419,11 +425,11 @@ export class Indoors {
     const a = this.active;
     return {
       inside: a ? { id: a.def.id, x: p.x, z: p.z, facing: p.facing } : null,
-      buildings: [...this.list.values()].map(it => it.exportState()),
+      buildings: [...this.list.values()].filter(it => it === a || !it.untouched).map(it => it.exportState()),
     };
   }
 
-  /** 세이브를 덮는다(모르는 건물은 건너뛴다). 들어가 있던 건물이면 그 안에 다시 선다. */
+  /** 세이브를 덮는다(모르는 건물은 건너뛰고, 적히지 않은 건물은 처음 상태다). 들어가 있던 건물이면 그 안에 다시 선다. */
   importState(s: IndoorState, p: Player) {
     for (const b of s.buildings) this.list.get(b.id)?.importState(b);
     this.active = null;

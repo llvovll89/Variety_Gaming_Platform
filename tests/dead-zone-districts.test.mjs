@@ -96,11 +96,12 @@ test('구역은 기존 월드 뒤에 덧붙는다: 구역 자리의 바깥 숲 �
   assert.deepEqual(world.spawn, base.spawn);
 });
 
-test('건물 목록은 기존 열두 채 뒤에 16단계 세 채가 붙고, 지역·업적 구역 수는 그대로다', () => {
+test('건물 목록은 기존 열두 채 뒤에 16단계 세 채와 22단계 열한 채가 붙고, 지역·업적 구역 수는 그대로다', () => {
   // 실내 좌표는 순서로 정해져 세이브가 기댄다: 새 건물은 늘 맨 끝에.
-  assert.deepEqual(G.BUILDINGS.map(b => b.id), ['house', 'pharmacy', 'store', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school']);
+  assert.deepEqual(G.BUILDINGS.map(b => b.id), ['house', 'pharmacy', 'store', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school',
+    'cottage', 'patchhouse', 'twostory', 'farmhouse', 'woodhouse', 'woodcabin', 'culdesac', 'suburbhouse', 'northhouse', 'church', 'barn']);
   G.BUILDINGS.forEach((b, i) => assert.deepEqual([b.ox, b.oz], [600 + i * 40, 600], b.id));
-  assert.ok(!G.BUILDINGS.some(b => ['barn', 'windmill', 'crane', 'silo'].includes(b.id)));
+  assert.ok(!G.BUILDINGS.some(b => ['windmill', 'crane', 'silo'].includes(b.id)));
   assert.equal(G.REGIONS.length, 7);
   assert.equal(G.EXPLORE_ZONES.length, 11);
   for (const d of G.DISTRICTS) assert.ok(!G.EXPLORE_ZONES.includes(d.name));
@@ -456,9 +457,9 @@ test('랜드마크: 풍차·타워 크레인·사일로·교회 첨탑·통신�
   assert.ok(Math.abs(church.z - tower.z) < 0.01 && tower.d < church.d);
   assert.ok(tower.h >= church.h * 2);
   assert.ok(nav.nearestWalkable(tower.x + tower.w / 2 + 0.8, tower.z, 0.4), '정문 앞');
-  // 교회 옆문(뒤질 곳)은 본당 남쪽 벽에 붙고, 그 앞에 설 자리가 있다.
-  const door = G.DISTRICT_LOOTABLES.find(l => l.id === 'w-church-door');
-  assert.ok(Math.abs(door.z - door.d / 2 - (church.z + church.d / 2 - 0.4)) < 1e-9, '옆문이 벽면(버팀벽 안쪽)에 붙는다');
+  // 교회 옆문(22단계부터 들어가는 문)은 본당 남쪽에 있고, 그 앞에 설 자리가 있다.
+  const door = G.BUILDINGS.find(b => b.id === 'church').door;
+  assert.ok(Math.abs(door.z - (church.z + church.d / 2)) < 0.1);
   assert.ok(Math.abs(door.x - church.x) < church.w / 2 - 1);
   assert.ok(nav.nearestWalkable(door.x, church.z + church.d / 2 + 0.8, 0.4), '옆문 앞');
 });
