@@ -63,6 +63,23 @@ const RECIPES = {
     { kind: 'noise', dur: 0.12, filter: 'bandpass', freq: 520, gain: 0.08 },
     { f: 330, to: 420, dur: 0.09, at: 0.08, type: 'triangle', gain: 0.06 },
   ],
+  /** 31단계. 감는 소리(쓰는 동안 되풀이한다): 천이 쓸리고 당겨진다. */
+  wrap: [
+    { kind: 'noise', dur: 0.26, filter: 'bandpass', freq: 1500, sweepTo: 2600, gain: 0.07, attack: 0.08 },
+    { kind: 'noise', dur: 0.09, at: 0.28, filter: 'bandpass', freq: 900, gain: 0.05 },
+  ],
+  /** 알약: 통 속에서 잘그락. */
+  pills: [
+    { kind: 'noise', dur: 0.03, filter: 'highpass', freq: 3800, gain: 0.07 },
+    { kind: 'noise', dur: 0.03, at: 0.07, filter: 'highpass', freq: 4300, gain: 0.06 },
+    { kind: 'noise', dur: 0.03, at: 0.12, filter: 'highpass', freq: 3500, gain: 0.07 },
+    { kind: 'noise', dur: 0.04, at: 0.21, filter: 'highpass', freq: 4000, gain: 0.05 },
+  ],
+  /** 주사: 짧은 압축 공기. */
+  inject: [
+    { kind: 'noise', dur: 0.05, filter: 'highpass', freq: 2600, gain: 0.1 },
+    { kind: 'noise', dur: 0.3, at: 0.05, filter: 'bandpass', freq: 4200, sweepTo: 1800, gain: 0.06 },
+  ],
   /** 장비를 바꿨다: 쇠붙이가 부딪는 짧은 소리. */
   equip: [
     { f: 1250, to: 980, dur: 0.06, type: 'square', gain: 0.04 },

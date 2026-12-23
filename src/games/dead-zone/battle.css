@@ -36,7 +36,17 @@
 .dz-hp > i { background: #e9e5d8; }
 /* 깎인 만큼이 잠깐 붉게 남았다가 줄어든다. */
 .dz-hp > .dz-hp-lag { background: #c2543d; transition: transform .5s ease-out .25s; }
-.dz-hp[data-low] > i:not(.dz-hp-lag) { background: #e0644a; }
+.dz-hp[data-low] > i:not(.dz-hp-lag, .dz-hp-gain, .dz-boost) { background: #e0644a; }
+/* 31단계: 다 쓰면 여기까지 찬다(깜빡임), 활력은 막대 아래쪽 호박색 줄. */
+.dz-hp > .dz-hp-gain { background: #8fae7a; animation: dz-gain 1s ease-in-out infinite alternate; }
+.dz-hp > .dz-boost { top: auto; height: 5px; background: #d9903a; box-shadow: 0 -1px 0 rgba(14, 15, 13, .7); transition: transform .2s linear; }
+.dz-hp > .dz-boost[data-strong] { background: #f2b04a; }
+@keyframes dz-gain { from { opacity: .45; } to { opacity: .85; } }
+/* 치료 칸: 퀵슬롯 옆. 지금 쓸 만한 약과 수. 쓸 만한 것이 없으면 흐리다. */
+.dz-app .dz-heal { flex-shrink: 0; color: #cfe0c2; }
+.dz-heal[data-ready] { border-color: #8fae7a; }
+.dz-heal:not([data-ready], [data-busy]) { opacity: .5; }
+.dz-heal[data-busy] { border-color: var(--dz-accent); }
 /* 막대가 <i>라 기울지 않게 되돌린다. */
 .dz-hp > b, .dz-sta > b { font-style: normal; }
 .dz-hp > b { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: var(--dz-fs-xs); font-weight: 800; line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
@@ -83,7 +93,7 @@
   .dz-app[data-hud='wide'] .dz-buildbar { left: 8px; right: 8px; bottom: 176px; }
   .dz-app[data-hud='wide'] .dz-carhud { bottom: 176px; }
 }
-@media (max-width: 640px) { .dz-app[data-hud='wide'] .dz-compass { display: none; } }
+@media (max-width: 800px) { .dz-app[data-hud='wide'] .dz-compass { display: none; } }
 
 /* ── 휴대폰의 자리 */
 .dz-app[data-hud='touch'] .dz-icon { width: 44px; height: 44px; }
@@ -157,6 +167,12 @@
   /* 공격 버튼 위의 빈자리로 내린다. */
   .dz-touch-right > .dz-touch-row:not(:last-child) { margin-bottom: -36px; }
 }
+/* 가로 휴대폰: 치료 칸을 퀵슬롯 위에 세워 손 버튼과 겹치지 않게(폭이 넉넉하면 나란히). */
+@media (max-height: 520px) and (max-width: 820px) {
+  .dz-app[data-hud='touch'] .dz-heal { position: absolute; left: 0; bottom: calc(100% + 6px); }
+}
+/* 높이 370 아래 가로 휴대폰: 조준·재장전 단추가 시계와 닿지 않게. */
+@media (max-height: 370px) { .dz-app[data-hud='touch'] .dz-run-col .dz-reload { width: 52px; height: 52px; } }
 /* 좁은 가로 휴대폰(667폭): 퀵슬롯과 손 버튼을 줄여 나란히 선다. */
 @media (max-height: 520px) and (max-width: 720px) {
   .dz-app[data-hud='touch'] .dz-qslot { width: 44px; height: 44px; }
@@ -308,6 +324,7 @@
 @media (prefers-reduced-motion: reduce) {
   .dz-sta[data-denied] { animation: dz-denied-calm .5s linear; }
   .dz-hp > .dz-hp-lag, .dz-sta > i { transition: none; }
+  .dz-hp > .dz-hp-gain { animation: none; opacity: .7; }
   .dz-kills li, .dz-app[data-hud='touch'] .dz-toast { animation-name: dz-toast-fade; }
   .dz-needline svg { animation: none !important; }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { boostLevel } from './healing';
 import { BackpackIcon, BowlFoodIcon, BedIcon, CarIcon, DropIcon, FlashlightIcon, HardHatIcon, HouseIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
 import { COMPASS_SPAN, headingOf, markAt, ticksOf } from './compass';
 import { ItemIcon } from './itemIcon';
@@ -90,7 +91,7 @@ export function KillFeed({ kills, onEnd }: { kills: readonly Kill[]; onEnd: (id:
 }
 
 export interface BodyState {
-  health: number; stamina: number; cap: number; winded: boolean; hunger: number; thirst: number; fatigue: number;
+  health: number; /** 활력(31단계)과, 쓰는 중이면 다 쓴 뒤의 체력(아니면 0). */ boost: number; healTo: number; stamina: number; cap: number; winded: boolean; hunger: number; thirst: number; fatigue: number;
   head: ItemId | null; vest: ItemId | null; pack: ItemId | null; torch: string; torchLow: boolean;
 }
 
@@ -129,8 +130,10 @@ export function StatusBar({ s, note, denied }: { s: BodyState; note: string; den
           </i>
           <i className="dz-hp" data-low={low || undefined} role="meter" aria-label="체력" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.health}>
             <i className="dz-hp-lag" style={{ transform: `scaleX(${s.health / 100})` }} />
+            {s.healTo > s.health && <i className="dz-hp-gain" style={{ transform: `scaleX(${s.healTo / 100})` }} />}
             <i style={{ transform: `scaleX(${s.health / 100})` }} />
-            <b>{s.health}</b>
+            {s.boost > 0 && <i className="dz-boost" data-strong={boostLevel(s.boost) === 2 || undefined} style={{ transform: `scaleX(${s.boost / 100})` }} />}
+            <b>{s.health}{s.boost > 0 && <span className="dz-sr"> 활력 {s.boost}</span>}</b>
           </i>
         </span>
       </div>

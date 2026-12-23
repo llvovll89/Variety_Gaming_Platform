@@ -7,7 +7,8 @@ import type { Player } from './engine';
 import type { Bag } from './explore';
 import { BATTERY_ITEM, torchPercent, type Torch } from './flashlight';
 import { fitsGun, PART_SLOTS, PARTS, SLOT_NAME, type PartSlot } from './guns';
-import { canUse, effectText, gunOf, partItem, usableWalking, type Equipment } from './inventory';
+import { treatMoveMul } from './healing';
+import { canUse, effectText, gunOf, partItem, type Equipment } from './inventory';
 import { ItemIcon } from './itemIcon';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemId } from './items';
 import { bagRows, rowName, type NearRow } from './nearby';
@@ -235,7 +236,7 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
             )}
             <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip || info.torch || (info.part && !partBlock)) ? '' : undefined}>
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
-                : info.use ? (check?.ok ? (usableWalking(item) ? '지금 쓸 수 있다. 걸으면서 먹을 수 있고, 달리거나 맞으면 그만둔다.' : '지금 쓸 수 있다. 쓰는 동안 움직이거나 맞으면 그만둔다.') : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
+                : info.use ? (check?.ok ? `지금 쓸 수 있다. ${treatMoveMul(item) < 1 ? '느리게 걸으면서' : '걸으면서'} 쓸 수 있고, 달리거나 맞으면 그만둔다.` : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
                 : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
                 : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
