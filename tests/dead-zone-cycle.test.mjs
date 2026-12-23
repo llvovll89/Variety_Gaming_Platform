@@ -120,36 +120,36 @@ test('귀한 것은 위험 3 미만의 표에 새로 들어가지 않는다(예�
   }
   assert.deepEqual(low, legacy);
   const rares = t => G.TABLES[t].entries.filter(e => G.ITEMS[e.item].rarity === 'rare').map(e => e.item).sort();
-  assert.deepEqual([rares('restock3'), rares('restock4'), rares('restock5')], [[], ['medkit'], ['ammo556', 'medkit', 'militaryPack']]);
+  assert.deepEqual([rares('restock3'), rares('restock4'), rares('restock5')], [[], ['medkit'], ['ammo556', 'combatHelmet', 'medkit', 'militaryPack', 'scope4']]);
 });
 
 const fill = (bag, n) => { for (let i = 0; i < n; i++) bag[i] = { item: 'medkit', n: 1 }; };
 
 test('배낭: 메면 칸이 늘고, 벗거나 작은 것으로 바꿀 때 짐이 넘치면 아무것도 바뀌지 않는다', () => {
   const eq = G.newEquipment(), bag = G.newBag();
-  assert.deepEqual([G.bagSize(null), G.bagSize('hikingPack'), G.bagSize('militaryPack')], [12, 16, 20]);
+  assert.deepEqual([G.bagSize(null), G.bagSize('hikingPack'), G.bagSize('militaryPack')], [12, 20, 24]);
   bag[3] = { item: 'hikingPack', n: 1 };
   bag[5] = { item: 'pistol', n: 1, dur: 40, mag: 3 };
   const same = bag;
   assert.equal(G.equipFromBag(bag, eq, 3), 'equipped');
-  assert.deepEqual([bag.length, bag[3], bag[5], eq.pack], [16, null, { item: 'pistol', n: 1, dur: 40, mag: 3 }, 'hikingPack']);
+  assert.deepEqual([bag.length, bag[3], bag[5], eq.pack], [20, null, { item: 'pistol', n: 1, dur: 40, mag: 3 }, 'hikingPack']);
   assert.equal(bag, same, '가방 배열은 그대로 쓴다(다른 곳이 붙들고 있다)');
   bag[0] = { item: 'militaryPack', n: 1 };
   assert.equal(G.equipFromBag(bag, eq, 0), 'swapped');
-  assert.deepEqual([bag.length, bag[0].item], [20, 'hikingPack']);
+  assert.deepEqual([bag.length, bag[0].item], [24, 'hikingPack']);
   // 가득 찬 채로는 줄일 수 없다.
-  for (let i = 1; i < 20; i++) bag[i] = { item: 'medkit', n: 1 };
+  for (let i = 1; i < 24; i++) bag[i] = { item: 'medkit', n: 1 };
   const before = structuredClone(bag);
   assert.equal(G.equipFromBag(bag, eq, 0), 'noRoom');
   assert.equal(G.unequip(bag, eq, 'pack'), 'bagFull');
   assert.deepEqual([bag, eq.pack], [before, 'militaryPack']);
   // 뒤 칸의 것은 앞 빈자리로 옮겨 온다. 벗은 배낭도 한 칸을 쓴다.
-  bag.fill(null); fill(bag, 10); bag[19] = { item: 'pistol', n: 1, dur: 7, mag: 1 };
+  bag.fill(null); fill(bag, 10); bag[23] = { item: 'pistol', n: 1, dur: 7, mag: 1 };
   assert.equal(G.unequip(bag, eq, 'pack'), 'unequipped');
   assert.deepEqual([bag.length, eq.pack, bag[10], bag[11]], [12, null, { item: 'pistol', n: 1, dur: 7, mag: 1 }, { item: 'militaryPack', n: 1 }]);
   assert.equal(G.unequip(bag, eq, 'pack'), 'empty');
   assert.equal(G.canQuick('hikingPack'), false);
-  assert.match(G.effectText('militaryPack'), /\+8칸/);
+  assert.match(G.effectText('militaryPack'), /\+12칸/);
 });
 
 test('배낭을 얻는 곳: 등산 배낭은 학교, 군용 배낭은 군사시설과 위험 5의 보급', () => {
@@ -277,17 +277,17 @@ function saved(over = {}, edit = () => {}) {
 }
 const restore = data => G.restoreRun(data, world, grid, nav);
 
-test('세이브 v11: 배낭과 스무 칸 가방, 다시 찬 곳, 지나가던 무리가 돌아온다', () => {
+test('세이브: 배낭과 스물네 칸 가방, 다시 찬 곳, 지나가던 무리가 돌아온다', () => {
   const data = saved(), json = JSON.stringify(data), parsed = G.parseSave(json);
   assert.equal(parsed.ok, true, JSON.stringify(parsed).slice(0, 200));
   const r = restore(parsed.data);
-  assert.deepEqual([r.eq.pack, r.exp.bag.length, r.exp.bag.filter(Boolean).length, r.exp.week], ['militaryPack', 20, 20, 1]);
+  assert.deepEqual([r.eq.pack, r.exp.bag.length, r.exp.bag.filter(Boolean).length, r.exp.week], ['militaryPack', 24, 20, 1]);
   assert.deepEqual(r.exp.exportState().containers, data.world.containers);
   assert.deepEqual(r.exp.restock(...FAR), []);
   assert.deepEqual(r.horde.zombies.map(z => z.march), data.horde.zombies.map(z => z.march));
   assert.ok(json.length < 120_000, `${json.length}자`);
   const bad = f => { const d = JSON.parse(json); f(d); return G.parseSave(d).ok; };
-  assert.equal(bad(d => { delete d.equipment.pack; }), false, '배낭 없이 스무 칸');
+  assert.equal(bad(d => { delete d.equipment.pack; }), false, '배낭 없이 스물네 칸');
   assert.equal(bad(d => { d.bag.pop(); }), false);
   assert.equal(bad(d => { d.equipment.pack = 'jacket'; }), false);
   assert.equal(bad(d => { d.equipment.pack = '없는 것'; }), false);
@@ -305,7 +305,7 @@ test('옛 세이브(v10): 번호만 오르고, 가방에 있던 등산 배낭을
   const r = restore(up.data);
   assert.equal(r.eq.pack, null);
   assert.equal(G.equipFromBag(r.exp.bag, r.eq, 2), 'equipped');
-  assert.equal(r.exp.bag.length, 16);
+  assert.equal(r.exp.bag.length, 20);
   assert.ok(r.exp.restock(...FAR).length > 0);
 });
 

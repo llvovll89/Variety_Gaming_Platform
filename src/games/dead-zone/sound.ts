@@ -202,6 +202,28 @@ const RECIPES = {
     { f: 150, to: 50, dur: 0.09, type: 'square', gain: 0.1 },
     { kind: 'noise', dur: 0.4, at: 0.04, filter: 'lowpass', freq: 520, sweepTo: 140, gain: 0.1, attack: 0.02 },
   ],
+  /** 기관단총: 짧고 가벼운 따닥(아주 빨리 겹친다). */
+  smg: [
+    { kind: 'noise', dur: 0.05, filter: 'lowpass', freq: 4600, sweepTo: 1100, gain: 0.3 },
+    { f: 230, to: 90, dur: 0.05, type: 'square', gain: 0.08 },
+    { kind: 'noise', dur: 0.18, at: 0.03, filter: 'lowpass', freq: 620, sweepTo: 200, gain: 0.07, attack: 0.01 },
+  ],
+  /** 사냥총: 갈라지는 쾅과 멀리 구르는 메아리, 이어서 노리쇠 철컥. */
+  hunter: [
+    { kind: 'noise', dur: 0.06, filter: 'highpass', freq: 1200, gain: 0.34 },
+    { kind: 'noise', dur: 0.18, filter: 'lowpass', freq: 3200, sweepTo: 240, gain: 0.5 },
+    { f: 125, to: 36, dur: 0.2, type: 'square', gain: 0.16 },
+    { kind: 'noise', dur: 0.95, at: 0.07, filter: 'lowpass', freq: 460, sweepTo: 80, gain: 0.17, attack: 0.03 },
+    { kind: 'noise', dur: 0.05, at: 0.5, filter: 'bandpass', freq: 2500, gain: 0.11 },
+    { kind: 'noise', dur: 0.06, at: 0.72, filter: 'bandpass', freq: 1900, gain: 0.12 },
+  ],
+  /** 지정사수 소총: 소총보다 굵은 탕. */
+  marksman: [
+    { kind: 'noise', dur: 0.07, filter: 'highpass', freq: 800, gain: 0.32 },
+    { kind: 'noise', dur: 0.15, filter: 'lowpass', freq: 2800, sweepTo: 320, gain: 0.42 },
+    { f: 135, to: 42, dur: 0.13, type: 'square', gain: 0.13 },
+    { kind: 'noise', dur: 0.6, at: 0.05, filter: 'lowpass', freq: 480, sweepTo: 110, gain: 0.13, attack: 0.02 },
+  ],
   /** 빈 탄창: 공이가 헛치는 찰칵. */
   dryFire: [
     { f: 2400, dur: 0.02, type: 'square', gain: 0.05 },

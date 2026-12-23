@@ -4,6 +4,7 @@ import { TOWN_HALF } from './regions';
 import type { Player } from './engine';
 import type { GunId } from './guns';
 import type { ShotTrace } from './horde';
+import type { Equipment } from './inventory';
 import { dressSurvivor, makeSurvivor, MUZZLE, poseSurvivor, type HeldId, type HoldPose, type Survivor } from './survivor';
 import { BED, type Solid, type World } from './world';
 import type { Roof } from './regionWorld';
@@ -55,6 +56,9 @@ const LAMP_REACH = 12;
 const OCCLUDERS = new Set<Solid['kind']>(['house', 'shelter', 'store', 'tower', 'shed', 'shop', 'warehouse', 'office', ...REGION_BUILDING_KINDS, 'barn', 'depot', 'silo', 'overpass', 'boxcar', 'church', 'steeple', 'ruin', 'school']);
 /** 가림 물체인가. 컨테이너는 두 단(높이 4m 넘음)만: 한 단은 몸 높이라 가리지 않고, 수가 많아 따로 합치면 그리기 호출이 는다. */
 const occludes = (s: Solid) => OCCLUDERS.has(s.kind) || (s.kind === 'container' && (s.h ?? 0) > 4);
+
+/** 총마다 총구 불꽃의 크기. */
+const FLASH: Record<GunId, number> = { pistol: 0.7, shotgun: 1.3, rifle: 0.85, smg: 0.6, hunter: 1.15, marksman: 1 };
 
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
@@ -111,6 +115,8 @@ export class DeadZoneScene {
   /** 카메라 거리 배율(감시탑 위에서 넓게 본다)과 그 목표. */
   private zoom = 1;
   private zoomTarget = 1;
+  /** 조준 중 시야를 내민 정도(21단계, setSight). */
+  private sight: { x: number; z: number; zoom: number } | null = null;
   /** 화면 흔들림의 세기(m)와 시계. */
   private shakeAmount = 0;
   private time = 0;
@@ -629,7 +635,7 @@ export class DeadZoneScene {
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.setInterior(null); this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.placed = false; this.zoom = this.zoomTarget = this.speedZoom = 1; }
+  resetRun() { this.setInterior(null); this.loot.clearDrops(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
 
   /** 차 목록(11단계). 판이 바뀔 때(새 탐험·이어하기) 새 목록을 준다. */
   setVehicles(list: readonly Vehicle[]) { this.carList = list; }
@@ -672,6 +678,16 @@ export class DeadZoneScene {
   buildFx(x: number, z: number) { this.fx.splinters(x, this.surface(x, z) + 0.3, z, null, 10); }
   /** 카메라 거리 배율(1 = 평소). 감시탑 위에서 넓게 보거나 건설할 때 조금 물러선다. */
   setZoom(k: number) { this.zoomTarget = k; }
+  /** 조준(21단계): 카메라가 볼 곳(플레이어에서 떨어진 거리, m)과 거리 배율. 조준하지 않으면 null. */
+  setSight(s: { x: number; z: number; zoom: number } | null) { this.sight = s; }
+  /**
+   * 화면의 한 점이 카메라가 보는 곳에서 바닥으로 얼마나 떨어졌는가(m). 카메라가 옮겨 가도 값이 같아서, 조준할 때 포인터가
+   * 가운데에서 먼 만큼 시야를 내미는 데 쓴다(조준점에서 재면 시야가 나갈수록 조준점도 나가 끝없이 밀린다).
+   */
+  offsetAt(px: number, py: number): { x: number; z: number } | null {
+    const at = this.pick(px, py);
+    return at && { x: at.x - this.focus.x, z: at.z - this.focus.z };
+  }
 
   /** 맞은 자리의 피와 고리. dir은 맞은 쪽(때린 쪽 반대) 방향. */
   hitFx(x: number, z: number, dir: number, heavy = false) {
@@ -689,7 +705,7 @@ export class DeadZoneScene {
   lightDebug() { return { set: this.rig.current, points: this.rig.levels(), programs: this.renderer.info.programs?.length ?? 0 }; }
   torchDebug() { return { beam: Math.round(this.torch.intensity * 10) / 10, glow: Math.round(this.lantern.intensity * 10) / 10, programs: this.renderer.info.programs?.length ?? 0 }; }
 
-  dress(held: HeldId | 'fists', armored: boolean) { dressSurvivor(this.survivor, held, armored); }
+  dress(eq: Equipment) { dressSurvivor(this.survivor, (eq.weapon ?? 'fists') as HeldId | 'fists', !!eq.armor, eq.head, eq.wear.optic); }
   /** 근접 무기가 지나간 자국(width: 야구방망이는 넓게, 식칼은 좁게). */
   swingFx(x: number, z: number, dir: number, reach: number, width = 1) { this.fx.swing(x, this.surface(x, z) + 0.95, z, dir, reach, width); }
   /**
@@ -700,7 +716,7 @@ export class DeadZoneScene {
     const mz = MUZZLE[gun], fx = Math.sin(dir), fz = Math.cos(dir), rx = Math.cos(dir), rz = -Math.sin(dir);
     const base = this.surface(px, pz) + perch;
     const x = px + fx * mz.ahead - rx * mz.side, z = pz + fz * mz.ahead - rz * mz.side, y = base + mz.height;
-    this.fx.muzzle(x, y, z, dir, gun === 'shotgun' ? 1.3 : gun === 'rifle' ? 0.85 : 0.7);
+    this.fx.muzzle(x, y, z, dir, FLASH[gun]);
     // 산탄총은 펌프를 당길 때 탄피가 나오지만, 쏜 순간에 함께 튕겨 손맛을 맞춘다.
     this.fx.eject(px + fx * 0.45 - rx * 0.05, y - 0.05, pz + fz * 0.45 - rz * 0.05, dir, gun === 'shotgun');
     for (const t of traces) {
@@ -792,14 +808,15 @@ export class DeadZoneScene {
     const d = this.driving;
     const ahead = d ? Math.max(-3, Math.min(CAMERA.driveAhead, d.speed * 0.45)) : this.inside ? CAMERA.lookAhead * 0.45 : CAMERA.lookAhead;
     const dir = d ? d.heading : player.facing, ox = d ? d.x : player.x, oz = d ? d.z : player.z;
-    const tx = ox + Math.sin(dir) * ahead, tz = oz + Math.cos(dir) * ahead;
+    const sight = d ? null : this.sight;
+    const tx = ox + (sight ? sight.x : Math.sin(dir) * ahead), tz = oz + (sight ? sight.z : Math.cos(dir) * ahead);
     const speedWant = d ? 1 + CAMERA.driveZoom * Math.min(1, Math.abs(d.speed) / 14) : 1;
     this.speedZoom += (speedWant - this.speedZoom) * Math.min(1, dt * 1.5);
     const k = this.placed ? 1 - Math.exp(-CAMERA.follow * dt) : 1;
     this.focus.x += (tx - this.focus.x) * k;
     this.focus.z += (tz - this.focus.z) * k;
     this.placed = true;
-    this.zoom += (this.zoomTarget - this.zoom) * Math.min(1, dt * 3);
+    this.zoom += (this.zoomTarget * (sight?.zoom ?? 1) - this.zoom) * Math.min(1, dt * 3);
     const pitchWant = this.inside ? INDOOR.pitch : CAMERA.pitch;
     this.pitch += (pitchWant - this.pitch) * Math.min(1, dt * 3);
     const dist = CAMERA.distance * this.zoom * this.speedZoom, flat = Math.cos(this.pitch) * dist;

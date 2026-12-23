@@ -78,6 +78,8 @@ export interface Input {
    * (근접 무기는 휘두르는 순간 조준점 쪽으로 돈다).
    */
   aimHold?: boolean;
+  /** 총을 조준하는 중(21단계): 느리게 걷고 달리지 못한다. */
+  sighting?: boolean;
 }
 
 export function newPlayer(world: World): Player {
@@ -310,7 +312,7 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
   if (p.winded && p.stamina >= PLAYER.staminaRecover) p.winded = false;
   p.rest = p.swing ? COMBAT.staminaRestDelay : Math.max(0, p.rest - dt);
   // 휘두르는 동안은 달리지 못한다(Shift를 누르고 있어도 스태미나를 쓰지 않고 오히려 찬다).
-  p.running = moving && input.run && !p.winded && p.stamina > 0 && !p.swing;
+  p.running = moving && input.run && !p.winded && p.stamina > 0 && !p.swing && !input.sighting;
   if (p.running) {
     p.stamina = Math.max(0, p.stamina - PLAYER.staminaDrain * dt);
     if (p.stamina === 0) { p.winded = true; p.running = false; }
@@ -325,7 +327,7 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
   // 속도는 목표 속도로 가속·감속한다(즉시 바뀌면 딱딱하고, 너무 느리면 미끄럽다).
   // 휘두르는 동안은 느리게 걷는다(마구 휘두르며 도망치지 못하게).
   p.firing = Math.max(0, p.firing - dt);
-  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : p.firing > 0 ? COMBAT.fireMoveMul : 1);
+  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : input.sighting ? COMBAT.sightMoveMul : p.firing > 0 ? COMBAT.fireMoveMul : 1);
   const tx = dir.x * speed, tz = dir.z * speed;
   const rate = (moving ? PLAYER.accel : PLAYER.decel) * dt;
   const dvx = tx - p.vx, dvz = tz - p.vz, dv = Math.hypot(dvx, dvz);
