@@ -4,7 +4,7 @@ import { FOOT_SINK, lowestAbove } from './art/lowest';
 import { hitLean, knockDir, pushLocal, recoil, smooth01, swingPhase } from './art/motion';
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
-import type { GunId } from './guns';
+import type { GunId, OpticId } from './guns';
 import type { Weapon, WeaponId } from './weapons';
 
 type MeleeStyle = Weapon['style'];
@@ -49,7 +49,7 @@ export interface Survivor {
   /** 맞은 반동: 지난 시간, 밀린 방향, 지난 프레임의 맞은 표시·속도(갑자기 바뀐 것으로 맞은 순간과 방향을 안다). */
   hit: { since: number; dir: number; hurt: number; vx: number; vz: number };
   /** 손에 든 무기 모양. 맨주먹이면 모두 숨긴다. grip = 근접 무기를 쥔 손목(무기 각도). */
-  gear: { held: Record<HeldId, T.Group>; jacket: ColorRange[]; pump: T.Object3D; grip: T.Group };
+  gear: { held: Record<HeldId, T.Group>; jacket: ColorRange[]; pump: T.Object3D; grip: T.Group; head: Record<HeadId, T.Group>; optic: Record<OpticId, T.Group> };
   /** 무기가 닿는 끝(테스트와 검수가 판정 순간에 어디 있는지 본다). */
   reach: Record<'crowbar' | 'bat' | 'knife' | 'fists', T.Object3D>;
   /** 지금 든 것(그림 동작을 고른다). */
@@ -64,6 +64,9 @@ interface ColorRange { attr: T.BufferAttribute; start: number; count: number; de
 /** 손에 들고 보이는 것: 근접 무기(맨주먹 빼고)와 총. */
 export type HeldId = Exclude<WeaponId, 'fists'> | GunId;
 
+/** 쓴 투구(21단계, 아이템 ID와 같다). */
+export type HeadId = 'bikeHelmet' | 'policeHelmet' | 'combatHelmet';
+
 /**
  * 총을 든 모습(8단계): 어느 총인지, 쏜 직후 젖혀진 정도(kick 1 → 0), 재장전 진행(0~1, 안 하면 -1),
  * 꺼내 드는 진행(0 → 1, 다 꺼냈으면 1). 근접 무기를 꺼낼 때도 draw를 쓴다.
@@ -71,11 +74,19 @@ export type HeldId = Exclude<WeaponId, 'fists'> | GunId;
 export interface HoldPose { gun: GunId | null; kick: number; reload: number; draw: number }
 
 const IDLE_HOLD: HoldPose = { gun: null, kick: 0, reload: -1, draw: 1 };
-const GUN_IDS: readonly string[] = ['pistol', 'shotgun', 'rifle'];
+const GUN_IDS: readonly string[] = ['pistol', 'shotgun', 'rifle', 'smg', 'hunter', 'marksman'];
+/** 쏠 때 팔이 튀는 정도(그림). */
+const KICK: Record<GunId, number> = { pistol: 0.7, shotgun: 1, rifle: 0.55, smg: 0.35, hunter: 0.95, marksman: 0.75 };
 
-/** 장비를 겉모습에 반영한다: 든 무기(근접 무기·총, 없으면 맨주먹)와 겉옷(가죽 재킷이면 갈색). */
-export function dressSurvivor(s: Survivor, held: HeldId | 'fists', armored: boolean) {
+/** 장비를 겉모습에 반영한다: 든 무기(근접 무기·총, 없으면 맨주먹)와 겉옷(가죽 재킷이면 갈색), 투구와 총에 단 조준경(21단계). */
+export function dressSurvivor(s: Survivor, held: HeldId | 'fists', armored: boolean, head: string | null = null, optic?: OpticId) {
   for (const [id, g] of Object.entries(s.gear.held)) g.visible = id === held;
+  for (const [id, g] of Object.entries(s.gear.head)) g.visible = id === head;
+  for (const [id, g] of Object.entries(s.gear.optic)) {
+    g.visible = id === optic && GUN_IDS.includes(held);
+    // 권총은 몸 가운데, 긴 총은 조금 왼쪽에 들려 있다.
+    if (held === 'pistol') g.position.set(0, -0.68, 0.085); else g.position.set(-0.06, -0.58, held === 'hunter' ? 0.1 : 0.095);
+  }
   s.holding = held;
   for (const r of s.gear.jacket) {
     const c = armored ? r.leather : r.denim;
@@ -89,6 +100,9 @@ export const MUZZLE: Record<GunId, { ahead: number; side: number; height: number
   pistol: { ahead: 0.86 * 1.12, side: 0.1, height: 1.5 },
   shotgun: { ahead: 1.24 * 1.12, side: 0.16, height: 1.52 },
   rifle: { ahead: 1.3 * 1.12, side: 0.16, height: 1.52 },
+  smg: { ahead: 0.94 * 1.12, side: 0.16, height: 1.52 },
+  hunter: { ahead: 1.4 * 1.12, side: 0.16, height: 1.52 },
+  marksman: { ahead: 1.38 * 1.12, side: 0.16, height: 1.52 },
 };
 
 /** 화면에서 알아보기 좋게 실제보다 조금 크게 그린다(충돌 반지름은 그대로). */
@@ -101,6 +115,8 @@ const PALETTE = {
   pack: '#6f5d40', packDark: '#57492f', strap: '#2d2a24', roll: '#4f5b48', scarf: '#9a3426', scarfDark: '#7a2a1f',
   beard: '#3a302a', brow: '#2b231e', buckle: '#77786f', bottle: '#56655b', torch: '#3a3c39',
   steel: '#7b8285', tape: '#2a2724',
+  gunMetal: '#2a2c2b', gunDark: '#1b1c1c', gunWood: '#6a4630', gunOlive: '#3e4433', lens: '#a8432f', glass: '#6f8f9c',
+  bikeShell: '#7a2f28', visor: '#20262a', riotShell: '#27303d', riotTrim: '#1b212a', milShell: '#525a3d', milTrim: '#3f4530',
 } as const;
 type Paint = keyof typeof PALETTE;
 const LEATHER: Partial<Record<Paint, string>> = { jacket: '#4b3527', jacketDark: '#3a291e' };
@@ -246,6 +262,20 @@ export function makeSurvivor(): Survivor {
   A(body, new T.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 'beanie', 0, 1.79, -0.005, 0, 0, 0, 1, 0.95, 1);
   A(body, cube(0.31, 0.055, 0.31), 'beanieFold', 0, 1.792, -0.005);
 
+  // 투구(21단계): 비니를 덮는 껍데기. 셋을 만들어 두고 쓴 것만 보인다(메시 하나씩).
+  const head = { bikeHelmet: new T.Group(), policeHelmet: new T.Group(), combatHelmet: new T.Group() };
+  const hats = new Rig(), H = hats.add.bind(hats);
+  for (const g of Object.values(head)) { g.position.set(0, 1.77, 0); g.visible = false; body.add(g); }
+  H(head.bikeHelmet, new T.SphereGeometry(0.225, 12, 9), 'bikeShell', 0, 0.02, -0.01, 0, 0, 0, 1, 1.02, 1.08);
+  H(head.bikeHelmet, cube(0.3, 0.11, 0.08), 'visor', 0, 0.02, 0.185);
+  H(head.bikeHelmet, cube(0.2, 0.07, 0.07), 'bikeShell', 0, -0.1, 0.175);
+  H(head.policeHelmet, new T.SphereGeometry(0.225, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.56), 'riotShell', 0, 0.02, -0.01, 0, 0, 0, 1, 1.02, 1.08);
+  H(head.policeHelmet, cube(0.36, 0.14, 0.08), 'riotTrim', 0, -0.05, -0.16);
+  H(head.policeHelmet, cube(0.37, 0.06, 0.05), 'glass', 0, 0.1, 0.2, -0.5);
+  H(head.combatHelmet, new T.SphereGeometry(0.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 'milShell', 0, 0.015, -0.01, 0, 0, 0, 1, 0.95, 1.08);
+  H(head.combatHelmet, cube(0.38, 0.07, 0.4), 'milTrim', 0, 0.025, -0.01);
+  for (const x of [-0.185, 0.185]) H(head.combatHelmet, cube(0.04, 0.14, 0.16), 'milShell', x, -0.04, -0.02);
+
   // 팔: 어깨에 윗팔(둥근 어깨), 팔꿈치에 팔뚝(걷어 올린 소매)과 장갑.
   const arms = [] as unknown as [T.Group, T.Group], fore = [] as unknown as [T.Group, T.Group];
   [-1, 1].forEach((side, i) => {
@@ -263,6 +293,7 @@ export function makeSurvivor(): Survivor {
 
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
   rig.build(material);
+  hats.build(material);
 
   // 든 것은 오른쪽 팔뚝에 매단 손(carry)에 둔다. carry는 어깨 기준 좌표를 그대로 쓰게 팔꿈치만큼 올려 두었다
   // (팔꿈치를 펴면 예전과 같은 자리: 총구 위치 MUZZLE이 그대로 맞는다).
@@ -374,6 +405,37 @@ export function makeSurvivor(): Survivor {
   part(rifle, new T.CylinderGeometry(0.016, 0.016, 0.3, 6), gunDark, -0.06, -1.16, 0.04);
   part(rifle, cube(0.03, 0.1, 0.05), gunDark, -0.06, -0.62, 0.1);
   rifle.visible = false;
+  // 21단계의 총 셋: 하나로 합친 메시(든 총 하나만 그린다).
+  const smg = new T.Group(), hunter = new T.Group(), marksman = new T.Group();
+  const arms3 = new Rig(), W = arms3.add.bind(arms3), X = -0.06;
+  W(smg, cube(0.035, 0.2, 0.05), 'gunDark', X, -0.4, 0.02);
+  W(smg, cube(0.066, 0.3, 0.09), 'gunMetal', X, -0.62, 0.03);
+  W(smg, cube(0.045, 0.07, 0.11), 'gunDark', X, -0.57, -0.06);
+  W(smg, cube(0.042, 0.055, 0.21), 'gunDark', X, -0.72, -0.1, 0.12);
+  W(smg, new T.CylinderGeometry(0.02, 0.02, 0.18, 6), 'gunDark', X, -0.85, 0.04);
+  W(hunter, cube(0.062, 0.3, 0.11), 'gunWood', X, -0.34, -0.015, 0.06);
+  W(hunter, cube(0.05, 0.22, 0.07), 'gunMetal', X, -0.6, 0.045);
+  W(hunter, cube(0.06, 0.4, 0.055), 'gunWood', X, -0.76, 0.0);
+  W(hunter, new T.CylinderGeometry(0.015, 0.018, 0.68, 6), 'gunDark', X, -1.06, 0.045);
+  W(hunter, cube(0.07, 0.022, 0.022), 'steel', X + 0.05, -0.55, 0.05);
+  W(marksman, cube(0.06, 0.24, 0.12), 'gunOlive', X, -0.34, -0.01);
+  W(marksman, cube(0.068, 0.36, 0.09), 'gunMetal', X, -0.62, 0.03);
+  W(marksman, cube(0.048, 0.09, 0.12), 'gunDark', X, -0.69, -0.07);
+  W(marksman, cube(0.045, 0.06, 0.11), 'gunDark', X, -0.53, -0.06);
+  W(marksman, cube(0.062, 0.3, 0.075), 'gunOlive', X, -0.93, 0.03);
+  W(marksman, new T.CylinderGeometry(0.017, 0.017, 0.32, 6), 'gunDark', X, -1.22, 0.04);
+  W(marksman, new T.CylinderGeometry(0.026, 0.026, 0.07, 6), 'gunDark', X, -1.36, 0.04);
+  // 조준경 둘(21단계): 든 총 위에 얹는다(자리는 dressSurvivor가 맞춘다).
+  const optic = { reflex: new T.Group(), scope4: new T.Group() };
+  W(optic.reflex, cube(0.04, 0.08, 0.02), 'gunDark', 0, 0, 0);
+  W(optic.reflex, cube(0.05, 0.014, 0.055), 'gunDark', 0, -0.03, 0.035);
+  W(optic.reflex, cube(0.032, 0.016, 0.034), 'lens', 0, -0.031, 0.036);
+  W(optic.scope4, cube(0.03, 0.12, 0.03), 'gunDark', 0, 0, 0);
+  W(optic.scope4, new T.CylinderGeometry(0.021, 0.021, 0.3, 8), 'gunDark', 0, 0, 0.034);
+  W(optic.scope4, new T.CylinderGeometry(0.032, 0.026, 0.08, 8), 'gunDark', 0, -0.17, 0.034);
+  W(optic.scope4, new T.CylinderGeometry(0.026, 0.026, 0.012, 8), 'glass', 0, -0.212, 0.034);
+  for (const g of [smg, hunter, marksman, optic.reflex, optic.scope4]) { g.visible = false; carry.add(g); }
+  arms3.build(steelMat);
 
   // 발밑: 부드러운 그림자와 옅은 앰버 고리(어두운 곳에서도 자리를 알아보게)
   const blob = new T.Mesh(new T.PlaneGeometry(1.3, 1.3), new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }));
@@ -386,11 +448,11 @@ export function makeSurvivor(): Survivor {
   const materials = new Set<T.MeshStandardMaterial>();
   const meshes: T.Mesh[] = [];
   body.traverse(o => { if (o instanceof T.Mesh) { materials.add(o.material as T.MeshStandardMaterial); meshes.push(o); } });
-  const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle };
+  const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle, smg, hunter, marksman };
   return {
     root, body, legs, shins, arms, fore, swing: 0, sprint: 0, materials: [...materials], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
     hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 },
-    gear: { held, jacket: rig.ranges, pump, grip },
+    gear: { held, jacket: rig.ranges, pump, grip, head, optic },
     reach: { crowbar: crowTip, bat: batTip, knife: knifeTip, fists: fist },
     holding: 'crowbar', aim: 0,
   };
@@ -549,7 +611,7 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     const long = gun !== 'pistol';
     const draw = 1 - (1 - hold.draw) * (1 - hold.draw);
     const reloading = hold.reload >= 0 ? Math.sin(Math.min(1, hold.reload) * Math.PI) : 0;
-    const k = hold.kick * (gun === 'shotgun' ? 1 : gun === 'rifle' ? 0.55 : 0.7);
+    const k = hold.kick * KICK[gun];
     // 겨눈 팔(−1.5 = 앞으로 수평). 반동은 위로(더 음수), 재장전은 아래로.
     const up = (long ? -1.42 : -1.5) - 0.32 * k + 0.75 * reloading;
     s.arms[1].rotation.x = 0.2 + (up - 0.2) * draw;

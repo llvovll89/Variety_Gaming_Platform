@@ -16,6 +16,13 @@ const SHAPES: Partial<Record<ItemId | 'fists', { fill?: string; line?: string }>
   pistol: { fill: 'M4 9h22v5H11.6l-1.6 1.2L8.6 26H4.4l2-11.6L4 13.6z', line: 'M11.8 14.4c0 3 1.6 4.2 4 4.2' },
   shotgun: { fill: 'M2 15.6l8-3.4h20.4v2.6H18.4v2.4h-6l-1.4 1.6-2.2.4L2 19.4zM18.6 15h7v2.6h-7z', line: 'M12.4 17.4c0 1.6.8 2.4 2.2 2.4' },
   rifle: { fill: 'M2 14.4l6.4-2.6h14.4v-1.6h3v1.6H31v2.4H22v2.2h-5.2l-1.4 6.4h-3l.6-6.4-3.4.4L2 18.8z', line: 'M13.6 16.8c0 1.4.6 2 1.8 2' },
+  // 21단계
+  smg: { fill: 'M6 11h17v4.6h-6.2L16 26h-3.6l.4-10.4h-2.4L9.4 21H6.6l.8-5.4H6zM23 12.2h4v2h-4z', line: 'M6 12.4H2.6v6' },
+  hunter: { fill: 'M1.6 17.4l7.6-4h12v3.2h-8.6l-2 1.4-7 3.6zM21.2 13.4H31v1.4h-9.8z', line: 'M12.6 16.8c0 1.4.6 2 1.8 2M14 11.6l1.6 1.8' },
+  marksman: { fill: 'M1.6 14.6l6.8-2.4h15.2v3.4h-6l-.8 4.6h-3l.4-4.6-3.2.4-9.4 3zM23.6 12.8H31v1.6h-7.4z', line: 'M11.6 16.4l-1.2 3.4M27 14.4l1.6 4' },
+  ammo762: { fill: 'M9 11l2.6-7 2.6 7v15H9zM18 11l2.6-7 2.6 7v15H18z', line: 'M9 21h5.2M18 21h5.2' },
+  reflexSight: { fill: 'M9 6h14v13H9zM7 21h18v5H7z', line: 'M16 11v3M14.5 12.5h3' },
+  scope4: { fill: 'M3 11h7v9H3zM10 13h13v5H10zM23 10h6v11h-6z', line: 'M13 18v5M20 18v5M10.6 23h11.8' },
   ammo9: { fill: 'M6 14a3 3 0 0 1 6 0v12H6zM13 12a3 3 0 0 1 6 0v14h-6zM20 14a3 3 0 0 1 6 0v12h-6z', line: 'M6 22h6M13 22h6M20 22h6' },
   shells: { fill: 'M7 8h7v14H7zM18 6h7v16h-7z', line: 'M6.4 22h8.2v4H6.4zM17.4 22h8.2v4h-8.2z' },
   ammo556: { fill: 'M8 10l2-6 2 6v16H8zM15 10l2-6 2 6v16h-4zM22 10l2-6 2 6v16h-4z', line: 'M8 21h4M15 21h4M22 21h4' },

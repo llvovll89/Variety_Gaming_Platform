@@ -49,7 +49,7 @@ import { zoneAt } from './zones';
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -65,14 +65,15 @@ const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(i
  * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
  * 고쳐 쓴 무기(17단계)는 줄어든 최대 내구도(cap)까지다. 무기가 아닌 것에 적혀 있으면 잘못된 것이다.
  */
-const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional(), cap: z.number().int().min(1).max(10000).optional() };
+const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional(), cap: z.number().int().min(1).max(10000).optional(), optic: z.enum(['reflex', 'scope4']).optional() };
 function wearFits(item: unknown, w: Wear): boolean {
-  if (w.dur === undefined && w.mag === undefined && w.cap === undefined) return true;
+  if (w.dur === undefined && w.mag === undefined && w.cap === undefined && w.optic === undefined) return true;
   if (!isItem(item)) return false;
   const e = itemInfo(item).equip;
   if (w.cap !== undefined && (w.cap > maxDurability(item) || w.cap < minCapOf(item))) return false;
   if (w.dur !== undefined && (w.dur > capOf(item, w) || w.dur < 1)) return false;
   if (w.mag !== undefined && (!e?.gun || w.mag > GUNS[e.gun].mag)) return false;
+  if (w.optic !== undefined && (!e?.gun || !(GUNS[e.gun].optics as readonly string[]).includes(w.optic))) return false;
   return ITEMS[item].stack === 1;
 }
 /** 상자·땅의 묶음: 버린 것을 합치면 한 칸의 최대치를 넘을 수 있어 넉넉히 둔다. */
@@ -203,8 +204,8 @@ export const saveSchema = z.object({
   raid: raidPlan,
   /** 가방 칸 수는 멘 배낭이 정한다(20단계, 아래 refine). */
   bag: z.array(slot).max(40),
-  equipment: z.object({ weapon: equipOf('weapon'), armor: equipOf('armor'), pack: equipOf('pack').optional(), wear: z.object(wearFields) })
-    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined), '든 무기의 상태가 맞지 않는다'),
+  equipment: z.object({ weapon: equipOf('weapon'), head: equipOf('head').optional(), armor: equipOf('armor'), pack: equipOf('pack').optional(), wear: z.object(wearFields) })
+    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined && e.wear.optic === undefined), '든 무기의 상태가 맞지 않는다'),
   /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
   quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({
@@ -292,7 +293,7 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   // 잠긴 차의 열쇠는 11단계에서 경관 사물함·당직 책상에 늘 들어가게 했다. 이미 뒤진 사물함은 다시 굴리지 않으므로 그 안에 열쇠를 넣어 둔다.
   6: old => {
     const seed = typeof old.seed === 'number' && Number.isInteger(old.seed) ? old.seed >>> 0 : 0;
-    return { ...old, version: 7, world: addCarKeys(old.world), vehicles: exportVehicles(newVehicles(seed), newPumps(), null) };
+    return { ...old, version: 7, world: addSpotItems(old.world, CAR_KEY_SPOTS), vehicles: exportVehicles(newVehicles(seed), newPumps(), null) };
   },
   // 7 → 8(17단계): 더한 것(새 구조물 종류, 고쳐 쓴 무기의 cap)뿐이라 옛 세이브의 값은 그대로 맞다. 번호를 올리는 것은 옛 게임이
   // 모르는 구조물이 든 세이브를 깨진 것으로 보고 지우지 않게 하려는 것이다(새 버전이라고 알린다).
@@ -303,23 +304,41 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   9: old => ({ ...old, version: 10 }),
   // 10 → 11(20단계): 배낭도 보급 순환도 무리 이동도 없었다. 모두 선택 필드라 번호만 올린다(비운 주가 없으면 첫 주에 비운 것으로 본다).
   10: old => ({ ...old, version: 11 }),
+  // 11 → 12(21단계): 배낭이 커졌다(등산 4 → 8칸, 군용 8 → 12칸). 멘 배낭의 새 칸 수까지 빈칸을 더한다. 투구·조준경은 선택 필드다.
+  // 새 장비가 늘 있는 곳을 이미 뒤졌으면 그 안에 넣어 둔다(건물 안은 다시 차지 않아, 넣지 않으면 그 판에서는 얻을 수 없다).
+  11: old => {
+    const pack = (old.equipment as { pack?: unknown } | undefined)?.pack;
+    const size = bagSize(typeof pack === 'string' && isItem(pack) ? pack : null);
+    return { ...old, version: 12, world: addSpotItems(old.world, GEAR_SPOTS), bag: Array.isArray(old.bag) && old.bag.length < size ? [...old.bag, ...Array.from({ length: size - old.bag.length }, () => null)] : old.bag };
+  },
 };
 
+interface Spot { id: string; items: readonly { item: ItemId; n: number }[] }
 /** 11단계 차 열쇠가 늘 들어가는 뒤질 곳(regionBuildings.ts의 guaranteed와 같다). */
-const CAR_KEY_SPOTS: readonly { id: string; item: 'patrolKey' | 'truckKey' }[] = [{ id: 'police-locker', item: 'patrolKey' }, { id: 'bar-duty', item: 'truckKey' }];
+const CAR_KEY_SPOTS: readonly Spot[] = [{ id: 'police-locker', items: [{ item: 'patrolKey', n: 1 }] }, { id: 'bar-duty', items: [{ item: 'truckKey', n: 1 }] }];
+/** 21단계의 새 장비가 늘 들어가는 뒤질 곳(interiors.ts·regionBuildings.ts의 guaranteed와 같다). */
+export const GEAR_SPOTS: readonly Spot[] = [
+  { id: 'house-cabinet', items: [{ item: 'schoolBag', n: 1 }] },
+  { id: 'lodge-cabinet', items: [{ item: 'hunter', n: 1 }, { item: 'ammo762', n: 8 }] },
+  { id: 'police-evidence-a', items: [{ item: 'smg', n: 1 }, { item: 'reflexSight', n: 1 }] },
+  { id: 'police-vest', items: [{ item: 'policeHelmet', n: 1 }] },
+  { id: 'bar-gunrack', items: [{ item: 'marksman', n: 1 }, { item: 'ammo762', n: 10 }] },
+  { id: 'bar-vest', items: [{ item: 'combatHelmet', n: 1 }, { item: 'scope4', n: 1 }] },
+];
 
-/** v6 세이브의 이미 굴린(뒤진) 열쇠 자리에 열쇠를 넣는다. 아직 안 굴린 곳은 열 때 굴리며 들어간다. 모양이 이상하면 그대로 둔다(검사가 거른다). */
-function addCarKeys(world: unknown): unknown {
+/** 옛 세이브의 이미 굴린(뒤진) 자리에, 나중에 늘 있게 된 것(차 열쇠·새 장비)을 넣는다. 아직 안 굴린 곳은 열 때 굴리며 들어간다. 모양이 이상하면 그대로 둔다(검사가 거른다). */
+function addSpotItems(world: unknown, spots: readonly Spot[]): unknown {
   if (!world || typeof world !== 'object' || !Array.isArray((world as { containers?: unknown }).containers)) return world;
   const w = world as { containers: unknown[] };
   const containers = w.containers.map(c => {
     if (!c || typeof c !== 'object') return c;
     const box = c as { id?: unknown; status?: unknown; items?: unknown };
-    const spot = CAR_KEY_SPOTS.find(k => k.id === box.id);
+    const spot = spots.find(k => k.id === box.id);
     if (!spot || (box.status === 'closed' && box.items === null)) return c;
     const items = Array.isArray(box.items) ? box.items : [];
-    if (items.some(it => (it as { item?: unknown } | null)?.item === spot.item)) return c;
-    return { ...box, status: box.status === 'empty' ? 'open' : box.status, items: [...items, { item: spot.item, n: 1 }] };
+    const add = spot.items.filter(s => !items.some(it => (it as { item?: unknown } | null)?.item === s.item));
+    if (!add.length) return c;
+    return { ...box, status: box.status === 'empty' ? 'open' : box.status, items: [...items, ...add.map(s => ({ ...s }))] };
   });
   return { ...w, containers };
 }
@@ -413,7 +432,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     sleep: p.asleep && s.sleepUntil !== null && !s.driving ? { until: s.sleepUntil } : null,
     raid: s.raids.exportState(),
     bag: s.bag.map(st => (st ? { item: st.item, n: st.n, ...wearOf(st) } : null)),
-    equipment: { weapon: s.eq.weapon, armor: s.eq.armor, ...(s.eq.pack ? { pack: s.eq.pack } : {}), wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
+    equipment: { weapon: s.eq.weapon, ...(s.eq.head ? { head: s.eq.head } : {}), armor: s.eq.armor, ...(s.eq.pack ? { pack: s.eq.pack } : {}), wear: s.eq.weapon ? wearOf(s.eq.wear) : {} },
     quick: [...s.quick],
     ...torchField(s.torch),
     world: { ...world, zones: [...s.zones], regions: [...new Set(s.regions ?? [])], ...districtsField(s.districts) },
@@ -493,7 +512,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
   horde.host = shelter;
-  const eq: Equipment = { weapon: data.equipment.weapon, armor: data.equipment.armor, pack: data.equipment.pack ?? null, wear: wearOf(data.equipment.wear) };
+  const eq: Equipment = { weapon: data.equipment.weapon, head: data.equipment.head ?? null, armor: data.equipment.armor, pack: data.equipment.pack ?? null, wear: wearOf(data.equipment.wear) };
   applyEquipment(p, eq);
   const quick = data.quick.length === QUICK_SLOTS ? [...data.quick] : newQuickSlots(eq);
   const raids = new NightRaids(data.seed);

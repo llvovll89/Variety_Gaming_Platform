@@ -66,7 +66,7 @@ const TOWN_DEFS: BuildingDef[] = [
       L('house-drawer', 'drawer', '안방 서랍장', -0.85, -2.7, 0.5, 1.1, WEST, 'bedroom'),
       L('house-kcab', 'kitchenCab', '주방 서랍', 0.15, -3.62, 1.0, 0.6, SOUTH, 'kitchen', { guaranteed: [{ item: 'bedroomKey', n: 1 }] }),
       L('house-fridge', 'fridge', '주방 냉장고', 4.3, -3.55, 0.8, 0.75, SOUTH, 'kitchen'),
-      L('house-cabinet', 'drawer', '거실 장식장', -2.17, 3.3, 0.45, 1.0, EAST, 'living'),
+      L('house-cabinet', 'drawer', '거실 장식장', -2.17, 3.3, 0.45, 1.0, EAST, 'living', { guaranteed: [{ item: 'schoolBag', n: 1 }] }),
       L('house-bathcab', 'cabinet', '욕실 수납장', -3.4, 0.27, 0.8, 0.35, SOUTH, 'bathroom'),
       memo('house-memo', '식탁 위 쪽지', 2.6, -1.6, { title: '식탁 위 쪽지', body: '여보, 편의점 야간 근무 다녀올게요.\n편의점 창고 열쇠는 안방 협탁 서랍에, 안방 열쇠는 주방 서랍에 넣어 뒀어요.\n문 꼭 잠그고 있어요. 금방 올게요.' }),
     ],

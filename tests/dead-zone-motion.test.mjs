@@ -140,9 +140,9 @@ test('그리기 비용: 생존자는 마디마다 하나로 합쳐 메시 10개 
   assert.ok(visible.length <= 12, `보이는 메시 ${visible.length}개`);
   assert.ok(new Set(visible.map(o => o.material)).size <= 3, '재질 3개 이하');
   assert.ok(visible.every(o => o.castShadow), '모두 그림자를 드리운다');
-  // 키(화면 크기)는 그대로: 비니 꼭대기 1.933m × 1.12.
+  // 키(화면 크기)는 그대로(안 쓴 투구는 빼고 잰다): 비니 꼭대기 1.933m × 1.12.
   s.root.updateMatrixWorld(true);
-  const top = new T.Box3().setFromObject(s.body).max.y;
+  const top = visible.reduce((b, o) => b.union(new T.Box3().setFromObject(o)), new T.Box3()).max.y;
   assert.ok(Math.abs(top - 1.933 * G.SURVIVOR_SCALE) < 0.01, `화면 키 ${top.toFixed(3)}m`);
   // 가죽 재킷: 재킷 꼭짓점만 갈색으로, 벗으면 다시 데님.
   const r = s.gear.jacket[0];

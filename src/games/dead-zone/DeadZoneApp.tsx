@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, ClockIcon, CloudRainIcon, DoorIcon, DropIcon, FloppyDiskIcon, GarageIcon, GasPumpIcon, HammerIcon, FlashlightIcon, HandGrabbingIcon, HardHatIcon, HashIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PlantIcon, PlugsConnectedIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, ClockIcon, CloudRainIcon, CrosshairSimpleIcon, DoorIcon, DropIcon, FloppyDiskIcon, GarageIcon, GasPumpIcon, HammerIcon, FlashlightIcon, HandGrabbingIcon, HardHatIcon, HashIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PlantIcon, PlugsConnectedIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -12,10 +12,10 @@ import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, 
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
-import { ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec } from './guns';
+import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunId, type GunSpec, type OpticId } from './guns';
 import { herdPlan } from './herd';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
-import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
+import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
 import type { Note } from './loot';
 import { drawInterior, MapPainter, type MapExtras } from './minimap';
 import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
@@ -31,7 +31,7 @@ import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './tex
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
-import { applyEquipment, bagSize, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
+import { applyEquipment, attachOptic, bagSize, detachOptic, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, opticItem, startUse, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
 import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, needLevel, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type FatigueLevel, type NeedEvent, type NeedLevel } from './survival';
 import { DeadZoneScene } from './scene';
 import { facilityAction, facilityText, isFacility, type FacilityAction } from './facilities';
@@ -40,7 +40,6 @@ import { fillOne, siphonBlock, Wrecks, type Wreck } from './siphon';
 import { BUILD_MATERIALS, costText, footprint, KIT_ORDER, kitOf, lackText, missingItems, repairPlan, Shelter, SHELTER_AREA, SHELTER_STAGES, snap, STRUCTURE_ORDER, STRUCTURES, transfer, YARD_ORDER, type PlaceCheck, type Structure, type StructureKind } from './shelter';
 import { craft, craftCheck, recipeOf, repairWeapon, weaponAt, weaponRepair, type RecipeId, type WeaponRef } from './crafting';
 import { EngineLoop, HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
-import type { HeldId } from './survivor';
 import { canSwing, hurtPlayer, pressAttack, swingDirection, updateSwing } from './weapons';
 import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
@@ -225,17 +224,21 @@ function stackText(s: Stack) {
   return s.n > 1 ? `${ITEMS[s.item].name} ×${s.n}` : ITEMS[s.item].name;
 }
 
-/** 손에 든 것(장면의 그림): 장착한 무기 아이템, 없으면 맨주먹. */
-function heldOf(eq: Equipment): HeldId | 'fists' {
-  return (eq.weapon ?? 'fists') as HeldId | 'fists';
-}
+/** 총마다 쏠 때의 화면 흔들림과 진동(ms). */
+const SHOT_FEEL: Record<GunId, { shake: number; buzz: number }> = {
+  pistol: { shake: 0.08, buzz: 12 }, shotgun: { shake: 0.2, buzz: 35 }, rifle: { shake: 0.05, buzz: 12 },
+  smg: { shake: 0.035, buzz: 8 }, hunter: { shake: 0.18, buzz: 32 }, marksman: { shake: 0.11, buzz: 20 },
+};
+
+/** 조준할 때 포인터가 화면 가운데에서 이만큼(바닥 m) 멀면 시야를 끝까지 내민다. */
+const SIGHT_REACH = 8;
 
 /** 계기판에 올릴 값. 허기·갈증은 올림해서 보인다(0.4가 0으로 보여 굶주림으로 착각하지 않게). 총을 들면 총 이름. */
 function hudOf(p: Player, eq: Equipment, zone: string, torch: Torch, bag: Bag): Hud {
   const w = weaponOf(eq), g = gunOf(eq);
   return {
     health: Math.round(p.health), stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: g ? true : canSwing(p, w), zone,
-    hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: g ? g.name : w.name, weaponId: eq.weapon ?? 'fists', armor: eq.armor ? ITEMS[eq.armor].name : '',
+    hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: g ? g.name : w.name, weaponId: eq.weapon ?? 'fists', armor: [eq.head, eq.armor].flatMap(id => (id ? [ITEMS[id].name] : [])).join(' · '),
     fatigue: Math.ceil(p.fatigue),
     torch: torch.on ? `${torchPercent(torch)}% · 건전지 ${countItem(bag, BATTERY_ITEM)}` : '', torchLow: torch.on && torch.left <= FLASHLIGHT.low,
   };
@@ -430,6 +433,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
    * (월드 각도)과, 손을 뗄 때 쏠 방향(한 번 쏘는 총은 손을 뗄 때 쏜다).
    */
   const triggerHeld = useRef(false);
+  /** 조준(21단계): 마우스 오른쪽 단추를 누르는 동안(hold), 또는 V 키·휴대폰 조준 버튼으로 켜 둔 동안(on). */
+  const sight = useRef({ hold: false, on: false });
+  const [sightOn, setSightOn] = useState(false);
+  /** 지금 들여다보는 조준경(화면의 스코프 테두리와 휴대폰 버튼). 조준하지 않으면 null. */
+  const [sightUi, setSightUi] = useState<OpticId | 'iron' | null>(null);
+  /** 스코프 테두리: 조준점을 따라가게 프레임마다 자리를 직접 바꾼다. */
+  const scopeRing = useRef<HTMLDivElement>(null);
   const touchAim = useRef<number | null>(null);
   const releaseAim = useRef<number | null>(null);
   /** 휴대폰 발사 버튼을 누를 때 든 무기. 누르는 사이 바꿨으면 뗄 때 쏘지 않는다(화면 값은 0.1초 늦으니 실제 장비로 본다). */
@@ -446,7 +456,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const playing = screen === 'play' && !paused && (!panel || panel === 'bag') && !over;
   const live = useRef(playing);
   live.current = playing;
-  /** 가방 창이 열려 있는가(게임 루프가 읽는다: 운전 중이면 차를 세운다). */
+  /** 가방 창이 열려 있는가(게임 루프와 키 입력이 읽는다: 이동은 되고 공격·조준은 안 된다). */
   const bagShown = useRef(false);
   bagShown.current = panel === 'bag';
   const onScreen = useRef(screen);
@@ -537,13 +547,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const pause = useCallback(() => { setPanel(pn => (pn === 'bag' ? null : pn)); setQualityLabel(sceneRef.current?.quality.label ?? null); setPaused(true); }, []);
   useAutoPause({ active: playing, onPause: pause, keys: building ? ['KeyP'] : undefined });
 
-  // 멈추거나 메뉴로 가거나 가방을 열면 눌려 있던 키를 놓는다(돌아왔을 때·가방을 보는 동안 혼자 걸어가지 않게).
-  // 가방이 열린 동안은 키가 창으로 가서 몸은 서 있고, 세상만 흐른다.
+  // 멈추거나 메뉴로 가면 눌려 있던 키를 놓는다(돌아왔을 때 혼자 걸어가지 않게).
+  // 가방은 열어 둔 채 걷고 달릴 수 있다(21단계): 이동 키와 조이스틱은 그대로 두고, 방아쇠와 조준만 놓는다.
   const bagOpen = panel === 'bag';
   useEffect(() => {
     if (playing && !bagOpen) return;
-    keys.current.clear();
-    stick.current = { x: 0, y: 0 };
+    if (!playing) { keys.current.clear(); stick.current = { x: 0, y: 0 }; }
+    aimOff();
     attackPress.current = false;
     triggerHeld.current = false;
     touchAim.current = null;
@@ -551,6 +561,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 11단계: 휴대폰 운전 페달도 놓는다(멈춘 사이 손을 뗀 것이 단추에 닿지 않았을 수 있다).
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
   }, [playing, bagOpen]);
+
+  /** 조준을 푼다. keepHold면 켜 둔 것만 끈다(무기를 바꿈·부서짐·탑승·건설: 누르고 있는 오른쪽 단추는 그대로 이어진다). */
+  function aimOff(keepHold = false) {
+    sight.current.on = false;
+    if (!keepHold) sight.current.hold = false;
+    setSightOn(false);
+  }
+  /** 조준을 켜고 끈다(V 키·휴대폰 버튼). 총을 들었을 때만. */
+  function toggleSight() {
+    if (!live.current) return;
+    const on = !sight.current.on && !!gunOf(run.current.eq);
+    sight.current.on = on;
+    setSightOn(on);
+  }
 
   function pushFeed(text: string, tone: FeedLine['tone']) {
     const id = ++feedId.current;
@@ -1191,16 +1215,27 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current, eq = r.eq;
     r.arm = newFirearm();
     r.draw = draw && eq.weapon ? 0 : 1;
+    aimOff(true);
     triggerHeld.current = false;
     attackPress.current = false;
     releaseAim.current = null;
     applyEquipment(player.current, eq);
-    sceneRef.current?.dress(heldOf(eq), !!eq.armor);
+    sceneRef.current?.dress(eq);
     setEquipment({ ...eq, wear: { ...eq.wear } });
     setBag([...r.exp.bag]);
     // 퀵슬롯·총 화면도 바로(0.1초 갱신을 기다리면 바꾼 뒤에도 앞 총의 재장전 단추가 잠깐 남는다).
     setQuickUi(quickUiOf(r.quick, r.exp.bag, eq, r.torch));
     setGunUi(gunUiOf(eq, r.exp.bag, false));
+    markDirty();
+  }
+
+  /** 무기 말고 다른 장비(투구·방어구·배낭·조준경)가 바뀌었다: 수치·겉모습·화면을 맞춘다. */
+  function afterGear() {
+    const { exp, eq } = run.current;
+    applyEquipment(player.current, eq);
+    sceneRef.current?.dress(eq);
+    setBag([...exp.bag]);
+    setEquipment({ ...eq, wear: { ...eq.wear } });
     markDirty();
   }
 
@@ -1216,7 +1251,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (done === 'notEquip') return '장착할 수 없는 물건이다';
     if (done === 'noRoom') return '짐이 넘쳐 이 배낭으로는 바꿀 수 없다. 가방을 조금 비우자.';
     if (isWeapon) afterWeaponChange();
-    else { applyEquipment(p, eq); sceneRef.current?.dress(heldOf(eq), !!eq.armor); setBag([...exp.bag]); setEquipment({ ...eq, wear: { ...eq.wear } }); markDirty(); }
+    else afterGear();
     sound.play(isWeapon && gunOf(eq) ? 'draw' : 'equip');
     const name = ITEMS[item].name;
     return `${name}${objectParticle(name)} ${isWeapon ? '꺼내 들었다' : itemInfo(item).equip?.slot === 'pack' ? `멨다 · 가방 ${exp.bag.length}칸` : '장착했다'}${wasReloading ? ' · 장전을 멈췄다' : ''}`;
@@ -1359,7 +1394,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 공격 버튼. 소리 장치는 사용자의 첫 입력에서 깨운다(브라우저 자동 재생 규칙). */
   function attack() {
     sound.unlock();
-    if (live.current) attackPress.current = true;
+    // 가방을 연 동안에는 공격하지 않는다(휴대폰에서 발사 단추를 누른 채 가방을 열고 손을 떼도).
+    if (live.current && !bagShown.current) attackPress.current = true;
   }
   const attackRef = useRef(attack);
   attackRef.current = attack;
@@ -1382,6 +1418,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         return;
       }
       if (!live.current || isKitDialogOpen()) return;
+      // 21단계: 가방을 연 채로는 이동(차에 탔으면 운전과 Space 브레이크)과 F만 받는다. 걸을 때 Space·Enter는 가방 창의 단추가 쓴다.
+      if (bagShown.current) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat && !build.current.on) interactRef.current(); return; }
+        if (GAME_KEYS.has(e.code) || (e.code === 'Space' && run.current.driving)) { e.preventDefault(); keys.current.add(e.code); }
+        return;
+      }
       // 11단계: 차에 탔으면 WASD·QE·방향키는 화면 방향 운전, Space는 브레이크, F 내리기, R 시동, H 경적, Z 쪽잠. 공격·건설·퀵슬롯은 하지 않는다.
       if (run.current.driving) {
         if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) interactRef.current(); return; }
@@ -1403,6 +1446,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 8단계: 1·2·3은 퀵슬롯(건설 모드에서는 위에서 구조물 고르기로 먼저 받는다). R은 수리 또는 재장전. T는 차량 메뉴(11단계).
       if (!build.current.on && e.code in QUICK_KEYS) { e.preventDefault(); if (!e.repeat) selectQuickRef.current(QUICK_KEYS[e.code]); return; }
       if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) pressRRef.current(); return; }
+      if (e.code === 'KeyV' && !build.current.on) { e.preventDefault(); if (!e.repeat) toggleSight(); return; }
       if (e.code === 'KeyL') { e.preventDefault(); if (!e.repeat) switchTorchRef.current(); return; }
       if (e.code === 'KeyT' && !build.current.on) { e.preventDefault(); if (!e.repeat) carMenuRef.current(); return; }
       if (e.code === 'KeyF') { e.preventDefault(); if (!e.repeat) interactRef.current(); return; }
@@ -1412,12 +1456,18 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       keys.current.add(e.code);
     };
     const up = (e: KeyboardEvent) => { keys.current.delete(e.code); if (e.code === 'Space') triggerHeld.current = false; };
-    // 마우스 단추를 캔버스 밖에서 놓아도 방아쇠를 놓는다.
-    const mouseUp = (e: PointerEvent) => { if (e.pointerType === 'mouse' && e.button === 0) triggerHeld.current = false; };
+    // 마우스 단추를 캔버스 밖에서 놓아도 방아쇠와 조준을 놓는다. 두 단추를 함께 누르다 하나만 놓으면 pointerup이 아니라
+    // pointermove(button이 -1이 아님)로 온다.
+    const mouseUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      if (e.button === 0 && !(e.buttons & 1)) triggerHeld.current = false;
+      if (e.button === 2 && !(e.buttons & 2)) sight.current.hold = false;
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('pointerup', mouseUp);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('pointerup', mouseUp); };
+    window.addEventListener('pointermove', mouseUp);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('pointerup', mouseUp); window.removeEventListener('pointermove', mouseUp); };
   }, []);
 
   // 장면 하나를 만들어 화면이 바뀌어도 그대로 쓴다. 메뉴에서는 월드가 배경으로 보인다.
@@ -1437,6 +1487,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let last: Hud | null = null, lastPrompt = '';
     /** 맞힌 순간 잠깐 멈추기, 발소리·뒤지는 소리의 간격, 좀비가 이따금 내는 소리. */
     let safeSeen: { it: Interior | null; safe: boolean } = { it: null, safe: false };
+    /** 지금 화면에 알린 조준경(바뀔 때만 React로 올린다). */
+    let shownSight: OpticId | 'iron' | null = null;
     let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false, screamT = 0;
     /**
      * 8단계: 지금 맞힌 것이 총알인가(총은 맞힐 때 세상을 멈추지 않는다. 이어 쏘면 끊겨 보인다), 근접 무기의 맞는 소리,
@@ -1887,20 +1939,22 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * 든 무기가 다 닳아 부서졌다(8단계): 알리고, 맨주먹으로 돌아간다. 총이면 탄창에 남은 탄은 가방으로(넘치면 발밑에).
      * 퀵슬롯은 다음 계기판 갱신 때 비워진다(남은 것이 없으면).
      */
-    const onBreak = (item: ItemId, mag: number) => {
+    const onBreak = (item: ItemId, wear: Wear) => {
       const r = run.current, p = player.current, name = ITEMS[item].name, g = itemInfo(item).equip?.gun;
       sound.play('breakWeapon');
       haptic([20, 30, 20]);
       // 받아 둔 다음 휘두르기는 버린다(부러진 무기로 한 번 더 맞히지 않게).
       if (p.swing) p.swing.queued = false;
       pushFeed(`${name}${subjectParticle(name)} ${g ? '망가졌다' : '부러졌다'} · 맨주먹으로 싸운다`, 'danger');
-      if (g && mag > 0) {
-        const { left } = addToBag(r.exp.bag, [{ item: GUNS[g].ammo, n: mag }]);
+      // 탄창에 남은 탄과 단 조준경은 돌려받는다.
+      const back: Stack[] = [...(g && wear.mag ? [{ item: GUNS[g].ammo, n: wear.mag }] : []), ...(wear.optic ? [{ item: opticItem(wear.optic), n: 1 }] : [])];
+      if (back.length) {
+        const { left } = addToBag(r.exp.bag, back);
         for (const st of left) { const d = r.exp.dropHere(p.x, p.z, st, `내려놓은 ${ITEMS[st.item].name}`); if (!d.merged) scene.addLoot(d.loot); if (d.removed) scene.removeLoot(d.removed.id); }
       }
       r.arm = newFirearm();
       r.draw = 1;
-      scene.dress(heldOf(r.eq), !!r.eq.armor);
+      scene.dress(r.eq);
       setEquipment({ ...r.eq, wear: { ...r.eq.wear } });
       setBag([...r.exp.bag]);
       markDirty();
@@ -1965,10 +2019,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 실내 총소리는 문밖으로 샌다(9단계): 문 앞에서 건물마다의 배율로 작게. 바깥 좀비가 문 앞으로 살피러 온다.
       if (inside) r.horde.noise.emit(gun.noise, inside.def.door.stand.x, inside.def.door.stand.z, inside.def.leak * INDOOR.leak);
       sound.play(gun.id, { rate: 0.94 + Math.random() * 0.12 });
-      if (!prefersReducedMotion()) scene.shake(gun.id === 'shotgun' ? 0.2 : gun.id === 'rifle' ? 0.05 : 0.08);
-      haptic(gun.id === 'shotgun' ? 35 : 12);
+      if (!prefersReducedMotion()) scene.shake(SHOT_FEEL[gun.id].shake);
+      haptic(SHOT_FEEL[gun.id].buzz);
       const broke = wearWeapon(eq);
-      if (broke) onBreak(broke.item, broke.wear.mag ?? 0);
+      if (broke) onBreak(broke.item, broke.wear);
       markDirty();
     };
 
@@ -1994,8 +2048,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       wasThrottle = go;
       dev.length = 0;
       const glass = car.glass;
-      // 쓰러졌거나 가방을 보는 동안(가방은 게임을 멈추지 않는다)은 운전할 사람이 없으니 브레이크를 밟아 세운다.
-      if (sim > 0) driveStep(car, p.dead || p.asleep || bagShown.current ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
+      // 쓰러졌으면 브레이크를 밟아 세운다. 휴대폰은 가방이 운전 단추를 가리므로 가방을 보는 동안에도 세운다(키보드는 그대로 운전한다).
+      if (sim > 0) driveStep(car, p.dead || p.asleep || (bagShown.current && coarse) ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
       crashT = Math.max(0, crashT - sim);
       for (const e of dev) {
         if (e.type === 'started') { sound.play('engineCatch'); r.horde.noise.emit('engineStart', car.x, car.z); }
@@ -2119,7 +2173,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (!car) horde.hull = null;
         clawT = Math.max(0, clawT - sim);
         // 총을 든 동안은 겨누는 중이라 걸어도 조준점을 본다. 근접 무기·맨손은 걸을 때 가는 쪽을 본다(engine.step).
-        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim, aimHold: !!gunOf(run.current.eq) };
+        const heldNow = gunOf(run.current.eq), optic = run.current.eq.wear.optic;
+        // 총이 부서졌거나 차에 탔거나 건설 중이면 켜 둔 조준을 끈다(끝난 뒤 저절로 다시 조준하지 않게).
+        if (sight.current.on && (!heldNow || car || build.current.on)) aimOff(true);
+        // 조준(21단계): 총을 다 꺼내 든 채 오른쪽 단추(V·휴대폰 버튼)를 누른 동안. 가방·건설·운전·잠 동안은 안 된다.
+        const sighting = !!heldNow && (sight.current.hold || sight.current.on) && live.current && !frozen && !car && !p.dead && !p.asleep && !bagShown.current && !build.current.on && run.current.draw >= 1;
+        if (sighting) {
+          // 포인터가 화면 가운데에서 먼 쪽으로 시야를 내민다. 포인터가 없으면(휴대폰) 끌어서 겨눈 쪽, 아니면 바라보는 쪽.
+          const o = OPTICS[optic ?? 'iron'], reach = o.ahead * (inside ? 0.45 : 1), off = pt ? scene.offsetAt(pt.x, pt.y) : null;
+          const dir = off ? Math.atan2(off.x, off.z) : touchAim.current ?? p.facing;
+          const far = off ? reach * Math.min(1, Math.hypot(off.x, off.z) / SIGHT_REACH) : reach * 0.8;
+          scene.setSight({ x: Math.sin(dir) * far, z: Math.cos(dir) * far, zoom: o.zoom });
+        } else scene.setSight(null);
+        const nowSight = sighting ? optic ?? 'iron' : null;
+        if (nowSight !== shownSight) { shownSight = nowSight; setSightUi(nowSight); }
+        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim, aimHold: !!heldNow, sighting };
         if (frozen || car) { attackPress.current = false; triggerHeld.current = false; }
         const moving = Math.hypot(input.moveX, input.moveY) > 0.1;
         // 휘두를 방향: 마우스 조준점(몸 위를 가리키면 무시), 없으면(휴대폰·키보드만) 가까운 좀비 쪽.
@@ -2131,7 +2199,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (car) {
           // 운전 중에는 휘두르거나 쏘지 않는다.
         } else if (gun) {
-          gunFrame(p, gun, aim, sim, ready && !frozen);
+          gunFrame(p, aimed(gun, optic, sighting), aim, sim, ready && !frozen);
         } else if (attackPress.current) {
           attackPress.current = false;
           // 휘두르면 뒤지던 것은 그만둔다. 숨이 모자라면 휘두르지 않고 알리기만 한다.
@@ -2168,7 +2236,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.forEach(onHorde);
           hitSound = { hit: 'hit', kill: 'kill' };
           // 맞힌 휘두르기마다 무기가 닳는다(맨주먹은 닳지 않는다).
-          if (hits > 0) { const broke = wearWeapon(run.current.eq); if (broke) onBreak(broke.item, broke.wear.mag ?? 0); }
+          if (hits > 0) { const broke = wearWeapon(run.current.eq); if (broke) onBreak(broke.item, broke.wear); }
         }
         // 소리: 걷고 달리고 뒤질 때. 좀비가 듣고 살피러 온다.
         stepT -= sim; searchT -= sim;
@@ -2336,7 +2404,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 bus.emit('hit', at.x, at.z, 1.6);
                 pushFeed(`사슬을 끊었다 · ${d.def.name}${subjectParticle(d.def.name)} 열렸다`, 'item');
                 const broke = wearWeapon(run.current.eq);
-                if (broke) onBreak(broke.item, broke.wear.mag ?? 0);
+                if (broke) onBreak(broke.item, broke.wear);
                 markDirty();
               }
             }
@@ -2603,7 +2671,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 총을 든 모습(8단계)과 휴대폰 조준선(끌어서 정한 방향 앞의 바닥 표시).
       const arm = run.current.arm, heldGun = gunOf(run.current.eq);
       const ta = touchAim.current;
-      const shownAim = b.on ? null : aim ?? (ta !== null && heldGun ? { x: p.x + Math.sin(ta) * Math.min(7, heldGun.range * 0.6), z: p.z + Math.cos(ta) * Math.min(7, heldGun.range * 0.6) } : null);
+      const touchReach = shownSight ? OPTICS[shownSight].ahead + 3 : Math.min(7, (heldGun?.range ?? 0) * 0.6);
+      const shownAim = b.on ? null : aim ?? (ta !== null && heldGun ? { x: p.x + Math.sin(ta) * touchReach, z: p.z + Math.cos(ta) * touchReach } : null);
+      if (shownSight === 'scope4' && scopeRing.current) {
+        const at = pt ?? (shownAim && scene.toScreen(shownAim.x, shownAim.z)) ?? { x: scene.size.w / 2, y: scene.size.h / 2 };
+        scopeRing.current.style.setProperty('--dz-sx', `${at.x.toFixed(0)}px`);
+        scopeRing.current.style.setProperty('--dz-sy', `${at.y.toFixed(0)}px`);
+      }
       scene.syncDoors(run.current.indoors);
       scene.render(p, shownAim, dt, inNow ? inNow.horde.zombies : horde.zombies, b.on, { gun: heldGun?.id ?? null, kick: arm.kick, reload: arm.reload ? arm.reload.t / arm.reload.total : -1, draw: run.current.draw });
       if (reloadBar.current) reloadBar.current.style.transform = `scaleX(${arm.reload ? Math.min(1, arm.reload.t / arm.reload.total) : 0})`;
@@ -2817,7 +2891,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     stageSeen.current = r.shelter.stage();
     const scene = sceneRef.current;
     scene?.resetRun();
-    scene?.dress(heldOf(r.eq), !!r.eq.armor);
+    scene?.dress(r.eq);
     // 11단계: 차들과 탄 차(차에서 저장했으면 그 차에 앉아 이어 간다). 계기판·운전 버튼 모듈을 뒤에서 받아 둔다.
     void loadVehicleUi().catch(() => undefined);
     scene?.setVehicles(r.vehicles);
@@ -2944,11 +3018,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (e.pointerType !== 'mouse') return;
     const r = e.currentTarget.getBoundingClientRect();
     pointer.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+    // 한 단추를 누른 채 다른 단추를 누르면 pointerdown이 아니라 여기로 온다(조준한 채 쏘기).
+    if (e.button !== -1) pressMouse(e);
   };
   // 왼쪽 클릭: 쇠지렛대를 조준점 쪽으로 휘두른다.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    onPointerMove(e);
+    // 가방을 연 채 바깥(세상)을 누르면 가방을 닫기만 한다.
+    if (bagShown.current) { setPanel(null); return; }
+    if (e.pointerType === 'mouse') onPointerMove(e);
+  };
+  const pressMouse = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (bagShown.current) return;
+    // 오른쪽 단추: 누르는 동안 조준한다(21단계).
+    if (e.button === 2 && e.buttons & 2) { if (live.current) sight.current.hold = true; return; }
+    if (e.button !== 0 || !(e.buttons & 1)) return;
     // 건설 모드에서는 클릭이 놓기다(6단계).
     if (build.current.on) { if (live.current) build.current.place = true; return; }
     attack();
@@ -3033,10 +3116,30 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (r === 'bagFull') return '가방이 가득 차서 벗을 수 없다. 가방에 한 칸을 비우자.';
       if (r === 'empty' || !item) return '';
       if (which === 'weapon') { cancelReload(arm); afterWeaponChange(false); }
-      else { applyEquipment(player.current, eq); sceneRef.current?.dress(heldOf(eq), !!eq.armor); setBag([...exp.bag]); setEquipment({ ...eq, wear: { ...eq.wear } }); markDirty(); }
+      else afterGear();
       sound.play('equip');
       const name = ITEMS[item].name;
       return `${name}${objectParticle(name)} 가방에 넣었다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`;
+    },
+    onAttach: slot => {
+      const { exp, eq } = run.current, item = exp.bag[slot]?.item, g = gunOf(eq);
+      const done = attachOptic(exp.bag, eq, slot);
+      if (done === 'noGun') return '총을 들고 있어야 달 수 있다';
+      if (done === 'notFit') return `${g!.name}에는 달 수 없다`;
+      if (done === 'same') return '이미 같은 조준경이 달려 있다';
+      if (done === 'notOptic' || !item) return '';
+      afterGear();
+      sound.play('equip');
+      return `${g!.name}에 ${ITEMS[item].name}${objectParticle(ITEMS[item].name)} 달았다 · ${coarse ? '조준 버튼' : '우클릭'}으로 겨눈다`;
+    },
+    onDetach: () => {
+      const { exp, eq } = run.current, optic = eq.wear.optic;
+      const done = detachOptic(exp.bag, eq);
+      if (done === 'bagFull') return '가방이 가득 차서 뗄 수 없다. 가방에 한 칸을 비우자.';
+      if (done === 'empty' || !optic) return '';
+      afterGear();
+      sound.play('equip');
+      return `${OPTICS[optic].name}${objectParticle(OPTICS[optic].name)} 떼어 가방에 넣었다`;
     },
     onQuick: (i, item) => {
       const q = run.current.quick, name = ITEMS[item].name;
@@ -3052,7 +3155,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const low = hud.health <= PLAYER.maxHealth * 0.3;
 
   return (
-    <main className="dz-app" data-screen={screen} data-text={textSize}>
+    <main className="dz-app" data-screen={screen} data-bag={panel === 'bag' ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }} />
       {/* 밤(7단계): 화면 가장자리가 어두워져 둘레만 보인다(세기는 프레임마다 시계에 맞춘다). */}
       <div ref={nightVeil} className="dz-night" aria-hidden="true" />
@@ -3060,6 +3163,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       <div ref={exitHint} className="dz-exit-hint" data-on="false" aria-hidden="true"><span className="dz-exit-arrow" />출구</div>
       {[0, 1].map(i => <div key={i} ref={el => { markHints.current[i] = el; }} className="dz-mark-hint" data-on="false" aria-hidden="true"><span className="dz-mark-arrow" /><span /></div>)}
       <div className="dz-film" aria-hidden="true" />
+      {screen === 'play' && <div ref={scopeRing} className="dz-scope" data-optic={sightUi ?? undefined} aria-hidden="true" />}
       {screen === 'play' && <div className="dz-hurt" key={hurtKey} data-low={low || undefined} data-hit={hurtKey > 0 || undefined} aria-hidden="true" />}
       {renderError && <p className="dz-error" role="alert">{renderError}</p>}
 
@@ -3087,20 +3191,22 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <dl className="dz-keys">
               <div><dt>왼쪽 원</dt><dd>끌어서 이동</dd></div>
               <div><dt>공격</dt><dd>휘두르기 · 총은 끌어서 겨누고 떼면 발사</dd></div>
+              <div><dt>조준</dt><dd>총을 들면 뜨는 버튼 · 멀리 보고 덜 흩어진다</dd></div>
               <div><dt>아래 세 칸</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기 · 손전등</dd></div>
               <div><dt>손 버튼</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 침대에서 잠</dd></div>
               <div><dt>달리기</dt><dd>눌러서 켜고 끄기</dd></div>
               <div><dt>안전모</dt><dd>쉘터 마당에서 건설 모드</dd></div>
               <div><dt>차 옆</dt><dd>손 버튼 탑승 · 차량 버튼 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
               <div><dt>운전</dt><dd>◀ ▶ 핸들 · 가속 · 브레이크 · 후진 · 시동 · 경적 · 내리기</dd></div>
-              <div><dt>지도 · 가방</dt><dd>오른쪽 위 · 가방에서 먹기 · 장착</dd></div>
+              <div><dt>지도 · 가방</dt><dd>오른쪽 위 · 가방을 연 채 걸을 수 있다</dd></div>
             </dl>
           ) : (
             <dl className="dz-keys">
               <div><dt>WASD</dt><dd>이동</dd></div>
               <div><dt>Q · E</dt><dd>위쪽 대각선 이동</dd></div>
               <div><dt>Shift</dt><dd>달리기</dd></div>
-              <div><dt>클릭 · Space</dt><dd>휘두르기 · 쏘기(소총은 누르고 있기)</dd></div>
+              <div><dt>클릭 · Space</dt><dd>휘두르기 · 쏘기(소총·기관단총은 누르고 있기)</dd></div>
+              <div><dt>우클릭 · V</dt><dd>총 조준(우클릭은 누르는 동안) · 조준경을 달면 더 멀리 본다</dd></div>
               <div><dt>1 · 2 · 3</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기</dd></div>
               <div><dt>R</dt><dd>재장전 · 창고 수리 · 운전 중 시동 걸기·끄기</dd></div>
               <div><dt>T</dt><dd>차 옆에서 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
@@ -3108,7 +3214,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div><dt>L</dt><dd>손전등 켜기·끄기(건전지 하나로 4시간)</dd></div>
               <div><dt>B</dt><dd>건설 모드 · 1~6, Z·X·C 고르기 · R 돌리기 · 클릭 설치</dd></div>
               <div><dt>운전</dt><dd>F 타기·내리기 · WASD 가고 싶은 쪽(화면 기준, 뒤쪽이면 후진) · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
-              <div><dt>I · M</dt><dd>가방(먹기 · 장착) · 지도</dd></div>
+              <div><dt>I · M</dt><dd>가방(열어 둔 채 이동할 수 있다) · 지도</dd></div>
               <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
             </dl>
           )}
@@ -3230,7 +3336,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           )}
           {coarse && !over && !sleeping && !drivingUi && (
             <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
-              gun={gunUi} reloadBar={reloadBar} onReload={() => reloadRef.current()}
+              gun={gunUi} reloadBar={reloadBar} onReload={() => reloadRef.current()} sighting={sightOn} onSight={toggleSight}
               onFire={{
                 down: () => {
                   sound.unlock();
@@ -3678,11 +3784,13 @@ interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () =>
  * 휴대폰: 왼쪽 아래 가상 조이스틱으로 이동, 오른쪽 아래 버튼으로 공격·달리기·뒤지기. 건설 모드에서는 공격·달리기
  * 대신 설치·돌리기·닫기 버튼이 선다(6단계). 창고·감시탑을 고칠 수 있으면 손 버튼 옆에 수리 버튼이 선다.
  */
-function TouchControls({ stick, active, running, onRun, onAttack, tired, interact, alt, build, weapon, gun, reloadBar, onReload, onFire }: {
+function TouchControls({ stick, active, running, onRun, onAttack, tired, interact, alt, build, weapon, gun, reloadBar, onReload, sighting, onSight, onFire }: {
   stick: React.RefObject<{ x: number; y: number }>; active: boolean; running: boolean; onRun: (on: boolean) => void; onAttack: () => void; tired: boolean;
   interact: TouchInteract | null; alt: { label: string; onPress: () => void } | null; build: TouchBuild | null; weapon: string;
   /** 8단계: 든 총(없으면 근접), 재장전 막대, 재장전 버튼, 발사 버튼을 누르고·끌고·뗄 때. */
   gun: GunUi | null; reloadBar: React.RefObject<HTMLSpanElement | null>; onReload: () => void;
+  /** 21단계: 조준을 켜 두었는가와 켜고 끄기. */
+  sighting: boolean; onSight: () => void;
   onFire: { down: () => void; aim: (dir: number | null) => void; up: (fire: boolean) => void };
 }) {
   const base = useRef<HTMLDivElement>(null);
@@ -3765,6 +3873,11 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, interac
         )}
         <div className="dz-touch-row">
           <div className="dz-run-col">
+            {gun && (
+              <button type="button" className="dz-reload" aria-pressed={sighting} {...tapHandlers(onSight)}>
+                <CrosshairSimpleIcon size={20} weight="bold" aria-hidden="true" />조준
+              </button>
+            )}
             {gun && (
               <button type="button" className="dz-reload" data-state={gun.state} data-reloading={gun.reloading || undefined} {...tapHandlers(onReload)} aria-label={gun.reloading ? '재장전 중' : '재장전'}>
                 <ArrowCounterClockwiseIcon size={20} weight="bold" aria-hidden="true" />{gun.reloading ? '장전 중' : '재장전'}

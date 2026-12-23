@@ -13,6 +13,8 @@ import { swingMul } from './survival';
  *   탄창으로 옮긴다. 그래서 도중에 무기를 바꾸거나 맞아서 그만두어도 탄이 사라지거나 늘지 않는다.
  * - 쏘는 간격(fireDelay)이 지나야 다음 발이 나간다. 소총은 누르고 있으면 이어 쏜다(auto).
  * - 내구도는 쏠 때마다 1씩 준다. 0이 되면 망가져 사라진다(근접 무기와 같다).
+ * - 조준(21단계): 오른쪽 단추를 누르는 동안 덜 흩어지고 멀리 본다. 얼마나인지는 단 조준경(OPTICS)이 정하고, 쏠 때 aimed가
+ *   그만큼 고친 수치를 낸다. 조준하지 않으면 조준경이 있어도 달라지지 않는다.
  */
 export interface GunSpec {
   id: GunId;
@@ -47,26 +49,66 @@ export interface GunSpec {
   durability: number;
   /** 쏠 때 몸이 뒤로 젖혀지는 세기(그림, 0~1). */
   recoil: number;
+  /** 달 수 있는 조준경(21단계). */
+  optics: readonly OpticId[];
+}
+
+/** 조준경의 종류(21단계). 아이템 표의 optic과 같다. */
+export type OpticId = 'reflex' | 'scope4';
+
+export interface Optic {
+  name: string;
+  /** 조준하는 동안: 겨눈 쪽으로 시야를 내미는 거리(m), 카메라 거리 배율(작을수록 당겨 본다), 퍼짐·사거리의 배율. */
+  ahead: number; zoom: number; spread: number; range: number;
+}
+
+/** iron은 조준경 없이 가늠쇠로 겨눌 때. */
+export const OPTICS: Record<OpticId | 'iron', Optic> = {
+  iron: { name: '가늠쇠', ahead: 3, zoom: 1, spread: 0.7, range: 1 },
+  reflex: { name: '도트 사이트', ahead: 7, zoom: 0.96, spread: 0.45, range: 1.1 },
+  scope4: { name: '4배율 스코프', ahead: 14, zoom: 0.9, spread: 0.2, range: 1.25 },
+};
+
+/** 조준하는 동안의 총 수치(조준하지 않으면 그대로). */
+export function aimed(g: GunSpec, optic: OpticId | undefined, aiming: boolean): GunSpec {
+  if (!aiming) return g;
+  const o = OPTICS[optic ?? 'iron'];
+  return { ...g, spread: g.spread * o.spread, range: g.range * o.range };
 }
 
 /** 총의 종류. 아이템 표(items.ts)와 서로 가리키므로 글자로 따로 적는다(GUNS의 키와 같아야 한다). */
-export type GunId = 'pistol' | 'shotgun' | 'rifle';
+export type GunId = 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'hunter' | 'marksman';
 
 export const GUNS = {
   // 중거리·중간 피해·빠름. 감염자 3발, 러너 2발.
   pistol: {
     id: 'pistol', name: '권총', ammo: 'ammo9', damage: 36, pellets: 1, spread: 0.035, range: 14, falloff: 0.2,
-    fireDelay: 0.24, auto: false, mag: 12, reload: 1.4, pierce: 1, knockback: 1.6, stagger: 0.8, noise: 'pistol', durability: 360, recoil: 0.45,
+    fireDelay: 0.24, auto: false, mag: 12, reload: 1.4, pierce: 1, knockback: 1.6, stagger: 0.8, noise: 'pistol', durability: 360, recoil: 0.45, optics: ['reflex'],
   },
   // 근거리·아주 강함·느림. 8알 × 18, 가까이서는 한 방. 멀면 흩어지고 약해진다.
   shotgun: {
     id: 'shotgun', name: '산탄총', ammo: 'shells', damage: 18, pellets: 8, spread: 0.18, range: 8.5, falloff: 0.6,
-    fireDelay: 0.9, auto: false, mag: 5, reload: 0.4, reloadEach: 0.42, pierce: 1, knockback: 1.1, stagger: 0.5, noise: 'shotgun', durability: 160, recoil: 1,
+    fireDelay: 0.9, auto: false, mag: 5, reload: 0.4, reloadEach: 0.42, pierce: 1, knockback: 1.1, stagger: 0.5, noise: 'shotgun', durability: 160, recoil: 1, optics: ['reflex'],
   },
   // 원거리·중상 피해·이어 쏘기. 두 마리를 꿰뚫는다.
   rifle: {
     id: 'rifle', name: '소총', ammo: 'ammo556', damage: 44, pellets: 1, spread: 0.025, range: 24, falloff: 0.15,
-    fireDelay: 0.15, auto: true, mag: 24, reload: 2.1, pierce: 2, knockback: 1.8, stagger: 0.9, noise: 'rifle', durability: 600, recoil: 0.6,
+    fireDelay: 0.15, auto: true, mag: 24, reload: 2.1, pierce: 2, knockback: 1.8, stagger: 0.9, noise: 'rifle', durability: 600, recoil: 0.6, optics: ['reflex', 'scope4'],
+  },
+  // 21단계. 근거리·약함·아주 빠름. 권총탄을 빨리 먹는다.
+  smg: {
+    id: 'smg', name: '기관단총', ammo: 'ammo9', damage: 24, pellets: 1, spread: 0.07, range: 13, falloff: 0.35,
+    fireDelay: 0.085, auto: true, mag: 30, reload: 1.8, pierce: 1, knockback: 0.9, stagger: 0.45, noise: 'pistol', durability: 750, recoil: 0.35, optics: ['reflex'],
+  },
+  // 아주 멀리·한 발씩. 평소 감염자는 한 방, 세 마리를 꿰뚫는다. 겨누지 않으면 잘 빗나간다. 산탄총만큼 크게 들린다.
+  hunter: {
+    id: 'hunter', name: '사냥총', ammo: 'ammo762', damage: 135, pellets: 1, spread: 0.05, range: 34, falloff: 0.1,
+    fireDelay: 1.15, auto: false, mag: 5, reload: 0.5, reloadEach: 0.45, pierce: 3, knockback: 3, stagger: 1.4, noise: 'shotgun', durability: 220, recoil: 1, optics: ['reflex', 'scope4'],
+  },
+  // 멀리·반자동.
+  marksman: {
+    id: 'marksman', name: '지정사수 소총', ammo: 'ammo762', damage: 80, pellets: 1, spread: 0.035, range: 30, falloff: 0.1,
+    fireDelay: 0.38, auto: false, mag: 10, reload: 2.3, pierce: 2, knockback: 2.2, stagger: 1.1, noise: 'rifle', durability: 380, recoil: 0.75, optics: ['reflex', 'scope4'],
   },
 } as const satisfies Record<GunId, GunSpec>;
 

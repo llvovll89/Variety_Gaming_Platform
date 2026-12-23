@@ -925,8 +925,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   transform: rotate(var(--dz-mark-turn, 0rad));
 }
 @media (prefers-reduced-motion: reduce) { .dz-mark-hint { transition: none; } }
-/* 가방은 게임을 멈추지 않는다(플레이 다듬기): 뒤의 세상이 잘 보이게 가림막을 엷게 한다(다가오는 좀비를 보고 닫을 수 있게). */
-.dz-bag.kit-dialog::backdrop { background: rgba(8, 9, 7, .28); }
 /* 16단계: 장소의 얻는 것 한 줄과 정리한 건물의 표시. */
 .dz-regions li:has(.dz-place-reward) { flex-wrap: wrap; row-gap: 1px; }
 .dz-place-reward { flex-basis: 100%; font-size: var(--dz-fs-xs); color: #8a877c; }
@@ -948,3 +946,34 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .dz-bag .dz-slots[data-many] .dz-slot { min-height: 52px; font-size: var(--dz-fs-xs); }
 }
+/*
+ * 21단계: 가방은 화면 한쪽에 붙어 뜬다(모달이 아니다). 넓은 화면은 왼쪽(몸 상태판은 가방에도 있다), 휴대폰 세로는 위쪽에 두어
+ * 조이스틱을 남기고, 휴대폰 가로는 오른쪽에 둔다.
+ */
+.dz-bag.kit-dialog { position: absolute; inset: 16px auto auto 16px; z-index: 5; width: min(520px, 46%); max-height: calc(100% - 32px); margin: 0; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.dz-equip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dz-bag .dz-equip-slot { padding: 6px 8px; column-gap: 6px; }
+@media (min-width: 1080px) { .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* 개수(오른쪽 위)가 두 자리면 아이콘과 닿으므로 아이콘을 왼쪽으로 비킨다. */
+.dz-bag .dz-slot:has(> b) > svg { transform: translateX(-10px); }
+@media (max-width: 760px) {
+  .dz-bag.kit-dialog { inset: max(8px, env(safe-area-inset-top)) 8px auto 8px; width: auto; max-height: calc(100% - max(26px, env(safe-area-inset-bottom)) - 160px); --kit-pad: 14px; --dz-bag-pad: 14px; }
+  .dz-equip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dz-bag .dz-equip-slot { min-height: 48px; }
+  .dz-bag .dz-item-actions { display: flex; }
+  .dz-bag .dz-item-actions button { flex: 1 1 auto; width: auto; margin: 0; padding: 0 10px; text-align: center; justify-content: center; }
+}
+@media (max-height: 520px) and (min-width: 641px) {
+  .dz-bag.kit-dialog { inset: 8px max(8px, env(safe-area-inset-right)) auto auto; width: min(480px, 60%); max-height: calc(100% - 16px); --kit-pad: 14px; --dz-bag-pad: 14px; }
+  .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+/* 가방을 보는 동안 휴대폰의 공격·상호작용 버튼은 감춘다(조이스틱만 남는다). */
+.dz-app[data-bag] .dz-touch-right { visibility: hidden; }
+.dz-reload[aria-pressed='true'] { border-color: transparent; background: var(--dz-accent); color: #1b1a14; }
+/* 휴대폰 가로는 세로가 짧다: 조준·재장전을 나란히, 달리기를 그 아래에. */
+@media (max-height: 520px) { .dz-run-col { display: grid; grid-template-columns: auto auto; justify-items: center; } .dz-run-col .dz-run { grid-column: -2; } }
+/* 21단계: 조준 중 화면 가장자리를 어둡게. 4배율 스코프는 조준점(--dz-sx·sy)을 따라가는 둥근 테두리로 더 좁게 보인다. */
+.dz-scope { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .16s ease-out; background: radial-gradient(ellipse 75% 75% at 50% 50%, transparent 62%, rgba(8, 9, 8, .5) 100%); }
+.dz-scope[data-optic] { opacity: .55; }
+.dz-scope[data-optic='scope4'] { opacity: 1; background: radial-gradient(circle at var(--dz-sx, 50%) var(--dz-sy, 50%), transparent min(34vh, 40vw), rgba(6, 7, 6, .34) calc(min(34vh, 40vw) + 2px), rgba(6, 7, 6, .72) min(80vh, 90vw)); }
+@media (prefers-reduced-motion: reduce) { .dz-scope { transition: none; } }

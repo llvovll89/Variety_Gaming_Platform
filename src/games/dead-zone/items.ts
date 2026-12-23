@@ -1,4 +1,4 @@
-import type { GunId } from './guns';
+import type { GunId, OpticId } from './guns';
 import type { WeaponId } from './weapons';
 
 /**
@@ -9,7 +9,7 @@ import type { WeaponId } from './weapons';
  * 표의 데이터이고, 규칙(쓸 수 있는가, 얼마나 채우는가)은 inventory.ts가 이 데이터를 읽어 정한다.
  * 그림(아이콘)은 아직 없어 분류별 기호로 보인다. 나중에 아이콘을 넣을 때도 ID는 그대로 둔다.
  */
-export type ItemCategory = 'food' | 'drink' | 'medical' | 'weapon' | 'ammo' | 'armor' | 'material' | 'tool' | 'special';
+export type ItemCategory = 'food' | 'drink' | 'medical' | 'weapon' | 'ammo' | 'armor' | 'attachment' | 'material' | 'tool' | 'special';
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
 /** 쓰면 채워지는 것(음수면 줄어든다: 건빵은 목이 마르다). 모두 0~100 수치에 더한다. */
@@ -24,7 +24,7 @@ export interface ItemUse {
   verb: string;
 }
 
-export type EquipSlot = 'weapon' | 'armor' | 'pack';
+export type EquipSlot = 'weapon' | 'head' | 'armor' | 'pack';
 
 /** 장착할 수 있는 것. 무기는 weapons.ts의 수치를, 방어구는 막는 피해 비율을 가진다. */
 export interface ItemEquip {
@@ -35,7 +35,7 @@ export interface ItemEquip {
   weapon?: WeaponId;
   /** 총(guns.ts, 8단계). 무기 칸에 낀다. */
   gun?: GunId;
-  /** 맞을 때 줄어드는 피해 비율(0~1). */
+  /** 맞을 때 줄어드는 피해 비율(0~1). 투구(21단계)와 몸 방어구는 차례로 곱해 줄인다(inventory.armorOf). */
   armor?: number;
 }
 
@@ -52,6 +52,8 @@ export interface ItemInfo {
   keep?: boolean;
   /** 탄약(8단계): 이 탄을 쓰는 총. 가방에 든 수가 남은 예비 탄이다. */
   ammoFor?: GunId;
+  /** 총에 다는 조준경(21단계, guns.ts의 OPTICS). 단 총의 상태(Wear.optic)에 적혀 총과 함께 다닌다. */
+  optic?: OpticId;
   /**
    * 연료(10단계, 리터). 11단계부터 차에 붓는다(vehicles.ts의 pourCans). 가방에서 바로 쓰지 않으므로 쓰는 동작(use)은 없다.
    */
@@ -93,6 +95,17 @@ export const ITEMS = {
   shells: { name: '산탄', category: 'ammo', rarity: 'uncommon', stack: 12, desc: '붉은 플라스틱 탄피의 12게이지 산탄.', ammoFor: 'shotgun' },
   ammo556: { name: '소총탄', category: 'ammo', rarity: 'rare', stack: 30, desc: '군용 5.56mm 소총탄. 탄띠째 묶여 있다.', ammoFor: 'rifle' },
   shedKey: { name: '공구 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"남동 창고"라고 적힌 꼬리표가 달린 열쇠.', keep: true },
+  // 21단계: 총 셋과 탄 하나, 조준경 둘, 투구 셋, 작은 배낭.
+  smg: { name: '기관단총', category: 'weapon', rarity: 'rare', stack: 1, desc: '짧고 가벼운 9mm 기관단총. 빠르게 쏟아 내지만 한 발은 약하고 멀면 흩어진다. 권총탄을 쓴다.', equip: { slot: 'weapon', gun: 'smg' } },
+  hunter: { name: '사냥총', category: 'weapon', rarity: 'rare', stack: 1, desc: '한 발씩 노리쇠를 당기는 사냥용 소총. 아주 멀리서도 한 방이 무겁다. 스코프를 달아야 제 몫을 한다.', equip: { slot: 'weapon', gun: 'hunter' } },
+  marksman: { name: '지정사수 소총', category: 'weapon', rarity: 'rare', stack: 1, desc: '군용 반자동 소총. 멀리 정확하게, 사냥총보다 빠르게 쏜다.', equip: { slot: 'weapon', gun: 'marksman' } },
+  ammo762: { name: '7.62mm 탄', category: 'ammo', rarity: 'uncommon', stack: 20, desc: '사냥총과 지정사수 소총이 함께 쓰는 굵은 소총탄.', ammoFor: 'hunter' },
+  reflexSight: { name: '도트 사이트', category: 'attachment', rarity: 'uncommon', stack: 1, desc: '붉은 점으로 겨누는 조준경. 모든 총에 달 수 있다. 조준하면 덜 흩어지고 앞이 더 보인다.', optic: 'reflex' },
+  scope4: { name: '4배율 스코프', category: 'attachment', rarity: 'rare', stack: 1, desc: '먼 곳을 당겨 보는 스코프. 소총류에만 달 수 있다. 조준하는 동안 등 뒤는 잘 보이지 않는다.', optic: 'scope4' },
+  bikeHelmet: { name: '오토바이 헬멧', category: 'armor', rarity: 'uncommon', stack: 1, desc: '긁힌 자국이 많은 오토바이 헬멧. 없는 것보다 훨씬 낫다.', equip: { slot: 'head', armor: 0.1 } },
+  policeHelmet: { name: '진압 헬멧', category: 'armor', rarity: 'rare', stack: 1, desc: '얼굴 가리개가 달린 경찰 진압용 헬멧.', equip: { slot: 'head', armor: 0.15 } },
+  combatHelmet: { name: '군용 방탄모', category: 'armor', rarity: 'rare', stack: 1, desc: '위장 덮개를 씌운 군용 방탄모. 가장 단단한 투구다.', equip: { slot: 'head', armor: 0.2 } },
+  schoolBag: { name: '책가방', category: 'special', rarity: 'uncommon', stack: 1, desc: '끈을 새로 꿰맨 튼튼한 책가방. 메면 가방이 네 칸 는다.', equip: { slot: 'pack', slots: 4 } },
   // 9단계: 건물 안의 잠긴 문 열쇠. 문을 열면 자물쇠에 꽂아 둔 채 두므로 가방에서 빠진다(문은 열린 채로 남는다).
   bedroomKey: { name: '안방 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '분홍 실로 묶은 작은 열쇠. 남동쪽 단층집 안방 문 열쇠다.', keep: true },
   storeroomKey: { name: '편의점 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '편의점 로고가 찍힌 플라스틱 꼬리표. "창고 — 직원 외 출입 금지".', keep: true },
@@ -129,9 +142,9 @@ export const ITEMS = {
   hose: { name: '호스', category: 'material', rarity: 'uncommon', stack: 3, desc: '기름에 삭지 않는 고무호스. 빈 연료통이 있으면 버려진 차에서 연료를 뺀다. 빼는 데는 닳지 않는다.' },
   nails: { name: '못 상자', category: 'material', rarity: 'uncommon', stack: 5, desc: '녹슬지 않은 못이 가득한 상자. 쉘터 작업대에서 못 바리케이드와 가시 바리케이드를 만든다.' },
   hinge: { name: '경첩', category: 'material', rarity: 'uncommon', stack: 5, desc: '무거운 문을 버티는 철제 경첩. 쉘터에 발전기를 놓을 때 틀에 단다.' },
-  hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 메면 가방이 네 칸 는다.', equip: { slot: 'pack', slots: 4 } },
+  hikingPack: { name: '등산 배낭', category: 'special', rarity: 'uncommon', stack: 1, desc: '누군가 꾸려 두고 못 가져간 큰 배낭. 메면 가방이 여덟 칸 는다.', equip: { slot: 'pack', slots: 8 } },
   // 20단계: 군사시설 무기고에 하나 있고, 위험 5 지역에 다시 들어오는 보급에 이따금 섞인다.
-  militaryPack: { name: '군용 배낭', category: 'special', rarity: 'rare', stack: 1, desc: '철제 틀이 든 대형 군장. 메면 가방이 여덟 칸 는다.', equip: { slot: 'pack', slots: 8 } },
+  militaryPack: { name: '군용 배낭', category: 'special', rarity: 'rare', stack: 1, desc: '철제 틀이 든 대형 군장. 메면 가방이 열두 칸 는다.', equip: { slot: 'pack', slots: 12 } },
   partsKey: { name: '부품 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '기름때 묻은 열쇠. 동부 산업 지대 자동차 정비소의 부품 창고 것이다.', keep: true },
   // ── 17단계: 작업대에서 만드는 구조물. 건설 모드에서 세운다. 멀쩡한 것을 철거하면 다시 이 한 벌로 돌아온다.
   nailWall: { name: '못 바리케이드', category: 'material', rarity: 'uncommon', stack: 3, desc: '각목을 엇대고 못을 촘촘히 박은 벽 한 벌. 울타리보다 두 배 넘게 버틴다. 쉘터 마당에서 세운다.', kit: true },
@@ -148,15 +161,15 @@ export type ItemId = keyof typeof ITEMS;
 /**
  * 무기 한 자루의 상태(8단계). dur: 남은 내구도(없으면 새것), mag: 탄창에 든 탄(총만, 없으면 빈 탄창).
  * cap: 고쳐 쓴 무기의 최대 내구도(17단계, 없으면 새것 그대로). 고칠 때마다 준다.
- * 무기는 한 칸에 하나라 가방 칸·상자 묶음·장착한 무기마다 따로 적는다.
+ * optic: 총에 단 조준경(21단계). 무기는 한 칸에 하나라 가방 칸·상자 묶음·장착한 무기마다 따로 적는다.
  */
-export interface Wear { dur?: number; mag?: number; cap?: number }
+export interface Wear { dur?: number; mag?: number; cap?: number; optic?: OpticId }
 
 /** 가방 한 칸, 또는 상자 속 한 묶음. 무기면 그 한 자루의 상태(Wear)도 함께. */
 export interface Stack extends Wear { item: ItemId; n: number }
 
 export const CATEGORY_LABEL: Record<ItemCategory, string> = {
-  food: '식량', drink: '음료', medical: '의료', weapon: '무기', ammo: '탄약', armor: '방어구', material: '재료', tool: '도구', special: '특수',
+  food: '식량', drink: '음료', medical: '의료', weapon: '무기', ammo: '탄약', armor: '방어구', attachment: '부착물', material: '재료', tool: '도구', special: '특수',
 };
 
 export function itemInfo(id: ItemId): ItemInfo {
@@ -169,6 +182,7 @@ export function wearOf(s: Wear): Wear {
   if (s.dur !== undefined) w.dur = s.dur;
   if (s.mag !== undefined) w.mag = s.mag;
   if (s.cap !== undefined) w.cap = s.cap;
+  if (s.optic !== undefined) w.optic = s.optic;
   return w;
 }
 

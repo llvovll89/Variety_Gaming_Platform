@@ -1,8 +1,8 @@
 import { INTERACT, PLAYER, WEAPON_REPAIR } from './config';
 import type { Player } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
-import { GUNS, type GunSpec } from './guns';
-import { itemInfo, wearOf, type EquipSlot, type ItemId, type ItemUse, type Stack, type Wear } from './items';
+import { GUNS, OPTICS, type GunSpec, type OpticId } from './guns';
+import { itemInfo, ITEMS, wearOf, type EquipSlot, type ItemId, type ItemUse, type Stack, type Wear } from './items';
 import { staminaCap } from './survival';
 import { WEAPONS, type Weapon } from './weapons';
 
@@ -15,14 +15,14 @@ import { WEAPONS, type Weapon } from './weapons';
  */
 
 /**
- * 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. pack은 멘 배낭(20단계: 가방 칸이 는다). wear는 든 무기 한 자루의 상태(8단계: 내구도·
- * 탄창의 탄). 무기를 바꾸면 가방 칸과 함께 맞바꾼다.
+ * 장착한 것(아이템 ID). 장착한 것은 가방 칸을 차지하지 않는다. pack은 멘 배낭(20단계: 가방 칸이 는다). head는 쓴 투구(21단계). wear는 든 무기 한 자루의 상태(8단계: 내구도·
+ * 탄창의 탄, 21단계: 단 조준경). 무기를 바꾸면 가방 칸과 함께 맞바꾼다.
  */
-export interface Equipment { weapon: ItemId | null; armor: ItemId | null; pack: ItemId | null; wear: Wear }
+export interface Equipment { weapon: ItemId | null; head: ItemId | null; armor: ItemId | null; pack: ItemId | null; wear: Wear }
 
 /** 탐험을 시작할 때: 새 쇠지렛대를 들고, 방어구는 없다. */
 export function newEquipment(): Equipment {
-  return { weapon: 'crowbar', armor: null, pack: null, wear: {} };
+  return { weapon: 'crowbar', head: null, armor: null, pack: null, wear: {} };
 }
 
 /** 그 배낭을 멨을 때의 가방 칸 수(없으면 맨 가방). */
@@ -132,9 +132,40 @@ export function loadMagazine(bag: Bag, eq: Equipment, load: number): number {
   return moved;
 }
 
-/** 지금 방어구가 막는 피해 비율. */
+/** 지금 방어구가 막는 피해 비율. 투구와 몸 방어구는 차례로 막는다(더하지 않아 1을 넘지 않는다). */
 export function armorOf(eq: Equipment): number {
-  return eq.armor ? itemInfo(eq.armor).equip?.armor ?? 0 : 0;
+  const of = (id: ItemId | null | undefined) => (id ? itemInfo(id).equip?.armor ?? 0 : 0);
+  return Math.round((1 - (1 - of(eq.armor)) * (1 - of(eq.head))) * 1000) / 1000;
+}
+
+/** 조준경의 아이템(21단계). */
+export function opticItem(id: OpticId): ItemId {
+  return (Object.keys(ITEMS) as ItemId[]).find(k => itemInfo(k).optic === id)!;
+}
+
+export type OpticResult = 'attached' | 'swapped' | 'notOptic' | 'noGun' | 'notFit' | 'same';
+
+/** 가방 칸의 조준경을 지금 든 총에 단다(21단계). 달려 있던 것은 그 칸으로 돌아온다. */
+export function attachOptic(bag: Bag, eq: Equipment, slot: number): OpticResult {
+  const s = bag[slot], optic = s ? itemInfo(s.item).optic : undefined;
+  if (!optic) return 'notOptic';
+  const g = gunOf(eq);
+  if (!g) return 'noGun';
+  if (!g.optics.includes(optic)) return 'notFit';
+  const prev = eq.wear.optic;
+  if (prev === optic) return 'same';
+  eq.wear.optic = optic;
+  bag[slot] = prev ? { item: opticItem(prev), n: 1 } : null;
+  return prev ? 'swapped' : 'attached';
+}
+
+/** 든 총에서 조준경을 떼어 가방에 넣는다. 자리가 없으면 떼지 않는다. */
+export function detachOptic(bag: Bag, eq: Equipment): 'detached' | 'empty' | 'bagFull' {
+  const optic = eq.wear.optic;
+  if (!optic) return 'empty';
+  if (addToBag(bag, [{ item: opticItem(optic), n: 1 }]).left.length) return 'bagFull';
+  delete eq.wear.optic;
+  return 'detached';
 }
 
 /** 장비를 플레이어 수치에 반영한다(지금은 방어구 비율만. 무기는 휘두를 때 weaponOf로 읽는다). */
@@ -148,7 +179,7 @@ export type UseCheck = { ok: true } | { ok: false; reason: string };
 /** 아이템을 지금 쓸 수 있는가: 쓰는 물건이어야 하고, 채울 것이 하나라도 남아 있어야 한다. */
 export function canUse(p: Player, item: ItemId): UseCheck {
   const use = itemInfo(item).use;
-  if (!use) return { ok: false, reason: itemInfo(item).equip ? '장착하는 물건이다' : '쓸 수 없는 물건이다' };
+  if (!use) return { ok: false, reason: itemInfo(item).equip ? '장착하는 물건이다' : itemInfo(item).optic ? '총에 다는 물건이다' : '쓸 수 없는 물건이다' };
   if (p.dead) return { ok: false, reason: '쓰러졌다' };
   if (helps(p, use)) return { ok: true };
   if (use.health) return { ok: false, reason: '체력이 가득하다' };
@@ -297,8 +328,12 @@ export function effectText(item: ItemId): string {
     const g = GUNS[info.equip.gun];
     return `총 · 피해 ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · 거리 ${g.range}m · 탄창 ${g.mag}발 · ${itemInfo(g.ammo).name}${g.auto ? ' · 이어 쏘기' : ''}${g.pierce > 1 ? ` · ${g.pierce}마리 관통` : ''}`;
   }
-  if (info.ammoFor) return `${GUNS[info.ammoFor].name}에 넣는 탄`;
+  if (info.ammoFor) return `${Object.values(GUNS).filter(g => g.ammo === item).map(g => g.name).join('·')}에 넣는 탄`;
+  if (info.optic) {
+    const o = OPTICS[info.optic];
+    return `조준경 · 조준할 때 흩어짐 -${Math.round((1 - o.spread) * 100)}% · 사거리 +${Math.round((o.range - 1) * 100)}% · ${Object.values(GUNS).filter(g => (g.optics as readonly OpticId[]).includes(info.optic!)).map(g => g.name).join('·')}`;
+  }
   if (info.equip?.slots) return `배낭 · 가방 +${info.equip.slots}칸`;
-  if (info.equip?.armor) return `방어구 · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;
+  if (info.equip?.armor) return `${info.equip.slot === 'head' ? '투구' : '방어구'} · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;
   return '';
 }

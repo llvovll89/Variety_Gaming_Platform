@@ -106,7 +106,7 @@ test('저장한 판을 되살리면 플레이어·가방·장비·생존 수치�
   assert.deepEqual(p.warned, r.player.warned);
   assert.ok(Math.hypot(p.x - r.player.x, p.z - r.player.z) < 0.01, '자리가 같다');
   assert.deepEqual(back.exp.bag, r.exp.bag, '가방이 칸 그대로 같다');
-  assert.deepEqual(back.eq, { weapon: 'crowbar', armor: 'jacket', pack: null, wear: {} });
+  assert.deepEqual(back.eq, { weapon: 'crowbar', head: null, armor: 'jacket', pack: null, wear: {} });
   assert.equal(p.armor, 0.25, '방어구 수치도 다시 붙는다');
   assert.equal(back.played, 754.5);
   assert.deepEqual(back.zones, ['쉘터', '교차로']);
@@ -198,7 +198,7 @@ test('버전: 더 새 버전은 future, 올릴 길이 없는 옛 버전은 outda
   const good = snap(playedRun());
   assert.deepEqual(G.parseSave({ ...good, version: G.SAVE_VERSION + 1 }), { ok: false, reason: 'future' });
   assert.deepEqual(G.parseSave({ ...good, version: 0 }), { ok: false, reason: 'outdated' }, '1이 처음 버전이다');
-  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안), 10단계: 5 → 6(넓은 월드·지역), 11단계: 6 → 7(차), 17단계: 7 → 8(작업대)');
+  assert.deepEqual(Object.keys(G.MIGRATIONS), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'], '6단계: 1 → 2(쉘터), 7단계: 2 → 3(시계·피로·잠·밤 습격), 8단계: 3 → 4(퀵슬롯·무기 상태), 9단계: 4 → 5(건물 안), 10단계: 5 → 6(넓은 월드·지역), 11단계: 6 → 7(차), 17단계: 7 → 8(작업대)');
 
   // 옛 버전(0)을 가정: 플레이어 수치가 player가 아니라 stats에 있고, 지도와 쉘터 칸이 없었다.
   const v0 = structuredClone(good);
