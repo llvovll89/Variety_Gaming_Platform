@@ -227,12 +227,28 @@
 .dz-gearcard > small { position: absolute; left: 7px; top: 5px; color: #a19e92; }
 .dz-gearcard > span:not(.dz-thumb) { font-weight: 700; word-break: keep-all; line-height: 1.25; }
 .dz-gearcard > em { color: #cfcab9; font-style: normal; font-variant-numeric: tabular-nums; }
+/* 든 총의 부착물 네 자리(30단계). 가방에 맞는 것이 있는 빈자리는 테두리가 밝다. */
+.dz-parts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.dz-part { display: grid; justify-items: center; align-content: end; gap: 1px; min-width: 0; min-height: 52px; padding: 3px 2px 4px; border: 1px dashed #5b594f; border-radius: 2px; background: none; color: #a19e92; }
+.dz-part > i { width: 30px; height: 30px; }
+.dz-part small { font-size: var(--dz-fs-xs); line-height: 1.2; white-space: nowrap; }
+.dz-part[data-on] { border-style: solid; border-color: #6f6c62; background: rgba(228, 225, 214, .08); color: #e4e1d6; }
+.dz-part[data-ready] { border-color: #d9a441; color: #f0d9a4; }
+.dz-part:not(:disabled):hover { background: rgba(228, 225, 214, .13); }
+.dz-part:disabled { opacity: .38; }
 .dz-gearrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .dz-bag-vitals { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: #a19e92; font-size: var(--dz-fs-xs); }
 .dz-bag-vitals b { color: #e4e1d6; font-variant-numeric: tabular-nums; }
 .dz-bag-vitals [data-low] b { color: #ff9b82; }
 .dz-inv-keys { margin: 0; color: #a19e92; font-size: var(--dz-fs-xs); }
-@media (max-height: 700px) { .dz-inv-keys { display: none; } .dz-gearcard { min-height: 88px; } }
+@media (max-height: 700px) {
+  .dz-inv-keys { display: none; }
+  .dz-gearcard { min-height: 88px; }
+  /* 낮은 창: 부착물 칸은 단 것은 그림만, 빈 것은 이름만 보인다. */
+  .dz-part { align-content: center; min-height: 38px; }
+  .dz-part > i, .dz-part[data-on] small { display: none; }
+  .dz-part > .dz-thumb { width: 34px !important; height: 34px !important; }
+}
 /* 가방을 연 동안 그 자리의 것은 비킨다. */
 .dz-app[data-hud='wide'][data-bag] :is(.dz-side, .dz-goal, .dz-feed, .dz-prompt) { visibility: hidden; }
 .dz-app[data-hud='wide'][data-bag] .dz-toast { left: 62%; }
@@ -245,6 +261,12 @@
 .dz-app[data-hud='touch'] .dz-inv-gear { order: -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) 44px; gap: 6px; width: auto; }
 .dz-app[data-hud='touch'] .dz-inv-gear header { grid-column: 3; grid-row: 1; }
 .dz-app[data-hud='touch'] .dz-inv-gear header h3, .dz-app[data-hud='touch'] .dz-gearcard > small, .dz-app[data-hud='touch'] .dz-gearcard > em { display: none; }
+.dz-app[data-hud='touch'] .dz-gearrow { grid-column: 2; grid-row: 1; }
+.dz-app[data-hud='touch'] .dz-parts { grid-column: 1 / -1; grid-row: 2; }
+.dz-app[data-hud='touch'] .dz-part { grid-template-columns: auto auto; justify-content: center; align-content: center; align-items: center; gap: 3px; min-height: 44px; }
+.dz-app[data-hud='touch'] .dz-part > i { display: none; }
+.dz-app[data-hud='touch'] .dz-part > .dz-thumb { width: 34px !important; height: 34px !important; }
+.dz-app[data-hud='touch'] .dz-part[data-on] small { display: none; }
 .dz-app[data-hud='touch'] .dz-bag-vitals { grid-column: 1 / -1; }
 .dz-app[data-hud='touch'] .dz-gearcard { min-height: 58px; padding: 4px 2px; }
 .dz-app[data-hud='touch'] .dz-gearcard > .dz-thumb { width: 34px !important; height: 34px !important; }
@@ -260,6 +282,18 @@
   .dz-app[data-hud='touch'] .dz-bag.kit-dialog { inset: 6px max(6px, env(safe-area-inset-right)) 6px calc(max(22px, env(safe-area-inset-left)) + 140px); }
   .dz-app[data-hud='touch'] .dz-gearcard { grid-template-columns: auto minmax(0, 1fr); align-items: center; min-height: 44px; }
   .dz-app[data-hud='touch'] .dz-inv-gear .dz-bag-vitals { display: none; }
+  /* 총을 들면 부착물 칸을 무기 옆에 붙인다(높이를 더 쓰지 않는다). */
+  .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) { grid-template-columns: minmax(0, 1fr) minmax(188px, 1.5fr) minmax(0, 1.9fr) 44px; }
+  .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) .dz-parts { grid-column: 2; grid-row: 1; }
+  .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) .dz-gearrow { grid-column: 3; }
+  .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) header { grid-column: 4; }
+  /* 좁은 가로 휴대폰: 투구·방어구·배낭은 그림만 보인다(이름은 화면 읽기에 남긴다). */
+  @media (max-width: 760px) {
+    .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) > .dz-gearcard { gap: 2px; font-size: var(--dz-fs-xs); }
+    .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) > .dz-gearcard > .dz-thumb { width: 26px !important; height: 26px !important; }
+    .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) .dz-gearrow .dz-gearcard { position: relative; grid-template-columns: auto; justify-content: center; }
+    .dz-app[data-hud='touch'] .dz-inv-gear:has(.dz-parts) .dz-gearrow .dz-gearcard > span:not(.dz-thumb) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   .dz-app[data-hud='touch'] .dz-inv-main { flex: 1; flex-direction: row; }
   .dz-app[data-hud='touch'] .dz-inv-cols { flex: 1 1 60%; min-height: 0; }
   .dz-app[data-hud='touch'] .dz-inv-foot { flex: 1 1 40%; max-height: none; }

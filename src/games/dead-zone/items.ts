@@ -1,4 +1,4 @@
-import type { GunId, OpticId } from './guns';
+import type { GunId, OpticId, PartId } from './guns';
 import type { WeaponId } from './weapons';
 
 /**
@@ -52,8 +52,8 @@ export interface ItemInfo {
   keep?: boolean;
   /** 탄약(8단계): 이 탄을 쓰는 총. 가방에 든 수가 남은 예비 탄이다. */
   ammoFor?: GunId;
-  /** 총에 다는 조준경(21단계, guns.ts의 OPTICS). 단 총의 상태(Wear.optic)에 적혀 총과 함께 다닌다. */
-  optic?: OpticId;
+  /** 총에 다는 부착물(조준경 21단계, 그 밖 30단계. guns.ts의 PARTS). 단 총의 상태(Wear)에 적혀 총과 함께 다닌다. */
+  part?: PartId;
   /**
    * 연료(10단계, 리터). 11단계부터 차에 붓는다(vehicles.ts의 pourCans). 가방에서 바로 쓰지 않으므로 쓰는 동작(use)은 없다.
    */
@@ -100,8 +100,11 @@ export const ITEMS = {
   hunter: { name: '사냥총', category: 'weapon', rarity: 'rare', stack: 1, desc: '한 발씩 노리쇠를 당기는 사냥용 소총. 아주 멀리서도 한 방이 무겁다. 스코프를 달아야 제 몫을 한다.', equip: { slot: 'weapon', gun: 'hunter' } },
   marksman: { name: '지정사수 소총', category: 'weapon', rarity: 'rare', stack: 1, desc: '군용 반자동 소총. 멀리 정확하게, 사냥총보다 빠르게 쏜다.', equip: { slot: 'weapon', gun: 'marksman' } },
   ammo762: { name: '7.62mm 탄', category: 'ammo', rarity: 'uncommon', stack: 20, desc: '사냥총과 지정사수 소총이 함께 쓰는 굵은 소총탄.', ammoFor: 'hunter' },
-  reflexSight: { name: '도트 사이트', category: 'attachment', rarity: 'uncommon', stack: 1, desc: '붉은 점으로 겨누는 조준경. 모든 총에 달 수 있다. 조준하면 덜 흩어지고 앞이 더 보인다.', optic: 'reflex' },
-  scope4: { name: '4배율 스코프', category: 'attachment', rarity: 'rare', stack: 1, desc: '먼 곳을 당겨 보는 스코프. 소총류에만 달 수 있다. 조준하는 동안 등 뒤는 잘 보이지 않는다.', optic: 'scope4' },
+  reflexSight: { name: '도트 사이트', category: 'attachment', rarity: 'uncommon', stack: 1, desc: '붉은 점으로 겨누는 조준경. 모든 총에 달 수 있다. 조준하면 덜 흩어지고 앞이 더 보인다.', part: 'reflex' },
+  scope4: { name: '4배율 스코프', category: 'attachment', rarity: 'rare', stack: 1, desc: '먼 곳을 당겨 보는 스코프. 소총류에만 달 수 있다. 조준하는 동안 등 뒤는 잘 보이지 않는다.', part: 'scope4' },
+  suppressor: { name: '소음기', category: 'attachment', rarity: 'rare', stack: 1, desc: '총구에 돌려 끼우는 소음기. 총소리가 가까이에만 들려 감염자가 덜 몰린다. 산탄총과 사냥총에는 맞지 않는다.', part: 'suppressor' },
+  extMag: { name: '대용량 탄창', category: 'attachment', rarity: 'uncommon', stack: 1, desc: '탄이 절반쯤 더 드는 긴 탄창. 무거워서 갈아 끼우는 데 조금 더 걸린다.', part: 'extMag' },
+  foregrip: { name: '수직 손잡이', category: 'attachment', rarity: 'uncommon', stack: 1, desc: '총열 아래에 다는 손잡이. 이어 쏠 때 덜 튀고 덜 흩어진다.', part: 'foregrip' },
   bikeHelmet: { name: '오토바이 헬멧', category: 'armor', rarity: 'uncommon', stack: 1, desc: '긁힌 자국이 많은 오토바이 헬멧. 없는 것보다 훨씬 낫다.', equip: { slot: 'head', armor: 0.1 } },
   policeHelmet: { name: '진압 헬멧', category: 'armor', rarity: 'rare', stack: 1, desc: '얼굴 가리개가 달린 경찰 진압용 헬멧.', equip: { slot: 'head', armor: 0.15 } },
   combatHelmet: { name: '군용 방탄모', category: 'armor', rarity: 'rare', stack: 1, desc: '위장 덮개를 씌운 군용 방탄모. 가장 단단한 투구다.', equip: { slot: 'head', armor: 0.2 } },
@@ -161,9 +164,9 @@ export type ItemId = keyof typeof ITEMS;
 /**
  * 무기 한 자루의 상태(8단계). dur: 남은 내구도(없으면 새것), mag: 탄창에 든 탄(총만, 없으면 빈 탄창).
  * cap: 고쳐 쓴 무기의 최대 내구도(17단계, 없으면 새것 그대로). 고칠 때마다 준다.
- * optic: 총에 단 조준경(21단계). 무기는 한 칸에 하나라 가방 칸·상자 묶음·장착한 무기마다 따로 적는다.
+ * optic: 총에 단 조준경(21단계). muzzle·magazine·grip: 총구·탄창·손잡이에 단 것(30단계). 무기는 한 칸에 하나라 가방 칸·상자 묶음·장착한 무기마다 따로 적는다.
  */
-export interface Wear { dur?: number; mag?: number; cap?: number; optic?: OpticId }
+export interface Wear { dur?: number; mag?: number; cap?: number; optic?: OpticId; muzzle?: 'suppressor'; magazine?: 'extMag'; grip?: 'foregrip' }
 
 /** 가방 한 칸, 또는 상자 속 한 묶음. 무기면 그 한 자루의 상태(Wear)도 함께. */
 export interface Stack extends Wear { item: ItemId; n: number }
@@ -183,6 +186,9 @@ export function wearOf(s: Wear): Wear {
   if (s.mag !== undefined) w.mag = s.mag;
   if (s.cap !== undefined) w.cap = s.cap;
   if (s.optic !== undefined) w.optic = s.optic;
+  if (s.muzzle !== undefined) w.muzzle = s.muzzle;
+  if (s.magazine !== undefined) w.magazine = s.magazine;
+  if (s.grip !== undefined) w.grip = s.grip;
   return w;
 }
 

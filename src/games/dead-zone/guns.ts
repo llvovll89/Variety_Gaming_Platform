@@ -51,6 +51,52 @@ export interface GunSpec {
   recoil: number;
   /** 달 수 있는 조준경(21단계). */
   optics: readonly OpticId[];
+  /** 달 수 있는 그 밖의 부착물(30단계). */
+  parts: readonly Exclude<PartId, OpticId>[];
+  /** 대용량 탄창을 달았을 때 드는 수. */
+  bigMag?: number;
+  /** 소음기를 달았다(fitted가 적는다). 소리와 총구 불꽃이 작다. */
+  quiet?: boolean;
+}
+
+/** 부착물의 자리(30단계). 무기 상태(Wear)의 필드 이름과 같다. */
+export type PartSlot = 'optic' | 'muzzle' | 'magazine' | 'grip';
+export type PartId = OpticId | 'suppressor' | 'extMag' | 'foregrip';
+
+/** 부착물마다의 자리와 이름. 아이템 표(items.ts)의 part가 이것을 가리킨다. */
+export const PARTS: Record<PartId, { slot: PartSlot; name: string }> = {
+  reflex: { slot: 'optic', name: '도트 사이트' }, scope4: { slot: 'optic', name: '4배율 스코프' },
+  suppressor: { slot: 'muzzle', name: '소음기' }, extMag: { slot: 'magazine', name: '대용량 탄창' }, foregrip: { slot: 'grip', name: '수직 손잡이' },
+};
+export const PART_SLOTS: readonly PartSlot[] = ['optic', 'muzzle', 'magazine', 'grip'];
+export const SLOT_NAME: Record<PartSlot, string> = { optic: '조준경', muzzle: '총구', magazine: '탄창', grip: '손잡이' };
+
+/** 부착물의 효과(30단계). 소음기는 사거리가 조금 줄고, 대용량 탄창은 갈아 끼우는 데 조금 더 걸린다. 손잡이는 퍼짐과 반동을 줄인다. */
+export const PART_EFFECT = { suppressor: { range: 0.92 }, extMag: { reload: 1.12 }, foregrip: { spread: 0.72, recoil: 0.6 } } as const;
+const QUIET: Partial<Record<NoiseKind, NoiseKind>> = { pistol: 'pistolQuiet', rifle: 'rifleQuiet' };
+
+/** 이 총에 그 부착물을 달 수 있는가. */
+export function fitsGun(g: Pick<GunSpec, 'optics' | 'parts'>, part: PartId): boolean {
+  return (g.optics as readonly PartId[]).includes(part) || (g.parts as readonly PartId[]).includes(part);
+}
+
+const fittedCache = new Map<string, GunSpec>();
+/**
+ * 부착물을 단 총의 수치. 조준경은 조준할 때만 쓰여 여기서 다루지 않는다(aimed). 단 것이 없으면 표의 총 그대로이고, 같은 조합은 한 번만
+ * 만든다(매 프레임 부른다).
+ */
+export function fitted(g: GunSpec, on: { muzzle?: unknown; magazine?: unknown; grip?: unknown }): GunSpec {
+  if (!on.muzzle && !on.magazine && !on.grip) return g;
+  const key = `${g.id}${on.muzzle ? 1 : 0}${on.magazine ? 1 : 0}${on.grip ? 1 : 0}`;
+  let f = fittedCache.get(key);
+  if (!f) {
+    f = { ...g };
+    if (on.muzzle) { f.quiet = true; f.noise = QUIET[g.noise] ?? g.noise; f.range = g.range * PART_EFFECT.suppressor.range; }
+    if (on.magazine) { f.mag = g.bigMag ?? g.mag; f.reload = g.reload * PART_EFFECT.extMag.reload; }
+    if (on.grip) { f.spread = g.spread * PART_EFFECT.foregrip.spread; f.recoil = g.recoil * PART_EFFECT.foregrip.recoil; }
+    fittedCache.set(key, f);
+  }
+  return f;
 }
 
 /** 조준경의 종류(21단계). 아이템 표의 optic과 같다. */
@@ -83,32 +129,32 @@ export const GUNS = {
   // 중거리·중간 피해·빠름. 감염자 3발, 러너 2발.
   pistol: {
     id: 'pistol', name: '권총', ammo: 'ammo9', damage: 36, pellets: 1, spread: 0.035, range: 14, falloff: 0.2,
-    fireDelay: 0.24, auto: false, mag: 12, reload: 1.4, pierce: 1, knockback: 1.6, stagger: 0.8, noise: 'pistol', durability: 360, recoil: 0.45, optics: ['reflex'],
+    fireDelay: 0.24, auto: false, mag: 12, reload: 1.4, pierce: 1, knockback: 1.6, stagger: 0.8, noise: 'pistol', durability: 360, recoil: 0.45, optics: ['reflex'], parts: ['suppressor', 'extMag'], bigMag: 18,
   },
   // 근거리·아주 강함·느림. 8알 × 18, 가까이서는 한 방. 멀면 흩어지고 약해진다.
   shotgun: {
     id: 'shotgun', name: '산탄총', ammo: 'shells', damage: 18, pellets: 8, spread: 0.18, range: 8.5, falloff: 0.6,
-    fireDelay: 0.9, auto: false, mag: 5, reload: 0.4, reloadEach: 0.42, pierce: 1, knockback: 1.1, stagger: 0.5, noise: 'shotgun', durability: 160, recoil: 1, optics: ['reflex'],
+    fireDelay: 0.9, auto: false, mag: 5, reload: 0.4, reloadEach: 0.42, pierce: 1, knockback: 1.1, stagger: 0.5, noise: 'shotgun', durability: 160, recoil: 1, optics: ['reflex'], parts: [],
   },
   // 원거리·중상 피해·이어 쏘기. 두 마리를 꿰뚫는다.
   rifle: {
     id: 'rifle', name: '소총', ammo: 'ammo556', damage: 44, pellets: 1, spread: 0.025, range: 24, falloff: 0.15,
-    fireDelay: 0.15, auto: true, mag: 24, reload: 2.1, pierce: 2, knockback: 1.8, stagger: 0.9, noise: 'rifle', durability: 600, recoil: 0.6, optics: ['reflex', 'scope4'],
+    fireDelay: 0.15, auto: true, mag: 24, reload: 2.1, pierce: 2, knockback: 1.8, stagger: 0.9, noise: 'rifle', durability: 600, recoil: 0.6, optics: ['reflex', 'scope4'], parts: ['suppressor', 'extMag', 'foregrip'], bigMag: 36,
   },
   // 21단계. 근거리·약함·아주 빠름. 권총탄을 빨리 먹는다.
   smg: {
     id: 'smg', name: '기관단총', ammo: 'ammo9', damage: 24, pellets: 1, spread: 0.07, range: 13, falloff: 0.35,
-    fireDelay: 0.085, auto: true, mag: 30, reload: 1.8, pierce: 1, knockback: 0.9, stagger: 0.45, noise: 'pistol', durability: 750, recoil: 0.35, optics: ['reflex'],
+    fireDelay: 0.085, auto: true, mag: 30, reload: 1.8, pierce: 1, knockback: 0.9, stagger: 0.45, noise: 'pistol', durability: 750, recoil: 0.35, optics: ['reflex'], parts: ['suppressor', 'extMag', 'foregrip'], bigMag: 45,
   },
   // 아주 멀리·한 발씩. 평소 감염자는 한 방, 세 마리를 꿰뚫는다. 겨누지 않으면 잘 빗나간다. 산탄총만큼 크게 들린다.
   hunter: {
     id: 'hunter', name: '사냥총', ammo: 'ammo762', damage: 135, pellets: 1, spread: 0.05, range: 34, falloff: 0.1,
-    fireDelay: 1.15, auto: false, mag: 5, reload: 0.5, reloadEach: 0.45, pierce: 3, knockback: 3, stagger: 1.4, noise: 'shotgun', durability: 220, recoil: 1, optics: ['reflex', 'scope4'],
+    fireDelay: 1.15, auto: false, mag: 5, reload: 0.5, reloadEach: 0.45, pierce: 3, knockback: 3, stagger: 1.4, noise: 'shotgun', durability: 220, recoil: 1, optics: ['reflex', 'scope4'], parts: [],
   },
   // 멀리·반자동.
   marksman: {
     id: 'marksman', name: '지정사수 소총', ammo: 'ammo762', damage: 80, pellets: 1, spread: 0.035, range: 30, falloff: 0.1,
-    fireDelay: 0.38, auto: false, mag: 10, reload: 2.3, pierce: 2, knockback: 2.2, stagger: 1.1, noise: 'rifle', durability: 380, recoil: 0.75, optics: ['reflex', 'scope4'],
+    fireDelay: 0.38, auto: false, mag: 10, reload: 2.3, pierce: 2, knockback: 2.2, stagger: 1.1, noise: 'rifle', durability: 380, recoil: 0.75, optics: ['reflex', 'scope4'], parts: ['suppressor', 'extMag', 'foregrip'], bigMag: 15,
   },
 } as const satisfies Record<GunId, GunSpec>;
 

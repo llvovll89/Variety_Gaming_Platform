@@ -3,7 +3,7 @@ import { DAY, FATIGUE, INDOOR, INTERACT, PLAYER } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
 import { Expedition, remapExplored, type Bag } from './explore';
 import { Horde } from './horde';
-import { GUNS } from './guns';
+import { fitsGun, fitted, GUNS, PART_SLOTS } from './guns';
 import { applyEquipment, bagSize, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
 import { ITEMS, itemInfo, wearOf, type EquipSlot, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
@@ -68,15 +68,18 @@ const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(i
  * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
  * 고쳐 쓴 무기(17단계)는 줄어든 최대 내구도(cap)까지다. 무기가 아닌 것에 적혀 있으면 잘못된 것이다.
  */
-const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional(), cap: z.number().int().min(1).max(10000).optional(), optic: z.enum(['reflex', 'scope4']).optional() };
+const wearFields = { dur: z.number().int().min(0).max(10000).optional(), mag: z.number().int().min(0).max(200).optional(), cap: z.number().int().min(1).max(10000).optional(), optic: z.enum(['reflex', 'scope4']).optional(),
+  // 30단계 부착물. 버전을 올리지 않은 선택 필드다.
+  muzzle: z.literal('suppressor').optional(), magazine: z.literal('extMag').optional(), grip: z.literal('foregrip').optional(),
+};
 function wearFits(item: unknown, w: Wear): boolean {
-  if (w.dur === undefined && w.mag === undefined && w.cap === undefined && w.optic === undefined) return true;
+  if (w.dur === undefined && w.mag === undefined && w.cap === undefined && PART_SLOTS.every(k => w[k] === undefined)) return true;
   if (!isItem(item)) return false;
   const e = itemInfo(item).equip;
   if (w.cap !== undefined && (w.cap > maxDurability(item) || w.cap < minCapOf(item))) return false;
   if (w.dur !== undefined && (w.dur > capOf(item, w) || w.dur < 1)) return false;
-  if (w.mag !== undefined && (!e?.gun || w.mag > GUNS[e.gun].mag)) return false;
-  if (w.optic !== undefined && (!e?.gun || !(GUNS[e.gun].optics as readonly string[]).includes(w.optic))) return false;
+  if (w.mag !== undefined && (!e?.gun || w.mag > fitted(GUNS[e.gun], w).mag)) return false;
+  if (PART_SLOTS.some(k => w[k] !== undefined && (!e?.gun || !fitsGun(GUNS[e.gun], w[k])))) return false;
   return ITEMS[item].stack === 1;
 }
 /** 상자·땅의 묶음: 버린 것을 합치면 한 칸의 최대치를 넘을 수 있어 넉넉히 둔다. */
@@ -208,7 +211,7 @@ export const saveSchema = z.object({
   /** 가방 칸 수는 멘 배낭이 정한다(20단계, 아래 refine). */
   bag: z.array(slot).max(40),
   equipment: z.object({ weapon: equipOf('weapon'), head: equipOf('head').optional(), armor: equipOf('armor'), pack: equipOf('pack').optional(), wear: z.object(wearFields) })
-    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined && e.wear.optic === undefined), '든 무기의 상태가 맞지 않는다'),
+    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined && PART_SLOTS.every(k => e.wear[k] === undefined)), '든 무기의 상태가 맞지 않는다'),
   /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
   quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({

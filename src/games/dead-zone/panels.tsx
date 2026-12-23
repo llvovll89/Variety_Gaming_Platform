@@ -3,8 +3,8 @@ import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, CheckIcon, MapPinI
 import { ItemIcon } from './itemIcon';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import type { Bag } from './explore';
-import { GUNS, OPTICS } from './guns';
-import { capOf, durabilityOf, maxDurability } from './inventory';
+import { fitted, GUNS } from './guns';
+import { capOf, durabilityOf, maxDurability, partsOf } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type ItemId, type Wear } from './items';
 import type { Note } from './loot';
 import { savedAtText } from './save';
@@ -24,8 +24,8 @@ export function wearText(item: ItemId, w: Wear): string {
   const parts: string[] = [];
   // 고쳐 쓴 무기(17단계)는 줄어든 최대치와 새것의 값을 함께 적는다.
   if (max) parts.push(`내구도 ${durabilityOf(item, w)}/${capOf(item, w)}${capOf(item, w) < max ? ` (새것 ${max})` : ''}`);
-  if (gun) parts.push(`탄창 ${w.mag ?? 0}/${GUNS[gun].mag}`);
-  if (gun && w.optic) parts.push(OPTICS[w.optic].name);
+  if (gun) parts.push(`탄창 ${w.mag ?? 0}/${fitted(GUNS[gun], w).mag}`);
+  if (gun) parts.push(...partsOf(w).map(id => itemInfo(id).name));
   return parts.join(' · ');
 }
 

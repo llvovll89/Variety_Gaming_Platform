@@ -4,7 +4,7 @@ import { FOOT_SINK, lowestAbove } from './art/lowest';
 import { hitLean, knockDir, pushLocal, recoil, smooth01, swingPhase } from './art/motion';
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
-import type { GunId, OpticId } from './guns';
+import type { GunId, OpticId, PartId } from './guns';
 import type { Weapon, WeaponId } from './weapons';
 
 type MeleeStyle = Weapon['style'];
@@ -49,7 +49,7 @@ export interface Survivor {
   hit: { since: number; dir: number; hurt: number; vx: number; vz: number };
   /** 손에 든 무기 모양. 맨주먹이면 모두 숨긴다. grip = 근접 무기를 쥔 손목(무기 각도). */
   gear: {
-    held: Record<HeldId, T.Group>; optic: Record<OpticId, T.Group>; pump: T.Object3D; grip: T.Group;
+    held: Record<HeldId, T.Group>; part: Record<PartId, T.Group>; pump: T.Object3D; grip: T.Group;
     head: Record<HeadId, T.Mesh>; vest: Record<VestId, T.Mesh>; pack: Record<PackId, T.Mesh>;
     /** 몸 모양(갈아입을 때 옷 색을 다시 칠한다). */
     figure: Figure;
@@ -72,7 +72,7 @@ export type VestId = 'policeVest' | 'combatVest';
 /** 등에 멘 것(23단계). none = 배낭이 없을 때의 작은 가방. */
 export type PackId = 'none' | 'schoolBag' | 'hikingPack' | 'militaryPack';
 /** 입은 것(아이템 ID). 없으면 비운다. */
-export interface Outfit { armor?: string | null; head?: string | null; pack?: string | null; optic?: OpticId }
+export interface Outfit { armor?: string | null; head?: string | null; pack?: string | null; optic?: OpticId; muzzle?: PartId; magazine?: PartId; grip?: PartId }
 
 /**
  * 총을 든 모습(8단계): 어느 총인지, 쏜 직후 젖혀진 정도(kick 1 → 0), 재장전 진행(0~1, 안 하면 -1),
@@ -92,15 +92,31 @@ export function dressSurvivor(s: Survivor, held: HeldId | 'fists', wear: Outfit 
   show(s.gear.head, wear.head);
   show(s.gear.vest, wear.armor);
   show(s.gear.pack, wear.pack && wear.pack in s.gear.pack ? wear.pack : 'none');
-  for (const [id, g] of Object.entries(s.gear.optic)) {
-    g.visible = id === wear.optic && GUN_IDS.includes(held);
+  const gun = GUN_IDS.includes(held) ? held as GunId : null;
+  for (const [id, g] of Object.entries(s.gear.part)) {
+    g.visible = !!gun && (id === wear.optic || id === wear.muzzle || id === wear.magazine || id === wear.grip);
+    if (!gun || !g.visible) continue;
     // 권총은 몸 가운데, 긴 총은 조금 왼쪽에 들려 있다.
-    if (held === 'pistol') g.position.set(0, -0.68, 0.085); else g.position.set(-0.06, -0.58, held === 'hunter' ? 0.1 : 0.095);
+    if (id === wear.optic) { if (gun === 'pistol') g.position.set(0, -0.68, 0.085); else g.position.set(-0.06, -0.58, gun === 'hunter' ? 0.1 : 0.095); continue; }
+    const at = PART_AT[gun]?.[id as 'suppressor' | 'extMag' | 'foregrip'];
+    if (!at) { g.visible = false; continue; }
+    g.position.set(gun === 'pistol' ? 0 : -0.06, at[0], at[1]);
+    g.rotation.x = at[2] ?? 0; g.scale.setScalar(at[3] ?? 1);
   }
   s.holding = held;
   const suit = SUITS[wear.armor ?? ''] ?? {};
   repaint(s.gear.figure, paint => (paint in SUIT_PAINTS ? suit[paint as Paint] ?? PALETTE[paint as Paint] : null));
 }
+
+/** 총마다 부착물을 다는 자리(30단계): 총을 따라 앞(−y), 위(+z), 기울기, 크기. 총구 끝, 탄창 밑, 총열 덮개 밑이다. */
+const PART_AT: Partial<Record<GunId, Partial<Record<'suppressor' | 'extMag' | 'foregrip', readonly [number, number, number?, number?]>>>> = {
+  pistol: { suppressor: [-0.84, 0.052, 0, 0.85], extMag: [-0.617, -0.105, 0.2, 0.75] },
+  smg: { suppressor: [-0.93, 0.042], extMag: [-0.722, -0.16, 0.08], foregrip: [-0.8, -0.005] },
+  rifle: { suppressor: [-1.3, 0.042], extMag: [-0.715, -0.13, -0.25], foregrip: [-0.92, -0.005] },
+  marksman: { suppressor: [-1.38, 0.042, 0, 1.1], extMag: [-0.69, -0.085], foregrip: [-0.94, -0.005] },
+};
+/** 소음기를 달면 총구가 이만큼(m) 앞으로 나간다. */
+export const SUPPRESSOR_LENGTH = 0.22;
 
 /** 총구가 몸 가운데에서 앞으로 얼마나 나가 있는가(m, 화면 배율 포함). 총구 불꽃·탄피·탄도가 여기서 나온다. */
 export const MUZZLE: Record<GunId, { ahead: number; side: number; height: number }> = {
@@ -357,25 +373,29 @@ function weapons(grip: T.Object3D, legacy: T.Object3D, carry: T.Object3D, materi
     b.add('gunDark', tube(0.016, 0.016, 0.3, 6), X, -1.22, 0.042).add('gunDark', tube(0.026, 0.026, 0.075, 6), X, -1.365, 0.042); for (const x of [-0.022, 0.022]) b.box('steel', 0.012, 0.2, 0.012, X + x, -1.0, -0.018);
   });
   // 조준경 둘(21단계): 든 총 위에 얹는다(자리는 dressSurvivor가 맞춘다).
-  const optic: Record<OpticId, T.Group> = {
+  const part: Record<PartId, T.Group> = {
     reflex: group(carry, b => b.box('gunDark', 0.04, 0.08, 0.02, 0, 0, 0).box('gunDark', 0.05, 0.014, 0.055, 0, -0.03, 0.035).box('lens', 0.032, 0.016, 0.034, 0, -0.031, 0.036)),
     scope4: group(carry, b => b.box('gunDark', 0.03, 0.03, 0.03, 0, 0.05, 0).box('gunDark', 0.03, 0.03, 0.03, 0, -0.07, 0).add('gunDark', tube(0.021, 0.021, 0.3), 0, 0, 0.034).add('gunDark', tube(0.024, 0.032, 0.08), 0, -0.17, 0.034).add('gunDark', tube(0.028, 0.022, 0.05), 0, 0.15, 0.034)
       .box('gunDark', 0.026, 0.026, 0.05, 0, 0, 0.058).add('glass', tube(0.026, 0.026, 0.012), 0, -0.212, 0.034)),
+    // 30단계. 소음기: 총구에서 앞으로 뻗은 통과 테 둘. 대용량 탄창: 있던 탄창을 덮고 아래로 더 긴 통. 손잡이: 아래로 내린 막대.
+    suppressor: group(carry, b => b.add('gunDark', tube(0.031, 0.031, 0.2, 10), 0, -0.11, 0).add('gunMetal', tube(0.034, 0.034, 0.018, 10), 0, -0.03, 0).add('gunMetal', tube(0.034, 0.034, 0.014, 10), 0, -0.2, 0)),
+    extMag: group(carry, b => b.box('gunDark', 0.042, 0.066, 0.1, 0, 0, -0.02).box('gunDark', 0.04, 0.062, 0.09, 0, -0.012, -0.1, -0.14).box('buckle', 0.047, 0.07, 0.016, 0, -0.02, -0.148, -0.14)),
+    foregrip: group(carry, b => b.box('gunMetal', 0.05, 0.07, 0.018, 0, 0, -0.012).add('gunDark', tube(0.02, 0.023, 0.11, 8), 0, 0.004, -0.07, F).add('tape', tube(0.026, 0.026, 0.02, 8), 0, 0.004, -0.125, F)),
   };
-  return { held: { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle, smg, hunter, marksman } as Record<HeldId, T.Group>, optic, pump, tips: { crowbar: tip(crowbar, -0.15, 0.83), bat: tip(bat, -0.54, 0.8), knife: tip(knife, -0.63, 0.32) } };
+  return { held: { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle, smg, hunter, marksman } as Record<HeldId, T.Group>, part, pump, tips: { crowbar: tip(crowbar, -0.15, 0.83), bat: tip(bat, -0.54, 0.8), knife: tip(knife, -0.63, 0.32) } };
 }
 
 /**
  * 바닥에 놓을 장비의 모양(27단계, art/items.ts). 손에 들고 몸에 걸치는 것과 같은 도형을 떼어 온다. 좌표는 매단 자리 기준 그대로라
  * 쓰는 쪽이 눕히고 가운데로 옮긴다. kind는 눕히는 법을 고르는 데 쓴다.
  */
-export function looseGear(): { id: string; kind: 'gun' | 'melee' | 'optic' | 'head' | 'vest' | 'pack'; object: T.Object3D }[] {
+export function looseGear(): { id: string; kind: 'gun' | 'melee' | 'part' | 'head' | 'vest' | 'pack'; object: T.Object3D }[] {
   const material = new T.MeshBasicMaterial(), g = () => new T.Group();
   const w = weapons(g(), g(), g(), material);
   const guns = new Set<string>(Object.keys(MUZZLE)), list = (kind: 'head' | 'vest' | 'pack', of: Record<string, T.Object3D>) => Object.entries(of).map(([id, object]) => ({ id, kind, object }));
   return [
     ...Object.entries(w.held).map(([id, object]) => ({ id, kind: guns.has(id) ? 'gun' as const : 'melee' as const, object })),
-    ...Object.entries(w.optic).map(([id, object]) => ({ id, kind: 'optic' as const, object })),
+    ...Object.entries(w.part).map(([id, object]) => ({ id, kind: 'part' as const, object })),
     ...list('head', helmets(g(), material)), ...list('vest', vests(g(), material)), ...list('pack', packs(g(), material)).filter(p => p.id !== 'none'),
   ];
 }
@@ -416,7 +436,7 @@ export function makeSurvivor(): Survivor {
   const marker = new T.Mesh(new T.RingGeometry(0.44, 0.52, 32), new T.MeshBasicMaterial({ color: '#e2b04f', transparent: true, opacity: 0.6, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03;
   root.add(marker);
-  const gear = { held: w.held, optic: w.optic, pump: w.pump, grip, head: helmets(head, cloth), vest: vests(body, cloth), pack: packs(body, cloth), figure };
+  const gear = { held: w.held, part: w.part, pump: w.pump, grip, head: helmets(head, cloth), vest: vests(body, cloth), pack: packs(body, cloth), figure };
   const meshes: T.Mesh[] = [];
   body.traverse(o => { if (o instanceof T.Mesh) meshes.push(o); });
   const s: Survivor = {

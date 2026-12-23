@@ -166,6 +166,9 @@ export const NOISE = {
   pistol: { radius: 22, strength: 4 },
   rifle: { radius: 28, strength: 5 },
   shotgun: { radius: 34, strength: 6 },
+  // 30단계: 소음기를 단 총. 반지름이 반쯤이고, 놀라 달려올 만큼(ALARM) 세지 않아 가까운 좀비만 걸어서 살피러 온다.
+  pistolQuiet: { radius: 10, strength: 2 },
+  rifleQuiet: { radius: 13, strength: 2.4 },
   // 11단계: 차. 시동·공회전·천천히·빠르게·급가속은 달리는 동안 every초마다 내고, 부딪힘·경적은 세서(ALARM 이상)
   // 가까이서 들은 좀비가 달려온다. 잠긴 차를 억지로 여는 소리는 쇠지렛대로 사슬을 끊는 것과 비슷하다.
   engineStart: { radius: 20, strength: 2.5 },

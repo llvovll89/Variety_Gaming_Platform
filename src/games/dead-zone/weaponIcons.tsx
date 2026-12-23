@@ -23,6 +23,10 @@ const SHAPES: Partial<Record<ItemId | 'fists', { fill?: string; line?: string }>
   ammo762: { fill: 'M9 11l2.6-7 2.6 7v15H9zM18 11l2.6-7 2.6 7v15H18z', line: 'M9 21h5.2M18 21h5.2' },
   reflexSight: { fill: 'M9 6h14v13H9zM7 21h18v5H7z', line: 'M16 11v3M14.5 12.5h3' },
   scope4: { fill: 'M3 11h7v9H3zM10 13h13v5H10zM23 10h6v11h-6z', line: 'M13 18v5M20 18v5M10.6 23h11.8' },
+  // 30단계
+  suppressor: { fill: 'M5 12h20v8H5zM25 14h3v4h-3z', line: 'M10 12v8M20 12v8' },
+  extMag: { fill: 'M11 3h10l1 13-2.4 12.4-9.2-1.8L12 16z', line: 'M12.6 9h7M12.4 15h7.6' },
+  foregrip: { fill: 'M6 5h20v5H6zM12 10h8l-1 17h-6z', line: 'M13 16h6M13.4 21h5.4' },
   ammo9: { fill: 'M6 14a3 3 0 0 1 6 0v12H6zM13 12a3 3 0 0 1 6 0v14h-6zM20 14a3 3 0 0 1 6 0v12h-6z', line: 'M6 22h6M13 22h6M20 22h6' },
   shells: { fill: 'M7 8h7v14H7zM18 6h7v16h-7z', line: 'M6.4 22h8.2v4H6.4zM17.4 22h8.2v4h-8.2z' },
   ammo556: { fill: 'M8 10l2-6 2 6v16H8zM15 10l2-6 2 6v16h-4zM22 10l2-6 2 6v16h-4z', line: 'M8 21h4M15 21h4M22 21h4' },

@@ -11,8 +11,8 @@ import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
-import { addToBag, countItem, Expedition, fits, isHold, type Action, type Bag, type SearchEvent } from './explore';
-import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec, type OpticId } from './guns';
+import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
+import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec, type OpticId } from './guns';
 import { herdPlan } from './herd';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
@@ -38,13 +38,13 @@ import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, t
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
 import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
-import { footfall, hitFeel, hurtSide, ramShake, SHOT_FEEL } from './feel';
+import { footfall, hitFeel, hurtSide, QUIET_RATE, ramShake, SHOT_FEEL } from './feel';
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
 import { FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
-import { applyEquipment, attachOptic, bagSize, detachOptic, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, opticItem, startUse, takeOff, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
+import { applyEquipment, attachPart, autoAttach, bagSize, canMount, detachPart, partsOf, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, takeOff, tickUse, unequip, usableWalking, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
 import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type NeedEvent } from './survival';
 import { DeadZoneScene } from './scene';
 import { facilityAction, facilityText, isFacility, type FacilityAction } from './facilities';
@@ -278,7 +278,7 @@ function gunUiOf(eq: Equipment, bag: Bag, reloading: boolean): GunUi | null {
 }
 
 const sameQuick = (a: QuickUi[], b: QuickUi[]) => a.length === b.length && a.every((q, i) => q.item === b[i].item && q.n === b[i].n && q.held === b[i].held && q.wear === b[i].wear);
-const sameGun = (a: GunUi | null, b: GunUi | null) => a === b || (!!a && !!b && a.id === b.id && a.mag === b.mag && a.reserve === b.reserve && a.state === b.state && a.reloading === b.reloading);
+const sameGun = (a: GunUi | null, b: GunUi | null) => a === b || (!!a && !!b && a.id === b.id && a.mag === b.mag && a.max === b.max && a.reserve === b.reserve && a.state === b.state && a.reloading === b.reloading);
 
 /** 시계 칩에 올릴 값(7단계). */
 function skyOf(clock: number, raids: NightRaids, raiders: number): Sky {
@@ -1509,7 +1509,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (p.dead || p.asleep || p.perch || r.driving || r.trans) return [];
     return r.exp.nearby(p.x, p.z).flatMap(l => {
       const items = r.exp.itemsOf(l.id);
-      return items.length ? [{ id: l.id, item: items[0].item, n: items[0].n, more: items.length - 1, fits: fits(r.exp.bag, items) }] : [];
+      return items.length ? [{ id: l.id, item: items[0].item, n: items[0].n, more: items.length - 1, fits: r.exp.takes(items) }] : [];
     }).sort((a, b) => byKind(a.item, b.item) || (a.id < b.id ? -1 : 1));
   }
   function refreshNear() {
@@ -1524,7 +1524,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const { exp } = run.current, p = player.current;
     const ev = nearRows().some(r => r.id === id) ? exp.take(id, p.x, p.z) : null;
     if (!ev || ev.type !== 'looted') return '손이 닿지 않는다';
-    if (ev.added.length) pickedRef.current(ev, quiet);
+    if (ev.added.length || ev.mounted.length) pickedRef.current(ev, quiet);
     else if (!quiet) sound.play('deny');
     refreshNear();
     return ev.left.length ? '가방이 가득 찼다. 가방에 한 칸을 비우자.' : '';
@@ -1902,6 +1902,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       else if (far && d <= HEAR_FAR) sound.play(far, { rate });
     };
 
+    const mount = { can: (i: ItemId) => canMount(run.current.eq, i), put: (i: ItemId) => autoAttach(run.current.eq, i) };
     const onEvent = (ev: SearchEvent, quiet = false) => {
       const exp = run.current.exp;
       if (ev.type === 'cancelled') return;
@@ -1918,6 +1919,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const unlocked = [...rec.reportProgress('searched', exp.searched()), ...(ev.unlocked ? rec.reportProgress('unlocked', 1) : [])];
         if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
         return;
+      }
+      // 든 총에 맞는 부착물은 줍는 대로 달렸다(30단계).
+      if (ev.mounted.length) {
+        const eq = run.current.eq, gun = gunOf(eq)!.name;
+        if (ev.mounted.some(i => PARTS[itemInfo(i).part!].slot === 'magazine')) cancelReload(run.current.arm);
+        scene.dress(eq);
+        setEquipment({ ...eq, wear: { ...eq.wear } });
+        sound.play('equip');
+        for (const i of ev.mounted) pushFeed(`${gun}에 ${ITEMS[i].name}${objectParticle(ITEMS[i].name)} 달았다`, 'info');
       }
       for (const s of ev.added) {
         pushFeed(`+ ${stackText(s)}`, 'item');
@@ -2134,8 +2144,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 받아 둔 다음 휘두르기는 버린다(부러진 무기로 한 번 더 맞히지 않게).
       if (p.swing) p.swing.queued = false;
       pushFeed(`${name}${subjectParticle(name)} ${g ? '망가졌다' : '부러졌다'} · 맨주먹으로 싸운다`, 'danger');
-      // 탄창에 남은 탄과 단 조준경은 돌려받는다.
-      const back: Stack[] = [...(g && wear.mag ? [{ item: GUNS[g].ammo, n: wear.mag }] : []), ...(wear.optic ? [{ item: opticItem(wear.optic), n: 1 }] : [])];
+      // 탄창에 남은 탄과 단 부착물은 돌려받는다.
+      const back: Stack[] = [...(g && wear.mag ? [{ item: GUNS[g].ammo, n: wear.mag }] : []), ...partsOf(wear).map(item => ({ item, n: 1 }))];
       if (back.length) {
         const { left } = addToBag(r.exp.bag, back);
         for (const st of left) r.exp.dropHere(p.x, p.z, st, `내려놓은 ${ITEMS[st.item].name}`);
@@ -2203,11 +2213,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const shot = horde.shoot(p, gun, pelletDirs(gun, dir, Math.random), hev);
       hev.forEach(onHorde);
       shooting = false;
-      scene.shotFx(p.x, p.z, p.perch, gun.id, shot.traces, dir);
+      scene.shotFx(p.x, p.z, p.perch, gun.id, shot.traces, dir, gun.quiet);
       // 실내 총소리는 문밖으로 샌다(9단계): 문 앞에서 건물마다의 배율로 작게. 바깥 좀비가 문 앞으로 살피러 온다.
       if (inside) r.horde.noise.emit(gun.noise, inside.def.door.stand.x, inside.def.door.stand.z, inside.def.leak * INDOOR.leak);
-      sound.play(gun.id, { rate: 0.94 + Math.random() * 0.12 });
-      if (!prefersReducedMotion()) scene.shake(SHOT_FEEL[gun.id].shake);
+      sound.play(gun.quiet ? 'shotQuiet' : gun.id, { rate: (0.94 + Math.random() * 0.12) * (gun.quiet ? QUIET_RATE[gun.id] ?? 1 : 1) });
+      if (!prefersReducedMotion()) scene.shake(SHOT_FEEL[gun.id].shake * (gun.recoil / GUNS[gun.id].recoil));
       haptic(SHOT_FEEL[gun.id].buzz);
       const broke = wearWeapon(eq);
       if (broke) onBreak(broke.item, broke.wear);
@@ -2831,6 +2841,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       scene.syncGround(exp);
       const drop = run.current.supply.now(clock.current.game);
       scene.setSupply(drop, !!drop && drop.phase === 'down' && exp.status(supplyId(drop.plan.day)) === 'empty', run.current.supply.dir);
+      exp.mount = mount;
       exp.hover = aim ? { x: aim.x, z: aim.z } : null;
       // 6단계: 건설 모드·탑 위에서는 뒤질 곳을 고르지 않는다. 구조물(고치기·열기·오르기)이 더 가까우면 그것을.
       const dw = run.current.doorWork, inNow = run.current.indoors.active;
@@ -2861,7 +2872,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const items = exp.itemsOf(l.id), more = exp.reachable(p.x, p.z) - 1;
         return {
           name: items.length === 1 ? `${l.own ? '내려놓은 ' : ''}${stackText(items[0])}` : l.name, action: 'pickup', busy: false,
-          detail: !fits(exp.bag, items) ? '가방이 가득 찼다' : more > 0 ? `둘레에 ${more}개 더` : undefined,
+          detail: !exp.takes(items) ? '가방이 가득 찼다' : more > 0 ? `둘레에 ${more}개 더` : undefined,
         };
       };
       const structurePrompt = (s: Structure, action: PromptAction, isBusy: boolean, alt: 'repair' | 'refuel' | null): Prompt => {
@@ -2907,7 +2918,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         : carT ? `c:${carT.v.id}:${carAction(carT.v, exp.bag, run.current.eq.weapon)}:${Math.round(carT.v.fuel)}:${Math.round(carT.v.dur)}`
         : pumpT ? `p:${pumpT.id}:${Math.round(pumpT.fuel)}:${countItem(exp.bag, 'emptyCan')}`
         : wreckT ? `w:${wreckT.id}:${countItem(exp.bag, 'emptyCan')}`
-        : target ? `t:${target.loot.id}:${target.action}:${target.action === 'pickup' ? `${exp.reachable(p.x, p.z)}:${exp.itemsOf(target.loot.id)[0]?.n}:${fits(exp.bag, exp.itemsOf(target.loot.id))}` : ''}` : '';
+        : target ? `t:${target.loot.id}:${target.action}:${target.action === 'pickup' ? `${exp.reachable(p.x, p.z)}:${exp.itemsOf(target.loot.id)[0]?.n}:${exp.takes(exp.itemsOf(target.loot.id))}` : ''}` : '';
       if (key !== lastPrompt) {
         lastPrompt = key;
         setPrompt(kw ? { name: STRUCTURES.workbench.name, action: 'craft', busy: true, verb: kw.verb, detail: kw.left > 1 ? `${kw.left}개 남음` : undefined }
@@ -3447,23 +3458,26 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     },
     onAttach: slot => {
       const { exp, eq } = run.current, item = exp.bag[slot]?.item, g = gunOf(eq);
-      const done = attachOptic(exp.bag, eq, slot);
+      const done = attachPart(exp.bag, eq, slot);
       if (done === 'noGun') return '총을 들고 있어야 달 수 있다';
       if (done === 'notFit') return `${g!.name}에는 달 수 없다`;
-      if (done === 'same') return '이미 같은 조준경이 달려 있다';
-      if (done === 'notOptic' || !item) return '';
+      if (done === 'same') return '이미 같은 것이 달려 있다';
+      if (done === 'notPart' || !item) return '';
+      // 탄창을 바꾸면 하던 재장전은 처음부터다.
+      if (PARTS[itemInfo(item).part!].slot === 'magazine') cancelReload(run.current.arm);
       afterGear();
       sound.play('equip');
-      return `${g!.name}에 ${ITEMS[item].name}${objectParticle(ITEMS[item].name)} 달았다 · ${coarse ? '조준 버튼' : '우클릭'}으로 겨눈다`;
+      return `${g!.name}에 ${ITEMS[item].name}${objectParticle(ITEMS[item].name)} 달았다${PARTS[itemInfo(item).part!].slot === 'optic' ? ` · ${coarse ? '조준 버튼' : '우클릭'}으로 겨눈다` : ''}`;
     },
-    onDetach: () => {
-      const { exp, eq } = run.current, optic = eq.wear.optic;
-      const done = detachOptic(exp.bag, eq);
-      if (done === 'bagFull') return '가방이 가득 차서 뗄 수 없다. 가방에 한 칸을 비우자.';
-      if (done === 'empty' || !optic) return '';
+    onDetach: which => {
+      const { exp, eq } = run.current, part = eq.wear[which];
+      const done = detachPart(exp.bag, eq, which);
+      if (done === 'bagFull') return '가방이 가득 차서 뗄 수 없다. 가방에 자리를 비우자.';
+      if (done === 'empty' || !part) return '';
+      if (which === 'magazine') cancelReload(run.current.arm);
       afterGear();
       sound.play('equip');
-      return `${OPTICS[optic].name}${objectParticle(OPTICS[optic].name)} 떼어 가방에 넣었다`;
+      return `${PARTS[part].name}${objectParticle(PARTS[part].name)} 떼어 가방에 넣었다`;
     },
     onQuick: (i, item) => {
       const q = run.current.quick, name = ITEMS[item].name;

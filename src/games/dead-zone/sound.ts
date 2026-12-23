@@ -248,6 +248,12 @@ const RECIPES = {
     { f: 135, to: 42, dur: 0.13, type: 'square', gain: 0.13 },
     { kind: 'noise', dur: 0.6, at: 0.05, filter: 'lowpass', freq: 480, sweepTo: 110, gain: 0.13, attack: 0.02 },
   ],
+  /** 소음기를 단 총(30단계): 짧고 눌린 바람 소리와 노리쇠의 작은 쇳소리. 총마다 빠르기(rate)를 달리해 낸다. */
+  shotQuiet: [
+    { kind: 'noise', dur: 0.07, filter: 'lowpass', freq: 1500, sweepTo: 380, gain: 0.2 },
+    { f: 120, to: 55, dur: 0.05, type: 'sine', gain: 0.08 },
+    { kind: 'noise', dur: 0.025, at: 0.035, filter: 'bandpass', freq: 3200, gain: 0.05 },
+  ],
   /** 빈 탄창: 공이가 헛치는 찰칵. */
   dryFire: [
     { f: 2400, dur: 0.02, type: 'square', gain: 0.05 },

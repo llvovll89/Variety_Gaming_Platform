@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { itemInfo, ITEMS, type ItemId } from '../items';
-import { opticItem } from '../inventory';
+import { partItem } from '../inventory';
 import type { Lootable } from '../loot';
 import { looseGear } from '../survivor';
 import { FigureBuilder, type Brush } from './figure';
@@ -76,10 +76,10 @@ const FALLBACK = (b: Brush, item: ItemId) => (itemInfo(item).category === 'speci
 /** 눕히는 법: 들고 있던 방향에서 바닥에 놓인 방향으로. 총은 옆으로, 조끼는 등을, 배낭은 앞을 바닥에 댄다. */
 const LAY: Record<ReturnType<typeof looseGear>[number]['kind'], T.Matrix4> = {
   gun: new T.Matrix4().makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 1), new T.Vector3(1, 0, 0)),
-  optic: new T.Matrix4().makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 1), new T.Vector3(1, 0, 0)),
+  part: new T.Matrix4().makeBasis(new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 1), new T.Vector3(1, 0, 0)),
   melee: new T.Matrix4().makeRotationZ(LIE), head: new T.Matrix4(), vest: new T.Matrix4().makeRotationX(-LIE), pack: new T.Matrix4().makeRotationX(LIE),
 };
-const SIZE = { gun: 1.3, optic: 1.8, melee: 1.2, head: 1.05, vest: 0.95, pack: 0.95, small: 1.7 } as const;
+const SIZE = { gun: 1.3, part: 1.8, melee: 1.2, head: 1.05, vest: 0.95, pack: 0.95, small: 1.7 } as const;
 
 /** 가운데를 원점에, 바닥을 y 0에 맞추고 키운다. */
 function settle(g: T.BufferGeometry, scale: number) {
@@ -99,7 +99,7 @@ export class ItemShapes {
 
   constructor() {
     for (const { id, kind, object } of looseGear()) {
-      const item = kind === 'optic' ? opticItem(id as Parameters<typeof opticItem>[0]) : id as ItemId;
+      const item = kind === 'part' ? partItem(id as Parameters<typeof partItem>[0]) : id as ItemId;
       object.updateMatrixWorld(true);
       const parts: T.BufferGeometry[] = [];
       object.traverse(o => { if (o instanceof T.Mesh) parts.push((o.geometry as T.BufferGeometry).applyMatrix4(o.matrixWorld)); });

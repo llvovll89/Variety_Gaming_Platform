@@ -23,7 +23,7 @@ export function ItemIcon({ item, size = 22 }: { item: ItemId; size?: number }) {
     return <span className="dz-thumb" aria-hidden="true" style={{ width: px, height: px, backgroundImage: `url(${sheet.url})`, backgroundSize: `${sheet.cols * 100}% ${sheet.rows * 100}%`, backgroundPosition: `${(x / Math.max(1, sheet.cols - 1)) * 100}% ${(y / Math.max(1, sheet.rows - 1)) * 100}%` }} />;
   }
   const info = itemInfo(item);
-  if (info.equip?.weapon || info.equip?.gun || info.ammoFor || info.optic) return <WeaponIcon item={item} size={size} />;
+  if (info.equip?.weapon || info.equip?.gun || info.ammoFor || info.part) return <WeaponIcon item={item} size={size} />;
   const Icon = info.torch ? FlashlightIcon : item === BATTERY_ITEM ? BatteryHighIcon : KIT_ICON[item] ?? (info.equip?.slots ? BackpackIcon : info.equip?.slot === 'head' ? HardHatIcon : CATEGORY_ICON[info.category]);
   return <Icon size={size} weight="duotone" aria-hidden="true" />;
 }
