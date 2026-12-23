@@ -1,12 +1,14 @@
 import { BUILD, HORDE, INDOOR, NOISE, PLAYER, RAID, SIEGE } from './config';
 import { crossesSolid, resolveSolids, SolidGrid, type Player } from './engine';
 import { countItem, type Bag, type Expedition } from './explore';
+import { canLay } from './ground';
 import { Horde, MAX_TOTAL, SHELTER_CENTER, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
 import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, tallSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
 import { hashId } from './loot';
 import { NavGrid } from './nav';
 import { missingItems, takeItems, type RepairPlan } from './shelter';
 import { windowStand } from './shelterHome';
+import { vehicleAt, type Vehicle } from './vehicles';
 import type { World } from './world';
 import { seeded } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
@@ -528,7 +530,7 @@ export class Indoors {
   readonly list = new Map<BuildingId, Interior>();
   active: Interior | null = null;
 
-  constructor(world: World, outdoor: Horde, seed: number) {
+  constructor(world: World, private readonly outdoor: Horde, seed: number) {
     for (const b of BUILDINGS) {
       const it = new Interior(b, world, seed);
       it.horde.killSink = outdoor;
@@ -557,9 +559,23 @@ export class Indoors {
     return this.active ? this.active.canReach(px, pz, box) : true;
   }
 
-  /** 뒤지기가 손 닿음을 이 판의 건물 안 상태로 보게 잇는다(판을 만들거나 되살릴 때 한 번). */
-  link(exp: Expedition) {
+  /** 그 자리(실내 좌표)가 든 건물. 바깥이면 null. */
+  private at(x: number, z: number): Interior | null {
+    for (const it of this.list.values()) if (Math.abs(x - it.def.ox) <= it.def.w / 2 + 1 && Math.abs(z - it.def.oz) <= it.def.d / 2 + 1) return it;
+    return null;
+  }
+
+  /** 뒤지기가 손 닿음을 이 판의 건물 안 상태로 보게 잇는다(판을 만들거나 되살릴 때 한 번). cars: 바깥에 세워 둔 차. */
+  link(exp: Expedition, cars: readonly Vehicle[]) {
     exp.reach = (px, pz, l) => this.canReach(px, pz, l);
+    // 27단계: 상자에서 나온 것·버린 것을 놓을 자리. 벽·가구 속이나 그 너머, 차 밑에는 놓지 않는다. 플레이어가 집 안에 있어도 바깥에서
+    // 쓰러진 좀비의 것은 바깥 물체를 본다(플레이어가 아니라 놓을 자리로 고른다).
+    exp.clear = (ax, az, bx, bz) => {
+      const it = this.at(ax, az);
+      if (!it && vehicleAt(cars, bx, bz, 0.18)) return false;
+      const grids = it ? [it.grid, it.playerGrid] : [this.outdoor.grid, this.outdoor.host?.playerGrid ?? null];
+      return grids.every(g => canLay(ax, az, bx, bz, g));
+    };
   }
 
   /** 건물에 들어간다: 처음이면 좀비를 세우고, 플레이어를 출입문 안쪽에 북쪽을 보게 세운다. */

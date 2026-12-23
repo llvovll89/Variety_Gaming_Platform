@@ -192,6 +192,10 @@ function searchAt(exp, l) {
   for (let t = 0; t < 5 && !ev; t += 1 / 60) ev = exp.tick(1 / 60, spot.x, spot.z, false);
   return ev;
 }
+/** 그 자리에서 손 닿는 바닥의 것을 모두 줍는다(F를 거듭 누른다). */
+function pickAll(exp, at) {
+  for (let i = 0; i < 20 && exp.target(at.x, at.z)?.action === 'pickup'; i++) { exp.begin(at.x, at.z); exp.tick(1 / 60, at.x, at.z, false); }
+}
 /** 손이 닿는 쪽(face) 바로 앞. */
 function standSpot(l) {
   const half = Math.abs(Math.sin(l.face)) > 0.5 ? l.w / 2 : l.d / 2;
@@ -274,17 +278,17 @@ test('searching takes a moment of standing still, and walking away stops it', ()
   assert.equal(exp.tick(0.1, spot.x, spot.z, true).type, 'cancelled', 'pressing a move key cancels');
   assert.equal(exp.status('shelter-locker'), 'closed', 'nothing taken');
   const ev = searchAt(exp, box);
-  assert.equal(ev.type, 'looted');
-  assert.ok(ev.added.some(s => s.item === 'water' && s.n >= 2), 'the shelter always keeps water');
+  assert.equal(ev.type, 'opened');
+  assert.ok(ev.items.some(s => s.item === 'water' && s.n >= 2), 'the shelter always keeps water');
   assert.equal(exp.status('shelter-locker'), 'empty');
-  assert.equal(exp.target(spot.x, spot.z), null, 'an emptied box is no longer offered');
+  assert.equal(exp.target(spot.x, spot.z).action, 'pickup', 'an emptied box is no longer offered; what came out of it is');
   assert.equal(exp.searched(), 1);
 });
 
 test('the same run always finds the same things, another run may not', () => {
   const contents = seed => {
     const exp = new G.Expedition(G.LOOTABLES, seed, world.half);
-    return G.LOOTABLES.filter(l => !l.note && !l.locked).map(l => searchAt(exp, l)?.added ?? []);
+    return G.LOOTABLES.filter(l => !l.note && !l.locked).map(l => searchAt(exp, l)?.items ?? []);
   };
   assert.deepEqual(contents(11), contents(11));
   const runs = new Set([1, 2, 3, 4, 5].map(seed => JSON.stringify(contents(seed))));
@@ -300,25 +304,34 @@ test('the note points to the key, and the key opens the locked tool shed', () =>
   const locked = exp.begin(standSpot(shed).x, standSpot(shed).z);
   assert.equal(locked.result, 'locked', 'no key yet');
   assert.equal(exp.status('se-shed'), 'closed');
-  assert.ok(searchAt(exp, counter).added.some(s => s.item === 'shedKey'), 'the key is under the counter');
+  assert.ok(searchAt(exp, counter).items.some(s => s.item === 'shedKey'), 'the key is under the counter');
+  pickAll(exp, standSpot(counter));
+  assert.equal(G.countItem(exp.bag, 'shedKey'), 1);
   assert.equal(exp.target(standSpot(shed).x, standSpot(shed).z).action, 'unlock');
   const ev = searchAt(exp, shed);
-  assert.equal(ev.type, 'looted');
+  assert.equal(ev.type, 'opened');
   assert.equal(ev.unlocked, true);
-  assert.ok(ev.added.some(s => s.item === 'wrench'));
+  assert.ok(ev.items.some(s => s.item === 'wrench'));
 });
 
-test('a full bag leaves the rest in the box, which stays open to come back to', () => {
+test('a full bag leaves things on the ground by the box to come back to', () => {
   const exp = new G.Expedition(G.LOOTABLES, 5, world.half);
   exp.bag.fill(null);
   for (let i = 0; i < exp.bag.length; i++) exp.bag[i] = { item: 'medkit', n: 1 };
   const ev = searchAt(exp, lootById('shelter-locker'));
-  assert.deepEqual(ev.added, []);
-  assert.ok(ev.left.length > 0);
-  assert.equal(exp.status('shelter-locker'), 'open');
-  exp.bag[0] = null; exp.bag[1] = null; exp.bag[2] = null; exp.bag[3] = null;
-  const again = searchAt(exp, lootById('shelter-locker'));
-  assert.ok(again.added.length > 0, 'coming back with room takes the rest');
+  const at = standSpot(lootById('shelter-locker')), t = exp.target(at.x, at.z);
+  assert.equal(exp.status('shelter-locker'), 'empty');
+  assert.equal(exp.drops.length, ev.items.length, 'everything lies on the ground');
+  assert.equal(t.yields, true, 'what does not fit gives way to anything else');
+  exp.begin(at.x, at.z);
+  const no = exp.tick(1 / 60, at.x, at.z, false);
+  assert.deepEqual(no.added, []);
+  assert.ok(no.left.length > 0);
+  assert.equal(exp.drops.length, ev.items.length, 'and stays there');
+  exp.bag.fill(null);
+  pickAll(exp, at);
+  assert.equal(exp.drops.length, 0, 'coming back with room takes the rest');
+  for (const s of ev.items) assert.equal(G.countItem(exp.bag, s.item), s.n);
 });
 
 test('standing somewhere lights up the map around you and nowhere else', () => {

@@ -597,10 +597,9 @@ export class Shelter {
 
   /**
    * 고치거나 다시 짓는다. 재료가 모자라면 아무것도 바뀌지 않는다. 다시 지을 때 누가 그 자리에 서 있으면
-   * 하지 않는다(벽 속에 갇히지 않게). 잔해 위에 떨어진 것(좀비가 떨어뜨린 것·버린 더미)이 있어도 하지 않는다
-   * (구조물 속에 갇혀 못 줍게 되지 않게). 내구도는 최대치를 넘지 않는다.
+   * 하지 않는다(벽 속에 갇히지 않게). 잔해 위에 떨어진 것은 부른 쪽이 치운다(Expedition.shove). 내구도는 최대치를 넘지 않는다.
    */
-  repair(id: string, bag: Bag, bodies: PlaceContext['bodies'] = [], lootables: readonly Reachable[] = []): RepairResult {
+  repair(id: string, bag: Bag, bodies: PlaceContext['bodies'] = []): RepairResult {
     const s = this.get(id);
     if (!s) return { ok: false, reason: '없는 구조물이다' };
     const plan = repairPlan(s);
@@ -608,8 +607,6 @@ export class Shelter {
     if (plan.kind === 'rebuild') {
       const { w, d } = footprint(s.kind, s.rot);
       if (bodies.some(b => circleInBox(b.x, b.z, b.r, s.x, s.z, w, d))) return { ok: false, reason: '누가 서 있다 · 비켜 서야 한다' };
-      const under = lootables.find(l => overlaps(s.x, s.z, w, d, l.x, l.z, l.w + 0.6, l.d + 0.6, 0));
-      if (under) return { ok: false, reason: `${under.name}${objectParticle(under.name)} 가린다 · 먼저 치우자` };
     }
     const lack = missingItems(bag, plan.cost);
     if (lack.length) return { ok: false, reason: `재료가 모자란다 · ${costText(lack)}` };

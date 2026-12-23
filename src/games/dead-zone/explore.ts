@@ -1,5 +1,5 @@
 import { INTERACT, MAP, RESTOCK } from './config';
-import { ITEMS, wearOf, type ItemId, type Stack } from './items';
+import { itemInfo, ITEMS, wearOf, type ItemCategory, type ItemId, type Stack } from './items';
 import { hashId, LOOTABLES, rollLoot, rollTable, type Lootable } from './loot';
 import { restockTable, restockWeek, weekRand } from './restock';
 import { seeded } from './world';
@@ -9,6 +9,13 @@ import { seeded } from './world';
  * 로직이라 node 테스트로 확인한다. 판(탐험 시작)마다 새로 만든다. 세이브(5단계)는 exportState로 꺼내
  * importState로 덮는다(save.ts).
  */
+
+/** 바닥에 떨어진 것 하나가 차지하는 폭(m, ground.ts의 ITEM_BOX와 같다). */
+const DROP_BOX = 0.3;
+/** 자리를 1cm로 맞춘다(세이브에 긴 소수를 적지 않게). */
+const cm = (v: number) => Math.round(v * 100) / 100;
+/** 땅에 너무 많아도 나중에 치우는 귀한 것의 분류. */
+const DEAR: ReadonlySet<ItemCategory> = new Set(['weapon', 'ammo', 'armor', 'attachment', 'special']);
 
 export type Bag = (Stack | null)[];
 
@@ -44,19 +51,33 @@ export function addToBag(bag: Bag, stacks: Stack[]): { added: Stack[]; left: Sta
   return { added, left };
 }
 
+/** 이 묶음에서 하나라도 가방에 들어가는가(빈 칸이나 덜 찬 같은 칸). */
+export function fits(bag: Bag, stacks: readonly Stack[]): boolean {
+  return bag.some(b => !b) || stacks.some(s => bag.some(b => b!.item === s.item && b!.n < ITEMS[s.item].stack));
+}
+
 export function countItem(bag: Bag, item: ItemId): number {
   return bag.reduce((sum, s) => sum + (s?.item === item ? s.n : 0), 0);
 }
 
-/** closed: 손대지 않음. open: 열었지만 가방이 차서 남은 것이 있음. empty: 다 비움(쪽지는 읽음). */
+/** closed: 손대지 않음. open: 남은 것이 있음(다 못 주운 것, 27단계 앞의 세이브에서 열어 둔 상자). empty: 다 비움(쪽지는 읽음). */
 export type LootStatus = 'closed' | 'open' | 'empty';
-/** search: 뒤지기, read: 읽기, unlock: 열쇠로 열고 뒤지기, locked: 열쇠가 없어 못 엶, pickup: 떨어진 것 줍기. */
+/** search: 뒤지기, read: 읽기, unlock: 열쇠로 열고 뒤지기, locked: 열쇠가 없어 못 엶, pickup: 바닥의 것 줍기(바로). */
 export type Action = 'search' | 'read' | 'unlock' | 'locked' | 'pickup';
+/** 꾹 누르고 있어야 하는 일(27단계): 상자를 여는 것만. 나머지는 한 번 누르면 된다. */
+export function isHold(a: string): boolean { return a === 'search' || a === 'unlock'; }
 
-export interface Target { loot: Lootable; action: Action; dist: number }
+/**
+ * dist: 손에서의 거리. 다른 할 일(문·차·구조물)과 견줄 때 쓴다. 양보하는 것(yields: 내가 내려놓은 것, 가방에 들어가지
+ * 않는 것)은 Infinity라 늘 다른 것이 먼저다.
+ */
+export interface Target { loot: Lootable; action: Action; dist: number; yields?: boolean }
 
 export type SearchEvent =
-  | { type: 'looted'; loot: Lootable; added: Stack[]; left: Stack[]; unlocked: boolean }
+  /** 상자를 열었다: 든 것이 발밑에 나왔다(27단계). items는 나온 것. */
+  | { type: 'opened'; loot: Lootable; items: Stack[]; unlocked: boolean }
+  /** 바닥의 것을 주웠다. */
+  | { type: 'looted'; loot: Lootable; added: Stack[]; left: Stack[] }
   | { type: 'read'; loot: Lootable }
   | { type: 'cancelled'; loot: Lootable };
 
@@ -76,6 +97,8 @@ export interface ExpeditionState {
   dropCount: number;
   /** 밝힌 지도: 칸 네 개를 16진수 한 글자로(900칸이면 225글자). */
   explored: string;
+  /** 주운 바닥 아이템(27단계, ground.ts)의 ID. 나머지는 이어할 때 시드로 다시 놓는다. */
+  taken?: string[];
 }
 
 /** 0/1 배열을 16진수 문자열로(네 칸씩). */
@@ -126,6 +149,13 @@ export class Expedition {
   private readonly containers = new Map<string, Container>();
   /** 좀비가 떨어뜨린 것(3단계). 판 중에 생기고, 다 주우면 빠진다. 뒤진 곳 수에는 세지 않는다. */
   readonly drops: Lootable[] = [];
+  /** 처음부터 바닥에 놓인 것(27단계, scatter로 놓는다). 주우면 빠지고 taken에 남는다. */
+  readonly ground: Lootable[] = [];
+  private readonly taken = new Set<string>();
+  /** 바닥의 것이 바뀔 때마다 오른다(그림이 이것을 보고 맞춘다). */
+  version = 0;
+  /** 마우스가 가리키는 땅(PC). 그 자리의 물건을 먼저 줍는다. */
+  hover: { x: number; z: number } | null = null;
   private dropCount = 0;
   /** 지금이 몇째 주인가(20단계). 화면이 게임 시계로 맞춘다. 비운 때를 적는 데 쓴다. */
   week = 0;
@@ -134,6 +164,8 @@ export class Expedition {
    * (Indoors.link가 붙인다). 없으면 거리만 본다.
    */
   reach: ((px: number, pz: number, l: Lootable) => boolean) | null = null;
+  /** (ax, az)에서 (bx, bz)에 물건을 놓을 수 있는가: 벽·가구 속이나 그 너머가 아니다. 없으면 어디든 놓는다. */
+  clear: ((ax: number, az: number, bx: number, bz: number) => boolean) | null = null;
 
   constructor(readonly lootables: readonly Lootable[] = LOOTABLES, readonly seed = 1, half = 50) {
     this.bag = newBag();
@@ -154,22 +186,43 @@ export class Expedition {
   }
 
   /**
-   * 손이 닿는 곳 중 가장 가까운 것. 다 비운 곳은 빼고, 쪽지는 다시 읽을 수 있다. 플레이어가 버린
-   * 더미(own)는 손 닿는 곳에 다른 것이 없을 때만 고른다. 가방이 가득해 상자 옆에 물건을 버리고 F를
-   * 누르면 버린 것을 도로 줍지 않고 상자를 뒤진다.
+   * 손이 닿는 곳 중 가장 가까운 것. 다 비운 곳은 빼고, 쪽지는 다시 읽을 수 있다. 마우스로 가리킨 바닥의 것은 거리와 상관없이
+   * 먼저다(내가 버린 것도). 가리키지 않은 버린 것(own)과 가방에 들어가지 않는 것은 손 닿는 곳에 다른 것이 없을 때만 고른다:
+   * 버린 것을 도로 줍거나, 못 줍는 것이 옆의 상자를 가로막지 않는다.
    */
   target(px: number, pz: number): Target | null {
-    let best: Target | null = null, own: Target | null = null;
-    for (const list of [this.lootables, this.drops]) for (const l of list) {
+    let best: Target | null = null, late: Target | null = null, lateDist = Infinity;
+    for (const list of [this.lootables, this.ground, this.drops]) for (const l of list) {
+      if (Math.abs(l.x - px) > 4 || Math.abs(l.z - pz) > 4) continue;
       if (!l.note && this.status(l.id) === 'empty') continue;
-      const dist = boxDistance(px, pz, l);
-      if (dist > INTERACT.reach || (this.reach && !this.reach(px, pz, l))) continue;
-      if (l.own) { if (!own || dist < own.dist) own = { loot: l, action: this.actionFor(l), dist }; continue; }
+      const near = boxDistance(px, pz, l);
+      if (near > INTERACT.reach || (this.reach && !this.reach(px, pz, l))) continue;
+      const h = this.hover, aimed = !!l.drop && !!h && Math.hypot(h.x - l.x, h.z - l.z) < 0.3, dist = aimed ? -1 : near;
+      if ((l.own && !aimed) || (l.drop && !fits(this.bag, this.containers.get(l.id)!.items ?? []))) {
+        if (dist < lateDist) { late = { loot: l, action: this.actionFor(l), dist: Infinity, yields: true }; lateDist = dist; }
+        continue;
+      }
       if (best && dist >= best.dist) continue;
       best = { loot: l, action: this.actionFor(l), dist };
     }
-    return best ?? own;
+    return best ?? late;
   }
+
+  /** target에서 양보하는 것을 뺀 것. 침대·주유기처럼 "뒤질 곳이 없을 때만" 하는 일이 이것을 본다. */
+  offer(px: number, pz: number): Target | null {
+    const t = this.target(px, pz);
+    return t && !t.yields ? t : null;
+  }
+
+  /** 손 닿는 바닥의 것의 수(안내에 "외 n개"로 보인다). */
+  reachable(px: number, pz: number): number {
+    let n = 0;
+    for (const list of [this.ground, this.drops]) for (const l of list) if (boxDistance(px, pz, l) <= INTERACT.reach && (!this.reach || this.reach(px, pz, l))) n++;
+    return n;
+  }
+
+  /** 그 자리에 든 것(바닥에 놓인 것의 그림·안내). */
+  itemsOf(id: string): readonly Stack[] { return this.containers.get(id)?.items ?? []; }
 
   private actionFor(l: Lootable): Action {
     if (l.note) return 'read';
@@ -179,7 +232,8 @@ export class Expedition {
   }
 
   /**
-   * F를 눌렀을 때. 뒤지기를 시작하면 'started', 잠겨서 못 하면 'locked', 손 닿는 곳이 없으면 null.
+   * F를 눌렀을 때. 시작하면 'started', 잠겨서 못 하면 'locked', 손 닿는 곳이 없으면 null. 바닥의 것은 걸리는 시간이 없어
+   * 바로 다음 tick에 줍는다. 상자를 여는 것(isHold)은 손을 떼면 화면이 cancel을 부른다.
    * slow: 걸리는 시간의 배율(7단계: 몹시 피곤하면 느리다). 읽기는 늘리지 않는다.
    */
   begin(px: number, pz: number, slow = 1): { result: 'started' | 'locked'; target: Target } | null {
@@ -189,7 +243,7 @@ export class Expedition {
     if (target.action === 'locked') return { result: 'locked', target };
     const reopen = this.status(target.loot.id) === 'open';
     const total = target.action === 'read' ? 0.3
-      : target.action === 'pickup' ? INTERACT.pickupTime
+      : target.action === 'pickup' ? 0
       : reopen ? INTERACT.searchTime * 0.4
       : INTERACT.searchTime + (target.action === 'unlock' ? INTERACT.unlockTime : 0);
     this.search = { loot: target.loot, action: target.action, t: 0, total: target.action === 'read' ? total : total * slow };
@@ -198,35 +252,50 @@ export class Expedition {
 
   /**
    * 매 프레임. 이동 입력이 있거나(손을 떼고 미끄러지며 서는 것은 괜찮다) 손이 닿지 않을 만큼
-   * 멀어지면 그만두고, 시간이 다 차면 가방에 담는다.
+   * 멀어지면 그만두고, 시간이 다 차면 끝낸다. 바닥의 것은 걸어가면서도 줍는다.
    */
   tick(dt: number, px: number, pz: number, moving: boolean): SearchEvent | null {
     const s = this.search;
     if (!s) return null;
-    if (moving || boxDistance(px, pz, s.loot) > INTERACT.reach + 0.3 || (this.reach && !this.reach(px, pz, s.loot))) {
+    if ((moving && s.action !== 'pickup') || boxDistance(px, pz, s.loot) > INTERACT.reach + 0.3 || (this.reach && !this.reach(px, pz, s.loot))) {
       this.search = null;
       return { type: 'cancelled', loot: s.loot };
     }
     s.t += dt;
     if (s.t < s.total) return null;
     this.search = null;
-    return this.finish(s.loot);
+    return s.loot.drop ? this.pick(s.loot) : this.finish(s.loot, px, pz);
   }
 
-  private finish(l: Lootable): SearchEvent {
+  /** 바닥의 것을 가방에 담는다. 가방이 차서 남은 것은 그 자리에 둔다. */
+  private pick(l: Lootable): SearchEvent {
+    const c = this.containers.get(l.id)!;
+    const { added, left } = addToBag(this.bag, c.items ?? []);
+    if (added.length) {
+      this.version++;
+      const g = this.ground.indexOf(l);
+      if (!left.length || g >= 0) {
+        c.items = []; c.status = 'empty';
+        if (g >= 0) { this.ground.splice(g, 1); this.taken.add(l.id); } else this.drops.splice(this.drops.indexOf(l), 1);
+        // 처음부터 놓인 것을 일부만 주웠으면 남은 것은 떨어뜨린 것으로 적는다(주운 수를 따로 적지 않아도 된다).
+        if (left.length) this.addDrop(l.x, l.z, left, l.name);
+      } else { c.items = left; c.status = 'open'; }
+    }
+    return { type: 'looted', loot: l, added, left };
+  }
+
+  /** 상자를 열거나 쪽지를 읽는다. 상자에 든 것은 가방에 바로 담지 않고 발밑에 하나씩 꺼내 놓는다(27단계). */
+  private finish(l: Lootable, px: number, pz: number): SearchEvent {
     const c = this.containers.get(l.id)!;
     if (l.note) { c.status = 'empty'; return { type: 'read', loot: l }; }
     const unlocked = !c.unlocked;
     c.unlocked = true;
     // 처음 열 때 굴린다(같은 판·같은 상자는 늘 같은 것).
     const again = c.refill ? restockTable(l) : null;
-    c.items ??= again ? rollTable(again, this.refillRand(l.id, c.refill!)) : rollLoot(l, seeded((this.seed ^ hashId(l.id)) >>> 0));
-    const { added, left } = addToBag(this.bag, c.items);
-    c.items = left;
-    c.status = left.length ? 'open' : 'empty';
-    if (c.status === 'empty') c.week = this.week;
-    if (l.drop && c.status === 'empty') this.drops.splice(this.drops.indexOf(l), 1);
-    return { type: 'looted', loot: l, added, left, unlocked };
+    const items = c.items ?? (again ? rollTable(again, this.refillRand(l.id, c.refill!)) : rollLoot(l, seeded((this.seed ^ hashId(l.id)) >>> 0)));
+    c.items = []; c.status = 'empty'; c.week = this.week;
+    this.spill(px, pz, items, l);
+    return { type: 'opened', loot: l, items, unlocked };
   }
 
   /** 다시 찬 것의 내용물 난수: 그 주의 첫 수는 찰지를 정하는 데 썼으니 하나 버린다. */
@@ -261,41 +330,91 @@ export class Expedition {
     return s?.loot ?? null;
   }
 
+  /** 바닥 아이템을 놓는다(27단계, 판을 만들거나 되살린 뒤 한 번). 이미 주운 것은 빼고 놓는다. */
+  scatter(list: readonly { loot: Lootable; item: Stack }[]) {
+    for (const { loot, item } of list) {
+      if (this.taken.has(loot.id) || this.containers.has(loot.id)) continue;
+      this.containers.set(loot.id, { status: 'closed', items: [{ ...item }], unlocked: true });
+      this.ground.push(loot);
+    }
+    this.version++;
+  }
+
   /**
-   * 좀비가 떨어뜨린 것을 땅에 둔다. 주울 때까지 남고, 너무 많으면 가장 오래된 것이 사라진다
-   * (removed). 내용물은 이미 정해져 있다(쓰러질 때 굴린다).
+   * (px, pz) 둘레에서 물건 하나를 놓을 빈자리. 벽·가구를 피하고 이미 놓인 것과 겹치지 않게, 가까운 둘레부터 본다. from(연
+   * 상자)이 있으면 그쪽에서 나온 것처럼 그쪽 자리를 먼저 쓴다. 자리가 없으면 발밑에 겹쳐 둔다.
    */
+  private freeSpot(px: number, pz: number, from?: Lootable): { x: number; z: number } {
+    const base = from ? Math.atan2(from.x - px, from.z - pz) : 0;
+    const lying = [...this.ground, ...this.drops].filter(l => Math.abs(l.x - px) < 2 && Math.abs(l.z - pz) < 2);
+    for (const r of [0.5, 0.88]) for (let i = 0; i < 12; i++) {
+      const a = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), x = cm(px + Math.sin(a) * r), z = cm(pz + Math.cos(a) * r);
+      if (from && boxDistance(x, z, from) < 0.15) continue;
+      if (this.clear && !this.clear(px, pz, x, z)) continue;
+      if (lying.every(l => Math.hypot(l.x - x, l.z - z) >= 0.4)) return { x, z };
+    }
+    return { x: cm(px), z: cm(pz) };
+  }
+
+  /** 여러 가지를 하나씩 따로 바닥에 놓는다: 연 상자(from)에서 나온 것, 쓰러진 좀비가 떨어뜨린 것. */
+  spill(px: number, pz: number, items: readonly Stack[], from?: Lootable) {
+    for (const st of items) { const at = this.freeSpot(px, pz, from); this.addDrop(at.x, at.z, [st], ITEMS[st.item].name); }
+  }
+
+  /** 땅에 하나를 둔다. 주울 때까지 남고, 너무 많으면 오래된 것이 사라진다(removed). */
   addDrop(x: number, z: number, items: Stack[], name: string, own = false): { loot: Lootable; removed: Lootable | null } {
-    const loot: Lootable = { id: `drop-${++this.dropCount}`, kind: 'drop', name, x, z, w: 0.6, d: 0.6, face: 0, drop: true, own: own || undefined };
+    const loot: Lootable = { id: `drop-${++this.dropCount}`, kind: 'drop', name, x, z, w: DROP_BOX, d: DROP_BOX, face: (this.dropCount * 2.4) % (Math.PI * 2), drop: true, own: own || undefined };
     this.containers.set(loot.id, { status: 'closed', items: items.map(s => ({ ...s })), unlocked: true });
     this.drops.push(loot);
+    this.version++;
     let removed: Lootable | null = null;
     if (this.drops.length > INTERACT.maxDrops) {
-      // 좀비가 떨어뜨린 것부터 치운다. 플레이어가 버린 것은 그것밖에 없을 때만 사라진다.
-      const i = this.drops.findIndex(d => !d.own);
-      removed = this.drops.splice(i >= 0 ? i : 0, 1)[0];
-      this.containers.get(removed.id)!.status = 'empty';
+      removed = this.drops.splice(this.oldest(), 1)[0];
+      this.containers.delete(removed.id);
       if (this.search?.loot === removed) this.search = null;
     }
     return { loot, removed };
   }
 
   /**
-   * 가방에서 버린 것을 발밑에 둔다(4단계). 발밑(0.8m 안)에 이미 버린 더미가 있으면 거기에 보태
-   * 더미가 늘지 않는다(merged). 없으면 새 더미를 만든다.
+   * 땅에 너무 많을 때 치울 것: 흔한 것부터, 그다음 아무것이나, 플레이어가 버린 것은 맨 나중에. 열쇠처럼 잃으면 막히는 것(keep)은
+   * 다른 것이 남아 있는 한 치우지 않는다. 방금 놓은 것(맨 뒤)은 보지 않는다.
+   */
+  private oldest(): number {
+    const has = (d: Lootable, ok: (i: ItemId) => boolean) => this.itemsOf(d.id).some(s => ok(s.item)), old = this.drops.slice(0, -1);
+    const keep = (d: Lootable) => has(d, i => !!itemInfo(i).keep), dear = (d: Lootable) => has(d, i => DEAR.has(itemInfo(i).category));
+    for (const ok of [(d: Lootable) => !d.own && !dear(d) && !keep(d), (d: Lootable) => !d.own && !keep(d), (d: Lootable) => !keep(d)]) {
+      const i = old.findIndex(ok);
+      if (i >= 0) return i;
+    }
+    return 0;
+  }
+
+  /**
+   * 가방에서 버린 것을 발밑에 둔다(4단계). 벽에 막히지 않은 곳에 버린 같은 것이 있으면 거기에 보탠다(merged). 무기(한 칸에 하나)는
+   * 자루마다 내구도·탄창이 달라 합치지 않는다(8단계).
    */
   dropHere(x: number, z: number, st: Stack, name: string): { loot: Lootable; removed: Lootable | null; merged: boolean } {
-    const pile = this.drops.find(d => d.own && this.status(d.id) !== 'empty' && Math.hypot(d.x - x, d.z - z) < 0.8);
-    const c = pile && this.containers.get(pile.id);
-    if (pile && c?.items) {
-      // 무기(한 칸에 하나)는 합치지 않는다: 자루마다 내구도·탄창이 다르다(8단계).
-      const same = ITEMS[st.item].stack > 1 ? c.items.find(s => s.item === st.item) : undefined;
-      if (same) same.n += st.n; else c.items.push({ ...st });
-      // 여러 가지가 섞이면 이름을 묶어 부른다.
-      if (c.items.length > 1) pile.name = '내려놓은 물건';
+    const items = (d: Lootable) => this.containers.get(d.id)!.items ?? [];
+    const pile = ITEMS[st.item].stack > 1 ? this.drops.find(d => d.own && Math.hypot(d.x - x, d.z - z) < 1.2 && items(d).length === 1 && items(d)[0].item === st.item && (!this.clear || this.clear(x, z, d.x, d.z))) : undefined;
+    if (pile) {
+      items(pile)[0].n += st.n;
+      this.version++;
       return { loot: pile, removed: null, merged: true };
     }
-    return { ...this.addDrop(x, z, [st], name, true), merged: false };
+    const at = this.freeSpot(x, z);
+    return { ...this.addDrop(at.x, at.z, [st], name, true), merged: false };
+  }
+
+  /**
+   * 구조물(가운데 x·z, 크기 w·d)을 세운 자리에 있던 것을 (px, pz) 발밑으로 치운다: 상자에서 꺼내 놓은 것이 건설을 막지도, 구조물 속에
+   * 갇히지도 않는다. 치운 수를 돌려준다.
+   */
+  shove(x: number, z: number, w: number, d: number, px: number, pz: number): number {
+    const under = this.drops.filter(l => Math.abs(l.x - x) < w / 2 + 0.2 && Math.abs(l.z - z) < d / 2 + 0.2);
+    for (const l of under) { const at = this.freeSpot(px, pz); l.x = at.x; l.z = at.z; }
+    if (under.length) this.version++;
+    return under.length;
   }
 
   /** 세이브에 적을 상태(평범한 값만, 복사본). */
@@ -312,6 +431,7 @@ export class Expedition {
       drops: this.drops.map(d => ({ id: d.id, name: d.name, x: d.x, z: d.z, own: !!d.own, status: this.status(d.id), items: (this.containers.get(d.id)?.items ?? []).map(x => ({ ...x })) })),
       dropCount: this.dropCount,
       explored: packBits(this.explored),
+      taken: [...this.taken],
     };
   }
 
@@ -326,10 +446,12 @@ export class Expedition {
       // 잠긴 곳이 아니면 늘 열려 있다(세이브가 잘못 적었어도 막히지 않게).
       this.containers.set(c.id, { status: c.status, items: c.items?.map(x => ({ ...x })) ?? null, unlocked: c.unlocked || !l.locked, week: c.week, refill: c.refill });
     }
+    for (const id of s.taken ?? []) this.taken.add(id);
+    this.version++;
     this.drops.length = 0;
     for (const d of s.drops) {
       if (d.status === 'empty' || !d.items.length) continue;
-      const loot: Lootable = { id: d.id, kind: 'drop', name: d.name, x: d.x, z: d.z, w: 0.6, d: 0.6, face: 0, drop: true, own: d.own || undefined };
+      const loot: Lootable = { id: d.id, kind: 'drop', name: d.name, x: d.x, z: d.z, w: DROP_BOX, d: DROP_BOX, face: (Number(d.id.slice(5)) * 2.4) % (Math.PI * 2), drop: true, own: d.own || undefined };
       this.containers.set(d.id, { status: d.status, items: d.items.map(x => ({ ...x })), unlocked: true });
       this.drops.push(loot);
     }

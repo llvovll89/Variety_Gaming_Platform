@@ -78,11 +78,11 @@ test('다시 찬 곳: 작은 표에서 나오고, 비우면 다음 주부터 또
   const copy = new G.Expedition(G.ALL_LOOTABLES, 5, world.half);
   copy.importState(JSON.parse(JSON.stringify(e.exportState()))); copy.week = 1;
   const got = open(e);
-  assert.equal(got.type, 'looted');
-  assert.ok(got.added.length);
-  assert.deepEqual(open(copy).added, got.added);
+  assert.equal(got.type, 'opened');
+  assert.ok(got.items.length);
+  assert.deepEqual(open(copy).items, got.items);
   const allowed = new Set(G.TABLES[G.restockTable(l)].entries.map(x => x.item));
-  assert.ok(got.added.every(s => allowed.has(s.item)));
+  assert.ok(got.items.every(s => allowed.has(s.item)));
   assert.equal(e.exportState().containers.find(c => c.id === id).week, 1);
   e.week = 40;
   e.restock(...FAR);

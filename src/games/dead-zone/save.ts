@@ -7,6 +7,7 @@ import { GUNS } from './guns';
 import { applyEquipment, bagSize, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
 import { ITEMS, itemInfo, wearOf, type EquipSlot, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
+import { scatterGround } from './ground';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
 import type { NavGrid } from './nav';
 import { isDistrictId, type DistrictId } from './districts';
@@ -46,10 +47,11 @@ import { zoneAt } from './zones';
  * 9 = 18단계(빗물 수집기·텃밭·발전기와 그 상태 fac, 씨앗·채소).
  * 10 = 19단계(차마다 개조 mods, 연료를 살핀 버려진 차 wrecks, 차고).
  * 11 = 20단계(멘 배낭 pack과 그만큼 늘어난 가방 칸, 비운 주 week·다시 찬 주 refill, 국도를 지나는 무리 march).
+ * 15 = 27단계(주운 바닥 아이템 taken, 땅에 남는 것 90개까지). 12~14는 아래 MIGRATIONS에 적었다.
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -213,6 +215,8 @@ export const saveSchema = z.object({
     drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: finite, z: finite, own: z.boolean(), status, items: z.array(pile).max(40) }).refine(inWorld, '맵 밖')).max(INTERACT.maxDrops),
     dropCount: z.number().int().min(0).max(1e9),
     explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
+    /** 주운 바닥 아이템의 ID(27단계). 없던 세이브는 모두 놓인 채로 시작한다. */
+    taken: z.array(z.string().max(64)).max(1000).optional(),
     zones: z.array(z.string().max(40)).max(32),
     /** 들른 지역(10단계). */
     regions: z.array(z.string().refine(isRegionId, '알 수 없는 지역').transform(id => id as RegionId)).max(REGIONS.length)
@@ -315,6 +319,9 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
   12: old => ({ ...old, version: 13 }),
   // 13 → 14(24단계): 쉘터 안에 들어갈 수 있게 됐다. 옛 세이브의 쉘터 안은 처음 상태다. 번호를 올리는 까닭은 7 → 8과 같다.
   13: old => ({ ...old, version: 14 }),
+  // 14 → 15(27단계): 바닥 아이템이 생겼고 땅에 남는 것이 20개에서 90개로 늘었다. 옛 세이브는 주운 것이 없으니 모두 놓인 채 이어진다.
+  // 번호를 올리는 까닭은 7 → 8과 같다.
+  14: old => ({ ...old, version: 15 }),
 };
 
 interface Spot { id: string; items: readonly { item: ItemId; n: number }[] }
@@ -512,6 +519,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
   exp.importState(data.world);
   exp.week = weekOf(data.time.clock);
+  exp.scatter(scatterGround(data.seed, world, grid));
   freeTrappedDrops(exp, grid, nav, world, shelter.playerGrid);
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);
@@ -524,13 +532,13 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   // 건물 안(9단계): 건물마다 상태를 덮고, 들어가 있었으면 그 실내 자리에 다시 선다(실내 벽 밖으로 빼낸다).
   const indoors = new Indoors(world, horde, data.seed);
   indoors.importState(data.indoor, p);
-  indoors.link(exp);
   // 건물 안에서는 침대가 있는 쉘터에서만 잔다(24단계).
   const canSleep = !indoors.active || !!indoors.active.def.home;
   if (!canSleep) p.asleep = false;
   // 차(11단계): 물체 속에 있으면 밖으로 민다. 타고 있었으면 그 차 가운데에 앉는다(깨어 있다).
   const cars = importVehicles(data.vehicles, data.seed);
   for (const v of cars.list) settle(v, grid, shelter.zombieGrid, world.half);
+  indoors.link(exp, cars.list);
   const driving = indoors.active ? null : cars.driving;
   const wrecks = new Wrecks(world.solids, data.seed);
   wrecks.importState(data.wrecks ?? []);

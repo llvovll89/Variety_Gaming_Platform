@@ -209,6 +209,8 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-prompt[data-action='locked'] kbd { background: var(--dz-danger); color: #f3e9e3; }
 .dz-prompt[data-action='locked'] b { color: #e98a72; }
 .dz-prompt > i { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; background: rgba(228, 225, 214, .12); }
+.dz-prompt[data-hold] { padding-bottom: 12px; }
+.dz-prompt[data-hold] > i { height: 4px; }
 .dz-prompt > i span { display: block; height: 100%; background: var(--dz-accent); transform: scaleX(0); transform-origin: left; }
 .dz-vitals {
   display: grid; gap: 7px; width: 228px; padding: 10px 12px 10px 10px;

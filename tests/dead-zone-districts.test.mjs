@@ -324,7 +324,8 @@ test('세이브 크기: 새 판은 그대로 작고, 구역 뒤질 곳을 다 �
   const data = snap(r);
   // 16단계 건물 세 채의 문 상태가 더해져 16.6KB 남짓.
   assert.ok(data.world.containers.length >= G.DISTRICT_LOOTABLES.filter(l => !l.note).length);
-  assert.ok(JSON.stringify(data).length < 17_000, `${JSON.stringify(data).length}바이트`);
+  // 27단계: 연 상자에서 나와 땅에 남은 것(많아야 maxDrops개)이 더해져 21KB 남짓.
+  assert.ok(JSON.stringify(data).length < 24_000, `${JSON.stringify(data).length}바이트`);
 });
 
 // ── 이름과 지도
