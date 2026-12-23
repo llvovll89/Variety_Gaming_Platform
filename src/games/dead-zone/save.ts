@@ -204,6 +204,8 @@ export const saveSchema = z.object({
     thirst: z.number().min(0).max(100),
     warned: z.object({ hunger: z.number().int().min(0).max(4), thirst: z.number().int().min(0).max(4), fatigue: z.number().int().min(0).max(3) }),
     fatigue: z.number().min(0).max(100),
+    /** 활력(31단계). 없으면 0. */
+    boost: z.number().min(0).max(100).optional(),
   }),
   /** 쉘터 침대에서 자는 중이면 깰 시각(게임 분, 7단계). 깨어 있으면 null. */
   sleep: z.object({ until: clockValue }).nullable(),
@@ -445,7 +447,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     version: SAVE_VERSION, savedAt: Math.floor(now), seed: s.seed >>> 0, time: { played: Math.max(0, s.played), clock: Math.max(0, s.clock) },
     player: {
       x: out.x, z: out.z, facing: p.facing, health: p.health, stamina: p.stamina, winded: p.winded,
-      hunger: p.hunger, thirst: p.thirst, warned: { hunger: p.warned.hunger, thirst: p.warned.thirst, fatigue: p.warned.fatigue }, fatigue: p.fatigue,
+      hunger: p.hunger, thirst: p.thirst, warned: { hunger: p.warned.hunger, thirst: p.warned.thirst, fatigue: p.warned.fatigue }, fatigue: p.fatigue, ...(p.boost > 0 ? { boost: p.boost } : {}),
     },
     // 차에서 자는 쪽잠(19단계)은 적지 않는다: 이어하면 그 차에 깨어 앉아 있다.
     sleep: p.asleep && s.sleepUntil !== null && !s.driving ? { until: s.sleepUntil } : null,
@@ -521,7 +523,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   shelter.importState(data.shelter);
   const p = newPlayer(world);
   const sp = data.player;
-  Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned }, fatigue: sp.fatigue });
+  Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned }, fatigue: sp.fatigue, boost: sp.boost ?? 0 });
   // 자다가 저장했으면 이어서 잔다(깰 시각이 지났으면 깨어 있다).
   const sleepUntil = data.sleep && data.sleep.until > data.time.clock ? data.sleep.until : null;
   p.asleep = sleepUntil !== null;

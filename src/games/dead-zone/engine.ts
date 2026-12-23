@@ -1,3 +1,4 @@
+import { boostSpeed } from './healing';
 import { COMBAT, FATIGUE, PLAYER, SURVIVAL } from './config';
 import { staminaCap, staminaRegenMul } from './survival';
 import type { Solid, World } from './world';
@@ -16,6 +17,8 @@ export interface Player {
   /** 바라보는 방향(라디안). 0 = 남쪽(+z), π/2 = 동쪽(+x). */
   facing: number;
   health: number;
+  /** 활력(31단계, 0~100). 진통제 따위가 채우고 시간에 따라 닳으며 체력을 채운다(healing.ts). */
+  boost: number;
   stamina: number;
   /** 스태미나를 다 써서 숨을 고르는 중(충분히 찰 때까지 달릴 수 없다). */
   winded: boolean;
@@ -80,11 +83,13 @@ export interface Input {
   aimHold?: boolean;
   /** 총을 조준하는 중(21단계): 느리게 걷고 달리지 못한다. */
   sighting?: boolean;
+  /** 쓰는 중인 것의 걸음 배율(31단계, healing.treatMoveMul). 없으면 1. */
+  slow?: number;
 }
 
 export function newPlayer(world: World): Player {
   return {
-    x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, stamina: PLAYER.maxStamina,
+    x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, boost: 0, stamina: PLAYER.maxStamina,
     winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
     hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0, fatigue: 0 }, armor: 0, perch: 0,
     fatigue: FATIGUE.start, asleep: false, firing: 0,
@@ -327,7 +332,7 @@ export function step(p: Player, input: Input, dt: number, grid: SolidGrid, world
   // 속도는 목표 속도로 가속·감속한다(즉시 바뀌면 딱딱하고, 너무 느리면 미끄럽다).
   // 휘두르는 동안은 느리게 걷는다(마구 휘두르며 도망치지 못하게).
   p.firing = Math.max(0, p.firing - dt);
-  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : input.sighting ? COMBAT.sightMoveMul : p.firing > 0 ? COMBAT.fireMoveMul : 1);
+  const speed = (p.running ? PLAYER.runSpeed : PLAYER.walkSpeed) * (p.swing ? COMBAT.swingMoveMul : input.sighting ? COMBAT.sightMoveMul : p.firing > 0 ? COMBAT.fireMoveMul : 1) * (input.slow ?? 1) * boostSpeed(p);
   const tx = dir.x * speed, tz = dir.z * speed;
   const rate = (moving ? PLAYER.accel : PLAYER.decel) * dt;
   const dvx = tx - p.vx, dvz = tz - p.vz, dv = Math.hypot(dvx, dvz);

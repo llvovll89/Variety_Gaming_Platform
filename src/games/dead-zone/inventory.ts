@@ -1,3 +1,4 @@
+import { healedTo } from './healing';
 import { INTERACT, PLAYER, WEAPON_REPAIR } from './config';
 import type { Player } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
@@ -211,30 +212,33 @@ export function canUse(p: Player, item: ItemId): UseCheck {
   if (!use) return { ok: false, reason: itemInfo(item).equip ? '장착하는 물건이다' : itemInfo(item).part ? '총에 다는 물건이다' : '쓸 수 없는 물건이다' };
   if (p.dead) return { ok: false, reason: '쓰러졌다' };
   if (helps(p, use)) return { ok: true };
-  if (use.health) return { ok: false, reason: '체력이 가득하다' };
+  if (use.health) return { ok: false, reason: use.cap && p.health < PLAYER.maxHealth ? `체력 ${use.cap}까지만 낫는 약이다` : '체력이 가득하다' };
+  if (use.boost) return { ok: false, reason: '활력이 가득하다' };
   if (use.hunger && use.hunger > 0) return { ok: false, reason: '배가 부르다' };
   if (use.thirst && use.thirst > 0) return { ok: false, reason: '목마르지 않다' };
   return { ok: false, reason: '지금은 필요 없다' };
 }
 
 function helps(p: Player, u: ItemUse) {
-  return (!!u.health && u.health > 0 && p.health < PLAYER.maxHealth)
+  return (!!u.health && healedTo(p.health, u) - p.health > 0.5)
+    || (!!u.boost && p.boost < 95)
     || (!!u.hunger && u.hunger > 0 && p.hunger < 100)
     || (!!u.thirst && u.thirst > 0 && p.thirst < 100)
     || (!!u.stamina && u.stamina > 0 && p.stamina < staminaCap(p));
 }
 
 /** 효과를 준다(0~최대로 자른다). 실제로 바뀐 양을 돌려준다(알림에 쓴다). */
-export function applyUse(p: Player, item: ItemId): { hunger: number; thirst: number; health: number; stamina: number } {
+export function applyUse(p: Player, item: ItemId): { hunger: number; thirst: number; health: number; boost: number; stamina: number } {
   const u = itemInfo(item).use;
-  const before = { hunger: p.hunger, thirst: p.thirst, health: p.health, stamina: p.stamina };
-  if (!u) return { hunger: 0, thirst: 0, health: 0, stamina: 0 };
+  const before = { hunger: p.hunger, thirst: p.thirst, health: p.health, boost: p.boost, stamina: p.stamina };
+  if (!u) return { hunger: 0, thirst: 0, health: 0, boost: 0, stamina: 0 };
   const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
   p.hunger = clamp(p.hunger + (u.hunger ?? 0), 100);
   p.thirst = clamp(p.thirst + (u.thirst ?? 0), 100);
-  p.health = clamp(p.health + (u.health ?? 0), PLAYER.maxHealth);
+  p.health = healedTo(p.health, u);
+  p.boost = clamp(p.boost + (u.boost ?? 0), 100);
   p.stamina = clamp(p.stamina + (u.stamina ?? 0), staminaCap(p));
-  return { hunger: p.hunger - before.hunger, thirst: p.thirst - before.thirst, health: p.health - before.health, stamina: p.stamina - before.stamina };
+  return { hunger: p.hunger - before.hunger, thirst: p.thirst - before.thirst, health: p.health - before.health, boost: p.boost - before.boost, stamina: p.stamina - before.stamina };
 }
 
 /** 가방 칸에서 n개를 뺀다. 칸이 비면 null로 둔다. 뺀 것을 돌려준다(모자라면 있는 만큼). */
@@ -320,8 +324,8 @@ export function takeOff(bag: Bag, eq: Equipment, which: EquipSlot): Stack | 'emp
   return st;
 }
 
-/** 쓰는 중: 어느 칸의 무엇을, 얼마나 했는지. */
-export interface Using { slot: number; item: ItemId; t: number; total: number }
+/** 쓰는 중: 어느 칸의 무엇을, 얼마나 했는지. free: 시작한 뒤 달리기에서 손을 뗐다(그 뒤에 다시 달리면 그만둔다). */
+export interface Using { slot: number; item: ItemId; t: number; total: number; free: boolean; /** 시작할 때의 쏘는 자세와 휘두르기(그 뒤에 새로 한 것만 끊는다). */ firing: number; swing: Player['swing'] }
 
 /** 쓰기를 시작한다. 못 쓰면 이유를 돌려준다. */
 export function startUse(p: Player, bag: Bag, slot: number): Using | { reason: string } {
@@ -329,13 +333,18 @@ export function startUse(p: Player, bag: Bag, slot: number): Using | { reason: s
   if (!s) return { reason: '빈 칸이다' };
   const check = canUse(p, s.item);
   if (!check.ok) return { reason: check.reason };
-  return { slot, item: s.item, t: 0, total: itemInfo(s.item).use!.time };
+  return { slot, item: s.item, t: 0, total: itemInfo(s.item).use!.time, free: false, firing: p.firing, swing: p.swing };
 }
 
-/** 걸으면서 쓸 수 있는가: 먹고 마시는 것만(붕대·약은 멈춰 서서 감고 바른다). 달리면 먹던 것도 그만둔다. */
-export function usableWalking(item: ItemId): boolean {
-  const c = itemInfo(item).category;
-  return c === 'food' || c === 'drink';
+/**
+ * 이번 프레임에 쓰던 것이 끊기는가: 달리거나(run은 이번 프레임의 달리기 입력), 맞거나, 쓰기 시작한 뒤에 새로 휘두르거나 쏘았다.
+ * 쓰기 전에 쏜 총의 남은 자세나 끝나지 않은 휘두르기로는 끊지 않는다(쏘고 물러나 바로 치료할 수 있게).
+ */
+export function breaksUse(u: Using, p: Player, run: boolean, hurt: boolean): boolean {
+  const shot = p.firing > u.firing + 1e-6, swung = !!p.swing && p.swing !== u.swing;
+  u.firing = p.firing;
+  // 멈칫한 프레임(step이 돌지 않는다)에는 p.running이 옛 값이라 입력도 함께 본다.
+  return (p.running && run) || hurt || shot || swung;
 }
 
 export type UseTick =
@@ -343,8 +352,8 @@ export type UseTick =
   | { type: 'cancelled'; item: ItemId };
 
 /**
- * 매 프레임. interrupted(움직였다·맞았다·휘둘렀다·쓰러졌다)면 그만두고 아무것도 잃지 않는다. 먹고 마시는 것은
- * 걸어도 이어진다(부르는 쪽이 usableWalking으로 가린다).
+ * 매 프레임. interrupted(달렸다·맞았다·휘둘렀다·쏘았다)면 그만두고 아무것도 잃지 않는다. 걷는 것은 괜찮다(약을 쓰는 동안은
+ * 느리게, healing.treatMoveMul).
  * 시간이 다 차면 가방에서 한 개를 빼고 효과를 준다. 칸의 물건이 그새 바뀌었으면 같은 아이템이 든
  * 다른 칸에서 뺀다(그것도 없으면 그만둔다).
  */
@@ -364,7 +373,9 @@ export function effectText(item: ItemId): string {
   if (info.use) {
     const parts: string[] = [];
     const add = (label: string, v?: number) => { if (v) parts.push(`${label} ${v > 0 ? '+' : ''}${v}`); };
-    add('체력', info.use.health); add('허기', info.use.hunger); add('갈증', info.use.thirst); add('스태미나', info.use.stamina);
+    add('체력', info.use.health);
+    if (info.use.cap) parts[parts.length - 1] += `(${info.use.cap}까지)`;
+    add('활력', info.use.boost); add('허기', info.use.hunger); add('갈증', info.use.thirst); add('스태미나', info.use.stamina);
     return `${parts.join(' · ')} · ${info.use.time}초`;
   }
   if (info.equip?.weapon) {

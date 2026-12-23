@@ -17,8 +17,12 @@ export interface ItemUse {
   hunger?: number;
   thirst?: number;
   health?: number;
+  /** 체력을 이 값까지만 채운다(31단계, 붕대류). 없으면 끝까지. */
+  cap?: number;
+  /** 활력(31단계, 0~100): 천천히 낫고 걸음이 빨라진다(healing.ts). */
+  boost?: number;
   stamina?: number;
-  /** 쓰는 데 걸리는 시간(초). 그동안 움직이거나 맞으면 그만둔다. */
+  /** 쓰는 데 걸리는 시간(초). 걸을 수는 있지만(약은 느리게) 달리거나 맞으면 그만둔다. */
   time: number;
   /** "~ 중"에 붙는 말: 먹는, 마시는, 감는… */
   verb: string;
@@ -71,10 +75,10 @@ export const ITEMS = {
   crackers: { name: '건빵', category: 'food', rarity: 'common', stack: 5, desc: '눅눅하지만 먹을 만하다. 가볍고 오래가지만 목이 마르다.', use: { hunger: 20, thirst: -6, time: 1, verb: '먹는' } },
   ration: { name: '비상식량', category: 'food', rarity: 'uncommon', stack: 3, desc: '군용 비상식량 한 봉. 고열량이라 한 봉이면 한참 버틴다.', use: { hunger: 60, time: 1.8, verb: '먹는' } },
   water: { name: '생수', category: 'drink', rarity: 'common', stack: 5, desc: '뚜껑이 그대로인 500mL 생수.', use: { thirst: 45, time: 0.8, verb: '마시는' } },
-  soda: { name: '탄산음료', category: 'drink', rarity: 'common', stack: 5, desc: '김은 빠졌지만 단맛이 기운을 돋운다.', use: { thirst: 25, stamina: 25, time: 0.8, verb: '마시는' } },
-  bandage: { name: '붕대', category: 'medical', rarity: 'common', stack: 5, desc: '깨끗한 거즈 붕대. 상처를 감싼다.', use: { health: 20, time: 2, verb: '감는' } },
-  antiseptic: { name: '소독약', category: 'medical', rarity: 'uncommon', stack: 3, desc: '반쯤 남은 소독약 병. 상처가 덧나지 않게 한다.', use: { health: 12, time: 1.5, verb: '바르는' } },
-  medkit: { name: '구급상자', category: 'medical', rarity: 'rare', stack: 1, desc: '봉인이 뜯기지 않은 구급상자. 귀하다.', use: { health: 60, time: 3.5, verb: '치료하는' } },
+  soda: { name: '탄산음료', category: 'drink', rarity: 'common', stack: 5, desc: '김은 빠졌지만 단맛이 기운을 돋운다.', use: { thirst: 25, stamina: 25, boost: 20, time: 0.8, verb: '마시는' } },
+  bandage: { name: '붕대', category: 'medical', rarity: 'common', stack: 5, desc: '깨끗한 거즈 붕대. 상처를 감싼다.', use: { health: 20, cap: 75, time: 2.5, verb: '감는' } },
+  antiseptic: { name: '소독약', category: 'medical', rarity: 'uncommon', stack: 3, desc: '반쯤 남은 소독약 병. 상처가 덧나지 않게 한다.', use: { health: 12, cap: 75, time: 1.5, verb: '바르는' } },
+  medkit: { name: '구급상자', category: 'medical', rarity: 'rare', stack: 1, desc: '봉인이 뜯기지 않은 구급상자. 귀하다.', use: { health: 60, time: 5, verb: '치료하는' } },
   crowbar: { name: '쇠지렛대', category: 'weapon', rarity: 'common', stack: 1, desc: '손잡이에 테이프를 감은 쇠지렛대. 묵직하게 두 마리까지 후려친다.', equip: { slot: 'weapon', weapon: 'crowbar' } },
   jacket: { name: '가죽 재킷', category: 'armor', rarity: 'uncommon', stack: 1, desc: '두꺼운 오토바이 가죽 재킷. 물리고 할퀴는 것을 어느 정도 막아 준다.', equip: { slot: 'armor', armor: 0.25 } },
   planks: { name: '목재', category: 'material', rarity: 'common', stack: 10, desc: '못을 뽑아낸 판자와 각목. 울타리·문·창고를 짓고 고치는 데 쓴다.' },
@@ -116,10 +120,10 @@ export const ITEMS = {
   pharmacyKey: { name: '약국 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"동네 약국 정문"이라고 매직으로 쓴 열쇠.', keep: true },
   // ── 10단계: 새 지역의 보상. 모두 지금 있는 규칙(먹기·치료·장착·탄약·재료)으로 쓴다.
   jerky: { name: '육포', category: 'food', rarity: 'common', stack: 5, desc: '캠핑장 매점에서 팔던 진공 포장 육포. 짜서 목이 조금 마르다.', use: { hunger: 28, thirst: -4, stamina: 10, time: 1.2, verb: '먹는' } },
-  saline: { name: '식염수', category: 'medical', rarity: 'uncommon', stack: 3, desc: '병원용 생리 식염수 한 팩. 상처를 씻고, 급하면 마셔서 버틴다.', use: { health: 14, thirst: 22, time: 2.2, verb: '맞는' } },
-  painkillers: { name: '진통제', category: 'medical', rarity: 'uncommon', stack: 5, desc: '알약 몇 알이 남은 처방 진통제. 통증을 눌러 숨을 돌리게 해 준다.', use: { health: 10, stamina: 40, time: 0.8, verb: '삼키는' } },
-  surgicalKit: { name: '수술 도구 세트', category: 'medical', rarity: 'rare', stack: 1, desc: '봉합사와 지혈대까지 든 응급 수술 세트. 깊은 상처도 꿰맬 수 있다.', use: { health: 85, time: 5, verb: '꿰매는' } },
-  adrenaline: { name: '아드레날린 주사기', category: 'medical', rarity: 'rare', stack: 2, desc: '자가 주사형 주사기. 쓰러지기 직전에 몸을 다시 일으켜 세운다.', use: { health: 30, stamina: 100, time: 0.6, verb: '찌르는' } },
+  saline: { name: '식염수', category: 'medical', rarity: 'uncommon', stack: 3, desc: '병원용 생리 식염수 한 팩. 상처를 씻고, 급하면 마셔서 버틴다.', use: { health: 14, cap: 75, thirst: 22, time: 2.2, verb: '맞는' } },
+  painkillers: { name: '진통제', category: 'medical', rarity: 'uncommon', stack: 5, desc: '알약 몇 알이 남은 처방 진통제. 통증을 눌러 숨을 돌리게 해 준다.', use: { boost: 40, stamina: 40, time: 1.2, verb: '삼키는' } },
+  surgicalKit: { name: '수술 도구 세트', category: 'medical', rarity: 'rare', stack: 1, desc: '봉합사와 지혈대까지 든 응급 수술 세트. 깊은 상처도 꿰맬 수 있다.', use: { health: 85, time: 7, verb: '꿰매는' } },
+  adrenaline: { name: '아드레날린 주사기', category: 'medical', rarity: 'rare', stack: 2, desc: '자가 주사형 주사기. 쓰러지기 직전에 몸을 다시 일으켜 세운다.', use: { health: 30, boost: 100, stamina: 100, time: 0.6, verb: '찌르는' } },
   axe: { name: '손도끼', category: 'weapon', rarity: 'uncommon', stack: 1, desc: '장작을 패던 캠핑용 손도끼. 쇠지렛대보다 세게 내려찍지만 한 마리씩이다.', equip: { slot: 'weapon', weapon: 'axe' } },
   baton: { name: '진압봉', category: 'weapon', rarity: 'uncommon', stack: 1, desc: '경찰 진압봉. 약하지만 빠르고 숨이 덜 차며, 맞은 것을 크게 비틀거리게 한다.', equip: { slot: 'weapon', weapon: 'baton' } },
   policeVest: { name: '방탄조끼', category: 'armor', rarity: 'rare', stack: 1, desc: '경찰용 방탄·방검 조끼. 물리고 할퀴는 것을 꽤 막아 준다.', equip: { slot: 'armor', armor: 0.4 } },
