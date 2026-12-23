@@ -6,7 +6,7 @@ import { loadBundle } from './bundle.mjs';
 const kit = await loadBundle(`
   export {createElement} from 'react';
   export {renderToStaticMarkup} from 'react-dom/server';
-  export {GameDialog} from './src/shared/kit/GameDialog.tsx';
+  export {GameDialog, wrapTarget} from './src/shared/kit/GameDialog.tsx';
   export {KitStyles} from './src/shared/kit/KitStyles.tsx';
   export {kitCss} from './src/shared/kit/kitCss.ts';
   export {createSnapshotStore} from './src/shared/kit/snapshotStore.ts';
@@ -112,4 +112,14 @@ test('dialogs focus their main action once open, and the kit layer sits below Ta
   const css = readFileSync('src/index.css', 'utf8');
   const order = css.indexOf('@layer theme, base, kit, components, utilities;');
   assert.ok(order >= 0 && order < css.indexOf('@import "tailwindcss"'), 'kit is declared between Tailwind base and utilities');
+});
+
+test('loopFocus wraps Tab only at the ends of the dialog', () => {
+  const items = ['a', 'b', 'c'];
+  assert.equal(kit.wrapTarget(items, 'c', false), 'a');
+  assert.equal(kit.wrapTarget(items, 'a', true), 'c');
+  assert.equal(kit.wrapTarget(items, 'b', false), null, 'the browser moves inside the dialog');
+  assert.equal(kit.wrapTarget(items, 'c', true), null);
+  assert.equal(kit.wrapTarget(items, null, true), 'c', 'focus on the dialog itself');
+  assert.equal(kit.wrapTarget([], null, false), null);
 });

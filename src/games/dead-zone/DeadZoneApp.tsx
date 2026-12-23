@@ -26,7 +26,7 @@ import { NavGrid } from './nav';
 import { BagDialog, ConfirmDialog, DeathDialog, ItemIcon, MapDialog, NoteDialog, SleepDialog, StorageDialog, type BagActions, type MapZoom, type SleepOption } from './panels';
 import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
-import { NightRaids, raidStatusText, type RaidEvent } from './raid';
+import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
 import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
@@ -1633,6 +1633,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           haptic([40, 60, 40]);
           setAlert({ id: Date.now(), text: '습격 경고', sub: `무리가 쉘터로 다가온다 · ${timeText(e.at)} 도착`, tone: 'danger' });
           pushFeed(`습격 경고 · ${timeText(e.at)}쯤 무리가 온다`, 'danger');
+          if (raidMixText(raids.plan.night)) pushFeed(raidMixText(raids.plan.night), 'warn');
           if (p.asleep) wakeRef.current('raid');
           markDirty();
           break;
@@ -1640,7 +1641,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.length = 0;
           // 건물 안이면 바깥에서의 자리는 그 건물 문 앞이다(9단계).
           const at = run.current.indoors.active?.def.door.stand ?? p;
-          const made = horde.raid(SHELTER_CENTER, e.size, at.x, at.z, hev);
+          const made = horde.raid(SHELTER_CENTER, e.size, at.x, at.z, hev, raidKinds(raids.plan.night));
           hev.forEach(onHorde);
           raids.plan.spawned = horde.alive().filter(z => z.raider).length;
           sound.play('alarm');

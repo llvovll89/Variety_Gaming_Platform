@@ -407,3 +407,38 @@ test('성능: 빛 계산과 습격 계획은 한 프레임에 거의 비용이 �
   const per = (performance.now() - t0) / 20000;
   assert.ok(per < 0.02, `${(per * 1000).toFixed(2)}µs/프레임`);
 });
+
+test('습격 구성: 수가 다 찬 뒤에도 날이 갈수록 센 종류로 바뀌고, 언제나 무리의 일부다', () => {
+  const count = n => G.raidKinds(n).length;
+  assert.deepEqual(G.raidKinds(4), []);
+  assert.deepEqual(G.raidKinds(5), ['armored']);
+  assert.deepEqual(G.raidKinds(15), ['armored', 'armored', 'armored', 'screamer']);
+  assert.deepEqual(G.raidKinds(99), ['armored', 'armored', 'armored', 'armored', 'screamer']);
+  // 평소 감염자의 자리를 바꿔 넣어도 총체력은 밤마다 줄지 않고, 구조물을 부수는 힘은 섞지 않은 무리보다 약하지 않다.
+  const power = (n, kinds = G.raidKinds(n)) => {
+    const all = [...kinds, ...Array(G.raidSize(n, 1) - kinds.length).fill('walker')].map(k => G.ZOMBIE_TYPES[k]);
+    return [all.reduce((a, t) => a + t.health, 0), all.reduce((a, t) => a + t.damage / (t.attackWindup + t.attackRecover), 0)];
+  };
+  for (let n = 1; n < 40; n++) {
+    assert.ok(power(n + 1)[0] >= power(n)[0], `${n + 1}일 밤의 총체력이 준다`);
+    assert.ok(power(n)[1] >= power(n, [])[1] - 1e-9, `${n}일 밤의 부수는 힘이 섞지 않은 무리보다 약하다`);
+  }
+  for (let n = 1; n < 40; n++) {
+    assert.ok(count(n + 1) >= count(n));
+    assert.ok(count(n) < G.raidSize(n, 1), `${n}일 밤: 평소 감염자가 하나는 있다`);
+  }
+  assert.equal(G.raidSize(14, 8), G.raidSize(30, 8));
+  assert.ok(count(30) > count(14));
+  assert.equal(G.raidMixText(1), '');
+  assert.equal(G.raidMixText(5), '방호복 감염자가 섞여 있다');
+  assert.equal(G.raidMixText(15), '방호복 감염자와 비명 감염자가 섞여 있다');
+});
+
+test('습격 무리: 정한 종류가 앞에서부터 서고, 자리가 모자라면 그만큼만 온다', () => {
+  const { horde, player } = arena();
+  const kinds = G.raidKinds(21), made = horde.raid(G.SHELTER_CENTER, 8, player.x, player.z, [], kinds);
+  assert.equal(made.length, 8);
+  assert.deepEqual(made.slice(0, kinds.length).map(z => z.kind), kinds);
+  assert.ok(made.every(z => z.raider && z.health === G.ZOMBIE_TYPES[z.kind].health));
+  assert.equal(horde.raid(G.SHELTER_CENTER, 8, player.x, player.z, [], kinds).length, G.RAID.alive - 8);
+});

@@ -113,7 +113,7 @@ export function BagDialog({ bag, equipment, player, quick, torch, actions, onClo
   const vital = (label: string, v: number, low: number) => <span data-low={v <= low || undefined}>{label} <b>{Math.round(v)}</b></span>;
 
   return (
-    <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-bag">
+    <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop loopFocus className="dz-dialog dz-bag">
       <header className="dz-dialog-head">
         <h2 id={titleId}>가방</h2>
         <span>{used} / {bag.length}칸</span>
@@ -368,6 +368,7 @@ export function MapDialog({ draw, visited, regions, entered, safe, searched, tot
               <li key={r.id} data-seen={regions.includes(r.id) ? '' : undefined}>
                 <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(r.building) && <em className="dz-safe">안전</em>}</span>
                 <RiskBars info={r} />
+                <small className="dz-place-reward">{r.reward}</small>
               </li>
             ))}
           </ul>
