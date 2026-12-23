@@ -57,7 +57,8 @@ test('보이는 거리는 세로 화면과 물러선 카메라에서 늘고 끝�
 test('조명을 장면에 바로 넣지 않는다(조명 모으기에 맡긴다)', () => {
   const dir = new URL('../src/games/dead-zone/art/', import.meta.url);
   for (const f of readdirSync(dir)) {
-    if (f === 'lights.ts' || !f.endsWith('.ts')) continue;
+    // thumbs.ts(28단계)는 게임 장면이 아니라 아이템 그림을 한 번 그리고 버리는 제 장면에 조명을 넣는다.
+    if (f === 'lights.ts' || f === 'thumbs.ts' || !f.endsWith('.ts')) continue;
     const src = readFileSync(new URL(f, dir), 'utf8');
     assert.ok(!/scene\.add\([^)]*(beam|flashLight|Light\()/.test(src), `${f}가 조명을 장면에 바로 넣는다`);
   }

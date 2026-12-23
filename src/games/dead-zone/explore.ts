@@ -221,6 +221,25 @@ export class Expedition {
     return n;
   }
 
+  /** 바닥의 것 가운데 팔을 뻗거나 한 발 움직이면 주울 수 있는 것(28단계, 가방 창의 주변 칸). 가까운 것부터. */
+  nearby(px: number, pz: number): Lootable[] {
+    const out: { l: Lootable; d: number }[] = [];
+    for (const list of [this.ground, this.drops]) for (const l of list) {
+      if (Math.abs(l.x - px) > 4 || Math.abs(l.z - pz) > 4) continue;
+      const d = boxDistance(px, pz, l);
+      if (d <= INTERACT.nearby && (!this.reach || this.reach(px, pz, l))) out.push({ l, d });
+    }
+    return out.sort((a, b) => a.d - b.d).map(o => o.l);
+  }
+
+  /** 목록에서 골라 줍는다(28단계). 그 사이 멀어졌거나 사라졌으면 null. 뒤지던 상자는 그만둔다. */
+  take(id: string, px: number, pz: number): SearchEvent | null {
+    const l = this.nearby(px, pz).find(o => o.id === id);
+    if (!l) return null;
+    this.search = null;
+    return this.pick(l);
+  }
+
   /** 그 자리에 든 것(바닥에 놓인 것의 그림·안내). */
   itemsOf(id: string): readonly Stack[] { return this.containers.get(id)?.items ?? []; }
 

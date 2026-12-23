@@ -144,12 +144,9 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 }
 .dz-hud > * { pointer-events: auto; }
 .dz-hud > .dz-left { display: grid; align-content: start; gap: 10px; pointer-events: none; }
-.dz-left > .dz-vitals { pointer-events: auto; }
 .dz-side { display: flex; align-items: flex-start; gap: 8px; margin-left: auto; }
 .dz-buttons { display: grid; gap: 8px; }
 .dz-bagbtn { position: relative; z-index: 1; }
-.dz-tally { position: relative; margin: 0; color: var(--dz-muted); }
-.dz-tally small { position: absolute; right: -6px; bottom: -10px; padding: 0 4px; border-radius: 2px; background: #14150f; color: var(--dz-ink); font-size: var(--dz-fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
 .dz-bagbtn small { position: absolute; right: -6px; bottom: -10px; padding: 0 4px; border-radius: 2px; background: #14150f; color: var(--dz-muted); font-size: var(--dz-fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
 
 /* 미니맵: 화면과 같은 방향(위 = 화면 위). 누르면 전체 지도. 아래에 지금 구역 이름. */
@@ -196,72 +193,22 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-feed { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .dz-feed li { justify-self: start; padding: 4px 10px; border-left: 2px solid var(--dz-stamina); background: rgba(14, 15, 13, .66); font-size: var(--dz-fs-sm); font-weight: 600; animation: dz-feed 3.6s ease forwards; }
 .dz-feed li[data-tone='info'] { border-left-color: var(--dz-muted); color: var(--dz-muted); }
-.dz-feed li[data-tone='kill'] { border-left-color: var(--dz-danger); color: #ebc7bd; }
 .dz-feed li[data-tone='warn'] { border-left-color: var(--dz-accent); color: #f0d39a; }
 .dz-feed li[data-tone='danger'] { border-left-color: #e0644a; color: #f2b9a8; animation-duration: 5.2s; }
 @keyframes dz-feed { 0% { opacity: 0; transform: translateX(-6px); } 8%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
-/* 상호작용 안내: 생존자 조금 아래 가운데. 뒤지는 동안 밑줄이 찬다. */
+/* 상호작용 안내: 생존자 조금 아래 가운데. */
 .dz-prompt { position: absolute; left: 50%; top: 61%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 12px 9px 8px; border: 1px solid rgba(217, 164, 65, .45); border-radius: 3px; background: rgba(14, 15, 13, .78); font-size: var(--dz-fs-md); white-space: nowrap; pointer-events: none; }
 .dz-prompt kbd { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 2px; background: var(--dz-accent); color: #1b1a14; font: 700 var(--dz-fs-sm)/1 Pretendard, system-ui, sans-serif; }
 .dz-prompt b { color: var(--dz-accent); }
 .dz-prompt[data-action='locked'] { border-color: rgba(194, 84, 61, .6); }
 .dz-prompt[data-action='locked'] kbd { background: var(--dz-danger); color: #f3e9e3; }
 .dz-prompt[data-action='locked'] b { color: #e98a72; }
-.dz-prompt > i { position: absolute; left: 8px; right: 8px; bottom: 3px; height: 2px; background: rgba(228, 225, 214, .12); }
-.dz-prompt[data-hold] { padding-bottom: 12px; }
-.dz-prompt[data-hold] > i { height: 4px; }
-.dz-prompt > i span { display: block; height: 100%; background: var(--dz-accent); transform: scaleX(0); transform-origin: left; }
-.dz-vitals {
-  display: grid; gap: 7px; width: 228px; padding: 10px 12px 10px 10px;
-  border: 1px solid rgba(228, 225, 214, .1); border-left: 2px solid var(--dz-accent); border-radius: 3px;
-  background: linear-gradient(90deg, rgba(14, 15, 13, .74), rgba(14, 15, 13, .5));
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-}
-.dz-meter { display: grid; grid-template-columns: 18px 1fr 30px; align-items: center; gap: 8px; }
-.dz-meter-icon { display: grid; place-items: center; color: var(--dz-danger); font-size: var(--dz-fs-body); }
-.dz-meter[data-tone='stamina'] .dz-meter-icon { color: var(--dz-stamina); }
-.dz-meter[data-tone='winded'] .dz-meter-icon { color: var(--dz-accent); }
-.dz-meter[data-tone='low'] .dz-meter-icon { color: #e0644a; }
-.dz-meter b { color: var(--dz-ink); font-size: var(--dz-fs-md); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
-/* 막대: 열 칸(사이 틈은 마스크로 뚫는다). 빈 칸도 옅게 보여 최대치를 가늠할 수 있다. */
-.dz-meter-bar {
-  position: relative; height: 9px; background: rgba(228, 225, 214, .14);
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
-  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
-}
-.dz-meter-bar i { display: block; height: 100%; background: var(--dz-danger); transition: width .12s linear; }
-.dz-meter[data-tone='stamina'] .dz-meter-bar i { background: var(--dz-stamina); }
-.dz-meter[data-tone='winded'] .dz-meter-bar i { background: var(--dz-accent); }
-.dz-meter[data-tone='low'] .dz-meter-bar i { background: #e0644a; }
 /* 숨이 차서 휘두르지 못했다: 스태미나 막대가 짧게 좌우로 흔들린다. */
-.dz-meter[data-denied] { animation: dz-denied .32s ease-out; }
 @keyframes dz-denied-calm { 0%, 70% { outline: 1px solid var(--dz-accent); } 100% { outline: 1px solid transparent; } }
 @keyframes dz-denied { 0%, 100% { transform: none; } 20% { transform: translateX(-4px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
-.dz-meter-note { grid-column: 2 / 4; margin-top: -3px; color: var(--dz-accent); font-size: var(--dz-fs-xs); }
-/* 탈수로 막힌 스태미나 구간: 상한 뒤를 빗금으로 덮는다. */
-.dz-meter-bar s { position: absolute; top: 0; right: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(224, 100, 74, .55) 0 2px, transparent 2px 5px); }
 
-/* ── 허기·갈증(4단계): 체력·스태미나보다 가늘게 두 줄을 나란히. 단계마다 색이 짙어진다. */
-.dz-needs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 6px; border-top: 1px solid rgba(228, 225, 214, .08); }
-.dz-need { display: grid; grid-template-columns: 14px 1fr 22px; align-items: center; gap: 6px; }
-.dz-need .dz-meter-icon { color: #b9b29d; font-size: var(--dz-fs-sm); }
-.dz-need b { color: var(--dz-ink); font-size: var(--dz-fs-xs); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
-.dz-need-bar { height: 5px; background: rgba(228, 225, 214, .14); }
-.dz-need-bar i { display: block; height: 100%; background: #b9b29d; transition: width .3s linear; }
-.dz-need[data-level='1'] .dz-need-bar i { background: #d9a441; }
-.dz-need[data-level='1'] .dz-meter-icon { color: #d9a441; }
-.dz-need[data-level='2'] .dz-need-bar i, .dz-need[data-level='3'] .dz-need-bar i { background: #e0644a; }
-.dz-need[data-level='2'] .dz-meter-icon, .dz-need[data-level='3'] .dz-meter-icon, .dz-need[data-level='4'] .dz-meter-icon { color: #e0644a; }
-.dz-need[data-level='2'] b, .dz-need[data-level='3'] b, .dz-need[data-level='4'] b { color: #f2b9a8; }
-.dz-need[data-level='3'] .dz-meter-icon, .dz-need[data-level='4'] .dz-meter-icon { animation: dz-need 1.1s ease-in-out infinite; }
-.dz-need[data-level='4'] .dz-need-bar { outline: 1px solid #e0644a; }
 @keyframes dz-need { 50% { opacity: .35; } }
-/* 지금 든 무기·입은 방어구: 계기판 맨 아래 한 줄. */
-.dz-gear { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; color: #b9b29d; font-size: var(--dz-fs-xs); }
-.dz-gear span { display: inline-flex; align-items: center; gap: 5px; }
-.dz-gear svg { color: var(--dz-accent); font-size: var(--dz-fs-sm); }
-.dz-gear span[data-low], .dz-gear span[data-low] svg { color: var(--dz-danger); }
 .dz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dz-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 
@@ -303,10 +250,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-app[data-screen='menu'] .dz-film { background: linear-gradient(0deg, rgba(14, 16, 14, .9) 0, rgba(14, 16, 14, .6) 55%, rgba(14, 16, 14, .1) 100%); }
   .dz-menu { --menu-left: 20px; --menu-bottom: max(20px, env(safe-area-inset-bottom)); }
   .dz-lede { font-size: var(--dz-fs-md); }
-  .dz-vitals { width: 176px; gap: 5px; padding: 8px 10px 8px 8px; }
-  .dz-needs { gap: 8px; padding-top: 4px; }
-  .dz-need { grid-template-columns: 12px 1fr 20px; gap: 4px; }
-  .dz-gear { font-size: var(--dz-fs-xs); }
   .dz-mini { width: 108px; height: 108px; }
   .dz-mini strong { font-size: var(--dz-fs-xs); }
   .dz-prompt { top: 58%; font-size: var(--dz-fs-sm); }
@@ -315,7 +258,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-save { padding: 2px 6px; font-size: var(--dz-fs-xs); }
 }
 @media (prefers-reduced-motion: reduce) { .dz-save[data-state='saving'] svg { animation: none; } }
-@media (prefers-reduced-motion: reduce) { .dz-need .dz-meter-icon { animation: none !important; } .dz-need-bar i { transition: none; } .dz-meter[data-denied] { animation: dz-denied-calm .5s linear; } .dz-hurt[data-hit] { animation-duration: .3s; } .dz-hurt[data-low] { animation: none; } .dz-meter-bar i { transition: none; } .dz-film::after { animation: none; } .dz-toast { animation-name: dz-toast-fade; } }
+@media (prefers-reduced-motion: reduce) { .dz-hurt[data-hit] { animation-duration: .3s; } .dz-hurt[data-low] { animation: none; } .dz-film::after { animation: none; } .dz-toast { animation-name: dz-toast-fade; } }
 @keyframes dz-toast-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ── 창(가방·지도·쪽지): 공용 kit-dialog 위에 이 게임의 결 */
@@ -342,17 +285,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-detail-name { font-weight: 700; }
 .dz-detail-name small { margin-left: 6px; color: #a19e92; font-weight: 500; }
 
-/* ── 가방 실사용(4단계): 몸 상태 한 줄, 장비 두 칸, 효과·쓸 수 있는지, 할 일 버튼 */
-.dz-bag { --kit-dialog-width: 560px; }
-.dz-bag-vitals { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: -6px 0 12px; color: #a19e92; font-size: var(--dz-fs-xs); }
-.dz-bag-vitals b { color: #e4e1d6; font-variant-numeric: tabular-nums; }
-.dz-bag-vitals [data-low] b { color: #f2a58f; }
-.dz-equip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid rgba(228, 225, 214, .1); list-style: none; }
-.dz-equip-slot { grid-template-columns: auto 1fr; justify-items: start; align-items: center; min-height: 56px; padding: 8px 10px; text-align: left; }
-.dz-equip-slot small { grid-column: 1 / -1; color: #a19e92; font-size: var(--dz-fs-xs); }
-.dz-equip-slot svg { color: #d9a441; }
-.dz-equip-slot[data-empty] svg { color: #6f6c62; }
-.dz-equip-slot span { font-weight: 700; }
+/* ── 고른 물건의 효과·쓸 수 있는지, 할 일 버튼(4단계). 가방 창의 자리는 battle.css에 있다. */
 /* 지금 쓸 수 있는 것: 칸 왼쪽 아래 작은 점. */
 .dz-slot[data-usable]::after { content: ''; position: absolute; left: 6px; bottom: 6px; width: 5px; height: 5px; background: #8fbf6a; }
 .dz-effect { margin-top: 4px !important; color: #e6c17a; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -608,18 +541,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-clock em[data-tone='danger'] { color: #f6c0b1; box-shadow: inset 2px 0 0 #e0644a; animation: dz-raid-pulse 1.4s ease-in-out infinite; }
 @keyframes dz-raid-pulse { 50% { background: rgba(98, 30, 20, .82); } }
 
-/* 피로: 허기·갈증 아래 한 줄. 막대는 남은 기력, 오른쪽은 단계 이름. */
-.dz-fatigue { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 6px; }
-.dz-fatigue .dz-meter-icon { color: #a9bde0; font-size: var(--dz-fs-sm); }
-.dz-fatigue .dz-need-bar i { background: #a9bde0; }
-.dz-fatigue b { color: #c9cfd8; font-size: var(--dz-fs-xs); font-weight: 700; white-space: nowrap; }
-.dz-fatigue[data-level='1'] .dz-meter-icon { color: #d9a441; }
-.dz-fatigue[data-level='1'] .dz-need-bar i { background: #d9a441; }
-.dz-fatigue[data-level='1'] b { color: #f0d39a; }
-.dz-fatigue[data-level='2'] .dz-need-bar i, .dz-fatigue[data-level='3'] .dz-need-bar i { background: #e0644a; }
-.dz-fatigue[data-level='2'] .dz-meter-icon, .dz-fatigue[data-level='3'] .dz-meter-icon { color: #e0644a; }
-.dz-fatigue[data-level='2'] b, .dz-fatigue[data-level='3'] b { color: #f2b9a8; }
-.dz-fatigue[data-level='3'] .dz-meter-icon { animation: dz-need 1.1s ease-in-out infinite; }
 
 /* 잠 덮개: 장면을 밤빛으로 덮고 가운데에 시각·진행·수치. */
 .dz-sleep { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5, 8, 16, .62); }
@@ -663,13 +584,11 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-clock > span { padding: 2px 6px; font-size: var(--dz-fs-xs); }
   .dz-clock > span b { font-size: var(--dz-fs-xs); }
   .dz-clock em { max-width: 150px; padding: 2px 6px; font-size: var(--dz-fs-xs); }
-  .dz-fatigue { grid-template-columns: 12px 1fr auto; gap: 4px; }
-  .dz-fatigue b { font-size: var(--dz-fs-xs); }
   /* 휴대폰: 왼쪽 위 알림 목록(최대 다섯 줄) 아래, 생존자 머리 위에 띄운다. */
   .dz-alert { top: 43%; width: calc(100% - 40px); padding: 10px 14px; }
   .dz-alert b { font-size: var(--dz-fs-lead); }
 }
-@media (prefers-reduced-motion: reduce) { .dz-clock em[data-tone='danger'], .dz-fatigue .dz-meter-icon { animation: none !important; } .dz-alert { animation-name: dz-toast-fade; animation-duration: 4.2s; } }
+@media (prefers-reduced-motion: reduce) { .dz-clock em[data-tone='danger'] { animation: none !important; } .dz-alert { animation-name: dz-toast-fade; animation-duration: 4.2s; } }
 
 /* ── 퀵슬롯과 총(8단계) ─────────────────────────────────────────────────────────────
  * 아래 가운데에 세 칸과 든 총의 탄. 휴대폰은 조이스틱 위 왼쪽(오른쪽 버튼을 가리지 않는다).
@@ -923,9 +842,9 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 }
 /* 작업대의 제작 창(17단계): 그림 · 이름과 드는 재료(가진 수/드는 수) · 개수와 단추. 만들 수 있는 줄은 왼쪽 테가 앰버. */
 .dz-craft-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.dz-craft-list li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .1); border-left: 2px solid rgba(228, 225, 214, .2); background: rgba(228, 225, 214, .03); }
+.dz-craft-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .1); border-left: 2px solid rgba(228, 225, 214, .2); background: rgba(228, 225, 214, .03); }
 .dz-craft-list li[data-ok] { border-left-color: var(--dz-accent); }
-.dz-craft-list li > svg { justify-self: center; color: #c9c3b0; }
+.dz-craft-list li > :is(svg, .dz-thumb) { justify-self: center; color: #c9c3b0; }
 .dz-craft-list h3 { margin: 0; font-size: var(--dz-fs-body); }
 .dz-craft-list h3 small { margin-left: 6px; color: var(--dz-muted); font-size: var(--dz-fs-xs); font-weight: 500; }
 .dz-craft-list p { margin: 3px 0 0; color: #cfcab9; font-size: var(--dz-fs-sm); line-height: 1.45; word-break: keep-all; }
@@ -939,7 +858,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-craft-act .dz-craft-why { flex-basis: 100%; text-align: right; }
 .dz-craft-empty { margin: 18px 0; color: var(--dz-muted); }
 @media (max-width: 640px) {
-  .dz-craft-list li { grid-template-columns: 28px minmax(0, 1fr); padding: 10px; }
+  .dz-craft-list li { grid-template-columns: 40px minmax(0, 1fr); padding: 10px; }
   .dz-craft-act { grid-column: 1 / -1; }
   .dz-craft-act > button { flex: 1; }
 }
@@ -977,41 +896,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 19단계: 개조 목록. 단 것은 초록 띠, 못 다는 까닭은 한 줄 아래에. */
 .dz-car-repairs li[data-done] { border-left-color: var(--dz-stamina); }
 .dz-car-repairs em { display: block; color: #f0d39a; font-style: normal; }
-/* 20단계: 배낭을 메면 칸이 는다. 많아진 칸은 촘촘히 놓고, 가방의 할 일 단추는 밀어도 늘 아래에 보인다. */
-.dz-bag .dz-slots[data-many] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.dz-bag .dz-slots[data-many] .dz-slot { min-height: 62px; padding: 6px 3px; }
-.dz-bag .dz-item-actions { position: sticky; bottom: calc(-1 * var(--dz-bag-pad, 24px)); z-index: 2; margin: 14px calc(-1 * var(--dz-bag-pad, 24px)) calc(-1 * var(--dz-bag-pad, 24px)); padding: 10px var(--dz-bag-pad, 24px) 14px; background: #1b1a17; }
-.dz-equip-slot span { min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 640px) {
-  .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dz-bag .dz-slots[data-many] .dz-slot { min-height: 56px; font-size: var(--dz-fs-xs); }
-  .dz-equip-slot { padding: 6px; column-gap: 4px; font-size: var(--dz-fs-xs); }
-}
-@media (max-height: 520px) and (min-width: 641px) {
-  .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .dz-bag .dz-slots[data-many] .dz-slot { min-height: 52px; font-size: var(--dz-fs-xs); }
-}
-/*
- * 21단계: 가방은 화면 한쪽에 붙어 뜬다(모달이 아니다). 넓은 화면은 왼쪽(몸 상태판은 가방에도 있다), 휴대폰 세로는 위쪽에 두어
- * 조이스틱을 남기고, 휴대폰 가로는 오른쪽에 둔다.
- */
-.dz-bag.kit-dialog { position: absolute; inset: 16px auto auto 16px; z-index: 5; width: min(520px, 46%); max-height: calc(100% - 32px); margin: 0; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
-.dz-equip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.dz-bag .dz-equip-slot { padding: 6px 8px; column-gap: 6px; }
-@media (min-width: 1080px) { .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-/* 개수(오른쪽 위)가 두 자리면 아이콘과 닿으므로 아이콘을 왼쪽으로 비킨다. */
-.dz-bag .dz-slot:has(> b) > svg { transform: translateX(-10px); }
-@media (max-width: 760px) {
-  .dz-bag.kit-dialog { inset: max(8px, env(safe-area-inset-top)) 8px auto 8px; width: auto; max-height: calc(100% - max(26px, env(safe-area-inset-bottom)) - 160px); --kit-pad: 14px; --dz-bag-pad: 14px; }
-  .dz-equip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dz-bag .dz-equip-slot { min-height: 48px; }
-  .dz-bag .dz-item-actions { display: flex; }
-  .dz-bag .dz-item-actions button { flex: 1 1 auto; width: auto; margin: 0; padding: 0 10px; text-align: center; justify-content: center; }
-}
-@media (max-height: 520px) and (min-width: 641px) {
-  .dz-bag.kit-dialog { inset: 8px max(8px, env(safe-area-inset-right)) auto auto; width: min(480px, 60%); max-height: calc(100% - 16px); --kit-pad: 14px; --dz-bag-pad: 14px; }
-  .dz-bag .dz-slots[data-many] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
 /* 가방을 보는 동안 휴대폰의 공격·상호작용 버튼은 감춘다(조이스틱만 남는다). */
 .dz-app[data-bag] .dz-touch-right { visibility: hidden; }
 .dz-reload[aria-pressed='true'] { border-color: transparent; background: var(--dz-accent); color: #1b1a14; }

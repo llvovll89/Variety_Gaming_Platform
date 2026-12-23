@@ -59,6 +59,8 @@ export interface MapExtras {
   districts?: ReadonlySet<DistrictId>;
   /** 정리한 건물(16단계): 출입문 자리에 "안전"을 쓴다. */
   safe?: readonly { x: number; z: number }[];
+  /** 28단계: 지도에 찍은 목적지. 지도 밖이면 가장자리에 붙인다. */
+  mark?: { x: number; z: number } | null;
   /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
   cars?: readonly { x: number; z: number; heading: number; length: number; width: number; mine: boolean }[];
 }
@@ -86,6 +88,15 @@ const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse
   // 14단계 구역: 헛간, 풍차(지도에서는 철골 탑 자리), 물류 창고, 크레인, 사일로, 화차, 고가, 교회, 불탄 집, 학교, 정류장, 통신탑, 추락한 헬기
   'barn', 'windmill', 'depot', 'crane', 'silo', 'boxcar', 'overpass', 'church', 'steeple', 'ruin', 'school', 'busstop', 'radiotower', 'heli', 'helitail']);
 const VEHICLES = new Set(['car', 'van', 'bus', 'truck']);
+
+/** 목적지 표시의 색(나침반과 같다). */
+export const MARK_COLOR = '#ffd154';
+
+/** 지도에서 누른 곳(0~1, 왼쪽 위에서)의 세상 좌표. draw의 toScreen을 거꾸로 푼 것이다. */
+export function mapPoint(u: number, v: number, center: { x: number; z: number }, radius: number): { x: number; z: number } {
+  const a = (u * 2 - 1) * radius, b = (v * 2 - 1) * radius, cos = Math.cos(CAMERA.yaw), sin = Math.sin(CAMERA.yaw);
+  return { x: center.x + a * cos + b * sin, z: center.z - a * sin + b * cos };
+}
 
 export class MapPainter {
   private readonly base: HTMLCanvasElement;
@@ -252,6 +263,15 @@ export class MapPainter {
           ctx.fillRect(x0 + i * (bw + gap), y, bw, 3 * dpr);
         }
       }
+    }
+
+    if (extras.mark) {
+      const q = toScreen(extras.mark.x, extras.mark.z), me = toScreen(player.x, player.z), full = size * dpr, pad = 8 * dpr, r = (labels ? 7 : 5) * dpr;
+      const mx = Math.max(pad, Math.min(full - pad, q.x)), my = Math.max(pad + r * 1.8, Math.min(full - pad, q.y));
+      ctx.beginPath(); ctx.moveTo(me.x, me.y); ctx.lineTo(mx, my);
+      ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = 'rgba(255,209,84,.6)'; ctx.lineWidth = 1.4 * dpr; ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx - r * 0.75, my - r * 1.3); ctx.arc(mx, my - r * 1.75, r * 0.88, Math.PI * 0.82, Math.PI * 0.18); ctx.closePath();
+      ctx.fillStyle = MARK_COLOR; ctx.fill(); ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
     }
 
     // 플레이어: 바라보는 쪽을 가리키는 화살촉

@@ -5,7 +5,8 @@ import { countAll, craftable, craftCheck, RECIPES, weaponRepairs, type RecipeId,
 import type { Bag } from './explore';
 import { effectText, type Equipment } from './inventory';
 import { ITEMS, itemInfo, type Stack } from './items';
-import { ItemIcon, wearText } from './panels';
+import { ItemIcon } from './itemIcon';
+import { wearText } from './panels';
 import { STRUCTURES, type StructureKind } from './shelter';
 
 /**
@@ -96,7 +97,7 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
         <ul className="dz-craft-list">
           {weapons.map(w => (
             <li key={w.ref} data-ok={w.ok || undefined}>
-              <ItemIcon item={w.item} size={30} />
+              <ItemIcon item={w.item} size={26} />
               <div>
                 <h3>{ITEMS[w.item].name} <small>{w.ref === 'held' ? '손에 들었다' : `가방 ${w.ref + 1}번 칸`}</small></h3>
                 <p>{wearText(w.item, w.wear)}{w.after !== null && <> → 고치면 <b>{w.after}/{w.after}</b></>}</p>

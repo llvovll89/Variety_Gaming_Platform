@@ -22,8 +22,9 @@ const KEYBOARD: readonly Group[] = [
   { title: '살피기', keys: [
     { key: 'F', text: '바닥의 것 줍기, 문 열기, 드나들기, 잠자기', first: '줍기 · 드나들기' },
     { key: 'F 꾹', text: '상자 열기. 든 것이 발밑에 나온다', first: '상자 열기' },
-    { key: 'I', text: '가방. 열어 둔 채 움직일 수 있다', first: '가방' },
-    { key: 'M', text: '지도', first: '지도' },
+    { key: 'Tab · I', text: '가방. 주변 물건을 누르면 줍는다. 연 채 움직일 수 있다', first: '가방' },
+    { key: '가방에서 우클릭', text: '장착, 사용. 끌어서 밖에 놓으면 버린다' },
+    { key: 'M', text: '지도. 누른 곳이 목적지로 나침반에 뜬다', first: '지도' },
     { key: 'L', text: '손전등 켜기, 끄기. 건전지 하나로 4시간' },
   ] },
   { title: '쉘터', keys: [
@@ -56,8 +57,9 @@ const TOUCH: readonly Group[] = [
   { title: '살피기', keys: [
     { key: '손 버튼', text: '바닥의 것 줍기, 문 열기, 드나들기, 잠자기', first: '가까이 가면 뜬다 · 누르면 줍기' },
     { key: '손 버튼 꾹', text: '상자 열기. 든 것이 발밑에 나온다', first: '상자 열기' },
+    { key: '물건 목록', text: '발밑에 여럿이면 뜬다. 눌러서 골라 줍기' },
     { key: '배낭', text: '가방. 연 채 걸을 수 있다', first: '가방' },
-    { key: '작은 지도', text: '누르면 전체 지도' },
+    { key: '작은 지도', text: '전체 지도. 누른 곳이 목적지가 된다' },
   ] },
   { title: '쉘터', keys: [{ key: '안전모', text: '쉘터 마당에서 건설 모드', first: '쉘터 마당에서 건설' }] },
   { title: '차', keys: [
