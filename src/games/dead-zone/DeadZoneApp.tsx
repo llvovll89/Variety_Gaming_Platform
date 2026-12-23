@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, BowlFoodIcon, CarIcon, CheckIcon, ClockIcon, CloudRainIcon, CrosshairSimpleIcon, DoorIcon, DropIcon, FloppyDiskIcon, GarageIcon, GasPumpIcon, HammerIcon, FlashlightIcon, HandGrabbingIcon, HardHatIcon, HashIcon, HeartIcon, LadderIcon, LightningIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PlantIcon, PlugsConnectedIcon, PersonSimpleRunIcon, ShieldIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
@@ -29,7 +29,9 @@ import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, t
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
 import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
-import { footfall, hitFeel, ramShake, SHOT_FEEL } from './feel';
+import { footfall, hitFeel, hurtSide, ramShake, SHOT_FEEL } from './feel';
+import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
+import { FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
@@ -153,7 +155,7 @@ const SHORT_SCREEN = '(max-width: 640px) and (max-height: 720px), (max-height: 5
 /** 소식 줄이 덮으면 안 되는 것: 퀵슬롯·조이스틱·조작 버튼·안내 띠·총 탄 표시·감시탑·건설 띠. */
 const FEED_GUARDS = '.dz-qslot, .dz-stick, .dz-touch button, .dz-reload, .dz-ammo, .dz-prompt, .dz-watch, .dz-buildbar, .dz-carhud, .dz-drive button';
 /** 랜드마크 안내가 덮으면 안 되는 것(14단계): 상태판·지도 칸·퀵슬롯·알림과, 알림이 피하는 것 모두(계기판·건설 창·터치 버튼). */
-const MARK_GUARDS = `.dz-vitals, .dz-side, .dz-quick, .dz-feed li, ${FEED_GUARDS}`;
+const MARK_GUARDS = `.dz-vitals, .dz-goal, .dz-side, .dz-quick, .dz-feed li, ${FEED_GUARDS}`;
 /**
  * 소식 줄이 그 아래의 조작에 닿지 않으려면 앞(오래된 것)에서 몇 줄을 빼야 하는가(10단계). 소식 줄과 가로로 겹치고 그보다 아래에서
  * 시작하는 조작의 가장 높은 윗변(8px 띄움)을 바닥으로 삼는다. 가장 새 줄은 남긴다(그 한 줄은 CSS가 두 줄로 자른다).
@@ -357,6 +359,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sc = sceneRef.current;
     if (sc) { sc.setQualityChoice(c); setQualityLabel(sc.quality.label); }
   }, []);
+  /** 할 일 안내를 켰는가(플랫폼 설정의 이 게임 extra.guide). 프레임 고리는 ref로 읽는다. */
+  const guideOn = useSettingsValue(st => parseGuide(st.games[GAME_ID]?.extra?.guide));
+  const guideRef = useRef(guideOn);
+  guideRef.current = guideOn;
+  const pickGuide = useCallback((on: boolean) => settingsStore.setGame(GAME_ID, { extra: { guide: on ? 'on' : 'off' } }), []);
   const pickTextSize = useCallback((text: TextSize) => settingsStore.setGame(GAME_ID, { extra: { text } }), []);
   // 다른 탭·설정에서 바뀐 값도 장면에 넣는다(같으면 그대로 둔다: auto가 내린 단계를 되돌리지 않게).
   useEffect(() => {
@@ -482,7 +489,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [searched, setSearched] = useState(0);
   const [kills, setKills] = useState(0);
   /** 맞을 때마다 늘어 화면 가장자리의 붉은 번쩍임을 다시 튼다. */
-  const [hurtKey, setHurtKey] = useState(0);
+  /** 맞은 것: 번쩍임을 다시 트는 번호와, 때린 쪽의 화면 가장자리(%). 방향이 없으면(떨어짐) null. */
+  const [hurt, setHurt] = useState<{ key: number; side: { x: number; y: number } | null }>({ key: 0, side: null });
+  /** 할 일 안내(26단계). goalShown은 끝냈다고 알릴 때 견줄 지난 할 일. */
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const goalShown = useRef<Goal | null>(null);
+  /** 게임 방법 창. */
+  const [help, setHelp] = useState(false);
   /** 숨이 차서 휘두르지 못할 때마다 늘어 스태미나 막대를 흔든다. */
   const [tiredKey, setTiredKey] = useState(0);
   const feedId = useRef(0);
@@ -596,8 +609,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!ol || feed.length < 2) return;
     const drop = feedOverflow(ol);
     if (drop > 0) setFeed(list => list.slice(Math.min(drop, list.length - 1)));
-    // 차에서 내리면 조이스틱이 다시 서서 자리가 준다.
-  }, [feed, drivingUi, sleeping]);
+    // 차에서 내리면 조이스틱이 다시 서고, 할 일 카드(26단계)가 뜨거나 길어지면 줄이 밀려 내려와 자리가 준다.
+  }, [feed, drivingUi, sleeping, goal, guideOn]);
   useEffect(() => {
     const fit = () => {
       const ol = feedRef.current;
@@ -796,7 +809,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (fell) {
       p.health = Math.max(1, p.health - 10);
       pushFeed('감시탑이 무너져 떨어졌다 · 체력 −10', 'danger');
-      setHurtKey(k => k + 1);
+      setHurt(h => ({ key: h.key + 1, side: null }));
     }
   }
   const descendRef = useRef(descend);
@@ -1850,7 +1863,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           scene.hitFx(p.x, p.z, Math.atan2(p.x - e.z.x, p.z - e.z.z));
           // 맞은 순간 세상을 아주 잠깐 멈춰(때릴 때와 같은 히트 스톱) 맞은 무게가 느껴지게 한다.
           hitStop = Math.max(hitStop, COMBAT.hitStop);
-          setHurtKey(k => k + 1);
+          const side = hurtSide(e.z.x - p.x, e.z.z - p.z, CAMERA.yaw);
+          setHurt(h => ({ key: h.key + 1, side }));
           // 맞으면 뒤지던 손을 놓고, 먹거나 감던 것도 그만둔다(아래 tickUse가 본다).
           hurtNow = true;
           const dropped = exp.cancel();
@@ -2951,6 +2965,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         setCarHud(c => (sameCarHud(c, nextCar) ? c : nextCar));
         const next = hudOf(p, eq, zone, torch, exp.bag);
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
+        // 할 일 안내(26단계): 보이던 일을 마쳤으면 소식 줄로 알리고 다음 것으로 바꾼다.
+        const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, clock: clock.current.game, raid: run.current.raids.plan.state };
+        const was = goalShown.current, nextGoal = goalOf(gs, coarse);
+        if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(`할 일 끝 · ${was.title}`, 'item');
+        goalShown.current = nextGoal;
+        setGoal(g => (sameGoal(g, nextGoal) ? g : nextGoal));
         // 퀵슬롯·총(8단계): 다 떨어진 칸을 비우고, 바뀐 것이 있을 때만 올린다.
         if (pruneQuick(run.current.quick, exp.bag, eq)) markDirty();
         const nq = quickUiOf(run.current.quick, exp.bag, eq, torch);
@@ -3028,7 +3048,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setBag([...r.exp.bag]);
     setSearched(r.exp.searched());
     setKills(r.horde.kills);
-    setHurtKey(0);
+    setHurt({ key: 0, side: null });
+    goalShown.current = null;
+    setGoal(null);
+    setHelp(false);
     setTiredKey(0);
     setFeed([]);
     visited.current = new Set(r.zones);
@@ -3269,7 +3292,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       {[0, 1].map(i => <div key={i} ref={el => { markHints.current[i] = el; }} className="dz-mark-hint" data-on="false" aria-hidden="true"><span className="dz-mark-arrow" /><span /></div>)}
       <div className="dz-film" aria-hidden="true" />
       {screen === 'play' && <div ref={scopeRing} className="dz-scope" data-optic={sightUi ?? undefined} aria-hidden="true" />}
-      {screen === 'play' && <div className="dz-hurt" key={hurtKey} data-low={low || undefined} data-hit={hurtKey > 0 || undefined} aria-hidden="true" />}
+      {screen === 'play' && <div className="dz-hurt" key={hurt.key} data-low={low || undefined} data-hit={hurt.key > 0 || undefined} data-side={hurt.side ? '' : undefined} aria-hidden="true" />}
+      {/* 맞은 방향(26단계): 때린 쪽 가장자리만 진하게 붉다. */}
+      {screen === 'play' && hurt.side && <div className="dz-hurt-side" key={`side-${hurt.key}`} style={{ '--x': `${hurt.side.x}%`, '--y': `${hurt.side.y}%` } as CSSProperties} aria-hidden="true" />}
       {renderError && <p className="dz-error" role="alert">{renderError}</p>}
 
       {screen === 'menu' && (
@@ -3289,41 +3314,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 {saveInfo.status === 'checking' ? '저장 확인 중…' : '탐험 시작'}
               </button>
             )}
+            <button type="button" className="dz-secondary" onClick={() => setHelp(true)}>게임 방법</button>
             <button type="button" className="dz-secondary" onClick={onExit}><ArrowLeftIcon size={16} aria-hidden="true" />게임 허브</button>
           </div>
           {menuNote && <p className="dz-menu-note" role="status">{menuNote}</p>}
-          {coarse ? (
-            <dl className="dz-keys">
-              <div><dt>왼쪽 원</dt><dd>끌어서 이동</dd></div>
-              <div><dt>공격</dt><dd>휘두르기 · 총은 끌어서 겨누고 떼면 발사</dd></div>
-              <div><dt>조준</dt><dd>총을 들면 뜨는 버튼 · 멀리 보고 덜 흩어진다</dd></div>
-              <div><dt>아래 세 칸</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기 · 손전등</dd></div>
-              <div><dt>손 버튼</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 침대에서 잠</dd></div>
-              <div><dt>달리기</dt><dd>눌러서 켜고 끄기</dd></div>
-              <div><dt>안전모</dt><dd>쉘터 마당에서 건설 모드</dd></div>
-              <div><dt>차 옆</dt><dd>손 버튼 탑승 · 차량 버튼 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
-              <div><dt>운전</dt><dd>◀ ▶ 핸들 · 가속 · 브레이크 · 후진 · 시동 · 경적 · 내리기</dd></div>
-              <div><dt>지도 · 가방</dt><dd>오른쪽 위 · 가방을 연 채 걸을 수 있다</dd></div>
-            </dl>
-          ) : (
-            <dl className="dz-keys">
-              <div><dt>WASD</dt><dd>이동</dd></div>
-              <div><dt>Q · E</dt><dd>위쪽 대각선 이동</dd></div>
-              <div><dt>Shift</dt><dd>달리기</dd></div>
-              <div><dt>클릭 · Space</dt><dd>휘두르기 · 쏘기(소총·기관단총은 누르고 있기)</dd></div>
-              <div><dt>우클릭 · V</dt><dd>총 조준(우클릭은 누르는 동안) · 조준경을 달면 더 멀리 본다</dd></div>
-              <div><dt>1 · 2 · 3</dt><dd>퀵슬롯 · 무기 꺼내기 · 먹기</dd></div>
-              <div><dt>R</dt><dd>재장전 · 창고 수리 · 운전 중 시동 걸기·끄기</dd></div>
-              <div><dt>T</dt><dd>차 옆에서 차량 메뉴(트렁크·점검·수리·주유)</dd></div>
-              <div><dt>F</dt><dd>뒤지기 · 줍기 · 수리 · 창고 · 감시탑 · 잠</dd></div>
-              <div><dt>L</dt><dd>손전등 켜기·끄기(건전지 하나로 4시간)</dd></div>
-              <div><dt>B</dt><dd>건설 모드 · 1~6, Z·X·C 고르기 · R 돌리기 · 클릭 설치</dd></div>
-              <div><dt>운전</dt><dd>F 타기·내리기 · WASD 가고 싶은 쪽(화면 기준, 뒤쪽이면 후진) · Space 브레이크 · R 시동·끄기 · H 경적</dd></div>
-              <div><dt>I · M</dt><dd>가방(열어 둔 채 이동할 수 있다) · 지도</dd></div>
-              <div><dt>Esc</dt><dd>일시정지 · 건설 모드 닫기</dd></div>
-            </dl>
-          )}
-          <p className="dz-build">개발 중인 시험판 · 길가·주차장에 버려진 차가 있습니다. 연료통과 부품으로 고치고 주유소에서 기름을 넣어 먼 지역까지 몰고 가 보세요. 엔진 소리와 부딪히는 소리는 좀비를 부르고, 부딪힐수록 차가 상하며, 기름은 달린 만큼 줍니다. 진행은 이 브라우저에 자동으로 저장돼요.</p>
+          <FirstKeys coarse={coarse} />
+          <p className="dz-build">개발 중인 시험판 · 진행은 이 브라우저에 자동으로 저장돼요.</p>
         </section>
       )}
 
@@ -3347,6 +3343,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 </p>
               </div>
               {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>성능 재는 중…</span><span className="dz-perf-more" /></pre>}
+              {goal && guideOn && !over && !sleeping && <GoalCard goal={goal} />}
               <ol className="dz-feed" aria-live="polite" ref={feedRef}>
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
               </ol>
@@ -3541,7 +3538,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               recover={SLEEP.recoverPerHour} raid={run.current.raids.plan.state === 'coming'} onPick={until => startSleep(until)} onClose={() => setPanel(null)} />
           )}
           {paused && (
-            <PauseDialog className="dz-pause" title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
+            <PauseDialog className="dz-pause" title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onHelp={() => setHelp(true)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
               <div className="dz-pause-save">
                 <p role="status">
                   {saveStatus.state === 'saving' ? '저장 중…'
@@ -3556,6 +3553,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               <div className="dz-pause-look">
                 <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
                 <TextSizePicker value={textSize} onPick={pickTextSize} />
+                <GuidePicker on={guideOn} onPick={pickGuide} />
               </div>
             </PauseDialog>
           )}
@@ -3579,6 +3577,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           {over && !confirm && <DeathDialog {...over} lastSave={saveStatus.at} onLoad={() => void continueLatest()} onRestart={askNew} onQuit={toMenu} />}
         </>
       )}
+      {help && <HelpDialog coarse={coarse} onClose={() => setHelp(false)} />}
       {confirm === 'new' && (
         <ConfirmDialog title="새 탐험을 시작할까요?" confirmLabel="지우고 새로 시작" onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
           body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`} />

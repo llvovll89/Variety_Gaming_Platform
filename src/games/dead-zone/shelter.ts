@@ -471,10 +471,15 @@ export class Shelter {
     return this.structures.find(s => s.kind === 'generator' && s.hp > 0 && !!s.fac && running(s.fac, this.now)) ?? null;
   }
 
+  /** 서 있는 벽(울타리·바리케이드·문)의 수. */
+  walls(): number {
+    return this.standing().filter(s => WALLS.includes(s.kind)).length;
+  }
+
   /** 쉘터 단계 0~4(18단계, SHELTER_STAGES). */
   stage(): number {
     const up = this.standing(), has = (k: StructureKind) => up.some(s => s.kind === k);
-    const met = [up.filter(s => WALLS.includes(s.kind)).length >= 4, has('workbench'), has('rainBarrel') && has('garden'), has('generator')];
+    const met = [this.walls() >= 4, has('workbench'), has('rainBarrel') && has('garden'), has('generator')];
     const miss = met.indexOf(false);
     return miss < 0 ? met.length : miss;
   }

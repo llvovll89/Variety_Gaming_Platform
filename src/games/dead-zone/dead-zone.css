@@ -110,7 +110,7 @@
 .dz-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; margin: 28px 0 0; padding: 16px 0 0; border-top: 1px solid var(--dz-line); }
 .dz-keys div { display: flex; align-items: baseline; gap: 10px; }
 .dz-keys dt { flex-shrink: 0; min-width: 52px; color: var(--dz-accent); font-size: var(--dz-fs-xs); font-weight: 700; }
-.dz-keys dd { margin: 0; color: var(--dz-muted); font-size: var(--dz-fs-sm); }
+.dz-keys dd { margin: 0; word-break: keep-all; color: var(--dz-muted); font-size: var(--dz-fs-sm); }
 .dz-build { margin: 18px 0 0; color: var(--dz-muted); font-size: var(--dz-fs-xs); line-height: 1.6; }
 
 /* ── 세이브(5단계): 처음 화면의 저장 카드, 알림 한 줄, 글자 버튼 */
@@ -168,6 +168,29 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-save[data-state='saving'] svg { animation: dz-saving .8s ease-in-out infinite alternate; }
 .dz-save[data-state='failed'], .dz-save[data-state='blocked'] { color: #f2a58f; box-shadow: inset 2px 0 0 var(--dz-danger); }
 @keyframes dz-saving { from { opacity: 1; } to { opacity: .25; } }
+
+/* 할 일(26단계): 생존 상태 바로 아래 한 장. 습격이면 왼쪽 줄이 붉다. */
+.dz-goal { max-width: 244px; padding: 7px 10px 8px; border-left: 2px solid var(--dz-accent); border-radius: 0 3px 3px 0; background: rgba(14, 15, 13, .72); }
+.dz-goal p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0; }
+.dz-goal b { font-size: var(--dz-fs-sm); font-weight: 700; }
+.dz-goal span { flex-shrink: 0; color: var(--dz-accent); font-size: var(--dz-fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dz-goal small { display: block; margin-top: 2px; color: #bdb9ab; font-size: var(--dz-fs-xs); line-height: 1.45; word-break: keep-all; }
+.dz-goal[data-urgent] { border-left-color: #e0644a; }
+/* 짧은 화면(SHORT_SCREEN과 같다)은 생존 상태와 아래 조작 사이가 좁다: 소식 줄이 뜨는 동안은 할 일이 자리를 내준다. */
+@media (max-width: 640px) and (max-height: 720px), (max-height: 520px) {
+  .dz-goal:has(+ .dz-feed li) { display: none; }
+}
+/* 더 짧은 세로 휴대폰은 설명까지 두면 퀵슬롯에 닿는다: 제목만 보인다. */
+@media (max-width: 640px) and (max-height: 640px) { .dz-goal small { display: none; } }
+/* 가로 휴대폰은 조이스틱까지 60px뿐이다: 옆으로 넓혀 두 줄로 줄이고, 글자를 키웠으면 제목만 보인다. */
+@media (max-height: 520px) and (min-width: 641px) {
+  .dz-goal { max-width: 340px; padding: 4px 10px 5px; }
+  .dz-goal small { margin-top: 0; }
+  .dz-app[data-text='large'] .dz-goal small { display: none; }
+}
+/* 가장 작은 휴대폰(가로 667×375, 세로 375×553): 가로는 제목만, 글자까지 키웠으면 둘 데가 없어 감춘다. */
+@media (max-height: 380px) { .dz-goal small { display: none; } }
+@media (max-height: 380px), (max-width: 640px) and (max-height: 560px) { .dz-app[data-text='large'] .dz-goal { display: none; } }
 
 /* 주운 것 알림: 계기판 밑에 쌓였다가 하나씩 사라진다. */
 .dz-feed { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -264,9 +287,12 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 맞았을 때 화면 가장자리가 붉게 번쩍이고, 체력이 낮으면 옅게 남아 뛴다. */
 .dz-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(150, 22, 12, .55) 100%); }
 .dz-hurt[data-hit] { animation: dz-hurt .55s ease-out; }
+/* 때린 쪽을 알면 둘레는 옅게만 번쩍이고, 그쪽 가장자리가 진하게 붉어 어디서 맞았는지 보인다(26단계). */
+.dz-hurt[data-side] { --dz-hurt-peak: .45; }
+.dz-hurt-side { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse 52vmin 52vmin at var(--x) var(--y), rgba(226, 48, 26, .8), rgba(170, 26, 14, .4) 48%, transparent 100%); animation: dz-hurt .9s ease-out; }
 .dz-hurt[data-low] { opacity: .55; animation: dz-low 1.4s ease-in-out infinite; }
 .dz-hurt[data-low][data-hit] { animation: dz-hurt .55s ease-out, dz-low 1.4s ease-in-out .55s infinite; }
-@keyframes dz-hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes dz-hurt { 0% { opacity: var(--dz-hurt-peak, 1); } 100% { opacity: 0; } }
 @keyframes dz-low { 0%, 100% { opacity: .35; } 50% { opacity: .65; } }
 
 .dz-error { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 420px; padding: 16px 18px; border: 1px solid var(--dz-danger); background: var(--dz-panel); line-height: 1.6; }
@@ -337,8 +363,21 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-item-actions button:disabled { opacity: .4; cursor: not-allowed; }
 
 .dz-map { --kit-dialog-width: 760px; }
+/* 닫기는 늘 창 아래에 붙어 있다: 열 때 닫기에 초점이 가도 지도가 위로 밀려나지 않고, 긴 목록을 내리지 않아도 닫는다(26단계). */
+.dz-map .dz-dialog-actions, .dz-help .dz-dialog-actions { position: sticky; bottom: calc(var(--kit-pad, 24px) * -1); margin: 16px calc(var(--kit-pad, 24px) * -1) calc(var(--kit-pad, 24px) * -1); padding: 12px var(--kit-pad, 24px); background: var(--kit-surface, #1d1c16); }
+/* 게임 방법(26단계). */
+.dz-help { --kit-dialog-width: 760px; }
+.dz-help-lede { margin: 0; word-break: keep-all; text-wrap: pretty; color: var(--dz-ink, #e4e1d6); font-size: var(--dz-fs-md); line-height: 1.6; }
+.dz-help-groups { columns: 2; column-gap: 28px; margin-top: 6px; }
+.dz-help-groups section { break-inside: avoid; padding-top: 14px; }
+.dz-help-groups h3 { margin: 0 0 8px; font-size: var(--dz-fs-md); }
+.dz-help-groups .dz-keys { grid-template-columns: 1fr; margin: 0; padding: 0; border-top: 0; }
+.dz-help-groups dt { width: 92px; color: var(--dz-accent, #d9a441); }
+.dz-help-groups dd { color: #bdb9ab; line-height: 1.5; }
 .dz-map-body { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 16px; align-items: start; }
 .dz-map-canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid rgba(228, 225, 214, .12); border-radius: 2px; background: #121310; }
+/* 낮은 화면(가로 휴대폰)에서도 지도 전체가 창 안에 들어온다. */
+@media (max-height: 520px) and (min-width: 641px) { .dz-map-body { grid-template-columns: auto minmax(0, 1fr); } .dz-map-canvas { width: calc(100dvh - 168px); } }
 .dz-map-side h3 { margin: 14px 0 8px; font-size: var(--dz-fs-sm); }
 .dz-map-side h3 small { color: #a19e92; font-weight: 500; }
 .dz-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: #a19e92; font-size: var(--dz-fs-xs); }
@@ -380,6 +419,9 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-pause-save p { margin: 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-sm); font-variant-numeric: tabular-nums; }
 .dz-pause-save button { min-height: 44px; padding: 0 16px; font-size: var(--dz-fs-md); }
 .dz-pause-save button:disabled { opacity: .45; cursor: not-allowed; }
+/* 글자 크기와 할 일 안내는 나란히 둬 창이 길어지지 않게 한다(26단계). */
+.dz-pause-look { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.dz-pause-look > .dz-quality:first-child { grid-column: 1 / -1; }
 /* 13단계: 화면 품질 고르기(일시정지 창). 네 칸 한 줄, 손가락 크기(44px). */
 .dz-quality { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid rgba(228, 225, 214, .12); min-width: 0; }
 .dz-quality legend { float: left; width: 100%; margin: 0 0 8px; padding: 0; color: var(--dz-ink, #e4e1d6); font-size: var(--dz-fs-md); font-weight: 700; }
@@ -424,6 +466,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-note-body { margin: 14px 0 0; padding: 16px 18px; border-radius: 2px; background: #d8d2c0; color: #2b2a24; font-size: var(--dz-fs-body); line-height: 1.8; white-space: pre-line; transform: rotate(-.6deg); }
 
 @media (max-width: 640px) {
+  .dz-help-groups { columns: 1; }
   .dz-map-body { grid-template-columns: 1fr; }
   .dz-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dz-slot { min-height: 64px; }

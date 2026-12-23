@@ -1,0 +1,116 @@
+import { useId } from 'react';
+import { GameDialog } from '../../shared/kit/GameDialog';
+import type { Goal } from './goals';
+
+/** 할 일 안내와 게임 방법(26단계). 조작 글은 여기 한 곳에만 두고 처음 화면(짧은 것)과 게임 방법 창(전체)이 함께 쓴다. */
+
+interface Key { key: string; text: string; /** 처음 화면에도 보일 것. */ first?: string }
+interface Group { title: string; keys: readonly Key[] }
+
+const KEYBOARD: readonly Group[] = [
+  { title: '움직이기', keys: [
+    { key: 'WASD', text: '이동', first: '이동' },
+    { key: 'Q · E', text: '위쪽 대각선으로 이동' },
+    { key: 'Shift', text: '달리기', first: '달리기' },
+  ] },
+  { title: '싸우기', keys: [
+    { key: '클릭 · Space', text: '휘두르기, 쏘기. 소총과 기관단총은 누르고 있기', first: '공격' },
+    { key: '우클릭 · V', text: '총 조준. 우클릭은 누르는 동안만. 조준경을 달면 더 멀리 본다' },
+    { key: 'R', text: '재장전' },
+    { key: '1 · 2 · 3', text: '퀵슬롯. 무기 꺼내기, 먹기, 붕대 감기' },
+  ] },
+  { title: '살피기', keys: [
+    { key: 'F', text: '뒤지기, 줍기, 문 열기, 드나들기, 잠자기', first: '뒤지기 · 줍기 · 드나들기' },
+    { key: 'I', text: '가방. 열어 둔 채 움직일 수 있다', first: '가방' },
+    { key: 'M', text: '지도', first: '지도' },
+    { key: 'L', text: '손전등 켜기, 끄기. 건전지 하나로 4시간' },
+  ] },
+  { title: '쉘터', keys: [
+    { key: 'B', text: '건설 모드. 쉘터 마당에서만', first: '건설' },
+    { key: '숫자 · Z X C V', text: '지을 것 고르기. 0은 철거' },
+    { key: 'R', text: '건설 중에는 돌리기, 창고 앞에서는 수리' },
+    { key: '클릭 · F', text: '건설 중 설치' },
+  ] },
+  { title: '차', keys: [
+    { key: 'F', text: '타기, 내리기' },
+    { key: 'WASD', text: '화면에서 가고 싶은 쪽으로. 뒤쪽이면 후진' },
+    { key: 'Space', text: '브레이크' },
+    { key: 'R · H', text: '시동, 경적' },
+    { key: 'Z', text: '차 안에서 쪽잠' },
+    { key: 'T', text: '차 옆에서 차량 메뉴. 트렁크, 점검, 수리, 주유' },
+  ] },
+  { title: '그 밖', keys: [{ key: 'Esc', text: '일시정지. 열린 창이나 건설 모드 닫기', first: '일시정지' }] },
+];
+
+const TOUCH: readonly Group[] = [
+  { title: '움직이기', keys: [
+    { key: '왼쪽 원', text: '끌어서 이동', first: '끌어서 이동' },
+    { key: '달리기', text: '눌러서 켜고 끄기' },
+  ] },
+  { title: '싸우기', keys: [
+    { key: '공격', text: '휘두르기. 총은 끌어서 겨누고 떼면 발사', first: '휘두르기 · 총은 끌어서 겨누고 떼기' },
+    { key: '조준', text: '총을 들면 뜨는 버튼. 멀리 보고 덜 흩어진다' },
+    { key: '작은 세 칸', text: '퀵슬롯. 무기 꺼내기, 먹기, 손전등' },
+  ] },
+  { title: '살피기', keys: [
+    { key: '손 버튼', text: '뒤지기, 줍기, 문 열기, 드나들기, 잠자기', first: '가까이 가면 뜬다 · 뒤지기 · 줍기' },
+    { key: '배낭', text: '가방. 연 채 걸을 수 있다', first: '가방' },
+    { key: '작은 지도', text: '누르면 전체 지도' },
+  ] },
+  { title: '쉘터', keys: [{ key: '안전모', text: '쉘터 마당에서 건설 모드', first: '쉘터 마당에서 건설' }] },
+  { title: '차', keys: [
+    { key: '손 버튼', text: '차 옆에서 타기' },
+    { key: '차량 버튼', text: '차 옆에서 트렁크, 점검, 수리, 주유' },
+    { key: '운전', text: '핸들, 가속, 브레이크, 후진, 시동, 경적, 내리기' },
+  ] },
+];
+
+const groupsOf = (coarse: boolean) => (coarse ? TOUCH : KEYBOARD);
+
+/** 처음 화면의 조작: 시작하는 데 꼭 필요한 것만. */
+export function FirstKeys({ coarse }: { coarse: boolean }) {
+  const keys = groupsOf(coarse).flatMap(g => g.keys.filter(k => k.first));
+  return <dl className="dz-keys">{keys.map(k => <div key={k.key}><dt>{k.key}</dt><dd>{k.first}</dd></div>)}</dl>;
+}
+
+/** 게임 방법 창: 조작 전체. 처음 화면과 일시정지에서 연다. */
+export function HelpDialog({ coarse, onClose }: { coarse: boolean; onClose: () => void }) {
+  const titleId = useId();
+  return (
+    <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-help kit-wide">
+      <header className="dz-dialog-head"><h2 id={titleId}>게임 방법</h2></header>
+      <p className="dz-help-lede">낮에는 뒤져서 모으고, 해가 지기 전에 쉘터로 돌아와 울타리를 세우고 밤을 넘깁니다. 지은 것이 있으면 밤에 무리가 몰려올 수 있습니다.</p>
+      <div className="dz-help-groups">
+        {groupsOf(coarse).map(g => (
+          <section key={g.title}>
+            <h3>{g.title}</h3>
+            <dl className="dz-keys">{g.keys.map(k => <div key={k.key}><dt>{k.key}</dt><dd>{k.text}</dd></div>)}</dl>
+          </section>
+        ))}
+      </div>
+      <div className="dz-dialog-actions"><button type="button" className="dz-primary" onClick={onClose} data-kit-autofocus="">닫기</button></div>
+    </GameDialog>
+  );
+}
+
+/** 생존 상태 아래의 할 일 한 장. 끝낸 것은 소식 줄이 알리므로 여기서는 읽어 주지 않는다(숫자가 바뀔 때마다 읽히지 않게). */
+export function GoalCard({ goal }: { goal: Goal }) {
+  return (
+    <section className="dz-goal" data-urgent={goal.id === 'raid' || goal.id === 'raidSoon' || undefined} aria-label="할 일">
+      <p><b>{goal.title}</b>{goal.count && <span>{Math.min(goal.count.have, goal.count.need)} / {goal.count.need}</span>}</p>
+      <small>{goal.hint}</small>
+    </section>
+  );
+}
+
+/** 할 일 안내 켜고 끄기(일시정지 창). */
+export function GuidePicker({ on, onPick }: { on: boolean; onPick: (on: boolean) => void }) {
+  return (
+    <fieldset className="dz-quality">
+      <legend>할 일 안내</legend>
+      <div className="dz-quality-row" data-n="2" role="radiogroup" aria-label="할 일 안내">
+        {[true, false].map(v => <button key={String(v)} type="button" role="radio" aria-checked={on === v} className="dz-quality-opt" onClick={() => onPick(v)}>{v ? '켜기' : '끄기'}</button>)}
+      </div>
+    </fieldset>
+  );
+}

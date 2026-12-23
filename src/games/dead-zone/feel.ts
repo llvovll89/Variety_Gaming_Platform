@@ -48,3 +48,14 @@ export function footfall(before: number, after: number): boolean {
   const n = (s: number) => Math.floor((s - STEP_LENGTH / 2) / STEP_LENGTH);
   return n(after) > n(before);
 }
+
+/**
+ * 맞은 방향(26단계): 때린 쪽(dx, dz = 때린 것 − 나)이 화면의 어느 가장자리인가. 화면 가운데에서 그쪽으로 그은 선이 가장자리에
+ * 닿는 자리를 %로 준다(왼쪽 위가 0, 0). 겹쳐 서 있어 방향이 없으면 null.
+ */
+export function hurtSide(dx: number, dz: number, yaw: number): { x: number; y: number } | null {
+  // engine.screenToWorld의 거꾸로: 화면 오른쪽과 아래의 성분.
+  const x = dx * Math.cos(yaw) - dz * Math.sin(yaw), y = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  const far = Math.max(Math.abs(x), Math.abs(y));
+  return far < 1e-3 ? null : { x: 50 + (x / far) * 50, y: 50 + (y / far) * 50 };
+}
