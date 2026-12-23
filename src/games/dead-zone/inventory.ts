@@ -273,6 +273,24 @@ export function unequip(bag: Bag, eq: Equipment, which: EquipSlot): UnequipResul
   return 'unequipped';
 }
 
+/**
+ * 장비를 벗어 바로 손에서 놓는다(28단계, 창 밖으로 끌어 버리기). 가방에 자리가 없어도 된다. 배낭만은 든 짐이 맨몸 가방에
+ * 들어가야 한다. 돌려준 한 벌은 부른 쪽이 땅에 놓는다.
+ */
+export function takeOff(bag: Bag, eq: Equipment, which: EquipSlot): Stack | 'empty' | 'bagFull' {
+  const item = eq[which];
+  if (!item) return 'empty';
+  const st: Stack = { item, n: 1, ...(which === 'weapon' ? wearOf(eq.wear) : {}) };
+  if (which === 'pack') {
+    const next = resizedBag([...bag], bagSize(null));
+    if (!next) return 'bagFull';
+    bag.splice(0, bag.length, ...next);
+  }
+  eq[which] = null;
+  if (which === 'weapon') eq.wear = {};
+  return st;
+}
+
 /** 쓰는 중: 어느 칸의 무엇을, 얼마나 했는지. */
 export interface Using { slot: number; item: ItemId; t: number; total: number }
 
