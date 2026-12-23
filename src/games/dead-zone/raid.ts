@@ -1,5 +1,6 @@
 import { DAY, RAID } from './config';
 import { at, nightOf } from './daynight';
+import { ZOMBIE_TYPES, type ZombieKind } from './zombies';
 
 /**
  * 밤 습격(7단계): 언제 오고, 얼마나 오고, 어떻게 끝나는가. 게임 시계(daynight.ts)만 보고 현실 시계는 보지 않는다.
@@ -76,6 +77,17 @@ export function raidChance(night: number): number {
 /** 밤 n에, 서 있는 구조물이 standing개일 때 오는 수. 초반은 작게, 날이 갈수록·많이 지을수록 조금씩 많이. */
 export function raidSize(night: number, standing: number): number {
   return Math.min(RAID.max, RAID.base + Math.floor(Math.max(0, night - 1) / RAID.perDays) + Math.floor(standing / RAID.perStructures));
+}
+
+/** 밤 n의 무리에 섞이는 센 종류(RAID.mix 차례대로). 나머지는 출현 지점의 평소 구성이다. */
+export function raidKinds(night: number): ZombieKind[] {
+  return RAID.mix.flatMap(m => Array.from({ length: night < m.from ? 0 : Math.min(m.max, 1 + Math.floor((night - m.from) / m.every)) }, () => m.kind));
+}
+
+/** 경고 때 미리 알리는 말: "방호복 감염자와 비명 감염자가 섞여 있다". 섞인 것이 없으면 빈 문자열. */
+export function raidMixText(night: number): string {
+  const names = [...new Set(raidKinds(night))].map(k => ZOMBIE_TYPES[k].name);
+  return names.length ? `${names.join('와 ')}가 섞여 있다` : '';
 }
 
 /** 둘레 사정: 서 있는 구조물 수, 살아 있는 습격 무리 수. */

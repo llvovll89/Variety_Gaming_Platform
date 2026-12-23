@@ -796,7 +796,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-carhud-chips span, .dz-car-chips span { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 2px; background: rgba(228, 225, 214, .08); color: #cfcab9; }
 .dz-carhud-chips [data-tone='warn'], .dz-car-chips [data-tone='warn'] { color: #f0d39a; }
 .dz-carhud-chips [data-tone='danger'], .dz-car-chips [data-tone='danger'] { background: rgba(194, 84, 61, .25); color: #f2b9a8; }
-.dz-carhud-keys { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0 0; padding-top: 6px; border-top: 1px solid rgba(228, 225, 214, .08); color: var(--dz-muted); font-size: var(--dz-fs-xs); }
+.dz-carhud-keys { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0 0; padding-top: 6px; border-top: 1px solid rgba(228, 225, 214, .08); color: #cfcab9; font-size: var(--dz-fs-xs); }
 /* 키와 이름은 한 덩이로 줄을 바꾼다(글자 중간에서 꺾이지 않게). */
 .dz-carhud-keys span { white-space: nowrap; }
 .dz-carhud-keys kbd { min-width: 18px; margin-right: 3px; padding: 1px 4px; border-radius: 2px; background: rgba(228, 225, 214, .12); color: var(--dz-ink); font: 700 var(--dz-fs-xs)/1.4 Pretendard, system-ui, sans-serif; text-align: center; }

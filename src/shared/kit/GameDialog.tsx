@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 
 let openDialogs = 0;
 /** True while any kit dialog is open; useAutoPause stays quiet then. */
@@ -22,6 +22,11 @@ export interface GameDialogProps {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Give focus back to whatever had it before the dialog opened. Defaults to true. */
   returnFocus?: boolean;
+  /**
+   * Tab past the last control goes back to the first instead of on to the browser's own bar. Only for a dialog the game
+   * keeps running behind: leaving the page would trigger the auto-pause. Defaults to false (the browser's own order).
+   */
+  loopFocus?: boolean;
   /** Extra classes, so a game keeps its own dialog styles. */
   className?: string;
   children: ReactNode;
@@ -34,12 +39,31 @@ function outsideBox(event: MouseEvent<HTMLDialogElement>): boolean {
   return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
 }
 
+const TABBABLE = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** The control Tab should wrap to, or null when the browser's own move stays inside the dialog. */
+export function wrapTarget<T>(items: readonly T[], active: T | null, back: boolean): T | null {
+  if (!items.length || (active !== null && active !== (back ? items[0] : items[items.length - 1]))) return null;
+  return back ? items[items.length - 1] : items[0];
+}
+
+function loopTab(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+  const dialog = event.currentTarget;
+  const active = (dialog.getRootNode() as Document | ShadowRoot).activeElement;
+  const items = [...dialog.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.getClientRects().length > 0);
+  const to = wrapTarget<Element>(items, active === dialog ? null : active, event.shiftKey);
+  if (!to) return;
+  event.preventDefault();
+  (to as HTMLElement).focus();
+}
+
 /**
  * Modal built on the native <dialog>: the browser keeps focus inside it (top layer), so there is no
  * hand-written focus trap. Works inside a shadow root too, since focus is looked up from the
  * dialog's own root node instead of `document`.
  */
-export function GameDialog({ open = true, label, labelledBy, describedBy, onClose, dismissible = true, closeOnBackdrop = false, initialFocus, returnFocus = true, className, children }: GameDialogProps) {
+export function GameDialog({ open = true, label, labelledBy, describedBy, onClose, dismissible = true, closeOnBackdrop = false, initialFocus, returnFocus = true, loopFocus = false, className, children }: GameDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const latest = useRef({ onClose, dismissible, returnFocus, initialFocus });
   latest.current = { onClose, dismissible, returnFocus, initialFocus };
@@ -86,7 +110,10 @@ export function GameDialog({ open = true, label, labelledBy, describedBy, onClos
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       // A held-down Escape repeats; only a fresh press may close (stops pause, then instant resume).
-      onKeyDown={event => { if (event.key === 'Escape' && event.repeat) event.preventDefault(); }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && event.repeat) event.preventDefault();
+        if (loopFocus) loopTab(event);
+      }}
       onCancel={event => { event.preventDefault(); if (dismissible) latest.current.onClose(); }}
       onClick={closeOnBackdrop ? event => { if (outsideBox(event)) latest.current.onClose(); } : undefined}
     >

@@ -24,7 +24,7 @@ const G = await loadBundle(`
   export { ALL_LOOTABLES } from './src/games/dead-zone/interiors.ts';
   export { buildingAt } from './src/games/dead-zone/interiors.ts';
   export { ITEMS } from './src/games/dead-zone/items.ts';
-  export { TABLES } from './src/games/dead-zone/loot.ts';
+  export { TABLES, rollTable } from './src/games/dead-zone/loot.ts';
   export { newQuickSlots } from './src/games/dead-zone/quickslots.ts';
 `);
 
@@ -307,4 +307,14 @@ test('옛 세이브(v10): 번호만 오르고, 가방에 있던 등산 배낭을
   assert.equal(G.equipFromBag(r.exp.bag, r.eq, 2), 'equipped');
   assert.equal(r.exp.bag.length, 16);
   assert.ok(r.exp.restock(...FAR).length > 0);
+});
+
+test('주간 보급: 월드에서 바닥나는 재료(목재·천·테이프·못)가 다시 들어온다', () => {
+  const sum = {}, weeks = 4, seeds = 60;
+  for (let seed = 1; seed <= seeds; seed++) for (const l of spots) for (let w = 1; w <= weeks; w++)
+    if (G.restockWeek(seed, l.id, w - 1, w)) for (const s of G.rollTable(G.restockTable(l), G.weekRand(seed, l.id + '!', w))) sum[s.item] = (sum[s.item] ?? 0) + s.n / weeks / seeds;
+  assert.ok(sum.planks >= 7 && sum.planks <= 14, `목재 ${sum.planks}`);
+  assert.ok(sum.cloth >= 2, `천 ${sum.cloth}`);
+  assert.ok(sum.tape >= 1.5, `테이프 ${sum.tape}`);
+  assert.ok(sum.nails >= 0.5, `못 ${sum.nails}`);
 });

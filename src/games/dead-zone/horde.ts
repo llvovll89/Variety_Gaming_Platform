@@ -491,8 +491,9 @@ export class Horde {
   /**
    * 습격(6단계): 쉘터(target)를 노리는 무리를 플레이어에게서 먼 출현 지점에 세운다. 수 상한과 상관없이
    * 나오고, 쉘터로 살피러 가는 상태로 시작한다. 길이 구조물에 막히면 부수고, 다 와서는 쉘터 둘레를 어슬렁거린다.
+   * kinds(raid.ts의 raidKinds)는 앞에서부터 그 종류로 세우고, 나머지는 지점의 평소 구성을 따른다.
    */
-  raid(target: Point, count: number, px: number, pz: number, out: HordeEvent[]): Zombie[] {
+  raid(target: Point, count: number, px: number, pz: number, out: HordeEvent[], kinds: readonly ZombieKind[] = []): Zombie[] {
     const far = BASE_POINTS.filter(sp => Math.hypot(sp.x - px, sp.z - pz) >= HORDE.spawnMinDist && Math.hypot(sp.x - target.x, sp.z - target.z) >= RAID.roam * 3);
     const pts = (far.length ? far : BASE_POINTS).slice().sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z));
     const made: Zombie[] = [];
@@ -502,7 +503,7 @@ export class Horde {
     for (let i = 0; i < count; i++) {
       // 가까운 지점 몇 곳에서 나눠 나온다(한 줄로 몰려오지 않게).
       const sp = pts[i % Math.min(3, pts.length)];
-      const z = this.spawnAt(sp, out);
+      const z = this.spawnAt(sp, out, kinds[i]);
       if (!z) continue;
       z.raider = true;
       z.home = { x: target.x, z: target.z, r: RAID.roam };
