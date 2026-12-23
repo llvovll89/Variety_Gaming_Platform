@@ -94,6 +94,21 @@ export const INDOOR = {
   leak: 0.6,
 } as const;
 
+/**
+ * 쉘터 안의 습격(24단계, indoor.ts의 siege). climb: 뚫린 곳 하나로 한 마리가 들어오는 간격(초). turn: 갈 곳에 닿지 못한 놈이 다른
+ * 곳으로 마음을 바꾸는 간격(초). clear: 도로 나올 때 플레이어에게서 떨어져야 하는 거리(m). mend: 고치기 한 번(내구도, 목재 1)과
+ * 부서진 창·문을 다시 막는 재료. 시간은 구조물과 같다(BUILD.repairTime·rebuildTime).
+ */
+export const SIEGE = {
+  climb: 1.1,
+  turn: 15,
+  clear: 2.2,
+  mend: 130,
+  mendCost: [{ item: 'planks', n: 1 }],
+  windowCost: [{ item: 'planks', n: 3 }],
+  doorCost: [{ item: 'planks', n: 3 }, { item: 'scrap', n: 2 }],
+} as const;
+
 /** 지도에 밝혀지는 범위. */
 export const MAP = {
   /** 탐험한 땅을 기록하는 칸 크기(m)와, 한 번 서 있을 때 밝혀지는 반지름(m). */

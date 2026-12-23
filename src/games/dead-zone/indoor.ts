@@ -1,10 +1,12 @@
-import { INDOOR, NOISE, PLAYER } from './config';
+import { BUILD, HORDE, INDOOR, NOISE, PLAYER, RAID, SIEGE } from './config';
 import { crossesSolid, resolveSolids, SolidGrid, type Player } from './engine';
 import { countItem, type Bag, type Expedition } from './explore';
-import { Horde, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
+import { Horde, MAX_TOTAL, SHELTER_CENTER, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
 import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, tallSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
 import { hashId } from './loot';
 import { NavGrid } from './nav';
+import { missingItems, takeItems, type RepairPlan } from './shelter';
+import { windowStand } from './shelterHome';
 import type { World } from './world';
 import { seeded } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
@@ -39,6 +41,12 @@ export interface IndoorState {
 /** 문 앞에서 문을 만졌을 때 할 수 있는 일. */
 export type DoorAction = 'open' | 'close' | 'unlock' | 'locked' | 'force' | 'barred' | 'exit' | 'enter';
 
+/**
+ * 습격 무리가 뜯고 들어오는 곳(24단계, 쉘터의 현관문과 창). out: 바깥에서 서는 자리, in: 들어와 서는 자리(모두 세상 좌표),
+ * wait: 다음 한 마리가 들어올 때까지(초).
+ */
+export interface Gap { door: DoorRuntime; out: { x: number; z: number }; in: { x: number; z: number }; wait: number }
+
 /** 건물마다 좀비 ID가 겹치지 않게 떼어 두는 수(바깥 무리는 1부터). */
 export const ID_BLOCK = 100000;
 
@@ -64,6 +72,11 @@ export class Interior implements StructureHost {
   readonly nav: NavGrid;
   readonly horde: Horde;
   readonly doors = new Map<string, DoorRuntime>();
+  /** 뜯기는 창(24단계, 쉘터만). 문과 달리 뚫려도 몸은 지나가지 못한다(습격 무리만 siege가 옮긴다). */
+  readonly windows = new Map<string, DoorRuntime>();
+  /** 습격 무리가 뜯는 곳: 창들과 출입문. 쉘터가 아니면 비어 있다. */
+  readonly gaps: Gap[] = [];
+  private siegeT = 0;
   zombieGrid: SolidGrid | null = null;
   playerGrid: SolidGrid | null = null;
   /** 손이 닿는지 볼 때 손을 막는 것: 벽·가구·뒤질 곳과 닫힌·잠긴 문(canReach). */
@@ -92,6 +105,17 @@ export class Interior implements StructureHost {
     this.horde.host = this;
     this.horde.noise.gain = def.echo;
     for (const d of def.doors) this.doors.set(d.id, { def: d, state: d.start, hp: d.hp });
+    if (def.home) {
+      this.gaps.push({ door: this.entrance, out: { ...def.door.stand }, in: { x: def.ox + def.entry.x, z: def.oz + def.entry.z - 0.3 }, wait: 0 });
+      for (const d of def.home.windows) {
+        const w: DoorRuntime = { def: d, state: d.start, hp: d.hp }, inward = 0.8;
+        this.windows.set(d.id, w);
+        this.gaps.push({
+          door: w, out: windowStand(def, d), wait: 0,
+          in: { x: def.ox + d.x - (d.axis === 'z' ? Math.sign(d.x) * inward : 0), z: def.oz + d.z - (d.axis === 'x' ? Math.sign(d.z) * inward : 0) },
+        });
+      }
+    }
     this.rebuild();
   }
 
@@ -294,7 +318,9 @@ export class Interior implements StructureHost {
       const hunting = z.state === 'chase' || z.state === 'investigate' || z.state === 'attack';
       // 쫓거나 살피러 문 앞에 온 놈만 붙든다. 다 와서 플레이어를 놓치면(대기·배회로 돌아서면) 그 자리에서 문을
       // 보고 선다(그대로 두면 몇 초 뒤 어슬렁거리며 떠나 버려, 문을 두드리지도 따라오지도 않는다).
-      if (!near || (!hunting && !this.bangs.has(z.id))) { this.bangs.delete(z.id); continue; }
+      // 다른 먼 곳으로 가는 길에 문 앞을 지나는 놈은 붙들지 않는다(해가 떠서 물러가는 습격 무리가 문으로 들어오지 않게).
+      const leaving = z.state === 'investigate' && !!z.goal && Math.hypot(z.goal.x - stand.x, z.goal.z - stand.z) > INDOOR.followDist;
+      if (!near || leaving || (!hunting && !this.bangs.has(z.id))) { this.bangs.delete(z.id); continue; }
       if (z.state === 'idle' || z.state === 'patrol') {
         z.state = 'idle'; z.t = 0; z.path = []; z.vx = z.vz = 0;
         z.facing = Math.atan2(this.def.door.x - z.x, this.def.door.z - z.z);
@@ -325,11 +351,129 @@ export class Interior implements StructureHost {
       const e = this.def.entry;
       this.horde.noise.emit('hit', this.def.ox + e.x, this.def.oz + e.z);
     }
+    this.siege(dt, outdoor, player, out, events);
+  }
+
+  /**
+   * 습격 무리(24단계, 쉘터 안에 숨었을 때): 현관문과 창으로 나뉘어 와서 뜯고, 뚫리면 그리로 한 마리씩 들어온다. 뚫린 곳이 있으면
+   * 모두 가까운 뚫린 곳으로 몰린다. 길을 막은 구조물을 부수는 중이면 그대로 둔다(그 일은 바깥 무리의 규칙이다).
+   */
+  siege(dt: number, outdoor: Horde, player: { x: number; z: number }, out: HordeEvent[], events: IndoorEvent[]) {
+    if (!this.gaps.length) return;
+    this.siegeT += dt;
+    for (const g of this.gaps) g.wait = Math.max(0, g.wait - dt);
+    const open = this.gaps.filter(g => g.door.state === 'broken');
+    for (const z of [...outdoor.zombies]) {
+      if (!z.raider || z.state === 'dead' || z.state === 'breach' || z.state === 'stagger') continue;
+      const dist = (g: Gap) => Math.hypot(z.x - g.out.x, z.z - g.out.z);
+      const nearest = (list: readonly Gap[]) => list.reduce((b, g) => (dist(g) < dist(b) ? g : b));
+      const at = nearest(open.length ? open : this.gaps);
+      // 플레이어가 지은 구조물 너머도 앞이 아니다: 계속 걸어가 그 구조물부터 부순다.
+      const there = dist(at) <= INDOOR.doorNear && !crossesSolid(z.x, z.z, at.out.x, at.out.z, outdoor.grid) && !crossesSolid(z.x, z.z, at.out.x, at.out.z, outdoor.host?.zombieGrid ?? null);
+      if (!there) {
+        this.bangs.delete(z.id);
+        // 뚫린 곳이 없으면 저마다 다른 곳을 맡고, 닿지 못하면 조금 뒤 다른 곳으로 간다.
+        const to = open.length ? at : this.gaps[(z.id + Math.floor(this.siegeT / SIEGE.turn)) % this.gaps.length];
+        if (z.state !== 'investigate' || !z.goal || z.goal.x !== to.out.x || z.goal.z !== to.out.z) {
+          z.state = 'investigate'; z.t = 0; z.goal = { ...to.out }; z.path = []; z.repath = 0;
+        }
+        continue;
+      }
+      z.state = 'idle'; z.t = 0; z.path = []; z.goal = null; z.vx = z.vz = 0;
+      const { def } = at.door;
+      z.facing = def.axis === 'x' ? (def.z > 0 ? Math.PI : 0) : (def.x > 0 ? -Math.PI / 2 : Math.PI / 2);
+      if (at.door.state === 'broken') {
+        if (at.wait > 0 || this.horde.alive().length >= INDOOR.maxZombies) continue;
+        const home = roomHome(this.def, (roomAt(this.def, at.in.x, at.in.z, false) ?? this.def.rooms[0]).id);
+        const made = this.horde.place(z.kind, at.in.x, at.in.z, home, out, { x: player.x, z: player.z });
+        if (!made) continue;
+        at.wait = SIEGE.climb;
+        this.bangs.delete(z.id);
+        outdoor.zombies.splice(outdoor.zombies.indexOf(z), 1);
+        out.push({ type: 'removed', z });
+        made.health = z.health; made.raider = true;
+        events.push({ type: 'breached', z: made, gap: at });
+        continue;
+      }
+      const t = (this.bangs.get(z.id) ?? INDOOR.bangEvery * 0.5) - dt;
+      if (t > 0) { this.bangs.set(z.id, t); continue; }
+      this.bangs.set(z.id, INDOOR.bangEvery);
+      at.door.hp = Math.max(0, at.door.hp - ZOMBIE_TYPES[z.kind].damage);
+      const broken = at.door.hp <= 0;
+      if (broken) { at.door.state = 'broken'; this.rebuild(); }
+      events.push({ type: broken ? 'doorBroken' : 'bang', door: at.door, gap: at });
+      this.horde.noise.emit('hit', at.in.x, at.in.z);
+    }
+  }
+
+  /**
+   * 안까지 들어온 습격 무리는 플레이어가 나가면 뚫린 곳으로 도로 나온다(24단계: 안에 가둬 두고 습격을 멈추게 하지 못한다).
+   * 한 마리씩, 플레이어 바로 앞은 피해서 나온다. player는 바깥에서의 자리, near면 나오자마자 쫓는다.
+   */
+  spill(dt: number, outdoor: Horde, player: { x: number; z: number }, near: boolean, out: HordeEvent[]) {
+    for (const g of this.gaps) g.wait = Math.max(0, g.wait - dt);
+    const z = this.gaps.length ? this.horde.zombies.find(o => o.raider && o.state !== 'dead') : undefined;
+    if (!z || outdoor.alive().length >= MAX_TOTAL) return;
+    const dist = (g: Gap) => Math.hypot(g.out.x - player.x, g.out.z - player.z);
+    const ready = this.gaps.filter(g => g.wait <= 0 && dist(g) >= SIEGE.clear);
+    const g = ready.find(o => o.door.state === 'broken') ?? ready[0];
+    if (!g) return;
+    const chase = near && dist(g) < HORDE.activeDist ? { x: player.x, z: player.z } : undefined;
+    const made = outdoor.place(z.kind, g.out.x, g.out.z, { ...SHELTER_CENTER, r: RAID.roam }, out, chase);
+    if (!made) return;
+    g.wait = SIEGE.climb;
+    made.health = z.health; made.raider = true;
+    this.horde.zombies.splice(this.horde.zombies.indexOf(z), 1);
+    out.push({ type: 'removed', z });
+  }
+
+  /** 해가 떴다(24단계): 안의 습격 무리도 물러간다. 플레이어가 안에 있으면 남아서 싸우고(평소 좀비가 된다), 없으면 사라진다. */
+  retreat(inside: boolean): number {
+    let gone = 0;
+    for (const z of [...this.horde.zombies]) {
+      if (!z.raider || z.state === 'dead') continue;
+      if (inside) { z.raider = false; continue; }
+      this.horde.zombies.splice(this.horde.zombies.indexOf(z), 1);
+      gone++;
+    }
+    return gone;
+  }
+
+  /** 뚫린 곳이 있는가(24단계: 문이나 창이 뚫려 있으면 안에서 잠들 수 없다). */
+  get breached(): boolean { return this.gaps.some(g => g.door.state === 'broken'); }
+
+  /** 뜯기는 곳 하나를 고치는 데 드는 것(24단계). 구조물 수리와 같은 모양이다. */
+  mendPlan(d: DoorRuntime): RepairPlan {
+    if (d.state === 'broken') return { kind: 'rebuild', cost: (d.def.entrance ? SIEGE.doorCost : SIEGE.windowCost).map(c => ({ ...c })), amount: d.def.hp, time: BUILD.rebuildTime };
+    if (d.hp >= d.def.hp) return { kind: 'full' };
+    return { kind: 'repair', cost: SIEGE.mendCost.map(c => ({ ...c })), amount: Math.min(SIEGE.mend, d.def.hp - d.hp), time: BUILD.repairTime };
+  }
+
+  /** 손이 닿는, 고칠 데가 있는 창이나 출입문과 그 거리(안에서만). */
+  mendTarget(x: number, z: number, entrance: boolean): { door: DoorRuntime; dist: number } | null {
+    for (const { door: d } of this.gaps) {
+      if (!!d.def.entrance !== entrance || this.mendPlan(d).kind === 'full') continue;
+      const s = doorSolid(this.def, d.def), hw = (s.w ?? 0) / 2, hd = (s.d ?? 0) / 2;
+      const dist = Math.hypot(Math.max(Math.abs(x - s.x) - hw, 0), Math.max(Math.abs(z - s.z) - hd, 0));
+      if (dist <= INDOOR.reach && this.canReach(x, z, s)) return { door: d, dist };
+    }
+    return null;
+  }
+
+  /** 고친다: 재료를 빼고 내구도를 올린다. 부서진 것은 새로 막아 가득 찬다. 문틀에 몸이 걸려 있으면 하지 않는다. */
+  mend(id: string, bag: Bag, bodies: readonly { x: number; z: number; r: number }[]): { ok: true; rebuilt: boolean; amount: number } | { ok: false; reason: string } {
+    const d = this.gaps.find(g => g.door.def.id === id)?.door, plan = d && this.mendPlan(d);
+    if (!d || !plan || plan.kind === 'full') return { ok: false, reason: '고칠 데가 없다' };
+    if (plan.kind === 'rebuild' && d.def.entrance && bodies.some(b => bodyInDoor(doorSolid(this.def, d.def), b.x, b.z, b.r))) return { ok: false, reason: '문틀에 무언가 걸려 있다' };
+    if (missingItems(bag, plan.cost).length || !takeItems(bag, plan.cost)) return { ok: false, reason: '재료가 모자란다' };
+    d.hp = Math.min(d.def.hp, d.hp + plan.amount);
+    if (plan.kind === 'rebuild') { d.state = 'closed'; this.rebuild(); } else this.version++;
+    return { ok: true, rebuilt: plan.kind === 'rebuild', amount: plan.amount };
   }
 
   /** 처음 상태 그대로인가(22단계): 들어가지도, 문을 건드리지도 않았다. 건물이 많아 이런 곳은 세이브에 적지 않는다. */
   get untouched(): boolean {
-    return !this.populated && !this.seen.size && !this.horde.zombies.length && [...this.doors.values()].every(d => d.state === d.def.start && d.hp === d.def.hp);
+    return !this.populated && !this.seen.size && !this.horde.zombies.length && [...this.doors.values(), ...this.windows.values()].every(d => d.state === d.def.start && d.hp === d.def.hp);
   }
 
   /** 세이브에 적을 것. */
@@ -337,7 +481,7 @@ export class Interior implements StructureHost {
     const h = this.horde.exportState();
     return {
       id: this.def.id, populated: this.populated, seen: [...this.seen], nextId: this.horde.next,
-      doors: [...this.doors.values()].map(d => ({ id: d.def.id, state: d.state, hp: d.hp })),
+      doors: [...this.doors.values(), ...this.windows.values()].map(d => ({ id: d.def.id, state: d.state, hp: d.hp })),
       zombies: h.zombies,
     };
   }
@@ -348,6 +492,13 @@ export class Interior implements StructureHost {
     this.seen.clear();
     for (const r of s.seen) if (this.def.rooms.some(x => x.id === r)) this.seen.add(r);
     for (const sd of s.doors) {
+      const w = this.windows.get(sd.id);
+      if (w) {
+        w.hp = Math.max(0, Math.min(w.def.hp, sd.hp));
+        w.state = sd.state === 'broken' || w.hp <= 0 ? 'broken' : 'closed';
+        if (w.state === 'broken') w.hp = 0;
+        continue;
+      }
       const d = this.doors.get(sd.id);
       if (!d) continue;
       // 잠긴 상태는 열쇠·사슬이 있는 문에만, 문을 연 뒤 다시 잠그지는 못한다.
@@ -366,8 +517,9 @@ export class Interior implements StructureHost {
 /** 건물 안에서 생긴 일(화면이 알림·소리로 바꾼다). */
 export type IndoorEvent =
   | { type: 'followed'; z: Zombie }
-  | { type: 'bang'; door: DoorRuntime }
-  | { type: 'doorBroken'; door: DoorRuntime };
+  | { type: 'bang' | 'doorBroken'; door: DoorRuntime; /** 습격 무리가 뜯은 곳(24단계). */ gap?: Gap }
+  /** 습격 무리가 뚫린 곳으로 들어왔다(24단계). */
+  | { type: 'breached'; z: Zombie; gap: Gap };
 
 /**
  * 판 하나의 건물들. 모두 판을 시작할 때 만들어 둔다(실내 격자는 작다). active는 지금 들어가 있는 건물.
@@ -386,8 +538,19 @@ export class Indoors {
 
   get(id: BuildingId): Interior { return this.list.get(id)!; }
 
-  /** 들어가 본 건물과 그중 정리한 건물(16단계, 지도). */
-  entered(): Interior[] { return [...this.list.values()].filter(it => it.populated); }
+  /** 들어가 본 건물과 그중 정리한 건물(16단계, 지도). 내 집(쉘터)은 세지 않는다. */
+  entered(): Interior[] { return [...this.list.values()].filter(it => it.populated && !it.def.home); }
+
+  /** 습격 무리가 뜯고 들어오는 집(24단계, 쉘터 하나). */
+  private homes(): Interior[] { return [...this.list.values()].filter(it => it.gaps.length); }
+  /** 그 집 안에 들어와 있는 습격 무리의 수. 습격이 끝났는지 셀 때 바깥 무리와 더한다. */
+  raiders(): number { return this.homes().reduce((n, it) => n + it.horde.alive().filter(z => z.raider).length, 0); }
+  /** 플레이어가 나간 집의 습격 무리를 밖으로 내보낸다(매 프레임). player는 바깥에서의 자리(다른 건물 안이면 그 문 앞, near는 거짓). */
+  spill(dt: number, outdoor: Horde, player: { x: number; z: number }, near: boolean, out: HordeEvent[]) {
+    for (const it of this.homes()) if (it !== this.active) it.spill(dt, outdoor, player, near, out);
+  }
+  /** 해가 떴다: 집 안의 습격 무리도 물러간다. 사라진 수. */
+  retreat(): number { return this.homes().reduce((n, it) => n + it.retreat(it === this.active), 0); }
 
   /** 들어가 있는 건물에서 그 상자에 손이 닿는가(벽·가구·닫힌 문 너머는 아니다). 바깥이면 늘 그렇다. */
   canReach(px: number, pz: number, box: { x: number; z: number; w?: number; d?: number }): boolean {

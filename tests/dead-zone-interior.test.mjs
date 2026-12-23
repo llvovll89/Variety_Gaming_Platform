@@ -69,8 +69,8 @@ function walkable(it, margin = 0) {
 /** 걸어 닿는 칸 중 거기서 손이 닿는 곳이 있는가(거리, 그리고 벽·가구·닫힌 문 너머가 아닌지). */
 const reachable = (cells, l, it) => cells.some(c => boxDist(c.x, c.z, l) <= G.INTERACT.reach - 0.02 && (!it || it.canReach(c.x, c.z, l)));
 
-test('들어갈 수 있는 건물은 동네 다섯 채·지역 일곱 채·구역 세 채·집과 교회·헛간 열한 채, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
-  assert.deepEqual([...G.BUILDING_IDS].sort(), ['autoshop', 'barn', 'barracks', 'church', 'cottage', 'culdesac', 'depot', 'farmhouse', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'northhouse', 'office', 'patchhouse', 'pharmacy', 'police', 'school', 'store', 'suburbhouse', 'twostory', 'warehouse', 'woodcabin', 'woodhouse']);
+test('들어갈 수 있는 건물은 동네 다섯 채·지역 일곱 채·구역 세 채·집과 교회·헛간 열한 채·쉘터, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
+  assert.deepEqual([...G.BUILDING_IDS].sort(), ['autoshop', 'barn', 'barracks', 'church', 'cottage', 'culdesac', 'depot', 'farmhouse', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'northhouse', 'office', 'patchhouse', 'pharmacy', 'police', 'school', 'shelter', 'store', 'suburbhouse', 'twostory', 'warehouse', 'woodcabin', 'woodhouse']);
   for (const b of G.BUILDINGS) {
     assert.equal(b.doors.filter(d => d.entrance).length, 1, `${b.id}: 출입문은 하나`);
     // 실내는 바깥 세상 밖(카메라 먼 평면 220m 너머가 아니어도 서로 겹치지 않고, 동네 가장자리 바깥).
@@ -96,7 +96,7 @@ test('바깥 출입문: 문 앞 자리는 비어 있고, 문 앞에서만 닿으
     // 건물 벽 바로 안쪽(북쪽)에서는 닿지 않는다.
     assert.equal(G.exteriorDoorAt(b.door.x, b.door.z - 0.4, G.INDOOR.reach), null, `${b.id}: 벽 너머`);
     // 출입문 앞에 그 건물(바깥 모양)이 서 있다.
-    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school', 'church', 'barn'].includes(o.kind)
+    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school', 'church', 'barn', 'shelter'].includes(o.kind)
       && Math.abs(o.x - b.door.x) <= (o.w ?? 0) / 2 + 0.01 && Math.abs(b.door.z - (o.z + (o.d ?? 0) / 2)) < 0.1);
     assert.ok(solid, `${b.id}: 문이 건물 남쪽 벽에 붙어 있다`);
   }
@@ -243,7 +243,9 @@ test('실내 좀비: 처음 들어갈 때 한 번만 서고, 같은 판이면 �
   assert.deepEqual(day, again);
   const total = o => Object.values(o).reduce((a, b) => a + b.length, 0);
   assert.ok(total(night) > total(day), `밤(${total(night)}) > 낮(${total(day)})`);
-  for (const b of G.BUILDINGS) assert.ok(day[b.id].length >= 1, `${b.id}에 좀비가 있다`);
+  // 쉘터(24단계)는 내 집이라 비어 있다.
+  for (const b of G.BUILDINGS) if (!b.home) assert.ok(day[b.id].length >= 1, `${b.id}에 좀비가 있다`);
+  assert.equal(night.shelter.length, 0);
 });
 
 test('실내 좀비는 벽을 뚫지 않고 플레이어를 쫓아 와서 때리고, 닫힌 문은 두드려 부순다', () => {

@@ -3,6 +3,7 @@ import { LOOTABLES, type Lootable } from './loot';
 import { REGION_DEFS } from './regionBuildings';
 import { DISTRICT_DEFS } from './districtBuildings';
 import { HOME_DEFS } from './homeBuildings';
+import { SHELTER_DEF } from './shelterHome';
 import { REGION_LOOTABLES } from './regionWorld';
 import { DISTRICT_LOOTABLES } from './districtWorld';
 import type { Solid } from './world';
@@ -251,8 +252,8 @@ function placed(b: BuildingDef): Lootable[] {
   return b.loot.map(l => ({ ...l, x: b.ox + l.x, z: b.oz + l.z }));
 }
 
-/** 들어갈 수 있는 건물: 동네 다섯 채, 새 지역 일곱 채(10단계), 구역 세 채(16단계), 집과 교회·헛간 열한 채(22단계). 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
-export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS, ...DISTRICT_DEFS, ...HOME_DEFS].map(b => ({ ...b, loot: placed(b) }));
+/** 들어갈 수 있는 건물: 동네 다섯 채, 새 지역 일곱 채(10단계), 구역 세 채(16단계), 집과 교회·헛간 열한 채(22단계), 쉘터(24단계). 뒤질 곳(loot)은 세상 좌표로 옮겨 둔다. */
+export const BUILDINGS: readonly BuildingDef[] = [...TOWN_DEFS, ...REGION_DEFS, ...DISTRICT_DEFS, ...HOME_DEFS, SHELTER_DEF].map(b => ({ ...b, loot: placed(b) }));
 /** 장소 안내가 있는 건물(16단계): 지도 옆 목록에 위험도와 얻는 것을 함께 보인다. */
 export const PLACES = BUILDINGS.filter((b): b is BuildingDef & { place: PlaceInfo } => !!b.place);
 export const BUILDING_IDS = BUILDINGS.map(b => b.id) as readonly BuildingId[];

@@ -131,7 +131,7 @@ export const SPAWN_POINTS: SpawnPoint[] = [
 const BASE_POINTS = SPAWN_POINTS.filter(sp => !sp.district);
 
 /** 살아 있는 좀비 수의 상한(평소·밤·습격·물러가다 남은 것 모두). 세이브 검사의 상한 40보다 조금 낮다. */
-const MAX_TOTAL = 36;
+export const MAX_TOTAL = 36;
 /** 해가 뜰 때 이보다 멀리 있는 습격 무리는 사라진다(어둠 속으로 물러간다). */
 const RETREAT_HIDE = 18;
 
