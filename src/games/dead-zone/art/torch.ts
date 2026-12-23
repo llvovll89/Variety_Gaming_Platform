@@ -21,7 +21,7 @@ export class TorchLight {
   private far = RANGE;
   private reach: number | null = null;
 
-  constructor(body: T.Group) {
+  constructor(body: T.Object3D) {
     const shell = new T.MeshStandardMaterial({ color: '#2c2f2b', roughness: 0.6, metalness: 0.3, flatShading: true });
     const tube = new T.Mesh(new T.CylinderGeometry(0.036, 0.03, 0.17, 8), shell);
     tube.rotation.x = Math.PI / 2;

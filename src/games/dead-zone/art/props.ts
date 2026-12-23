@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { seeded, type Solid } from '../world';
 import type { BuildingTextures } from './buildings';
+import { archOn, buildCar, glassMat, hull, matte, meshOf, parkedType, policeKit, post, shiny, sideAt, wheel } from './carBody';
 import { box, cylinder, mat, PALETTE, prism } from './kit';
 
 /**
@@ -13,106 +14,137 @@ export function vehicle(g: T.Group, s: Solid) {
   const w = s.w ?? 2, d = s.d ?? 4.3, v = s.variant ?? 0;
   const body = new T.Group();
   g.add(body);
-  const L = Math.max(w, d), W = Math.min(w, d);
+  const L = Math.max(w, d), W = Math.min(w, d), h = L / 2;
   body.rotation.y = (w > d ? 0 : Math.PI / 2) + (Math.cos(s.rot ?? 0) < 0 ? Math.PI : 0) + (s.skew ?? 0);
-  // 10단계: 승합차 변형 1은 구급차, 2는 캠핑카(뒷문 뒤질 곳의 색과 같은 칠).
-  const ambulance = kind === 'van' && v === 1, camper = kind === 'van' && v === 2;
-  const paint = mat(kind === 'bus' ? '#a48e52' : ambulance ? PALETTE.car[6] : camper ? PALETTE.car[8] : PALETTE.car[v % 6], { roughness: 0.6, metalness: 0.25 });
-  const dark = mat('#2a2b29', { roughness: 0.8 });
-  const glass = mat(PALETTE.glass, { roughness: 0.15, metalness: 0.4 });
-  const broken = v % 3 === 1;
-  const crashed = v === 4;
-  const lift = 0.32, h = L / 2;
-
-  if (kind === 'car') {
-    body.add(meshOf(prism([[-h, lift], [h, lift], [h, 0.82], [h - 0.95, 0.96], [-h + 0.45, 0.98], [-h, 0.9]], W), paint));
-    // 유리 칸(창이 다 깨진 차는 어두운 속만)
-    const cabin = prism([[h - 0.98, 0.95], [h - 1.65, 1.4], [-h + 1.2, 1.4], [-h + 0.55, 0.97]], W - 0.12);
-    body.add(meshOf(cabin, broken ? mat(PALETTE.interior) : glass));
-    box(body, L * 0.36, 0.06, W - 0.16, -0.12, 1.42, 0, paint);
-    // 기둥(A·C)과 가운데 기둥
-    for (const [x, tilt] of [[h - 1.3, 0.85], [-h + 0.88, -0.75]] as const) for (const sz of [-1, 1]) {
-      const p = box(body, 0.08, 0.6, 0.06, x, 1.18, sz * (W / 2 - 0.08), paint, false); p.rotation.z = tilt;
-    }
-    for (const sz of [-1, 1]) box(body, 0.1, 0.44, 0.05, 0.05, 1.18, sz * (W / 2 - 0.07), paint, false);
-  } else if (kind === 'van') {
-    body.add(meshOf(prism([[-h, lift], [h, lift], [h, 1.0], [h - 0.55, 1.12], [h - 1.15, 2.05], [-h, 2.05]], W), paint));
-    // 앞유리와 옆창(앞 칸만)
-    const ws = box(body, 0.05, 0.75, W - 0.25, h - 0.86, 1.6, 0, broken ? mat(PALETTE.interior) : glass, false); ws.rotation.z = 0.85;
-    for (const sz of [-1, 1]) box(body, 0.8, 0.55, 0.04, h - 1.55, 1.6, sz * (W / 2 + 0.01), glass, false);
-  } else {
-    body.add(meshOf(prism([[-h, lift], [h, lift], [h, 1.35], [h - 0.25, 2.75], [-h, 2.75]], W), paint));
-    box(body, L + 0.02, 0.12, W + 0.02, 0, 1.25, 0, dark, false);
-    for (let i = 0; i < 7; i++) for (const sz of [-1, 1]) {
-      const x = -h + 1.1 + i * ((L - 2.4) / 6);
-      box(body, 0.95, 0.62, 0.04, x, 2.05, sz * (W / 2 + 0.01), (i + (sz > 0 ? 1 : 0)) % 3 === 0 ? mat(PALETTE.interior) : glass, false);
-    }
-    box(body, 0.05, 0.8, W - 0.3, h - 0.1, 2.0, 0, glass, false);
-  }
-  // 범퍼·등
-  const bumperY = lift + 0.12;
-  for (const end of [-1, 1]) box(body, 0.14, 0.2, W + 0.06, end * (h + 0.04), bumperY, 0, mat('#3c3d3b', { roughness: 0.6, metalness: 0.4 }), false);
-  for (const sz of [-1, 1]) {
-    box(body, 0.05, 0.14, 0.32, h + 0.01, bumperY + 0.32, sz * (W / 2 - 0.3), mat(crashed && sz > 0 ? PALETTE.interior : '#cfc9b6', { roughness: 0.3 }), false);
-    box(body, 0.05, 0.14, 0.26, -h - 0.01, bumperY + 0.3, sz * (W / 2 - 0.25), mat('#6b2521', { roughness: 0.4 }), false);
-  }
-  // 녹 자국(문턱 아래와 휀더)
-  for (const sz of [-1, 1]) box(body, L * 0.5, 0.14, 0.02, -L * 0.08, lift + 0.12, sz * (W / 2 + 0.005), mat(PALETTE.rust, { roughness: 0.95 }), false);
-  box(body, 0.5, 0.3, 0.02, h - 0.7, lift + 0.4, W / 2 + 0.006, mat(PALETTE.rust, { roughness: 0.95 }), false);
-  // 바퀴: 타이어와 휠. 바람 빠진 바퀴(변형 홀수)는 차를 한쪽으로 기울인다.
-  const axles = kind === 'bus' ? [-h + 1.7, h - 2] : [-h + 0.85, h - 0.85];
-  const flat = v % 2 === 1;
+  const broken = v % 3 === 1, crashed = v === 4, flat = v % 2 === 1;
+  const glass = broken ? matte(PALETTE.interior) : glassMat(), lamp = matte('#cfc9b6'), tail = matte('#6b2521'), rust = matte(PALETTE.rust);
+  const axles: [number, number] = kind === 'bus' ? [-h + 1.9, h - 2.2] : [-h + 0.88, h - 0.86];
+  const r = kind === 'car' ? 0.34 : kind === 'van' ? 0.37 : 0.46;
+  if (kind === 'car') parkedCar(body, { v, L, W, h, glass, lamp, tail, axles, crashed });
+  else if (kind === 'van') van(body, { v, L, W, h, glass, lamp, tail, axles, r });
+  else bus(body, { L, W, h, glass, lamp, tail, axles, r });
+  // 녹 자국: 문턱 위와 휀더.
+  if (kind !== 'bus') for (const sz of [-1, 1]) box(body, L * 0.34, 0.11, 0.02, -L * 0.1, 0.4, sz * (W / 2 - (kind === 'car' ? 0.05 : 0.03)), rust);
+  // 바퀴. 바람 빠진 바퀴(변형 홀수)는 차를 한쪽으로 기울인다.
   axles.forEach((x, i) => {
     for (const sz of [-1, 1]) {
-      const r = flat && i === 0 && sz === 1 ? 0.27 : 0.36;
-      const tire = cylinder(body, r, r, 0.26, x, r, sz * (W / 2 - 0.1), mat(PALETTE.tire), 12);
-      tire.rotation.x = Math.PI / 2;
-      const hub = cylinder(body, r * 0.5, r * 0.5, 0.28, x, r, sz * (W / 2 - 0.1), mat('#7f817d', { metalness: 0.5, roughness: 0.5 }), 8, false);
-      hub.rotation.x = Math.PI / 2;
+      const low = flat && i === 0 && sz === 1, spin = new T.Group();
+      spin.position.set(x, low ? r * 0.78 : r, sz * (W / 2 - (kind === 'bus' ? 0.16 : 0.13)));
+      if (low) spin.scale.y = 0.78; else spin.rotation.z = (x * 7 + sz) % 6;
+      wheel(spin, r, sz, kind === 'bus' ? 0.3 : 0.25);
+      body.add(spin);
     }
   });
-  if (flat) body.rotation.x = -0.05;
-  // 열린 문(카메라 쪽 앞문)
-  if (kind === 'car' && v % 2 === 0) {
-    const door = box(body, 1.05, 0.62, 0.06, h - 1.75, 0.68, W / 2 + 0.35, paint, true);
-    door.rotation.y = -0.6;
+  if (flat) body.rotation.x = 0.045;
+}
+
+interface Wreck { v: number; L: number; W: number; h: number; glass: T.Material; lamp: T.Material; tail: T.Material; axles: [number, number] }
+
+/** 버려진 승용차: 탈 수 있는 차와 같은 차체. 변형 3은 SUV, 4는 앞이 찌그러졌고, 5는 경찰차다. 짝수는 앞문이 열렸다. */
+function parkedCar(body: T.Group, { v, L, W, h, glass, lamp, tail, axles, crashed }: Wreck & { crashed: boolean }) {
+  const paint = shiny(PALETTE.car[v % 6]), { shape } = buildCar(body, { type: parkedType(v), L, W, paint, glass, head: lamp, tail, axles, lampOut: crashed });
+  if (v === 5) policeKit(body, shape.roof, W, h, shape.lift);
+  if (v % 2 === 0) {
+    const door = new T.Group(), top = shape.cabin[0][1], len = shape.seams[0] - shape.seams[1];
+    door.position.set(shape.seams[0], 0, W / 2 - 0.06);
+    door.rotation.y = 0.75;
+    box(door, len, top - shape.lift - 0.08, 0.06, -len / 2, (top + shape.lift) / 2 + 0.03, 0, paint);
+    post(door, [-0.12, top, 0], [-0.42, top + 0.38, -0.03], 0.045, paint);
+    post(door, [-0.42, top + 0.38, -0.03], [-len, top + 0.38, -0.03], 0.045, paint);
+    post(door, [-len + 0.02, top + 0.38, -0.03], [-len + 0.02, top, 0], 0.045, paint);
+    box(door, len * 0.7, 0.2, 0.03, -len / 2, shape.lift + 0.32, -0.04, matte('#2a2b29'));
+    body.add(door);
+    // 문이 열린 자리: 어두운 차 안과 앞자리.
+    box(body, len * 0.94, top - shape.lift - 0.12, 0.02, (shape.seams[0] + shape.seams[1]) / 2, (top + shape.lift) / 2 + 0.02, W / 2 - 0.022, matte(PALETTE.interior));
   }
-  // 찌그러진 앞: 들린 보닛
   if (crashed) {
-    const hood = box(body, 1.1, 0.06, W - 0.1, h - 0.55, 1.04, 0, paint);
-    hood.rotation.z = -0.32;
-  }
-  if (ambulance) {
-    // 구급차(10단계): 옆면 붉은 띠와 십자, 지붕 경광등(꺼졌다).
-    const red = mat('#8c2f26', { roughness: 0.6 });
-    for (const sz of [-1, 1]) {
-      box(body, L * 0.9, 0.16, 0.02, -0.1, 1.0, sz * (W / 2 + 0.008), red, false);
-      box(body, 0.5, 0.14, 0.02, -L * 0.18, 1.55, sz * (W / 2 + 0.01), red, false);
-      box(body, 0.14, 0.5, 0.02, -L * 0.18, 1.55, sz * (W / 2 + 0.01), red, false);
-    }
-    box(body, 0.3, 0.12, W * 0.7, h - 1.25, 2.12, 0, mat('#7a1f1c', { roughness: 0.3 }), false);
-  }
-  if (camper) {
-    // 캠핑카(10단계): 지붕 위 짐칸과 옆 창 줄, 접힌 차양.
-    box(body, L * 0.5, 0.3, W * 0.8, -L * 0.15, 2.2, 0, mat('#5a5346', { roughness: 0.8 }));
-    for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) box(body, 0.6, 0.4, 0.03, -h + 0.9 + i * 1.0, 1.55, sz * (W / 2 + 0.01), mat(PALETTE.glass, { roughness: 0.2, metalness: 0.3 }), false);
-    box(body, L * 0.55, 0.12, 0.2, -L * 0.1, 2.0, W / 2 + 0.1, mat('#6b5a3e', { roughness: 0.9 }), false);
-  }
-  // 경찰차(8단계): 검은 문짝 띠, 지붕의 경광등(빨강·파랑, 꺼져 있다), 앞 범퍼 보호대.
-  if (kind === 'car' && v === 5) {
-    const black = mat('#1f2224', { roughness: 0.55, metalness: 0.3 });
-    for (const sz of [-1, 1]) box(body, L * 0.46, 0.42, 0.02, 0.05, 0.62, sz * (W / 2 + 0.008), black, false);
-    box(body, 0.32, 0.06, W * 0.72, -0.12, 1.47, 0, mat('#2a2b2d', { roughness: 0.5 }), false);
-    box(body, 0.26, 0.12, W * 0.32, -0.12, 1.55, -W * 0.18, mat('#7a1f1c', { roughness: 0.3 }), false);
-    box(body, 0.26, 0.12, W * 0.32, -0.12, 1.55, W * 0.18, mat('#1f3a78', { roughness: 0.3 }), false);
-    box(body, 0.1, 0.34, W * 0.6, h + 0.14, lift + 0.2, 0, black, false);
+    const x = shape.cabin[0][0] + 0.12, len = h - x - 0.3, hood = box(body, len, 0.045, W - 0.42, x + (len / 2) * Math.cos(0.42), shape.cabin[0][1] + 0.03 + (len / 2) * Math.sin(0.42), 0, paint);
+    hood.rotation.z = 0.42;
+    box(body, len * 0.8, 0.05, W - 0.6, x + len * 0.5, shape.cabin[0][1] - 0.01, 0, matte('#1a1b19'));
+    // 등이 떨어져 나간 자리.
+    box(body, 0.05, 0.13, 0.3, h - 0.02, 0.63, W * 0.27, matte('#141514'));
+    box(body, 0.03, 0.09, 0.26, h + 0.02, 0.61, W * 0.25, matte(PALETTE.rust)).rotation.x = 0.35;
   }
 }
 
-function meshOf(geometry: T.BufferGeometry, material: T.Material) {
-  const m = new T.Mesh(geometry, material);
-  m.castShadow = m.receiveShadow = true;
-  return m;
+/** 승합차. 변형 1은 구급차, 2는 캠핑카(10단계: 뒷문 뒤질 곳의 색과 같은 칠). */
+function van(body: T.Group, { v, L, W, h, glass, lamp, tail, axles, r }: Wreck & { r: number }) {
+  const ambulance = v === 1, camper = v === 2, paint = shiny(ambulance ? PALETTE.car[6] : camper ? PALETTE.car[8] : PALETTE.car[v % 6]), w = W / 2, trim = matte('#262725'), seam = matte('#191a19');
+  const shell: Parameters<typeof hull>[0] = [[-h, 0.4, 1.0, 1.96, w * 0.88, w * 0.96, w * 0.82], [-h + 0.1, 0.34, 1.0, 2.05, w * 0.93, w, w * 0.87], [h - 1.45, 0.34, 1.0, 2.07, w * 0.93, w, w * 0.87], [h - 1.25, 0.34, 1.0, 2.0, w * 0.93, w, w * 0.86], [h - 0.6, 0.34, 0.9, 1.22, w * 0.92, w * 0.99, w * 0.86], [h - 0.12, 0.38, 0.78, 1.06, w * 0.88, w * 0.95, w * 0.8], [h, 0.46, 0.72, 0.94, w * 0.8, w * 0.87, w * 0.72]];
+  meshOf(body, hull(shell), paint);
+  // 앞유리, 앞문의 창, 닦개.
+  const pane = (a: number, b: number, lo: number, hi: number, m: T.Material, out = 0.006) => { for (const sz of [-1, 1]) { const za = sideAt(shell, a, lo) + out, zb = sideAt(shell, a, hi) + out, p = box(body, b - a, Math.hypot(hi - lo, za - zb), 0.02, (a + b) / 2, (lo + hi) / 2, sz * (za + zb) / 2, m); p.rotation.x = sz * -Math.atan2(za - zb, hi - lo); } };
+  const front = box(body, 0.03, 0.88, W * 0.74, h - 0.92, 1.63, 0, glass);
+  front.rotation.z = Math.atan2(0.65, 0.78);
+  pane(h - 1.95, h - 1.35, 1.2, 1.82, glass);
+  for (const sz of [-1, 1]) {
+    for (const x of [h - 1.22, h - 2.02, -h + 1.35]) for (const [a, b] of [[0.46, 0.98], [1.0, 1.88]]) post(body, [x, a, sz * (sideAt(shell, x, a) + 0.002)], [x, b, sz * (sideAt(shell, x, b) + 0.002)], 0.018, seam, 0.012);
+    post(body, [-h + 0.2, 1.12, sz * (sideAt(shell, 0, 1.12) + 0.01)], [h - 2.1, 1.12, sz * (sideAt(shell, 0, 1.12) + 0.01)], 0.03, trim, 0.02);
+    post(body, [-h * 0.9, 0.4, sz * (sideAt(shell, 0, 0.4) + 0.002)], [h * 0.88, 0.4, sz * (sideAt(shell, 0, 0.4) + 0.002)], 0.09, trim, 0.03);
+    box(body, 0.08, 0.24, 0.16, h - 1.12, 1.36, sz * (w + 0.1), trim);
+    box(body, 0.07, 0.17, 0.26, h - 0.02, 0.83, sz * w * 0.66, lamp);
+    box(body, 0.05, 0.34, 0.12, -h - 0.005, 1.08, sz * w * 0.86, tail);
+    // 뒷문 둘과 그 창.
+    box(body, 0.03, 0.46, W * 0.27, -h - 0.002, 1.6, sz * W * 0.17, glass);
+    box(body, 0.03, 0.09, 0.03, -h - 0.01, 1.1, sz * 0.06, trim);
+  }
+  box(body, 0.012, 1.4, 0.016, -h - 0.002, 1.15, 0, seam);
+  box(body, 0.05, 0.22, W * 0.46, h - 0.01, 0.8, 0, matte('#141514'));
+  for (const end of [-1, 1]) { box(body, 0.16, 0.19, W * 0.92, end * (h + 0.02), 0.43, 0, trim); box(body, 0.02, 0.1, 0.42, end * (h + 0.11), 0.45, 0, matte('#a8a698')); }
+  for (const x of axles) archOn(body, shell, x, r);
+  if (ambulance) {
+    // 구급차(10단계): 옆면 붉은 띠와 십자, 지붕 경광등(꺼졌다).
+    const red = matte('#8c2f26');
+    pane(-h + 0.15, h - 2.05, 1.16, 1.34, red, 0.012);
+    pane(-L * 0.23, -L * 0.23 + 0.5, 1.56, 1.7, red, 0.014);
+    pane(-L * 0.23 + 0.18, -L * 0.23 + 0.32, 1.38, 1.88, red, 0.014);
+    box(body, 0.3, 0.12, W * 0.66, h - 1.75, 2.15, 0, shiny('#7a1f1c'));
+    box(body, 0.32, 0.04, W * 0.7, h - 1.75, 2.09, 0, trim);
+    box(body, 0.7, 0.14, 0.6, -h + 1.1, 2.13, 0, matte('#a9a699'));
+  } else if (camper) {
+    // 캠핑카(10단계): 들어 올린 지붕 칸, 옆 창 줄, 접힌 차양.
+    meshOf(body, hull([[-h + 0.35, 2.03, 2.1, 2.3, w * 0.72, w * 0.74, w * 0.62], [-h + 0.5, 2.03, 2.12, 2.42, w * 0.76, w * 0.78, w * 0.66], [h - 2.1, 2.03, 2.12, 2.42, w * 0.76, w * 0.78, w * 0.66], [h - 1.7, 2.03, 2.08, 2.2, w * 0.7, w * 0.72, w * 0.6]]), matte('#5a5346'));
+    for (let i = 0; i < 3; i++) pane(-h + 0.55 + i * 0.85, -h + 1.2 + i * 0.85, 1.36, 1.76, glassMat(), 0.01);
+    const roll = cylinder(body, 0.09, 0.09, L * 0.5, -L * 0.12, 1.98, w * 0.98, matte('#8c7a58'), 8);
+    roll.rotation.z = Math.PI / 2;
+  } else {
+    // 짐차: 지붕의 짐받이와 사다리.
+    for (const z of [-0.5, 0.5]) box(body, L * 0.52, 0.05, 0.05, -L * 0.14, 2.17, z, trim);
+    for (const x of [-h + 0.5, -L * 0.14, h - 2]) box(body, 0.05, 0.09, 1.2, x, 2.12, 0, trim);
+    for (const z of [0.08, 0.42]) box(body, L * 0.48, 0.05, 0.05, -L * 0.13, 2.23, z, matte('#8f8a76'));
+    for (let i = 0; i < 6; i++) box(body, 0.04, 0.04, 0.34, -L * 0.13 + (i - 2.5) * L * 0.08, 2.23, 0.25, matte('#8f8a76'));
+  }
+}
+
+/** 노란 버스: 창 줄, 옆의 검은 띠 셋, 앞의 접이문, 지붕의 비상 탈출구. */
+function bus(body: T.Group, { L, W, h, glass, lamp, tail, axles, r }: Omit<Wreck, 'v'> & { r: number }) {
+  const w = W / 2, paint = shiny('#a48e52'), trim = matte('#262725'), inside = matte(PALETTE.interior);
+  const shell: Parameters<typeof hull>[0] = [[-h, 0.5, 1.3, 2.6, w * 0.92, w * 0.96, w * 0.84], [-h + 0.12, 0.42, 1.3, 2.75, w * 0.96, w, w * 0.88], [h - 0.3, 0.42, 1.3, 2.75, w * 0.96, w, w * 0.88], [h - 0.06, 0.44, 1.3, 2.55, w * 0.93, w * 0.97, w * 0.84], [h, 0.5, 1.2, 1.4, w * 0.88, w * 0.92, w * 0.86]];
+  meshOf(body, hull(shell, 0.06), paint);
+  const on = (x: number, y: number, sz: number, out = 0.005): [number, number, number] => [x, y, sz * (sideAt(shell, x, y) + out)];
+  for (const sz of [-1, 1]) {
+    for (const y of [0.62, 1.05, 1.38]) post(body, on(-h + 0.15, y, sz), on(h - 0.35, y, sz), 0.05, trim, 0.02);
+    const n = 8, step = (L - 2.6) / n, tilt = Math.atan2(sideAt(shell, 0, 1.56) - sideAt(shell, 0, 2.28), 0.72);
+    for (let i = 0; i < n; i++) {
+      const x = -h + 0.75 + (i + 0.5) * step, pane = box(body, step - 0.14, 0.72, 0.03, x, 1.92, sz * (sideAt(shell, x, 1.92) + 0.002), (i * 3 + (sz > 0 ? 1 : 0)) % 4 === 0 ? inside : glass);
+      pane.rotation.x = -sz * tilt;
+      box(body, step - 0.14, 0.025, 0.04, x, 1.95, sz * (sideAt(shell, x, 1.95) + 0.004), trim).rotation.x = -sz * tilt;
+    }
+    box(body, 0.06, 0.22, 0.3, h - 0.005, 0.82, sz * w * 0.7, lamp);
+    box(body, 0.06, 0.2, 0.2, -h - 0.005, 0.95, sz * w * 0.78, tail);
+    for (const end of [-1, 1]) box(body, 0.05, 0.13, 0.22, end * (h - 0.05), 2.6, sz * w * 0.6, shiny(end > 0 ? '#8a6a2a' : '#7a2a22'));
+    box(body, 0.06, 0.34, 0.2, h + 0.12, 1.75, sz * (w + 0.06), trim);
+    post(body, [h - 0.05, 1.7, sz * w * 0.92], [h + 0.1, 1.72, sz * (w + 0.02)], 0.03, trim);
+  }
+  box(body, 0.03, 0.95, W * 0.76, h - 0.02, 1.96, 0, glass).rotation.z = 0.05;
+  box(body, 0.04, 0.96, 0.05, h + 0.002, 1.96, 0, paint);
+  box(body, 0.03, 0.66, W * 0.6, -h - 0.002, 2.0, 0, inside);
+  // 앞의 접이문(오른쪽 앞바퀴 앞).
+  for (const x of [h - 0.58, h - 0.98]) box(body, 0.36, 1.7, 0.02, x, 1.32, w * 0.985, glass);
+  box(body, 0.05, 0.4, W * 0.42, h - 0.002, 0.82, 0, matte('#141514'));
+  for (const end of [-1, 1]) box(body, 0.2, 0.24, W * 0.96, end * (h + 0.02), 0.52, 0, trim);
+  for (const x of [-L * 0.24, L * 0.14]) box(body, 0.8, 0.08, 0.7, x, 2.83, 0, matte('#8a784a'));
+  for (const x of axles) archOn(body, shell, x, r);
 }
 
 /**
@@ -184,9 +216,7 @@ export function wall(g: T.Group, tx: BuildingTextures, s: Solid) {
 export function barrier(g: T.Group, tx: BuildingTextures, s: Solid) {
   const w = s.w ?? 3, d = s.d ?? 0.7, along = w >= d, len = Math.max(w, d);
   const shape = prism([[-0.32, 0], [0.32, 0], [0.12, 0.25], [0.1, 0.82], [-0.1, 0.82], [-0.12, 0.25]], len);
-  const m = meshOf(shape, mat(PALETTE.concrete, { map: tx.concrete, tile: [1.5, 1.5] }));
-  m.rotation.y = along ? Math.PI / 2 : 0;
-  g.add(m);
+  meshOf(g, shape, mat(PALETTE.concrete, { map: tx.concrete, tile: [1.5, 1.5] })).rotation.y = along ? Math.PI / 2 : 0;
   for (let k = -1; k <= 1; k += 2) {
     const stripe = box(g, along ? 0.5 : 0.24, 0.16, along ? 0.24 : 0.5, along ? k * len / 4 : 0, 0.62, along ? 0 : k * len / 4, mat('#9c4636'), false);
     stripe.castShadow = false;

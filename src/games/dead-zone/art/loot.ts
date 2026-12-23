@@ -3,6 +3,7 @@ import { INTERACT } from '../config';
 import type { LootStatus } from '../explore';
 import type { Lootable, LootKind } from '../loot';
 import type { BuildingTextures } from './buildings';
+import { parkedType, shiny } from './carBody';
 import { box, cylinder, mat, mergeStatic, PALETTE } from './kit';
 
 /**
@@ -154,9 +155,15 @@ function build(kind: LootKind, W: number, D: number, tx: BuildingTextures, locke
     }
     case 'trunk': {
       // 트렁크 뚜껑을 들어 올리고 속을 보인다(차체는 차가 그린다).
-      const paint = mat(PALETTE.car[paintIndex % PALETTE.car.length], { roughness: 0.6, metalness: 0.25 });
-      box(open, W > D ? W * 0.85 : D * 0.85, 0.02, 0.7, 0, 0.93, -0.75, dark(), false);
-      hinged(open, [0, 0.98, -1.15], [-1.05, 0, 0], (W > D ? W : D) * 0.85, 0.05, 0.85, [0, 0, 0.42], paint);
+      const paint = shiny(PALETTE.car[paintIndex % PALETTE.car.length]), span = Math.max(W, D) * 0.85;
+      if (parkedType(paintIndex) === 'suv') {
+        // SUV: 지붕 끝에서 위로 젖히는 뒷문.
+        box(open, span * 0.92, 0.98, 0.02, 0, 1.18, -0.33, dark(), false).rotation.x = -0.2;
+        hinged(open, [0, 1.74, -0.48], [-0.2, 0, 0], span, 0.05, 1.15, [0, 0, 0.57], paint);
+      } else {
+        box(open, span, 0.02, 0.5, 0, 0.96, -0.6, dark(), false);
+        hinged(open, [0, 1.0, -0.88], [-1.05, 0, 0], span, 0.05, 0.62, [0, 0, 0.31], paint);
+      }
       return { closed, open, top: 1.2 };
     }
     case 'vanDoors': {

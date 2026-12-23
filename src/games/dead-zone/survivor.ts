@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bindFigure, FigureBuilder, makeBones, repaint, type Brush, type Figure, type Joint } from './art/figure';
 import { FOOT_SINK, lowestAbove } from './art/lowest';
 import { hitLean, knockDir, pushLocal, recoil, smooth01, swingPhase } from './art/motion';
 import { COMBAT, PLAYER } from './config';
@@ -10,26 +10,25 @@ import type { Weapon, WeaponId } from './weapons';
 type MeleeStyle = Weapon['style'];
 
 /**
- * 임시 생존자 모델(키 약 1.78m, 화면에서는 1.12배로 키워 그린다). 기본 도형으로 만들었지만
- * 쿼터뷰에서 머리·상체·다리가 따로 읽히도록 마디마다 폭과 색을 달리했다.
- * - 바랜 데님 재킷(누런 잔디·흙과 반대색), 앞섶 사이로 밝은 셔츠, 붉은 스카프(멀리서도 플레이어 표시)
- * - 덮개·옆주머니가 달린 큰 배낭과 침낭, 어깨끈과 가슴끈, 물통, 탄띠와 주머니, 무릎 보호대, 장갑, 든 무기
- * - 접어 올린 비니 단, 재킷 깃과 앞자락, 스카프 앞 매듭, 눈썹(12단계 다듬기)
+ * 생존자 모델(키 약 1.78m, 화면에서는 1.12배로 키워 그린다). 23단계에 상자 대신 단면을 이은 몸(art/figure.ts)으로 새로 지었다.
+ * - 바랜 데님 재킷(누런 잔디·흙과 반대색), 앞섶 사이로 밝은 셔츠, 붉은 스카프(멀리서도 플레이어 표시), 비니
+ * - 입은 것이 보인다: 가죽 재킷·화학 보호복은 옷 색이 바뀌고, 방탄조끼·군용 방탄복은 덧입고, 투구를 쓰고, 멘 배낭이
+ *   클수록 등이 커진다(배낭이 없으면 허리의 작은 가방)
  *
- * 그리는 비용(12단계 다듬기): 마디(몸, 허벅지·정강이 둘, 윗팔·팔뚝 둘)마다 도형을 꼭짓점 색으로 칠해
- * 하나로 합친다(좀비와 같은 방식). 몸은 메시 9개 + 든 무기, 재질은 몸 하나 + 무기. 가죽 재킷으로 갈아입으면
- * 재킷 꼭짓점의 색만 바꿔 칠한다.
+ * 그리는 비용: 몸 전체가 뼈로 움직이는 메시 하나, 든 무기·배낭·조끼·투구가 저마다 메시 하나(입은 것만 보인다). 재질은 둘
+ * (옷감, 금속)이고 색은 꼭짓점에 칠한다.
  * 나중에 GLB 모델로 바꿀 때는 makeSurvivor·poseSurvivor만 바꾸면 된다(규격은 docs/dead-zone-character-assets.md).
  */
 export interface Survivor {
   root: T.Group;
-  body: T.Group;
+  body: T.Object3D;
+  head: T.Object3D;
   /** 엉덩이에 매단 허벅지와, 그 무릎에 매단 정강이. */
-  legs: [T.Group, T.Group];
-  shins: [T.Group, T.Group];
+  legs: [T.Object3D, T.Object3D];
+  shins: [T.Object3D, T.Object3D];
   /** 어깨에 매단 윗팔과, 그 팔꿈치에 매단 팔뚝(든 것은 오른쪽 팔뚝을 따라간다). */
-  arms: [T.Group, T.Group];
-  fore: [T.Group, T.Group];
+  arms: [T.Object3D, T.Object3D];
+  fore: [T.Object3D, T.Object3D];
   /** 걸음 흔들림의 세기(0~1). 멈추면 서서히 0이 된다. */
   swing: number;
   /** 달리는 정도(0~1). 걷기와 달리기 자세 사이를 부드럽게 오간다. */
@@ -49,7 +48,12 @@ export interface Survivor {
   /** 맞은 반동: 지난 시간, 밀린 방향, 지난 프레임의 맞은 표시·속도(갑자기 바뀐 것으로 맞은 순간과 방향을 안다). */
   hit: { since: number; dir: number; hurt: number; vx: number; vz: number };
   /** 손에 든 무기 모양. 맨주먹이면 모두 숨긴다. grip = 근접 무기를 쥔 손목(무기 각도). */
-  gear: { held: Record<HeldId, T.Group>; jacket: ColorRange[]; pump: T.Object3D; grip: T.Group; head: Record<HeadId, T.Group>; optic: Record<OpticId, T.Group> };
+  gear: {
+    held: Record<HeldId, T.Group>; optic: Record<OpticId, T.Group>; pump: T.Object3D; grip: T.Group;
+    head: Record<HeadId, T.Mesh>; vest: Record<VestId, T.Mesh>; pack: Record<PackId, T.Mesh>;
+    /** 몸 모양(갈아입을 때 옷 색을 다시 칠한다). */
+    figure: Figure;
+  };
   /** 무기가 닿는 끝(테스트와 검수가 판정 순간에 어디 있는지 본다). */
   reach: Record<'crowbar' | 'bat' | 'knife' | 'fists', T.Object3D>;
   /** 지금 든 것(그림 동작을 고른다). */
@@ -58,14 +62,17 @@ export interface Survivor {
   aim: number;
 }
 
-/** 합친 모양 안에서 한 가지 색으로 칠한 꼭짓점 구간(갈아입을 때 다시 칠한다). */
-interface ColorRange { attr: T.BufferAttribute; start: number; count: number; denim: T.Color; leather: T.Color }
-
 /** 손에 들고 보이는 것: 근접 무기(맨주먹 빼고)와 총. */
 export type HeldId = Exclude<WeaponId, 'fists'> | GunId;
 
 /** 쓴 투구(21단계, 아이템 ID와 같다). */
 export type HeadId = 'bikeHelmet' | 'policeHelmet' | 'combatHelmet';
+/** 재킷 위에 덧입는 방어구(23단계). 가죽 재킷·화학 보호복은 덧입지 않고 옷 색을 바꾼다(SUITS). */
+export type VestId = 'policeVest' | 'combatVest';
+/** 등에 멘 것(23단계). none = 배낭이 없을 때의 작은 가방. */
+export type PackId = 'none' | 'schoolBag' | 'hikingPack' | 'militaryPack';
+/** 입은 것(아이템 ID). 없으면 비운다. */
+export interface Outfit { armor?: string | null; head?: string | null; pack?: string | null; optic?: OpticId }
 
 /**
  * 총을 든 모습(8단계): 어느 총인지, 쏜 직후 젖혀진 정도(kick 1 → 0), 재장전 진행(0~1, 안 하면 -1),
@@ -78,21 +85,21 @@ const GUN_IDS: readonly string[] = ['pistol', 'shotgun', 'rifle', 'smg', 'hunter
 /** 쏠 때 팔이 튀는 정도(그림). */
 const KICK: Record<GunId, number> = { pistol: 0.7, shotgun: 1, rifle: 0.55, smg: 0.35, hunter: 0.95, marksman: 0.75 };
 
-/** 장비를 겉모습에 반영한다: 든 무기(근접 무기·총, 없으면 맨주먹)와 겉옷(가죽 재킷이면 갈색), 투구와 총에 단 조준경(21단계). */
-export function dressSurvivor(s: Survivor, held: HeldId | 'fists', armored: boolean, head: string | null = null, optic?: OpticId) {
-  for (const [id, g] of Object.entries(s.gear.held)) g.visible = id === held;
-  for (const [id, g] of Object.entries(s.gear.head)) g.visible = id === head;
+/** 장비를 겉모습에 반영한다: 든 무기(근접 무기·총, 없으면 맨주먹), 겉옷·조끼, 투구, 배낭, 총에 단 조준경. */
+export function dressSurvivor(s: Survivor, held: HeldId | 'fists', wear: Outfit = {}) {
+  const show = (set: Record<string, T.Object3D>, on: string | null | undefined) => { for (const [id, g] of Object.entries(set)) g.visible = id === on; };
+  show(s.gear.held, held);
+  show(s.gear.head, wear.head);
+  show(s.gear.vest, wear.armor);
+  show(s.gear.pack, wear.pack && wear.pack in s.gear.pack ? wear.pack : 'none');
   for (const [id, g] of Object.entries(s.gear.optic)) {
-    g.visible = id === optic && GUN_IDS.includes(held);
+    g.visible = id === wear.optic && GUN_IDS.includes(held);
     // 권총은 몸 가운데, 긴 총은 조금 왼쪽에 들려 있다.
     if (held === 'pistol') g.position.set(0, -0.68, 0.085); else g.position.set(-0.06, -0.58, held === 'hunter' ? 0.1 : 0.095);
   }
   s.holding = held;
-  for (const r of s.gear.jacket) {
-    const c = armored ? r.leather : r.denim;
-    for (let i = r.start; i < r.start + r.count; i++) r.attr.setXYZ(i, c.r, c.g, c.b);
-    r.attr.needsUpdate = true;
-  }
+  const suit = SUITS[wear.armor ?? ''] ?? {};
+  repaint(s.gear.figure, paint => (paint in SUIT_PAINTS ? suit[paint as Paint] ?? PALETTE[paint as Paint] : null));
 }
 
 /** 총구가 몸 가운데에서 앞으로 얼마나 나가 있는가(m, 화면 배율 포함). 총구 불꽃·탄피·탄도가 여기서 나온다. */
@@ -108,75 +115,51 @@ export const MUZZLE: Record<GunId, { ahead: number; side: number; height: number
 /** 화면에서 알아보기 좋게 실제보다 조금 크게 그린다(충돌 반지름은 그대로). */
 export const SURVIVOR_SCALE = 1.12;
 
-/** 몸 색. jacket·jacketDark는 가죽 재킷을 입으면 LEATHER로 바뀐다. */
+/** 칠 색. SUIT_PAINTS의 칠은 입은 옷에 따라 SUITS로 바뀐다. */
 const PALETTE = {
-  jacket: '#4a6274', jacketDark: '#3a4f5e', shirt: '#c2b593', pants: '#4a4a3c', pads: '#2f302b',
-  boots: '#33281f', skin: '#b78f70', glove: '#2b2622', beanie: '#2d2f2c', beanieFold: '#43463f',
+  jacket: '#4a6274', jacketDark: '#3a4f5e', shirt: '#c2b593', pants: '#4a4a3c', pantsDark: '#3d3d32', pads: '#2f302b',
+  boots: '#3f3024', sole: '#211b16', hair: '#33291f', skin: '#b78f70', glove: '#2b2622', beanie: '#2d2f2c', beanieFold: '#43463f',
   pack: '#6f5d40', packDark: '#57492f', strap: '#2d2a24', roll: '#4f5b48', scarf: '#9a3426', scarfDark: '#7a2a1f',
   beard: '#3a302a', brow: '#2b231e', buckle: '#77786f', bottle: '#56655b', torch: '#3a3c39',
-  steel: '#7b8285', tape: '#2a2724',
+  school: '#4a3f63', schoolDark: '#383049',
+  steel: '#7b8285', tape: '#2a2724', alu: '#a7abab', nail: '#5d5f5c', blade: '#b9c0c2', haft: '#7a5a3a',
   gunMetal: '#2a2c2b', gunDark: '#1b1c1c', gunWood: '#6a4630', gunOlive: '#3e4433', lens: '#a8432f', glass: '#6f8f9c',
   bikeShell: '#7a2f28', visor: '#20262a', riotShell: '#27303d', riotTrim: '#1b212a', milShell: '#525a3d', milTrim: '#3f4530',
 } as const;
 type Paint = keyof typeof PALETTE;
-const LEATHER: Partial<Record<Paint, string>> = { jacket: '#4b3527', jacketDark: '#3a291e' };
+/** 옷을 통째로 바꿔 입는 방어구의 색(아이템 ID별). */
+const SUITS: Record<string, Partial<Record<Paint, string>>> = {
+  jacket: { jacket: '#4b3527', jacketDark: '#3a291e' },
+  hazmatSuit: { jacket: '#94843a', jacketDark: '#746830', shirt: '#94843a', pants: '#877936', pantsDark: '#746830' },
+};
+const SUIT_PAINTS = { jacket: 1, jacketDark: 1, shirt: 1, pants: 1, pantsDark: 1 };
 
-const m = (color: string, roughness = 0.85, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
-const cube = (w: number, h: number, d: number) => new T.BoxGeometry(w, h, d);
+/** 팔꿈치(어깨에서 아래로)와 무릎(엉덩이에서 아래로)까지의 길이. */
+const ELBOW = 0.3, KNEE = 0.44;
+/** 손(쥐는 자리): 어깨 기준. */
+const HAND_Y = -0.6;
 
-/**
- * 마디마다 도형을 모았다가 꼭짓점 색으로 칠해 하나로 합친다. add의 좌표·회전은 그 마디 기준이고, 모양에
- * 구워 넣는다(나중에 따로 돌릴 수 없다). 재킷 색 구간은 갈아입을 때 다시 칠하려고 기억한다.
- */
-class Rig {
-  private readonly bins = new Map<T.Object3D, { geo: T.BufferGeometry; paint: Paint }[]>();
-  private readonly mat = new T.Matrix4();
-  private readonly q = new T.Quaternion();
-  readonly ranges: ColorRange[] = [];
+/** 뼈 자리(발바닥 가운데 기준). 짝은 왼쪽(−x), 오른쪽(+x) 순서다. */
+const BONE = { body: 0, head: 1, arm: [2, 3], fore: [4, 5], leg: [6, 7], shin: [8, 9] } as const;
+const JOINTS: Joint[] = [
+  { parent: -1, x: 0, y: 0, z: 0 }, { parent: 0, x: 0, y: 1.6, z: 0 },
+  { parent: 0, x: -0.33, y: 1.47, z: 0 }, { parent: 0, x: 0.33, y: 1.47, z: 0 },
+  { parent: 2, x: -0.33, y: 1.47 - ELBOW, z: 0 }, { parent: 3, x: 0.33, y: 1.47 - ELBOW, z: 0 },
+  { parent: 0, x: -0.12, y: 0.9, z: 0 }, { parent: 0, x: 0.12, y: 0.9, z: 0 },
+  { parent: 6, x: -0.12, y: 0.9 - KNEE, z: 0 }, { parent: 7, x: 0.12, y: 0.9 - KNEE, z: 0 },
+];
+const colorOf = (paint: string) => PALETTE[paint as Paint];
 
-  add(group: T.Object3D, geometry: T.BufferGeometry, paint: Paint, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
-    if (g !== geometry) geometry.dispose();
-    this.q.setFromEuler(new T.Euler(rx, ry, rz));
-    g.applyMatrix4(this.mat.compose(new T.Vector3(x, y, z), this.q, new T.Vector3(sx, sy, sz)));
-    g.deleteAttribute('uv');
-    let list = this.bins.get(group);
-    if (!list) { list = []; this.bins.set(group, list); }
-    list.push({ geo: g, paint });
-  }
-
-  /** 모아 둔 마디마다 메시 하나를 만들어 붙인다. */
-  build(material: T.Material) {
-    for (const [group, list] of this.bins) {
-      const geos = list.map(({ geo, paint }) => {
-        const c = new T.Color(PALETTE[paint]);
-        const n = geo.attributes.position.count, colors = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
-        geo.setAttribute('color', new T.BufferAttribute(colors, 3));
-        return geo;
-      });
-      const merged = mergeGeometries(geos, false)!;
-      const attr = merged.attributes.color as T.BufferAttribute;
-      let start = 0;
-      list.forEach(({ geo, paint }) => {
-        const count = geo.attributes.position.count, leather = LEATHER[paint];
-        if (leather) this.ranges.push({ attr, start, count, denim: new T.Color(PALETTE[paint]), leather: new T.Color(leather) });
-        start += count;
-      });
-      geos.forEach(g => g.dispose());
-      const mesh = new T.Mesh(merged, material);
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-    this.bins.clear();
-  }
-}
-
-function part(parent: T.Object3D, geometry: T.BufferGeometry, material: T.Material, x: number, y: number, z: number) {
-  const mesh = new T.Mesh(geometry, material);
-  mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh);
+/** 몸에 붙지 않는 장비 하나: 붓으로 그린 도형을 메시 하나로 합쳐 parent에 매단다. */
+function piece(parent: T.Object3D, material: T.Material, draw: (b: Brush) => void): T.Mesh {
+  const f = new FigureBuilder([{ parent: -1, x: 0, y: 0, z: 0 }], colorOf);
+  draw(f.at(0));
+  const mesh = new T.Mesh(f.build(false).geometry, material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
   return mesh;
 }
+const tube = (top: number, bottom: number, length: number, sides = 8) => new T.CylinderGeometry(top, bottom, length, sides);
 
 /** 발밑의 부드러운 그림자(가운데가 진한 원). 실제 그림자가 건물 그늘에 묻혀도 발 위치가 보인다. */
 function blobTexture() {
@@ -188,112 +171,210 @@ function blobTexture() {
   return new T.CanvasTexture(c);
 }
 
-/** 팔꿈치(어깨에서 아래로)와 무릎(엉덩이에서 아래로)까지의 길이. */
-const ELBOW = 0.3, KNEE = 0.44;
-/** 손(쥐는 자리): 어깨 기준. */
-const HAND_Y = -0.6;
+/** 몸: 바지·부츠, 재킷, 얼굴과 비니, 스카프, 팔. 재킷·바지 구간은 갈아입을 때 다시 칠한다. */
+function bodyFigure() {
+  const f = new FigureBuilder(JOINTS, colorOf), B = f.at(BONE.body), H = f.at(BONE.head);
+  for (const i of [0, 1] as const) {
+    const side = i ? 1 : -1, L = f.at(BONE.leg[i], BONE.shin[i]);
+    // 다리: 허벅지에서 부츠 목까지 이어진 바지. 바깥 주머니, 무릎 보호대, 끈 묶은 부츠와 두꺼운 밑창.
+    L.loft('pants', [[0.06, 0.17, 0.2], [-0.1, 0.19, 0.22], [-0.34, 0.158, 0.185], [-KNEE, 0.15, 0.178, 0, 0.006, 0.5], [-0.56, 0.148, 0.18, 0, -0.012, 1], [-0.7, 0.15, 0.17, 0, -0.004, 1], [-0.725, 0.12, 0.14, 0, 0, 1]], 'none');
+    L.loft('pantsDark', [[-0.13, 0.05, 0.13, side * 0.1, 0], [-0.17, 0.065, 0.15, side * 0.1, 0], [-0.32, 0.055, 0.14, side * 0.09, 0]]);
+    L.loft('pads', [[-0.35, 0.11, 0.05, 0, 0.085, 1], [-0.43, 0.14, 0.075, 0, 0.088, 1], [-0.51, 0.1, 0.05, 0, 0.076, 1]]);
+    L.loft('boots', [[-0.68, 0.135, 0.155, 0, -0.002, 1], [-0.74, 0.142, 0.165, 0, 0, 1], [-0.81, 0.135, 0.19, 0, 0.012, 1], [-0.86, 0.15, 0.27, 0, 0.045, 1], [-0.885, 0.156, 0.285, 0, 0.05, 1]], 'top');
+    L.loft('sole', [[-0.88, 0.165, 0.3, 0, 0.05, 1], [-0.91, 0.16, 0.295, 0, 0.05, 1]], 'bottom');
+    L.box('strap', 0.145, 0.018, 0.02, 0, -0.75, 0.083, 0, 0, 0, 1);
+    // 팔: 둥근 어깨에서 걷어 올린 소매까지 재킷, 그 아래 맨 팔뚝과 장갑.
+    const A = f.at(BONE.arm[i], BONE.fore[i]);
+    A.loft(['jacket', 'jacket', 'jacket', 'jacket', 'jacket', 'jacketDark', 'jacketDark'], [[0.085, 0.1, 0.12, -side * 0.02], [0.045, 0.168, 0.19], [-0.08, 0.16, 0.18], [-ELBOW + 0.05, 0.135, 0.155], [-ELBOW, 0.132, 0.15, 0, 0, 0.5], [-0.37, 0.136, 0.155, 0, 0.004, 1], [-0.375, 0.148, 0.166, 0, 0.004, 1], [-0.43, 0.145, 0.162, 0, 0.006, 1]]);
+    A.loft(['skin', 'glove', 'glove', 'glove', 'glove'], [[-0.42, 0.108, 0.12, 0, 0.006, 1], [-0.505, 0.09, 0.1, 0, 0.01, 1], [-0.5, 0.108, 0.116, 0, 0.01, 1], [-0.565, 0.1, 0.108, 0, 0.012, 1], [-0.62, 0.108, 0.1, 0, 0.018, 1], [-0.685, 0.09, 0.075, 0, 0.028, 1]], 'bottom');
+    A.box('glove', 0.034, 0.075, 0.036, -side * 0.055, -0.6, 0.05, -0.3, 0, side * 0.25, 1);
+  }
+  // 허리: 바지, 탄띠와 버클, 작은 주머니 둘.
+  B.loft('pants', [[0.8, 0.28, 0.21], [0.87, 0.415, 0.265], [1.02, 0.42, 0.27]], 'bottom');
+  B.loft('strap', [[0.965, 0.44, 0.295], [1.025, 0.44, 0.295]], 'none').box('buckle', 0.055, 0.045, 0.014, 0, 0.995, 0.15);
+  for (const x of [-0.165, 0.165]) B.loft('packDark', [[0.89, 0.085, 0.06, x, 0.135], [0.98, 0.1, 0.075, x, 0.14], [1.005, 0.1, 0.075, x, 0.14]]);
+  // 재킷: 밑단에서 잘록해졌다가 가슴·어깨로 넓어진다. 앞섶 사이로 셔츠, 세운 깃, 가슴 주머니, 등의 이음선.
+  B.loft(['jacketDark', 'jacket', 'jacket', 'jacket', 'jacket', 'jacket'], [[1.0, 0.465, 0.31], [1.045, 0.46, 0.305], [1.16, 0.45, 0.295], [1.34, 0.52, 0.325, 0, 0.004], [1.46, 0.54, 0.31, 0, -0.004], [1.54, 0.42, 0.26, 0, -0.01], [1.59, 0.26, 0.2, 0, -0.005]]);
+  B.loft('shirt', [[1.0, 0.1, 0.04, 0, 0.145], [1.18, 0.1, 0.04, 0, 0.142], [1.36, 0.12, 0.04, 0, 0.156], [1.5, 0.14, 0.05, 0, 0.125]]);
+  for (const x of [-0.075, 0.075]) B.loft('jacketDark', [[1.0, 0.045, 0.03, x, 0.155], [1.18, 0.045, 0.03, x, 0.152], [1.36, 0.05, 0.03, x * 1.12, 0.166], [1.49, 0.06, 0.04, x * 1.25, 0.14]]);
+  for (const x of [-0.165, 0.165]) B.box('jacketDark', 0.1, 0.025, 0.014, x, 1.385, 0.166, -0.05);
+  B.loft('jacketDark', [[1.53, 0.4, 0.27, 0, -0.03], [1.63, 0.31, 0.22, 0, -0.045]], 'none');
+  // 스카프: 목을 두른 천과 앞 매듭, 늘어진 두 끝, 등 뒤로 넘긴 자락(멀리서도 플레이어 표시).
+  B.loft('scarf', [[1.52, 0.27, 0.24, 0, 0.02], [1.57, 0.31, 0.29, 0, 0.012], [1.625, 0.27, 0.26, 0, 0.012], [1.645, 0.2, 0.2, 0, 0.01]]);
+  B.loft('scarf', [[1.5, 0.08, 0.05, 0.045, 0.155], [1.54, 0.105, 0.07, 0.045, 0.16], [1.58, 0.08, 0.05, 0.045, 0.15]]);
+  B.box('scarfDark', 0.062, 0.18, 0.02, 0.075, 1.43, 0.182, 0.06, 0, 0.16).box('scarf', 0.055, 0.14, 0.02, 0.018, 1.445, 0.186, 0.08, 0, -0.2);
+  B.box('scarf', 0.12, 0.05, 0.05, -0.05, 1.6, -0.13, 0.4);
+  // 머리: 목, 광대에서 턱으로 좁아지는 얼굴, 귀, 코, 눈과 눈썹, 짧은 수염.
+  H.loft('skin', [[-0.02, 0.12, 0.13, 0, -0.01], [0.09, 0.115, 0.125, 0, -0.008]], 'none');
+  H.loft('skin', [[0.05, 0.1, 0.13, 0, 0.028], [0.085, 0.17, 0.2, 0, 0.018], [0.14, 0.215, 0.25, 0, 0.006], [0.2, 0.232, 0.262, 0, 0], [0.25, 0.22, 0.25, 0, -0.004]]);
+  H.loft('beard', [[0.04, 0.09, 0.09, 0, 0.055], [0.07, 0.165, 0.15, 0, 0.052], [0.115, 0.195, 0.15, 0, 0.048], [0.14, 0.2, 0.11, 0, 0.03]]);
+  H.box('skin', 0.034, 0.055, 0.04, 0, 0.152, 0.135, -0.25).box('scarfDark', 0.06, 0.012, 0.01, 0, 0.108, 0.124);
+  for (const x of [-0.05, 0.05]) H.box('brow', 0.03, 0.02, 0.012, x, 0.17, 0.125).box('brow', 0.06, 0.016, 0.022, x, 0.193, 0.13, 0, 0, x > 0 ? -0.12 : 0.12);
+  for (const x of [-0.118, 0.118]) H.box('skin', 0.022, 0.055, 0.04, x, 0.15, -0.008);
+  // 비니: 뒤통수까지 덮고, 접어 올린 단이 도톰하다.
+  H.loft(['hair', 'beanie'], [[0.1, 0.19, 0.12, 0, -0.07], [0.16, 0.235, 0.16, 0, -0.056], [0.2, 0.24, 0.17, 0, -0.052]], 'bottom');
+  H.loft('beanieFold', [[0.182, 0.27, 0.295, 0, -0.004], [0.192, 0.288, 0.315, 0, -0.004], [0.24, 0.284, 0.31, 0, -0.006]]);
+  H.loft('beanie', [[0.235, 0.268, 0.292, 0, -0.008], [0.285, 0.242, 0.265, 0, -0.012], [0.32, 0.17, 0.19, 0, -0.016], [0.333, 0.08, 0.09, 0, -0.018]], 'top');
+  return f.build();
+}
+
+/** 투구(21단계): 비니를 덮는 껍데기. 좌표는 머리 뼈 기준. */
+function helmets(parent: T.Object3D, material: T.Material): Record<HeadId, T.Mesh> {
+  const shell = (b: Brush, paint: string, low: number, w = 1) => b.loft(paint, [[low, 0.33 * w, 0.36 * w, 0, -0.012], [0.16, 0.37 * w, 0.41 * w, 0, -0.012], [0.26, 0.365 * w, 0.4 * w, 0, -0.014], [0.34, 0.29 * w, 0.325 * w, 0, -0.018], [0.385, 0.16 * w, 0.18 * w, 0, -0.022]]);
+  return {
+    // 오토바이: 턱까지 감싼 둥근 껍데기, 넓은 눈창, 옆의 흰 줄.
+    bikeHelmet: piece(parent, material, b => {
+      shell(b, 'bikeShell', 0.02, 0.95).loft('visor', [[0.13, 0.31, 0.06, 0, 0.172], [0.17, 0.33, 0.07, 0, 0.176], [0.24, 0.31, 0.06, 0, 0.17]]);
+      b.loft('bikeShell', [[0.02, 0.19, 0.09, 0, 0.15], [0.08, 0.23, 0.1, 0, 0.165], [0.12, 0.22, 0.08, 0, 0.165]]).box('riotTrim', 0.1, 0.02, 0.02, 0, 0.07, 0.212);
+      b.box('shirt', 0.05, 0.012, 0.13, 0, 0.384, -0.022);
+    }),
+    // 진압: 짙은 남색 껍데기와 목 가리개, 위로 올린 투명 얼굴 가리개.
+    policeHelmet: piece(parent, material, b => {
+      shell(b, 'riotShell', 0.1).loft('riotTrim', [[0.0, 0.3, 0.1, 0, -0.14], [0.11, 0.35, 0.13, 0, -0.14]]);
+      b.loft('glass', [[0.25, 0.35, 0.07, 0, 0.19], [0.38, 0.33, 0.05, 0, 0.235], [0.42, 0.26, 0.03, 0, 0.235]]).box('riotTrim', 0.39, 0.04, 0.06, 0, 0.25, 0.17);
+      b.box('shirt', 0.16, 0.05, 0.012, 0, 0.29, -0.215, 0.12);
+    }),
+    // 군용: 옆이 귀를 덮는 위장 껍데기, 앞챙, 고글 끈.
+    combatHelmet: piece(parent, material, b => {
+      b.loft(['milShell', 'milTrim', 'milShell', 'milShell', 'milShell'], [[0.17, 0.37, 0.4, 0, -0.012], [0.2, 0.375, 0.41, 0, -0.012], [0.235, 0.372, 0.405, 0, -0.012], [0.29, 0.35, 0.385, 0, -0.014], [0.35, 0.26, 0.29, 0, -0.018], [0.38, 0.14, 0.16, 0, -0.02]]);
+      for (const x of [-0.165, 0.165]) b.loft('milShell', [[0.07, 0.03, 0.12, x, -0.03], [0.19, 0.045, 0.2, x, -0.02]], 'bottom');
+      b.box('milTrim', 0.26, 0.02, 0.07, 0, 0.19, 0.2, 0.15).box('gunDark', 0.05, 0.05, 0.02, 0, 0.27, 0.188, -0.25);
+      b.box('strap', 0.016, 0.13, 0.02, -0.125, 0.08, 0.05, 0.3).box('strap', 0.016, 0.13, 0.02, 0.125, 0.08, 0.05, 0.3);
+    }),
+  };
+}
+
+/** 겉에 덧입는 조끼(23단계). 재킷 위에 걸친다. */
+function vests(parent: T.Object3D, material: T.Material): Record<VestId, T.Mesh> {
+  const base = (b: Brush, main: string, dark: string, fat: number) => {
+    b.loft([dark, main, main, main], [[1.05, 0.48 * fat, 0.345 * fat], [1.1, 0.485 * fat, 0.35 * fat], [1.34, 0.545 * fat, 0.375 * fat, 0, 0.004], [1.44, 0.5 * fat, 0.36 * fat], [1.5, 0.42 * fat, 0.32 * fat, 0, -0.004]]);
+    for (const x of [-0.15, 0.15]) b.box(dark, 0.075, 0.045, 0.3, x, 1.525, -0.005, 0, 0, x > 0 ? -0.3 : 0.3);
+    return b;
+  };
+  return {
+    // 경찰 방탄조끼: 남색, 가슴의 밝은 띠, 무전기.
+    policeVest: piece(parent, material, b => {
+      base(b, 'riotShell', 'riotTrim', 1);
+      b.box('shirt', 0.2, 0.055, 0.012, 0, 1.4, 0.186, -0.12).box('shirt', 0.28, 0.07, 0.012, 0, 1.36, -0.188, 0.05);
+      b.box('gunDark', 0.05, 0.11, 0.035, -0.16, 1.32, 0.195).box('gunDark', 0.012, 0.09, 0.012, -0.175, 1.42, 0.185);
+      for (const x of [-0.05, 0.08, 0.18]) b.box('riotTrim', 0.1, 0.1, 0.045, x, 1.15, 0.19);
+    }),
+    // 군용 방탄복: 올리브, 앞뒤 판이 두껍고 탄창 주머니 셋.
+    combatVest: piece(parent, material, b => {
+      base(b, 'milShell', 'milTrim', 1.05);
+      b.loft('milTrim', [[1.2, 0.3, 0.05, 0, 0.2], [1.24, 0.34, 0.06, 0, 0.202], [1.42, 0.3, 0.05, 0, 0.19]]).loft('milTrim', [[1.12, 0.34, 0.06, 0, -0.19], [1.42, 0.32, 0.06, 0, -0.18]]);
+      for (const x of [-0.13, 0, 0.13]) b.loft('pack', [[1.08, 0.105, 0.06, x, 0.205], [1.2, 0.11, 0.07, x, 0.215], [1.22, 0.1, 0.05, x, 0.21]]);
+      for (const x of [-0.27, 0.27]) b.box('milTrim', 0.05, 0.13, 0.16, x, 1.15, 0);
+    }),
+  };
+}
+
+/** 등에 멘 것(23단계): 배낭이 없으면 허리의 작은 가방, 책가방, 등산 배낭, 군용 배낭. 클수록 실루엣도 크다. */
+function packs(parent: T.Object3D, material: T.Material): Record<PackId, T.Mesh> {
+  const straps = (b: Brush, paint: string) => { for (const x of [-0.16, 0.16]) b.box(paint, 0.05, 0.36, 0.022, x, 1.33, 0.178, -0.03).box(paint, 0.05, 0.03, 0.36, x, 1.515, -0.01, 0.05, 0, x > 0 ? -0.3 : 0.3); return b; };
+  const roll = (b: Brush, paint: string, r: number, w: number, y: number, z: number) => { b.add(paint, tube(r, r, w), 0, y, z, 0, 0, Math.PI / 2); for (const x of [-0.17, 0.17]) b.add('strap', tube(r * 1.06, r * 1.06, 0.035), x, y, z, 0, 0, Math.PI / 2); };
+  return {
+    none: piece(parent, material, b => {
+      b.loft('packDark', [[0.86, 0.13, 0.24, -0.265, -0.04, 0, 0.2], [0.9, 0.15, 0.27, -0.27, -0.04, 0, 0.2], [1.04, 0.14, 0.26, -0.265, -0.04, 0, 0.2]]).loft('pack', [[0.97, 0.16, 0.28, -0.27, -0.04, 0, 0.2], [1.055, 0.15, 0.27, -0.265, -0.04, 0, 0.2]]);
+      b.box('strap', 0.045, 0.56, 0.02, -0.015, 1.255, 0.174, -0.03, 0, -0.72).box('strap', 0.045, 0.58, 0.02, -0.015, 1.255, -0.168, 0.02, 0, -0.72);
+    }),
+    schoolBag: piece(parent, material, b => {
+      straps(b, 'schoolDark');
+      b.loft(['schoolDark', 'school', 'school', 'school'], [[1.0, 0.33, 0.16, 0, -0.25], [1.05, 0.36, 0.2, 0, -0.26], [1.3, 0.36, 0.2, 0, -0.26], [1.45, 0.32, 0.18, 0, -0.25], [1.52, 0.2, 0.1, 0, -0.235]]);
+      b.loft('schoolDark', [[1.06, 0.26, 0.06, 0, -0.375], [1.1, 0.28, 0.08, 0, -0.375], [1.24, 0.27, 0.06, 0, -0.37]]).box('shirt', 0.24, 0.016, 0.012, 0, 1.225, -0.405).box('schoolDark', 0.09, 0.03, 0.03, 0, 1.54, -0.24);
+      b.add('bottle', tube(0.035, 0.035, 0.17), 0.2, 1.13, -0.26);
+    }),
+    hikingPack: piece(parent, material, b => {
+      straps(b, 'strap').box('strap', 0.3, 0.028, 0.02, 0, 1.38, 0.186).box('buckle', 0.04, 0.036, 0.014, 0, 1.38, 0.196);
+      b.loft(['packDark', 'pack', 'pack', 'pack'], [[0.96, 0.38, 0.2, 0, -0.27], [1.02, 0.42, 0.25, 0, -0.29], [1.3, 0.43, 0.27, 0, -0.295], [1.48, 0.4, 0.25, 0, -0.285], [1.52, 0.37, 0.22, 0, -0.28]]);
+      b.loft('packDark', [[1.45, 0.43, 0.29, 0, -0.29], [1.52, 0.42, 0.28, 0, -0.285], [1.56, 0.33, 0.2, 0, -0.28]]).loft('packDark', [[1.04, 0.28, 0.07, 0, -0.44], [1.09, 0.31, 0.1, 0, -0.44], [1.26, 0.3, 0.07, 0, -0.44]]);
+      for (const x of [-0.11, 0.11]) b.box('strap', 0.032, 0.24, 0.016, x, 1.38, -0.436);
+      for (const x of [-0.245, 0.245]) b.loft('packDark', [[1.02, 0.07, 0.15, x, -0.29], [1.07, 0.09, 0.17, x, -0.29], [1.22, 0.08, 0.15, x, -0.29]]);
+      b.add('bottle', tube(0.04, 0.04, 0.16), 0.25, 1.28, -0.3).add('strap', tube(0.026, 0.026, 0.04), 0.25, 1.38, -0.3);
+      roll(b, 'roll', 0.095, 0.5, 1.645, -0.29);
+    }),
+    militaryPack: piece(parent, material, b => {
+      straps(b, 'milTrim').box('milTrim', 0.3, 0.03, 0.02, 0, 1.3, 0.186);
+      b.loft(['milTrim', 'milShell', 'milShell', 'milShell'], [[0.9, 0.44, 0.24, 0, -0.29], [0.97, 0.49, 0.3, 0, -0.32], [1.32, 0.5, 0.33, 0, -0.33], [1.54, 0.46, 0.3, 0, -0.315], [1.6, 0.4, 0.24, 0, -0.3]]);
+      b.loft('milTrim', [[1.5, 0.5, 0.35, 0, -0.325], [1.6, 0.48, 0.33, 0, -0.32], [1.64, 0.38, 0.24, 0, -0.31]]);
+      for (const x of [-0.12, 0.12]) b.loft('milTrim', [[0.99, 0.18, 0.08, x, -0.5], [1.04, 0.21, 0.11, x, -0.5], [1.24, 0.2, 0.08, x, -0.5]]).box('strap', 0.03, 0.26, 0.016, x, 1.4, -0.5);
+      for (const x of [-0.3, 0.3]) b.loft('milShell', [[0.99, 0.1, 0.19, x, -0.32], [1.05, 0.125, 0.22, x, -0.32], [1.3, 0.11, 0.19, x, -0.32]]);
+      roll(b, 'roll', 0.11, 0.6, 1.745, -0.32);
+    }),
+  };
+}
+
+/** 손에 드는 것들. 근접 무기는 손목(grip) 기준, 총은 팔을 앞으로 들었을 때 팔을 따라(−y) 앞으로 뻗고 +z가 위다. */
+function weapons(grip: T.Object3D, legacy: T.Object3D, carry: T.Object3D, material: T.Material) {
+  const group = (parent: T.Object3D, draw: (b: Brush) => void) => { const g = new T.Group(); parent.add(g); piece(g, material, draw); g.visible = false; return g; };
+  const tip = (parent: T.Object3D, y: number, z: number) => { const o = new T.Object3D(); o.position.set(0, y, z); parent.add(o); return o; };
+  const X = -0.06, F = Math.PI / 2;
+  // 쇠지렛대: 막대는 손목 기준 앞(+z)으로 뻗는다. 끝은 갈고리 세 토막(꺾임·굽음·갈라진 끝), 반대쪽은 납작한 날.
+  const crowbar = group(grip, b => b.add('steel', tube(0.026, 0.026, 0.86, 6), 0, 0, 0.33, F).add('tape', tube(0.034, 0.034, 0.19, 6), 0, 0, 0, F)
+    .box('steel', 0.042, 0.042, 0.12, 0, -0.039, 0.806, 0.7).box('steel', 0.04, 0.04, 0.1, 0, -0.124, 0.836, 1.9).box('steel', 0.05, 0.014, 0.06, 0, -0.187, 0.794, 2.6).box('steel', 0.05, 0.012, 0.07, 0, 0.01, -0.13, -0.3));
+  // 렌치: 자루와 벌어진 턱 둘.
+  const wrench = group(legacy, b => b.box('steel', 0.04, 0.026, 0.46, 0, -0.63, 0.19, -0.25).box('tape', 0.046, 0.032, 0.14, 0, -0.67, 0.04, -0.25)
+    .box('steel', 0.12, 0.04, 0.07, 0, -0.575, 0.42, -0.25).box('steel', 0.035, 0.04, 0.08, -0.045, -0.557, 0.485, -0.25).box('steel', 0.03, 0.04, 0.06, 0.045, -0.56, 0.475, -0.25));
+  // 야구방망이: 끝으로 갈수록 굵은 알루미늄 몸통, 손잡이의 검은 테이프, 박아 넣은 못.
+  const bat = group(legacy, b => {
+    b.add('alu', tube(0.05, 0.046, 0.36, 9), 0, -0.575, 0.62, F * 0.87).add('alu', tube(0.046, 0.024, 0.34, 9), 0, -0.646, 0.28, F * 0.87).add('tape', tube(0.03, 0.03, 0.2), 0, -0.68, 0.1, F * 0.87).add('tape', tube(0.042, 0.042, 0.025), 0, -0.7, -0.005, F * 0.87);
+    for (const [x, z, r] of [[0.05, 0.56, 0.3], [-0.05, 0.62, -0.3], [0.04, 0.7, 0.4], [-0.045, 0.74, -0.2]] as const) b.box('nail', 0.075, 0.012, 0.012, x, -0.56 + (z - 0.6) * 0.18, z, 0, r).box('nail', 0.012, 0.07, 0.012, x * 0.4, -0.52 + (z - 0.6) * 0.18, z);
+  });
+  const knife = group(legacy, b => b.box('gunWood', 0.034, 0.042, 0.13, 0, -0.63, 0.055).box('gunDark', 0.04, 0.05, 0.016, 0, -0.63, 0.125).box('blade', 0.012, 0.06, 0.15, 0, -0.628, 0.205).box('blade', 0.011, 0.042, 0.06, 0, -0.62, 0.3, 0.25));
+  // 손도끼: 휜 자루 끝의 쐐기 날과 뒤통수.
+  const axe = group(legacy, b => b.add('haft', tube(0.024, 0.03, 0.54, 6), 0, -0.62, 0.25, Math.PI / 2.4).box('tape', 0.052, 0.05, 0.12, 0, -0.665, 0.07, -0.26)
+    .box('steel', 0.04, 0.1, 0.09, 0, -0.55, 0.485, -0.26).box('blade', 0.024, 0.08, 0.13, 0, -0.63, 0.5, -0.26).box('blade', 0.014, 0.03, 0.16, 0, -0.68, 0.51, -0.26));
+  const baton = group(legacy, b => b.add('gunDark', tube(0.021, 0.025, 0.62), 0, -0.62, 0.3, Math.PI / 2.4).add('tape', tube(0.03, 0.03, 0.14), 0, -0.68, 0.06, Math.PI / 2.4).add('gunDark', tube(0.018, 0.02, 0.13, 6), 0.06, -0.64, 0.13, 0, 0, F));
+  // 권총: 슬라이드와 몸체, 뒤로 젖힌 손잡이, 방아쇠울, 가늠자.
+  const pistol = group(carry, b => b.box('gunMetal', 0.044, 0.235, 0.048, 0, -0.735, 0.052).box('gunDark', 0.038, 0.18, 0.034, 0, -0.715, 0.014).box('gunDark', 0.042, 0.062, 0.125, 0, -0.632, -0.045, 0.2)
+    .box('gunDark', 0.014, 0.06, 0.012, 0, -0.695, -0.028).box('gunDark', 0.014, 0.012, 0.04, 0, -0.728, -0.01).box('steel', 0.03, 0.05, 0.012, 0.012, -0.69, 0.074).box('gunDark', 0.012, 0.014, 0.018, 0, -0.84, 0.082).box('gunDark', 0.026, 0.03, 0.026, 0, -0.848, 0.05));
+  // 산탄총: 개머리판에서 손목으로 가늘어지는 나무, 몸통, 총열과 탄창관. 펌프는 따로 움직인다(쏜 뒤 당겼다 민다).
+  const shotgun = group(carry, b => b.box('gunWood', 0.056, 0.2, 0.115, X, -0.3, -0.03, 0.1).box('tape', 0.058, 0.024, 0.12, X, -0.198, -0.04, 0.1).box('gunWood', 0.05, 0.13, 0.065, X, -0.455, -0.005, 0.25)
+    .box('gunMetal', 0.062, 0.24, 0.085, X, -0.615, 0.03).box('gunDark', 0.02, 0.09, 0.014, X, -0.56, -0.045).box('steel', 0.02, 0.1, 0.03, X + 0.024, -0.62, 0.035)
+    .add('gunDark', tube(0.022, 0.024, 0.56), X, -1.0, 0.055).add('gunDark', tube(0.018, 0.018, 0.44, 6), X, -0.95, 0.008).box('gunDark', 0.05, 0.03, 0.075, X, -1.14, 0.03).box('buckle', 0.012, 0.014, 0.018, X, -1.265, 0.085));
+  const pump = new T.Group();
+  shotgun.add(pump);
+  piece(pump, material, b => { b.box('gunWood', 0.066, 0.17, 0.066, X, -0.87, 0.006); for (const y of [-0.82, -0.87, -0.92]) b.box('gunDark', 0.07, 0.012, 0.07, X, y, 0.004); });
+  // 소총: 개머리판, 몸통, 손잡이, 앞으로 휜 탄창, 총열 덮개와 가늠쇠.
+  const rifle = group(carry, b => {
+    b.box('gunOlive', 0.052, 0.17, 0.12, X, -0.305, -0.018, 0.06).box('tape', 0.056, 0.022, 0.13, X, -0.215, -0.02).box('gunDark', 0.036, 0.14, 0.04, X, -0.44, 0.03).box('gunMetal', 0.058, 0.3, 0.082, X, -0.62, 0.03);
+    b.box('gunDark', 0.042, 0.055, 0.12, X, -0.545, -0.065, 0.3).box('gunDark', 0.038, 0.066, 0.1, X, -0.69, -0.05, -0.1).box('gunDark', 0.036, 0.062, 0.1, X, -0.713, -0.135, -0.32);
+    b.box('gunOlive', 0.064, 0.24, 0.074, X, -0.89, 0.032); for (const y of [-0.82, -0.89, -0.96]) b.box('gunDark', 0.068, 0.02, 0.03, X, y, 0.03);
+    b.add('gunDark', tube(0.015, 0.015, 0.3, 6), X, -1.16, 0.042).add('gunDark', tube(0.023, 0.023, 0.06, 6), X, -1.29, 0.042).box('gunDark', 0.016, 0.02, 0.06, X, -1.03, 0.085).box('gunDark', 0.026, 0.11, 0.026, X, -0.6, 0.085);
+  });
+  // 21단계의 총 셋. 기관단총: 접는 개머리판(두 가닥), 짧은 몸통, 곧은 탄창.
+  const smg = group(carry, b => b.box('gunDark', 0.012, 0.2, 0.018, X - 0.022, -0.4, 0.045).box('gunDark', 0.012, 0.2, 0.018, X + 0.022, -0.4, 0.045).box('gunDark', 0.056, 0.02, 0.11, X, -0.305, 0.01)
+    .box('gunMetal', 0.062, 0.29, 0.08, X, -0.62, 0.034).box('gunDark', 0.042, 0.06, 0.115, X, -0.565, -0.06, 0.22).box('gunDark', 0.036, 0.05, 0.2, X, -0.715, -0.095, 0.08).box('gunDark', 0.05, 0.07, 0.05, X, -0.79, 0.02)
+    .add('gunDark', tube(0.02, 0.02, 0.18, 6), X, -0.85, 0.042).add('gunMetal', tube(0.028, 0.028, 0.05, 6), X, -0.92, 0.042).box('gunDark', 0.02, 0.05, 0.02, X, -0.55, 0.082));
+  // 사냥총: 이음매 없이 이어진 나무 총몸, 가늘고 긴 총열, 노리쇠 손잡이.
+  const hunter = group(carry, b => b.box('gunWood', 0.054, 0.2, 0.12, X, -0.295, -0.035, 0.08).box('tape', 0.056, 0.022, 0.125, X, -0.195, -0.04, 0.08).box('gunWood', 0.046, 0.15, 0.062, X, -0.455, -0.008, 0.22)
+    .box('gunWood', 0.054, 0.42, 0.055, X, -0.73, 0.002).box('gunMetal', 0.046, 0.22, 0.05, X, -0.61, 0.045).box('gunDark', 0.018, 0.09, 0.012, X, -0.56, -0.046).add('gunDark', tube(0.014, 0.018, 0.68, 6), X, -1.06, 0.045)
+    .box('steel', 0.07, 0.02, 0.02, X + 0.05, -0.545, 0.05, 0, 0, 0.3).box('steel', 0.028, 0.028, 0.028, X + 0.088, -0.555, 0.045).box('gunDark', 0.05, 0.02, 0.06, X, -0.92, 0.02).box('gunDark', 0.012, 0.016, 0.022, X, -1.38, 0.066));
+  // 지정사수 소총: 볼 받침이 있는 개머리판, 긴 총열 덮개, 굵은 소염기, 접어 둔 두 다리.
+  const marksman = group(carry, b => {
+    b.box('gunOlive', 0.054, 0.2, 0.115, X, -0.31, -0.02).box('gunOlive', 0.04, 0.12, 0.03, X, -0.33, 0.055).box('tape', 0.058, 0.022, 0.13, X, -0.205, -0.02).box('gunDark', 0.036, 0.1, 0.05, X, -0.44, 0.02).box('gunMetal', 0.062, 0.32, 0.086, X, -0.62, 0.03);
+    b.box('gunDark', 0.042, 0.056, 0.115, X, -0.535, -0.062, 0.26).box('gunDark', 0.044, 0.09, 0.125, X, -0.69, -0.065).box('gunOlive', 0.06, 0.32, 0.07, X, -0.93, 0.032); for (const y of [-0.84, -0.93, -1.02]) b.box('gunDark', 0.064, 0.022, 0.026, X, y, 0.032);
+    b.add('gunDark', tube(0.016, 0.016, 0.3, 6), X, -1.22, 0.042).add('gunDark', tube(0.026, 0.026, 0.075, 6), X, -1.365, 0.042); for (const x of [-0.022, 0.022]) b.box('steel', 0.012, 0.2, 0.012, X + x, -1.0, -0.018);
+  });
+  // 조준경 둘(21단계): 든 총 위에 얹는다(자리는 dressSurvivor가 맞춘다).
+  const optic: Record<OpticId, T.Group> = {
+    reflex: group(carry, b => b.box('gunDark', 0.04, 0.08, 0.02, 0, 0, 0).box('gunDark', 0.05, 0.014, 0.055, 0, -0.03, 0.035).box('lens', 0.032, 0.016, 0.034, 0, -0.031, 0.036)),
+    scope4: group(carry, b => b.box('gunDark', 0.03, 0.03, 0.03, 0, 0.05, 0).box('gunDark', 0.03, 0.03, 0.03, 0, -0.07, 0).add('gunDark', tube(0.021, 0.021, 0.3), 0, 0, 0.034).add('gunDark', tube(0.024, 0.032, 0.08), 0, -0.17, 0.034).add('gunDark', tube(0.028, 0.022, 0.05), 0, 0.15, 0.034)
+      .box('gunDark', 0.026, 0.026, 0.05, 0, 0, 0.058).add('glass', tube(0.026, 0.026, 0.012), 0, -0.212, 0.034)),
+  };
+  return { held: { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle, smg, hunter, marksman } as Record<HeldId, T.Group>, optic, pump, tips: { crowbar: tip(crowbar, -0.15, 0.83), bat: tip(bat, -0.54, 0.8), knife: tip(knife, -0.63, 0.32) } };
+}
 
 export function makeSurvivor(): Survivor {
-  const root = new T.Group(), body = new T.Group();
-  root.add(body);
+  const root = new T.Group();
   root.scale.setScalar(SURVIVOR_SCALE);
-  const rig = new Rig();
-  const A = rig.add.bind(rig);
-
-  // 다리: 엉덩이에 허벅지, 무릎에 정강이를 매단다(걸을 때 무릎이 굽는다). 허벅지 바깥 주머니, 무릎 보호대, 부츠.
-  const legs = [] as unknown as [T.Group, T.Group], shins = [] as unknown as [T.Group, T.Group];
-  [-1, 1].forEach((side, i) => {
-    const leg = new T.Group(), shin = new T.Group();
-    leg.position.set(side * 0.12, 0.9, 0);
-    shin.position.set(0, -KNEE, 0);
-    leg.add(shin); body.add(leg);
-    A(leg, cube(0.18, 0.46, 0.21), 'pants', 0, -0.22, 0);
-    A(leg, cube(0.06, 0.16, 0.15), 'pads', side * 0.11, -0.24, 0.01);
-    A(shin, cube(0.16, 0.4, 0.19), 'pants', 0, -0.17, 0);
-    A(shin, cube(0.17, 0.12, 0.06), 'pads', 0, -0.03, 0.105);
-    A(shin, cube(0.19, 0.12, 0.31), 'boots', 0, -0.41, 0.04);
-    A(shin, cube(0.18, 0.08, 0.2), 'boots', 0, -0.32, 0);
-    legs[i] = leg; shins[i] = shin;
-  });
-
-  // 허리: 탄띠·버클·주머니. 재킷 앞자락이 탄띠 위로 내려온다.
-  A(body, cube(0.44, 0.16, 0.27), 'pants', 0, 0.94, 0);
-  A(body, cube(0.46, 0.06, 0.29), 'strap', 0, 1.0, 0);
-  A(body, cube(0.05, 0.04, 0.012), 'buckle', 0, 1.0, 0.148);
-  for (const x of [-0.17, 0.17]) A(body, cube(0.1, 0.12, 0.08), 'packDark', x, 0.96, 0.14);
-  // 상체: 허리보다 어깨가 넓다. 앞섶 사이로 셔츠, 앞자락(밑단), 세운 깃, 둥근 어깨.
-  A(body, cube(0.44, 0.24, 0.28), 'jacket', 0, 1.12, 0);
-  A(body, cube(0.54, 0.3, 0.32), 'jacket', 0, 1.36, 0);
-  A(body, cube(0.12, 0.42, 0.02), 'shirt', 0, 1.25, 0.16);
-  for (const x of [-0.09, 0.09]) A(body, cube(0.07, 0.42, 0.02), 'jacketDark', x, 1.25, 0.165);
-  for (const x of [-0.13, 0.13]) A(body, cube(0.17, 0.13, 0.03), 'jacket', x, 0.985, 0.142, x > 0 ? 0.08 : 0.06);
-  for (const x of [-0.225, 0.225]) A(body, cube(0.03, 0.12, 0.27), 'jacket', x, 0.99, 0);
-  A(body, cube(0.38, 0.08, 0.3), 'jacketDark', 0, 1.53, -0.01);
-  A(body, cube(0.33, 0.11, 0.05), 'jacketDark', 0, 1.6, -0.125, -0.25);
-  for (const x of [-0.16, 0.16]) A(body, cube(0.05, 0.1, 0.17), 'jacketDark', x, 1.59, -0.04, 0, 0, x > 0 ? -0.2 : 0.2);
-  for (const x of [-0.275, 0.275]) A(body, cube(0.14, 0.12, 0.3), 'jacket', x, 1.48, 0, 0, 0, x > 0 ? -0.35 : 0.35);
-  // 어깨끈(앞에서 보이는 두 줄)과 가슴끈·버클, 왼쪽 끈의 손전등
-  for (const x of [-0.17, 0.17]) A(body, cube(0.06, 0.4, 0.02), 'strap', x, 1.32, 0.165);
-  A(body, cube(0.3, 0.03, 0.02), 'strap', 0, 1.37, 0.172);
-  A(body, cube(0.04, 0.04, 0.015), 'buckle', 0, 1.37, 0.18);
-  A(body, cube(0.045, 0.11, 0.045), 'torch', -0.17, 1.43, 0.19);
-
-  // 배낭: 몸통, 덮개와 조임끈, 옆주머니와 물통, 위에 묶은 침낭(끈 둘)
-  A(body, cube(0.44, 0.56, 0.24), 'pack', 0, 1.24, -0.28);
-  A(body, cube(0.46, 0.14, 0.27), 'packDark', 0, 1.47, -0.27);
-  for (const x of [-0.12, 0.12]) A(body, cube(0.04, 0.2, 0.02), 'strap', x, 1.4, -0.41);
-  A(body, cube(0.46, 0.03, 0.25), 'strap', 0, 1.13, -0.28);
-  for (const x of [-0.27, 0.27]) A(body, cube(0.08, 0.26, 0.16), 'packDark', x, 1.12, -0.28);
-  A(body, new T.CylinderGeometry(0.045, 0.045, 0.2, 8), 'bottle', 0.3, 1.28, -0.31);
-  A(body, new T.CylinderGeometry(0.03, 0.03, 0.04, 8), 'strap', 0.3, 1.4, -0.31);
-  A(body, new T.CylinderGeometry(0.11, 0.11, 0.52, 8), 'roll', 0, 1.62, -0.3, 0, 0, Math.PI / 2);
-  for (const x of [-0.17, 0.17]) A(body, new T.CylinderGeometry(0.116, 0.116, 0.035, 8), 'strap', x, 1.62, -0.3, 0, 0, Math.PI / 2);
-
-  // 목과 머리: 붉은 스카프(앞 매듭과 늘어진 두 끝), 얼굴, 눈썹, 짧은 수염, 비니(접어 올린 단)
-  A(body, cube(0.34, 0.1, 0.3), 'scarf', 0, 1.58, 0.01);
-  A(body, cube(0.1, 0.24, 0.03), 'scarf', 0.08, 1.46, -0.15, 0.2);
-  A(body, cube(0.11, 0.08, 0.06), 'scarf', 0.05, 1.545, 0.16);
-  A(body, cube(0.06, 0.16, 0.025), 'scarfDark', 0.07, 1.44, 0.175, 0.1, 0, 0.14);
-  A(body, cube(0.05, 0.13, 0.025), 'scarf', 0.015, 1.455, 0.18, 0.1, 0, -0.22);
-  A(body, cube(0.12, 0.08, 0.12), 'skin', 0, 1.64, 0);
-  A(body, new T.SphereGeometry(0.14, 10, 8), 'skin', 0, 1.76, 0.01);
-  for (const x of [-0.052, 0.052]) A(body, cube(0.058, 0.017, 0.02), 'brow', x, 1.752, 0.148, 0, 0, x > 0 ? -0.12 : 0.12);
-  A(body, cube(0.2, 0.08, 0.06), 'beard', 0, 1.69, 0.1);
-  A(body, new T.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 'beanie', 0, 1.79, -0.005, 0, 0, 0, 1, 0.95, 1);
-  A(body, cube(0.31, 0.055, 0.31), 'beanieFold', 0, 1.792, -0.005);
-
-  // 투구(21단계): 비니를 덮는 껍데기. 셋을 만들어 두고 쓴 것만 보인다(메시 하나씩).
-  const head = { bikeHelmet: new T.Group(), policeHelmet: new T.Group(), combatHelmet: new T.Group() };
-  const hats = new Rig(), H = hats.add.bind(hats);
-  for (const g of Object.values(head)) { g.position.set(0, 1.77, 0); g.visible = false; body.add(g); }
-  H(head.bikeHelmet, new T.SphereGeometry(0.225, 12, 9), 'bikeShell', 0, 0.02, -0.01, 0, 0, 0, 1, 1.02, 1.08);
-  H(head.bikeHelmet, cube(0.3, 0.11, 0.08), 'visor', 0, 0.02, 0.185);
-  H(head.bikeHelmet, cube(0.2, 0.07, 0.07), 'bikeShell', 0, -0.1, 0.175);
-  H(head.policeHelmet, new T.SphereGeometry(0.225, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.56), 'riotShell', 0, 0.02, -0.01, 0, 0, 0, 1, 1.02, 1.08);
-  H(head.policeHelmet, cube(0.36, 0.14, 0.08), 'riotTrim', 0, -0.05, -0.16);
-  H(head.policeHelmet, cube(0.37, 0.06, 0.05), 'glass', 0, 0.1, 0.2, -0.5);
-  H(head.combatHelmet, new T.SphereGeometry(0.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 'milShell', 0, 0.015, -0.01, 0, 0, 0, 1, 0.95, 1.08);
-  H(head.combatHelmet, cube(0.38, 0.07, 0.4), 'milTrim', 0, 0.025, -0.01);
-  for (const x of [-0.185, 0.185]) H(head.combatHelmet, cube(0.04, 0.14, 0.16), 'milShell', x, -0.04, -0.02);
-
-  // 팔: 어깨에 윗팔(둥근 어깨), 팔꿈치에 팔뚝(걷어 올린 소매)과 장갑.
-  const arms = [] as unknown as [T.Group, T.Group], fore = [] as unknown as [T.Group, T.Group];
-  [-1, 1].forEach((side, i) => {
-    const arm = new T.Group(), f = new T.Group();
-    arm.position.set(side * 0.33, 1.47, 0);
-    f.position.set(0, -ELBOW, 0);
-    arm.add(f); body.add(arm);
-    A(arm, cube(0.16, 0.12, 0.18), 'jacket', 0, -0.01, 0);
-    A(arm, cube(0.15, 0.32, 0.16), 'jacket', 0, -0.15, 0);
-    A(f, cube(0.135, 0.09, 0.145), 'jacketDark', 0, -0.01, 0.005);
-    A(f, cube(0.13, 0.26, 0.14), 'jacketDark', 0, -0.12, 0.01);
-    A(f, cube(0.11, 0.11, 0.12), 'glove', 0, -0.3, 0.01);
-    arms[i] = arm; fore[i] = f;
-  });
-
-  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
-  rig.build(material);
-  hats.build(material);
+  root.rotation.order = 'YXZ';
+  const bones = makeBones(JOINTS, root), pair = (at: readonly [number, number]): [T.Object3D, T.Object3D] => [bones[at[0]], bones[at[1]]];
+  const body = bones[BONE.body], head = bones[BONE.head], fore = pair(BONE.fore);
+  const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+  const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45, flatShading: true });
+  const figure = bodyFigure();
+  bindFigure(figure.geometry, cloth, JOINTS, bones, body);
 
   // 든 것은 오른쪽 팔뚝에 매단 손(carry)에 둔다. carry는 어깨 기준 좌표를 그대로 쓰게 팔꿈치만큼 올려 두었다
   // (팔꿈치를 펴면 예전과 같은 자리: 총구 위치 MUZZLE이 그대로 맞는다).
@@ -303,139 +384,15 @@ export function makeSurvivor(): Survivor {
   const fist = new T.Object3D();
   fist.position.set(0, HAND_Y + 0.02, 0.07);
   carry.add(fist);
-
   // 근접 무기는 손목(grip)에 매단다. 손목을 돌려 평소에는 다리 옆으로 늘어뜨리고, 휘두를 때는 무기가 정한
-  // 방향(SWING_KEYS의 bar)을 보게 세운다. 예전 무기 모양은 어깨 기준 좌표라 손목 안에서 그만큼 되돌려(legacy) 둔다.
+  // 방향(SWING_KEYS의 bar)을 보게 세운다. 쇠지렛대 말고는 어깨 기준 좌표로 그려 손목 안에서 그만큼 되돌려(legacy) 둔다.
   const grip = new T.Group();
   grip.position.set(0, HAND_Y, 0.01);
   carry.add(grip);
   const legacy = new T.Group();
   legacy.position.set(0, -HAND_Y, -0.01);
   grip.add(legacy);
-  // 쇠지렛대: 막대는 손목 기준 앞(+z)으로 뻗는다. 끝은 갈고리 세 토막(꺾임·굽음·갈라진 끝), 반대쪽은 납작한 날.
-  const steelMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.6, flatShading: true });
-  const crowbar = new T.Group();
-  grip.add(crowbar);
-  const bar = new Rig();
-  bar.add(crowbar, new T.CylinderGeometry(0.026, 0.026, 0.86, 6), 'steel', 0, 0, 0.33, Math.PI / 2);
-  bar.add(crowbar, new T.CylinderGeometry(0.034, 0.034, 0.19, 6), 'tape', 0, 0, 0.0, Math.PI / 2);
-  bar.add(crowbar, cube(0.042, 0.042, 0.12), 'steel', 0, -0.039, 0.806, 0.7);
-  bar.add(crowbar, cube(0.04, 0.04, 0.1), 'steel', 0, -0.124, 0.836, 1.9);
-  bar.add(crowbar, cube(0.05, 0.014, 0.06), 'steel', 0, -0.187, 0.794, 2.6);
-  bar.add(crowbar, cube(0.05, 0.012, 0.07), 'steel', 0, 0.01, -0.13, -0.3);
-  bar.build(steelMat);
-  const crowTip = new T.Object3D();
-  crowTip.position.set(0, -0.15, 0.83);
-  crowbar.add(crowTip);
-  // 렌치(4단계): 짧은 자루와 끝의 벌어진 머리. 처음에는 숨겨 둔다.
-  const steel = m(PALETTE.steel, 0.45, 0.6);
-  const wrench = new T.Group();
-  legacy.add(wrench);
-  const shaft = part(wrench, cube(0.05, 0.02, 0.5), steel, 0, -0.64, 0.2);
-  shaft.rotation.x = -0.25;
-  part(wrench, cube(0.13, 0.04, 0.09), steel, 0, -0.58, 0.45);
-  wrench.visible = false;
-
-  // ── 8단계 무기. 손(어깨 기준 y −0.6)에 쥐고, 팔을 내리면 앞(+z)을, 팔을 앞으로 들면 앞을 겨누게 놓았다.
-  // 야구방망이: 알루미늄 몸통이 끝으로 갈수록 굵고, 손잡이에 검은 테이프, 끝 쪽에 박아 넣은 못.
-  const bat = new T.Group();
-  legacy.add(bat);
-  const alu = m('#a7abab', 0.4, 0.55), batTape = m('#1d1d1f'), nail = m('#5d5f5c', 0.5, 0.5);
-  const barrel = part(bat, new T.CylinderGeometry(0.048, 0.026, 0.78, 8), alu, 0, -0.62, 0.42);
-  barrel.rotation.x = Math.PI / 2.3;
-  const knob = part(bat, new T.CylinderGeometry(0.032, 0.032, 0.18, 8), batTape, 0, -0.63, 0.05);
-  knob.rotation.x = Math.PI / 2.3;
-  for (const [x, zz] of [[0.05, 0.62], [-0.05, 0.7], [0.03, 0.76]] as const) {
-    const n = part(bat, cube(0.07, 0.012, 0.012), nail, x, -0.56 + (zz - 0.6) * 0.18, zz);
-    n.rotation.y = x > 0 ? 0.3 : -0.3;
-  }
-  const batTip = new T.Object3D();
-  batTip.position.set(0, -0.54, 0.8);
-  bat.add(batTip);
-  bat.visible = false;
-  // 식칼: 나무 손잡이와 넓적한 날(앞으로 짧게).
-  const knife = new T.Group();
-  legacy.add(knife);
-  part(knife, cube(0.034, 0.04, 0.12), m('#4a3324'), 0, -0.63, 0.06);
-  part(knife, cube(0.012, 0.055, 0.2), m('#c9cfd1', 0.25, 0.8), 0, -0.63, 0.22);
-  const knifeTip = new T.Object3D();
-  knifeTip.position.set(0, -0.63, 0.32);
-  knife.add(knifeTip);
-  knife.visible = false;
-  // 10단계: 손도끼(나무 자루 끝의 쐐기 날)와 진압봉(검은 고무 봉, 옆 손잡이).
-  const axe = new T.Group();
-  legacy.add(axe);
-  const haft = part(axe, new T.CylinderGeometry(0.026, 0.03, 0.52, 6), m('#7a5a3a', 0.8), 0, -0.62, 0.25);
-  haft.rotation.x = Math.PI / 2.4;
-  part(axe, cube(0.035, 0.16, 0.1), m('#8a8f90', 0.35, 0.7), 0, -0.52, 0.5);
-  part(axe, cube(0.04, 0.05, 0.06), m('#3d3f3e', 0.5, 0.5), 0, -0.55, 0.47);
-  axe.visible = false;
-  const baton = new T.Group();
-  legacy.add(baton);
-  const rod = part(baton, new T.CylinderGeometry(0.022, 0.026, 0.62, 8), m('#1e1f21', 0.6), 0, -0.62, 0.3);
-  rod.rotation.x = Math.PI / 2.4;
-  part(baton, cube(0.03, 0.03, 0.12), m('#1e1f21', 0.6), 0.05, -0.62, 0.08);
-  baton.visible = false;
-  // 총은 팔을 앞으로 들었을 때 팔을 따라(−y) 앞으로 뻗는다. 손잡이·탄창은 −z(그때의 아래)로.
-  const gunMetal = m('#2a2c2b', 0.45, 0.6), gunDark = m('#1b1c1c', 0.6, 0.3), wood = m('#6a4630', 0.7);
-  const pistol = new T.Group();
-  carry.add(pistol);
-  part(pistol, cube(0.05, 0.24, 0.07), gunMetal, 0, -0.73, 0.03);
-  part(pistol, cube(0.046, 0.07, 0.12), gunDark, 0, -0.63, -0.04);
-  part(pistol, cube(0.03, 0.03, 0.03), gunDark, 0, -0.84, 0.07);
-  pistol.visible = false;
-  const shotgun = new T.Group();
-  carry.add(shotgun);
-  part(shotgun, cube(0.07, 0.26, 0.11), wood, -0.06, -0.36, -0.01);
-  part(shotgun, cube(0.075, 0.26, 0.09), gunMetal, -0.06, -0.6, 0.02);
-  part(shotgun, new T.CylinderGeometry(0.024, 0.024, 0.56, 8), gunDark, -0.06, -1.0, 0.05);
-  part(shotgun, new T.CylinderGeometry(0.018, 0.018, 0.42, 6), gunDark, -0.06, -0.94, 0.0);
-  // 펌프(앞손잡이): 쏜 뒤 뒤로 당겼다 민다(pump).
-  const pump = new T.Group();
-  shotgun.add(pump);
-  part(pump, cube(0.07, 0.16, 0.08), wood, -0.06, -0.86, 0.01);
-  shotgun.visible = false;
-  const rifle = new T.Group();
-  carry.add(rifle);
-  const olive = m('#3e4433', 0.7);
-  part(rifle, cube(0.06, 0.22, 0.11), olive, -0.06, -0.34, -0.01);
-  part(rifle, cube(0.07, 0.36, 0.09), gunMetal, -0.06, -0.62, 0.03);
-  part(rifle, cube(0.05, 0.06, 0.17), gunDark, -0.06, -0.66, -0.1);
-  part(rifle, cube(0.072, 0.24, 0.085), olive, -0.06, -0.9, 0.03);
-  part(rifle, new T.CylinderGeometry(0.016, 0.016, 0.3, 6), gunDark, -0.06, -1.16, 0.04);
-  part(rifle, cube(0.03, 0.1, 0.05), gunDark, -0.06, -0.62, 0.1);
-  rifle.visible = false;
-  // 21단계의 총 셋: 하나로 합친 메시(든 총 하나만 그린다).
-  const smg = new T.Group(), hunter = new T.Group(), marksman = new T.Group();
-  const arms3 = new Rig(), W = arms3.add.bind(arms3), X = -0.06;
-  W(smg, cube(0.035, 0.2, 0.05), 'gunDark', X, -0.4, 0.02);
-  W(smg, cube(0.066, 0.3, 0.09), 'gunMetal', X, -0.62, 0.03);
-  W(smg, cube(0.045, 0.07, 0.11), 'gunDark', X, -0.57, -0.06);
-  W(smg, cube(0.042, 0.055, 0.21), 'gunDark', X, -0.72, -0.1, 0.12);
-  W(smg, new T.CylinderGeometry(0.02, 0.02, 0.18, 6), 'gunDark', X, -0.85, 0.04);
-  W(hunter, cube(0.062, 0.3, 0.11), 'gunWood', X, -0.34, -0.015, 0.06);
-  W(hunter, cube(0.05, 0.22, 0.07), 'gunMetal', X, -0.6, 0.045);
-  W(hunter, cube(0.06, 0.4, 0.055), 'gunWood', X, -0.76, 0.0);
-  W(hunter, new T.CylinderGeometry(0.015, 0.018, 0.68, 6), 'gunDark', X, -1.06, 0.045);
-  W(hunter, cube(0.07, 0.022, 0.022), 'steel', X + 0.05, -0.55, 0.05);
-  W(marksman, cube(0.06, 0.24, 0.12), 'gunOlive', X, -0.34, -0.01);
-  W(marksman, cube(0.068, 0.36, 0.09), 'gunMetal', X, -0.62, 0.03);
-  W(marksman, cube(0.048, 0.09, 0.12), 'gunDark', X, -0.69, -0.07);
-  W(marksman, cube(0.045, 0.06, 0.11), 'gunDark', X, -0.53, -0.06);
-  W(marksman, cube(0.062, 0.3, 0.075), 'gunOlive', X, -0.93, 0.03);
-  W(marksman, new T.CylinderGeometry(0.017, 0.017, 0.32, 6), 'gunDark', X, -1.22, 0.04);
-  W(marksman, new T.CylinderGeometry(0.026, 0.026, 0.07, 6), 'gunDark', X, -1.36, 0.04);
-  // 조준경 둘(21단계): 든 총 위에 얹는다(자리는 dressSurvivor가 맞춘다).
-  const optic = { reflex: new T.Group(), scope4: new T.Group() };
-  W(optic.reflex, cube(0.04, 0.08, 0.02), 'gunDark', 0, 0, 0);
-  W(optic.reflex, cube(0.05, 0.014, 0.055), 'gunDark', 0, -0.03, 0.035);
-  W(optic.reflex, cube(0.032, 0.016, 0.034), 'lens', 0, -0.031, 0.036);
-  W(optic.scope4, cube(0.03, 0.12, 0.03), 'gunDark', 0, 0, 0);
-  W(optic.scope4, new T.CylinderGeometry(0.021, 0.021, 0.3, 8), 'gunDark', 0, 0, 0.034);
-  W(optic.scope4, new T.CylinderGeometry(0.032, 0.026, 0.08, 8), 'gunDark', 0, -0.17, 0.034);
-  W(optic.scope4, new T.CylinderGeometry(0.026, 0.026, 0.012, 8), 'glass', 0, -0.212, 0.034);
-  for (const g of [smg, hunter, marksman, optic.reflex, optic.scope4]) { g.visible = false; carry.add(g); }
-  arms3.build(steelMat);
+  const w = weapons(grip, legacy, carry, metal);
 
   // 발밑: 부드러운 그림자와 옅은 앰버 고리(어두운 곳에서도 자리를 알아보게)
   const blob = new T.Mesh(new T.PlaneGeometry(1.3, 1.3), new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }));
@@ -444,18 +401,15 @@ export function makeSurvivor(): Survivor {
   const marker = new T.Mesh(new T.RingGeometry(0.44, 0.52, 32), new T.MeshBasicMaterial({ color: '#e2b04f', transparent: true, opacity: 0.6, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03;
   root.add(marker);
-  root.rotation.order = 'YXZ';
-  const materials = new Set<T.MeshStandardMaterial>();
+  const gear = { held: w.held, optic: w.optic, pump: w.pump, grip, head: helmets(head, cloth), vest: vests(body, cloth), pack: packs(body, cloth), figure };
   const meshes: T.Mesh[] = [];
-  body.traverse(o => { if (o instanceof T.Mesh) { materials.add(o.material as T.MeshStandardMaterial); meshes.push(o); } });
-  const held: Record<HeldId, T.Group> = { crowbar, wrench, bat, knife, axe, baton, pistol, shotgun, rifle, smg, hunter, marksman };
-  return {
-    root, body, legs, shins, arms, fore, swing: 0, sprint: 0, materials: [...materials], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
-    hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 },
-    gear: { held, jacket: rig.ranges, pump, grip, head, optic },
-    reach: { crowbar: crowTip, bat: batTip, knife: knifeTip, fists: fist },
-    holding: 'crowbar', aim: 0,
+  body.traverse(o => { if (o instanceof T.Mesh) meshes.push(o); });
+  const s: Survivor = {
+    root, body, head, legs: pair(BONE.leg), shins: pair(BONE.shin), arms: pair(BONE.arm), fore, swing: 0, sprint: 0, materials: [cloth, metal], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
+    hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 }, gear, reach: { ...w.tips, fists: fist }, holding: 'crowbar', aim: 0,
   };
+  dressSurvivor(s, 'crowbar', {});
+  return s;
 }
 
 const HURT = new T.Color('#ff3a24');
@@ -523,7 +477,7 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
   for (const mat of s.materials) mat.emissive.copy(HURT).multiplyScalar(glow);
   // 마디를 모두 제자리로(아래에서 이번 프레임 자세를 다시 쌓는다).
   s.body.position.set(0, 0, 0); s.body.rotation.set(0, 0, 0); s.body.scale.z = 1;
-  for (const g of [...s.arms, ...s.fore, ...s.legs, ...s.shins]) g.rotation.set(0, 0, 0);
+  for (const g of [s.head, ...s.arms, ...s.fore, ...s.legs, ...s.shins]) g.rotation.set(0, 0, 0);
   s.gear.grip.rotation.set(0, 0, 0);
   s.gear.pump.position.y = 0;
 
@@ -585,6 +539,8 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     s.shins[0].rotation.x += Math.max(0, shift) * 0.12 * still; s.shins[1].rotation.x += Math.max(0, -shift) * 0.12 * still;
     s.arms[0].rotation.z -= 0.05 * still; s.arms[1].rotation.z += 0.05 * still;
     s.arms[0].rotation.x += breathe * 0.02 * still;
+    // 가만히 서 있으면 이따금 좌우를 살핀다(겨누는 중에는 앞만 본다).
+    if (!gun) s.head.rotation.y = Math.sin(s.idle * 0.43) * Math.max(0, Math.sin(s.idle * 0.19)) * 0.55 * still;
   }
   let bar = p.running ? BAR_RUN : BAR_HANG;
 
@@ -675,6 +631,10 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     s.body.position.y -= 0.07 * r;
   }
 
+  // 고개: 몸을 숙여도(달리기) 앞을 보고, 비틀어도(휘두르기) 때리는 쪽을 본다. 맞거나 숨이 차면 함께 꺾인다.
+  s.head.rotation.x = -s.body.rotation.x * (r > 0 && !gun ? -0.4 : 0.6 * (1 - s.pant));
+  s.head.rotation.y -= s.body.rotation.y * 0.7;
+
   // 손목: 팔·팔뚝 각도를 빼서 무기가 정한 방향(bar)을 보게 한다. 휘두를 때는 몸 숙임이 그 위에 더해지고,
   // 늘어뜨렸을 때는 몸 숙임도 빼서(탈진해 숙여도) 무기 끝이 땅을 뚫지 않게 한다.
   const base = MELEE_BASE[s.holding];
@@ -703,6 +663,7 @@ function poseDown(s: Survivor, p: Player, dt: number) {
   s.arms[low].rotation.set(-0.4 * kneel - 2.2 * tipE, 0, 0);
   s.arms[high].rotation.set(-0.5 * kneel - 0.5 * tipE, 0, (low === 1 ? 0.35 : -0.35) * tipE);
   s.fore[low].rotation.x = -0.3 * kneel; s.fore[high].rotation.x = -0.6 * kneel - 0.3 * tipE;
+  s.head.rotation.set(0.35 * kneel, 0, 0.25 * s.fall * tipE);
   if (MELEE_BASE[s.holding] !== undefined) s.gear.grip.rotation.x = (low === 1 ? -1.5 : -0.3) - s.arms[1].rotation.x - s.fore[1].rotation.x;
   // 가장 낮은 점(무릎·부츠·팔·무기)이 서 있을 때 발바닥 깊이에 오게 몸 높이를 맞춘다. 뿌리 배율만큼 나눠 몸 좌표로.
   s.body.position.y += (-FOOT_SINK - lowestAbove(s.root, s.meshes)) / s.root.scale.y;
