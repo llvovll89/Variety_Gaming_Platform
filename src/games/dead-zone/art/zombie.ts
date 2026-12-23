@@ -168,12 +168,12 @@ export class ZombieLayer {
     for (const [id, v] of this.views) if (!seen.has(id)) { this.drop(v); this.views.delete(id); }
   }
 
-  /** 쓰러진 좀비, 그리고 (설정된 경우) 멀리 있는 좀비는 그림자를 끈다. 경계에서 깜빡이지 않게 1m 여유를 둔다. */
+  /** 쓰러진 좀비, 그리고 (설정된 경우) 멀리 있는 좀비는 그림자를 끈다. 거리가 0이면 모두 끈다(발밑의 둥근 그림자만). 경계에서 깜빡이지 않게 1m 여유를 둔다. */
   private castShadow(v: View, z: Zombie, near?: { x: number; z: number }) {
     let want = z.state !== 'dead';
     if (want && this.shadowRange !== null && near) {
       const d = Math.hypot(z.x - near.x, z.z - near.z);
-      want = v.shadow ? d <= this.shadowRange + 1 : d <= this.shadowRange;
+      want = this.shadowRange > 0 && (v.shadow ? d <= this.shadowRange + 1 : d <= this.shadowRange);
     }
     if (want === v.shadow) return;
     v.shadow = want;

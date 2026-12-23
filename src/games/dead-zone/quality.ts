@@ -23,6 +23,11 @@ export interface QualityProfile {
   /** 해 그림자 지도 한 변(px). */
   shadowMap: number;
   /**
+   * 그림자 지도를 몇 프레임에 한 번 새로 그리는가(1 = 매 프레임). 그림자는 물체를 한 번 더 그리는 일이라 CPU가 느린
+   * 휴대폰에서 가장 비싸다. 1보다 크면 생존자·좀비는 지도에 넣지 않고 발밑의 둥근 그림자만 쓴다(멈춘 것만 남아 흔들리지 않는다).
+   */
+  shadowEvery: number;
+  /**
    * 좀비 그림자를 그리는 거리(m, 화면 가운데 기준). null이면 제한 없음. 24m는 해 그림자 카메라가 덮는 범위(±24m)와
    * 맞춘 값이라, 화면에 보이는 좀비가 다가올 때 그림자가 갑자기 생기지 않는다(12단계까지 휴대폰에 쓰던 값).
    */
@@ -45,17 +50,17 @@ export interface QualityProfile {
 
 export const QUALITY: Record<QualityLevel, QualityProfile> = {
   low: {
-    level: 'low', label: '낮음', pixelRatio: 1, shadowMap: 1024, zombieShadowRange: 24, decorShadows: false,
+    level: 'low', label: '낮음', pixelRatio: 1, shadowMap: 1024, shadowEvery: 6, zombieShadowRange: 0, decorShadows: false,
     cover: { share: 0.3, radius: 26, shrubs: false }, roadside: 0, lamps: { count: 4, radius: 45, halo: false },
     district: { crops: 0.4, spin: false },
   },
   mid: {
-    level: 'mid', label: '보통', pixelRatio: 1.25, shadowMap: 1024, zombieShadowRange: 24, decorShadows: true,
+    level: 'mid', label: '보통', pixelRatio: 1.25, shadowMap: 1024, shadowEvery: 1, zombieShadowRange: 24, decorShadows: true,
     cover: { share: 0.55, radius: 42, shrubs: true }, roadside: 70, lamps: { count: 10, radius: 60, halo: false },
     district: { crops: 0.7, spin: true },
   },
   high: {
-    level: 'high', label: '높음', pixelRatio: 1.5, shadowMap: 2048, zombieShadowRange: null, decorShadows: true,
+    level: 'high', label: '높음', pixelRatio: 1.5, shadowMap: 2048, shadowEvery: 1, zombieShadowRange: null, decorShadows: true,
     cover: { share: 1, radius: 52, shrubs: true }, roadside: 100, lamps: { count: 16, radius: 75, halo: true },
     district: { crops: 1, spin: true },
   },
@@ -112,9 +117,9 @@ export class FrameMeter {
 
 /**
  * auto 내리기: 바깥을 그리는 동안 프레임 시간이 AUTO_DOWN.slowMs보다 느린 상태가 AUTO_DOWN.window초 동안
- * 이어지면(가운데값으로 본다) 한 단계 내린다. 처음 warmup초는 셰이더 짓기·질감 올리기로 느리므로 보지 않는다.
+ * 이어지면(가운데값으로 본다) 한 단계 내린다. 36ms(약 28fps)는 30fps로 묶인 기기(33ms)는 건드리지 않는 값이다. 처음 warmup초는 셰이더 짓기·질감 올리기로 느리므로 보지 않는다.
  */
-export const AUTO_DOWN = { warmup: 4, window: 5, slowMs: 45 } as const;
+export const AUTO_DOWN = { warmup: 4, window: 5, slowMs: 36 } as const;
 
 export class AutoQuality {
   private watched = 0;
@@ -139,4 +144,25 @@ export class AutoQuality {
 
   /** 단계를 바꾼 뒤(새 단계로 처음부터 다시 잰다). */
   reset() { this.watched = 0; this.meter.clear(); }
+}
+
+/**
+ * 그림자 지도를 이번 프레임에 새로 그릴지(25단계). 평소에는 every 프레임에 한 번이고, 초점이 크게 옮겨 갔거나 있는 곳이
+ * 바뀌었으면(건물 드나들기) 옛 그림자가 남지 않게 바로 그린다. 건너뛴 프레임은 지난 지도를 그대로 쓴다.
+ */
+export class ShadowPace {
+  private since = Infinity;
+  private x = 0;
+  private z = 0;
+  private place: string | null = null;
+
+  due(every: number, x: number, z: number, place: string | null): boolean {
+    this.since++;
+    if (this.since < every && place === this.place && Math.hypot(x - this.x, z - this.z) < 1.5) return false;
+    this.since = 0; this.x = x; this.z = z; this.place = place;
+    return true;
+  }
+
+  /** 다음 프레임에 꼭 그린다(품질이 바뀌어 지도를 버렸을 때). */
+  reset() { this.since = Infinity; }
 }

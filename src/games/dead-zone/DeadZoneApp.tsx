@@ -12,7 +12,7 @@ import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, 
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, type Action, type Bag, type SearchEvent } from './explore';
-import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunId, type GunSpec, type OpticId } from './guns';
+import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec, type OpticId } from './guns';
 import { herdPlan } from './herd';
 import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
@@ -29,6 +29,7 @@ import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, t
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
 import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
+import { footfall, hitFeel, ramShake, SHOT_FEEL } from './feel';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
@@ -41,7 +42,7 @@ import { fillOne, siphonBlock, Wrecks, type Wreck } from './siphon';
 import { BUILD_MATERIALS, costText, footprint, KIT_ORDER, kitOf, lackText, missingItems, repairPlan, Shelter, SHELTER_AREA, SHELTER_STAGES, snap, STRUCTURE_ORDER, STRUCTURES, transfer, YARD_ORDER, type PlaceCheck, type Structure, type StructureKind } from './shelter';
 import { craft, craftCheck, recipeOf, repairWeapon, weaponAt, weaponRepair, type RecipeId, type WeaponRef } from './crafting';
 import { EngineLoop, HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
-import { canSwing, hurtPlayer, pressAttack, swingDirection, updateSwing } from './weapons';
+import { canSwing, hurtPlayer, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
 import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
 import { ZOMBIE_TYPES, type Zombie } from './zombies';
@@ -224,12 +225,6 @@ function ladderFoot(s: Structure) {
 function stackText(s: Stack) {
   return s.n > 1 ? `${ITEMS[s.item].name} ×${s.n}` : ITEMS[s.item].name;
 }
-
-/** 총마다 쏠 때의 화면 흔들림과 진동(ms). */
-const SHOT_FEEL: Record<GunId, { shake: number; buzz: number }> = {
-  pistol: { shake: 0.08, buzz: 12 }, shotgun: { shake: 0.2, buzz: 35 }, rifle: { shake: 0.05, buzz: 12 },
-  smg: { shake: 0.035, buzz: 8 }, hunter: { shake: 0.18, buzz: 32 }, marksman: { shake: 0.11, buzz: 20 },
-};
 
 /** 조준할 때 포인터가 화면 가운데에서 이만큼(바닥 m) 멀면 시야를 끝까지 내민다. */
 const SIGHT_REACH = 8;
@@ -1539,7 +1534,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * 8단계: 지금 맞힌 것이 총알인가(총은 맞힐 때 세상을 멈추지 않는다. 이어 쏘면 끊겨 보인다), 근접 무기의 맞는 소리,
      * 빈 탄창 알림 간격, 누른 것을 잠깐 받아 두는 시간(쏘는 간격이 끝나기 조금 전에 누른 것도 쏜다).
      */
-    let shooting = false, hitSound: { hit: DeadZoneSound; kill: DeadZoneSound } = { hit: 'hit', kill: 'kill' }, dryT = 0, shotQueue = 0;
+    let shooting = false, hitWith: WeaponId = 'fists', hitSound: { hit: DeadZoneSound; kill: DeadZoneSound } = { hit: 'hit', kill: 'kill' }, dryT = 0, shotQueue = 0;
     let queuedAim: number | null = null;
     const needEv: NeedEvent[] = [];
     const fatigueEv: FatigueEvent[] = [];
@@ -1869,11 +1864,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
         case 'zombieHit': {
           const type = ZOMBIE_TYPES[e.z.kind];
-          sound.play(e.killed ? hitSound.kill : hitSound.hit, { rate: 0.92 + Math.random() * 0.16 });
+          // 방호복은 단단한 판을 때린 소리가 난다(쓰러질 때는 같다).
+          sound.play(e.killed ? hitSound.kill : e.z.kind === 'armored' ? 'hitArmor' : hitSound.hit, { rate: 0.92 + Math.random() * 0.16 });
           scene.hitFx(e.z.x, e.z.z, e.z.hitDir, e.killed);
-          if (!calm && !shooting) scene.shake(e.killed ? 0.12 : 0.07);
-          if (!shooting) hitStop = COMBAT.hitStop;
-          haptic(e.killed ? 30 : 15);
+          if (shooting) haptic(e.killed ? 30 : 15);
+          else {
+            // 무거운 무기일수록 더 멈추고 더 흔들린다(feel.ts).
+            const f = hitFeel(hitWith, e.killed);
+            if (!calm) scene.shake(f.shake);
+            hitStop = Math.max(hitStop, f.stop);
+            haptic(f.buzz);
+          }
           if (e.killed) onDown(e.z, `${type.name}${objectParticle(type.name)} 쓰러뜨렸다`);
           break;
         }
@@ -2135,7 +2136,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.forEach(onHorde);
           shooting = false;
           r.horde.noise.emit('crash', e.x, e.zz, 0.6);
-          if (!calm) scene.shake(e.z.kind === 'armored' || e.z.kind === 'bloater' ? 0.22 : 0.1);
+          if (!calm) scene.shake(ramShake(e.impact, e.z.kind === 'armored' || e.z.kind === 'bloater'));
           markDirty();
         }
       }
@@ -2286,7 +2287,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           // 세워 둔 차도 벽처럼 막는다(건물 안에는 차가 없다).
           const cars = inside ? null : cg.all;
           let left = sim;
+          const strode = p.stride;
           while (left > 1e-4) { const h = Math.min(left, MAX_STEP); step(p, input, h, G, W, CAMERA.yaw, blockers, cars); left -= h; }
+          // 발소리(25단계): 발이 땅에 닿는 순간에. 달리면 크고(좀비도 더 멀리서 듣는다), 건물 안은 마룻바닥 소리.
+          if (moving && !p.dead && !p.perch && footfall(strode, p.stride)) sound.play(p.running ? (inside ? 'runIn' : 'run') : inside ? 'stepIn' : 'step', { rate: 0.9 + Math.random() * 0.2 });
         }
         const swung = updateSwing(p, sim, swingDir);
         if (swung === 'tired') onTired();
@@ -2297,6 +2301,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           sound.play(w.style === 'sweep' ? 'swingHeavy' : w.style === 'stab' ? 'stab' : 'swing', { rate: 0.95 + Math.random() * 0.1 });
           scene.swingFx(p.x, p.z, p.swing.dir, w.range + 0.3, w.style === 'sweep' ? 1.35 : w.style === 'stab' ? 0.4 : 1);
           hitSound = w.style === 'sweep' ? { hit: 'hitHeavy', kill: 'kill' } : w.style === 'stab' ? { hit: 'hitStab', kill: 'kill' } : { hit: 'hit', kill: 'kill' };
+          hitWith = w.id as WeaponId;
           hev.length = 0;
           const hits = H.strike(p, w, p.swing.dir, hev);
           hev.forEach(onHorde);

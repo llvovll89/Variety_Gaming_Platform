@@ -15,7 +15,8 @@ const G = await loadBundle(`
   export { SHELTER_AREA } from './src/games/dead-zone/shelter.ts';
   export { Chunks } from './src/games/dead-zone/art/chunks.ts';
   export { CoverLayer } from './src/games/dead-zone/art/dressing.ts';
-  export { Group } from 'three';
+  export { castShadows } from './src/games/dead-zone/art/kit.ts';
+  export { Group, Mesh } from 'three';
 `);
 
 const fnv = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
@@ -124,6 +125,8 @@ test('품질 단계: 낮음 ≤ 보통 ≤ 높음, 처음 단계는 포인터 �
   assert.deepEqual([high.pixelRatio, high.shadowMap, high.zombieShadowRange], [1.5, 2048, null]);
   assert.deepEqual([mid.shadowMap, mid.zombieShadowRange], [1024, 24]);
   assert.equal(low.decorShadows, false);
+  assert.deepEqual([low.shadowEvery, mid.shadowEvery, high.shadowEvery], [6, 1, 1], '그림자 갱신은 낮음에서만 거른다');
+  assert.equal(low.zombieShadowRange, 0, '거르는 단계에서는 움직이는 좀비를 그림자 지도에 넣지 않는다');
   assert.equal(low.roadside, 0, '낮음은 길가 꾸밈을 그리지 않는다');
   assert.equal(low.cover.shrubs, false);
   assert.equal(G.autoLevel(true), 'mid');
@@ -158,7 +161,8 @@ test('auto 품질: 처음 몇 초는 보지 않고, 오래 느릴 때만 내린�
     return null;
   };
   assert.equal(run(16.7, 60), null, '60fps는 내리지 않는다');
-  assert.equal(run(33, 60), null, '30fps도 내리지 않는다');
+  assert.equal(run(33.4, 60), null, '30fps도 내리지 않는다');
+  assert.ok(run(40, 60) !== null, '25fps로 답답하면 내린다');
   const at = run(70, 60);
   assert.ok(at !== null && at >= G.AUTO_DOWN.warmup + G.AUTO_DOWN.window - 0.2, `14fps는 ${at}초에 내린다`);
   // 탭을 떠났다 온 긴 프레임만 있으면 아무것도 재지 않는다.
@@ -169,6 +173,33 @@ test('auto 품질: 처음 몇 초는 보지 않고, 오래 느릴 때만 내린�
   const s = m.summary();
   assert.equal(m.count, 10);
   assert.ok(Math.abs(s.avg - 30) < 1e-9 && s.p95 === 40 && Math.round(s.fps) === 33);
+});
+
+test('그림자 갱신: 정한 프레임마다 그리고, 멀리 옮기거나 드나들거나 품질이 바뀌면 바로 그린다', () => {
+  const p = new G.ShadowPace();
+  const turn = (n, every) => Array.from({ length: n }, () => p.due(every, 0, 0, null));
+  assert.deepEqual(turn(6, 2), [true, false, true, false, true, false]);
+  p.reset();
+  assert.deepEqual(turn(3, 1), [true, true, true], '매 프레임');
+  assert.equal(p.due(2, 0.3, 0, null), false, '걷는 만큼은 거른다');
+  p.due(2, 0.3, 0, null);
+  assert.equal(p.due(2, 40, 0, null), true, '순간 이동');
+  assert.equal(p.due(2, 40, 0, 'shelter'), true, '건물에 들어감');
+  assert.equal(p.due(2, 40, 0, 'shelter'), false);
+  p.due(2, 40, 0, 'shelter');
+  p.reset();
+  assert.equal(p.due(2, 40, 0, 'shelter'), true, '품질이 바뀜');
+});
+
+test('그림자 드리우기 끄고 켜기: 원래 드리우지 않던 것은 켜지지 않고, 받는 것은 그대로다', () => {
+  const root = new G.Group(), body = new G.Mesh(), blob = new G.Mesh();
+  body.receiveShadow = body.castShadow = true;
+  root.add(body, blob);
+  G.castShadows(root, false);
+  G.castShadows(root, false);
+  assert.deepEqual([body.castShadow, body.receiveShadow, blob.castShadow], [false, true, false]);
+  G.castShadows(root, true);
+  assert.deepEqual([body.castShadow, blob.castShadow], [true, false]);
 });
 
 test('가로등: 가로등 팔이 있는 전봇대마다 하나, 셋에 둘쯤 켜지고 낮에는 모두 꺼진다', () => {
