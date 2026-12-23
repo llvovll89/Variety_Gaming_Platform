@@ -8,6 +8,9 @@
 export const COMPASS_SPAN = 150;
 const NAMES = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
 
+/** 방위의 이름(북·북동…). */
+export const dirName = (bearing: number) => NAMES[Math.round((((bearing % 360) + 360) % 360) / 45) % 8];
+
 /** 바라보는 쪽(facing, 0 = +z)의 방위(0 이상 360 미만). */
 export function headingOf(facing: number): number {
   return (((180 - (facing * 180) / Math.PI) % 360) + 360) % 360;

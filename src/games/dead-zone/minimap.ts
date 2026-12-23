@@ -59,6 +59,8 @@ export interface MapExtras {
   districts?: ReadonlySet<DistrictId>;
   /** 정리한 건물(16단계): 출입문 자리에 "안전"을 쓴다. */
   safe?: readonly { x: number; z: number }[];
+  /** 29단계: 아직 열지 않은 보급 상자(떨어지는 중이면 falling). 지도 밖이면 가장자리에 붙인다. */
+  supply?: { x: number; z: number; falling: boolean } | null;
   /** 28단계: 지도에 찍은 목적지. 지도 밖이면 가장자리에 붙인다. */
   mark?: { x: number; z: number } | null;
   /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
@@ -69,6 +71,9 @@ export interface MapExtras {
 /** 정리한 건물의 표시 색. */
 const SAFE_COLOR = '#9db86f';
 export const RISK_COLOR = ['#8fae7a', '#c9b45a', '#d9a441', '#d0763b', '#d0533b'] as const;
+
+/** 보급 상자의 표시 색(29단계). 낙하산 천과 연기의 주황. */
+export const SUPPLY_COLOR = '#e07f45';
 
 /** 지도에 쓰는 지명과 자리(구역 가운데, 겹치는 큰 구역은 빼고). */
 export const MAP_LABELS: { name: string; x: number; z: number }[] = [
@@ -263,6 +268,15 @@ export class MapPainter {
           ctx.fillRect(x0 + i * (bw + gap), y, bw, 3 * dpr);
         }
       }
+    }
+
+    if (extras.supply) {
+      const q = toScreen(extras.supply.x, extras.supply.z), full = size * dpr, r = (labels ? 6.5 : 5) * dpr, pad = r * 2;
+      const sx = Math.max(pad, Math.min(full - pad, q.x)), sy = Math.max(pad + r * 0.4, Math.min(full - pad, q.y));
+      ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1.2 * dpr;
+      // 낙하산(반원)과 줄, 상자
+      ctx.beginPath(); ctx.arc(sx, sy - r * 0.35, r * 1.15, Math.PI, 0); ctx.closePath(); ctx.fillStyle = extras.supply.falling ? '#efe7d2' : SUPPLY_COLOR; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.rect(sx - r * 0.6, sy + r * 0.05, r * 1.2, r * 0.95); ctx.fillStyle = SUPPLY_COLOR; ctx.fill(); ctx.stroke();
     }
 
     if (extras.mark) {

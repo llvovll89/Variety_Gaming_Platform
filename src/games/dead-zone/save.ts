@@ -15,6 +15,7 @@ import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './reg
 import { weekOf } from './restock';
 import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
+import { SupplyDrops, supplySites } from './supply';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import { exportVehicles, importVehicles, newPumps, newVehicles, PUMP_IDS, PUMP_SPAWNS, settle, specOf, VEHICLE_IDS, VEHICLE_KINDS, VEHICLE_SPAWNS, VEHICLE_TYPES, type Pump, type Vehicle } from './vehicles';
@@ -227,6 +228,8 @@ export const saveSchema = z.object({
      */
     districts: z.array(z.string().max(40)).max(16).optional(),
   }),
+  /** 보급품 투하(29단계): 상자 둘레에 무리를 이미 세운 날. 버전을 올리지 않은 선택 필드다: 없으면 아직이다. */
+  supply: z.object({ guarded: z.number().int().min(1).max(1e6) }).optional(),
   /** 손전등(15단계). 버전을 올리지 않은 선택 필드다: 없으면 새 판의 상태(꺼짐)로 둔다. */
   torch: z.object({ on: z.boolean(), left: z.number().min(0).max(FLASHLIGHT.minutes) }).optional(),
   horde: z.object({
@@ -423,6 +426,8 @@ export interface RunSnapshot {
   driving?: Vehicle | null;
   /** 버려진 차(19단계). */
   wrecks?: Wrecks;
+  /** 보급품 투하(29단계). */
+  supply?: SupplyDrops;
 }
 
 /** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
@@ -452,6 +457,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     indoor,
     vehicles: exportVehicles(s.vehicles ?? newVehicles(s.seed), s.pumps ?? newPumps(), s.indoors.active ? null : s.driving ?? null),
     ...(s.wrecks?.exportState().length ? { wrecks: s.wrecks.exportState() } : {}),
+    ...(s.supply?.guarded ? { supply: { guarded: s.supply.guarded } } : {}),
   };
 }
 
@@ -493,6 +499,8 @@ export interface RestoredRun {
   driving: Vehicle | null;
   /** 19단계: 버려진 차. */
   wrecks: Wrecks;
+  /** 29단계: 보급품 투하. */
+  supply: SupplyDrops;
 }
 
 /** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
@@ -517,6 +525,10 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   resolveSolids(p, PLAYER.radius, grid, world.half, shelter.playerGrid);
   const exp = new Expedition(ALL_LOOTABLES, data.seed, world.half);
   data.bag.forEach((st, i) => { exp.bag[i] = st ? { ...st } : null; });
+  // 29단계: 땅에 있는 보급 상자를 먼저 놓아야 그 상자의 기록(열었는지)을 덮을 수 있다.
+  const supply = new SupplyDrops(data.seed, supplySites(world, grid, nav));
+  supply.guarded = data.supply?.guarded ?? 0;
+  exp.setCrate(supply.crate(data.time.clock));
   exp.importState(data.world);
   exp.week = weekOf(data.time.clock);
   exp.scatter(scatterGround(data.seed, world, grid));
@@ -545,7 +557,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
   return {
     seed: data.seed, player: p, exp, horde, eq, quick, torch: data.torch ? { ...data.torch } : newTorch(), shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
-    clock: data.time.clock, sleepUntil: !canSleep || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks,
+    clock: data.time.clock, sleepUntil: !canSleep || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks, supply,
   };
 }
 

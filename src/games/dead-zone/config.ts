@@ -175,6 +175,8 @@ export const NOISE = {
   rev: { radius: 30, strength: 3.5, every: 0.3 },
   crash: { radius: 30, strength: 4.5 },
   horn: { radius: 42, strength: 5 },
+  /** 보급 상자가 땅에 닿는 소리(29단계): 멀리까지 들려 둘레의 좀비가 살피러 온다. */
+  supply: { radius: 48, strength: 3 },
   /** 도난 경보(16단계): 경적과 같은 크기로 every초마다 seconds초 동안 울린다. */
   carAlarm: { radius: 42, strength: 5, every: 1, seconds: 7 },
   carForce: { radius: 14, strength: 2.5, every: 0.5 },
@@ -448,6 +450,19 @@ export const RESTOCK = { days: 7, chance: 0.3, minDist: 30 } as const;
 export const HERD = {
   fromNight: 2, chance: 0.6, from: 20 * 60 + 30, to: 25 * 60, base: 4, perNights: 3, max: 8,
   end: 138, step: 18, ahead: 7, lane: 3, aside: 5.5, notice: 45,
+} as const;
+
+/**
+ * 보급품 투하(29단계, supply.ts). 시각은 하루 안의 분. 첫날은 꼭 오고(아침에 나서서 곧 보이게 firstTime·쉘터에서 firstDist m), 그 뒤로는
+ * chance의 확률로 time 사이에 dist m 떨어진 곳에 온다. lead분 전부터 비행기 소리가 들리고 fall분 동안 내려온다. 상자는 다음 비행기가
+ * 올 때까지, 길어야 keepDays일 남는다. 연기는 smoke분 동안 오른다. clear: 둘레 이만큼(m) 트인 곳에만 떨어진다. carClear: 처음 세워 둔 차에서
+ * 이만큼(m) 떨어진다.
+ * 플레이어가 guardDist m 안에 있거나 들어오면 상자 둘레에 감염자가 모여 있다(guards에서 시작해 guardsPerDays일마다 하나씩 guardsMax까지).
+ */
+export const SUPPLY = {
+  firstTime: [10 * 60, 11 * 60], firstDist: [42, 75], time: [9 * 60, 16 * 60], dist: [45, 125], chance: 0.65,
+  lead: 10, fall: 15, keepDays: 3, smoke: 6 * 60, clear: 2.6, carClear: 5, box: { w: 1.5, d: 1.2 },
+  guards: 3, guardsPerDays: 2, guardsMax: 7, guardDist: 70,
 } as const;
 
 /** 버려진 차에서 연료 빼기(19단계, siphon.ts). 비었으면 check초에 알아챈다. chance: 연료 한 통이 남아 있을 확률. */

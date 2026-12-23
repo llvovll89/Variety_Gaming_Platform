@@ -32,10 +32,12 @@ import type { LootStatus } from './explore';
 import type { Lootable } from './loot';
 import { FxLayer } from './art/fx';
 import { StructureLayer } from './art/structures';
+import { SupplyLayer } from './art/supplyArt';
 import type { Structure, StructureKind } from './shelter';
 import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
 import type { VehicleLayer } from './art/vehicleArt';
+import type { SupplyNow } from './supply';
 import type { Vehicle } from './vehicles';
 import { AutoQuality, autoLevel, FrameMeter, lowerLevel, QUALITY, ShadowPace, type QualityChoice, type QualityLevel, type QualityProfile } from './quality';
 import { coverPlan, dressingAvoid, roadsidePlan, streetLamps } from './dressing';
@@ -175,6 +177,9 @@ export class DeadZoneScene {
   private readonly decorCasters: T.Object3D[];
   private lampNow = 0;
 
+  /** 29단계: 보급품 투하의 그림. */
+  private readonly supply: SupplyLayer;
+
   constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[], options: { quality?: QualityChoice } = {}) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     this.coarse = coarse;
@@ -269,6 +274,7 @@ export class DeadZoneScene {
     this.zombies = new ZombieLayer(this.scene, this.surface, { shadowRange: this.profile.zombieShadowRange });
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
+    this.supply = new SupplyLayer(this.scene, this.surface);
     this.loadCars(0);
     this.entrances = new ExteriorDoors(this.outdoor, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
@@ -637,7 +643,9 @@ export class DeadZoneScene {
 
   /** 뒤질 곳의 상태(닫힘·열림·비움)와, 지금 손이 닿는 곳(바닥 고리). */
   setLoot(id: string, status: LootStatus) { this.loot.setStatus(id, status); }
-  setLootFocus(id: string | null) { this.loot.setFocus(id); this.lying.setFocus(id); }
+  setLootFocus(id: string | null) { this.loot.setFocus(id); this.lying.setFocus(id); this.supply.setFocus(!!id?.startsWith('supply-')); }
+  /** 보급품 투하(29단계): 비행기 그림자·낙하산·상자·연기. */
+  setSupply(now: SupplyNow | null, opened: boolean, dir: number) { this.supply.update(this.inside ? null : now, opened, dir, this.time); }
   /** 바닥에 놓인 것(27단계)을 판과 맞춘다. 바뀐 것이 없으면 아무것도 하지 않는다. */
   syncGround(l: Lying) { this.lying.sync(l, this.focus.x, this.focus.z); }
   /**
@@ -892,6 +900,7 @@ export class DeadZoneScene {
     this.fx.dispose();
     this.lying.dispose();
     this.structures.dispose();
+    this.supply.dispose();
     this.cars?.dispose();
     const textures = new Set<T.Texture>();
     this.scene.traverse(o => {

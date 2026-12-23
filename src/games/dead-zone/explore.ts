@@ -152,6 +152,8 @@ export class Expedition {
   /** 처음부터 바닥에 놓인 것(27단계, scatter로 놓는다). 주우면 빠지고 taken에 남는다. */
   readonly ground: Lootable[] = [];
   private readonly taken = new Set<string>();
+  /** 하늘에서 떨어진 보급 상자(29단계). 많아야 하나다. 뒤진 곳 수에는 세지 않는다. */
+  crates: readonly Lootable[] = [];
   /** 바닥의 것이 바뀔 때마다 오른다(그림이 이것을 보고 맞춘다). */
   version = 0;
   /** 마우스가 가리키는 땅(PC). 그 자리의 물건을 먼저 줍는다. */
@@ -175,6 +177,18 @@ export class Expedition {
     this.explored = new Uint8Array(this.cols * this.cols);
   }
 
+  /** 지금 땅에 있는 보급 상자를 맞춘다(없으면 null). 상자가 바뀌면 앞의 것은 기록까지 치운다. 바뀌었으면 true. */
+  setCrate(l: Lootable | null): boolean {
+    const now = this.crates[0] ?? null;
+    if ((now?.id ?? null) === (l?.id ?? null)) return false;
+    if (now) { this.containers.delete(now.id); if (this.search?.loot === now) this.search = null; }
+    this.crates = l ? [l] : [];
+    if (l && !this.containers.has(l.id)) this.containers.set(l.id, { status: 'closed', items: null, unlocked: true });
+    // 상자에 깔릴 것(버린 것·떨어진 것)은 옆으로 치운다.
+    if (l) this.shove(l.x, l.z, l.w, l.d, l.x, l.z + l.d / 2 + 0.6);
+    return true;
+  }
+
   status(id: string): LootStatus {
     return this.containers.get(id)?.status ?? 'empty';
   }
@@ -192,7 +206,7 @@ export class Expedition {
    */
   target(px: number, pz: number): Target | null {
     let best: Target | null = null, late: Target | null = null, lateDist = Infinity;
-    for (const list of [this.lootables, this.ground, this.drops]) for (const l of list) {
+    for (const list of [this.lootables, this.crates, this.ground, this.drops]) for (const l of list) {
       if (Math.abs(l.x - px) > 4 || Math.abs(l.z - pz) > 4) continue;
       if (!l.note && this.status(l.id) === 'empty') continue;
       const near = boxDistance(px, pz, l);
@@ -369,6 +383,7 @@ export class Expedition {
     for (const r of [0.5, 0.88]) for (let i = 0; i < 12; i++) {
       const a = base + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), x = cm(px + Math.sin(a) * r), z = cm(pz + Math.cos(a) * r);
       if (from && boxDistance(x, z, from) < 0.15) continue;
+      if (this.crates.some(c => boxDistance(x, z, c) < 0.15)) continue;
       if (this.clear && !this.clear(px, pz, x, z)) continue;
       if (lying.every(l => Math.hypot(l.x - x, l.z - z) >= 0.4)) return { x, z };
     }
@@ -442,7 +457,7 @@ export class Expedition {
     return {
       // 10단계: 손대지 않은 곳(처음 상태: 닫혔고 굴리지 않았고 잠금이 그대로)은 적지 않는다. 뒤질 곳이 186곳으로
       // 늘어 모두 적으면 세이브가 비상 사본(localStorage) 한도를 넘는다. 불러올 때 없는 곳은 처음 상태로 둔다.
-      containers: this.lootables.flatMap(l => {
+      containers: [...this.lootables, ...this.crates].flatMap(l => {
         const c = this.containers.get(l.id)!;
         if (c.status === 'closed' && c.items === null && c.unlocked === !l.locked && !c.refill) return [];
         return [{ id: l.id, status: c.status, items: copy(c.items), unlocked: c.unlocked, ...(c.week ? { week: c.week } : {}), ...(c.refill ? { refill: c.refill } : {}) }];
@@ -460,7 +475,7 @@ export class Expedition {
    */
   importState(s: ExpeditionState) {
     for (const c of s.containers) {
-      const l = this.lootables.find(x => x.id === c.id);
+      const l = this.lootables.find(x => x.id === c.id) ?? this.crates.find(x => x.id === c.id);
       if (!l) continue;
       // 잠긴 곳이 아니면 늘 열려 있다(세이브가 잘못 적었어도 막히지 않게).
       this.containers.set(c.id, { status: c.status, items: c.items?.map(x => ({ ...x })) ?? null, unlocked: c.unlocked || !l.locked, week: c.week, refill: c.refill });

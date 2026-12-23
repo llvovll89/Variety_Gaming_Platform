@@ -254,8 +254,9 @@ export function vehicleSolids(list: readonly Vehicle[], except?: Vehicle | null)
   return out;
 }
 
-export function vehicleGrid(list: readonly Vehicle[], except?: Vehicle | null): SolidGrid {
-  return new SolidGrid(vehicleSolids(list, except));
+/** 차들과, 그 밖에 판 중에 생긴 물체(more: 29단계 보급 상자)의 충돌 격자. */
+export function vehicleGrid(list: readonly Vehicle[], except?: Vehicle | null, more: readonly Solid[] = []): SolidGrid {
+  return new SolidGrid([...vehicleSolids(list, except), ...more]);
 }
 
 /** 그 자리(x, z)에서 손이 닿는 가장 가까운 차(차체 가장자리까지 reach 안). */
@@ -544,6 +545,15 @@ export function settle(v: Vehicle, grid: SolidGrid, extra: SolidGrid | null, hal
   const s = specOf(v);
   body.vx = 0; body.vz = 0;
   collide(v, s, { grid, extra, others: null, half, zombies: [] }, Math.sin(v.heading), Math.cos(v.heading), []);
+}
+
+/** 판 중에 생긴 물체(29단계 보급 상자)가 차와 겹치면 차를 옆으로 비켜 세운다. 차는 다치지 않는다. */
+export function makeRoom(list: readonly Vehicle[], solid: Solid, grid: SolidGrid, half: number) {
+  for (const v of list) {
+    if (Math.hypot(v.x - solid.x, v.z - solid.z) > specOf(v).length) continue;
+    const extra = vehicleGrid(list, v, [solid]);
+    for (let i = 0; i < 4; i++) settle(v, grid, extra, half);
+  }
 }
 
 // ── 연료

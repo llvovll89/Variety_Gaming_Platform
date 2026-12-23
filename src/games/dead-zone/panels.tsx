@@ -191,7 +191,7 @@ export function MapDialog({ draw, visited, regions, entered, safe, searched, tot
       </header>
       <div className="dz-map-body">
         <canvas ref={canvas} className="dz-map-canvas" role="img" data-pick={onMark ? '' : undefined}
-          onClick={onMark ? e => { const r = e.currentTarget.getBoundingClientRect(); onMark((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); } : undefined} aria-label="지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳, 푸른 회색 네모는 찾은 차(밝은 테는 타고 있는 차). 지역 이름 아래 막대는 위험도." />
+          onClick={onMark ? e => { const r = e.currentTarget.getBoundingClientRect(); onMark((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); } : undefined} aria-label="지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳, 푸른 회색 네모는 찾은 차(밝은 테는 타고 있는 차), 주황 낙하산은 보급 상자. 지역 이름 아래 막대는 위험도." />
         <div className="dz-map-side">
           {zoom && (
             <div className="dz-map-zoom" role="group" aria-label="지도 보기">
@@ -202,7 +202,7 @@ export function MapDialog({ draw, visited, regions, entered, safe, searched, tot
           {onMark && (marked
             ? <button type="button" className="dz-secondary dz-map-clear" onClick={onClearMark}><MapPinIcon size={16} weight="fill" aria-hidden="true" />목적지 지우기</button>
             : <p className="dz-map-tip"><MapPinIcon size={16} weight="fill" aria-hidden="true" />지도를 눌러 목적지를 찍는다</p>)}
-          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="me" />나</span></p>
+          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="supply" />보급 상자</span> <span><i data-k="me" />나</span></p>
           <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
           <ul className="dz-regions">
             {REGIONS.map(r => (

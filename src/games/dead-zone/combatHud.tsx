@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { BackpackIcon, BowlFoodIcon, BedIcon, CarIcon, DropIcon, FlashlightIcon, HardHatIcon, HouseIcon, MapPinIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
+import { BackpackIcon, BowlFoodIcon, BedIcon, CarIcon, DropIcon, FlashlightIcon, HardHatIcon, HouseIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
 import { COMPASS_SPAN, headingOf, markAt, ticksOf } from './compass';
 import { ItemIcon } from './itemIcon';
 import { itemInfo, type ItemId } from './items';
@@ -10,15 +10,15 @@ import { WeaponIcon } from './weaponIcons';
 
 /** 전투 화면(28단계): 나침반, 아래 가운데 몸 상태, 처치 기록, 휴대폰의 줍기 목록. */
 
-export interface CompassMark { id: 'home' | 'mark'; bearing: number; dist: number }
+export interface CompassMark { id: 'home' | 'mark' | 'supply'; bearing: number; dist: number }
 export interface CompassHandle { update: (facing: number, marks: readonly CompassMark[], dt: number) => void }
 
 /**
  * 나침반 띠. 매 프레임 도는 값이라 React로 올리지 않고 캔버스에 바로 그린다. 바라보는 쪽이 휙휙 바뀌므로 띠는 조금 늦게 따라간다.
- * 표시는 쉘터(집)와 지도에 찍은 목적지이고, 띠 밖이면 가까운 끝에 붙는다.
+ * 표시는 쉘터(집)와 지도에 찍은 목적지, 아직 열지 않은 보급 상자이고, 띠 밖이면 가까운 끝에 붙는다.
  */
 export function Compass({ ref }: { ref: Ref<CompassHandle> }) {
-  const canvas = useRef<HTMLCanvasElement>(null), deg = useRef<HTMLElement>(null), home = useRef<HTMLSpanElement>(null), pin = useRef<HTMLSpanElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), deg = useRef<HTMLElement>(null), home = useRef<HTMLSpanElement>(null), pin = useRef<HTMLSpanElement>(null), crate = useRef<HTMLSpanElement>(null);
   const shown = useRef<number | null>(null), drawn = useRef(NaN);
   useImperativeHandle(ref, () => ({
     update(facing, marks, dt) {
@@ -30,7 +30,7 @@ export function Compass({ ref }: { ref: Ref<CompassHandle> }) {
       if (!c) return;
       const w = c.clientWidth, dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (!w) return;
-      for (const [id, el] of [['home', home.current], ['mark', pin.current]] as const) {
+      for (const [id, el] of [['home', home.current], ['mark', pin.current], ['supply', crate.current]] as const) {
         const m = marks.find(x => x.id === id);
         if (!el) continue;
         el.hidden = !m;
@@ -65,6 +65,7 @@ export function Compass({ ref }: { ref: Ref<CompassHandle> }) {
       <canvas ref={canvas} />
       <p>
         <span ref={home} data-k="home" hidden><HouseIcon size={13} weight="fill" /><small /></span>
+        <span ref={crate} data-k="supply" hidden><ParachuteIcon size={14} weight="fill" /><small /></span>
         <span ref={pin} data-k="mark" hidden><MapPinIcon size={14} weight="fill" /><small /></span>
       </p>
     </div>
