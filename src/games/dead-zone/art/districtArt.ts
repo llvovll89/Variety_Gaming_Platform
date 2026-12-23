@@ -4,7 +4,7 @@ import type { Field } from '../districtWorld';
 import { seeded, type Solid } from '../world';
 import type { BuildingTextures } from './buildings';
 import type { Chunks } from './chunks';
-import { box, cylinder, mat, mergeStatic, prism } from './kit';
+import { box, cylinder, mat, mergeStatic, PALETTE, prism } from './kit';
 
 /**
  * 14단계 구역 소품의 그림: 붉은 헛간, 건초, 허수아비, 밭(고랑과 마른 작물). 바깥 이미지 없이 코드로 짓는다.
@@ -12,8 +12,8 @@ import { box, cylinder, mat, mergeStatic, prism } from './kit';
  */
 
 /**
- * 붉은 헛간(들어갈 수 없다): 바랜 붉은 판벽, 흰 모서리 띠, 꺾인 박공지붕(용마루는 x 방향), 문 쪽 벽(rot의 방향,
- * 기본 서쪽)의 큰 미닫이문과 흰 X 띠, 그 옆 쪽문(뒤질 곳이 따로 그린다), 위쪽 건초 창.
+ * 붉은 헛간(22단계부터 남쪽 옆문으로 들어간다. 문짝은 art/interior.ts): 바랜 붉은 판벽, 흰 모서리 띠, 꺾인 박공지붕(용마루는 x 방향), 문 쪽 벽(rot의 방향,
+ * 기본 서쪽)의 큰 미닫이문과 흰 X 띠, 그 옆 막아 둔 쪽문, 위쪽 건초 창.
  */
 export function barn(g: T.Group, tx: BuildingTextures, s: Solid) {
   const w = s.w ?? 12, d = s.d ?? 9, wallH = Math.min(4, (s.h ?? 6) * 0.62), top = s.h ?? 6;
@@ -54,7 +54,13 @@ export function barn(g: T.Group, tx: BuildingTextures, s: Solid) {
   box(g, 0.1, 0.12, door, fx + side * 0.03, 0.3 + 3.14, dz, white, false);
   box(g, 0.08, 1.1, 1.4, fx, knee - 0.1, 0, dark, false);
   box(g, 0.1, 0.12, 1.6, fx + side * 0.02, knee + 0.5, 0, white, false);
-  // 쪽문 둘레(문짝은 뒤질 곳 그림이 그린다)
+  // 남쪽 옆문(22단계): 어두운 속과 흰 테두리, 디딤판
+  const front = d / 2 + 0.02;
+  box(g, 1.2, 2.2, 0.06, 0, 0.3 + 1.1, front, mat(PALETTE.interior), false);
+  for (const sx of [-1, 1]) box(g, 0.14, 2.3, 0.12, sx * 0.67, 0.3 + 1.15, front, white, false);
+  box(g, 1.48, 0.14, 0.12, 0, 0.3 + 2.33, front, white, false);
+  box(g, 1.4, 0.3, 0.4, 0, 0.15, d / 2 + 0.2, dark);
+  // 막아 둔 서쪽 쪽문
   const sz = d * 0.29;
   box(g, 0.08, 2.2, 1.2, fx, 0.3 + 1.1, sz, dark, false);
   box(g, 0.1, 0.12, 1.4, fx + side * 0.02, 0.3 + 2.26, sz, white, false);

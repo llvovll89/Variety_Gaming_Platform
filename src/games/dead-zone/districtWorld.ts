@@ -75,7 +75,6 @@ const FARM_SOLIDS: Solid[] = [
 ];
 
 const FARM_LOOTABLES: Lootable[] = [
-  { id: 'sw-barn-door', kind: 'shedDoor', name: '붉은 헛간 쪽문', x: -80.25, z: 92.6, w: 0.5, d: 1.2, face: WEST, table: 'farmBarn' },
   { id: 'sw-hay-cache', kind: 'duffel', name: '건초 사이에 숨긴 가방', x: -74.8, z: 77, w: 0.8, d: 0.5, face: SOUTH, table: 'farm' },
   { id: 'sw-orchard-box', kind: 'deckbox', name: '과수원 수확 상자', x: -60.6, z: 110.5, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'farmField' },
   { id: 'sw-windmill-tools', kind: 'toolbox', name: '풍차 밑 공구함', x: -84, z: 124, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },

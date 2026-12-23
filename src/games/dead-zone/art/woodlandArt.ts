@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Solid } from '../world';
 import type { BuildingTextures } from './buildings';
-import { box, cylinder, mat, prism } from './kit';
+import { box, cylinder, mat, PALETTE, prism } from './kit';
 
 /**
  * 14단계 서부 숲 외곽의 그림: 교회 본당, 첨탑(랜드마크), 묘비, 구호 텐트. 바깥 이미지 없이 코드로 짓고, 다른 정적 물체처럼
@@ -68,11 +68,11 @@ export function church(root: T.Group, tx: BuildingTextures, s: Solid) {
     }
     for (let i = 0; i < bays; i++) {
       const x = -w / 2 + 1 + (i + 0.5) * step;
-      // 옆문(남쪽 셋째 칸): 돌 테두리와 뾰족 머리, 닫힌 나무 문짝. 열면 뒤질 곳 그림(art/loot.ts)이 젖힌 문짝과 어두운 속을 덮는다.
+      // 옆문(남쪽 셋째 칸): 돌 테두리와 뾰족 머리, 어두운 속. 22단계: 들어갈 수 있어 문짝은 art/interior.ts가 그린다.
       if (sz > 0 && i === 2) {
-        // 문짝은 벽에 바짝 붙여(앞면 +0.03) 연 문의 어두운 속(+0.045~)이 그 앞을 덮게 한다. 테두리는 문 구멍(폭 0.96) 밖에만.
+        // 테두리는 문 구멍(폭 0.96) 밖에만.
         const fz = d / 2;
-        box(g, 1.0, 2.1, 0.06, x, 1.05, fz, darkWood(tx), false);
+        box(g, 1.0, 2.1, 0.06, x, 1.05, fz - 0.02, mat(PALETTE.interior), false);
         for (const sx of [-1, 1]) box(g, 0.2, 2.3, 0.12, x + sx * 0.62, 1.15, fz + 0.04, base, false);
         const head = new T.Mesh(prism([[-0.72, 0], [0, 0.6], [0.72, 0]], 0.12), base);
         head.position.set(x, 2.15, fz + 0.04); g.add(head);

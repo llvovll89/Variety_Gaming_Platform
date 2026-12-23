@@ -56,7 +56,6 @@ export const WEST_SOLIDS: Solid[] = [
 ];
 
 export const WEST_LOOTABLES: Lootable[] = [
-  { id: 'w-church-door', kind: 'shedDoor', name: '교회 옆문', x: -108.75, z: 28.75, w: 1.2, d: 0.5, face: SOUTH, table: 'churchAid' },
   {
     id: 'w-church-board', kind: 'notice', name: '교회 앞 게시판', x: -97.6, z: 20, w: 0.25, d: 0.7, face: EAST, solid: true,
     note: { title: '교회 앞 게시판', body: '구호소는 사흘 만에 무너졌다. 남은 물과 통조림은 교회 제단 밑에 모았다. 옆문은 잠그지 않았다.\n군 트럭은 연료가 없다. 약은 큰 텐트에 조금 남았다.\n북쪽 길 검문소로 간 사람들은 아직 돌아오지 않았다.' },

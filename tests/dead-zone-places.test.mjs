@@ -144,8 +144,7 @@ test('옛 세이브(건물 열두 채)를 열면 새 장소는 처음 상태로 
   const r = freshRun(31), data = JSON.parse(JSON.stringify(snap(r)));
   const added = new Set(G.PLACES.map(b => b.id));
   const list = data.indoor?.buildings ?? data.indoors?.buildings;
-  assert.equal(list.length, 15);
-  list.splice(0, list.length, ...list.filter(b => !added.has(b.id)));
+  assert.equal(list.length, 0, '손대지 않은 건물은 적지 않는다(22단계)');
   const shop = world.solids.find(s => s.kind === 'autoshop');
   data.player.x = shop.x; data.player.z = shop.z;
   const back = restore(data);

@@ -69,8 +69,8 @@ function walkable(it, margin = 0) {
 /** 걸어 닿는 칸 중 거기서 손이 닿는 곳이 있는가(거리, 그리고 벽·가구·닫힌 문 너머가 아닌지). */
 const reachable = (cells, l, it) => cells.some(c => boxDist(c.x, c.z, l) <= G.INTERACT.reach - 0.02 && (!it || it.canReach(c.x, c.z, l)));
 
-test('들어갈 수 있는 건물은 동네 다섯 채·지역 일곱 채·구역 세 채, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
-  assert.deepEqual([...G.BUILDING_IDS].sort(), ['autoshop', 'barracks', 'depot', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'office', 'pharmacy', 'police', 'school', 'store', 'warehouse']);
+test('들어갈 수 있는 건물은 동네 다섯 채·지역 일곱 채·구역 세 채·집과 교회·헛간 열한 채, 실내는 서로와 바깥 월드에서 멀리 떨어져 있다', () => {
+  assert.deepEqual([...G.BUILDING_IDS].sort(), ['autoshop', 'barn', 'barracks', 'church', 'cottage', 'culdesac', 'depot', 'farmhouse', 'garage', 'hospital', 'house', 'lab', 'lodge', 'market', 'northhouse', 'office', 'patchhouse', 'pharmacy', 'police', 'school', 'store', 'suburbhouse', 'twostory', 'warehouse', 'woodcabin', 'woodhouse']);
   for (const b of G.BUILDINGS) {
     assert.equal(b.doors.filter(d => d.entrance).length, 1, `${b.id}: 출입문은 하나`);
     // 실내는 바깥 세상 밖(카메라 먼 평면 220m 너머가 아니어도 서로 겹치지 않고, 동네 가장자리 바깥).
@@ -96,7 +96,7 @@ test('바깥 출입문: 문 앞 자리는 비어 있고, 문 앞에서만 닿으
     // 건물 벽 바로 안쪽(북쪽)에서는 닿지 않는다.
     assert.equal(G.exteriorDoorAt(b.door.x, b.door.z - 0.4, G.INDOOR.reach), null, `${b.id}: 벽 너머`);
     // 출입문 앞에 그 건물(바깥 모양)이 서 있다.
-    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school'].includes(o.kind)
+    const solid = world.solids.find(o => ['house', 'store', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'depot', 'school', 'church', 'barn'].includes(o.kind)
       && Math.abs(o.x - b.door.x) <= (o.w ?? 0) / 2 + 0.01 && Math.abs(b.door.z - (o.z + (o.d ?? 0) / 2)) < 0.1);
     assert.ok(solid, `${b.id}: 문이 건물 남쪽 벽에 붙어 있다`);
   }
@@ -384,6 +384,7 @@ test('세이브 v4(8단계)는 바깥에 서 있는 판으로 올리고, 실내 
   const shelter = new G.Shelter(nav);
   const indoors = new G.Indoors(world, horde, seed);
   const player = G.newPlayer(world), eq = G.newEquipment();
+  indoors.get('house').populated = true; // 손대지 않은 건물은 적지 않으므로(22단계) 한 채는 들어가 본 것으로 둔다.
   const good = G.makeSave({ seed, player, bag: exp.bag, eq, quick: G.newQuickSlots(eq), exp, horde, shelter, played: 5, zones: [], clock: G.DAY.start, sleepUntil: null, raids: new G.NightRaids(seed), indoors }, 1000);
   const v4 = structuredClone(good);
   v4.version = 4; delete v4.indoor;

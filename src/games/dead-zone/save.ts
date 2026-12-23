@@ -49,7 +49,7 @@ import { zoneAt } from './zones';
  */
 
 /** 지금 세이브 버전. 구조를 바꾸면 하나 올리고 MIGRATIONS에 옛 버전을 올리는 함수를 더한다. */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
@@ -311,6 +311,8 @@ export const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const size = bagSize(typeof pack === 'string' && isItem(pack) ? pack : null);
     return { ...old, version: 12, world: addSpotItems(old.world, GEAR_SPOTS), bag: Array.isArray(old.bag) && old.bag.length < size ? [...old.bag, ...Array.from({ length: size - old.bag.length }, () => null)] : old.bag };
   },
+  // 12 → 13(22단계): 들어갈 수 있는 집이 늘었을 뿐이다. 옛 세이브에 없는 건물은 처음 상태로 둔다. 번호를 올리는 까닭은 7 → 8과 같다.
+  12: old => ({ ...old, version: 13 }),
 };
 
 interface Spot { id: string; items: readonly { item: ItemId; n: number }[] }

@@ -583,6 +583,54 @@ export function furniture(g: T.Group, kind: FurnKind, W: number, D: number, v: n
       const ring = new T.Mesh(new T.TorusGeometry(0.23, 0.018, 5, 14), rim); ring.rotation.x = Math.PI / 2; ring.position.set(0, 2.25, D * 0.1 + 0.28); g.add(ring);
       break;
     }
+    // ── 22단계
+    case 'stairs': {
+      // 무너진 계단: 아래 몇 단만 남고 위는 내려앉은 디딤판과 난간 조각.
+      const steps = 5, run = W / (steps + 3);
+      for (let i = 0; i < steps; i++) {
+        const h = (i + 1) * 0.19;
+        box(g, run, h, D - 0.06, -W / 2 + run * (i + 0.5), h / 2, 0, i % 2 ? wood : darkWood);
+      }
+      for (let i = 0; i < 4; i++) {
+        const plank = box(g, W * 0.42, 0.05, 0.2, W * (0.16 + i * 0.05), 0.12 + i * 0.16, (i % 2 ? 1 : -1) * D * 0.18, i % 2 ? darkWood : wood, i === 3);
+        plank.rotation.set(0.1 * i, 0.35 * (i % 2 ? 1 : -1), -0.5 + i * 0.16);
+      }
+      for (let i = 0; i < 3; i++) box(g, 0.05, 0.75, 0.05, -W / 2 + run * (i * 2 + 0.5), 0.19 * (i * 2 + 1) + 0.37, D / 2 - 0.06, darkWood, false);
+      const rail = box(g, run * 4.6, 0.06, 0.07, -W / 2 + run * 2.5, 1.32, D / 2 - 0.06, darkWood, false);
+      rail.rotation.z = Math.atan2(0.19, run);
+      break;
+    }
+    case 'pew': {
+      // 신도석: 좌판, 등받이, 양 끝 판. 앞(+z)이 앉아서 보는 쪽.
+      box(g, W, 0.06, D * 0.62, 0, 0.44, D * 0.12, wood);
+      const back = box(g, W, 0.55, 0.06, 0, 0.74, -D / 2 + 0.1, wood); back.rotation.x = -0.12;
+      for (const sx of [-1, 1]) box(g, 0.07, 0.92, D * 0.9, sx * (W / 2 - 0.035), 0.46, 0, darkWood);
+      box(g, W - 0.14, 0.1, 0.04, 0, 0.2, -D * 0.2, darkWood, false);
+      break;
+    }
+    case 'altar': {
+      // 윗면은 0.75m(위에 놓는 쪽지의 높이, art/loot.ts의 memo).
+      const cloth = mat('#c8c0ac', { roughness: 1 });
+      box(g, W, 0.7, D * 0.86, 0, 0.35, 0, darkWood);
+      box(g, W + 0.06, 0.05, D, 0, 0.725, 0, cloth);
+      box(g, W * 0.3, 0.45, 0.02, 0, 0.5, D / 2, mat('#6b2f2a', { roughness: 1 }), false);
+      box(g, 0.06, 0.62, 0.06, 0, 1.06, -D * 0.22, wood, false); box(g, 0.34, 0.06, 0.06, 0, 1.2, -D * 0.22, wood, false);
+      for (const sx of [-1, 1]) { cylinder(g, 0.05, 0.07, 0.06, sx * W * 0.34, 0.78, 0, steel, 8, false); cylinder(g, 0.03, 0.03, 0.18 + (sx > 0 ? 0.08 : 0), sx * W * 0.34, 0.9, 0, cloth, 6, false); }
+      break;
+    }
+    case 'hay': {
+      // 네모 건초 묶음: v 0은 두 단, 1은 한 단. 끈 두 줄.
+      const straw = [mat('#b59a57', { roughness: 1 }), mat('#a08647', { roughness: 1 })], twine = mat('#6d5b3a', { roughness: 1 });
+      const bale = (x: number, y: number, z: number, w: number, d: number, k: number, turn: number) => {
+        const b = new T.Group(); b.position.set(x, y, z); b.rotation.y = turn; g.add(b);
+        box(b, w, 0.46, d, 0, 0.23, 0, straw[k % 2]);
+        for (const sx of [-1, 1]) box(b, 0.03, 0.475, d + 0.015, sx * w * 0.24, 0.235, 0, twine, false);
+      };
+      if (v === 1) { bale(0, 0, 0, W * 0.92, D * 0.86, 0, 0.05); break; }
+      bale(-W * 0.25, 0, 0, W * 0.48, D * 0.94, 0, 0); bale(W * 0.25, 0, 0, W * 0.47, D * 0.9, 1, 0.03);
+      bale(-W * 0.04, 0.46, -D * 0.05, W * 0.6, D * 0.78, 1, 0.12);
+      break;
+    }
     case 'cot': {
       // 대피소 접이침대: 낮은 쇠틀에 천, 담요와 베개. 변형 1은 담요가 바닥으로 흘렀고 얼룩이 있다.
       const frame = mat('#6b6f68', { roughness: 0.5, metalness: 0.45 }), cloth = mat('#6f7a5c', { roughness: 0.95 });

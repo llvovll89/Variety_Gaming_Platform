@@ -185,6 +185,8 @@ export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boole
         g.add(unit);
         if (isDoor) {
           door(unit, tx, PALETTE.door[v % PALETTE.door.length], trim, shelter, base, !enterable);
+          // 들어갈 수 있는 집: 열린 문 너머의 어두운 속. 문짝(art/interior.ts)은 이 판보다 앞에 선다(HOUSE_DOOR_INSET).
+          if (enterable) box(unit, 1.0, 2.1, 0.03, 0, 1.05, 0.025, mat(PALETTE.interior), false);
           // 문 위 차양(변형 0·쉘터): 받침 없이 벽에 단 작은 지붕이라 지나다닐 수 있다.
           if (v === 0 || shelter) {
             const canopy = box(unit, 1.8, 0.1, 1, 0, 2.55, 0.5, mat(roofColor, { map: tx.shingles, tile: [2, 2] }));

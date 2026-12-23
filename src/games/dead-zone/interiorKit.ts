@@ -15,7 +15,9 @@ export type BuildingId = 'house' | 'pharmacy' | 'store' | 'warehouse' | 'office'
   /** 10단계: 주유소, 캠핑장 관리동, 대형 마트, 경찰서, 병원, 군 본부, 연구시설. */
   | 'garage' | 'lodge' | 'market' | 'police' | 'hospital' | 'barracks' | 'lab'
   /** 16단계: 구역의 자동차 정비소, 물류 창고, 초등학교. */
-  | 'autoshop' | 'depot' | 'school';
+  | 'autoshop' | 'depot' | 'school'
+  /** 22단계: 바깥에 서 있던 집 아홉 채와 교회·헛간(homeBuildings.ts). */
+  | 'cottage' | 'patchhouse' | 'twostory' | 'farmhouse' | 'woodhouse' | 'woodcabin' | 'culdesac' | 'suburbhouse' | 'northhouse' | 'church' | 'barn';
 /** 문 종류: 보통 문, 열쇠로 여는 문, 근접 무기로 부술 수 있는 잠긴 문, 안에서 막혀 열 수 없는 문. */
 export type DoorKind = 'normal' | 'locked' | 'breakable' | 'barred';
 /** 문 상태: 열림, 닫힘, 잠김, 부서짐(늘 열려 있다). */
@@ -80,7 +82,9 @@ export type FurnKind =
   | 'carLift' | 'tires' | 'seatRow' | 'carts' | 'bunk' | 'hospBed' | 'curtain' | 'gurney' | 'wheelchair'
   | 'mapTable' | 'radioRack' | 'labBench' | 'fumeHood' | 'serverRack' | 'decon'
   // 16단계: 세워 둔 차(경보 차), 학교 책걸상, 급식실 긴 탁자, 농구대, 대피소 간이침대.
-  | 'parkedCar' | 'schoolDesk' | 'lunchTable' | 'hoop' | 'cot';
+  | 'parkedCar' | 'schoolDesk' | 'lunchTable' | 'hoop' | 'cot'
+  // 22단계: 무너진 계단, 교회 신도석과 제단, 건초 묶음.
+  | 'stairs' | 'pew' | 'altar' | 'hay';
 
 /** 가구: 가운데·폭(x)·깊이(z)는 세상 축 그대로, face는 앞이 보는 쪽(0 남, π/2 동). solid가 false면 밟고 지나간다. */
 export interface FurnDef { kind: FurnKind; x: number; z: number; w: number; d: number; face: number; solid?: boolean; v?: number }
@@ -126,13 +130,16 @@ export interface BuildingDef {
    */
   art?: {
     /** 바깥 출입문 문짝(없으면 문턱 0.2m, 출입문 폭, 키 2.2m, 짙은 철색). */
-    exterior?: { y: number; w: number; h: number; color?: string; /** 문짝을 벽 안쪽으로 들이는 거리(m, 문 앞에 계단이 있는 학교). */ inset?: number };
+    exterior?: { y: number; w: number; h: number; color?: string; /** 문짝을 벽 안쪽으로 들이는 거리(m, 문 앞에 계단이 있는 학교). 음수면 벽면 앞으로 낸다(집). */ inset?: number };
     metal?: boolean;
     papers?: number;
     debris?: number;
     litter?: DecalKind[];
   };
 }
+
+/** 집의 바깥 문짝: 벽면보다 조금 앞에 세운다(벽이 속이 찬 상자라 들이면 묻힌다. 벽돌 밑동 0.03m, 어두운 속 판 0.05m보다 앞). */
+export const HOUSE_DOOR_INSET = -0.15;
 
 export const SOUTH = 0, EAST = Math.PI / 2, WEST = -Math.PI / 2, NORTH = Math.PI;
 
