@@ -125,6 +125,7 @@ IndexedDB에 본 저장과 직전 저장(백업)을 한 트랜잭션으로 쓰�
 | `zombies.ts`·`horde.ts` | 좀비 종류·상태 기계, 무리·출현·떨어뜨리기 |
 | `art/zombieShapes.ts`·`art/zombie.ts`·`art/fx.ts` | 좀비 종류별 모양, 자세, 피·부채꼴 같은 효과 |
 | `shelter.ts` | 쉘터 구조물 표·자리 판정·짓기·피해·수리·철거·창고·시설 쓰기·쉘터 단계 |
+| `feel.ts` | 손맛 수치: 무기·총·차마다의 흔들림·멈춤·진동, 발이 땅에 닿는 때. 피해 같은 규칙은 없다 |
 | `shelterHome.ts` | 쉘터 실내 데이터와 짓지 못하는 앞자리. 습격 무리가 뜯고 들어오는 규칙은 `indoor.ts`의 `siege` |
 | `restock.ts` | 보급 순환: 다시 차는 곳(위험 3 이상의 바깥)과 차는 주. 상태는 `explore.ts`가 가진다 |
 | `herd.ts` | 밤 무리 이동의 계획(시각·길·수)과 길 위의 자리. 세우고 이끄는 것은 `horde.ts`의 `passBy`·`lead` |

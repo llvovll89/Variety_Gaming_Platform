@@ -23,7 +23,7 @@ type InteriorArt = typeof import('./art/interiorView');
 import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
 import type { Indoors } from './indoor';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
-import { clearMaterials, mergeStatic, PALETTE } from './art/kit';
+import { castShadows, clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
 import { LootLayer } from './art/loot';
@@ -36,7 +36,7 @@ import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
 import type { VehicleLayer } from './art/vehicleArt';
 import type { Vehicle } from './vehicles';
-import { AutoQuality, autoLevel, FrameMeter, lowerLevel, QUALITY, type QualityChoice, type QualityLevel, type QualityProfile } from './quality';
+import { AutoQuality, autoLevel, FrameMeter, lowerLevel, QUALITY, ShadowPace, type QualityChoice, type QualityLevel, type QualityProfile } from './quality';
 import { coverPlan, dressingAvoid, roadsidePlan, streetLamps } from './dressing';
 import { CoverLayer, RoadsideLayer, StreetLights } from './art/dressing';
 import { districtProp, FieldLayer } from './art/districtArt';
@@ -159,6 +159,7 @@ export class DeadZoneScene {
   private profile: QualityProfile;
   private readonly coarse: boolean;
   private readonly autoQ = new AutoQuality();
+  private readonly shadowPace = new ShadowPace();
   /** 프레임 시간(성능 표시). render를 부른 간격으로 잰다. */
   readonly meter = new FrameMeter(120);
   private lastFrameAt = 0;
@@ -315,6 +316,11 @@ export class DeadZoneScene {
         this.sun.shadow.map = null;
       }
     }
+    // 갱신을 거르는 단계에서는 render가 needsUpdate로 때를 정한다.
+    this.renderer.shadowMap.autoUpdate = p.shadowEvery <= 1;
+    this.shadowPace.reset();
+    // 거르는 동안 움직이는 몸이 지도에 있으면 그림자가 몸보다 늦게 따라와 흔들린다: 발밑의 둥근 그림자만 남긴다(좀비는 zombieShadowRange 0).
+    castShadows(this.survivor.root, p.shadowEvery <= 1);
     this.zombies.setShadowRange(p.zombieShadowRange);
     for (const m of this.decorCasters) m.castShadow = p.decorShadows;
     this.roadside.setShadows(p.decorShadows);
@@ -871,6 +877,8 @@ export class DeadZoneScene {
     this.rig.use(pickSet({ inside: !!this.inside, dim, near: this.rig.nearLamps(this.focus.x, this.focus.z, view), spot: this.rig.spotLit }));
     this.rig.update(this.focus.x, this.focus.z, view);
     if (this.warmIn !== null && (this.warmIn -= dt) <= 0) this.warmIn = this.rig.warm(this.renderer, this.camera) ? 0.3 : null;
+    // 운전 중에는 차 그림자가 차를 따라가야 하므로 매 프레임 그린다.
+    if (this.shadowPace.due(this.driving ? 1 : this.profile.shadowEvery, this.focus.x, this.focus.z, this.inside?.id ?? null)) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 

@@ -170,6 +170,30 @@ const RECIPES = {
     { f: 760, to: 690, dur: 0.18, type: 'triangle', gain: 0.05 },
     { kind: 'noise', dur: 0.12, filter: 'lowpass', freq: 800, sweepTo: 150, gain: 0.36 },
   ],
+  /** 방호복의 단단한 판을 때렸다: 울리지 않는 딱 소리와 묵직한 밑소리. */
+  hitArmor: [
+    { f: 430, to: 290, dur: 0.07, type: 'triangle', gain: 0.1 },
+    { f: 110, to: 58, dur: 0.12, type: 'square', gain: 0.1 },
+    { kind: 'noise', dur: 0.05, filter: 'bandpass', freq: 1900, sweepTo: 1200, gain: 0.2 },
+  ],
+  // ── 25단계: 발소리. 자주 나므로 작고 짧게. 달리면 크게 들려 소리가 멀리 간다는 것을 알린다.
+  step: [
+    { kind: 'noise', dur: 0.07, filter: 'lowpass', freq: 480, sweepTo: 190, gain: 0.09 },
+    { kind: 'noise', dur: 0.05, at: 0.015, filter: 'bandpass', freq: 2300, gain: 0.014 },
+  ],
+  run: [
+    { f: 88, to: 52, dur: 0.07, type: 'sine', gain: 0.08 },
+    { kind: 'noise', dur: 0.08, filter: 'lowpass', freq: 620, sweepTo: 200, gain: 0.17 },
+    { kind: 'noise', dur: 0.06, at: 0.015, filter: 'bandpass', freq: 2500, gain: 0.03 },
+  ],
+  stepIn: [
+    { f: 142, to: 92, dur: 0.055, type: 'triangle', gain: 0.045 },
+    { kind: 'noise', dur: 0.045, filter: 'bandpass', freq: 760, sweepTo: 420, gain: 0.06 },
+  ],
+  runIn: [
+    { f: 128, to: 74, dur: 0.075, type: 'triangle', gain: 0.09 },
+    { kind: 'noise', dur: 0.06, filter: 'bandpass', freq: 820, sweepTo: 380, gain: 0.13 },
+  ],
   /** 칼이 박히는 짧고 젖은 소리. */
   hitStab: [
     { kind: 'noise', dur: 0.06, filter: 'bandpass', freq: 1300, sweepTo: 700, gain: 0.18 },

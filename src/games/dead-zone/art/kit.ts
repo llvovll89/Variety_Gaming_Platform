@@ -196,3 +196,11 @@ export function mergeStatic(group: T.Object3D, opts: { tint?: boolean } = {}): T
   group.traverse(o => { if (o instanceof T.Mesh && !(o instanceof T.InstancedMesh)) o.geometry.dispose(); });
   return out;
 }
+
+/** 묶음 안의 메시가 그림자를 드리우는지 켜고 끈다(받는 것은 그대로). 원래 드리우지 않던 것은 켜지 않는다. */
+export function castShadows(root: T.Object3D, on: boolean) {
+  root.traverse(o => {
+    if (!on && o.castShadow) { o.castShadow = false; o.userData.caster = true; }
+    else if (on && o.userData.caster) { o.castShadow = true; o.userData.caster = false; }
+  });
+}
