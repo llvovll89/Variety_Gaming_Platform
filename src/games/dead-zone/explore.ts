@@ -1,4 +1,5 @@
-import { INTERACT, MAP, RESTOCK } from './config';
+import { GROUND_RESTOCK, INTERACT, MAP, RESTOCK } from './config';
+import type { GroundSpawn } from './ground';
 import { itemInfo, ITEMS, wearOf, type ItemCategory, type ItemId, type Stack } from './items';
 import { hashId, LOOTABLES, rollLoot, rollTable, type Lootable } from './loot';
 import { restockTable, restockWeek, weekRand } from './restock';
@@ -16,6 +17,9 @@ const DROP_BOX = 0.3;
 const cm = (v: number) => Math.round(v * 100) / 100;
 /** 땅에 너무 많아도 나중에 치우는 귀한 것의 분류. */
 const DEAR: ReadonlySet<ItemCategory> = new Set(['weapon', 'ammo', 'armor', 'attachment', 'special']);
+
+/** 다 주운 묶음(첫째 것 first)이 round째 회차에 새로 찬 것(ground.ts의 refillGround). */
+type Refill = (seed: number, first: GroundSpawn, round: number) => GroundSpawn[];
 
 export type Bag = (Stack | null)[];
 
@@ -99,6 +103,8 @@ export interface ExpeditionState {
   explored: string;
   /** 주운 바닥 아이템(27단계, ground.ts)의 ID. 나머지는 이어할 때 시드로 다시 놓는다. */
   taken?: string[];
+  /** 다 주운 적이 있는 바닥 묶음(32단계): 묶음 ID → [비운 회차, 지금 물건이 찬 회차(처음 것이면 0)]. 둘 다 0이면 적지 않는다. */
+  stock?: Record<string, [number, number]>;
 }
 
 /** 0/1 배열을 16진수 문자열로(네 칸씩). */
@@ -152,6 +158,13 @@ export class Expedition {
   /** 처음부터 바닥에 놓인 것(27단계, scatter로 놓는다). 주우면 빠지고 taken에 남는다. */
   readonly ground: Lootable[] = [];
   private readonly taken = new Set<string>();
+  /** 바닥 묶음(32단계): 첫째 것(자리와 결), 지금 놓인 것들의 ID, 비운 회차, 지금 물건이 찬 회차. */
+  private readonly bundles = new Map<string, { first: GroundSpawn; ids: string[]; out: number; round: number }>();
+  /** 놓인 것의 ID → 묶음 ID. */
+  private readonly bundleOf = new Map<string, string>();
+  /** 세이브에서 읽은 묶음 기록. scatter가 묶음을 놓을 때 쓴다. */
+  private stock: Record<string, [number, number]> = {};
+  private refill: Refill | null = null;
   /** 하늘에서 떨어진 보급 상자(29단계). 많아야 하나다. 뒤진 곳 수에는 세지 않는다. */
   crates: readonly Lootable[] = [];
   /** 바닥의 것이 바뀔 때마다 오른다(그림이 이것을 보고 맞춘다). */
@@ -161,6 +174,8 @@ export class Expedition {
   private dropCount = 0;
   /** 지금이 몇째 주인가(20단계). 화면이 게임 시계로 맞춘다. 비운 때를 적는 데 쓴다. */
   week = 0;
+  /** 바닥 아이템을 채우는 몇째 회차인가(32단계). week처럼 화면이 맞춘다. */
+  round = 0;
   /**
    * 손이 닿는지 더 보는 것(9단계): 건물 안에서는 거리만이 아니라 벽·가구·닫힌 문 너머가 아니어야 한다
    * (Indoors.link가 붙인다). 없으면 거리만 본다.
@@ -318,12 +333,55 @@ export class Expedition {
       const g = this.ground.indexOf(l);
       if (!left.length || g >= 0) {
         c.items = []; c.status = 'empty';
-        if (g >= 0) { this.ground.splice(g, 1); this.taken.add(l.id); } else this.drops.splice(this.drops.indexOf(l), 1);
+        if (g >= 0) { this.ground.splice(g, 1); this.markTaken(l.id); } else this.drops.splice(this.drops.indexOf(l), 1);
         // 처음부터 놓인 것을 일부만 주웠으면 남은 것은 떨어뜨린 것으로 적는다(주운 수를 따로 적지 않아도 된다).
         if (left.length) this.addDrop(l.x, l.z, left, l.name);
       } else { c.items = left; c.status = 'open'; }
     }
     return { type: 'looted', loot: l, added, left, mounted };
+  }
+
+  /** 바닥에 놓인 것을 주웠다고 적는다. 묶음의 마지막 것이면 비운 회차를 남긴다(32단계). */
+  private markTaken(id: string) {
+    this.taken.add(id);
+    const b = this.bundles.get(this.bundleOf.get(id) ?? '');
+    if (b?.ids.every(x => this.taken.has(x))) b.out = this.round;
+  }
+
+  /**
+   * 바닥 아이템 다시 채우기(32단계): 다 주운 묶음 가운데 지금 회차(round)까지 찼어야 할 것을 새 물건으로 놓고, 새로 놓은 묶음 수를
+   * 돌려준다. 하나라도 남은 묶음은 그대로 두고, near의 어느 점에서든 가까운 곳은 눈앞에서 생기지 않게 다음으로 미룬다(건물 안에 있으면
+   * 실내 자리와 문 앞을 함께 준다). 구조물이나 차가 섰거나 다른 것이 놓인 자리도 비워질 때까지 미룬다.
+   */
+  restockGround(near: readonly { x: number; z: number }[]): number {
+    let n = 0;
+    if (this.round <= 0 || !this.refill) return n;
+    for (const [id, b] of this.bundles) {
+      const { x, z } = b.first.loot;
+      if (b.out >= this.round || !b.ids.every(i => this.taken.has(i))) continue;
+      if (near.some(p => Math.hypot(p.x - x, p.z - z) < GROUND_RESTOCK.minDist)) continue;
+      const k = restockWeek(this.seed, id, b.out, this.round, GROUND_RESTOCK.chance);
+      if (!k) continue;
+      const items = this.refill(this.seed, b.first, k);
+      // 놓을 자리 모두(총과 곁의 탄): 막히지 않았고, 줍다 남긴 것이나 버린 것이 없다.
+      if (!items.every(({ loot: l }) => (!this.clear || this.clear(l.x, l.z, l.x, l.z)) && this.drops.every(d => Math.hypot(d.x - l.x, d.z - l.z) >= DROP_BOX))) continue;
+      for (const i of b.ids) { this.taken.delete(i); this.containers.delete(i); this.bundleOf.delete(i); }
+      b.round = k;
+      b.ids = [];
+      for (const s of items) this.put(s, id);
+      n++;
+    }
+    if (n) this.version++;
+    return n;
+  }
+
+  /** 묶음에 하나를 놓는다. 이미 주운 것이면 묶음에만 적는다. */
+  private put({ loot, item }: GroundSpawn, bundle: string) {
+    this.bundles.get(bundle)!.ids.push(loot.id);
+    this.bundleOf.set(loot.id, bundle);
+    if (this.taken.has(loot.id)) return;
+    this.containers.set(loot.id, { status: 'closed', items: [{ ...item }], unlocked: true });
+    this.ground.push(loot);
   }
 
   /** 상자를 열거나 쪽지를 읽는다. 상자에 든 것은 가방에 바로 담지 않고 발밑에 하나씩 꺼내 놓는다(27단계). */
@@ -372,12 +430,22 @@ export class Expedition {
     return s?.loot ?? null;
   }
 
-  /** 바닥 아이템을 놓는다(27단계, 판을 만들거나 되살린 뒤 한 번). 이미 주운 것은 빼고 놓는다. */
-  scatter(list: readonly { loot: Lootable; item: Stack }[]) {
-    for (const { loot, item } of list) {
-      if (this.taken.has(loot.id) || this.containers.has(loot.id)) continue;
-      this.containers.set(loot.id, { status: 'closed', items: [{ ...item }], unlocked: true });
-      this.ground.push(loot);
+  /**
+   * 바닥 아이템을 놓는다(27단계, 판을 만들거나 되살린 뒤 한 번). 이미 주운 것은 빼고 놓는다. 다시 찼던 묶음(32단계)은 처음 것 대신
+   * 그 회차의 것을 refill로 다시 굴려 놓는다.
+   */
+  scatter(list: readonly GroundSpawn[], refill: Refill | null = null) {
+    this.refill = refill;
+    let id = '', again = false;
+    for (const s of list) {
+      if (s.bundle) {
+        id = s.bundle.id;
+        const [out, round] = this.stock[id] ?? [0, 0];
+        this.bundles.set(id, { first: s, ids: [], out, round: refill ? round : 0 });
+        again = !!refill && round > 0;
+        if (again) for (const r of refill!(this.seed, s, round)) this.put(r, id);
+      }
+      if (!again) this.put(s, id);
     }
     this.version++;
   }
@@ -463,6 +531,7 @@ export class Expedition {
   /** 세이브에 적을 상태(평범한 값만, 복사본). */
   exportState(): ExpeditionState {
     const copy = (items: Stack[] | null) => items?.map(s => ({ ...s })) ?? null;
+    const stock = [...this.bundles].filter(([, b]) => b.out || b.round).map(([id, b]) => [id, [b.out, b.round] as [number, number]] as const);
     return {
       // 10단계: 손대지 않은 곳(처음 상태: 닫혔고 굴리지 않았고 잠금이 그대로)은 적지 않는다. 뒤질 곳이 186곳으로
       // 늘어 모두 적으면 세이브가 비상 사본(localStorage) 한도를 넘는다. 불러올 때 없는 곳은 처음 상태로 둔다.
@@ -475,6 +544,7 @@ export class Expedition {
       dropCount: this.dropCount,
       explored: packBits(this.explored),
       taken: [...this.taken],
+      ...(stock.length ? { stock: Object.fromEntries(stock) } : {}),
     };
   }
 
@@ -490,6 +560,7 @@ export class Expedition {
       this.containers.set(c.id, { status: c.status, items: c.items?.map(x => ({ ...x })) ?? null, unlocked: c.unlocked || !l.locked, week: c.week, refill: c.refill });
     }
     for (const id of s.taken ?? []) this.taken.add(id);
+    this.stock = s.stock ?? {};
     this.version++;
     this.drops.length = 0;
     for (const d of s.drops) {

@@ -456,6 +456,8 @@ export const RAID = {
 
 /** 보급 순환(20단계, restock.ts): days일마다 한 번, 비운 바깥 자리가 chance의 확률로 다시 찬다. 이보다 가까우면 눈앞에서 차지 않게 미룬다. */
 export const RESTOCK = { days: 7, chance: 0.3, minDist: 30 } as const;
+/** 바닥 아이템 다시 채우기(32단계): days일마다 한 번, 다 주운 묶음이 chance의 확률로 새 물건이 된다. minDist는 위와 같다. */
+export const GROUND_RESTOCK = { days: 2, chance: 0.3, minDist: 30 } as const;
 
 /**
  * 밤 무리 이동(20단계, herd.ts). 둘째 밤부터 chance의 확률로, from~to(하루 안의 분, 24시를 넘으면 다음 날) 사이에 국도 끝에서 나선다.

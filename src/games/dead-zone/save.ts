@@ -7,12 +7,12 @@ import { fitsGun, fitted, GUNS, PART_SLOTS } from './guns';
 import { applyEquipment, bagSize, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
 import { ITEMS, itemInfo, wearOf, type EquipSlot, type ItemId, type Wear } from './items';
 import { Indoors } from './indoor';
-import { scatterGround } from './ground';
+import { refillGround, scatterGround } from './ground';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
 import type { NavGrid } from './nav';
 import { isDistrictId, type DistrictId } from './districts';
 import { isRegionId, REGIONS, TOWN_HALF, WORLD_HALF, type RegionId } from './regions';
-import { weekOf } from './restock';
+import { roundOf, weekOf } from './restock';
 import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { SupplyDrops, supplySites } from './supply';
@@ -223,6 +223,8 @@ export const saveSchema = z.object({
     explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
     /** 주운 바닥 아이템의 ID(27단계). 없던 세이브는 모두 놓인 채로 시작한다. */
     taken: z.array(z.string().max(64)).max(1000).optional(),
+    /** 바닥 묶음의 [비운 회차, 찬 회차](32단계). 버전을 올리지 않은 선택 필드다: 없으면 주운 것을 첫 회차에 주운 것으로 본다. */
+    stock: z.record(z.string().max(64), z.tuple([z.number().int().min(0).max(1e6), z.number().int().min(0).max(1e6)])).optional(),
     zones: z.array(z.string().max(40)).max(32),
     /** 들른 지역(10단계). */
     regions: z.array(z.string().refine(isRegionId, '알 수 없는 지역').transform(id => id as RegionId)).max(REGIONS.length)
@@ -536,7 +538,8 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   exp.setCrate(supply.crate(data.time.clock));
   exp.importState(data.world);
   exp.week = weekOf(data.time.clock);
-  exp.scatter(scatterGround(data.seed, world, grid));
+  exp.round = roundOf(data.time.clock);
+  exp.scatter(scatterGround(data.seed, world, grid), refillGround);
   freeTrappedDrops(exp, grid, nav, world, shelter.playerGrid);
   const horde = new Horde(world, grid, nav, hordeSeed(data.seed, data.time.played));
   horde.importState(data.horde);

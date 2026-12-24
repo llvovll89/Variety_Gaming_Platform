@@ -5,6 +5,7 @@ import { ALL_LOOTABLES, BUILDINGS, staticSolids } from './interiors';
 import type { BuildingDef } from './interiorKit';
 import { ITEMS, type ItemId, type Stack } from './items';
 import { hashId, type Lootable } from './loot';
+import { weekRand } from './restock';
 import { SHELTER_AREA } from './shelter';
 import { seeded, type Solid, type World } from './world';
 
@@ -15,10 +16,17 @@ import { seeded, type Solid, type World } from './world';
  *   앞의 세이브도 이어하면 바닥에 물건이 놓여 있다.
  * - 재료(목재·고철·천)는 바닥에 놓지 않는다. 재료는 상자에서 나오고, 골라 담는다.
  * - 총 옆에는 늘 그 총의 탄이 있다.
+ * - 32단계: 다 주운 묶음은 이틀마다 일부가 같은 자리에서 새 물건이 된다(refillGround). 무엇이 되는지도 판 시드로 정해, 세이브에는
+ *   묶음마다 비운 회차와 찬 회차만 적는다.
  */
 
 /** 바닥에 놓을 하나: 줍는 상자(Lootable)와 든 것. */
-export interface GroundSpawn { loot: Lootable; item: Stack }
+export interface GroundSpawn {
+  loot: Lootable;
+  item: Stack;
+  /** 묶음의 첫째에만: 묶음 ID, 물건의 결, 곁자리(다시 찰 때 총 옆에 탄을 놓을 곳). */
+  bundle?: { id: string; stock: ProfileId; beside: Spot };
+}
 
 /** 바닥 아이템이 차지하는 폭(m). 손 닿는 거리는 이 상자의 가장자리까지 잰다. */
 export const ITEM_BOX = 0.3;
@@ -158,33 +166,46 @@ function outdoorSpots(cx: number, cz: number, r0: number, r1: number, grid: Soli
   return out;
 }
 
+const lay = (id: string, { item }: Stack, at: Spot, rand: () => number): Lootable =>
+  ({ id, kind: 'drop', name: ITEMS[item].name, x: at.x, z: at.z, w: ITEM_BOX, d: ITEM_BOX, face: rand() * Math.PI * 2, drop: true });
+
+/** 다 주운 묶음이 round째 회차에 새로 찬 것(32단계). 자리는 그대로고 물건은 같은 결에서 새로 굴린다. 같은 판이면 늘 같다. */
+export function refillGround(seed: number, first: GroundSpawn, round: number): GroundSpawn[] {
+  const { id, stock, beside } = first.bundle!, rand = weekRand(seed, id, round);
+  // 첫 수는 찰지를 정하는 데 썼다(restockWeek).
+  rand();
+  return roll(PROFILES[stock], rand).map((item, i) => ({ loot: lay(`${id}@${round}-${i}`, item, i ? beside : first.loot, rand), item }));
+}
+
 /** 이 판의 바닥 아이템 모두. 같은 시드면 늘 같다. */
 export function scatterGround(seed: number, world: World, grid: SolidGrid): GroundSpawn[] {
   const out: GroundSpawn[] = [];
   /** 묶음 하나를 자리에 놓는다. 같은 묶음은 나란히, 다른 묶음과는 떨어뜨린다. */
-  const place = (id: string, spots: readonly Spot[], used: Spot[], stacks: Stack[], rand: () => number) => {
+  const place = (id: string, stock: ProfileId, spots: readonly Spot[], used: Spot[], stacks: Stack[], rand: () => number) => {
     const open = spots.filter(s => used.every(u => Math.hypot(u.x - s.x, u.z - s.z) > 1.1));
     if (!open.length) return;
     const at = open[Math.floor(rand() * open.length)];
+    // 총 옆의 탄: 가장 가까운 다른 자리(없으면 반 걸음 옆, 물체에 막히지 않은 쪽).
+    const beside = spots.find(s => s !== at && Math.hypot(s.x - at.x, s.z - at.z) < 0.7)
+      ?? [[0.36, 0], [-0.36, 0], [0, 0.36], [0, -0.36]].map(([dx, dz]) => ({ x: at.x + dx, z: at.z + dz })).find(s => canLay(at.x, at.z, s.x, s.z, grid)) ?? at;
     stacks.forEach((item, i) => {
-      // 총 옆의 탄: 가장 가까운 다른 자리(없으면 반 걸음 옆).
-      const spot = !i ? at : spots.find(s => s !== at && Math.hypot(s.x - at.x, s.z - at.z) < 0.7) ?? { x: at.x + 0.36, z: at.z };
+      const spot = i ? beside : at;
       used.push(spot);
-      out.push({ loot: { id: `${id}-${i}`, kind: 'drop', name: ITEMS[item.item].name, x: spot.x, z: spot.z, w: ITEM_BOX, d: ITEM_BOX, face: rand() * Math.PI * 2, drop: true }, item });
+      out.push({ loot: lay(`${id}-${i}`, item, spot, rand), item, ...(i ? {} : { bundle: { id, stock, beside } }) });
     });
   };
   for (const b of BUILDINGS) {
     if (b.home) continue;
-    const rand = seeded((seed ^ hashId(`ground:${b.id}`)) >>> 0), p = PROFILES[PROFILE_OF[b.id] ?? 'home'], used: Spot[] = [], spots = indoorSpots(b);
+    const rand = seeded((seed ^ hashId(`ground:${b.id}`)) >>> 0), stock = PROFILE_OF[b.id] ?? 'home', p = PROFILES[stock], used: Spot[] = [], spots = indoorSpots(b);
     // 넓은 곳(마트·병원·창고)은 비어 보이지 않게 더 놓는다.
     const n = between(p.finds, rand) + Math.floor((b.w * b.d) / 130);
-    for (let i = 0; i < n; i++) place(`g:${b.id}:${i}`, spots, used, roll(p, rand, i ? undefined : SURE_GUNS[b.id]), rand);
-    if (rand() < DOORSTEP) place(`g:${b.id}:door`, outdoorSpots(b.door.stand.x, b.door.stand.z, 1.8, 3.6, grid, world.half).filter(s => !crossesSolid(b.door.stand.x, b.door.stand.z, s.x, s.z, grid)), [], roll(p, rand), rand);
+    for (let i = 0; i < n; i++) place(`g:${b.id}:${i}`, stock, spots, used, roll(p, rand, i ? undefined : SURE_GUNS[b.id]), rand);
+    if (rand() < DOORSTEP) place(`g:${b.id}:door`, stock, outdoorSpots(b.door.stand.x, b.door.stand.z, 1.8, 3.6, grid, world.half).filter(s => !crossesSolid(b.door.stand.x, b.door.stand.z, s.x, s.z, grid)), [], roll(p, rand), rand);
   }
   for (const l of ALL_LOOTABLES) {
     if (l.note || Math.abs(l.x) > world.half || Math.abs(l.z) > world.half) continue;
     const rand = seeded((seed ^ hashId(`ground:${l.id}`)) >>> 0);
-    if (rand() < ROADSIDE) place(`g:${l.id}`, outdoorSpots(l.x, l.z, 1.6, 3.4, grid, world.half), [], roll(PROFILES.work, rand), rand);
+    if (rand() < ROADSIDE) place(`g:${l.id}`, 'work', outdoorSpots(l.x, l.z, 1.6, 3.4, grid, world.half), [], roll(PROFILES.work, rand), rand);
   }
   return out;
 }
