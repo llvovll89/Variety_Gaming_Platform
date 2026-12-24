@@ -22,7 +22,7 @@ import type { InteriorView } from './art/interiorView';
 type InteriorArt = typeof import('./art/interiorView');
 import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
 import type { Indoors } from './indoor';
-import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
+import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt, type Wetness } from './art/ground';
 import { castShadows, clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
@@ -32,6 +32,7 @@ import type { LootStatus } from './explore';
 import type { Lootable } from './loot';
 import { FxLayer } from './art/fx';
 import { StructureLayer } from './art/structures';
+import { RainLayer } from './art/weather';
 import { SupplyLayer } from './art/supplyArt';
 import type { Structure, StructureKind } from './shelter';
 import { ZombieLayer } from './art/zombie';
@@ -179,6 +180,13 @@ export class DeadZoneScene {
 
   /** 29단계: 보급품 투하의 그림. */
   private readonly supply: SupplyLayer;
+  /** 33단계: 비. bolt는 번개 뒤 남은 밝기(0~1). */
+  private readonly rain: RainLayer;
+  private rainNow = 0;
+  /** 젖은 길. 비가 오면 금방 젖고 그친 뒤 천천히 마른다. 판을 시작할 때는 그때 날씨에 바로 맞춘다(soaked). */
+  private readonly road: Wetness;
+  private soaked = false;
+  private bolt = 0;
 
   constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[], options: { quality?: QualityChoice } = {}) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -221,7 +229,7 @@ export class DeadZoneScene {
     this.chunks = new Chunks(this.outdoor);
     // 땅은 동네(둘레 30m 여유까지)만 1m 격자, 바깥은 2m.
     buildGround(this.chunks, world, TOWN_HALF + 30);
-    buildPavement(this.outdoor, world.strips);
+    this.road = buildPavement(this.outdoor, world.strips);
     buildRoadLines(this.outdoor, world.strips, world.solids);
 
     const tx = buildingTextures();
@@ -275,6 +283,7 @@ export class DeadZoneScene {
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.supply = new SupplyLayer(this.scene, this.surface);
+    this.rain = new RainLayer(this.scene);
     this.loadCars(0);
     this.entrances = new ExteriorDoors(this.outdoor, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
@@ -427,6 +436,10 @@ export class DeadZoneScene {
 
   /** 지역 안개 배율(10단계, 1 = 평소). 캠핑장 숲·연구시설처럼 시야가 좁은 곳은 1보다 작다. 천천히 바뀐다. */
   setFogScale(k: number) { this.fogTarget = k; }
+  /** 빗줄기의 굵기(33단계, 0~1). 빛과 안개는 setDaylight에 날씨를 입힌 값을 준다. */
+  setRain(k: number) { this.rainNow = k; }
+  /** 번개: 하늘이 한 번 밝아졌다 스르르 꺼진다(깜빡이지 않는다). */
+  flash() { this.bolt = 1; }
 
   /** 시험·확인용: 바깥 칸 수와 지금 보이는 칸 수, 바깥이 보이는가. */
   renderStats() { return { ...this.chunks.stats(), outdoor: this.outdoor.visible, fog: Math.round(this.fogScale * 100) / 100 }; }
@@ -503,7 +516,7 @@ export class DeadZoneScene {
     this.zombies.setLift(this.inside ? 0 : zombieLift(l.dark));
     if (this.inside) { this.indoorLight(l, this.inside); return; }
     this.sun.intensity = l.sun; this.sun.color.setHex(l.sunColor);
-    this.hemi.intensity = l.hemi; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);
+    this.hemi.intensity = l.hemi + this.bolt * 1.5; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);
     this.fill.intensity = l.fill;
     (this.scene.background as T.Color).setHex(l.sky);
     const fog = this.scene.fog as T.Fog;
@@ -652,7 +665,7 @@ export class DeadZoneScene {
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.setInterior(null); this.lying.clear(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
+  resetRun() { this.setInterior(null); this.lying.clear(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.soaked = false; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
 
   /** 차 목록(11단계). 판이 바뀔 때(새 탐험·이어하기) 새 목록을 준다. */
   setVehicles(list: readonly Vehicle[]) { this.carList = list; }
@@ -872,6 +885,12 @@ export class DeadZoneScene {
         if (this.daylight) this.setDaylight(this.daylight);
       }
     }
+    this.bolt = this.bolt < 0.01 ? 0 : this.bolt * Math.exp(-dt * 4.5);
+    this.rain.update(dt, this.inside ? 0 : this.rainNow, this.daylight?.dark ?? 0, this.focus.x, this.focus.z, this.profile.rain);
+    const wet = Math.min(1, this.rainNow * 1.25), was = this.road.wet.value;
+    this.road.wet.value = this.soaked ? was + Math.max(-dt * 0.015, Math.min(dt * 0.05, wet - was)) : wet;
+    this.soaked = true;
+    this.road.sky.value.copy(this.scene.background as T.Color).multiplyScalar(0.13 + 0.3 * (this.daylight?.dark ?? 0) + this.bolt * 0.4);
     this.entrances.update(dt);
     this.loot.update(dt);
     this.lying.update(dt);

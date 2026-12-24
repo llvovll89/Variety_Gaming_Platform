@@ -1,5 +1,5 @@
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, FACILITY, INTERACT } from './config';
+import { BUILD, FACILITY, INTERACT, WEATHER } from './config';
 import { crossesSolid, SolidGrid } from './engine';
 import { addToBag, countItem, newBag, type Bag } from './explore';
 import { bottles, facilityAction, facilityLook, growth, isFacility, newFacility, running, settle, type Facility, type FacilityAction, type FacilityKind } from './facilities';
@@ -104,7 +104,7 @@ export const STRUCTURES: Record<StructureKind, StructureInfo> = {
   },
   // 18단계: 시간이 지나면 무언가를 내주는 시설(facilities.ts). 수를 묶어 두어 쉘터만으로는 먹고살 수 없다.
   rainBarrel: {
-    name: '빗물 수집기', desc: '천으로 빗물과 이슬을 받아 거른다. 20시간에 생수 한 병, 네 병까지 모인다. 필터는 가끔 갈아야 한다.',
+    name: '빗물 수집기', desc: '천으로 빗물과 이슬을 받아 거른다. 20시간에 생수 한 병, 네 병까지 모인다. 비가 오면 훨씬 빨리 찬다. 필터는 가끔 갈아야 한다.',
     cost: [{ item: 'planks', n: 4 }, { item: 'scrap', n: 1 }, { item: 'cloth', n: 3 }], maxHp: 120, w: 1.2, d: 1.2, h: 1.9,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 40 }, max: 1,
   },
@@ -451,15 +451,18 @@ export class Shelter {
   }
 
   /**
-   * 시계를 맞춘다(18단계). 시설의 값은 시각 차이로 셈하므로 여기서 쌓는 것은 없고, 지난번과 지금 사이에 일어난 일(채소가 다
+   * 시계를 맞춘다(18단계). 시설의 값은 시각 차이로 셈하므로 여기서 쌓는 것은 비가 더 채운 물뿐이고, 지난번과 지금 사이에 일어난 일(채소가 다
    * 자랐다, 연료가 떨어졌다)만 돌려준다. 보이는 모습이 달라지면 version을 올려 그림을 다시 맞추게 한다.
    */
-  tick(now: number): FacilityEvent[] {
+  tick(now: number, rain = 0): FacilityEvent[] {
     const out: FacilityEvent[] = [], last = this.now;
     this.now = now;
     for (const s of this.structures) {
       if (!s.fac || s.hp <= 0 || !isFacility(s.kind)) continue;
-      if (facilityLook(s.kind, s.fac, last) !== facilityLook(s.kind, s.fac, now)) this.version++;
+      const look = facilityLook(s.kind, s.fac, last);
+      // 비가 오면(33단계) 빗물 수집기는 그만큼 오래 모은 것으로 셈해 적어 둔다.
+      if (s.kind === 'rainBarrel' && rain > 0 && now > last) s.fac = { ...settle(s.kind, s.fac, now + (now - last) * rain * WEATHER.barrel), at: now };
+      if (look !== facilityLook(s.kind, s.fac, now)) this.version++;
       if (s.kind === 'garden' && growth(s.fac, last) < 1 && growth(s.fac, now) >= 1) out.push({ type: 'ripe', structure: s });
       if (s.kind === 'generator' && s.fac.on && !running(s.fac, now)) { s.fac = settle(s.kind, s.fac, now); out.push({ type: 'out', structure: s }); }
     }

@@ -360,6 +360,27 @@ const RECIPES = {
   ],
   /** 낙하산이 펴진다. */
   chute: [{ kind: 'noise', dur: 0.4, filter: 'bandpass', freq: 500, sweepTo: 1300, gain: 0.12, attack: 0.05 }, { kind: 'noise', dur: 0.12, at: 0.34, filter: 'lowpass', freq: 700, gain: 0.2 }],
+  // ── 33단계: 배경에서 이따금 나는 소리와 긴장의 북. 이어지는 바람·비는 ambience.ts.
+  bird: [{ f: 3100, to: 3900, dur: 0.09, gain: 0.018, attack: 0.02 }, { f: 3700, to: 2900, dur: 0.1, at: 0.14, gain: 0.016, attack: 0.02 }, { f: 3300, to: 4100, dur: 0.07, at: 0.3, gain: 0.014, attack: 0.02 }],
+  crow: [
+    { f: 620, to: 470, dur: 0.24, type: 'sawtooth', gain: 0.012, attack: 0.03 }, { kind: 'noise', dur: 0.24, filter: 'bandpass', freq: 1300, sweepTo: 950, gain: 0.035, attack: 0.03 },
+    { f: 600, to: 450, dur: 0.26, at: 0.42, type: 'sawtooth', gain: 0.011, attack: 0.03 }, { kind: 'noise', dur: 0.26, at: 0.42, filter: 'bandpass', freq: 1250, sweepTo: 900, gain: 0.03, attack: 0.03 },
+  ],
+  cricket: [0, 0.07, 0.14, 0.21].map(at => ({ f: 4300, dur: 0.045, at, gain: 0.011, attack: 0.012 })),
+  owl: [{ f: 390, to: 360, dur: 0.32, gain: 0.03, attack: 0.08 }, { f: 385, to: 340, dur: 0.6, at: 0.5, gain: 0.032, attack: 0.1 }],
+  /** 빈집이 삐걱거린다, 물이 떨어진다. */
+  creak: [{ f: 190, to: 260, dur: 0.5, type: 'sawtooth', gain: 0.012, attack: 0.15 }, { kind: 'noise', dur: 0.45, filter: 'bandpass', freq: 480, sweepTo: 760, gain: 0.04, attack: 0.15 }],
+  drip: [{ f: 1250, to: 620, dur: 0.06, gain: 0.03 }, { f: 900, to: 1500, dur: 0.05, at: 0.05, gain: 0.014 }],
+  /** 천둥: 갈라지고 길게 구른다. */
+  thunder: [
+    { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 900, sweepTo: 160, gain: 0.2, attack: 0.05 },
+    { kind: 'noise', dur: 3.6, at: 0.25, filter: 'lowpass', freq: 220, sweepTo: 55, gain: 0.34, attack: 0.4 },
+    { f: 46, to: 30, dur: 2.6, at: 0.2, gain: 0.1, attack: 0.3 },
+  ],
+  /** 잔잔할 때 드문드문 울리는 음. 빠르기(rate)로 음을 바꾼다. */
+  note: [{ f: 220, dur: 4.5, type: 'triangle', gain: 0.022, attack: 0.9 }, { f: 110, dur: 5.5, gain: 0.03, attack: 1.2 }, { f: 330, dur: 3.2, at: 0.5, gain: 0.008, attack: 1 }],
+  /** 쫓길 때의 낮은 북(두근). */
+  pulse: [{ f: 74, to: 40, dur: 0.2, gain: 0.17 }, { f: 66, to: 38, dur: 0.18, at: 0.2, gain: 0.11 }, { kind: 'noise', dur: 0.08, filter: 'lowpass', freq: 260, gain: 0.08 }],
   /** 무거운 상자가 땅에 닿는다. Far는 멀리서. */
   crateLand: [{ f: 90, to: 36, dur: 0.35, type: 'square', gain: 0.14 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 700, sweepTo: 120, gain: 0.4 }, { kind: 'noise', dur: 0.14, at: 0.12, filter: 'bandpass', freq: 1500, gain: 0.12 }],
   crateLandFar: [{ f: 74, to: 38, dur: 0.4, type: 'sine', gain: 0.1 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 320, sweepTo: 100, gain: 0.16, attack: 0.03 }],

@@ -195,6 +195,9 @@ export interface ZombieEnv {
   night?: number;
   /** 손전등 빛이 두드러지는 정도(15단계, 0~1). 보는 거리만 늘린다(flashlight.torchSightMul). 없거나 0이면 그대로. */
   torch?: number;
+  /** 날씨(33단계): 보는 거리와 듣는 힘의 배율. 없으면 1. */
+  sight?: number;
+  hearing?: number;
   /** 차(11단계): 좀비를 막는 차체의 격자. 차는 부수지 않고 비켜 간다. */
   vehicles?: SolidGrid | null;
   /**
@@ -319,7 +322,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   const ux = dl < 1e-3 ? 0 : dx / dl, uz = dl < 1e-3 ? 0 : dz / dl;
   const night = env.night ?? 0;
   /** 보는 거리의 배율: 밤에는 줄고, 손전등을 켰으면 는다. */
-  const sightMul = nightMul(night, NIGHT.sightMul) * torchSightMul(env.torch ?? 0);
+  const sightMul = nightMul(night, NIGHT.sightMul) * torchSightMul(env.torch ?? 0) * (env.sight ?? 1);
   if (z.screamCool) z.screamCool = Math.max(0, z.screamCool - dt);
   if (z.screaming) z.screaming = Math.max(0, z.screaming - dt);
 
@@ -335,7 +338,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   }
 
   // ── 듣기: 쫓는 중이 아니면 가장 큰 소리 쪽을 살피러 간다. 쫓다 놓쳤을 때는 소리로 뒤를 잡는다.
-  const hearing = type.hearing * nightMul(night, NIGHT.hearingMul);
+  const hearing = type.hearing * nightMul(night, NIGHT.hearingMul) * (env.hearing ?? 1);
   const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, hearing) : null;
   if (heard) {
     // 큰 소리(8단계: 총소리)를 가까이서 들으면 살피러 걷지 않고 소리 난 곳으로 달려온다(쫓기, 아직 못 본 채).

@@ -104,13 +104,46 @@ export function buildGround(chunks: Chunks, world: World, fine: number) {
   }
 }
 
+/** 젖은 길(33단계)에 넣는 값: 젖은 정도(0~1)와 웅덩이에 비치는 하늘색. */
+export interface Wetness { wet: { value: number }; sky: { value: T.Color } }
+
+/**
+ * 아스팔트를 젖게 한다: 젖을수록 짙고 매끈해지고, 넓은 얼룩의 낮은 곳부터 웅덩이가 번져 하늘빛과 등불을 비춘다. 셰이더 안에서 자리로
+ * 정하므로 물체나 그리기 호출이 늘지 않고, 마른 날에는 셈을 건너뛴다.
+ */
+function soak(material: T.MeshStandardMaterial): Wetness {
+  const u: Wetness = { wet: { value: 0 }, sky: { value: new T.Color() } };
+  material.onBeforeCompile = s => {
+    s.uniforms.wet = u.wet; s.uniforms.wetSky = u.sky;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRoad;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = position.xz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vRoad; uniform float wet; uniform vec3 wetSky;
+        float roadHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float roadNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(roadHash(i), roadHash(i + vec2(1.0, 0.0)), f.x), mix(roadHash(i + vec2(0.0, 1.0)), roadHash(i + 1.0), f.x), f.y);
+        }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float puddle = 0.0;
+        if (wet > 0.0) {
+          float low = roadNoise(vRoad * 0.21 + 40.0) * 0.68 + roadNoise(vRoad * 0.83 + 90.0) * 0.32, edge = 0.86 - 0.26 * wet;
+          puddle = smoothstep(edge, edge + 0.1, low);
+          diffuseColor.rgb *= (1.0 - 0.3 * wet) * (1.0 - 0.45 * puddle);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.6, wet), 0.12, puddle);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += wetSky * puddle;');
+  };
+  return u;
+}
+
 /**
  * 아스팔트(큰길·주차장): 잘게 나눈 판에 월드 좌표 UV(8m 한 장)를 주고, 꼭짓점 색으로 넓게
  * 바랜 곳·짙은 곳을 섞는다. 같은 질감이 되풀이돼도 밝기가 달라 무늬가 드러나지 않는다.
  */
-export function buildPavement(scene: T.Object3D, strips: Strip[]) {
+export function buildPavement(scene: T.Object3D, strips: Strip[]): Wetness {
   const texture = asphalt();
-  const material = new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 0.95 });
+  const material = new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 0.95 }), wetness = soak(material);
   for (const s of strips) {
     if (s.kind !== 'road' && s.kind !== 'lot') continue;
     const g = new T.PlaneGeometry(s.w, s.d, Math.ceil(s.w / 2), Math.ceil(s.d / 2));
@@ -130,6 +163,7 @@ export function buildPavement(scene: T.Object3D, strips: Strip[]) {
     m.receiveShadow = true; m.matrixAutoUpdate = false;
     scene.add(m);
   }
+  return wetness;
 }
 
 /** 보도: 연석 높이의 콘크리트 판(1.5m 이음줄). 정적 묶음에 넣어 합친다. */
