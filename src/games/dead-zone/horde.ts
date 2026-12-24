@@ -642,6 +642,13 @@ export class Horde {
     return made;
   }
 
+  /** 구조 신호를 듣고 몰려오는 무리(37단계): gather처럼 세우되 곧바로 center로 온다. 세운 수를 돌려준다. */
+  rush(kinds: readonly ZombieKind[], spots: readonly Point[], center: Point, px: number, pz: number, out: HordeEvent[]): number {
+    const from = this.zombies.length, made = this.gather(kinds, spots, center, px, pz, out);
+    for (const z of this.zombies.slice(from)) { z.state = 'investigate'; z.t = 0; z.path = []; z.goal = { x: center.x, z: center.z }; }
+    return made;
+  }
+
   /**
    * 지나가는 무리 하나를 이끈다: 할 일이 없거나 이어 준 목표에 다 와 가면 조금 앞의 길을 새 목표로 준다. 쫓거나 소리를 살피는 동안은
    * 두고, 끝나면 다시 길로 돌아온다. 길 끝에 닿거나 날이 밝으면 그 자리의 평소 좀비가 된다.

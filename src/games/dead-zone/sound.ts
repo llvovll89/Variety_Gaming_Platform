@@ -381,6 +381,18 @@ const RECIPES = {
   note: [{ f: 220, dur: 4.5, type: 'triangle', gain: 0.022, attack: 0.9 }, { f: 110, dur: 5.5, gain: 0.03, attack: 1.2 }, { f: 330, dur: 3.2, at: 0.5, gain: 0.008, attack: 1 }],
   /** 쫓길 때의 낮은 북(두근). */
   pulse: [{ f: 74, to: 40, dur: 0.2, gain: 0.17 }, { f: 66, to: 38, dur: 0.18, at: 0.2, gain: 0.11 }, { kind: 'noise', dur: 0.08, filter: 'lowpass', freq: 260, gain: 0.08 }],
+  // ── 37단계: 구조 신호
+  /** 무전기: 잡음 속에서 맞춰지는 신호음. */
+  radio: [
+    { kind: 'noise', dur: 0.9, filter: 'bandpass', freq: 1700, sweepTo: 2600, gain: 0.07, attack: 0.05 },
+    { f: 880, dur: 0.09, at: 0.35, type: 'sine', gain: 0.045 }, { f: 880, dur: 0.09, at: 0.55, type: 'sine', gain: 0.045 }, { f: 1180, dur: 0.2, at: 0.75, type: 'sine', gain: 0.045 },
+    { kind: 'noise', dur: 0.12, at: 1, filter: 'highpass', freq: 2400, gain: 0.05 },
+  ],
+  /** 헬기 날개깃: 1초에 여섯 번 두드리는 바람. 이어서 되풀이한다. */
+  rotor: [0, 1, 2, 3, 4, 5].flatMap(i => [
+    { kind: 'noise' as const, dur: 0.13, at: i / 6, filter: 'lowpass' as const, freq: 420, sweepTo: 130, gain: 0.26, attack: 0.012 },
+    { f: 62, to: 44, dur: 0.12, at: i / 6, type: 'sine' as const, gain: 0.09 },
+  ]),
   /** 무거운 상자가 땅에 닿는다. Far는 멀리서. */
   crateLand: [{ f: 90, to: 36, dur: 0.35, type: 'square', gain: 0.14 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 700, sweepTo: 120, gain: 0.4 }, { kind: 'noise', dur: 0.14, at: 0.12, filter: 'bandpass', freq: 1500, gain: 0.12 }],
   crateLandFar: [{ f: 74, to: 38, dur: 0.4, type: 'sine', gain: 0.1 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 320, sweepTo: 100, gain: 0.16, attack: 0.03 }],

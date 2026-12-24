@@ -7,7 +7,8 @@ import { fitted, GUNS } from './guns';
 import { capOf, durabilityOf, maxDurability, partsOf } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type ItemId, type Wear } from './items';
 import type { Note } from './loot';
-import { savedAtText } from './save';
+import { BOSSES } from './boss';
+import { playedText, savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
 import { REGIONS, type RegionId } from './regions';
 import { PLACES, type BuildingId } from './interiors';
@@ -202,7 +203,7 @@ export function MapDialog({ draw, visited, regions, entered, safe, bosses, searc
           {onMark && (marked
             ? <button type="button" className="dz-secondary dz-map-clear" onClick={onClearMark}><MapPinIcon size={16} weight="fill" aria-hidden="true" />목적지 지우기</button>
             : <p className="dz-map-tip"><MapPinIcon size={16} weight="fill" aria-hidden="true" />지도를 눌러 목적지를 찍는다</p>)}
-          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="supply" />보급 상자</span> <span><i data-k="boss" />우두머리</span> <span><i data-k="me" />나</span></p>
+          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="supply" />보급 상자</span> <span><i data-k="boss" />우두머리</span> <span><i data-k="rescue" />구조</span> <span><i data-k="me" />나</span></p>
           <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
           <ul className="dz-regions">
             {REGIONS.map(r => (
@@ -293,6 +294,35 @@ export function DeathDialog({ cause, seconds, kills, searched, day, lastSave, on
             <button type="button" className="dz-primary" onClick={onLoad} data-kit-autofocus="">마지막 저장에서 다시</button>
           </>
         ) : <button type="button" className="dz-primary" onClick={onRestart} data-kit-autofocus="">쉘터에서 다시 시작</button>}
+      </div>
+    </GameDialog>
+  );
+}
+
+/** 구조 헬기를 타고 떠났을 때(37단계). 이 판의 기록을 보이고, 남아서 이어 살거나 새로 시작한다. */
+export function RescueDialog({ seconds, kills, searched, day, regions, times, onStay, onRestart, onQuit }: {
+  seconds: number; kills: number; searched: number; day: number; regions: number;
+  /** 지금까지 떠난 횟수(이번까지). */
+  times: number;
+  onStay: () => void; onRestart: () => void; onQuit: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <GameDialog labelledBy={titleId} onClose={onQuit} dismissible={false} className="dz-dialog dz-death dz-rescued">
+      <h2 id={titleId}>구조됐다</h2>
+      <p className="dz-death-cause">헬기가 통신탑 위로 떠올랐다. {day}일 동안 버틴 땅이 발아래로 멀어진다.{times > 1 ? ` ${times}번째 탈출이다.` : ''}</p>
+      <dl className="dz-death-stats">
+        <div><dt>버틴 날</dt><dd>{day}일</dd></div>
+        <div><dt>버틴 시간</dt><dd>{playedText(seconds)}</dd></div>
+        <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
+        <div><dt>뒤진 곳</dt><dd>{searched}</dd></div>
+        <div><dt>가 본 지역</dt><dd>{regions} / {REGIONS.length}</dd></div>
+        <div><dt>우두머리</dt><dd>{BOSSES.length} / {BOSSES.length}</dd></div>
+      </dl>
+      <div className="dz-dialog-actions">
+        <button type="button" className="dz-secondary" onClick={onQuit}>처음 화면으로</button>
+        <button type="button" className="dz-secondary" onClick={onRestart}>새 탐험</button>
+        <button type="button" className="dz-primary" onClick={onStay} data-kit-autofocus="">남아서 더 살기</button>
       </div>
     </GameDialog>
   );

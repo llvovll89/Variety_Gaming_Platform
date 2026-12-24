@@ -1,14 +1,15 @@
 import type { GameMeta } from '../../platform/meta/types';
 
 /**
- * 기록·업적·오늘의 도전. 3단계부터 쓰러질 수는 있지만 살아남는 끝(밤 넘기기)이 아직 없어서 판 기록은
- * 보고하지 않고, 탐험·뒤지기·처치만 업적으로 둔다(progress는 모두 한 번의 탐험에서 센 값의 최고).
+ * 기록·업적·오늘의 도전. 37단계부터 구조 헬기를 타면 이긴 판, 쓰러진 뒤 새로 시작하면 진 판으로 보고한다. 업적은
+ * 탐험·뒤지기·처치만 둔다(progress는 모두 한 번의 탐험에서 센 값의 최고).
  * - zones: 둘러본 구역 수, tower: 물탱크 탑에 닿음, searched: 뒤진 곳 수, unlocked: 잠긴 곳을 연 수,
  *   kills: 쓰러뜨린 좀비 수(3단계). 아케이드 규칙상 업적은 8개까지라, 처치 업적은 하나만 두었다.
- * 밤을 넘기는 한 사이클(6단계)이 생기면 reportsRuns와 판 업적·오늘의 도전을 연다.
+ * 구조 업적은 무엇을 뺄지 정한 뒤에 넣는다. 판이 길어 오늘의 도전은 두지 않는다.
  * 'zones'의 최대(11)는 zones.ts의 EXPLORE_ZONES 수와 같아야 한다(테스트가 확인한다).
  */
 export const meta: GameMeta = {
+  reportsRuns: true,
   achievements: [
     { id: 'outside', title: '첫 발걸음', description: '쉘터 마당 밖으로 나가 보기', tier: 1, rule: { kind: 'progress', key: 'zones', atLeast: 2 } },
     { id: 'scout5', title: '동네 정찰', description: '한 번의 탐험에서 다섯 구역 둘러보기', tier: 2, rule: { kind: 'progress', key: 'zones', atLeast: 5 } },

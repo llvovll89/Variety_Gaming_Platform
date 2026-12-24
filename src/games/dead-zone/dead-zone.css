@@ -314,6 +314,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-legend i[data-k='empty'] { border: 1.5px solid #7c7a72; }
 .dz-legend i[data-k='car'] { width: 12px; height: 7px; border-radius: 1px; background: #7fa6b5; }
 .dz-legend i[data-k='boss'] { width: 10px; height: 10px; border-radius: 50%; background: #b8322a; }
+.dz-legend i[data-k='rescue'] { width: 10px; height: 10px; background: #7cc489; }
 .dz-legend i[data-k='supply'] { width: 11px; height: 9px; border-radius: 6px 6px 1px 1px; background: #e07f45; }
 .dz-legend i[data-k='me'] { width: 0; height: 0; border-radius: 0; border-left: 9px solid #f1ede0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
 .dz-zones { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--dz-fs-xs); color: #e4e1d6; }
@@ -337,6 +338,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 쓰러졌을 때: 붉은 제목, 원인, 이번 탐험의 기록 셋. */
 .dz-death { --kit-dialog-width: 440px; }
 .dz-death h2 { margin: 0; color: #e0644a; font-size: 26px; letter-spacing: .02em; }
+.dz-rescued h2 { color: #8fd49a; }
 .dz-death-cause { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-md); line-height: 1.6; }
 .dz-death-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 18px 0 0; }
 .dz-death-stats div { padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .12); border-radius: 2px; background: rgba(0, 0, 0, .2); }

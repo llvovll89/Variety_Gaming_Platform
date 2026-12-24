@@ -1,3 +1,4 @@
+import { RESCUE } from './config';
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip } from './world';
@@ -63,6 +64,8 @@ export const NORTH_SOLIDS: Solid[] = [
   { kind: 'fence', x: 59.65, z: -78.5, w: 3.7, d: 0.3, variant: 3 },
   { kind: 'shed', x: 59.4, z: -69, w: 2.6, d: 2.2, h: 2.3 },
   { kind: 'generator', x: 52.7, z: -68.6, w: 2, d: 1.4, h: 1.6 },
+  // 비상 무전기(37단계): 여기서 구조를 부른다.
+  { kind: 'radioset', x: RESCUE.radio.x, z: RESCUE.radio.z, w: RESCUE.radio.w, d: RESCUE.radio.d, h: 1.5 },
 ];
 
 /**

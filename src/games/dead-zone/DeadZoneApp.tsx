@@ -7,8 +7,10 @@ import { isKitDialogOpen } from '../../shared/kit/GameDialog';
 import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
+import { usePlayClock } from '../../shared/kit/usePlayClock';
+import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY, WEATHER } from './config';
+import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, RESCUE, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY, WEATHER } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { sizeOf } from './elementSize';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
@@ -28,7 +30,7 @@ import { SHELTER_CLEAR } from './shelterHome';
 import { region, regionAt, WORLD_HALF, type RegionId } from './regions';
 import { roundOf, weekOf } from './restock';
 import { NavGrid } from './nav';
-import { ConfirmDialog, DeathDialog, MapDialog, NoteDialog, SleepDialog, StorageDialog, type MapZoom, type SleepOption } from './panels';
+import { ConfirmDialog, DeathDialog, MapDialog, NoteDialog, RescueDialog, SleepDialog, StorageDialog, type MapZoom, type SleepOption } from './panels';
 import { BagDialog, draggedOf, isDragged, type BagActions, type BagHandle } from './bagDialog';
 import { BossBar, CastRing, Compass, KillFeed, NearList, StatusBar, type BossBarHandle, type CastHandle, type CompassHandle, type CompassMark, type Kill } from './combatHud';
 import { bearingTo, dirName } from './compass';
@@ -40,6 +42,8 @@ import { TouchStick } from './touchStick';
 import { FullscreenButton } from './fullscreen';
 import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
+import type { RescueView } from './art/rescueArt';
+import { bossNames, HELI_SOLID, Rescue, waveSpots, type RescueEvent } from './rescue';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
 import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
 import { hasMedicine, healedTo, pickMedicine, tickBoost, treatMoveMul } from './healing';
@@ -135,6 +139,8 @@ type PromptAction = Action | 'use' | 'repair' | 'rebuild' | 'open' | 'climb' | '
   | 'board' | 'carUnlock' | 'carForce' | 'carLocked' | 'carWork' | 'fill' | 'siphon'
   // 17단계: 작업대에서 제작 창 열기(하는 중에도 같은 이름).
   | 'craft'
+  // 37단계: 무전기로 구조 부르기, 헬기에 타기.
+  | 'radio' | 'escape'
   // 18단계: 쉘터 시설. 물 받기·필터 갈기·심기·거두기·켜고 끄기·주유, 아직 할 일이 없다(wait).
   | FacilityAction;
 /** 손 닿는 문(9단계): 그 건물, 문, 할 일, 바깥 출입문인가. */
@@ -204,6 +210,12 @@ const KILL_MAX = 4;
 const MARK_NEAR = 5;
 /** 쓰러졌을 때 보여 줄 이번 탐험의 기록. */
 interface Over { cause: string; seconds: number; kills: number; searched: number; day: number }
+/** 구조 헬기를 탔다(37단계). 헬기가 떠난 뒤(shown) 결과를 띄운다. */
+interface Escape { seconds: number; kills: number; searched: number; day: number; regions: number; times: number; shown: boolean }
+/** 헬기에 타고 결과가 뜰 때까지(ms). 움직임을 줄이면 짧게. */
+const ESCAPE_VIEW = 4200, ESCAPE_VIEW_SHORT = 700;
+/** 헬기 소리가 들리는 거리(m). */
+const HEAR_HELI = 90;
 /**
  * 처음 화면에서 본 세이브(5단계). checking: 저장소를 읽는 중. ok면 이어하기를 보인다.
  * persistent: 브라우저를 닫아도 남는 저장소인가(시크릿 모드 등에서 막히면 false).
@@ -217,7 +229,7 @@ const ACTION_LABEL: Record<PromptAction, string> = {
   repair: '수리', rebuild: '다시 짓기', open: '열기', climb: '오르기', descend: '내려가기', sleep: '잠자기',
   enter: '들어가기', exit: '나가기', doorOpen: '문 열기', doorClose: '문 닫기', force: '사슬 끊기', barred: '막혀 있다',
   board: '탑승', carUnlock: '열쇠로 열기', carForce: '억지로 열기', carLocked: '잠김', carWork: '작업', fill: '연료통 채우기', siphon: '연료 빼기',
-  craft: '제작',
+  craft: '제작', radio: '구조 부르기', escape: '헬기에 타기',
   collect: '물 받기', filter: '필터 갈기', plant: '심기', harvest: '거두기', powerOn: '켜기', powerOff: '끄기', refuel: '주유', wait: '기다리는 중',
 };
 
@@ -295,11 +307,12 @@ const sameQuick = (a: QuickUi[], b: QuickUi[]) => a.length === b.length && a.eve
 const sameGun = (a: GunUi | null, b: GunUi | null) => a === b || (!!a && !!b && a.id === b.id && a.mag === b.mag && a.max === b.max && a.reserve === b.reserve && a.state === b.state && a.reloading === b.reloading);
 
 /** 시계 칩에 올릴 값(7단계). */
-function skyOf(seed: number, clock: number, raids: NightRaids, raiders: number): Sky {
-  const st = raids.plan.state;
+function skyOf(seed: number, clock: number, raids: NightRaids, raiders: number, rescue: Rescue): Sky {
+  // 구조를 부르는 중이면 남은 시간이 먼저고, 내려앉은 헬기는 기다리므로 습격이 먼저다.
+  const st = raids.plan.state, call = rescue.state === 'landed' && (st === 'coming' || st === 'warned' || st === 'active') ? '' : rescue.text();
   return {
-    day: dayOf(clock), time: timeText(clock), phase: phaseOf(clock), weather: weatherAt(seed, clock).kind, raid: raidStatusText(raids.plan, raiders, timeText),
-    raidTone: st === 'warned' || st === 'active' ? 'danger' : st === 'coming' ? 'warn' : '',
+    day: dayOf(clock), time: timeText(clock), phase: phaseOf(clock), weather: weatherAt(seed, clock).kind, raid: call || raidStatusText(raids.plan, raiders, timeText),
+    raidTone: call ? (rescue.away > 0 ? 'danger' : 'warn') : st === 'warned' || st === 'active' ? 'danger' : st === 'coming' ? 'warn' : '',
   };
 }
 
@@ -366,7 +379,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   // 29단계: 보급품 투하(시각과 자리는 판 시드로 정한다).
   const supply = new SupplyDrops(seed, supplySites(world, grid, nav));
   // 11단계: 월드에 세워 둔 차들(트렁크는 판 시드로)과 가득 찬 주유기. 걸어서 시작한다.
-  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), torch: newTorch(), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles, pumps: newPumps(), driving: null, wrecks: new Wrecks(world.solids, seed), supply };
+  return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), torch: newTorch(), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles, pumps: newPumps(), driving: null, wrecks: new Wrecks(world.solids, seed), supply, rescue: new Rescue() };
 }
 
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
@@ -447,6 +460,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     wrecks: new Wrecks([], 1),
     /** 29단계: 보급품 투하. */
     supply: new SupplyDrops(1, []),
+    /** 37단계: 구조 신호. */
+    rescue: new Rescue(),
     carWork: null as CarWork | null,
     /** 17단계: 작업대에서 하는 일. */
     craftWork: null as CraftWork | null,
@@ -514,8 +529,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [paused, setPaused] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [over, setOver] = useState<Over | null>(null);
+  /** 구조 헬기를 탔다(37단계). 떠나는 모습을 보이는 동안의 시간은 gone(초)에 센다. */
+  const [escape, setEscape] = useState<Escape | null>(null);
+  /** 쓰러진 채 처음 화면으로 나갔다. 그대로 새로 시작하면 진 판으로 적고, 저장을 이어 하면 지운다. */
+  const fallen = useRef(false);
+  const gone = useRef(0), escapeRef = useRef(escape);
+  escapeRef.current = escape;
+  /** 판이 끝난 화면(쓰러졌거나 떠났다): 조작과 안내를 감춘다. */
+  const ended = !!over || !!escape;
   // 가방 창은 게임을 멈추지 않는다(가방을 뒤지는 동안에도 좀비는 다가오고 시간이 흐른다). 다른 창은 멈춘다.
-  const playing = screen === 'play' && !paused && (!panel || panel === 'bag') && !over;
+  const playing = screen === 'play' && !paused && (!panel || panel === 'bag') && !ended;
   const live = useRef(playing);
   live.current = playing;
   /** 가방 창이 열려 있는가(게임 루프와 키 입력이 읽는다: 이동은 되고 공격·조준은 안 된다). */
@@ -567,6 +590,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [visitedList, setVisitedList] = useState<string[]>([]);
   const records = useRecords();
   const recordsRef = useRef(records);
+  // 판 기록(37단계): 떠나면 이긴 판, 쓰러진 뒤 새로 시작하면 진 판이다. 저장하고 나간 시간은 플레이 시간으로만 보고한다.
+  const playClock = usePlayClock(playing), play = usePlayReport(playClock, records, true);
   recordsRef.current = records;
   /**
    * 가운데 위에 잠깐 뜨는 알림: 업적 달성, 새 지역(10단계, 위험도와 함께). 한 번에 하나만 띄우고, 겹쳐 오면 줄을 세워
@@ -589,7 +614,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 전체 지도 보기(10단계): 둘레·전체. */
   const [mapZoom, setMapZoom] = useState<MapZoom>('near');
   /** 시계 칩(7단계), 자는 중인 잠(덮개 화면), 가운데에 잠깐 뜨는 습격 알림. */
-  const [sky, setSky] = useState<Sky>(() => skyOf(run.current.seed, DAY.start, run.current.raids, 0));
+  const [sky, setSky] = useState<Sky>(() => skyOf(run.current.seed, DAY.start, run.current.raids, 0, run.current.rescue));
   const [sleeping, setSleeping] = useState<Sleep | null>(null);
   /**
    * 차(11단계): 휴대폰 운전 버튼 입력, 탔는가(화면을 운전용으로 바꾼다), 탄 동안의 계기판, 열어 둔 차량 메뉴(그 차·갈래·
@@ -628,7 +653,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
   // 일시정지는 열린 가방을 닫고 멈춘다(가방은 게임을 멈추지 않아 창을 떠나도 자동 일시정지가 걸린다. 두 대화창이 겹치지 않게).
-  const pause = useCallback(() => { setPanel(pn => (pn === 'bag' ? null : pn)); setQualityLabel(sceneRef.current?.quality.label ?? null); setPaused(true); }, []);
+  // 헬기가 떠나는 동안에는 멈추지 않는다(곧 뜰 결과 창과 겹치지 않게).
+  const pause = useCallback(() => { if (escapeRef.current) return; setPanel(pn => (pn === 'bag' ? null : pn)); setQualityLabel(sceneRef.current?.quality.label ?? null); setPaused(true); }, []);
   useAutoPause({ active: playing, onPause: pause, keys: building ? ['KeyP'] : undefined });
 
   // 멈추거나 메뉴로 가면 눌려 있던 키를 놓는다(돌아왔을 때 혼자 걸어가지 않게).
@@ -708,7 +734,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current;
     return makeSave({
       seed: r.seed, player: player.current, bag: r.exp.bag, eq: r.eq, quick: r.quick, torch: r.torch, exp: r.exp, horde: r.horde, shelter: r.shelter, played: clock.current.played, zones: visited.current, regions: regionsSeen.current, districts: districtsSeen.current,
-      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, supply: r.supply,
+      clock: clock.current.game, sleepUntil: r.sleep?.until ?? null, raids: r.raids, indoors: r.indoors, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, supply: r.supply, rescue: r.rescue,
     });
   }
   const snapshotRef = useRef(snapshot);
@@ -1010,6 +1036,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const inside = !!run.current.indoors.active;
     // 침대에 손이 닿으면 잠(7단계). 침대 둘레에는 구조물을 짓지 못하므로 다른 것과 겹치지 않는다.
     if (atBed(p, run.current.indoors.active) && !run.current.exp.offer(p.x, p.z)) { askSleep(); return; }
+    // 37단계: 무전기와 헬기.
+    const rt = rescueTarget(p);
+    if (rt === 'heli') { boardHeli(); return; }
+    if (rt === 'radio') { callRescue(); return; }
     // 24단계: 쉘터 안에서 상한 창에 손이 닿으면 고친다(현관문은 F가 나가기라 R로 고친다).
     const gap = windowTarget(p);
     if (gap) { startMend(gap); return; }
@@ -1040,6 +1070,70 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       pushFeed(`${r.target.loot.name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, 'warn');
     }
   }
+  /** 손이 닿는 무전기나 헬기(37단계). 무전기는 발밑의 것을 줍는 데 양보하고, 헬기는 무엇보다 먼저다. */
+  function rescueTarget(p: Player): 'radio' | 'heli' | null {
+    const r = run.current, t = r.indoors.active || p.perch ? null : r.rescue.target(p.x, p.z);
+    return t === 'radio' && r.exp.offer(p.x, p.z) ? null : t;
+  }
+  const rescueTargetRef = useRef(rescueTarget);
+  rescueTargetRef.current = rescueTarget;
+
+  /** 무전기로 구조를 부른다. 우두머리가 남았거나 재료가 모자라면 까닭을 알린다. */
+  function callRescue() {
+    const { rescue, horde, exp } = run.current, no = rescue.blocked(horde.bossesDown, exp.bag);
+    if (no) {
+      sound.play('deny');
+      pushFeed('bosses' in no ? `무전기 · 우두머리가 남은 땅에는 헬기를 보낼 수 없다고 한다. 남은 것: ${bossNames(no.bosses)}` : `무전기: 재료가 모자란다 · ${costText(no.lack)}`, 'warn');
+      return;
+    }
+    const spent = costText(rescue.cost);
+    rescue.call(horde.bossesDown, exp.bag);
+    exp.cancel();
+    setBag([...exp.bag]);
+    sound.play('radio');
+    haptic([20, 30, 20]);
+    setAlert({ id: Date.now(), text: '구조 신호를 보냈다', sub: '헬기가 올 때까지 3분 · 통신탑에서 멀어지지 말자', tone: 'danger' });
+    pushFeed(`신호가 잡혔다${spent ? ` · ${spent} 씀` : ''} · 소리를 듣고 무리가 온다`, 'warn');
+    requestSave();
+  }
+
+  /** 헬기에 탄다: 이 게임의 이기는 끝. 결과는 헬기가 떠난 뒤에 띄운다. 남아서 이어 살 수 있게 그대로 저장한다. */
+  function boardHeli() {
+    const { rescue, horde, exp } = run.current, rec = recordsRef.current;
+    if (!rescue.board()) return;
+    gone.current = 0;
+    exp.cancel();
+    sound.play('doorClose');
+    setAlert(null);
+    // 가방을 연 채로 탔으면 닫는다(결과 창과 겹치지 않게).
+    setPanel(null);
+    reportEnd('win');
+    setEscape({ seconds: clock.current.played, kills: horde.kills, searched: exp.searched(), day: dayOf(clock.current.game), regions: regionsSeen.current.size, times: rec.record()?.wins ?? 1, shown: false });
+    requestSave();
+  }
+
+  /** 판이 끝났다고 플랫폼에 알린다(37단계). */
+  function reportEnd(outcome: 'win' | 'lose') {
+    const { horde, exp } = run.current;
+    const { unlocked } = recordsRef.current.reportRun({ outcome, durationMs: playClock.elapsed(), reportedMs: play.reportedMs(), stats: { days: dayOf(clock.current.game), kills: horde.kills, searched: exp.searched(), bosses: horde.bossesDown.size } });
+    play.markReported();
+    if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
+  }
+
+  /** 떠난 뒤에도 남아 산다: 헬기는 갔고, 판은 이어진다. */
+  function stayBehind() {
+    player.current.invuln = Math.max(player.current.invuln, 3);
+    setEscape(null);
+    pushFeed('헬기를 보내고 이 땅에 남았다', 'info');
+  }
+
+  // 헬기가 떠나는 모습을 보이고 나서 결과를 띄운다.
+  useEffect(() => {
+    if (!escape || escape.shown) return;
+    const id = window.setTimeout(() => setEscape(e => e && { ...e, shown: true }), prefersReducedMotion() ? ESCAPE_VIEW_SHORT : ESCAPE_VIEW);
+    return () => window.clearTimeout(id);
+  }, [escape]);
+
   const interactRef = useRef(interact);
   interactRef.current = interact;
   /** F(손 버튼)를 뗐다: 상자를 열던 중이면 그만둔다(27단계, 꾹 눌러야 열린다). */
@@ -1270,7 +1364,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current, r = run.current, v = r.driving;
     if (!v) return;
     if (Math.abs(v.speed) > VEHICLE.exitSpeed) { pushFeed(`차를 세워야 내릴 수 있다 · ${coarse ? '브레이크' : 'Space'}`, 'warn'); sound.play('deny'); return; }
-    const cars = vehicleGrid(r.vehicles, v, r.exp.crates.map(supplySolid)), blockers = r.shelter.playerGrid, zs = r.horde.alive();
+    const cars = vehicleGrid(r.vehicles, v, [...r.exp.crates.map(supplySolid), ...(r.rescue.state === 'landed' ? [HELI_SOLID] : [])]), blockers = r.shelter.playerGrid, zs = r.horde.alive();
     const spot = exitSpot(v, (x, z) => !overlapsAt(x, z, PLAYER.radius, grid) && !(blockers && overlapsAt(x, z, PLAYER.radius, blockers)) && !overlapsAt(x, z, PLAYER.radius, cars)
       && nav.walkable(x, z) && !crossesSolid(v.x, v.z, x, z, grid) && !(blockers && crossesSolid(v.x, v.z, x, z, blockers)) && !crossesSolid(v.x, v.z, x, z, cars) && !zs.some(zz => Math.hypot(zz.x - x, zz.z - z) < PLAYER.radius + ZOMBIE_TYPES[zz.kind].radius + 0.1));
     if (!spot) { pushFeed('내릴 자리가 없다 · 문 옆이 막히지 않은 곳에 차를 세우자', 'warn'); sound.play('deny'); return; }
@@ -1577,7 +1671,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   attackRef.current = attack;
 
   function togglePanel(next: Exclude<Panel, 'note' | null>) {
-    if (screen !== 'play' || paused || over) return;
+    if (screen !== 'play' || paused || ended) return;
     if (next === 'bag') syncEquipment();
     setPanel(p => (p === next ? null : p === null ? next : p));
   }
@@ -1755,10 +1849,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 11단계: 찾은 차와 탄 차(같은 배열을 다시 채운다).
       const cars = mapCars(run.current.vehicles, run.current.driving, seenAt, carMarks);
       const supply = supplyAt();
-      const bosses = knownBosses(horde, regionsSeen.current, shelter.stage());
-      if (!p.perch) return { structures, cars, mark, supply, bosses };
+      const bosses = knownBosses(horde, regionsSeen.current, shelter.stage()), rescue = run.current.rescue.mark(horde.bossesDown);
+      if (!p.perch) return { structures, cars, mark, supply, bosses, rescue };
       const r = BUILD.watchRadius;
-      return { structures, cars, mark, supply, bosses, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
+      return { structures, cars, mark, supply, bosses, rescue, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
     };
     /** 구조물마다 "공격받고 있다"를 마지막으로 알린 게임 시각(같은 것을 거듭 알리지 않게). */
     const warnedAt = new Map<string, number>();
@@ -1777,13 +1871,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const air = new Ambience(), mood = calmMood();
     /** (x, z)에서 난 소리의 방향. ear는 듣는 자리. */
     const panOf = (x: number, z: number, ear: { x: number; z: number } = player.current) => soundPan(x - ear.x, z - ear.z, CAMERA.yaw);
-    let genNoiseT = 0;
+    let genNoiseT = 0, rotorT = 0;
+    const rescueEv: RescueEvent[] = [], rescueView: RescueView = { heli: null, gone: 0, smoke: false, focus: false };
     const dev: DriveEvent[] = [];
     let carNoiseT = 0, crashT = 0, clawT = 0, wasThrottle = false;
-    const carGrids = { list: null as readonly Vehicle[] | null, car: null as Vehicle | null, x: 0, z: 0, h: 0, all: null as SolidGrid | null, others: null as SolidGrid | null, crate: null as Lootable | null };
+    const carGrids = { list: null as readonly Vehicle[] | null, car: null as Vehicle | null, x: 0, z: 0, h: 0, all: null as SolidGrid | null, others: null as SolidGrid | null, crate: null as Lootable | null, heli: false };
     const syncCarGrids = (list: readonly Vehicle[], car: Vehicle | null) => {
-      const g = carGrids, crate = run.current.exp.crates[0] ?? null, more = crate ? [supplySolid(crate)] : [];
-      if (g.list !== list || g.car !== car || g.crate !== crate) { g.list = list; g.car = car; g.crate = crate; g.others = car ? vehicleGrid(list, car, more) : null; g.all = null; }
+      const g = carGrids, crate = run.current.exp.crates[0] ?? null, heli = run.current.rescue.state === 'landed', more = [...(crate ? [supplySolid(crate)] : []), ...(heli ? [HELI_SOLID] : [])];
+      if (g.list !== list || g.car !== car || g.crate !== crate || g.heli !== heli) { g.list = list; g.car = car; g.crate = crate; g.heli = heli; g.others = car ? vehicleGrid(list, car, more) : null; g.all = null; }
       if (!g.all || (car && Math.abs(car.x - g.x) + Math.abs(car.z - g.z) + Math.abs(car.heading - g.h) > 0.03)) {
         g.all = vehicleGrid(list, null, more);
         if (car) { g.x = car.x; g.z = car.z; g.h = car.heading; }
@@ -1927,6 +2022,31 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         showToastRef.current('보급품 투하', `${where} · 지도에 표시했다`);
       }
     };
+    /** 구조 신호(37단계)의 소리와 알림. 무리와 헬기는 플레이어가 바깥에 있을 때만 온다. */
+    const onRescue = (e: RescueEvent, p: Player) => {
+      const { horde } = run.current, { radio, pad } = RESCUE;
+      switch (e.type) {
+        case 'wave': {
+          hev.length = 0;
+          const made = horde.rush(e.kinds, waveSpots(e.n, e.kinds.length), radio, p.x, p.z, hev);
+          hev.forEach(onHorde);
+          horde.noise.emit('rescue', radio.x, radio.z);
+          if (made) { sound.play('groanFar'); pushFeed(`신호를 듣고 ${made}마리가 몰려온다`, 'danger'); }
+          return;
+        }
+        case 'half': sound.play('radio'); pushFeed('무전 · "헬기가 떴다. 조금만 더 버텨라"', 'info'); break;
+        case 'inbound': sound.play('radio'); showToastRef.current('헬기가 다가온다', '통신탑 북쪽 길의 초록 연막에 내린다'); break;
+        case 'landed':
+          // 내려앉을 자리에 세워 둔 차는 비켜난다(보급 상자와 같다).
+          makeRoom(run.current.vehicles, HELI_SOLID, grid, world.half);
+          sound.play('crateLandFar', { pan: panOf(pad.x, pad.z) });
+          setAlert({ id: Date.now(), text: '헬기가 내렸다', sub: '초록 연막으로 가서 탄다 · 헬기는 기다린다', tone: 'calm' });
+          break;
+        case 'weak': sound.play('deny'); pushFeed('신호가 약해진다 · 통신탑 둘레의 바깥으로 돌아가자', 'danger'); return;
+        case 'lost': sound.play('deny'); setAlert({ id: Date.now(), text: '신호가 끊겼다', sub: '무전기로 돌아가 다시 부르자 · 재료는 들지 않는다', tone: 'danger' }); break;
+      }
+      markDirty();
+    };
     const onRaid = (e: RaidEvent, p: Player) => {
       const { horde, raids } = run.current;
       switch (e.type) {
@@ -2068,7 +2188,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       else {
         const left = BOSSES.length - run.current.horde.bossesDown.size;
         sound.play('collapse', { pan }); scene.shake(0.5);
-        showToastRef.current(`${def.name}${objectParticle(def.name)} 쓰러뜨렸다`, left ? `${region(def.region).name}에 감염자가 줄었다 · 남은 우두머리 ${left}` : '우두머리를 모두 쓰러뜨렸다 · 이 땅에서 가장 센 생존자다');
+        showToastRef.current(`${def.name}${objectParticle(def.name)} 쓰러뜨렸다`, left ? `${region(def.region).name}에 감염자가 줄었다 · 남은 우두머리 ${left}` : '우두머리를 모두 쓰러뜨렸다 · 북부 통신탑에서 구조를 부를 수 있다');
         requestSaveRef.current();
       }
     };
@@ -2717,6 +2837,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           }
         }
 
+        // 구조 신호(37단계): 통신탑 가까이에서 버티는 동안만 나아간다.
+        if (!p.dead) {
+          rescueEv.length = 0;
+          run.current.rescue.tick(sim, !inside && run.current.rescue.near(p.x, p.z), rescueEv);
+          for (const e of rescueEv) onRescue(e, p);
+        }
+
         // 밤 습격(7단계): 게임 시계로만 정하고 진행한다. 경고가 오면 잠을 깨운다.
         if (!p.dead) {
           raidEv.length = 0;
@@ -3013,6 +3140,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const humming = run.current.shelter.power(), far = humming ? Math.hypot(humming.x - p.x, humming.z - p.z) / GEN_HEAR : 1;
       if (humming && far < 1 && live.current && !p.dead && !run.current.indoors.active) { genLoop.start(1.7); genLoop.update(0.15, 0, 0.5 * (1 - far) ** 1.5); } else genLoop.stop();
       scene.setPower(humming);
+      // 구조 헬기(37단계): 태우고 떠나는 동안에는 세상이 멈춰도 헬기는 난다.
+      const sos = run.current.rescue, away = escapeRef.current;
+      if (away) gone.current += dt;
+      const flying = away && !away.shown, heliAt = sos.height;
+      if (((live.current && !p.dead && !run.current.indoors.active && sos.mark(horde.bossesDown)?.heli) || flying) && (rotorT -= dt) <= 0) {
+        rotorT = 1;
+        const { pad } = RESCUE, up = flying ? gone.current / 6 : sos.state === 'landed' ? 0.45 : Math.max(0.1, (RESCUE.hold - sos.t) / RESCUE.lead);
+        const gain = Math.max(0, 1 - Math.hypot(pad.x - p.x, pad.z - p.z) / HEAR_HELI) * (1 - Math.min(0.9, up));
+        if (gain > 0.03) sound.play('rotor', { gain, pan: panOf(pad.x, pad.z) });
+      }
+      rescueView.heli = away ? null : heliAt; rescueView.gone = away ? Math.max(0.01, gone.current) : 0;
+      rescueView.smoke = !away && !!sos.mark(horde.bossesDown)?.heli;
+      rescueView.focus = onScreen.current === 'play' && live.current && !p.dead && !run.current.driving && rescueTargetRef.current(p) === 'radio';
+      scene.setRescue(rescueView, !!away);
 
       // 손 닿는 곳: 바닥 고리와 화면 안내. 안내는 바뀔 때만 React로 올리고, 진행 막대는 직접 늘인다.
       const using = run.current.using, { shelter } = run.current, rp = run.current.repair, b = build.current;
@@ -3034,19 +3175,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const free = live.current && !exp.search && !using && !rp && !p.dead && !b.on && !p.asleep && !dw && !run.current.trans && !run.current.driving && !cw && !kw;
       // 7단계: 침대에 손이 닿으면(뒤질 곳이 없을 때) 잠자기를 안내한다.
       const bed = free && !p.perch && atBed(p, inNow) && !exp.offer(p.x, p.z);
+      // 37단계: 무전기와 헬기.
+      const sosT = free && !bed ? rescueTargetRef.current(p) : null;
       // 24단계: 쉘터 안의 상한 창(F)과 현관문(R).
       const gapT = free && inNow && !bed ? windowTargetRef.current(p) : null, gapDoor = free && inNow && !bed && !gapT ? inNow.mendTarget(p.x, p.z, true)?.door ?? null : null;
-      const acted = free && !inNow && !p.perch && !bed ? structureTargetRef.current(p) : null;
+      const acted = free && !inNow && !p.perch && !bed && !sosT ? structureTargetRef.current(p) : null;
       // 9단계: 문(뒤질 곳보다 가까우면).
-      const door = free && !p.perch && !bed && !acted && !gapT ? doorTargetRef.current(p) : null;
+      const door = free && !p.perch && !bed && !sosT && !acted && !gapT ? doorTargetRef.current(p) : null;
       // 11단계: 차(뒤질 곳보다 가까우면), 주유기(빈 통 채우기, 뒤질 곳이 없을 때).
-      const carT = free && !inNow && !p.perch && !bed && !acted && !door ? carTargetRef.current(p) : null;
-      const pumpT = free && !inNow && !p.perch && !bed && !acted && !door && !carT && !exp.offer(p.x, p.z) ? pumpNear(run.current.pumps, p.x, p.z, PUMP_REACH) : null;
+      const carT = free && !inNow && !p.perch && !bed && !sosT && !acted && !door ? carTargetRef.current(p) : null;
+      const pumpT = free && !inNow && !p.perch && !bed && !sosT && !acted && !door && !carT && !exp.offer(p.x, p.z) ? pumpNear(run.current.pumps, p.x, p.z, PUMP_REACH) : null;
       // 18단계: 기다려야 하는 시설은 다른 할 일이 하나도 없을 때만 안내한다(interact와 같은 순서).
-      const wreckT = free && !inNow && !p.perch && !bed && !acted && !door && !carT && !pumpT ? wreckTargetRef.current(p) : null;
+      const wreckT = free && !inNow && !p.perch && !bed && !sosT && !acted && !door && !carT && !pumpT ? wreckTargetRef.current(p) : null;
       // 줍기는 F가 하는 차례와 같게 주유기·버려진 차 다음이다(버린 것·들어가지 않는 것은 그 둘에 양보한다).
-      const target = free && !p.perch && !acted && !bed && !gapT && !door && !carT && !pumpT && !wreckT ? exp.target(p.x, p.z) : null;
-      const st = acted ?? (free && !inNow && !p.perch && !bed && !door && !carT && !pumpT && !target && !wreckT ? idleTargetRef.current(p) : null);
+      const target = free && !p.perch && !acted && !bed && !sosT && !gapT && !door && !carT && !pumpT && !wreckT ? exp.target(p.x, p.z) : null;
+      const st = acted ?? (free && !inNow && !p.perch && !bed && !sosT && !door && !carT && !pumpT && !target && !wreckT ? idleTargetRef.current(p) : null);
       // 19단계: 버려진 차(주유기 다음, 기다리는 시설보다 먼저).
       const busy = exp.search;
       const repairing = rp ? shelter.get(rp.id) ?? null : null;
@@ -3070,6 +3213,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           : action === 'climb' ? hp : action === 'craft' ? `무기 수리·붕대·방어물 · ${hp}`
           : s.fac && isFacility(s.kind) && action !== 'repair' ? facilityText(s.kind, s.fac, shelter.now) : `${hp} · ${cost}`;
         return { name: info.name, action, busy: isBusy, detail, alt: alt === 'refuel' ? '주유 · 연료통 1' : alt && plan.kind === 'repair' ? `수리 · ${cost}` : undefined, altLabel: alt === 'refuel' ? '주유' : undefined };
+      };
+      const radioDetail = () => {
+        const no = sos.blocked(horde.bossesDown, exp.bag);
+        return no && 'bosses' in no ? `우두머리 ${no.bosses.length}마리가 남아 헬기가 오지 못한다` : `3분 버티기${sos.cost.length ? ` · ${costText(sos.cost)}` : ''}`;
       };
       const gapPrompt = (d: DoorRuntime): Prompt => {
         const plan = inNow!.mendPlan(d);
@@ -3098,6 +3245,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const cwCar = cw?.car ? run.current.vehicles.find(x => x.id === cw.car) ?? null : null;
       const key = kw ? `kw:${kw.bench}:${kw.verb}:${kw.left}` : cw ? `cw:${cw.car ?? cw.wreck}:${cw.kind}:${cw.n}` : dw ? `dw:${dw.building}:${dw.door}:${dw.kind}` : using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
         : p.perch && !p.dead && live.current ? 'perch' : bed ? `bed:${fatigueLevel(p.fatigue)}:${Math.ceil(p.fatigue / 5)}` : st ? `s:${st.s.id}:${st.action}:${st.s.fac && isFacility(st.s.kind) ? facilityText(st.s.kind, st.s.fac, shelter.now) : ''}:${Math.ceil(st.s.hp)}:${st.alt}:${countItem(exp.bag, 'planks')}:${countItem(exp.bag, 'scrap')}:${st.s.items?.filter(Boolean).length ?? 0}`
+        : sosT ? `sos:${sosT}:${sosT === 'radio' ? radioDetail() : ''}`
         : gapT ? `g:${gapT.def.id}:${Math.ceil(gapT.hp)}`
         : door ? `d:${door.it.def.id}:${door.door.def.id}:${door.action}:${door.door.state}:${door.it.def.home ? Math.ceil(door.door.hp) : ''}:${door.it.populated}:${door.it.safe}:${light.dark > 0.5}`
         : carT ? `c:${carT.v.id}:${carAction(carT.v, exp.bag, run.current.eq.weapon)}:${Math.round(carT.v.fuel)}:${Math.round(carT.v.dur)}`
@@ -3114,6 +3262,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           : repairing ? structurePrompt(repairing, rp!.kind, true, null)
           : key === 'perch' ? { name: STRUCTURES.watchtower.name, action: 'descend', busy: false }
           : bed ? { name: inNow?.def.home?.bed.name ?? BED.name, action: 'sleep', busy: false, detail: `피로 ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}` }
+          : sosT ? sosT === 'heli' ? { name: '구조 헬기', action: 'escape', busy: false, detail: '이 땅을 떠난다' } : { name: '비상 무전기', action: 'radio', busy: false, detail: radioDetail() }
           : st ? structurePrompt(st.s, st.action, false, st.alt)
           : gapT ? gapPrompt(gapT)
           : door ? doorPrompt(door)
@@ -3193,6 +3342,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const home = Math.hypot(SHELTER_CENTER.x - p.x, SHELTER_CENTER.z - p.z), to = markRef.current, box = supplyAt();
           if (home > 20) at.push({ id: 'home', bearing: bearingTo(p.x, p.z, SHELTER_CENTER.x, SHELTER_CENTER.z), dist: home });
           if (box) at.push({ id: 'supply', bearing: bearingTo(p.x, p.z, box.x, box.z), dist: Math.hypot(box.x - p.x, box.z - p.z) });
+          const sos = run.current.rescue.mark(run.current.horde.bossesDown);
+          if (sos) at.push({ id: 'rescue', bearing: bearingTo(p.x, p.z, sos.x, sos.z), dist: Math.hypot(sos.x - p.x, sos.z - p.z) });
           if (to) at.push({ id: 'mark', bearing: bearingTo(p.x, p.z, to.x, to.z), dist: Math.hypot(to.x - p.x, to.z - p.z) });
         }
         compass.current.update(p.facing, at, dt);
@@ -3319,7 +3470,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const next = hudOf(p, eq, zone, torch, exp.bag, run.current.using);
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
         // 할 일 안내(26단계): 보이던 일을 마쳤으면 소식 줄로 알리고 다음 것으로 바꾼다.
-        const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, bosses: run.current.horde.bossesDown.size, clock: clock.current.game, raid: run.current.raids.plan.state };
+        const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, bosses: run.current.horde.bossesDown.size, rescue: run.current.rescue.state, clock: clock.current.game, raid: run.current.raids.plan.state };
         const was = goalShown.current, nextGoal = goalOf(gs, coarse);
         if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(`할 일 끝 · ${was.title}`, 'item');
         goalShown.current = nextGoal;
@@ -3333,7 +3484,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 휘두르고 쏘는 동안 닳는 내구도와 탄창도 화면(든 무기 칸·가방의 장비 칸)에 따라오게 한다.
         setEquipment(q => (q.weapon === eq.weapon && q.wear.dur === eq.wear.dur && q.wear.mag === eq.wear.mag ? q : { ...eq, wear: { ...eq.wear } }));
         // 시계 칩(7단계): 분이 바뀔 때만 올린다.
-        const nextSky = skyOf(run.current.seed, clock.current.game, run.current.raids, run.current.raids.plan.state === 'active' ? raidersLeft() : 0);
+        const nextSky = skyOf(run.current.seed, clock.current.game, run.current.raids, run.current.raids.plan.state === 'active' ? raidersLeft() : 0, run.current.rescue);
         setSky(k => (k.day === nextSky.day && k.time === nextSky.time && k.phase === nextSky.phase && k.weather === nextSky.weather && k.raid === nextSky.raid && k.raidTone === nextSky.raidTone ? k : nextSky));
       }
       raf = requestAnimationFrame(frame);
@@ -3358,7 +3509,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
     if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
     r.player.asleep = !!sl;
-    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, torch: r.torch, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, supply: r.supply, carWork: null, craftWork: null };
+    run.current = { exp: r.exp, horde: r.horde, painter: run.current.painter ? new MapPainter(world, OUTDOOR_LOOTABLES, r.exp) : null, eq: r.eq, using: null, seed: r.seed, shelter: r.shelter, repair: null, raids: r.raids, sleep: sl, quick: r.quick, torch: r.torch, arm: newFirearm(), draw: 1, indoors: r.indoors, doorWork: null, trans: null, vehicles: r.vehicles, pumps: r.pumps, driving: r.driving, wrecks: r.wrecks, supply: r.supply, rescue: r.rescue, carWork: null, craftWork: null };
     setSleeping(sl);
     setAlert(null);
     // 건설 모드·감시탑·창고는 닫힌 채 시작한다(구조물 그림은 다음 프레임에 쉘터에 맞춰 다시 짓는다).
@@ -3396,7 +3547,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     touchAim.current = null;
     releaseAim.current = null;
     clock.current = { played: r.played, death: -1, game: r.clock };
-    setSky(skyOf(r.seed, r.clock, r.raids, 0));
+    setSky(skyOf(r.seed, r.clock, r.raids, 0, r.rescue));
     saveClock.current = { since: 0, dirty: false };
     attackPress.current = false;
     setBag([...r.exp.bag]);
@@ -3419,7 +3570,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setToasts([]);
     resetTouch();
     setPanel(null);
+    fallen.current = false;
     setOver(null);
+    setEscape(null);
     setPaused(false);
     setConfirm(null);
     setScreen('play');
@@ -3427,6 +3580,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   /** 새 탐험: 가방·뒤진 곳·지도를 처음으로, 좀비는 새 자리에. 시작하자마자 한 번 저장한다. */
   function startNew() {
+    // 쓰러진 판을 접고 새로 시작한다: 진 판으로 적는다(37단계). 떠난 판은 탈 때 이미 적었다.
+    if ((over || fallen.current) && run.current.rescue.state !== 'done') reportEnd('lose');
+    play.reset();
     enter(freshRun(world, grid, nav));
     requestSave();
   }
@@ -3493,7 +3649,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setFeed([]);
     resetTouch();
     setPanel(null);
+    if (over) fallen.current = true;
     setOver(null);
+    setEscape(null);
     setPaused(false);
     setConfirm(null);
     setScreen('menu');
@@ -3752,7 +3910,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               {coarse && status}
               {coarse && toastCard}
               {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>성능 재는 중…</span><span className="dz-perf-more" /></pre>}
-              {goal && guideOn && !over && !sleeping && <GoalCard goal={goal} />}
+              {goal && guideOn && !ended && !sleeping && <GoalCard goal={goal} />}
               <ol className="dz-feed" aria-live="polite" ref={feedRef}>
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
               </ol>
@@ -3779,7 +3937,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           {!coarse && mapCol}
 
           {/* 감시탑 위에서는 감시 패널이 내려가기를 안내하니 프롬프트를 겹쳐 띄우지 않는다. */}
-          {prompt && !over && !building && !watch && !sleeping && !drivingUi && !picking && (
+          {prompt && !ended && !building && !watch && !sleeping && !drivingUi && !picking && (
             <div className="dz-prompt" data-hold={isHold(prompt.action) || undefined} data-action={prompt.action} data-busy={prompt.busy || undefined} data-coarse={coarse || undefined} role="status">
               {/* 시간이 걸리는 일을 하는 동안에는 키 자리에 둥근 진행 표시와 남은 초(28단계). */}
               {prompt.busy ? <CastRing ref={cast} />
@@ -3792,7 +3950,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             </div>
           )}
 
-          {watch && !over && (
+          {watch && !ended && (
             <div className="dz-watch" role="status" aria-live="polite">
               <BinocularsIcon size={20} weight="bold" aria-hidden="true" />
               <p>
@@ -3805,7 +3963,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           )}
 
           {/* 자는 중(7단계): 화면을 어둡게 덮고 시각·잠 진행·피로를 보인다. F·버튼으로 일어난다. */}
-          {sleeping && !over && (
+          {sleeping && !ended && (
             <div className="dz-sleep" role="status" aria-live="polite">
               <div className="dz-sleep-card">
                 <MoonIcon size={26} weight="fill" aria-hidden="true" />
@@ -3818,7 +3976,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           )}
 
           {/* 습격 알림(7단계): 경고와 결과를 가운데에 잠깐 띄운다(애니메이션이 끝나면 지운다). */}
-          {alert && !over && (
+          {alert && !ended && (
             <p className="dz-alert" data-tone={alert.tone} key={alert.id} role="alert" onAnimationEnd={() => setAlert(null)}>
               <b>{alert.text}</b><span>{alert.sub}</span>
             </p>
@@ -3826,9 +3984,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
           {/* 퀵슬롯과 든 총(8단계): 아래 가운데(휴대폰은 조이스틱 위). 건설 모드에서는 건설 창이 그 자리를 쓴다. */}
           {/* 11단계: 탄 동안에는 퀵슬롯 자리에 차 계기판. */}
-          {drivingUi && carHud && !over && !sleeping && <Suspense fallback={null}><VehicleHud hud={carHud} coarse={coarse} /></Suspense>}
+          {drivingUi && carHud && !ended && !sleeping && <Suspense fallback={null}><VehicleHud hud={carHud} coarse={coarse} /></Suspense>}
           <div className="dz-bottom">
-            {!building && !over && !sleeping && !drivingUi && (
+            {!building && !ended && !sleeping && !drivingUi && (
               <div className="dz-hotbar" data-coarse={coarse || undefined}>
                 {coarse && bagButton('dz-qslot', 24)}
                 <QuickBar slots={quickUi} flash={quickFlash} coarse={coarse} onPick={selectQuick} />
@@ -3839,16 +3997,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             {!coarse && !sleeping && status}
           </div>
 
-          {building && !over && <BuildBar ui={buildUi} bag={bag} materials={materials} stage={run.current.shelter.stage()} count={run.current.shelter.structures.length} cap={run.current.shelter.cap()} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
+          {building && !ended && <BuildBar ui={buildUi} bag={bag} materials={materials} stage={run.current.shelter.stage()} count={run.current.shelter.structures.length} cap={run.current.shelter.cap()} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
 
           {!coarse && toastCard}
-          {coarse && !over && !sleeping && drivingUi && (
+          {coarse && !ended && !sleeping && drivingUi && (
             <Suspense fallback={null}>
               <DriveControls input={driveTouch} engine={carHud?.engine ?? 'off'} canExit={!carHud || carHud.kmh < 3}
                 onEngine={() => toggleEngineRef.current()} onHorn={() => honkRef.current()} onNap={() => napRef.current()} onExit={() => interactRef.current()} />
             </Suspense>
           )}
-          {coarse && !over && !sleeping && !drivingUi && (
+          {coarse && !ended && !sleeping && !drivingUi && (
             <TouchControls stick={stick} active={playing} stickRunning={stickRunOn} onStickRun={setStickRun} running={touchRunOn} winded={hud.winded} onRun={setTouchRun} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
               gun={gunUi} reloadBar={reloadBar} onReload={() => reloadRef.current()} sighting={sightOn} onSight={toggleSight}
               onFire={{
@@ -3981,7 +4139,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
               else {
                 // 11단계: 찾은 차와 탄 차도 그린다.
-                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)), mark, supply: r.supply.mark(clock.current.game, id => r.exp.status(id)), bosses: knownBosses(r.horde, regionsSeen.current, r.shelter.stage()) };
+                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)), mark, supply: r.supply.mark(clock.current.game, id => r.exp.status(id)), bosses: knownBosses(r.horde, regionsSeen.current, r.shelter.stage()), rescue: r.rescue.mark(r.horde.bossesDown) };
                 const v = mapView();
                 r.painter?.draw(ctx, size, dpr, v.center, v.radius, p, true, extras);
               }
@@ -3992,6 +4150,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           )}
           {panel === 'note' && note && <NoteDialog note={note} onClose={() => setPanel(null)} />}
           {over && !confirm && <DeathDialog {...over} lastSave={saveStatus.at} onLoad={() => void continueLatest()} onRestart={askNew} onQuit={toMenu} />}
+          {escape?.shown && !confirm && <RescueDialog {...escape} onStay={stayBehind} onRestart={askNew} onQuit={toMenu} />}
         </>
       )}
       {help && <HelpDialog coarse={coarse} onClose={() => setHelp(false)} />}
@@ -4269,7 +4428,7 @@ type TouchIcon = 'hand' | 'note' | 'lock' | 'tool' | 'box' | 'ladder' | 'bed' | 
 const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = {
   read: 'note', locked: 'lock', repair: 'tool', rebuild: 'tool', open: 'box', climb: 'ladder', descend: 'ladder', sleep: 'bed',
   use: 'stop', enter: 'door', exit: 'door', doorOpen: 'door', doorClose: 'door', unlock: 'lock', force: 'tool', barred: 'lock',
-  board: 'car', carUnlock: 'lock', carForce: 'tool', carLocked: 'lock', carWork: 'tool', fill: 'fuel', siphon: 'fuel', craft: 'tool', filter: 'tool', refuel: 'fuel',
+  board: 'car', carUnlock: 'lock', carForce: 'tool', carLocked: 'lock', carWork: 'tool', fill: 'fuel', siphon: 'fuel', craft: 'tool', radio: 'tool', escape: 'door', filter: 'tool', refuel: 'fuel',
 };
 /** 건설 모드의 휴대폰 버튼: 설치(철거), 돌리기, 닫기. ok가 아니면 설치 버튼을 흐리게(누르면 왜 안 되는지 알린다). */
 interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () => void; ok: boolean; demolish: boolean }

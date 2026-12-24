@@ -15,6 +15,7 @@
 .dz-compass > p > span[hidden] { display: none; }
 .dz-compass > p > span[data-k='mark'] { color: #ffd154; }
 .dz-compass > p > span[data-k='supply'] { color: #f0935c; }
+.dz-compass > p > span[data-k='rescue'] { color: #8fd49a; }
 .dz-compass > p > span[data-edge='true'] { opacity: .65; }
 .dz-app[data-hud='wide'][data-bag] .dz-compass { visibility: hidden; }
 

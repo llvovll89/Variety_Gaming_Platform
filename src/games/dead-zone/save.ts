@@ -17,6 +17,7 @@ import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { SupplyDrops, supplySites } from './supply';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
+import { Rescue, type RescueState } from './rescue';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import { exportVehicles, importVehicles, newPumps, newVehicles, PUMP_IDS, PUMP_SPAWNS, settle, specOf, VEHICLE_IDS, VEHICLE_KINDS, VEHICLE_SPAWNS, VEHICLE_TYPES, type Pump, type Vehicle } from './vehicles';
 import { CAR_MODS } from './carMods';
@@ -237,6 +238,8 @@ export const saveSchema = z.object({
   }),
   /** 보급품 투하(29단계): 상자 둘레에 무리를 이미 세운 날. 버전을 올리지 않은 선택 필드다: 없으면 아직이다. */
   supply: z.object({ guarded: z.number().int().min(1).max(1e6) }).optional(),
+  /** 구조 신호(37단계). 버전을 올리지 않은 선택 필드다: 없으면 아직 부르지 않았다. */
+  rescue: z.object({ state: z.enum(['idle', 'calling', 'landed', 'done'] satisfies [RescueState, ...RescueState[]]), t: z.number().min(0).max(1e8), fixed: z.boolean() }).optional(),
   /** 손전등(15단계). 버전을 올리지 않은 선택 필드다: 없으면 새 판의 상태(꺼짐)로 둔다. */
   torch: z.object({ on: z.boolean(), left: z.number().min(0).max(FLASHLIGHT.minutes) }).optional(),
   horde: z.object({
@@ -437,6 +440,8 @@ export interface RunSnapshot {
   wrecks?: Wrecks;
   /** 보급품 투하(29단계). */
   supply?: SupplyDrops;
+  /** 구조 신호(37단계). */
+  rescue?: Rescue;
 }
 
 /** 지금 판을 세이브로 만든다. 쓰러졌으면 null(쓰러진 판은 저장하지 않는다). */
@@ -467,6 +472,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     vehicles: exportVehicles(s.vehicles ?? newVehicles(s.seed), s.pumps ?? newPumps(), s.indoors.active ? null : s.driving ?? null),
     ...(s.wrecks?.exportState().length ? { wrecks: s.wrecks.exportState() } : {}),
     ...(s.supply?.guarded ? { supply: { guarded: s.supply.guarded } } : {}),
+    ...(s.rescue?.exportState() ? { rescue: s.rescue.exportState()! } : {}),
   };
 }
 
@@ -510,6 +516,8 @@ export interface RestoredRun {
   wrecks: Wrecks;
   /** 29단계: 보급품 투하. */
   supply: SupplyDrops;
+  /** 37단계: 구조 신호. */
+  rescue: Rescue;
 }
 
 /** 좀비 무리의 시드: 판 시드에서 정한다(새 탐험과 같은 규칙). 이어할 때는 버틴 시간을 섞어 매번 다르게. */
@@ -564,10 +572,12 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   const driving = indoors.active ? null : cars.driving;
   const wrecks = new Wrecks(world.solids, data.seed);
   wrecks.importState(data.wrecks ?? []);
+  const rescue = new Rescue();
+  rescue.importState(data.rescue);
   if (driving) { p.x = driving.x; p.z = driving.z; p.facing = driving.heading; p.asleep = false; }
   return {
     seed: data.seed, player: p, exp, horde, eq, quick, torch: data.torch ? { ...data.torch } : newTorch(), shelter, played: data.time.played, zones: [...data.world.zones], regions: [...data.world.regions], districts: [...new Set((data.world.districts ?? []).filter(isDistrictId))],
-    clock: data.time.clock, sleepUntil: !canSleep || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks, supply,
+    clock: data.time.clock, sleepUntil: !canSleep || driving ? null : sleepUntil, raids, indoors, vehicles: cars.list, pumps: cars.pumps, driving, wrecks, supply, rescue,
   };
 }
 
