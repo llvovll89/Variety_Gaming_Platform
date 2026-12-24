@@ -1,3 +1,4 @@
+import type { Level } from './difficulty';
 import { boostSpeed } from './healing';
 import { COMBAT, FATIGUE, PLAYER, SURVIVAL } from './config';
 import { staminaCap, staminaRegenMul } from './survival';
@@ -46,6 +47,8 @@ export interface Player {
   fatigue: number;
   /** 쉘터 침대에서 자는 중(7단계). 걷지도 휘두르지도 않는다. 장면은 침대 위에 눕힌다. */
   asleep: boolean;
+  /** 난이도(38단계). 맞는 피해, 허기·갈증, 우두머리에게 주는 피해가 이 값을 본다. */
+  level: Level;
   /** 입은 방어구가 막는 피해 비율(0~1). 장비(inventory.ts)가 바꾸고, 맞을 때(hurtPlayer) 쓴다. */
   armor: number;
   /**
@@ -92,7 +95,7 @@ export function newPlayer(world: World): Player {
     x: world.spawn.x, z: world.spawn.z, vx: 0, vz: 0, facing: Math.PI * 0.75, health: PLAYER.maxHealth, boost: 0, stamina: PLAYER.maxStamina,
     winded: false, rest: 0, running: false, stride: 0, swing: null, invuln: 0, hurt: 0, dead: false, cause: '',
     hunger: SURVIVAL.start.hunger, thirst: SURVIVAL.start.thirst, warned: { hunger: 0, thirst: 0, fatigue: 0 }, armor: 0, perch: 0,
-    fatigue: FATIGUE.start, asleep: false, firing: 0,
+    fatigue: FATIGUE.start, asleep: false, firing: 0, level: 'normal',
   };
 }
 

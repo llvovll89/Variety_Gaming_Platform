@@ -1,3 +1,4 @@
+import { LEVELS } from './difficulty';
 import { FATIGUE, PLAYER, SLEEP, SURVIVAL } from './config';
 import type { Player } from './engine';
 
@@ -101,7 +102,7 @@ function warnFatigue(p: Player, out?: FatigueEvent[]) {
  */
 export function tickSurvival(p: Player, dt: number, out?: NeedEvent[]) {
   if (p.dead || dt <= 0) return;
-  const mul = p.running ? SURVIVAL.runMul : 1;
+  const mul = (p.running ? SURVIVAL.runMul : 1) * LEVELS[p.level].needs;
   p.hunger = Math.max(0, p.hunger - (SURVIVAL.hungerPerMin / 60) * mul * dt);
   p.thirst = Math.max(0, p.thirst - (SURVIVAL.thirstPerMin / 60) * mul * dt);
   starve(p, dt);
@@ -139,10 +140,10 @@ export function tickFatigue(p: Player, dt: number, act: Activity, out?: FatigueE
  */
 export function tickSleep(p: Player, minutes: number, out?: NeedEvent[], fout?: FatigueEvent[], recoverMul = 1): { fatigue: number; hunger: number; thirst: number } {
   if (p.dead || minutes <= 0) return { fatigue: 0, hunger: 0, thirst: 0 };
-  const h = minutes / 60, before = { fatigue: p.fatigue, hunger: p.hunger, thirst: p.thirst };
+  const h = minutes / 60, needs = LEVELS[p.level].needs * h, before = { fatigue: p.fatigue, hunger: p.hunger, thirst: p.thirst };
   p.fatigue = Math.max(0, p.fatigue - SLEEP.recoverPerHour * recoverMul * h);
-  p.hunger = Math.max(0, p.hunger - SLEEP.hungerPerHour * h);
-  p.thirst = Math.max(0, p.thirst - SLEEP.thirstPerHour * h);
+  p.hunger = Math.max(0, p.hunger - SLEEP.hungerPerHour * needs);
+  p.thirst = Math.max(0, p.thirst - SLEEP.thirstPerHour * needs);
   // 체력 벌은 현실 시간이 아니라 게임 시간으로 받는다(1분 = 깨어 있을 때 1초와 같다).
   starve(p, minutes);
   warnNeeds(p, out);

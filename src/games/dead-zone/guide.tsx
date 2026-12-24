@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { GameDialog } from '../../shared/kit/GameDialog';
+import { LEVEL_ORDER, LEVELS, type Level } from './difficulty';
 import type { Goal } from './goals';
 
 /** 할 일 안내와 게임 방법(26단계). 조작 글은 여기 한 곳에만 두고 처음 화면(짧은 것)과 게임 방법 창(전체)이 함께 쓴다. */
@@ -114,6 +115,19 @@ export function GoalCard({ goal }: { goal: Goal }) {
       <p><b>{goal.title}</b>{goal.count && <span>{Math.min(goal.count.have, goal.count.need)} / {goal.count.need}</span>}</p>
       <small>{goal.hint}</small>
     </section>
+  );
+}
+
+/** 난이도 고르기(38단계). 새 탐험을 시작할 때와 일시정지 창에서 쓴다. */
+export function DifficultyRow({ value, onPick }: { value: Level; onPick: (level: Level) => void }) {
+  return (
+    <fieldset className="dz-quality dz-level">
+      <legend>난이도</legend>
+      <div className="dz-quality-row" data-n="3" role="radiogroup" aria-label="난이도">
+        {LEVEL_ORDER.map(id => <button key={id} type="button" role="radio" aria-checked={value === id} className="dz-quality-opt" onClick={() => onPick(id)}>{LEVELS[id].label}</button>)}
+      </div>
+      <p role="status">{LEVELS[value].note}</p>
+    </fieldset>
   );
 }
 
