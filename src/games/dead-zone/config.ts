@@ -456,6 +456,15 @@ export const RAID = {
 
 /** 보급 순환(20단계, restock.ts): days일마다 한 번, 비운 바깥 자리가 chance의 확률로 다시 찬다. 이보다 가까우면 눈앞에서 차지 않게 미룬다. */
 export const RESTOCK = { days: 7, chance: 0.3, minDist: 30 } as const;
+/**
+ * 날씨(33단계, weather.ts). slot분마다 바뀌고 blend분 동안 섞인다. rain·storm은 토막마다의 확률, fog는 밤 8시~아침 8시 토막에서의 확률.
+ * fogNear·fogFar: 안개가 가장 짙을 때 흐려지기 시작하는 거리와 안 보이는 거리(카메라에서, m). *Sight·*Hearing: 좀비가 보는 거리와 듣는
+ * 힘의 배율. barrel: 비가 오는 한 시간에 빗물 수집기가 더 모으는 시간. thunder: 폭풍우에서 번개 사이의 초.
+ */
+export const WEATHER = {
+  slot: 240, blend: 25, rain: 0.2, storm: 0.08, fog: 0.3, fogNear: 17, fogFar: 42,
+  fogSight: 0.6, rainSight: 0.88, rainHearing: 0.65, barrel: 5, thunder: [11, 26],
+} as const;
 /** 바닥 아이템 다시 채우기(32단계): days일마다 한 번, 다 주운 묶음이 chance의 확률로 새 물건이 된다. minDist는 위와 같다. */
 export const GROUND_RESTOCK = { days: 2, chance: 0.3, minDist: 30 } as const;
 

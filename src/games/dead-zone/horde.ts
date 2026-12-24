@@ -207,6 +207,8 @@ export class Horde {
   night = 0;
   /** 손전등 빛이 두드러지는 정도(15단계, 0~1). DeadZoneApp이 매 프레임 넣는다. */
   torch = 0;
+  /** 날씨에 따라 보는 거리와 듣는 힘의 배율(33단계, weather.weatherSenses). 건물 안 무리는 늘 1이다. */
+  senses = { sight: 1, hearing: 1 };
   /**
    * 9단계(건물 안의 무리): 쓰러뜨린 수를 이 무리 대신 셀 곳(바깥 무리). 업적·기록은 바깥 무리의 kills 하나만 본다.
    */
@@ -346,7 +348,7 @@ export class Horde {
   update(dt: number, player: Player, out: HordeEvent[]) {
     const host = this.host;
     this.at.x = player.x; this.at.z = player.z;
-    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night, torch: this.torch, vehicles: this.vehicles, hull: this.hull };
+    const env = { player, grid: this.grid, nav: this.nav, noise: this.noise, rand: this.rand, half: this.world.half, blockers: host?.zombieGrid ?? null, intact: (id: string) => !!host?.intact(id), night: this.night, torch: this.torch, sight: this.senses.sight, hearing: this.senses.hearing, vehicles: this.vehicles, hull: this.hull };
     for (const z of this.zombies) {
       if (z.march) this.lead(z);
       const far = Math.hypot(z.x - player.x, z.z - player.z) > HORDE.activeDist;

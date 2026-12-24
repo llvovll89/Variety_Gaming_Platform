@@ -355,14 +355,15 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-pause-save p { margin: 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-sm); font-variant-numeric: tabular-nums; }
 .dz-pause-save button { min-height: 44px; padding: 0 16px; font-size: var(--dz-fs-md); }
 .dz-pause-save button:disabled { opacity: .45; cursor: not-allowed; }
-/* 글자 크기와 할 일 안내는 나란히 둬 창이 길어지지 않게 한다(26단계). */
+/* 글자 크기와 할 일 안내는 나란히 둬 창이 길어지지 않게 한다(26단계). 배경 소리(33단계)는 그 아래 한 줄. */
 .dz-pause-look { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-.dz-pause-look > .dz-quality:first-child { grid-column: 1 / -1; }
+.dz-pause-look > .dz-quality:first-child, .dz-pause-look > .dz-quality:last-child { grid-column: 1 / -1; }
 /* 13단계: 화면 품질 고르기(일시정지 창). 네 칸 한 줄, 손가락 크기(44px). */
 .dz-quality { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid rgba(228, 225, 214, .12); min-width: 0; }
 .dz-quality legend { float: left; width: 100%; margin: 0 0 8px; padding: 0; color: var(--dz-ink, #e4e1d6); font-size: var(--dz-fs-md); font-weight: 700; }
 .dz-quality legend small { color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-sm); font-weight: 500; }
 .dz-quality-row { clear: both; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.dz-quality-row[data-n='3'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dz-quality-row[data-n='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dz-quality-opt { min-height: 44px; padding: 0 6px; border: 1px solid rgba(228, 225, 214, .18); border-radius: 2px; background: rgba(228, 225, 214, .06); color: var(--dz-ink, #e4e1d6); font: inherit; font-size: var(--dz-fs-md); font-weight: 600; cursor: pointer; }
 .dz-quality-opt:hover { background: rgba(228, 225, 214, .12); }
@@ -532,6 +533,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   background: rgba(14, 15, 13, .72); color: var(--dz-ink); font-size: var(--dz-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .dz-clock > span b { font-size: var(--dz-fs-sm); }
+.dz-clock > span svg.dz-sky { margin-left: 2px; color: #b9cbd8; }
 .dz-clock > span svg { color: var(--dz-accent); }
 .dz-clock[data-phase='evening'] > span svg { color: #e9925f; }
 .dz-clock[data-phase='night'] > span svg { color: #a9bde0; }

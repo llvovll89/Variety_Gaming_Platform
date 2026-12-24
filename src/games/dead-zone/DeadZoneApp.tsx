@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { HandFistIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, CarIcon, CheckIcon, ClockIcon, CloudRainIcon, CrosshairSimpleIcon, DoorIcon, FloppyDiskIcon, GarageIcon, GasPumpIcon, HammerIcon, HandGrabbingIcon, HardHatIcon, HashIcon, LadderIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PlantIcon, PlugsConnectedIcon, PersonSimpleRunIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
+import { HandFistIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowLeftIcon, AsteriskIcon, BackpackIcon, BarricadeIcon, BedIcon, BellRingingIcon, BinocularsIcon, CarIcon, CheckIcon, ClockIcon, CloudFogIcon, CloudLightningIcon, CloudRainIcon, CrosshairSimpleIcon, DoorIcon, FloppyDiskIcon, GarageIcon, GasPumpIcon, HammerIcon, HandGrabbingIcon, HardHatIcon, HashIcon, LadderIcon, LockIcon, NoteIcon, PauseIcon, MoonIcon, PlantIcon, PlugsConnectedIcon, PersonSimpleRunIcon, SkullIcon, SunHorizonIcon, SunIcon, ToolboxIcon, TrashIcon, WallIcon, WarehouseIcon, WarningCircleIcon, WrenchIcon, XIcon } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -8,7 +8,7 @@ import { haptic } from '../../shared/kit/haptics';
 import { prefersReducedMotion, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY } from './config';
+import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY, WEATHER } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
@@ -54,6 +54,9 @@ import { fillOne, siphonBlock, Wrecks, type Wreck } from './siphon';
 import { BUILD_MATERIALS, costText, footprint, KIT_ORDER, kitOf, lackText, missingItems, repairPlan, Shelter, SHELTER_AREA, SHELTER_STAGES, snap, STRUCTURE_ORDER, STRUCTURES, transfer, YARD_ORDER, type PlaceCheck, type Structure, type StructureKind } from './shelter';
 import { craft, craftCheck, recipeOf, repairWeapon, weaponAt, weaponRepair, type RecipeId, type WeaponRef } from './crafting';
 import { EngineLoop, HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
+import { Ambience } from './ambience';
+import { AMBIENCE_GAIN, AMBIENCE_LABEL, AMBIENCE_LEVELS, ambientMix, distanceGain, easeTension, nextAmbient, nextNote, parseAmbience, pulseGap, soundPan, tensionOf, type AmbienceLevel } from './soundscape';
+import { weatherAt, WEATHER_LABEL, WEATHER_NEWS, weatherLight, weatherSenses, type WeatherKind } from './weather';
 import { canSwing, hurtPlayer, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
 import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
@@ -111,7 +114,7 @@ interface GunUi { id: string; name: string; mag: number; max: number; reserve: n
 /**
  * 시계 칩(7단계): 날짜·시각·때와 오늘 밤 습격 사정. raidTone: warn(징후·경고 전) · danger(경고·습격 중).
  */
-interface Sky { day: number; time: string; phase: DayPhase; raid: string; raidTone: '' | 'warn' | 'danger' }
+interface Sky { day: number; time: string; phase: DayPhase; weather: WeatherKind; raid: string; raidTone: '' | 'warn' | 'danger' }
 /** 자는 중(7단계): 잠든 시각과 깰 시각(게임 분), 잠들 때의 수치(깰 때 얼마나 나아졌는지 알린다). */
 interface Sleep { from: number; until: number; before: { fatigue: number; hunger: number; thirst: number } }
 /** 잠을 깬 까닭: 다 잤다, 습격 경고, 맞았다, 좀비가 가까이 왔다, 깡통 줄이 울렸다(17단계), 스스로 일어났다. */
@@ -287,10 +290,10 @@ const sameQuick = (a: QuickUi[], b: QuickUi[]) => a.length === b.length && a.eve
 const sameGun = (a: GunUi | null, b: GunUi | null) => a === b || (!!a && !!b && a.id === b.id && a.mag === b.mag && a.max === b.max && a.reserve === b.reserve && a.state === b.state && a.reloading === b.reloading);
 
 /** 시계 칩에 올릴 값(7단계). */
-function skyOf(clock: number, raids: NightRaids, raiders: number): Sky {
+function skyOf(seed: number, clock: number, raids: NightRaids, raiders: number): Sky {
   const st = raids.plan.state;
   return {
-    day: dayOf(clock), time: timeText(clock), phase: phaseOf(clock), raid: raidStatusText(raids.plan, raiders, timeText),
+    day: dayOf(clock), time: timeText(clock), phase: phaseOf(clock), weather: weatherAt(seed, clock).kind, raid: raidStatusText(raids.plan, raiders, timeText),
     raidTone: st === 'warned' || st === 'active' ? 'danger' : st === 'coming' ? 'warn' : '',
   };
 }
@@ -389,6 +392,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const guideRef = useRef(guideOn);
   guideRef.current = guideOn;
   const pickGuide = useCallback((on: boolean) => settingsStore.setGame(GAME_ID, { extra: { guide: on ? 'on' : 'off' } }), []);
+  /** 배경 소리의 크기(33단계, 이 게임 extra.ambience). 프레임 고리는 ref로 읽는다. */
+  const ambience = useSettingsValue(st => parseAmbience(st.games[GAME_ID]?.extra?.ambience));
+  const ambienceRef = useRef(ambience);
+  ambienceRef.current = ambience;
+  const pickAmbience = useCallback((a: AmbienceLevel) => settingsStore.setGame(GAME_ID, { extra: { ambience: a } }), []);
   const pickTextSize = useCallback((text: TextSize) => settingsStore.setGame(GAME_ID, { extra: { text } }), []);
   // 다른 탭·설정에서 바뀐 값도 장면에 넣는다(같으면 그대로 둔다: auto가 내린 단계를 되돌리지 않게).
   useEffect(() => {
@@ -567,7 +575,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 전체 지도 보기(10단계): 둘레·전체. */
   const [mapZoom, setMapZoom] = useState<MapZoom>('near');
   /** 시계 칩(7단계), 자는 중인 잠(덮개 화면), 가운데에 잠깐 뜨는 습격 알림. */
-  const [sky, setSky] = useState<Sky>(() => skyOf(DAY.start, run.current.raids, 0));
+  const [sky, setSky] = useState<Sky>(() => skyOf(run.current.seed, DAY.start, run.current.raids, 0));
   const [sleeping, setSleeping] = useState<Sleep | null>(null);
   /**
    * 차(11단계): 휴대폰 운전 버튼 입력, 탔는가(화면을 운전용으로 바꾼다), 탄 동안의 계기판, 열어 둔 차량 메뉴(그 차·갈래·
@@ -643,7 +651,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   }
   /** 소식 줄 목록. 줄이 바뀌거나 화면 크기가 바뀌면 아래 조작에 닿는 만큼 오래된 줄을 뺀다(그리기 전에). */
   /** 20단계: 이 판에서 이미 알린 보급 주, 지나가는 무리를 알렸는가. 판이 바뀌면 처음으로 돌린다. */
-  const cycleTold = useRef({ week: 0, round: 0, herd: false });
+  const cycleTold = useRef<{ week: number; round: number; herd: boolean; weather: WeatherKind | null }>({ week: 0, round: 0, herd: false, weather: null });
   const feedRef = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
     const ol = feedRef.current;
@@ -1730,6 +1738,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * 격자는 차 목록·탄 차가 바뀌거나 탄 차가 움직였을 때만 다시 만든다.
      */
     const engineLoop = new EngineLoop(), genLoop = new EngineLoop(0);
+    /** 33단계: 배경 소리와 긴장 음악, 천둥까지 남은 초. */
+    const calmMood = () => ({ tension: 0, ambient: 4, note: 12, last: 0, pulse: 0, thunder: 8 });
+    const air = new Ambience(), mood = calmMood();
+    /** (x, z)에서 난 소리의 방향. ear는 듣는 자리. */
+    const panOf = (x: number, z: number, ear: { x: number; z: number } = player.current) => soundPan(x - ear.x, z - ear.z, CAMERA.yaw);
     let genNoiseT = 0;
     const dev: DriveEvent[] = [];
     let carNoiseT = 0, crashT = 0, clawT = 0, wasThrottle = false;
@@ -1867,7 +1880,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const dist = Math.hypot(plan.x - at.x, plan.z - at.z), where = `${dirName(bearingTo(at.x, at.z, plan.x, plan.z))}쪽 ${Math.round(dist)}m`;
       if (e === 'land') {
         horde.noise.emit('supply', plan.x, plan.z);
-        if (!asleep && dist < 90) sound.play(dist < 30 && !indoors ? 'crateLand' : 'crateLandFar');
+        if (!asleep && dist < 90) sound.play(dist < 30 && !indoors ? 'crateLand' : 'crateLandFar', { pan: panOf(plan.x, plan.z, at) });
         pushFeed(`보급 상자가 떨어졌다 · ${where} · 감염자가 모인다`, 'warn');
       } else if (asleep) return;
       else if (e === 'plane') {
@@ -1876,7 +1889,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         sound.play('plane');
         pushFeed('비행기 소리가 다가온다', 'info');
       } else {
-        if (dist < 60 && !indoors) sound.play('chute');
+        if (dist < 60 && !indoors) sound.play('chute', { pan: panOf(plan.x, plan.z, at) });
         showToastRef.current('보급품 투하', `${where} · 지도에 표시했다`);
       }
     };
@@ -1934,14 +1947,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (e.level >= 2) sound.play('need');
     };
 
-    /** 좀비 소리: 가까우면 크게, 멀면 작게, 아주 멀면 내지 않는다. */
+    /** 좀비 소리: 가까우면 크게, 멀면 작게, 아주 멀면 내지 않는다. 화면에서 그 좀비가 있는 쪽에서 들린다(33단계). */
     const zombieSound = (z: Zombie, near: DeadZoneSound, far: DeadZoneSound | null) => {
       const p = player.current, d = Math.hypot(z.x - p.x, z.z - p.z);
       // 방호복 감염자(10단계)는 방독면 너머로 낮고 탁하게 운다. 부푼 감염자는 더 낮게, 비명 감염자는 높게.
       const rate = z.kind === 'runner' ? 1.15 : z.kind === 'screamer' ? 1.35 + (z.id % 3) * 0.04 : z.kind === 'armored' ? 0.7 + (z.id % 3) * 0.03
         : z.kind === 'bloater' ? 0.62 + (z.id % 3) * 0.03 : 0.9 + (z.id % 5) * 0.05;
-      if (d <= HEAR_NEAR) sound.play(near, { rate });
-      else if (far && d <= HEAR_FAR) sound.play(far, { rate });
+      const pan = panOf(z.x, z.z);
+      if (d <= HEAR_NEAR) sound.play(near, { rate, pan, gain: distanceGain(d, 4, HEAR_NEAR, 0.6) });
+      else if (far && d <= HEAR_FAR) sound.play(far, { rate, pan, gain: distanceGain(d, HEAR_NEAR, HEAR_FAR, 0.5) });
     };
 
     const mount = { can: (i: ItemId) => canMount(run.current.eq, i), put: (i: ItemId) => autoAttach(run.current.eq, i) };
@@ -2057,7 +2071,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         case 'pricked': {
           // 17단계: 가시 바리케이드에 찔렸다. 내가 때린 것이 아니라 화면을 흔들거나 멈추지 않는다.
           scene.hitFx(e.z.x, e.z.z, e.z.hitDir, e.killed);
-          if (Math.hypot(e.z.x - p.x, e.z.z - p.z) <= HEAR_NEAR) sound.play(e.killed ? 'kill' : 'hit', { rate: 1.1 + Math.random() * 0.15 });
+          if (Math.hypot(e.z.x - p.x, e.z.z - p.z) <= HEAR_NEAR) sound.play(e.killed ? 'kill' : 'hit', { rate: 1.1 + Math.random() * 0.15, pan: panOf(e.z.x, e.z.z) });
           if (e.killed) onDown(e.z, 'spike');
           break;
         }
@@ -2067,7 +2081,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           markDirty();
           if (e.destroyed) setStanding(run.current.shelter.standing().length);
           if (d > HEAR_CANS) break;
-          sound.play(d <= HEAR_FAR ? 'cans' : 'cansFar', { rate: 0.94 + Math.random() * 0.12 });
+          sound.play(d <= HEAR_FAR ? 'cans' : 'cansFar', { rate: 0.94 + Math.random() * 0.12, pan: panOf(e.x, e.zz, ear) });
           if (Math.abs(clock.current.played - (cansAt.get(e.id) ?? -99)) > 5 || e.destroyed) {
             cansAt.set(e.id, clock.current.played);
             pushFeed(`${shelterSide(e.x, e.zz)} 깡통 줄이 울렸다${e.destroyed ? ' · 줄이 끊어졌다' : ''}`, 'danger');
@@ -2108,9 +2122,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             scene.structureHitFx(e.id, e.x, e.zz, Math.atan2(e.x - e.z.x, e.zz - e.z.z), e.destroyed);
             const dist = Math.hypot(e.x - p.x, e.zz - p.z);
             if (e.destroyed) {
-              sound.play(d.def.glass ? 'glass' : 'collapse');
+              sound.play(d.def.glass ? 'glass' : 'collapse', { pan: panOf(e.x, e.zz) });
               pushFeed(`${d.def.name}${subjectParticle(d.def.name)} 부서졌다`, 'danger');
-            } else if (dist <= HEAR_NEAR) sound.play('bash', { rate: 0.9 + Math.random() * 0.2 });
+            } else if (dist <= HEAR_NEAR) sound.play('bash', { rate: 0.9 + Math.random() * 0.2, pan: panOf(e.x, e.zz) });
             break;
           }
           // 좀비가 구조물을 쳤다(6단계): 나뭇조각, 소리(가까우면 크게), 처음 맞을 때와 무너질 때 알림.
@@ -2121,15 +2135,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           scene.structureHitFx(e.id, e.x, e.zz, Math.atan2(e.x - e.z.x, e.zz - e.z.z), e.destroyed);
           if (e.destroyed) {
             if (run.current.raids.active) run.current.raids.plan.broken++;
-            sound.play('collapse');
+            sound.play('collapse', { pan: panOf(e.x, e.zz, ear) });
             if (!calm && d < 12) scene.shake(0.15);
             pushFeed(`${name}${subjectParticle(name)} 무너졌다 · 잔해에서 다시 지을 수 있다`, 'danger');
             setStanding(run.current.shelter.standing().length);
             // 올라서 있던 감시탑이 무너지면 떨어진다.
             if (s.kind === 'watchtower' && p.perch && Math.hypot(p.x - s.x, p.z - s.z) < 0.5) descendRef.current(true);
           } else {
-            if (d <= HEAR_NEAR) sound.play('bash', { rate: 0.9 + Math.random() * 0.2 });
-            else if (d <= HEAR_FAR) sound.play('bashFar');
+            if (d <= HEAR_NEAR) sound.play('bash', { rate: 0.9 + Math.random() * 0.2, pan: panOf(e.x, e.zz, ear) });
+            else if (d <= HEAR_FAR) sound.play('bashFar', { pan: panOf(e.x, e.zz, ear) });
             if (warnedFor !== run.current.shelter) { warnedAt.clear(); warnedFor = run.current.shelter; }
             const last = warnedAt.get(e.id) ?? -99;
             if (clock.current.played - last > 12) pushFeed(`${name}${subjectParticle(name)} 공격받고 있다`, 'warn');
@@ -2336,8 +2350,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const pt = pointer.current;
       const aim = live.current && pt && !p.dead && !p.asleep && !run.current.driving ? scene.pick(pt.x, pt.y) : null;
       // 낮과 밤(7단계): 시계에 맞춘 빛, 화면 가장자리 어둠, 좀비의 밤 행동. 메뉴에서도 마지막 시각의 빛으로 보인다.
-      const light = lightAt(clock.current.game);
+      // 날씨(33단계)는 그 빛에 덧입히고, 비가 오면 바깥 좀비가 덜 듣고 안개가 끼면 덜 본다.
+      const weather = weatherAt(run.current.seed, clock.current.game), light = weatherLight(lightAt(clock.current.game), weather);
       scene.setDaylight(light);
+      scene.setRain(weather.rain);
+      horde.senses = weatherSenses(weather);
       horde.night = light.dark;
       // 손전등(15단계): 비추는 동안 그 빛이 어둠 속에서 두드러지는 만큼 좀비가 멀리서 본다.
       const torch = run.current.torch, lit = torchLit(torch, { driving: !!run.current.driving, asleep: p.asleep, dead: p.dead });
@@ -2558,7 +2575,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         for (const e of fatigueEv) onFatigue(e);
 
         // 쉘터 시설(18단계): 시계만 맞추면 지금 값이 정해진다. 도는 발전기는 둘레 좀비를 부른다. 알림은 쉘터 가까이 있을 때만.
-        for (const e of shelter.tick(clock.current.game)) {
+        for (const e of shelter.tick(clock.current.game, weather.rain)) {
           const ear = earOf(p);
           if (Math.hypot(e.structure.x - ear.x, e.structure.z - ear.z) > HEAR_CANS) continue;
           if (e.type === 'ripe') pushFeed('텃밭의 채소가 다 자랐다', 'info');
@@ -2585,6 +2602,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             cycleTold.current.round = exp.round;
             markDirty();
           }
+        }
+
+        // 날씨가 바뀌었다(33단계). 이어하거나 새로 시작한 때의 날씨와, 자는 동안 지나간 것은 알리지 않는다.
+        if (cycleTold.current.weather !== weather.kind) {
+          // 판을 시작했다: 지난 판에서 쫓기던 긴장이 이어지지 않게 한다.
+          if (!cycleTold.current.weather) Object.assign(mood, calmMood());
+          if (cycleTold.current.weather && !p.asleep && !p.dead) pushFeed(WEATHER_NEWS[weather.kind], weather.kind === 'fog' || weather.kind === 'storm' ? 'warn' : 'info');
+          cycleTold.current.weather = weather.kind;
         }
 
         // 밤 무리 이동(20단계): 정한 시각을 넘는 순간 국도 끝에서 나선다. 습격이 코앞이거나 왔으면 그 밤은 거른다.
@@ -2878,6 +2903,36 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         } else clock.current.played += dt;
       }
 
+      // 배경 소리와 긴장 음악(33단계): 멈추거나 쓰러지면 잦아든다. 자는 동안에는 작게.
+      const airLevel = AMBIENCE_GAIN[ambienceRef.current];
+      if (live.current && airLevel) air.start(sound.bus());
+      const airOn = live.current && !p.dead && airLevel > 0, indoorsNow = run.current.indoors.active;
+      if (airOn) {
+        const H = indoorsNow?.horde ?? horde;
+        const chasers = H.zombies.filter(z => z.state === 'chase' || z.state === 'attack' || z.state === 'breach').map(z => Math.hypot(z.x - p.x, z.z - p.z));
+        mood.tension = easeTension(mood.tension, tensionOf(chasers, run.current.raids.active, p.health), dt);
+        const now = { inside: !!indoorsNow, dark: light.dark, rain: weather.rain, fog: weather.fog, tension: mood.tension };
+        air.update(ambientMix(now), mood.tension, airLevel * (p.asleep ? 0.4 : 1));
+        const gap = pulseGap(mood.tension);
+        if (gap && !p.asleep && (mood.pulse -= dt) <= 0) { mood.pulse = gap; sound.play('pulse', { gain: airLevel * (0.5 + 0.5 * mood.tension) }); }
+        if ((mood.ambient -= dt) <= 0) {
+          const a = nextAmbient(now, Math.random);
+          mood.ambient = a.wait;
+          if (a.id && !p.asleep) sound.play(a.id, { rate: a.rate, pan: Math.random() * 1.6 - 0.8, gain: airLevel * (1 - 0.6 * mood.tension) });
+        }
+        if ((mood.note -= dt) <= 0) {
+          mood.note = 9 + Math.random() * 14;
+          if (mood.tension < 0.15 && !p.asleep) { mood.last = nextNote(mood.last, Math.random); sound.play('note', { rate: mood.last, gain: airLevel }); }
+        }
+      } else air.update(ambientMix({ inside: false, dark: 0, rain: 0, fog: 0, tension: 0 }), 0, 0);
+      // 번개는 배경 소리를 꺼도 친다. 천둥은 배경 소리의 크기를 따른다.
+      if (live.current && !p.dead && !p.asleep && weather.rain > 0.7 && (mood.thunder -= dt) <= 0) {
+        const [lo, hi] = WEATHER.thunder;
+        mood.thunder = lo + Math.random() * (hi - lo);
+        if (!indoorsNow && !prefersReducedMotion()) scene.flash();
+        if (airLevel) sound.play('thunder', { delay: 0.6 + Math.random() * 1.8, rate: 0.85 + Math.random() * 0.3, pan: Math.random() * 1.2 - 0.6, gain: airLevel * (indoorsNow ? 0.5 : 1) });
+      }
+
       // 엔진 소리(11단계): 탄 차의 시동이 걸려 있고 게임이 도는 동안만. 빠르기와 가속 페달로 높낮이를 바꾼다.
       const drv = run.current.driving;
       if (drv && drv.engine === 'running' && live.current && !p.dead) {
@@ -3164,7 +3219,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           // 10단계: 새 지역에 처음 들어섰다. 위험도와 한 줄 안내를 띄우고 들른 지역으로 적는다(세이브).
           const reg = hereNow ? null : regionAt(p.x, p.z);
           // 지역마다 안개(시야): 캠핑장 숲·연구시설은 좁다. 건물 안이면 장면이 따로 맞춘다.
-          if (!hereNow) scene.setFogScale(reg?.fog ?? 1);
+          // 날씨 안개가 끼었으면 지역 안개를 겹치지 않는다(눈앞까지 하얘지지 않게).
+          if (!hereNow) scene.setFogScale(1 - (1 - (reg?.fog ?? 1)) * (1 - weatherAt(run.current.seed, clock.current.game).fog));
           if (reg && !regionsSeen.current.has(reg.id)) {
             regionsSeen.current.add(reg.id);
             setRegionList([...regionsSeen.current]);
@@ -3201,13 +3257,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 휘두르고 쏘는 동안 닳는 내구도와 탄창도 화면(든 무기 칸·가방의 장비 칸)에 따라오게 한다.
         setEquipment(q => (q.weapon === eq.weapon && q.wear.dur === eq.wear.dur && q.wear.mag === eq.wear.mag ? q : { ...eq, wear: { ...eq.wear } }));
         // 시계 칩(7단계): 분이 바뀔 때만 올린다.
-        const nextSky = skyOf(clock.current.game, run.current.raids, run.current.raids.plan.state === 'active' ? raidersLeft() : 0);
-        setSky(k => (k.day === nextSky.day && k.time === nextSky.time && k.phase === nextSky.phase && k.raid === nextSky.raid && k.raidTone === nextSky.raidTone ? k : nextSky));
+        const nextSky = skyOf(run.current.seed, clock.current.game, run.current.raids, run.current.raids.plan.state === 'active' ? raidersLeft() : 0);
+        setSky(k => (k.day === nextSky.day && k.time === nextSky.time && k.phase === nextSky.phase && k.weather === nextSky.weather && k.raid === nextSky.raid && k.raidTone === nextSky.raidTone ? k : nextSky));
       }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); window.clearTimeout(thumbs); engineLoop.stop(); genLoop.stop(); sceneRef.current = null; scene.dispose(); el.remove(); };
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(thumbs); engineLoop.stop(); genLoop.stop(); air.stop(); sceneRef.current = null; scene.dispose(); el.remove(); };
   }, [world, grid, nav, coarse]);
 
   function resetTouch() {
@@ -3250,7 +3306,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setCarPanel(null);
     // 경적 간격은 판의 게임 시간으로 잰다. 새 판·이어하기는 시간이 처음부터라 지난 판의 값을 지운다.
     hornAt.current = -99;
-    cycleTold.current = { week: 0, round: 0, herd: false };
+    cycleTold.current = { week: 0, round: 0, herd: false, weather: null };
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     for (const l of ALL_LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
     // 9단계: 건물 안에서 저장했으면 그 건물 안에서 이어 간다.
@@ -3264,7 +3320,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     touchAim.current = null;
     releaseAim.current = null;
     clock.current = { played: r.played, death: -1, game: r.clock };
-    setSky(skyOf(r.clock, r.raids, 0));
+    setSky(skyOf(r.seed, r.clock, r.raids, 0));
     saveClock.current = { since: 0, dirty: false };
     attackPress.current = false;
     setBag([...r.exp.bag]);
@@ -3828,6 +3884,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
                 <TextSizePicker value={textSize} onPick={pickTextSize} />
                 <GuidePicker on={guideOn} onPick={pickGuide} />
+                <AmbiencePicker value={ambience} onPick={pickAmbience} />
               </div>
             </PauseDialog>
           )}
@@ -3897,6 +3954,20 @@ function TextSizePicker({ value, onPick }: { value: TextSize; onPick: (t: TextSi
   );
 }
 
+/** 배경 소리 고르기(33단계, 일시정지 창): 바람·비·음악. 효과음은 그대로다. */
+function AmbiencePicker({ value, onPick }: { value: AmbienceLevel; onPick: (a: AmbienceLevel) => void }) {
+  return (
+    <fieldset className="dz-quality">
+      <legend>배경 소리</legend>
+      <div className="dz-quality-row" data-n="3" role="radiogroup" aria-label="배경 소리">
+        {AMBIENCE_LEVELS.map(a => (
+          <button key={a} type="button" role="radio" aria-checked={value === a} className="dz-quality-opt" onClick={() => onPick(a)}>{AMBIENCE_LABEL[a]}</button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /**
  * 성능 표시(?perf)의 글자. 지난 프레임의 그리기 호출·삼각형은 three.js가 센 값(그림자 그리기 포함)이다.
  * main은 한 줄(FPS·프레임 시간·그리기 호출·삼각형·품질), more는 그 밖의 줄이다. 가로 휴대폰은 main만 보인다.
@@ -3913,14 +3984,15 @@ function perfText(p: ReturnType<DeadZoneScene['perfStats']>): { main: string; mo
   return { main, more: `\n${more.join('\n')}` };
 }
 
+const WEATHER_ICON: Record<WeatherKind, typeof SunIcon | null> = { clear: null, rain: CloudRainIcon, storm: CloudLightningIcon, fog: CloudFogIcon };
 const PHASE_ICON: Record<DayPhase, typeof SunIcon> = { day: SunIcon, evening: SunHorizonIcon, night: MoonIcon };
 
 /** 시계 칩(7단계): 미니맵 아래에 날짜·시각과 때, 오늘 밤 습격 사정(징후·경고·습격 중)을 한 줄로. */
 function ClockChip({ sky }: { sky: Sky }) {
-  const Icon = PHASE_ICON[sky.phase];
+  const Icon = PHASE_ICON[sky.phase], Air = WEATHER_ICON[sky.weather];
   return (
-    <p className="dz-clock" data-phase={sky.phase} role="status" aria-label={`${sky.day}일차 ${sky.time}, ${PHASE_LABEL[sky.phase]}${sky.raid ? `, ${sky.raid}` : ''}`}>
-      <span><Icon size={14} weight="fill" aria-hidden="true" />{sky.day}일차 <b>{sky.time}</b></span>
+    <p className="dz-clock" data-phase={sky.phase} role="status" aria-label={`${sky.day}일차 ${sky.time}, ${PHASE_LABEL[sky.phase]}, ${WEATHER_LABEL[sky.weather]}${sky.raid ? `, ${sky.raid}` : ''}`}>
+      <span><Icon size={14} weight="fill" aria-hidden="true" />{sky.day}일차 <b>{sky.time}</b>{Air && <Air className="dz-sky" size={15} weight="fill" aria-hidden="true" />}</span>
       {sky.raid && <em data-tone={sky.raidTone}><WarningCircleIcon size={13} weight="bold" aria-hidden="true" />{sky.raid}</em>}
     </p>
   );

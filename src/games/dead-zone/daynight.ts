@@ -99,7 +99,8 @@ const KEYS: readonly [number, Light][] = [
   [24 * 60, { sun: 0.55, sunColor: 0x9fb2d6, hemi: 0.95, hemiSky: 0x7d8fae, hemiGround: 0x3d414b, fill: 0.22, sky: 0x1b222e, fogNear: 14, fogFar: 56, lamp: 1, dark: 1 }],
 ];
 
-function mixColor(a: number, b: number, t: number) {
+/** 두 색(0xrrggbb)을 t만큼 섞는다. */
+export function mixColor(a: number, b: number, t: number) {
   const ch = (shift: number) => Math.round(((a >> shift) & 255) + ((((b >> shift) & 255) - ((a >> shift) & 255)) * t));
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }

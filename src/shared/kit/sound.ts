@@ -126,11 +126,28 @@ function playVoice(g: Graph, out: GainNode, voice: Voice) {
   source.onended = () => env.disconnect();
 }
 
+export interface PlayOptions { rate?: number; delay?: number; pan?: number; gain?: number }
+
+/** Where one placed sound goes: its own gain and stereo position in front of the bus. The bus itself when it needs neither. */
+function placed(g: Graph, bus: GainNode, { pan, gain }: PlayOptions): GainNode {
+  if (!pan && (gain ?? 1) === 1) return bus;
+  const out = g.ctx.createGain();
+  out.gain.value = Math.max(0, gain ?? 1);
+  // Old Safari has no StereoPannerNode: the sound just stays in the centre.
+  if (pan && typeof g.ctx.createStereoPanner === 'function') {
+    const side = g.ctx.createStereoPanner();
+    side.pan.value = Math.min(1, Math.max(-1, pan));
+    out.connect(side).connect(bus);
+  } else out.connect(bus);
+  return out;
+}
+
 export interface GameSound<K extends string> {
   /** Call from a pointer or key handler; safe to call often. */
   unlock(): void;
   /** Plays nothing while muted, before unlock on strict browsers, or without Web Audio. */
-  play(id: K, options?: { rate?: number; delay?: number }): void;
+  /** pan: -1 (left) to 1 (right). gain: extra volume for this one sound (1 = as written in the recipe). */
+  play(id: K, options?: PlayOptions): void;
   /** For a game with its own engine (night-train): route it through the shared bus. */
   bus(): { ctx: AudioContext; out: GainNode } | null;
 }
@@ -144,7 +161,7 @@ export function createGameSound<K extends string>(gameId: string, recipes: Recor
       const recipe = recipes[id];
       if (!g || !recipe) return;
       try {
-        const out = busFor(g, gameId);
+        const out = placed(g, busFor(g, gameId), options ?? {});
         for (const voice of scheduleRecipe(recipe, g.ctx.currentTime + (options?.delay ?? 0), options?.rate)) playVoice(g, out, voice);
       } catch { /* a sound effect must never break the game */ }
     },
