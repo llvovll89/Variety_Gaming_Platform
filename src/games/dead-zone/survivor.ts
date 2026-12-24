@@ -409,6 +409,8 @@ export function makeSurvivor(): Survivor {
   const bones = makeBones(JOINTS, root), pair = (at: readonly [number, number]): [T.Object3D, T.Object3D] => [bones[at[0]], bones[at[1]]];
   const body = bones[BONE.body], head = bones[BONE.head], fore = pair(BONE.fore);
   const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+  // 뼈로 휘는 몸과 딱딱한 장비가 재질 하나를 나눠 쓰면 프레임마다 셰이더를 두 번 다시 고른다(35단계).
+  const stiff = cloth.clone();
   const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45, flatShading: true });
   const figure = bodyFigure();
   bindFigure(figure.geometry, cloth, JOINTS, bones, body);
@@ -438,11 +440,11 @@ export function makeSurvivor(): Survivor {
   const marker = new T.Mesh(new T.RingGeometry(0.44, 0.52, 32), new T.MeshBasicMaterial({ color: '#e2b04f', transparent: true, opacity: 0.6, depthWrite: false }));
   marker.rotation.x = -Math.PI / 2; marker.position.y = 0.03;
   root.add(marker);
-  const gear = { held: w.held, part: w.part, pump: w.pump, grip, head: helmets(head, cloth), vest: vests(body, cloth), pack: packs(body, cloth), figure };
+  const gear = { held: w.held, part: w.part, pump: w.pump, grip, head: helmets(head, stiff), vest: vests(body, stiff), pack: packs(body, stiff), figure };
   const meshes: T.Mesh[] = [];
   body.traverse(o => { if (o instanceof T.Mesh) meshes.push(o); });
   const s: Survivor = {
-    root, body, head, legs: pair(BONE.leg), shins: pair(BONE.shin), arms: pair(BONE.arm), fore, swing: 0, sprint: 0, materials: [cloth, metal], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
+    root, body, head, legs: pair(BONE.leg), shins: pair(BONE.shin), arms: pair(BONE.arm), fore, swing: 0, sprint: 0, materials: [cloth, stiff, metal], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
     hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 }, gear, reach: { ...w.tips, fists: fist }, holding: 'crowbar', aim: 0, treat: 0,
   };
   dressSurvivor(s, 'crowbar', {});

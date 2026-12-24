@@ -140,7 +140,10 @@ test('그리기 비용: 생존자는 몸 하나에 든 무기와 가방뿐이고
   const visible = [];
   s.root.traverse(o => { if (!o.isMesh || o.geometry.type === 'PlaneGeometry' || o.geometry.type === 'RingGeometry') return; let q = o; while (q) { if (!q.visible) return; q = q.parent; } visible.push(o); });
   assert.ok(visible.length <= 3, `보이는 메시 ${visible.length}개`);
-  assert.ok(new Set(visible.map(o => o.material)).size <= 2, '재질 2개 이하');
+  assert.ok(new Set(visible.map(o => o.material)).size <= 3, '재질 3개 이하');
+  // 뼈로 휘는 몸과 딱딱한 장비가 재질을 나눠 쓰면 프레임마다 셰이더를 다시 고른다(35단계).
+  const bent = new Set(visible.filter(o => o.isSkinnedMesh).map(o => o.material));
+  assert.ok(visible.every(o => o.isSkinnedMesh || !bent.has(o.material)), '몸과 장비의 재질은 따로');
   assert.ok(visible.every(o => o.castShadow), '모두 그림자를 드리운다');
   // 키(화면 크기)는 그대로(안 쓴 투구는 빼고 잰다): 비니 꼭대기 1.933m × 1.12.
   s.root.updateMatrixWorld(true);

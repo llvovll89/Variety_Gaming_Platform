@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { boostLevel } from './healing';
 import { BackpackIcon, BowlFoodIcon, BedIcon, CarIcon, DropIcon, FlashlightIcon, HardHatIcon, HouseIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
 import { COMPASS_SPAN, headingOf, markAt, ticksOf } from './compass';
+import { sizeOf } from './elementSize';
 import { ItemIcon } from './itemIcon';
 import { itemInfo, type ItemId } from './items';
 import { nearMax, rowName, type NearRow } from './nearby';
@@ -29,7 +30,7 @@ export function Compass({ ref }: { ref: Ref<CompassHandle> }) {
       const h = shown.current = (was + turn + 360) % 360;
       const c = canvas.current;
       if (!c) return;
-      const w = c.clientWidth, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const { w } = sizeOf(c), dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (!w) return;
       for (const [id, el] of [['home', home.current], ['mark', pin.current], ['supply', crate.current]] as const) {
         const m = marks.find(x => x.id === id);

@@ -10,6 +10,7 @@ import { useRecords } from '../../platform/meta/api';
 import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY, WEATHER } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
+import { sizeOf } from './elementSize';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
 import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec, type OpticId } from './guns';
@@ -41,7 +42,7 @@ import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, prune
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
 import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
 import { hasMedicine, healedTo, pickMedicine, tickBoost, treatMoveMul } from './healing';
-import { footfall, hitFeel, hurtSide, QUIET_RATE, ramShake, SHOT_FEEL } from './feel';
+import { footfall, GUN_KILL, hitFeel, hurtSide, QUIET_RATE, ramShake, SHAKE_GAIN, shakeLevel, SHOT_FEEL } from './feel';
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
 import { FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
@@ -399,6 +400,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const ambience = useSettingsValue(st => parseAmbience(st.games[GAME_ID]?.extra?.ambience));
   const ambienceRef = useRef(ambience);
   ambienceRef.current = ambience;
+  /** 화면 흔들림의 세기(35단계, extra.shake). 고른 적이 없으면 기기의 움직임 줄이기 설정을 따른다. */
+  const shake = useSettingsValue(st => shakeLevel(st.games[GAME_ID]?.extra?.shake, prefersReducedMotion()));
+  const shakeRef = useRef(shake);
+  useEffect(() => { shakeRef.current = shake; if (sceneRef.current) sceneRef.current.shakeScale = SHAKE_GAIN[shake]; }, [shake]);
+  const pickShake = useCallback((a: AmbienceLevel) => settingsStore.setGame(GAME_ID, { extra: { shake: a } }), []);
   const pickAmbience = useCallback((a: AmbienceLevel) => settingsStore.setGame(GAME_ID, { extra: { ambience: a } }), []);
   const pickTextSize = useCallback((text: TextSize) => settingsStore.setGame(GAME_ID, { extra: { text } }), []);
   // 다른 탭·설정에서 바뀐 값도 장면에 넣는다(같으면 그대로 둔다: auto가 내린 단계를 되돌리지 않게).
@@ -1690,6 +1696,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     try { scene = new DeadZoneScene(el, world, ALL_LOOTABLES, { quality: parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality) }); }
     catch { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); return; }
     sceneRef.current = scene;
+    scene.shakeScale = SHAKE_GAIN[shakeRef.current];
     // 28단계: 가방·퀵슬롯에 쓸 아이템 그림을 처음 화면이 뜬 뒤에 한 번 그린다. 못 그려도 기호로 보인다.
     const thumbs = window.setTimeout(() => { try { drawThumbs(scene.renderer); } catch { /* 기호로 보인다 */ } }, 400);
     run.current.painter ??= new MapPainter(world, OUTDOOR_LOOTABLES, run.current.exp);
@@ -2043,8 +2050,6 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const cansAt = new Map<string, number>();
     const onHorde = (e: HordeEvent) => {
       const { exp } = run.current, p = player.current;
-      // 움직임 줄이기 설정이면 화면을 흔들지 않는다.
-      const calm = prefersReducedMotion();
       switch (e.type) {
         case 'removed': scene.clearCorpse(e.z.id); break;
         case 'spotted': zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', e.z.kind === 'runner' ? 'shriekFar' : 'groanFar'); break;
@@ -2052,7 +2057,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         case 'scream': {
           // 비명 감염자: 멀리서도 들리고(둘레 좀비가 몰려온다), 처음 보는 것이면 알린다.
           zombieSound(e.z, 'shriek', 'shriekFar');
-          if (!calm) scene.shake(0.08);
+          scene.shake(0.08);
           if (screamT <= 0) { pushFeed('비명 감염자가 비명을 질렀다 · 둘레 좀비가 몰려온다', 'danger'); screamT = 10; }
           break;
         }
@@ -2060,7 +2065,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         case 'playerHit': {
           sound.play(e.killed ? 'death' : 'hurt');
           haptic(e.killed ? [60, 40, 120] : 45);
-          if (!calm) scene.shake(e.killed ? 0.5 : 0.4);
+          scene.shake(e.killed ? 0.5 : 0.4);
           scene.hitFx(p.x, p.z, Math.atan2(p.x - e.z.x, p.z - e.z.z));
           // 맞은 순간 세상을 아주 잠깐 멈춰(때릴 때와 같은 히트 스톱) 맞은 무게가 느껴지게 한다.
           hitStop = Math.max(hitStop, COMBAT.hitStop);
@@ -2081,11 +2086,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           // 방호복은 단단한 판을 때린 소리가 난다(쓰러질 때는 같다).
           sound.play(e.killed ? hitSound.kill : e.z.kind === 'armored' ? 'hitArmor' : hitSound.hit, { rate: 0.92 + Math.random() * 0.16 });
           scene.hitFx(e.z.x, e.z.z, e.z.hitDir, e.killed);
-          if (shooting) haptic(e.killed ? 30 : 15);
+          if (shooting) {
+            // 총은 쏠 때 이미 흔들렸다. 쓰러뜨린 한 발만 짧게 멈춰, 맞은 것과 쓰러뜨린 것이 손에 다르게 온다(35단계).
+            // 차로 칠 때도 여기로 온다: 차는 멈칫하지 않고, 흔들림은 ramShake가 맡는다.
+            if (e.killed && !run.current.driving) { scene.shake(GUN_KILL.shake); hitStop = Math.max(hitStop, GUN_KILL.stop); }
+            haptic(e.killed ? GUN_KILL.buzz : 15);
+          }
           else {
             // 무거운 무기일수록 더 멈추고 더 흔들린다(feel.ts).
             const f = hitFeel(hitWith, e.killed);
-            if (!calm) scene.shake(f.shake);
+            scene.shake(f.shake);
             hitStop = Math.max(hitStop, f.stop);
             haptic(f.buzz);
           }
@@ -2160,7 +2170,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (e.destroyed) {
             if (run.current.raids.active) run.current.raids.plan.broken++;
             sound.play('collapse', { pan: panOf(e.x, e.zz, ear) });
-            if (!calm && d < 12) scene.shake(0.15);
+            if (d < 12) scene.shake(0.15);
             pushFeed(`${name}${subjectParticle(name)} 무너졌다 · 잔해에서 다시 지을 수 있다`, 'danger');
             setStanding(run.current.shelter.standing().length);
             // 올라서 있던 감시탑이 무너지면 떨어진다.
@@ -2297,7 +2307,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 실내 총소리는 문밖으로 샌다(9단계): 문 앞에서 건물마다의 배율로 작게. 바깥 좀비가 문 앞으로 살피러 온다.
       if (inside) r.horde.noise.emit(gun.noise, inside.def.door.stand.x, inside.def.door.stand.z, inside.def.leak * INDOOR.leak);
       sound.play(gun.quiet ? 'shotQuiet' : gun.id, { rate: (0.94 + Math.random() * 0.12) * (gun.quiet ? QUIET_RATE[gun.id] ?? 1 : 1) });
-      if (!prefersReducedMotion()) scene.shake(SHOT_FEEL[gun.id].shake * (gun.recoil / GUNS[gun.id].recoil));
+      scene.shake(SHOT_FEEL[gun.id].shake * (gun.recoil / GUNS[gun.id].recoil));
       haptic(SHOT_FEEL[gun.id].buzz);
       const broke = wearWeapon(eq);
       if (broke) onBreak(broke.item, broke.wear);
@@ -2309,7 +2319,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
      * (시동이 걸림·엔진이 섬·부딪힘·좀비를 침)을 소리·효과·알림·소음으로 바꾼다. 몸은 운전석(차 가운데)에 둔다.
      */
     const driveFrame = (p: Player, car: Vehicle, sim: number, others: SolidGrid | null) => {
-      const r = run.current, k = keys.current, t = driveTouch.current, calm = prefersReducedMotion();
+      const r = run.current, k = keys.current, t = driveTouch.current;
       // 키보드는 화면 방향 운전(걷기와 같은 WASD·QE): 누른 쪽으로 차가 꺾어 달리고, 차 뒤쪽을 누르면 브레이크 뒤 후진한다.
       // 휴대폰 버튼은 예전처럼 핸들(◀ ▶)과 페달(가속·후진)이다.
       const km = keyboardMove(code => k.has(code));
@@ -2335,7 +2345,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         else if (e.type === 'crash') {
           sound.play(e.damage >= 10 ? 'crashHeavy' : 'crash', { rate: 0.9 + Math.random() * 0.2 });
           scene.crashFx(e.x, e.z, car.heading, e.impact);
-          if (!calm) scene.shake(Math.min(0.45, 0.06 + e.impact * 0.022));
+          scene.shake(Math.min(0.45, 0.06 + e.impact * 0.022));
           haptic(e.damage >= 10 ? [30, 20, 50] : 20);
           r.horde.noise.emit('crash', e.x, e.z, Math.min(1.3, 0.5 + e.impact / 14));
           if (e.damage >= 6 && crashT <= 0) { pushFeed(`쾅 · 차 내구도 −${Math.round(e.damage)} (${Math.round((car.dur / specOf(car).maxDur) * 100)}%)`, e.damage >= 15 ? 'danger' : 'warn'); crashT = 1.5; }
@@ -2347,7 +2357,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.forEach(onHorde);
           shooting = false;
           r.horde.noise.emit('crash', e.x, e.zz, 0.6);
-          if (!calm) scene.shake(ramShake(e.impact, e.z.kind === 'armored' || e.z.kind === 'bloater'));
+          scene.shake(ramShake(e.impact, e.z.kind === 'armored' || e.z.kind === 'bloater'));
           markDirty();
         }
       }
@@ -3155,7 +3165,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 미니맵: 매 프레임 돌려 붙이기만 한다(바닥 그림과 안개는 미리 그려 둔다).
       const c = mini.current;
       if (c && painter && onScreen.current === 'play') {
-        const size = c.clientWidth, dpr = Math.min(window.devicePixelRatio || 1, 2), px = Math.round(size * dpr);
+        const size = sizeOf(c).w, dpr = Math.min(window.devicePixelRatio || 1, 2), px = Math.round(size * dpr);
         if (px > 0) {
           if (c.width !== px) { c.width = px; c.height = px; }
           const ctx = c.getContext('2d');
@@ -3915,7 +3925,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
                 <TextSizePicker value={textSize} onPick={pickTextSize} />
                 <GuidePicker on={guideOn} onPick={pickGuide} />
-                <AmbiencePicker value={ambience} onPick={pickAmbience} />
+                <LevelPicker title="배경 소리" value={ambience} onPick={pickAmbience} />
+                <LevelPicker title="화면 흔들림" value={shake} onPick={pickShake} />
               </div>
             </PauseDialog>
           )}
@@ -3985,12 +3996,12 @@ function TextSizePicker({ value, onPick }: { value: TextSize; onPick: (t: TextSi
   );
 }
 
-/** 배경 소리 고르기(33단계, 일시정지 창): 바람·비·음악. 효과음은 그대로다. */
-function AmbiencePicker({ value, onPick }: { value: AmbienceLevel; onPick: (a: AmbienceLevel) => void }) {
+/** 끔·작게·보통 고르기(일시정지 창): 배경 소리(33단계: 바람·비·음악, 효과음은 그대로)와 화면 흔들림(35단계). */
+function LevelPicker({ title, value, onPick }: { title: string; value: AmbienceLevel; onPick: (a: AmbienceLevel) => void }) {
   return (
     <fieldset className="dz-quality">
-      <legend>배경 소리</legend>
-      <div className="dz-quality-row" data-n="3" role="radiogroup" aria-label="배경 소리">
+      <legend>{title}</legend>
+      <div className="dz-quality-row" data-n="3" role="radiogroup" aria-label={title}>
         {AMBIENCE_LEVELS.map(a => (
           <button key={a} type="button" role="radio" aria-checked={value === a} className="dz-quality-opt" onClick={() => onPick(a)}>{AMBIENCE_LABEL[a]}</button>
         ))}
