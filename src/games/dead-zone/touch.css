@@ -1,0 +1,122 @@
+/*
+ * 34단계: 휴대폰 조작의 자리. 조작 버튼과 그 둘레(가방·퀵슬롯 줄, 안내 띠, 줍기 목록, 건설 띠)의 위치는 이 파일에만 둔다.
+ * 왼쪽 아래 조이스틱, 오른쪽 아래 구석의 공격 버튼과 그 둘레의 활 모양 버튼, 맨 아래 한 줄(가방·퀵슬롯·치료)이 기준이다.
+ *   --dz-l·r: 양옆 여백. --dz-dock: 맨 아래 줄의 바닥. --dz-lift: 조이스틱과 공격 버튼의 바닥.
+ */
+.dz-app[data-hud='touch'] {
+  --dz-l: max(16px, env(safe-area-inset-left)); --dz-r: max(16px, env(safe-area-inset-right));
+  --dz-dock: max(14px, env(safe-area-inset-bottom)); --dz-lift: calc(var(--dz-dock) + 66px);
+  --dz-pad: 178px;
+  overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+/* 건설 모드에서는 맨 아래 줄이 없으니 버튼을 내린다. */
+.dz-app[data-hud='touch'][data-build] { --dz-lift: max(18px, env(safe-area-inset-bottom)); }
+/* 화면 뒤를 흐리는 효과는 3D 화면을 프레임마다 다시 흐려야 한다. 휴대폰에서는 뺀다(PC에서 잰 속도 차이는 없었다). */
+.dz-app[data-hud='touch'] :is(.dz-icon, .dz-carhud, .dz-prompt, .dz-watch, .dz-buildbar) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* ── 왼쪽: 조이스틱. 영역 어디를 짚어도 원이 그리로 온다. */
+.dz-touch { position: absolute; inset: 0; pointer-events: none; }
+.dz-stick-zone { position: absolute; left: 0; bottom: 0; width: min(46%, 320px); height: min(calc(var(--dz-lift) + 210px), 62%); pointer-events: auto; touch-action: none; }
+.dz-stick-home { position: absolute; left: calc(var(--dz-l) + 4px); bottom: var(--dz-lift); width: 132px; height: 132px; }
+.dz-stick { position: absolute; inset: 0; border: 1px solid rgba(228, 225, 214, .22); border-radius: 50%; background: rgba(17, 19, 17, .28); }
+.dz-stick[data-held] { border-color: rgba(228, 225, 214, .45); background: rgba(17, 19, 17, .4); }
+.dz-stick > span { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(228, 225, 214, .5); }
+.dz-stick[data-held] > span { background: rgba(228, 225, 214, .72); }
+.dz-stick-run { position: absolute; left: 50%; top: 5px; margin-left: -9px; color: rgba(228, 225, 214, .45); }
+.dz-stick[data-run] { border-color: var(--dz-accent); box-shadow: 0 0 0 3px rgba(217, 164, 65, .28); }
+.dz-stick[data-run] > span { background: var(--dz-accent); }
+.dz-stick[data-run] .dz-stick-run { color: var(--dz-accent); }
+.dz-stick[data-winded] { border-color: #e0644a; box-shadow: none; }
+.dz-stick[data-winded] > span { background: rgba(224, 100, 74, .75); }
+
+/* ── 오른쪽: 공격 버튼을 구석에 두고 달리기(왼쪽)·재장전(대각선)·조준(위)을 같은 거리에 세운다. */
+.dz-pad { position: absolute; right: var(--dz-r); bottom: var(--dz-lift); width: var(--dz-pad); height: var(--dz-pad); pointer-events: none; }
+.dz-pad > * { position: absolute; }
+.dz-app[data-hud='touch'] .dz-pad > .dz-attack { right: 0; bottom: 0; width: 100px; height: 100px; }
+.dz-app[data-hud='touch'] .dz-pad > .dz-run { right: 116px; bottom: 19px; width: 62px; height: 62px; border-color: rgba(228, 225, 214, .3); }
+.dz-app[data-hud='touch'] .dz-pad > .dz-reload { right: 91px; bottom: 91px; width: 58px; height: 58px; border-color: rgba(228, 225, 214, .3); }
+.dz-app[data-hud='touch'] .dz-pad > .dz-reload[data-at='sight'] { right: 21px; bottom: 116px; }
+.dz-app[data-hud='touch'] .dz-pad > .dz-reload[data-state='low'] { border-color: var(--dz-accent); }
+.dz-app[data-hud='touch'] .dz-pad > .dz-reload[data-state='empty'] { border-color: var(--dz-danger); }
+.dz-app[data-hud='touch'] .dz-pad > [aria-pressed='true'] { border-color: transparent; background: var(--dz-accent); color: #1b1a14; }
+.dz-app[data-hud='touch'] .dz-pad > .dz-run[data-tired] { border-color: rgba(224, 100, 74, .7); background: var(--dz-panel); color: #f2b9a8; }
+
+/* 가까이 가면 뜨는 버튼(손·수리·차량)과 줍기 목록: 세로는 활 위, 가로는 활의 왼쪽 위. */
+.dz-acts, .dz-touch > .dz-nearlist { position: absolute; right: var(--dz-r); bottom: calc(var(--dz-lift) + var(--dz-pad) + 10px); }
+.dz-acts { display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
+.dz-app[data-hud='touch'] .dz-act { width: 76px; height: 76px; }
+.dz-app[data-hud='touch'] .dz-act.dz-alt { width: 62px; height: 62px; }
+
+/* ── 맨 아래 한 줄: 가방, 퀵슬롯, 치료. */
+.dz-app[data-hud='touch'] .dz-hotbar { left: calc(50% - 142px); bottom: var(--dz-dock); z-index: 1; transform: none; display: flex; align-items: flex-end; gap: 6px; }
+/* 줄은 다섯 칸(가방·퀵슬롯 셋·치료) 폭으로 왼쪽을 붙박아, 칸이 비거나 차도 다른 칸이 움직이지 않는다. 빈 칸은 옅은 자리만 남긴다. */
+.dz-app[data-hud='touch'] .dz-qslot, .dz-qgap { width: 52px; height: 52px; border-radius: 3px; }
+.dz-qgap { border: 1px dashed rgba(228, 225, 214, .16); }
+.dz-app[data-hud='touch'] .dz-hotbar .dz-bagbtn { align-content: center; gap: 1px; border-color: rgba(228, 225, 214, .3); color: var(--dz-ink); }
+.dz-app[data-hud='touch'] .dz-hotbar .dz-bagbtn small { position: static; padding: 0; background: none; line-height: 1.1; }
+
+/* ── 안내 띠와 감시탑 판: 손 버튼의 왼쪽. */
+.dz-app[data-hud='touch'] :is(.dz-prompt, .dz-watch) {
+  top: auto; bottom: calc(var(--dz-lift) + var(--dz-pad) + 22px); left: var(--dz-l); right: calc(var(--dz-r) + 88px);
+  width: fit-content; max-width: none; margin: 0 0 0 auto; transform: none; white-space: normal; flex-wrap: wrap; row-gap: 2px;
+}
+.dz-app[data-hud='touch']:has(.dz-acts .dz-alt) .dz-prompt { right: calc(var(--dz-r) + 158px); }
+.dz-app[data-hud='touch'] .dz-watch { flex-wrap: nowrap; padding: 7px 10px; }
+
+/* ── 건설 띠: 버튼 바로 위. */
+.dz-app[data-hud='touch'] .dz-buildbar { left: 8px; right: 8px; bottom: calc(var(--dz-lift) + 162px); z-index: 1; width: auto; transform: none; }
+.dz-app[data-hud='touch'] .dz-buildbar li button { height: 100%; }
+
+/* ── 낮은 화면(가로로 든 휴대폰) */
+@media (max-height: 520px) {
+  .dz-app[data-hud='touch'] { --dz-lift: max(16px, env(safe-area-inset-bottom)); }
+  .dz-app[data-hud='touch'] .dz-hotbar { left: calc(var(--dz-l) + 4px + 132px + 14px); }
+  .dz-stick-zone { height: 66%; }
+  .dz-touch > .dz-nearlist { width: 148px; }
+  .dz-acts, .dz-touch > .dz-nearlist { right: calc(var(--dz-r) + 164px); bottom: calc(var(--dz-lift) + 90px); }
+  .dz-app[data-hud='touch'] :is(.dz-prompt, .dz-watch), .dz-app[data-hud='touch']:has(.dz-acts .dz-alt) .dz-prompt {
+    top: calc(max(10px, env(safe-area-inset-top)) + 66px); bottom: auto; left: calc(var(--dz-l) + 184px); right: calc(var(--dz-r) + 172px); margin: 0 auto;
+  }
+  .dz-app[data-hud='touch'] .dz-buildbar { left: calc(var(--dz-l) + 150px); right: calc(var(--dz-r) + 188px); bottom: 8px; }
+  /* 차 계기판: 핸들과 운전 버튼 네 개 사이. */
+  .dz-app[data-hud='touch'] .dz-carhud { left: calc(var(--dz-l) + 152px); right: calc(var(--dz-r) + 250px); width: auto; max-width: 330px; margin: 0 auto; transform: none; }
+}
+/* 높이 380 아래(주소창이 뜬 가로 휴대폰, 작은 휴대폰): 지도와 버튼을 조금 줄여 위아래가 닿지 않게. */
+@media (max-height: 380px) {
+  .dz-app[data-hud='touch'] { --dz-pad: 160px; }
+  .dz-app[data-hud='touch'] .dz-hud { padding-top: max(8px, env(safe-area-inset-top)); }
+  .dz-app[data-hud='touch'] .dz-mini { width: 92px; height: 92px; }
+  .dz-app[data-hud='touch'] .dz-icon { height: 42px; }
+  .dz-app[data-hud='touch'] .dz-pad > .dz-attack { width: 92px; height: 92px; }
+  .dz-app[data-hud='touch'] .dz-pad > .dz-run { right: 104px; bottom: 18px; width: 56px; height: 56px; }
+  .dz-app[data-hud='touch'] .dz-pad > .dz-reload { right: 82px; bottom: 82px; width: 52px; height: 52px; }
+  .dz-app[data-hud='touch'] .dz-pad > .dz-reload[data-at='sight'] { right: 20px; bottom: 104px; }
+}
+/* 폭 720 아래 가로 휴대폰: 칸이 다섯이어도 달리기 버튼과 닿지 않게. */
+@media (max-height: 520px) and (max-width: 720px) {
+  .dz-app[data-hud='touch'] .dz-hotbar { gap: 4px; }
+  .dz-app[data-hud='touch'] .dz-qslot, .dz-qgap { width: 46px; height: 46px; }
+  .dz-app[data-hud='touch'] .dz-act { width: 68px; height: 68px; }
+}
+/* 낮은 세로 휴대폰: 손 버튼을 줄여 위쪽 지도와 닿지 않게. */
+@media (min-height: 521px) and (max-height: 640px) and (max-width: 640px) {
+  .dz-app[data-hud='touch'] .dz-act { width: 66px; height: 66px; }
+  .dz-app[data-hud='touch'] .dz-act.dz-alt { width: 56px; height: 56px; }
+}
+/* 짧은 화면의 건설 모드: 가방 단추를 빼 오른쪽 위 줄이 건설 띠와 버튼까지 내려오지 않게 한다. */
+@media (max-height: 380px), (max-height: 600px) and (max-width: 640px) {
+  .dz-app[data-hud='touch'][data-build] .dz-hud .dz-bagbtn { display: none; }
+}
+/* 폭 345 아래(가장 좁은 휴대폰) */
+@media (max-width: 345px) {
+  .dz-app[data-hud='touch'] { --dz-l: max(8px, env(safe-area-inset-left)); --dz-r: max(8px, env(safe-area-inset-right)); }
+  .dz-stick-home { width: 112px; height: 112px; }
+  .dz-app[data-hud='touch'] :is(.dz-status, .dz-goal, .dz-toast, .dz-feed li) { max-width: 142px; }
+  .dz-app[data-hud='touch'] .dz-mini { width: 88px; height: 88px; }
+  .dz-app[data-hud='touch'] .dz-clock { white-space: nowrap; }
+  .dz-app[data-hud='touch'] .dz-tally { display: none; }
+  .dz-drive { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .dz-drive-steer { gap: 6px; }
+  .dz-drive-steer button { width: 50px; }
+  .dz-drive-small { width: 42px; }
+}

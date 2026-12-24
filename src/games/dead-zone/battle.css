@@ -126,59 +126,16 @@
 }
 @media (max-height: 520px) {
   .dz-app[data-hud='touch'] .dz-kills li:nth-last-child(n + 2) { position: absolute; visibility: hidden; }
-  /* 안내 띠는 왼쪽 줄과 지도 사이에. */
-  .dz-app[data-hud='touch'] .dz-prompt { left: calc(max(16px, env(safe-area-inset-left)) + 184px); right: calc(max(16px, env(safe-area-inset-right)) + 172px); top: calc(max(10px, env(safe-area-inset-top)) + 68px); transform: none; white-space: normal; }
   .dz-app[data-hud='touch'] .dz-feed li { max-width: 176px; }
   .dz-app[data-hud='touch'] .dz-goal { max-width: 176px; }
   .dz-app[data-hud='touch'] .dz-goal small { display: none; }
 }
 
-/*
- * 휴대폰 세로: 총을 들면 조준·재장전 단추가 쌓여 안내 띠 자리까지 올라온다. 띠를 그 위로 올리고, 수리·차량 단추는 손 버튼
- * 위에 세워 띠와 나란히 두지 않는다.
- */
-@media (min-height: 521px) {
-  .dz-app[data-hud='touch']:has(.dz-attack[data-gun]) .dz-prompt { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 268px); }
-  .dz-touch-right > .dz-touch-row:not(:last-child) { flex-direction: column; align-items: flex-end; }
-}
-
-/* 짧은 세로 휴대폰(높이 720 아래): 조준·재장전·달리기를 조금 줄여 위쪽 지도와 닿지 않게. */
-@media (min-height: 521px) and (max-height: 720px) and (max-width: 640px) {
-  .dz-run-col { gap: 6px; margin-bottom: 16px; }
-  .dz-run-col .dz-reload { width: 54px; height: 54px; }
-  .dz-run-col .dz-run { width: 64px; height: 64px; }
-  .dz-app[data-hud='touch']:has(.dz-attack[data-gun]) .dz-prompt { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 212px); }
-}
-/* 세로 휴대폰: 건설 단추는 닫기·돌리기를 위아래로 세워 조이스틱이 눌리지 않게. 360폭에서 운전 단추는 화면 안에 다 들어오게. */
-.dz-stick { flex-shrink: 0; }
-@media (max-width: 430px) {
-  .dz-touch[data-build] .dz-touch-row { display: grid; grid-template-columns: auto auto; align-items: end; gap: 8px 12px; }
-  .dz-touch[data-build] .dz-run { grid-column: 1; margin-bottom: 0; }
-  .dz-touch[data-build] .dz-place { grid-column: 2; grid-row: 1 / 3; }
-}
+/* 운전 단추는 화면 안에 다 들어오게(폭 430 아래). */
+@media (min-width: 401px) and (max-width: 430px) { .dz-drive-small { width: 48px; } }
 @media (max-width: 380px) {
   .dz-drive { gap: 8px; }
   .dz-drive-small { width: 46px; }
-}
-/* 아주 낮은 세로 휴대폰(높이 600 아래). */
-@media (min-height: 521px) and (max-height: 600px) and (max-width: 640px) {
-  .dz-app[data-hud='touch'] .dz-act { width: 68px; height: 68px; }
-  .dz-app[data-hud='touch'] .dz-act.dz-alt { width: 56px; height: 56px; }
-  /* 공격 버튼 위의 빈자리로 내린다. */
-  .dz-touch-right > .dz-touch-row:not(:last-child) { margin-bottom: -36px; }
-}
-/* 가로 휴대폰: 치료 칸을 퀵슬롯 위에 세워 손 버튼과 겹치지 않게(폭이 넉넉하면 나란히). */
-@media (max-height: 520px) and (max-width: 820px) {
-  .dz-app[data-hud='touch'] .dz-heal { position: absolute; left: 0; bottom: calc(100% + 6px); }
-}
-/* 높이 370 아래 가로 휴대폰: 조준·재장전 단추가 시계와 닿지 않게. */
-@media (max-height: 370px) { .dz-app[data-hud='touch'] .dz-run-col .dz-reload { width: 52px; height: 52px; } }
-/* 좁은 가로 휴대폰(667폭): 퀵슬롯과 손 버튼을 줄여 나란히 선다. */
-@media (max-height: 520px) and (max-width: 720px) {
-  .dz-app[data-hud='touch'] .dz-qslot { width: 44px; height: 44px; }
-  .dz-app[data-hud='touch'] .dz-act { width: 64px; height: 64px; }
-  .dz-app[data-hud='touch'] .dz-hotbar { left: calc(max(22px, env(safe-area-inset-left)) + 132px + 8px); }
-  .dz-app[data-hud='touch'] .dz-quick { gap: 4px; }
 }
 
 /* ── 시간이 걸리는 일 */
@@ -196,10 +153,6 @@
 .dz-nearlist button > span:not(.dz-thumb) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dz-nearlist button[data-full] { opacity: .55; }
 .dz-nearlist-more { color: #cfcab9; font-size: var(--dz-fs-xs); text-align: right; text-shadow: 0 1px 2px #000; }
-/* 가로 휴대폰: 아래에는 둘 자리가 없어 지도 왼쪽에 세운다. */
-@media (max-height: 520px) {
-  .dz-nearlist { position: fixed; right: calc(max(16px, env(safe-area-inset-right)) + 178px); top: calc(max(10px, env(safe-area-inset-top)) + 66px); width: 148px; }
-}
 [data-rarity='uncommon'].dz-row, .dz-nearlist [data-rarity='uncommon'], .dz-gearcard[data-rarity='uncommon'] { border-left-color: #7fa65a; }
 [data-rarity='rare'].dz-row, .dz-nearlist [data-rarity='rare'], .dz-gearcard[data-rarity='rare'] { border-left-color: #d9a441; }
 
@@ -272,7 +225,7 @@
 .dz-app[data-hud='touch'][data-bag] :is(.dz-hud, .dz-hotbar, .dz-prompt) { visibility: hidden; }
 
 /* 휴대폰 세로: 위에 장비 한 줄, 그 아래 주변·가방. 조이스틱은 남긴다. */
-.dz-app[data-hud='touch'] .dz-bag.kit-dialog { inset: max(8px, env(safe-area-inset-top)) 8px calc(max(26px, env(safe-area-inset-bottom)) + 142px); display: flex; flex-direction: column; gap: 6px; }
+.dz-app[data-hud='touch'] .dz-bag.kit-dialog { inset: max(8px, env(safe-area-inset-top)) 8px calc(var(--dz-lift) + 142px); display: flex; flex-direction: column; gap: 6px; }
 .dz-app[data-hud='touch'] .dz-inv { position: static; padding: 8px; }
 .dz-app[data-hud='touch'] .dz-inv-gear { order: -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) 44px; gap: 6px; width: auto; }
 .dz-app[data-hud='touch'] .dz-inv-gear header { grid-column: 3; grid-row: 1; }
@@ -295,7 +248,7 @@
 @media (min-height: 521px) and (max-height: 720px) { .dz-app[data-hud='touch'] .dz-inv-foot .dz-detail-desc { display: none; } }
 /* 휴대폰 가로: 조이스틱 오른쪽 전부. 설명은 옆 칸에. */
 @media (max-height: 520px) {
-  .dz-app[data-hud='touch'] .dz-bag.kit-dialog { inset: 6px max(6px, env(safe-area-inset-right)) 6px calc(max(22px, env(safe-area-inset-left)) + 140px); }
+  .dz-app[data-hud='touch'] .dz-bag.kit-dialog { inset: 6px max(6px, env(safe-area-inset-right)) 6px calc(var(--dz-l) + 146px); }
   .dz-app[data-hud='touch'] .dz-gearcard { grid-template-columns: auto minmax(0, 1fr); align-items: center; min-height: 44px; }
   .dz-app[data-hud='touch'] .dz-inv-gear .dz-bag-vitals { display: none; }
   /* 총을 들면 부착물 칸을 무기 옆에 붙인다(높이를 더 쓰지 않는다). */

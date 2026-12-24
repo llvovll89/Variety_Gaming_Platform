@@ -33,7 +33,9 @@ import { bearingTo, dirName } from './compass';
 import { byKind, sameRows, type NearRow } from './nearby';
 import { drawThumbs } from './art/thumbs';
 import { ItemIcon } from './itemIcon';
-import { tapHandlers } from './tap';
+import { listenSecondTaps, tapHandlers } from './tap';
+import { TouchStick } from './touchStick';
+import { FullscreenButton } from './fullscreen';
 import { BATTERY_ITEM, FLASHLIGHT, hasTorch, newTorch, tickTorch, toggleTorch, torchExposure, torchLit, torchPercent, torchPower, type Torch, type TorchEvent } from './flashlight';
 import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, pruneQuick, quickAction, quickCount, type QuickSlots } from './quickslots';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
@@ -72,6 +74,7 @@ import { districtAt, type DistrictId } from './districts';
 import { edgeSpot, hintDistance, landmarkHints, type ScreenBox } from './landmarkHints';
 import './dead-zone.css';
 import './battle.css';
+import './touch.css';
 
 /**
  * 차 화면(11단계)은 처음 화면을 가볍게 하려고 따로 묶었다. 계기판·운전 버튼은 판을 시작할 때 뒤에서 받아 두고(enter),
@@ -167,7 +170,7 @@ const FEED_MAX = 5;
 const FEED_MAX_SHORT = 3;
 const SHORT_SCREEN = '(max-width: 640px) and (max-height: 720px), (max-height: 520px)';
 /** 소식 줄이 덮으면 안 되는 것: 퀵슬롯·조이스틱·조작 버튼·안내 띠·총 탄 표시·감시탑·건설 띠. */
-const FEED_GUARDS = '.dz-qslot, .dz-stick, .dz-touch button, .dz-reload, .dz-ammo, .dz-prompt, .dz-watch, .dz-buildbar, .dz-carhud, .dz-drive button';
+const FEED_GUARDS = '.dz-qslot, .dz-stick-home, .dz-touch button, .dz-reload, .dz-ammo, .dz-prompt, .dz-watch, .dz-buildbar, .dz-carhud, .dz-drive button';
 /** 랜드마크 안내가 덮으면 안 되는 것(14단계): 상태판·지도 칸·퀵슬롯·알림과, 알림이 피하는 것 모두(계기판·건설 창·터치 버튼). */
 const MARK_GUARDS = `.dz-status, .dz-goal, .dz-side, .dz-mapcol, .dz-compass, .dz-quick, .dz-nearlist, .dz-feed li, ${FEED_GUARDS}`;
 /**
@@ -473,6 +476,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 가상 조이스틱 입력(−1~1)과 달리기 토글. */
   const stick = useRef({ x: 0, y: 0 });
   const touchRun = useRef(false);
+  /** 조이스틱을 원 밖까지 밀어 달리는 중인가(34단계). 달리기 버튼(touchRun)과 따로 둔다. */
+  const stickRun = useRef(false);
   /** 공격 버튼(왼쪽 클릭·Space·휴대폰 버튼)을 눌렀다. 다음 프레임에 휘두른다(총이면 쏜다). */
   const attackPress = useRef(false);
   /**
@@ -513,6 +518,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [renderError, setRenderError] = useState('');
   const [hud, setHud] = useState<Hud>(() => hudOf(player.current, run.current.eq, zoneAt(world.spawn.x, world.spawn.z), run.current.torch, run.current.exp.bag, null));
   const [touchRunOn, setTouchRunOn] = useState(false);
+  const [stickRunOn, setStickRunOn] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [bag, setBag] = useState<Bag>(() => [...run.current.exp.bag]);
   const [equipment, setEquipment] = useState<Equipment>(() => ({ ...run.current.eq }));
@@ -609,6 +615,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const sleepBar = useRef<HTMLSpanElement>(null);
   const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches, []);
 
+  // 조이스틱을 잡은 채 다른 손가락으로 누른 단추도 듣게 한다(34단계).
+  useEffect(() => (coarse ? listenSecondTaps(document) : undefined), [coarse]);
+
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
   // 일시정지는 열린 가방을 닫고 멈춘다(가방은 게임을 멈추지 않아 창을 떠나도 자동 일시정지가 걸린다. 두 대화창이 겹치지 않게).
   const pause = useCallback(() => { setPanel(pn => (pn === 'bag' ? null : pn)); setQualityLabel(sceneRef.current?.quality.label ?? null); setPaused(true); }, []);
@@ -619,7 +628,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const bagOpen = panel === 'bag';
   useEffect(() => {
     if (playing && !bagOpen) return;
-    if (!playing) { keys.current.clear(); stick.current = { x: 0, y: 0 }; }
+    if (!playing) { keys.current.clear(); stick.current = { x: 0, y: 0 }; stickRun.current = false; setStickRunOn(false); }
     aimOff();
     attackPress.current = false;
     triggerHeld.current = false;
@@ -641,7 +650,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const on = !sight.current.on && !!gunOf(run.current.eq);
     sight.current.on = on;
     setSightOn(on);
+    // 조준하면 달릴 수 없으니 켜 둔 달리기를 끈다(34단계, 둘 다 켜진 채 달려지지 않는 일이 없게).
+    if (on) { touchRun.current = false; setTouchRunOn(false); stickRun.current = false; setStickRunOn(false); }
   }
+  /** 휴대폰의 달리기 버튼. 켜면 조준을 푼다. */
+  function setTouchRun(on: boolean) {
+    touchRun.current = on;
+    setTouchRunOn(on);
+    if (on && sight.current.on) { sight.current.on = false; setSightOn(false); }
+  }
+  /** 조이스틱을 원 밖까지 밀었다(안으로 들이거나 놓으면 false). 달리면 조준을 푼다. */
+  const setStickRun = useCallback((on: boolean) => {
+    stickRun.current = on;
+    setStickRunOn(on);
+    if (on && sight.current.on) { sight.current.on = false; setSightOn(false); }
+  }, []);
 
   function pushFeed(text: string, tone: FeedLine['tone']) {
     const id = ++feedId.current;
@@ -1377,7 +1400,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (p.dead || p.asleep) return;
     setQuickFlash({ i, key: Date.now() });
     const a = quickAction(r.quick, i, r.exp.bag, r.eq);
-    if (a.type === 'empty') { pushFeed(`퀵슬롯 ${i + 1}이 비었다 · 가방(${coarse ? '오른쪽 위' : 'I'})에서 올리자`, 'info'); return; }
+    if (a.type === 'empty') { pushFeed(`퀵슬롯 ${i + 1}이 비었다 · 가방(${coarse ? '배낭 버튼' : 'I'})에서 올리자`, 'info'); return; }
     if (a.type === 'gone') { pruneQuick(r.quick, r.exp.bag, r.eq); pushFeed(`${ITEMS[a.item].name}: 남은 것이 없다`, 'warn'); sound.play('deny'); return; }
     if (a.type === 'held') return;
     if (a.type === 'torch') { switchTorch(); return; }
@@ -1397,7 +1420,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     r.exp.cancel();
     r.repair = null; r.doorWork = null; r.carWork = null;
     cancelReload(r.arm);
-    if (touchRun.current) { touchRun.current = false; setTouchRunOn(false); }
+    if (touchRun.current) setTouchRun(false);
+    if (stickRun.current) setStickRun(false);
     r.using = u;
   }
   /** 쓰던 것을 그만둔다(F·그만두기 단추). 아무것도 잃지 않는다. */
@@ -2444,7 +2468,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         } else scene.setSight(null);
         const nowSight = sighting ? optic ?? 'iron' : null;
         if (nowSight !== shownSight) { shownSight = nowSight; setSightUi(nowSight); }
-        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current, aim, aimHold: !!heldNow, sighting, slow: run.current.using ? treatMoveMul(run.current.using.item) : 1 };
+        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current || stickRun.current, aim, aimHold: !!heldNow, sighting, slow: run.current.using ? treatMoveMul(run.current.using.item) : 1 };
         // 31단계: 달리던 채로 쓰기 시작했으면 걸음만 늦춘다. 달리기에서 손을 뗐다가 다시 달리면 그만둔다.
         const taking = run.current.using;
         if (taking && !input.run) taking.free = true;
@@ -3267,8 +3291,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   }, [world, grid, nav, coarse]);
 
   function resetTouch() {
-    touchRun.current = false;
-    setTouchRunOn(false);
+    setStickRun(false);
+    setTouchRun(false);
   }
 
   /**
@@ -3617,6 +3641,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       </button>
     </div>
   );
+  const bagButton = (kind: string, size: number) => (
+    <button type="button" className={`${kind} dz-bagbtn`} aria-label={`가방 열기, ${used}/${bag.length}칸`} onClick={() => { tabBag.current = false; togglePanel('bag'); }}>
+      <BackpackIcon size={size} weight="bold" aria-hidden="true" /><small>{used}/{bag.length}</small>
+    </button>
+  );
   /** 휴대폰 줍기 목록: 고를 것이 둘 넘게 있고 손 버튼이 할 일도 줍기일 때, 손 버튼과 안내 띠를 대신한다. */
   const picking = coarse && near.length > 1 && prompt?.action === 'pickup' && !building && panel !== 'bag';
 
@@ -3655,6 +3684,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               </button>
             )}
             <button type="button" className="dz-secondary" onClick={() => setHelp(true)}>게임 방법</button>
+            {coarse && <FullscreenButton />}
             <button type="button" className="dz-secondary" onClick={onExit}><ArrowLeftIcon size={16} aria-hidden="true" />게임 허브</button>
           </div>
           {menuNote && <p className="dz-menu-note" role="status">{menuNote}</p>}
@@ -3679,9 +3709,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-side">
               <div className="dz-buttons">
                 <button type="button" className="dz-icon" aria-label="일시정지" onClick={pause}><PauseIcon size={20} weight="bold" /></button>
-                <button type="button" className="dz-icon dz-bagbtn" aria-label={`가방 열기, ${used}/${bag.length}칸`} onClick={() => { tabBag.current = false; togglePanel('bag'); }}>
-                  <BackpackIcon size={20} weight="bold" aria-hidden="true" /><small>{used}/{bag.length}</small>
-                </button>
+                {/* 휴대폰은 퀵슬롯 옆에 선다(34단계). 퀵슬롯이 없는 동안(건설·운전)만 여기. */}
+                {(!coarse || building || drivingUi) && bagButton('dz-icon', 20)}
                 <button type="button" className="dz-icon dz-buildbtn" aria-pressed={building} aria-label={building ? '건설 모드 닫기' : '건설 모드'} onClick={() => toggleBuild()} disabled={!!watch || !!sleeping || drivingUi}>
                   <HardHatIcon size={20} weight="bold" aria-hidden="true" />{standing > 0 && <small>{standing}</small>}
                 </button>
@@ -3748,6 +3777,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           <div className="dz-bottom">
             {!building && !over && !sleeping && !drivingUi && (
               <div className="dz-hotbar" data-coarse={coarse || undefined}>
+                {coarse && bagButton('dz-qslot', 24)}
                 <QuickBar slots={quickUi} flash={quickFlash} coarse={coarse} onPick={selectQuick} />
                 {hud.medicine && <HealSlot item={hud.medicine} n={hud.medicineN} ready={hud.healReady} busy={prompt?.action === 'use'} coarse={coarse} onPress={() => healRef.current()} />}
                 {!coarse && (gunUi ? <AmmoPanel gun={gunUi} bar={reloadBar} /> : <MeleePanel eq={equipment} />)}
@@ -3766,7 +3796,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             </Suspense>
           )}
           {coarse && !over && !sleeping && !drivingUi && (
-            <TouchControls stick={stick} active={playing} running={touchRunOn} onRun={on => { touchRun.current = on; setTouchRunOn(on); }} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
+            <TouchControls stick={stick} active={playing} stickRunning={stickRunOn} onStickRun={setStickRun} running={touchRunOn} winded={hud.winded} onRun={setTouchRun} onAttack={attack} tired={!hud.canAttack} weapon={hud.weaponId}
               gun={gunUi} reloadBar={reloadBar} onReload={() => reloadRef.current()} sighting={sightOn} onSight={toggleSight}
               onFire={{
                 down: () => {
@@ -3879,6 +3909,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <button type="button" className="dz-secondary" onClick={() => requestSave(true)} disabled={saveStatus.state === 'saving' || saveStatus.state === 'blocked' || !store.current}>
                   <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />지금 저장
                 </button>
+                {coarse && <FullscreenButton />}
               </div>
               <div className="dz-pause-look">
                 <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
@@ -4116,6 +4147,8 @@ function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: {
   return (
     <ol className="dz-quick" aria-label="퀵슬롯">
       {slots.map((q, i) => {
+        // 휴대폰의 빈 칸은 옅은 자리만 남긴다(34단계). 빼면 옆 칸이 손가락 밑에서 밀려 다른 것을 누른다.
+        if (coarse && !q.item) return <li key={i} className="dz-qgap" aria-hidden="true" />;
         const name = q.item ? ITEMS[q.item].name : '';
         return (
           <li key={i}>
@@ -4188,11 +4221,12 @@ const TOUCH_ICON: Partial<Record<PromptAction, TouchIcon>> = {
 interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () => void; ok: boolean; demolish: boolean }
 
 /**
- * 휴대폰: 왼쪽 아래 가상 조이스틱으로 이동, 오른쪽 아래 버튼으로 공격·달리기·뒤지기. 건설 모드에서는 공격·달리기
+ * 휴대폰: 왼쪽 아래 가상 조이스틱으로 이동, 오른쪽 아래 버튼으로 공격·달리기·뒤지기. 공격 버튼이 구석에 서고 달리기·재장전·조준이
+ * 그 둘레에 활 모양으로 선다(34단계, 자리는 touch.css). 건설 모드에서는 공격·달리기
  * 대신 설치·돌리기·닫기 버튼이 선다(6단계). 창고·감시탑을 고칠 수 있으면 손 버튼 옆에 수리 버튼이 선다.
  */
-function TouchControls({ stick, active, running, onRun, onAttack, tired, near, onTake, interact, alt, build, weapon, gun, reloadBar, onReload, sighting, onSight, onFire }: {
-  stick: React.RefObject<{ x: number; y: number }>; active: boolean; running: boolean; onRun: (on: boolean) => void; onAttack: () => void; tired: boolean;
+function TouchControls({ stick, stickRunning, onStickRun, active, winded, running, onRun, onAttack, tired, near, onTake, interact, alt, build, weapon, gun, reloadBar, onReload, sighting, onSight, onFire }: {
+  stick: React.RefObject<{ x: number; y: number }>; stickRunning: boolean; onStickRun: (on: boolean) => void; active: boolean; winded: boolean; running: boolean; onRun: (on: boolean) => void; onAttack: () => void; tired: boolean;
   /** 28단계: 발밑에 고를 것이 여럿이면 그 목록(손 버튼 대신). */
   near: readonly NearRow[] | null; onTake: (id: string) => void;
   interact: TouchInteract | null; alt: { label: string; onPress: () => void } | null; build: TouchBuild | null; weapon: string;
@@ -4202,7 +4236,6 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, near, o
   sighting: boolean; onSight: () => void;
   onFire: { down: () => void; aim: (dir: number | null) => void; up: (fire: boolean) => void };
 }) {
-  const base = useRef<HTMLDivElement>(null);
   /** 발사 버튼을 누른 자리와 끌었는지(8단계). 끈 방향이 조준 방향이 된다. */
   const fireAt = useRef<{ x: number; y: number; id: number; dragged: boolean } | null>(null);
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number } | null>(null);
@@ -4234,46 +4267,24 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, near, o
     setAimKnob(null);
     onFire.up(!cancel);
   };
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
-  // 멈추면 손잡이도 가운데로 돌린다. 손가락이 그대로면 다시 움직일 때 새로 잡힌다.
-  useEffect(() => { if (!active) setKnob({ x: 0, y: 0 }); }, [active]);
-  const RANGE = 44;
-  const move = (e: React.PointerEvent) => {
-    const r = base.current!.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const len = Math.hypot(dx, dy);
-    if (len > RANGE) { dx = (dx / len) * RANGE; dy = (dy / len) * RANGE; }
-    // 가운데 조금은 무시해 손가락 떨림에 걷지 않게 한다.
-    const dead = 0.15, mx = dx / RANGE, my = dy / RANGE;
-    stick.current = Math.hypot(mx, my) < dead ? { x: 0, y: 0 } : { x: mx, y: my };
-    setKnob({ x: dx, y: dy });
-  };
-  const release = () => { stick.current = { x: 0, y: 0 }; setKnob({ x: 0, y: 0 }); };
   const Icon = { note: NoteIcon, lock: LockIcon, tool: WrenchIcon, box: WarehouseIcon, ladder: LadderIcon, hand: HandGrabbingIcon, bed: BedIcon, door: DoorIcon, car: CarIcon, fuel: GasPumpIcon, stop: XIcon }[interact?.icon ?? 'hand'];
   return (
     <div className="dz-touch" data-build={build ? '' : undefined}>
-      <div ref={base} className="dz-stick" role="presentation"
-        onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); move(e); }}
-        onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e); }}
-        onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
-        <span style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} />
-      </div>
+      <TouchStick stick={stick} running={stickRunning} onRun={onStickRun} active={active} winded={winded} />
       {build ? (
-        <div className="dz-touch-right">
-          <div className="dz-touch-row">
-            <button type="button" className="dz-run" onClick={build.onClose}><XIcon size={22} weight="bold" aria-hidden="true" />닫기</button>
-            <button type="button" className="dz-run" onClick={build.onRotate}><ArrowClockwiseIcon size={22} weight="bold" aria-hidden="true" />돌리기</button>
-            <button type="button" className="dz-attack dz-place" data-tired={!build.ok || undefined} onClick={build.onPlace}>
+        <div className="dz-pad">
+            <button type="button" className="dz-run" {...tapHandlers(build.onRotate)}><ArrowClockwiseIcon size={22} weight="bold" aria-hidden="true" />돌리기</button>
+            <button type="button" className="dz-reload" data-at="close" {...tapHandlers(build.onClose)}><XIcon size={20} weight="bold" aria-hidden="true" />닫기</button>
+            <button type="button" className="dz-attack dz-place" data-tired={!build.ok || undefined} {...tapHandlers(build.onPlace)}>
               {build.demolish ? <TrashIcon size={30} weight="bold" aria-hidden="true" /> : <HammerIcon size={30} weight="bold" aria-hidden="true" />}{build.demolish ? '철거' : '설치'}
             </button>
-          </div>
         </div>
       ) : (
-      <div className="dz-touch-right">
+      <>
         {near && <NearList rows={near} onTake={onTake} />}
         {(interact || alt) && (
-          <div className="dz-touch-row">
-            {alt && <button type="button" className="dz-act dz-alt" onClick={alt.onPress}>{alt.label === '차량' ? <CarIcon size={22} weight="bold" aria-hidden="true" /> : <WrenchIcon size={22} weight="bold" aria-hidden="true" />}{alt.label}</button>}
+          <div className="dz-acts">
+            {alt && <button type="button" className="dz-act dz-alt" {...tapHandlers(alt.onPress)}>{alt.label === '차량' ? <CarIcon size={22} weight="bold" aria-hidden="true" /> : <WrenchIcon size={22} weight="bold" aria-hidden="true" />}{alt.label}</button>}
             {interact && (
               <button type="button" className="dz-act" {...tapHandlers(interact.onPress)} onPointerUp={interact.onRelease} onPointerCancel={interact.onRelease} onContextMenu={e => e.preventDefault()}>
                 <Icon size={26} weight="bold" aria-hidden="true" />{interact.label}
@@ -4281,10 +4292,9 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, near, o
             )}
           </div>
         )}
-        <div className="dz-touch-row">
-          <div className="dz-run-col">
+        <div className="dz-pad">
             {gun && (
-              <button type="button" className="dz-reload" aria-pressed={sighting} {...tapHandlers(onSight)}>
+              <button type="button" className="dz-reload" data-at="sight" aria-pressed={sighting} {...tapHandlers(onSight)}>
                 <CrosshairSimpleIcon size={20} weight="bold" aria-hidden="true" />조준
               </button>
             )}
@@ -4294,10 +4304,9 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, near, o
                 <i aria-hidden="true"><span ref={reloadBar} /></i>
               </button>
             )}
-            <button type="button" className="dz-run" aria-pressed={running} onClick={() => onRun(!running)}>
-              <PersonSimpleRunIcon size={24} weight="bold" aria-hidden="true" />달리기
+            <button type="button" className="dz-run" aria-pressed={running} data-tired={winded || undefined} {...tapHandlers(() => onRun(!running))}>
+              <PersonSimpleRunIcon size={22} weight="bold" aria-hidden="true" />달리기
             </button>
-          </div>
           {/* 근접: 누르는 순간 휘두른다(손을 뗄 때까지 기다리지 않게). 키보드로 눌러도 된다. */}
           {/* 숨이 모자라면 흐려지지만 누를 수는 있다(누르면 숨소리와 막대 흔들림으로 왜 안 되는지 알린다). */}
           {/* 총(8단계): 버튼을 끌면 그쪽을 겨눈다(화면에 조준 표시). 권총·산탄총은 손을 뗄 때, 소총은 누르는 동안 쏜다. */}
@@ -4310,7 +4319,7 @@ function TouchControls({ stick, active, running, onRun, onAttack, tired, near, o
             {aimKnob && <i className="dz-aim-knob" style={{ transform: `translate(${aimKnob.x}px, ${aimKnob.y}px)` }} aria-hidden="true" />}
           </button>
         </div>
-      </div>
+      </>
       )}
     </div>
   );
