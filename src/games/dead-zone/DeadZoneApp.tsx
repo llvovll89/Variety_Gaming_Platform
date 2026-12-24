@@ -19,12 +19,12 @@ import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
 import type { Lootable, Note } from './loot';
 import { drawInterior, mapPoint, MapPainter, type MapExtras } from './minimap';
 import { Indoors, stepTransition, type DoorAction, type DoorRuntime, type IndoorEvent, type Interior, type Transition } from './indoor';
-import { scatterGround } from './ground';
+import { refillGround, scatterGround } from './ground';
 import { guardSpots, SupplyDrops, supplyGuards, supplyId, supplySites, supplySolid, type SupplyEvent } from './supply';
 import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHABLE_ALL, type BuildingId } from './interiors';
 import { SHELTER_CLEAR } from './shelterHome';
 import { regionAt, WORLD_HALF, type RegionId } from './regions';
-import { weekOf } from './restock';
+import { roundOf, weekOf } from './restock';
 import { NavGrid } from './nav';
 import { ConfirmDialog, DeathDialog, MapDialog, NoteDialog, SleepDialog, StorageDialog, type MapZoom, type SleepOption } from './panels';
 import { BagDialog, draggedOf, isDragged, type BagActions, type BagHandle } from './bagDialog';
@@ -354,7 +354,7 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   const vehicles = newVehicles(seed);
   indoors.link(exp, vehicles);
   // 27단계: 집 안과 길가의 바닥에 총·탄약·장비를 놓는다.
-  exp.scatter(scatterGround(seed, world, grid));
+  exp.scatter(scatterGround(seed, world, grid), refillGround);
   // 29단계: 보급품 투하(시각과 자리는 판 시드로 정한다).
   const supply = new SupplyDrops(seed, supplySites(world, grid, nav));
   // 11단계: 월드에 세워 둔 차들(트렁크는 판 시드로)과 가득 찬 주유기. 걸어서 시작한다.
@@ -643,7 +643,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   }
   /** 소식 줄 목록. 줄이 바뀌거나 화면 크기가 바뀌면 아래 조작에 닿는 만큼 오래된 줄을 뺀다(그리기 전에). */
   /** 20단계: 이 판에서 이미 알린 보급 주, 지나가는 무리를 알렸는가. 판이 바뀌면 처음으로 돌린다. */
-  const cycleTold = useRef({ week: 0, herd: false });
+  const cycleTold = useRef({ week: 0, round: 0, herd: false });
   const feedRef = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
     const ol = feedRef.current;
@@ -2569,6 +2569,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
         // 보급 순환(20단계): 새 주가 되면 위험한 지역의 비운 바깥 자리 일부가 다시 찬다. 가까운 곳은 멀어진 뒤에 찬다.
         exp.week = weekOf(clock.current.game);
+        exp.round = roundOf(clock.current.game);
         if (!p.dead && (restockT -= sim) <= 0) {
           restockT = 2;
           const at = inside?.def.door.stand ?? p, ids = exp.restock(at.x, at.z);
@@ -2576,6 +2577,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             for (const id of ids) scene.setLoot(id, 'closed');
             if (cycleTold.current.week !== exp.week) pushFeed('한 주가 지났다 · 위험한 지역에 누군가 새 짐을 두고 갔다', 'info');
             cycleTold.current.week = exp.week;
+            markDirty();
+          }
+          // 32단계: 이틀마다 다 주운 바닥 자리 일부에 새 물건이 놓인다.
+          if (exp.restockGround(inside ? [at, p] : [at])) {
+            if (cycleTold.current.round !== exp.round) pushFeed('집과 길가에 새 물건이 보인다 · 이틀마다 조금씩 채워진다', 'info');
+            cycleTold.current.round = exp.round;
             markDirty();
           }
         }
@@ -3243,7 +3250,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setCarPanel(null);
     // 경적 간격은 판의 게임 시간으로 잰다. 새 판·이어하기는 시간이 처음부터라 지난 판의 값을 지운다.
     hornAt.current = -99;
-    cycleTold.current = { week: 0, herd: false };
+    cycleTold.current = { week: 0, round: 0, herd: false };
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     for (const l of ALL_LOOTABLES) scene?.setLoot(l.id, r.exp.status(l.id));
     // 9단계: 건물 안에서 저장했으면 그 건물 안에서 이어 간다.
