@@ -1,7 +1,9 @@
 import { BOSSES } from './boss';
-import { DAY } from './config';
+import { DAY, RESCUE } from './config';
 import { at, nightOf } from './daynight';
+import { costText } from './shelter';
 import type { RaidPlan } from './raid';
+import type { RescueState } from './rescue';
 
 /**
  * 할 일 안내(26단계): 처음 하는 사람에게 다음에 할 것을 하나만 보인다. 세이브에 따로 적지 않고 지금 상태에서 바로 셈하므로
@@ -18,12 +20,14 @@ export interface GoalState {
   regions: number;
   /** 쓰러뜨린 우두머리 수(36단계). */
   bosses: number;
+  /** 구조 신호(37단계). */
+  rescue: RescueState;
   /** 게임 시계(분). */
   clock: number;
   raid: RaidPlan['state'];
 }
 
-export type GoalId = 'search' | 'walls' | 'night' | 'bench' | 'region' | 'water' | 'power' | 'boss' | 'raidSoon' | 'raid';
+export type GoalId = 'search' | 'walls' | 'night' | 'bench' | 'region' | 'water' | 'power' | 'boss' | 'rescue' | 'hold' | 'board' | 'raidSoon' | 'raid';
 
 export interface Goal {
   id: GoalId;
@@ -73,17 +77,24 @@ const STEPS: readonly Step[] = [
     hint: () => '경찰서·병원·군사시설·연구시설에 하나씩 있다. 지도의 붉은 해골을 찾아간다',
     done: s => s.bosses >= BOSSES.length, count: s => ({ have: s.bosses, need: BOSSES.length }),
   },
+  {
+    id: 'rescue', title: '구조 부르기',
+    hint: () => `북부 통신탑의 무전기를 켠다. 고치는 재료: ${costText(RESCUE.cost)}`,
+    done: s => s.rescue === 'done',
+  },
 ];
 
 const show = (step: Step, s: GoalState, coarse: boolean): Goal => ({ id: step.id, title: step.title, hint: step.hint(coarse), ...(step.count ? { count: step.count(s) } : {}) });
 
 /**
- * 지금 보일 할 일. 습격이 정해졌으면 그것이 먼저이고, 첫날 밤에는 재료를 구하러 나가라고 하지 않고 밤을 넘기게 한다.
+ * 지금 보일 할 일. 구조를 부르는 중이면 그것이 맨 먼저다(내려앉은 헬기는 기다리므로 습격 다음이다). 습격이 정해졌으면 그것이 먼저이고, 첫날 밤에는 재료를 구하러 나가라고 하지 않고 밤을 넘기게 한다.
  * 모두 했으면 null(안내를 감춘다).
  */
 export function goalOf(s: GoalState, coarse: boolean): Goal | null {
+  if (s.rescue === 'calling') return { id: 'hold', title: '헬기가 올 때까지 버티기', hint: '무리가 몰려온다. 통신탑에서 멀어지면 신호가 끊긴다' };
   if (s.raid === 'coming') return { id: 'raidSoon', title: '습격 대비하기', hint: '오늘 밤 무리가 온다. 울타리를 고치고 무기를 챙긴다' };
   if (s.raid === 'warned' || s.raid === 'active') return { id: 'raid', title: '습격 막기', hint: '쉘터로 돌아가 무리를 쓰러뜨린다' };
+  if (s.rescue === 'landed') return { id: 'board', title: '헬기에 타기', hint: '통신탑 북쪽 길에 내렸다. 초록 연막을 찾아간다' };
   if (nightOf(s.clock) === 1) return show(NIGHT, s, coarse);
   const next = STEPS.find(step => !step.done(s));
   return next ? show(next, s, coarse) : null;

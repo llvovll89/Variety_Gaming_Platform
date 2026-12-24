@@ -551,7 +551,8 @@ export function settle(v: Vehicle, grid: SolidGrid, extra: SolidGrid | null, hal
 /** 판 중에 생긴 물체(29단계 보급 상자)가 차와 겹치면 차를 옆으로 비켜 세운다. 차는 다치지 않는다. */
 export function makeRoom(list: readonly Vehicle[], solid: Solid, grid: SolidGrid, half: number) {
   for (const v of list) {
-    if (Math.hypot(v.x - solid.x, v.z - solid.z) > specOf(v).length) continue;
+    // 물체의 반대각선까지 셈한다(37단계의 헬기는 보급 상자보다 훨씬 길다).
+    if (Math.hypot(v.x - solid.x, v.z - solid.z) > specOf(v).length + Math.hypot(solid.w ?? 0, solid.d ?? 0) / 2) continue;
     const extra = vehicleGrid(list, v, [solid]);
     for (let i = 0; i < 4; i++) settle(v, grid, extra, half);
   }

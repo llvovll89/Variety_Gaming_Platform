@@ -63,6 +63,8 @@ export interface MapExtras {
   supply?: { x: number; z: number; falling: boolean } | null;
   /** 36단계: 아직 쓰러뜨리지 않은 우두머리의 자리(붉은 해골). */
   bosses?: readonly { x: number; z: number }[];
+  /** 37단계: 구조를 부를 무전기, 또는 내려앉은 헬기. 지도 밖이면 가장자리에 붙인다. */
+  rescue?: { x: number; z: number; heli: boolean } | null;
   /** 28단계: 지도에 찍은 목적지. 지도 밖이면 가장자리에 붙인다. */
   mark?: { x: number; z: number } | null;
   /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
@@ -70,6 +72,8 @@ export interface MapExtras {
 }
 
 /** 위험도 색(10단계): 낮음 → 매우 높음. 지역 이름 옆 작은 막대와 지도 목록이 같이 쓴다. */
+/** 구조 신호의 표시 색(37단계). */
+const RESCUE_COLOR = '#7cc489';
 /** 정리한 건물의 표시 색. */
 const SAFE_COLOR = '#9db86f';
 export const RISK_COLOR = ['#8fae7a', '#c9b45a', '#d9a441', '#d0763b', '#d0533b'] as const;
@@ -293,6 +297,18 @@ export class MapPainter {
       // 낙하산(반원)과 줄, 상자
       ctx.beginPath(); ctx.arc(sx, sy - r * 0.35, r * 1.15, Math.PI, 0); ctx.closePath(); ctx.fillStyle = extras.supply.falling ? '#efe7d2' : SUPPLY_COLOR; ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.rect(sx - r * 0.6, sy + r * 0.05, r * 1.2, r * 0.95); ctx.fillStyle = SUPPLY_COLOR; ctx.fill(); ctx.stroke();
+    }
+
+    // 구조 신호(37단계): 초록 바탕에 무전기는 물결, 헬기는 H.
+    if (extras.rescue) {
+      const q = toScreen(extras.rescue.x, extras.rescue.z), full = size * dpr, r = (labels ? 7.5 : 6) * dpr, pad = r * 1.5;
+      const sx = Math.max(pad, Math.min(full - pad, q.x)), sy = Math.max(pad, Math.min(full - pad, q.y));
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fillStyle = RESCUE_COLOR; ctx.fill();
+      ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+      ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+      if (extras.rescue.heli) { for (const s of [-1, 1]) { ctx.moveTo(sx + s * r * 0.38, sy - r * 0.5); ctx.lineTo(sx + s * r * 0.38, sy + r * 0.5); } ctx.moveTo(sx - r * 0.38, sy); ctx.lineTo(sx + r * 0.38, sy); }
+      else for (const k of [0.32, 0.64]) for (const s of [0, Math.PI]) { ctx.moveTo(sx + Math.cos(s - 0.8) * r * k, sy + Math.sin(s - 0.8) * r * k); ctx.arc(sx, sy, r * k, s - 0.8, s + 0.8); }
+      ctx.stroke();
     }
 
     if (extras.mark) {

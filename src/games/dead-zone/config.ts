@@ -180,6 +180,8 @@ export const NOISE = {
   horn: { radius: 42, strength: 5 },
   /** 보급 상자가 땅에 닿는 소리(29단계): 멀리까지 들려 둘레의 좀비가 살피러 온다. */
   supply: { radius: 48, strength: 3 },
+  /** 구조 무전기(37단계): 켜 둔 기계 소리와 잡음이 둘레의 좀비를 부른다. 무리가 올 때마다 한 번 크게 울린다. */
+  rescue: { radius: 52, strength: 3 },
   /** 도난 경보(16단계): 경적과 같은 크기로 every초마다 seconds초 동안 울린다. */
   carAlarm: { radius: 42, strength: 5, every: 1, seconds: 7 },
   carForce: { radius: 14, strength: 2.5, every: 0.5 },
@@ -489,6 +491,17 @@ export const SUPPLY = {
   firstTime: [10 * 60, 11 * 60], firstDist: [42, 75], time: [9 * 60, 16 * 60], dist: [45, 125], chance: 0.65,
   lead: 10, fall: 15, keepDays: 3, smoke: 6 * 60, clear: 2.6, carClear: 5, box: { w: 1.5, d: 1.2 },
   guards: 3, guardsPerDays: 2, guardsMax: 7, guardDist: 70,
+} as const;
+
+/**
+ * 구조 신호(37단계, rescue.ts). radio는 통신탑 철망 안의 무전기(충돌 상자까지), pad는 헬기가 내려앉는 길 위. 신호는 radio에서 range m
+ * 안에 있는 동안만 이어지고, grace초 넘게 벗어나면 끊긴다. 시간은 모두 현실 초다.
+ */
+export const RESCUE = {
+  radio: { x: 60.7, z: -74.4, w: 0.7, d: 1.1 }, pad: { x: 57, z: -90 }, heli: { w: 7, d: 2.2 },
+  reach: 1.3, range: 38, grace: 20, hold: 180, lead: 25, descend: 9,
+  waves: [5, 32, 60, 88, 116, 142], lateWave: 45, waveDist: 34,
+  cost: [{ item: 'parts', n: 4 }, { item: 'batteries', n: 2 }],
 } as const;
 
 /** 버려진 차에서 연료 빼기(19단계, siphon.ts). 비었으면 check초에 알아챈다. chance: 연료 한 통이 남아 있을 확률. */

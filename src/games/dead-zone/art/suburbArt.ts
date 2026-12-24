@@ -189,6 +189,28 @@ export function bodybags(g: T.Group, s: Solid) {
   }
 }
 
+/**
+ * 비상 무전기(37단계): 철제 탁자 위의 군용 무전기와 배터리 상자, 접이식 안테나. 앞(−x)에 눈금 창과 손잡이, 수화기가 있다.
+ */
+export function radioset(g: T.Group, s: Solid) {
+  const w = s.w ?? 0.7, d = s.d ?? 1.1, olive = mat('#5b6547', { roughness: 0.7, metalness: 0.2 }), steel = mat('#6f7476', { roughness: 0.6, metalness: 0.45 }), dark = mat('#22251f', { roughness: 0.8 });
+  const paint = mat('#d9a441', { roughness: 0.7 }), dial = mat('#9fd8a4', { roughness: 0.4, emissive: '#5fc47a', emissiveIntensity: 0.9 });
+  box(g, w, 0.05, d, 0, 0.72, 0, steel);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, 0.05, 0.7, 0.05, sx * (w / 2 - 0.05), 0.35, sz * (d / 2 - 0.05), steel, false);
+  box(g, w * 0.85, 0.34, 0.42, 0, 0.17, -0.2, dark);
+  box(g, w * 0.86, 0.05, 0.1, 0, 0.35, -0.2, paint, false);
+  // 몸통, 눈금 창, 손잡이 셋, 위의 손잡이
+  box(g, 0.44, 0.42, 0.66, 0.06, 0.955, -0.12, olive);
+  box(g, 0.02, 0.13, 0.26, -0.165, 1.05, -0.24, dial, false);
+  for (const z of [-0.02, 0.1]) box(g, 0.05, 0.08, 0.08, -0.18, 1.05, z, dark, false);
+  box(g, 0.03, 0.12, 0.5, -0.165, 0.86, -0.12, dark, false);
+  box(g, 0.06, 0.04, 0.4, 0.06, 1.2, -0.12, steel, false);
+  // 수화기와 안테나
+  const phone = box(g, 0.1, 0.07, 0.24, -0.08, 0.79, 0.38, dark, false); phone.rotation.y = 0.4;
+  box(g, 0.03, 1.5, 0.03, 0.2, 1.9, 0.12, steel);
+  for (const [y, l] of [[2.2, 0.5], [2.45, 0.34]]) box(g, 0.02, 0.02, l, 0.2, y, 0.12, steel, false);
+}
+
 /** 정적으로 그리는 북부 주거 외곽 물체(scene.ts의 buildSolid가 여기로 보낸다). */
 export function suburbProp(g: T.Group, tx: BuildingTextures, s: Solid) {
   if (s.kind === 'ruin') ruin(g, tx, s);
@@ -196,4 +218,5 @@ export function suburbProp(g: T.Group, tx: BuildingTextures, s: Solid) {
   else if (s.kind === 'busstop') busstop(g, tx, s);
   else if (s.kind === 'playset') playset(g, s);
   else if (s.kind === 'bodybags') bodybags(g, s);
+  else if (s.kind === 'radioset') radioset(g, s);
 }

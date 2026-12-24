@@ -12,7 +12,7 @@ const G = await loadBundle(`
   export { SHELTER_STAGES, STRUCTURES } from './src/games/dead-zone/shelter.ts';
 `);
 
-const start = { searched: 0, walls: 0, stage: 0, regions: 0, bosses: 0, clock: 480, raid: 'none' };
+const start = { searched: 0, walls: 0, stage: 0, regions: 0, bosses: 0, rescue: 'idle', clock: 480, raid: 'none' };
 const day3 = G.at(3, 600);
 const id = s => G.goalOf({ ...start, ...s }, false)?.id ?? null;
 
@@ -26,10 +26,15 @@ test('할 일은 하나씩 차례로 나오고, 모두 마치면 사라진다', 
   assert.equal(id({ ...done, stage: 2 }), 'region');
   assert.equal(id({ ...done, stage: 2, regions: 1 }), 'water');
   assert.equal(id({ ...done, stage: 3, regions: 1 }), 'power');
-  // 36단계: 전기 다음은 우두머리다. 넷을 다 쓰러뜨리면 사라진다.
+  // 36단계: 전기 다음은 우두머리다. 37단계: 넷을 다 쓰러뜨리면 구조를 부르고, 떠나면 사라진다.
   assert.equal(id({ ...done, stage: 4, regions: 1 }), 'boss');
   assert.equal(id({ ...done, stage: 4, regions: 4, bosses: 3 }), 'boss');
-  assert.equal(id({ ...done, stage: 4, regions: 4, bosses: 4 }), null);
+  assert.equal(id({ ...done, stage: 4, regions: 4, bosses: 4 }), 'rescue');
+  assert.equal(id({ ...done, stage: 4, regions: 4, bosses: 4, rescue: 'done' }), null);
+  // 구조를 부르는 중이면 습격보다도 먼저다.
+  assert.equal(id({ rescue: 'calling', raid: 'active' }), 'hold');
+  assert.equal(id({ rescue: 'landed' }), 'board');
+  assert.equal(id({ rescue: 'landed', raid: 'active' }), 'raid');
   // 울타리가 무너지면 다시 울타리다.
   assert.equal(id({ ...done, walls: 3, stage: 0, regions: 1 }), 'walls');
 });

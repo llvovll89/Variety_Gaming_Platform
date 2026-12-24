@@ -35,6 +35,7 @@ import { FxLayer } from './art/fx';
 import { StructureLayer } from './art/structures';
 import { RainLayer } from './art/weather';
 import { SupplyLayer } from './art/supplyArt';
+import { RescueLayer, type RescueView } from './art/rescueArt';
 import { TelegraphLayer } from './art/telegraph';
 import type { Telegraph } from './boss';
 import type { Structure, StructureKind } from './shelter';
@@ -185,6 +186,9 @@ export class DeadZoneScene {
 
   /** 29단계: 보급품 투하의 그림. */
   private readonly supply: SupplyLayer;
+  private readonly rescue: RescueLayer;
+  /** 구조 헬기에 탔다(37단계): 생존자를 그리지 않는다. */
+  private aboard = false;
   private readonly telegraph: TelegraphLayer;
   /** 33단계: 비. bolt는 번개 뒤 남은 밝기(0~1). */
   private readonly rain: RainLayer;
@@ -294,6 +298,7 @@ export class DeadZoneScene {
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.supply = new SupplyLayer(this.scene, this.surface);
+    this.rescue = new RescueLayer(this.scene, this.surface);
     this.telegraph = new TelegraphLayer(this.scene, this.surface);
     this.rain = new RainLayer(this.scene);
     this.loadCars(0);
@@ -413,7 +418,7 @@ export class DeadZoneScene {
       case 'barn': case 'hay': case 'scarecrow': districtProp(g, tx, s); break;
       case 'depot': case 'crane': case 'silo': case 'forklift': case 'boxcar': case 'overpass': industrialProp(g, tx, s); break;
       case 'church': case 'steeple': case 'grave': woodlandProp(g, tx, s); break;
-      case 'ruin': case 'school': case 'busstop': case 'playset': case 'bodybags': suburbProp(g, tx, s); break;
+      case 'ruin': case 'school': case 'busstop': case 'playset': case 'bodybags': case 'radioset': suburbProp(g, tx, s); break;
       case 'heli': case 'helitail': heliProp(g, s); break;
       case 'tree': case 'pine': case 'rock': case 'loot': case 'windmill': case 'radiotower': break;
     }
@@ -671,6 +676,8 @@ export class DeadZoneScene {
   setLootFocus(id: string | null) { this.loot.setFocus(id); this.lying.setFocus(id); this.supply.setFocus(!!id?.startsWith('supply-')); }
   /** 보급품 투하(29단계): 비행기 그림자·낙하산·상자·연기. */
   setSupply(now: SupplyNow | null, opened: boolean, dir: number) { this.supply.update(this.inside ? null : now, opened, dir, this.time); }
+  /** 구조 신호(37단계): 초록 연막과 헬기. aboard면 생존자는 헬기 안이다. */
+  setRescue(v: RescueView, aboard: boolean) { this.aboard = aboard; this.rescue.update(this.inside ? { heli: null, gone: 0, smoke: false, focus: false } : v, this.time); }
   /** 바닥에 놓인 것(27단계)을 판과 맞춘다. 바뀐 것이 없으면 아무것도 하지 않는다. */
   syncGround(l: Lying) { this.lying.sync(l, this.focus.x, this.focus.z); }
   /**
@@ -835,7 +842,7 @@ export class DeadZoneScene {
     this.lastFrameAt = now;
     poseSurvivor(this.survivor, player, dt, hold);
     // 차를 타고 있으면 생존자는 차 안이라 보이지 않는다.
-    this.survivor.root.visible = !this.driving;
+    this.survivor.root.visible = !this.driving && !this.aboard;
     // 보도 연석을 오르내릴 때 높이를 부드럽게 맞춘다(보이기만 하는 높이, 충돌과 상관없다). 감시탑을 오르내릴 때는
     // 천천히(사다리를 타는 만큼) 올라가고 내려온다.
     const root = this.survivor.root;
@@ -941,6 +948,7 @@ export class DeadZoneScene {
     this.lying.dispose();
     this.structures.dispose();
     this.supply.dispose();
+    this.rescue.dispose();
     this.telegraph.dispose();
     this.cars?.dispose();
     const textures = new Set<T.Texture>();
