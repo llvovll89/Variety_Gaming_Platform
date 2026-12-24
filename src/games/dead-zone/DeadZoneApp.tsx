@@ -49,7 +49,8 @@ import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './tex
 import { hasMedicine, healedTo, pickMedicine, tickBoost, treatMoveMul } from './healing';
 import { footfall, GUN_KILL, hitFeel, hurtSide, QUIET_RATE, ramShake, SHAKE_GAIN, shakeLevel, SHOT_FEEL } from './feel';
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
-import { FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
+import { crowdKinds, crowdSize, LEVELS, parseLevel, type Level } from './difficulty';
+import { DifficultyRow, FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
@@ -211,7 +212,7 @@ const MARK_NEAR = 5;
 /** 쓰러졌을 때 보여 줄 이번 탐험의 기록. */
 interface Over { cause: string; seconds: number; kills: number; searched: number; day: number }
 /** 구조 헬기를 탔다(37단계). 헬기가 떠난 뒤(shown) 결과를 띄운다. */
-interface Escape { seconds: number; kills: number; searched: number; day: number; regions: number; times: number; shown: boolean }
+interface Escape { level: Level; seconds: number; kills: number; searched: number; day: number; regions: number; times: number; shown: boolean }
 /** 헬기에 타고 결과가 뜰 때까지(ms). 움직임을 줄이면 짧게. */
 const ESCAPE_VIEW = 4200, ESCAPE_VIEW_SHORT = 700;
 /** 헬기 소리가 들리는 거리(m). */
@@ -406,6 +407,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (sc) { sc.setQualityChoice(c); setQualityLabel(sc.quality.label); }
   }, []);
   /** 할 일 안내를 켰는가(플랫폼 설정의 이 게임 extra.guide). 프레임 고리는 ref로 읽는다. */
+  /** 새 탐험의 난이도(38단계, 마지막에 고른 것). 진행 중인 판의 난이도는 level이다. */
+  const newLevel = useSettingsValue(st => parseLevel(st.games[GAME_ID]?.extra?.level));
+  const pickNewLevel = useCallback((v: Level) => settingsStore.setGame(GAME_ID, { extra: { level: v } }), []);
   const guideOn = useSettingsValue(st => parseGuide(st.games[GAME_ID]?.extra?.guide));
   const guideRef = useRef(guideOn);
   guideRef.current = guideOn;
@@ -548,6 +552,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   onScreen.current = screen;
   const [renderError, setRenderError] = useState('');
   const [hud, setHud] = useState<Hud>(() => hudOf(player.current, run.current.eq, zoneAt(world.spawn.x, world.spawn.z), run.current.torch, run.current.exp.bag, null));
+  const [level, setLevel] = useState<Level>('normal');
   const [touchRunOn, setTouchRunOn] = useState(false);
   const [stickRunOn, setStickRunOn] = useState(false);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -1108,14 +1113,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 가방을 연 채로 탔으면 닫는다(결과 창과 겹치지 않게).
     setPanel(null);
     reportEnd('win');
-    setEscape({ seconds: clock.current.played, kills: horde.kills, searched: exp.searched(), day: dayOf(clock.current.game), regions: regionsSeen.current.size, times: rec.record()?.wins ?? 1, shown: false });
+    setEscape({ level: player.current.level, seconds: clock.current.played, kills: horde.kills, searched: exp.searched(), day: dayOf(clock.current.game), regions: regionsSeen.current.size, times: rec.record()?.wins ?? 1, shown: false });
     requestSave();
   }
 
   /** 판이 끝났다고 플랫폼에 알린다(37단계). */
   function reportEnd(outcome: 'win' | 'lose') {
     const { horde, exp } = run.current;
-    const { unlocked } = recordsRef.current.reportRun({ outcome, durationMs: playClock.elapsed(), reportedMs: play.reportedMs(), stats: { days: dayOf(clock.current.game), kills: horde.kills, searched: exp.searched(), bosses: horde.bossesDown.size } });
+    const { unlocked } = recordsRef.current.reportRun({ outcome, difficulty: player.current.level, durationMs: playClock.elapsed(), reportedMs: play.reportedMs(), stats: { days: dayOf(clock.current.game), kills: horde.kills, searched: exp.searched(), bosses: horde.bossesDown.size } });
     play.markReported();
     if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
   }
@@ -2028,7 +2033,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       switch (e.type) {
         case 'wave': {
           hev.length = 0;
-          const made = horde.rush(e.kinds, waveSpots(e.n, e.kinds.length), radio, p.x, p.z, hev);
+          const kinds = crowdKinds(p.level, e.kinds), made = horde.rush(kinds, waveSpots(e.n, kinds.length), radio, p.x, p.z, hev);
           hev.forEach(onHorde);
           horde.noise.emit('rescue', radio.x, radio.z);
           if (made) { sound.play('groanFar'); pushFeed(`신호를 듣고 ${made}마리가 몰려온다`, 'danger'); }
@@ -2068,7 +2073,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.length = 0;
           // 건물 안이면 바깥에서의 자리는 그 건물 문 앞이다(9단계).
           const at = run.current.indoors.active?.def.door.stand ?? p;
-          const made = horde.raid(SHELTER_CENTER, e.size, at.x, at.z, hev, raidKinds(raids.plan.night));
+          const made = horde.raid(SHELTER_CENTER, crowdSize(p.level, e.size), at.x, at.z, hev, raidKinds(raids.plan.night));
           hev.forEach(onHorde);
           raids.plan.spawned = raidersLeft();
           sound.play('alarm');
@@ -2502,7 +2507,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         } else if (e.type === 'ram') {
           hev.length = 0;
           shooting = true;
-          r.horde.ram(e.z, e.damage, e.x, e.zz, e.knock, hev);
+          r.horde.ram(e.z, e.damage, e.x, e.zz, e.knock, hev, p.level);
           hev.forEach(onHorde);
           shooting = false;
           r.horde.noise.emit('crash', e.x, e.zz, 0.6);
@@ -3505,6 +3510,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function enter(r: RestoredRun) {
     sound.unlock();
     player.current = r.player;
+    setLevel(r.player.level);
     // 7단계: 자다가 저장한 판이면 이어서 잔다(깰 시각은 세이브에 있다. 잠든 때의 수치는 알 수 없어 지금 값으로 둔다).
     const sl: Sleep | null = r.sleepUntil !== null ? { from: r.clock, until: r.sleepUntil, before: { fatigue: r.player.fatigue, hunger: r.player.hunger, thirst: r.player.thirst } } : null;
     if (sl) { r.player.x = BEDSIDE.x; r.player.z = BEDSIDE.z; }
@@ -3579,11 +3585,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   }
 
   /** 새 탐험: 가방·뒤진 곳·지도를 처음으로, 좀비는 새 자리에. 시작하자마자 한 번 저장한다. */
+  /** 멈춤 창에서 이 판의 난이도를 바꾼다(38단계). 바로 듣는다. */
+  function pickLevel(v: Level) {
+    player.current.level = v;
+    setLevel(v);
+    markDirty();
+  }
+
   function startNew() {
     // 쓰러진 판을 접고 새로 시작한다: 진 판으로 적는다(37단계). 떠난 판은 탈 때 이미 적었다.
     if ((over || fallen.current) && run.current.rescue.state !== 'done') reportEnd('lose');
     play.reset();
-    enter(freshRun(world, grid, nav));
+    const fresh = freshRun(world, grid, nav);
+    fresh.player.level = newLevel;
+    enter(fresh);
     requestSave();
   }
 
@@ -3882,6 +3897,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           <h1 id="dz-title">DEAD ZONE</h1>
           <p className="dz-lede">문명이 무너진 뒤의 주택가. 남서쪽 마당의 단층집이 당신의 임시 쉘터입니다. 동네를 뒤져 쓸 만한 것을 모으세요. 거리에는 그것들이 돌아다닙니다.</p>
           <SaveCard info={saveInfo} onClear={() => setConfirm('clear')} />
+          {/* 저장이 있으면 새 탐험을 물을 때 고른다. */}
+          {saveInfo.status === 'none' && <DifficultyRow value={newLevel} onPick={pickNewLevel} />}
           <div className="dz-actions">
             {saveInfo.status === 'ok' ? (
               <>
@@ -4123,6 +4140,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 {coarse && <FullscreenButton />}
               </div>
               <div className="dz-pause-look">
+                <DifficultyRow value={level} onPick={pickLevel} />
                 <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
                 <TextSizePicker value={textSize} onPick={pickTextSize} />
                 <GuidePicker on={guideOn} onPick={pickGuide} />
@@ -4156,7 +4174,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       {help && <HelpDialog coarse={coarse} onClose={() => setHelp(false)} />}
       {confirm === 'new' && (
         <ConfirmDialog title="새 탐험을 시작할까요?" confirmLabel="지우고 새로 시작" onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
-          body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`} />
+          body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`}>
+          <DifficultyRow value={newLevel} onPick={pickNewLevel} />
+        </ConfirmDialog>
       )}
       {confirm === 'clear' && (
         <ConfirmDialog title="저장을 지울까요?" confirmLabel="저장 지우기" onConfirm={() => void confirmClear()} onCancel={() => setConfirm(null)}
@@ -4261,7 +4281,7 @@ function SaveCard({ info, onClear }: { info: SaveInfo; onClear: () => void }) {
         <FloppyDiskIcon size={22} weight="bold" aria-hidden="true" />
         <p>
           <b>저장된 탐험 · {s.zone}</b>
-          {s.clock !== undefined ? `${clockText(s.clock)} · ` : `${playedText(s.played)} 버팀 · `}체력 {s.health} · 가방 {s.items}칸
+          {s.clock !== undefined ? `${clockText(s.clock)} · ` : `${playedText(s.played)} 버팀 · `}체력 {s.health} · 가방 {s.items}칸 · {LEVELS[s.level].label}
           <small>{savedAtText(s.savedAt)} 저장{info.recovered ? ' · 손상된 저장 대신 바로 전 저장을 불러옴' : ''}</small>
         </p>
         {clear}

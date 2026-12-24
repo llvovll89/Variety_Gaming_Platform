@@ -1,3 +1,4 @@
+import { LEVELS, type Level } from './difficulty';
 import { BOSS, BOSSES, bossDef, isBossId, newBossState, updateBoss, type BossEvent, type BossId } from './boss';
 import { HERD, HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
 import { resolveSolids, type Hull, type Player, type SolidGrid } from './engine';
@@ -705,9 +706,10 @@ export class Horde {
     this.noise.emit(weapon.noise, player.x, player.z);
     if (hits.length) this.noise.emit('hit', player.x, player.z, weapon.hitNoise);
     for (const { zombie: z } of hits) {
-      const killed = hitZombie(z, weapon.damage, player.x, player.z, weapon.knockback, weapon.stagger);
+      const dmg = weapon.damage * (z.boss ? LEVELS[player.level].boss : 1);
+      const killed = hitZombie(z, dmg, player.x, player.z, weapon.knockback, weapon.stagger);
       z.lastSeen = { x: player.x, z: player.z }; z.unseen = 0;
-      out.push({ type: 'zombieHit', z, damage: weapon.damage, killed });
+      out.push({ type: 'zombieHit', z, damage: dmg, killed });
       if (killed) this.onKill(z, out);
     }
     return hits.length;
@@ -737,7 +739,7 @@ export class Horde {
       }
     }
     for (const [z, { damage, n }] of sum) {
-      const dmg = Math.round(damage);
+      const dmg = Math.round(damage * (z.boss ? LEVELS[player.level].boss : 1));
       const killed = hitZombie(z, dmg, player.x, player.z, gun.knockback * Math.min(3, n), gun.stagger);
       z.lastSeen = { x: player.x, z: player.z }; z.unseen = 0;
       out.push({ type: 'zombieHit', z, damage: dmg, killed });
@@ -750,10 +752,10 @@ export class Horde {
    * 차에 치였다(11단계). 어느 좀비를 얼마나 세게 쳤는지는 차(vehicles.ts의 driveStep)가 정하고, 여기서는 칼·총과
    * 같은 길로 피해·밀림·비틀거림을 주고 쓰러뜨렸으면 센다(떨어뜨리는 것도 같다). 쓰러뜨렸으면 true.
    */
-  ram(z: Zombie, damage: number, fromX: number, fromZ: number, knockback: number, out: HordeEvent[]): boolean {
+  ram(z: Zombie, damage: number, fromX: number, fromZ: number, knockback: number, out: HordeEvent[], level: Level = 'normal'): boolean {
     if (z.state === 'dead') return false;
     // 우두머리는 차로도 쉽게 쓰러뜨리지 못한다.
-    if (z.boss) damage = Math.round(damage * RAM_BOSS);
+    if (z.boss) damage = Math.round(damage * RAM_BOSS * LEVELS[level].boss);
     const killed = hitZombie(z, damage, fromX, fromZ, knockback, 1.6);
     z.lastSeen = { x: fromX, z: fromZ }; z.unseen = 0;
     out.push({ type: 'zombieHit', z, damage, killed });

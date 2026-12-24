@@ -17,6 +17,7 @@ import { FLASHLIGHT, newTorch, type Torch } from './flashlight';
 import { newQuickSlots, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { SupplyDrops, supplySites } from './supply';
 import { emptyPlan, NightRaids, type RaidState } from './raid';
+import { parseLevel, type Level } from './difficulty';
 import { Rescue, type RescueState } from './rescue';
 import { Shelter, STRUCTURES, type StructureKind } from './shelter';
 import { exportVehicles, importVehicles, newPumps, newVehicles, PUMP_IDS, PUMP_SPAWNS, settle, specOf, VEHICLE_IDS, VEHICLE_KINDS, VEHICLE_SPAWNS, VEHICLE_TYPES, type Pump, type Vehicle } from './vehicles';
@@ -238,6 +239,8 @@ export const saveSchema = z.object({
   }),
   /** 보급품 투하(29단계): 상자 둘레에 무리를 이미 세운 날. 버전을 올리지 않은 선택 필드다: 없으면 아직이다. */
   supply: z.object({ guarded: z.number().int().min(1).max(1e6) }).optional(),
+  /** 난이도(38단계). 버전을 올리지 않은 선택 필드다: 없으면 보통. */
+  level: z.enum(['easy', 'hard']).optional(),
   /** 구조 신호(37단계). 버전을 올리지 않은 선택 필드다: 없으면 아직 부르지 않았다. */
   rescue: z.object({ state: z.enum(['idle', 'calling', 'landed', 'done'] satisfies [RescueState, ...RescueState[]]), t: z.number().min(0).max(1e8), fixed: z.boolean() }).optional(),
   /** 손전등(15단계). 버전을 올리지 않은 선택 필드다: 없으면 새 판의 상태(꺼짐)로 둔다. */
@@ -472,6 +475,7 @@ export function makeSave(s: RunSnapshot, now = Date.now()): SaveData | null {
     vehicles: exportVehicles(s.vehicles ?? newVehicles(s.seed), s.pumps ?? newPumps(), s.indoors.active ? null : s.driving ?? null),
     ...(s.wrecks?.exportState().length ? { wrecks: s.wrecks.exportState() } : {}),
     ...(s.supply?.guarded ? { supply: { guarded: s.supply.guarded } } : {}),
+    ...(s.player.level !== 'normal' ? { level: s.player.level } : {}),
     ...(s.rescue?.exportState() ? { rescue: s.rescue.exportState()! } : {}),
   };
 }
@@ -534,6 +538,7 @@ export function restoreRun(data: SaveData, world: World, grid: SolidGrid, nav: N
   shelter.now = data.time.clock;
   shelter.importState(data.shelter);
   const p = newPlayer(world);
+  p.level = parseLevel(data.level);
   const sp = data.player;
   Object.assign(p, { x: sp.x, z: sp.z, facing: sp.facing, health: sp.health, stamina: sp.stamina, winded: sp.winded, hunger: sp.hunger, thirst: sp.thirst, warned: { ...sp.warned }, fatigue: sp.fatigue, boost: sp.boost ?? 0 });
   // 자다가 저장했으면 이어서 잔다(깰 시각이 지났으면 깨어 있다).
@@ -613,14 +618,14 @@ function dropReachable(l: { x: number; z: number; w: number; d: number }, grid: 
 }
 
 /** 허브와 처음 화면에 보일 요약. 세이브 전체를 읽지 않아도 되게 따로 적어 둔다(saveStore). */
-export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number; structures?: number; clock?: number }
+export interface SaveSummary { version: number; savedAt: number; played: number; zone: string; health: number; items: number; structures?: number; clock?: number; /** 난이도(38단계). */ level: Level }
 
 export function summarize(data: SaveData): SaveSummary {
   return {
     version: data.version, savedAt: data.savedAt, played: data.time.played, zone: data.indoor.inside ? zoneAt(data.indoor.inside.x, data.indoor.inside.z) : zoneAt(data.player.x, data.player.z),
     health: Math.round(data.player.health), items: data.bag.filter(Boolean).length,
     structures: data.shelter.structures.filter(s => s.hp > 0).length,
-    clock: data.time.clock,
+    clock: data.time.clock, level: parseLevel(data.level),
   };
 }
 

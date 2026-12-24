@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, CheckIcon, MapPinIcon, WarehouseIcon } from '@phosphor-icons/react';
 import { ItemIcon } from './itemIcon';
 import { GameDialog } from '../../shared/kit/GameDialog';
@@ -7,7 +7,7 @@ import { fitted, GUNS } from './guns';
 import { capOf, durabilityOf, maxDurability, partsOf } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type ItemId, type Wear } from './items';
 import type { Note } from './loot';
-import { BOSSES } from './boss';
+import { LEVELS, type Level } from './difficulty';
 import { playedText, savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
 import { REGIONS, type RegionId } from './regions';
@@ -300,8 +300,8 @@ export function DeathDialog({ cause, seconds, kills, searched, day, lastSave, on
 }
 
 /** 구조 헬기를 타고 떠났을 때(37단계). 이 판의 기록을 보이고, 남아서 이어 살거나 새로 시작한다. */
-export function RescueDialog({ seconds, kills, searched, day, regions, times, onStay, onRestart, onQuit }: {
-  seconds: number; kills: number; searched: number; day: number; regions: number;
+export function RescueDialog({ seconds, kills, searched, day, regions, level, times, onStay, onRestart, onQuit }: {
+  seconds: number; kills: number; searched: number; day: number; regions: number; level: Level;
   /** 지금까지 떠난 횟수(이번까지). */
   times: number;
   onStay: () => void; onRestart: () => void; onQuit: () => void;
@@ -317,7 +317,7 @@ export function RescueDialog({ seconds, kills, searched, day, regions, times, on
         <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
         <div><dt>뒤진 곳</dt><dd>{searched}</dd></div>
         <div><dt>가 본 지역</dt><dd>{regions} / {REGIONS.length}</dd></div>
-        <div><dt>우두머리</dt><dd>{BOSSES.length} / {BOSSES.length}</dd></div>
+        <div><dt>난이도</dt><dd>{LEVELS[level].label}</dd></div>
       </dl>
       <div className="dz-dialog-actions">
         <button type="button" className="dz-secondary" onClick={onQuit}>처음 화면으로</button>
@@ -329,12 +329,17 @@ export function RescueDialog({ seconds, kills, searched, day, regions, times, on
 }
 
 /** 되돌릴 수 없는 일(저장 지우기)을 하기 전에 묻는다. 처음 초점은 "취소"에 둔다. */
-export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel }: { title: string; body: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {
+export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, children }: {
+  title: string; body: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void;
+  /** 글과 버튼 사이에 둘 것(새 탐험의 난이도). */
+  children?: ReactNode;
+}) {
   const titleId = useId();
   return (
     <GameDialog labelledBy={titleId} onClose={onCancel} className="dz-dialog dz-confirm">
       <h2 id={titleId}>{title}</h2>
       <p>{body}</p>
+      {children}
       <div className="dz-dialog-actions">
         <button type="button" className="dz-secondary" onClick={onCancel} data-kit-autofocus="">취소</button>
         <button type="button" className="dz-danger" onClick={onConfirm}>{confirmLabel}</button>

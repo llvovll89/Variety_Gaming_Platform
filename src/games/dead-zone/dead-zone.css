@@ -352,7 +352,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-pause-save button:disabled { opacity: .45; cursor: not-allowed; }
 /* 글자 크기와 할 일 안내는 나란히 둬 창이 길어지지 않게 한다(26단계). 배경 소리(33단계)는 그 아래 한 줄. */
 .dz-pause-look { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-.dz-pause-look > .dz-quality:first-child { grid-column: 1 / -1; }
+.dz-pause-look > .dz-level, .dz-pause-look > .dz-level + .dz-quality { grid-column: 1 / -1; }
 /* 13단계: 화면 품질 고르기(일시정지 창). 네 칸 한 줄, 손가락 크기(44px). */
 .dz-quality { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid rgba(228, 225, 214, .12); min-width: 0; }
 .dz-quality legend { float: left; width: 100%; margin: 0 0 8px; padding: 0; color: var(--dz-ink, #e4e1d6); font-size: var(--dz-fs-md); font-weight: 700; }
@@ -364,7 +364,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-quality-opt:hover { background: rgba(228, 225, 214, .12); }
 .dz-quality-opt[aria-checked='true'] { border-color: transparent; background: var(--dz-accent, #d9a441); color: #1b1a14; }
 .dz-quality-opt:focus-visible { outline: 2px solid var(--dz-accent, #d9a441); outline-offset: 2px; }
-.dz-quality p { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-xs); line-height: 1.55; }
+.dz-quality p { margin: 8px 0 0; word-break: keep-all; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-xs); line-height: 1.55; }
 /*
  * 가로 휴대폰(13단계): 일시정지 창이 화면보다 길어 화면 품질이 아래로 밀렸다. 두 칸으로 나눠 왼쪽에 버튼·저장,
  * 오른쪽 위에 화면 품질·배경 소리, 그 아래 소리 설정을 둔다. 오른쪽은 왼쪽 네 줄과 남는 줄(1fr)에 걸쳐, 남는 높이를
@@ -390,6 +390,8 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 }
 .dz-death .dz-dialog-actions { flex-wrap: wrap; }
 .dz-death .dz-dialog-actions button { justify-content: center; text-align: center; }
+/* 난이도(38단계): 처음 화면에서는 시작 단추 위에 선 없이 둔다. */
+.dz-menu > .dz-level { max-width: 420px; margin-top: 18px; padding: 0; border: 0; }
 .dz-confirm { --kit-dialog-width: 400px; }
 .dz-confirm p { margin: 10px 0 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-md); line-height: 1.6; }
 .dz-danger { border: 0; background: #b5452f; color: #f6ece6; }
@@ -405,7 +407,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-slot { min-height: 64px; }
   .dz-item-actions button { flex: 1 1 40%; padding: 0 10px; }
   .dz-item-actions .dz-close { margin-left: 0; }
-  .dz-death .dz-dialog-actions button, .dz-confirm .dz-dialog-actions button { flex: 1 1 40%; min-height: 44px; padding: 0 10px; }
+  .dz-death .dz-dialog-actions button, .dz-confirm .dz-dialog-actions button { flex: 1 1 40%; justify-content: center; min-height: 44px; padding: 0 10px; }
   .dz-death .dz-dialog-actions .dz-primary { flex-basis: 100%; order: -1; }
   .dz-pause-save button { flex: 1 1 100%; justify-content: center; }
 }
