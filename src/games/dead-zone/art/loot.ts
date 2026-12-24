@@ -1,8 +1,10 @@
 import * as T from 'three';
+import { RENDER } from '../config';
 import type { LootStatus } from '../explore';
 import type { Lootable, LootKind } from '../loot';
 import type { BuildingTextures } from './buildings';
 import { parkedType, shiny } from './carBody';
+import { Chunks } from './chunks';
 import { box, cylinder, mat, mergeStatic, PALETTE } from './kit';
 
 /**
@@ -574,7 +576,8 @@ function build(kind: Exclude<LootKind, 'drop'>, W: number, D: number, tx: Buildi
 /** 표식: 호박색 작은 마름모와, 손 닿는 곳을 짚는 바닥 고리. */
 export class LootLayer {
   private readonly items = new Map<string, { loot: Lootable; closed: T.Group; open: T.Group; top: number; y: number }>();
-  private readonly scene: T.Scene;
+  /** 칸마다 나눠 담아 먼 것과 화면 밖의 것은 훑지도 않는다(35단계). 상자마다 닫힘·열림 두 벌이라 물체 수가 월드의 절반이다. */
+  private readonly chunks: Chunks;
   private readonly tx: BuildingTextures;
   private readonly surface: (x: number, z: number) => number;
   private readonly glints: T.InstancedMesh;
@@ -589,7 +592,7 @@ export class LootLayer {
   private time = 0;
 
   constructor(scene: T.Scene, lootables: readonly Lootable[], tx: BuildingTextures, surface: (x: number, z: number) => number) {
-    this.scene = scene; this.tx = tx; this.surface = surface;
+    this.chunks = new Chunks(scene); this.tx = tx; this.surface = surface;
     for (const l of lootables) this.add(l);
     const glint = new T.OctahedronGeometry(0.14, 0);
     glint.scale(1, 1.5, 1);
@@ -613,7 +616,8 @@ export class LootLayer {
       const root = new T.Group();
       root.position.set(l.x, y, l.z); root.rotation.y = l.face; root.add(g);
       const merged = mergeStatic(root);
-      this.scene.add(merged);
+      merged.matrixAutoUpdate = false;
+      this.chunks.at(l.x, l.z, W, D).add(merged);
       return merged;
     };
     const c = place(closed), o = place(open);
@@ -634,21 +638,24 @@ export class LootLayer {
 
   setFocus(id: string | null) { this.focus = id; }
 
-  update(dt: number) {
+  update(dt: number, fx: number, fz: number, view: T.Frustum) {
     this.time += dt;
+    this.chunks.update(fx, fz, RENDER.viewDist, view);
+    let n = 0;
     this.order.forEach((id, i) => {
       const it = this.items.get(id)!;
+      if (Math.abs(it.loot.x - fx) > RENDER.viewDist || Math.abs(it.loot.z - fz) > RENDER.viewDist) return;
       const s = this.status.get(id);
-      const show = s !== 'empty';
-      // 위아래로 살짝 떠다니고 천천히 돈다. 비운 곳은 크기 0으로 감춘다.
+      if (s === 'empty') return;
+      // 위아래로 살짝 떠다니고 천천히 돈다. 비운 곳과 먼 곳은 뺀다.
       const bob = Math.sin(this.time * 2.4 + i) * 0.06;
       this.pos.set(it.loot.x, it.y + it.top + 0.55 + bob, it.loot.z);
       this.quat.setFromAxisAngle(T.Object3D.DEFAULT_UP, this.time * 1.2 + i);
-      const k = !show ? 0 : id === this.focus ? 1.35 : s === 'open' ? 0.7 : 1;
+      const k = id === this.focus ? 1.35 : s === 'open' ? 0.7 : 1;
       this.scale.set(k, k, k);
-      this.glints.setMatrixAt(i, this.matrix.compose(this.pos, this.quat, this.scale));
+      this.glints.setMatrixAt(n++, this.matrix.compose(this.pos, this.quat, this.scale));
     });
-    this.glints.count = this.order.length;
+    this.glints.count = n;
     this.glints.instanceMatrix.needsUpdate = true;
     const f = this.focus ? this.items.get(this.focus) : null;
     this.ring.visible = !!f;

@@ -117,7 +117,7 @@ test('바깥 문짝이 벽이나 어두운 속에 묻히지 않는다: 문 앞�
   const root = new T.Group(), walls = new T.Group(), doors = new T.Group();
   root.add(walls, doors);
   for (const s of world.solids.filter(s => art[s.kind])) { const g = new T.Group(); g.position.set(s.x, 0, s.z); walls.add(g); art[s.kind](g, s); }
-  const ext = new G.ExteriorDoors(doors, tx), list = [G.BUILDINGS.find(b => b.id === 'house'), ...HOMES];
+  const ext = new G.ExteriorDoors({ at: () => doors }, tx), list = [G.BUILDINGS.find(b => b.id === 'house'), ...HOMES];
   const first = b => {
     root.updateMatrixWorld(true);
     let o = new T.Raycaster(new T.Vector3(b.door.x + 0.1, 1.2, b.door.z + 2), new T.Vector3(0, 0, -1)).intersectObject(root, true)[0]?.object;

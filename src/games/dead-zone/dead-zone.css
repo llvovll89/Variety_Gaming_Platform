@@ -337,7 +337,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-death { --kit-dialog-width: 440px; }
 .dz-death h2 { margin: 0; color: #e0644a; font-size: 26px; letter-spacing: .02em; }
 .dz-death-cause { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-md); line-height: 1.6; }
-.dz-death-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 18px 0 0; }
+.dz-death-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 18px 0 0; }
 .dz-death-stats div { padding: 10px 12px; border: 1px solid rgba(228, 225, 214, .12); border-radius: 2px; background: rgba(0, 0, 0, .2); }
 .dz-death-stats dt { color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-xs); }
 .dz-death-stats dd { margin: 4px 0 0; font-size: var(--dz-fs-title); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -349,7 +349,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-pause-save button:disabled { opacity: .45; cursor: not-allowed; }
 /* 글자 크기와 할 일 안내는 나란히 둬 창이 길어지지 않게 한다(26단계). 배경 소리(33단계)는 그 아래 한 줄. */
 .dz-pause-look { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
-.dz-pause-look > .dz-quality:first-child, .dz-pause-look > .dz-quality:last-child { grid-column: 1 / -1; }
+.dz-pause-look > .dz-quality:first-child { grid-column: 1 / -1; }
 /* 13단계: 화면 품질 고르기(일시정지 창). 네 칸 한 줄, 손가락 크기(44px). */
 .dz-quality { margin: 14px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid rgba(228, 225, 214, .12); min-width: 0; }
 .dz-quality legend { float: left; width: 100%; margin: 0 0 8px; padding: 0; color: var(--dz-ink, #e4e1d6); font-size: var(--dz-fs-md); font-weight: 700; }
@@ -386,6 +386,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-perf-more { display: none; }
 }
 .dz-death .dz-dialog-actions { flex-wrap: wrap; }
+.dz-death .dz-dialog-actions button { justify-content: center; text-align: center; }
 .dz-confirm { --kit-dialog-width: 400px; }
 .dz-confirm p { margin: 10px 0 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-md); line-height: 1.6; }
 .dz-danger { border: 0; background: #b5452f; color: #f6ece6; }
@@ -404,6 +405,13 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-death .dz-dialog-actions button, .dz-confirm .dz-dialog-actions button { flex: 1 1 40%; min-height: 44px; padding: 0 10px; }
   .dz-death .dz-dialog-actions .dz-primary { flex-basis: 100%; order: -1; }
   .dz-pause-save button { flex: 1 1 100%; justify-content: center; }
+}
+/* 가로로 든 휴대폰: 기록을 한 줄로 펴 제목과 단추가 잘리지 않게(35단계). */
+@media (max-height: 520px) {
+  .dz-death { --kit-dialog-width: 600px; --kit-pad: 18px; }
+  .dz-death-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+  .dz-death-stats div { padding: 7px 10px; }
+  .dz-death .dz-dialog-actions { flex-wrap: nowrap; margin-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-feed li { animation-name: dz-toast-fade; } }
 

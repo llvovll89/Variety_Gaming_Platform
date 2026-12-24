@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CAMERA, FACILITY, INDOOR } from './config';
+import { CAMERA, FACILITY, INDOOR, RENDER } from './config';
 import { TOWN_HALF } from './regions';
 import type { Player } from './engine';
 import type { GunId } from './guns';
@@ -9,6 +9,7 @@ import { dressSurvivor, makeSurvivor, MUZZLE, SUPPRESSOR_LENGTH, poseSurvivor, t
 import { BED, type Solid, type World } from './world';
 import type { Roof } from './regionWorld';
 import { Chunks } from './art/chunks';
+import { sizeOf } from './elementSize';
 import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generator, picnic, pump, regionBuilding, REGION_BUILDING_KINDS, roofMesh, signpost, tank, tent, truck } from './art/regionArt';
 import { zombieLift, type Light } from './daynight';
 import { eyeGlow, murk } from './flashlight';
@@ -124,6 +125,8 @@ export class DeadZoneScene {
   private sight: { x: number; z: number; zoom: number } | null = null;
   /** 화면 흔들림의 세기(m)와 시계. */
   private shakeAmount = 0;
+  /** 고른 흔들림 세기(35단계, 0이면 흔들지 않는다). */
+  shakeScale = 1;
   private time = 0;
   /** cover: 밑에 들어서면 흐려지는 지붕(10단계 주유소 캐노피·진료 천막)의 반폭·반깊이. */
   private readonly occluders: { x: number; z: number; hw: number; hd: number; radius: number; top: number; materials: T.MeshStandardMaterial[]; opacity: number; cover?: { hw: number; hd: number } }[] = [];
@@ -187,6 +190,9 @@ export class DeadZoneScene {
   private readonly road: Wetness;
   private soaked = false;
   private bolt = 0;
+  /** 이번 프레임에 카메라가 보는 범위(35단계). 이 밖의 칸은 훑지 않는다. */
+  private readonly view3d = new T.Frustum();
+  private readonly viewProj = new T.Matrix4();
 
   constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[], options: { quality?: QualityChoice } = {}) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -225,6 +231,8 @@ export class DeadZoneScene {
 
     this.surface = surfaceAt(world.strips);
     this.addLamps(world);
+    // 움직이지 않는 뿌리는 자리를 다시 셈하지 않는다: 뿌리가 바뀌었다고 알리면 그 아래 수천 개가 매 프레임 다시 셈된다.
+    this.scene.matrixAutoUpdate = this.outdoor.matrixAutoUpdate = false;
     this.scene.add(this.outdoor);
     this.chunks = new Chunks(this.outdoor);
     // 땅은 동네(둘레 30m 여유까지)만 1m 격자, 바깥은 2m.
@@ -260,7 +268,7 @@ export class DeadZoneScene {
       } else rawAt(s).add(g);
     }
     // 칸 안에서 색만 다른 재질은 하나로 모은다(14단계: 구역 소품이 늘며 칸마다 재질 수만큼 늘던 그리기 호출을 줄인다).
-    for (const [chunk, g] of raw) chunk.add(mergeStatic(g, { tint: true }));
+    for (const [chunk, g] of raw) { const merged = mergeStatic(g, { tint: true }); merged.matrixAutoUpdate = false; chunk.add(merged); }
     for (const r of world.roofs ?? []) this.addRoof(r, tx);
     // 나무·바닥 자국도 칸마다 나눠 먼 칸·화면 밖 칸을 건너뛴다.
     const place = (x: number, z: number) => this.chunks.at(x, z);
@@ -285,7 +293,7 @@ export class DeadZoneScene {
     this.supply = new SupplyLayer(this.scene, this.surface);
     this.rain = new RainLayer(this.scene);
     this.loadCars(0);
-    this.entrances = new ExteriorDoors(this.outdoor, tx);
+    this.entrances = new ExteriorDoors(this.chunks, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
     void this.loadInterior().catch(() => undefined);
     for (let i = 0; i < 3; i++) { const l = new T.PointLight('#ffffff', 0, 8, 1.6); this.roomLights.push(l); this.rig.add(l); }
@@ -766,7 +774,7 @@ export class DeadZoneScene {
     return { x: px + Math.sin(dir) * mz.ahead, z: pz + Math.cos(dir) * mz.ahead };
   }
   /** 화면을 흔든다(맞았을 때 크게, 맞혔을 때 작게). */
-  shake(amount: number) { this.shakeAmount = Math.max(this.shakeAmount, amount); }
+  shake(amount: number) { this.shakeAmount = Math.max(this.shakeAmount, amount * this.shakeScale); }
 
   /** 화면 좌표(캔버스 기준 px)가 가리키는 바닥 지점. 하늘을 가리키면 null. */
   pick(px: number, py: number): { x: number; z: number } | null {
@@ -787,7 +795,7 @@ export class DeadZoneScene {
   }
 
   private resize() {
-    const canvas = this.renderer.domElement, w = canvas.clientWidth, h = canvas.clientHeight;
+    const { w, h } = sizeOf(this.renderer.domElement);
     if (!w || !h || (w === this.width && h === this.height)) return;
     this.width = w; this.height = h;
     this.renderer.setSize(w, h, false);
@@ -853,11 +861,13 @@ export class DeadZoneScene {
     const pitchWant = this.inside ? INDOOR.pitch : CAMERA.pitch;
     this.pitch += (pitchWant - this.pitch) * Math.min(1, dt * 3);
     const dist = CAMERA.distance * this.zoom * this.speedZoom, flat = Math.cos(this.pitch) * dist;
-    // 흔들림: 짧게 덜컥이다 빠르게 잦아든다(움직임 줄이기 설정이면 장면이 0으로 둔다).
+    // 흔들림: 짧게 덜컥이다 빠르게 잦아든다.
     const sk = this.shakeAmount, jx = sk ? Math.sin(this.time * 71) * sk : 0, jz = sk ? Math.cos(this.time * 53) * sk : 0;
     this.shakeAmount = Math.max(0, sk - dt * 1.6);
     this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(this.pitch) * dist, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
     this.camera.lookAt(this.focus.x + jx, 0.8, this.focus.z + jz);
+    this.camera.updateMatrixWorld();
+    this.view3d.setFromProjectionMatrix(this.viewProj.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
     // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
     this.sun.position.set(this.focus.x - 10, 30, this.focus.z + 17);
@@ -872,7 +882,7 @@ export class DeadZoneScene {
       }
     } else {
       this.fadeOccluders(player.x, player.z, dt);
-      this.chunks.update(this.focus.x, this.focus.z);
+      this.chunks.update(this.focus.x, this.focus.z, RENDER.viewDist, this.view3d);
       this.landmarks.update(dt, this.focus.x, this.focus.z, this.lampNow, this.time, this.camera);
       // 13단계 꾸밈: 품질 단계의 거리 안 칸만, 가로등은 밤에만.
       this.cover.update(this.focus.x, this.focus.z, this.profile.cover.radius);
@@ -892,7 +902,7 @@ export class DeadZoneScene {
     this.soaked = true;
     this.road.sky.value.copy(this.scene.background as T.Color).multiplyScalar(0.13 + 0.3 * (this.daylight?.dark ?? 0) + this.bolt * 0.4);
     this.entrances.update(dt);
-    this.loot.update(dt);
+    this.loot.update(dt, this.focus.x, this.focus.z, this.view3d);
     this.lying.update(dt);
     this.zombies.sync(zombies, dt, this.time, this.focus);
     this.fx.update(dt, this.surface);

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { BUILDINGS, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from '../interiors';
 import { windowStand } from '../shelterHome';
+import type { Chunks } from './chunks';
 import type { BuildingTextures } from './buildings';
 import { box, mat, PALETTE } from './kit';
 
@@ -167,11 +168,11 @@ export class ExteriorDoors {
   /** 습격 무리에 뜯긴 쉘터 창(24단계): 벽 그림의 판자 앞을 덮는 뚫린 모습. 뜯겼을 때만 보인다. */
   private readonly torn = new Map<string, T.Object3D>();
 
-  constructor(scene: T.Object3D, tx: BuildingTextures) {
-    const g = new T.Group();
-    scene.add(g);
+  /** chunks: 문이 선 칸의 묶음을 준다(먼 문과 화면 밖의 문은 훑지 않게, 35단계). */
+  constructor(chunks: Pick<Chunks, 'at'>, tx: BuildingTextures) {
     for (const b of BUILDINGS) {
       const d = b.doors.find(x => x.entrance)!, spec = exteriorSpec(b);
+      const g = chunks.at(b.door.x, b.door.z, spec.w, spec.w);
       const look = lookOf(b, d);
       // 바깥에서 보이는 덧붙임: 창고 쪽문의 사슬, 약국 정문의 자물쇠.
       const extra = d.kind === 'breakable' ? chainModel(spec.w, 1) : d.kind === 'locked' ? lockModel(spec.w, 1) : null;
