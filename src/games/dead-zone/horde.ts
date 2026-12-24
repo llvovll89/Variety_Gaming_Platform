@@ -13,7 +13,7 @@ import { NoiseBus } from './noise';
 import { hurtPlayer, swingHits, type Weapon } from './weapons';
 import type { World } from './world';
 import { seeded } from './world';
-import { girthOf, hitZombie, newZombie, updateZombie, walkerVariant, ZOMBIE_TYPES, type SavedKind, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
+import { girthOf, hitZombie, newZombie, setState, updateZombie, walkerVariant, ZOMBIE_TYPES, type SavedKind, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
 
 /**
  * 좀비 무리(3단계): 구역별 출현 지점, 수 제한, 좀비끼리·플레이어와 몸 부딪힘, 맞히기, 떨어뜨리기.
@@ -163,6 +163,8 @@ export type HordeEvent =
   | { type: 'structureHit'; z: Zombie; id: string; x: number; zz: number; hp: number; destroyed: boolean }
   /** 가시 바리케이드에 찔렸다, 깡통 경보 줄에 걸렸다(17단계). */
   | { type: 'pricked'; z: Zombie; damage: number; killed: boolean }
+  /** 불에 데었다(39단계). */
+  | { type: 'scorched'; z: Zombie; damage: number; killed: boolean }
   | { type: 'tripped'; z: Zombie; id: string; x: number; zz: number; destroyed: boolean }
   /** 플레이어가 탄 차를 할퀴었다(11단계). 차 내구도는 화면이 깎는다(damage는 좀비 공격력). */
   | { type: 'vehicleHit'; z: Zombie; damage: number }
@@ -761,6 +763,42 @@ export class Horde {
     out.push({ type: 'zombieHit', z, damage, killed });
     if (killed) this.onKill(z, out);
     return killed;
+  }
+
+  /**
+   * 터졌다(39단계): (x, z)에서 radius 안에 있고 벽에 가리지 않은 좀비를 모두 다치게 하고 밀어낸다. damageAtDist는 거리마다의 피해.
+   * 어디서 던졌는지는 알려 주지 않는다. 터진 자리를 살핀다. 맞힌 수를 돌려준다.
+   */
+  blast(x: number, z: number, radius: number, damageAtDist: (d: number) => number, knockback: number, stagger: number, level: Level, out: HordeEvent[]): number {
+    let n = 0;
+    for (const q of this.alive()) {
+      const d = Math.max(0, Math.hypot(q.x - x, q.z - z) - girthOf(q));
+      if (d > radius || !this.nav.seeLine(x, z, q.x, q.z)) continue;
+      const damage = Math.round(damageAtDist(d) * (q.boss ? LEVELS[level].boss : 1)), killed = hitZombie(q, damage, x, z, knockback, stagger);
+      if (q.unseen > 0.4) q.lastSeen = q.startled = { x, z };
+      n++;
+      out.push({ type: 'zombieHit', z: q, damage, killed });
+      if (killed) this.onKill(q, out);
+    }
+    return n;
+  }
+
+  /**
+   * 불에 덴다(39단계): 다치기만 하고 걸음은 끊기지 않는다(불 위에 묶어 두지 못한다). 지금 나를 못 보는 것은 던진 자리(from)로 달려온다
+   * (병 깨지는 소리를 듣고 불 한가운데를 살피며 서 있지 않게).
+   */
+  scorch(z: Zombie, damage: number, from: { x: number; z: number }, level: Level, out: HordeEvent[]) {
+    if (z.state === 'dead') return;
+    if (z.unseen > 0.4 && !z.lured && !z.boss?.leaving) {
+      z.lastSeen = { x: from.x, z: from.z }; z.unseen = 0.5;
+      if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') setState(z, 'chase');
+    }
+    let killed: boolean;
+    if (z.boss) killed = hitZombie(z, damage * LEVELS[level].boss, z.x, z.z, 0);
+    else if ((killed = z.health <= damage)) hitZombie(z, damage, z.x, z.z, 0);
+    else { z.health -= damage; z.flash = 0.18; }
+    out.push({ type: 'scorched', z, damage, killed });
+    if (killed) this.onKill(z, out);
   }
 
   /** 쓰러뜨렸다: 센다, 이따금 무언가를 떨어뜨린다. */

@@ -75,7 +75,7 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
                 <ItemIcon item={r.out.item} size={26} />
                 <div>
                   <h3>{info.name} <small>가방에 {countAll([bag], r.out.item)}개</small></h3>
-                  <p>{outText(r.out)}</p>
+                  <p>{outText(r.out)}{r.back && ` · ${itemInfo(r.back.item).name}은 돌려받는다`}</p>
                   <Cost cost={r.cost} sources={sources} n={n} />
                 </div>
                 <div className="dz-craft-act">

@@ -1,4 +1,5 @@
 import type { GunId, OpticId, PartId } from './guns';
+import type { ThrowId } from './throwables';
 import type { WeaponId } from './weapons';
 
 /**
@@ -58,6 +59,8 @@ export interface ItemInfo {
   ammoFor?: GunId;
   /** 총에 다는 부착물(조준경 21단계, 그 밖 30단계. guns.ts의 PARTS). 단 총의 상태(Wear)에 적혀 총과 함께 다닌다. */
   part?: PartId;
+  /** 던지는 것(39단계, throwables.ts). G나 던지기 칸으로 겨누고 던진다. */
+  throw?: ThrowId;
   /**
    * 연료(10단계, 리터). 11단계부터 차에 붓는다(vehicles.ts의 pourCans). 가방에서 바로 쓰지 않으므로 쓰는 동작(use)은 없다.
    */
@@ -161,6 +164,10 @@ export const ITEMS = {
   seeds: { name: '씨앗', category: 'material', rarity: 'uncommon', stack: 5, desc: '봉투에 든 채소 씨앗. 쉘터 마당의 텃밭에 심으면 사흘 뒤 거둔다. 거둔 뒤에는 씨를 받아 저절로 다시 자란다.' },
   veggies: { name: '채소', category: 'food', rarity: 'common', stack: 5, desc: '쉘터 텃밭에서 거둔 무와 푸성귀. 흙만 털면 그 자리에서 먹을 수 있다.', use: { hunger: 22, thirst: 4, time: 1.2, verb: '먹는' } },
   pantryKey: { name: '급식 창고 열쇠', category: 'special', rarity: 'rare', stack: 1, desc: '"급식 창고"라고 적힌 나무 꼬리표가 달린 열쇠. 북쪽 초등학교 것이다.', keep: true },
+  // 39단계: 던지는 것.
+  grenade: { name: '수류탄', category: 'weapon', rarity: 'rare', stack: 3, desc: '안전핀이 그대로인 군용 수류탄. 땅에 닿고 1초 뒤 터진다. 가까우면 나도 다친다.', throw: 'grenade' },
+  molotov: { name: '화염병', category: 'weapon', rarity: 'uncommon', stack: 3, desc: '휘발유를 채우고 천으로 막은 병. 깨진 자리가 8초 동안 불탄다. 길목에 던지면 무리가 지나며 탄다.', throw: 'molotov' },
+  alarm: { name: '유인 알람', category: 'weapon', rarity: 'uncommon', stack: 3, desc: '건전지를 물린 알람시계. 떨어진 자리에서 9초 동안 울려, 나를 쫓던 감염자도 그쪽으로 달려간다.', throw: 'alarm' },
 } satisfies Record<string, ItemInfo>;
 
 export type ItemId = keyof typeof ITEMS;

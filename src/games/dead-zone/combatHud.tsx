@@ -84,7 +84,7 @@ export function KillFeed({ kills, onEnd }: { kills: readonly Kill[]; onEnd: (id:
       {kills.map(k => (
         <li key={k.id} onAnimationEnd={() => onEnd(k.id)}>
           <span className="dz-sr">{k.by === 'car' ? '차' : k.by === 'spike' ? '가시' : k.by === 'fists' ? '맨주먹' : itemInfo(k.by).name}, 쓰러뜨림: </span>
-          {k.by === 'car' ? <CarIcon size={20} weight="fill" aria-hidden="true" /> : k.by === 'spike' ? <ShieldIcon size={18} weight="fill" aria-hidden="true" /> : <WeaponIcon item={k.by} size={24} />}
+          {k.by === 'car' ? <CarIcon size={20} weight="fill" aria-hidden="true" /> : k.by === 'spike' ? <ShieldIcon size={18} weight="fill" aria-hidden="true" /> : k.by !== 'fists' && itemInfo(k.by).throw ? <ItemIcon item={k.by} size={18} /> : <WeaponIcon item={k.by} size={24} />}
           <b>{k.name}</b><SkullIcon size={14} weight="fill" aria-hidden="true" />
         </li>
       ))}

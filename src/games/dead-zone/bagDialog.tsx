@@ -234,9 +234,10 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
                 ))}
               </div>
             )}
-            <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip || info.torch || (info.part && !partBlock)) ? '' : undefined}>
+            <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip || info.torch || info.throw || (info.part && !partBlock)) ? '' : undefined}>
               {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
                 : info.use ? (check?.ok ? `지금 쓸 수 있다. ${treatMoveMul(item) < 1 ? '느리게 걸으면서' : '걸으면서'} 쓸 수 있고, 달리거나 맞으면 그만둔다.` : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
+                : info.throw ? (coarse ? '던지기 칸을 누르고 버튼을 끌어 던진다.' : 'G를 눌러 겨누고 클릭으로 던진다.')
                 : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
                 : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
                 : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`

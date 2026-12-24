@@ -48,19 +48,21 @@
 .dz-app[data-hud='touch'] .dz-act.dz-alt { width: 62px; height: 62px; }
 
 /* ── 맨 아래 한 줄: 가방, 퀵슬롯, 치료. */
-.dz-app[data-hud='touch'] .dz-hotbar { left: calc(50% - 142px); bottom: var(--dz-dock); z-index: 1; transform: none; display: flex; align-items: flex-end; gap: 6px; }
-/* 줄은 다섯 칸(가방·퀵슬롯 셋·치료) 폭으로 왼쪽을 붙박아, 칸이 비거나 차도 다른 칸이 움직이지 않는다. 빈 칸은 옅은 자리만 남긴다. */
+.dz-app[data-hud='touch'] .dz-hotbar { left: calc(50% - 171px); bottom: var(--dz-dock); z-index: 1; transform: none; display: flex; align-items: flex-end; gap: 6px; }
+/* 줄은 여섯 칸(가방·퀵슬롯 셋·치료·던지기) 폭으로 왼쪽을 붙박아, 칸이 비거나 차도 다른 칸이 움직이지 않는다. 빈 칸은 옅은 자리만 남긴다. */
 .dz-app[data-hud='touch'] .dz-qslot, .dz-qgap { width: 52px; height: 52px; border-radius: 3px; }
 .dz-qgap { border: 1px dashed rgba(228, 225, 214, .16); }
 .dz-app[data-hud='touch'] .dz-hotbar .dz-bagbtn { align-content: center; gap: 1px; border-color: rgba(228, 225, 214, .3); color: var(--dz-ink); }
 .dz-app[data-hud='touch'] .dz-hotbar .dz-bagbtn small { position: static; padding: 0; background: none; line-height: 1.1; }
 
 /* ── 안내 띠와 감시탑 판: 손 버튼의 왼쪽. */
-.dz-app[data-hud='touch'] :is(.dz-prompt, .dz-watch) {
+.dz-app[data-hud='touch'] :is(.dz-prompt, .dz-watch, .dz-toss-tip) {
   top: auto; bottom: calc(var(--dz-lift) + var(--dz-pad) + 22px); left: var(--dz-l); right: calc(var(--dz-r) + 88px);
   width: fit-content; max-width: none; margin: 0 0 0 auto; transform: none; white-space: normal; flex-wrap: wrap; row-gap: 2px;
 }
 .dz-app[data-hud='touch']:has(.dz-acts .dz-alt) .dz-prompt { right: calc(var(--dz-r) + 158px); }
+/* 던지려고 겨누는 동안은 그 안내가 이 자리를 쓴다(39단계). */
+.dz-app[data-hud='touch']:has(.dz-toss-tip) .dz-prompt { visibility: hidden; }
 .dz-app[data-hud='touch'] .dz-watch { flex-wrap: nowrap; padding: 7px 10px; }
 
 /* ── 건설 띠: 버튼 바로 위. */
@@ -74,7 +76,7 @@
   .dz-stick-zone { height: 66%; }
   .dz-touch > .dz-nearlist { width: 148px; }
   .dz-acts, .dz-touch > .dz-nearlist { right: calc(var(--dz-r) + 164px); bottom: calc(var(--dz-lift) + 90px); }
-  .dz-app[data-hud='touch'] :is(.dz-prompt, .dz-watch), .dz-app[data-hud='touch']:has(.dz-acts .dz-alt) .dz-prompt {
+  .dz-app[data-hud='touch'] :is(.dz-prompt, .dz-watch, .dz-toss-tip), .dz-app[data-hud='touch']:has(.dz-acts .dz-alt) .dz-prompt {
     top: calc(max(10px, env(safe-area-inset-top)) + 66px); bottom: auto; left: calc(var(--dz-l) + 184px); right: calc(var(--dz-r) + 172px); margin: 0 auto;
   }
   .dz-app[data-hud='touch'] .dz-buildbar { left: calc(var(--dz-l) + 150px); right: calc(var(--dz-r) + 188px); bottom: 8px; }
@@ -92,7 +94,7 @@
   .dz-app[data-hud='touch'] .dz-pad > .dz-reload { right: 82px; bottom: 82px; width: 52px; height: 52px; }
   .dz-app[data-hud='touch'] .dz-pad > .dz-reload[data-at='sight'] { right: 20px; bottom: 104px; }
 }
-/* 폭 720 아래 가로 휴대폰: 칸이 다섯이어도 달리기 버튼과 닿지 않게. */
+/* 폭 720 아래 가로 휴대폰: 칸이 여섯이어도 달리기 버튼과 닿지 않게. */
 @media (max-height: 520px) and (max-width: 720px) {
   .dz-app[data-hud='touch'] .dz-hotbar { gap: 4px; }
   .dz-app[data-hud='touch'] .dz-qslot, .dz-qgap { width: 46px; height: 46px; }
@@ -109,6 +111,8 @@
 }
 /* 폭 345 아래(가장 좁은 휴대폰) */
 @media (max-width: 345px) {
+  .dz-app[data-hud='touch'] .dz-hotbar { left: calc(50% - 148px); gap: 4px; }
+  .dz-app[data-hud='touch'] .dz-qslot, .dz-qgap { width: 46px; height: 46px; }
   .dz-app[data-hud='touch'] { --dz-l: max(8px, env(safe-area-inset-left)); --dz-r: max(8px, env(safe-area-inset-right)); }
   .dz-stick-home { width: 112px; height: 112px; }
   .dz-app[data-hud='touch'] :is(.dz-status, .dz-goal, .dz-toast, .dz-feed li) { max-width: 142px; }

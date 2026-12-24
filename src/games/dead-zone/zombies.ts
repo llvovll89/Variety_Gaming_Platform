@@ -1,6 +1,6 @@
 import type { BossState } from './boss';
 import { torchSightMul } from './flashlight';
-import { ALARM, BUILD, NIGHT } from './config';
+import { ALARM, BUILD, NIGHT, LURE } from './config';
 import { closestOnHull, crossesSolid, resolveSolids, touching, turnToward, type Body, type Hull, type SolidGrid } from './engine';
 import type { March } from './herd';
 import type { TableId } from './loot';
@@ -195,6 +195,10 @@ export interface Zombie extends Body {
   /** 비명 감염자: 다시 비명을 지를 수 있을 때까지 남은 시간, 지금 지르는 비명의 남은 시간(없으면 0). */
   screamCool?: number;
   screaming?: number;
+  /** 유인 알람(39단계)에 홀린 남은 시간. 그동안은 가까이 있는 플레이어만 본다. */
+  lured?: number;
+  /** 어디서 온지 모르는 폭발에 비틀거리는 중이면 터진 자리(39단계). 정신을 차리면 나 대신 그곳을 살핀다. */
+  startled?: Point | null;
   /** 우두머리(36단계): 누구이고 지금 쓰는 기술. 보통 좀비는 없다. */
   boss?: BossState;
 }
@@ -253,7 +257,7 @@ export function newZombie(id: number, kind: ZombieKind, x: number, z: number, ho
   };
 }
 
-function setState(z: Zombie, s: ZombieState) {
+export function setState(z: Zombie, s: ZombieState) {
   z.state = s; z.t = 0; z.path = []; z.repath = 0;
 }
 
@@ -350,7 +354,7 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   z.senseT -= dt;
   if (z.senseT <= 0) {
     z.senseT = 0.15 + env.rand() * 0.1;
-    if (!p.dead && !p.hidden && canSee(z, p.x, p.z, env.nav, sightMul)) {
+    if (!p.dead && !p.hidden && !(z.lured && dist > LURE.keep) && canSee(z, p.x, p.z, env.nav, sightMul)) {
       z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
       if (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate') { setState(z, 'chase'); out.push({ type: 'spotted', z }); }
     }
@@ -359,7 +363,23 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
   // ── 듣기: 쫓는 중이 아니면 가장 큰 소리 쪽을 살피러 간다. 쫓다 놓쳤을 때는 소리로 뒤를 잡는다.
   const hearing = type.hearing * nightMul(night, NIGHT.hearingMul) * (env.hearing ?? 1);
   const heard = !p.dead ? env.noise.loudestFor(z.x, z.z, hearing) : null;
-  if (heard) {
+  if (z.lured) z.lured = Math.max(0, z.lured - dt);
+  if (heard?.kind === 'lure' && dist > LURE.keep && (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate' || z.state === 'chase')) {
+    // 유인 알람(39단계): 쫓던 것도 놓고 달려가, 닿으면 둘레에 서서 들여다본다.
+    const away = Math.hypot(heard.x - z.x, heard.z - z.z);
+    if (!z.lured && z.state !== 'chase') out.push({ type: 'heard', z });
+    z.lured = LURE.hold;
+    z.unseen = Math.max(z.unseen, 0.5);
+    if (away < LURE.crowd) {
+      if (z.state !== 'idle') setState(z, 'idle');
+      z.wait = z.t + 1;
+      z.facing = Math.atan2(heard.x - z.x, heard.z - z.z);
+    } else {
+      if (z.state !== 'chase') setState(z, 'chase');
+      z.unseen = 0.5;
+      z.lastSeen = { x: heard.x, z: heard.z };
+    }
+  } else if (heard) {
     // 큰 소리(8단계: 총소리)를 가까이서 들으면 살피러 걷지 않고 소리 난 곳으로 달려온다(쫓기, 아직 못 본 채).
     const alarmed = heard.strength >= ALARM.strength && Math.hypot(heard.x - z.x, heard.z - z.z) <= heard.radius * hearing * ALARM.near;
     if (alarmed && (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate')) {
@@ -457,6 +477,11 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
     }
     case 'stagger':
       if (z.t >= type.stagger) {
+        if (z.startled && z.unseen > 0.4) {
+          setState(z, 'investigate');
+          z.goal = z.lastSeen = z.startled; z.startled = null;
+          break;
+        }
         // 맞으면 때린 쪽을 안다(뒤에서 맞아도 돌아서 쫓는다).
         setState(z, 'chase');
         z.lastSeen = { x: p.x, z: p.z }; z.unseen = 0;
@@ -535,6 +560,7 @@ export function hitZombie(z: Zombie, damage: number, fromX: number, fromZ: numbe
   const type = ZOMBIE_TYPES[z.kind], boss = z.boss;
   z.health = Math.max(0, z.health - damage * (boss ? boss.weak : 1));
   z.flash = 0.18;
+  z.startled = null;
   const dx = z.x - fromX, dz = z.z - fromZ, d = Math.hypot(dx, dz) || 1;
   z.hitDir = Math.atan2(dx, dz);
   if (boss && z.health > 0) {

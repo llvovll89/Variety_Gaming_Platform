@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CAMERA, FACILITY, INDOOR, RENDER } from './config';
 import { TOWN_HALF } from './regions';
+import type { Throws } from './throwables';
 import type { Player } from './engine';
 import type { GunId } from './guns';
 import type { ShotTrace } from './horde';
@@ -35,6 +36,7 @@ import { FxLayer } from './art/fx';
 import { StructureLayer } from './art/structures';
 import { RainLayer } from './art/weather';
 import { SupplyLayer } from './art/supplyArt';
+import { ThrowLayer, type ThrowAim } from './art/throwArt';
 import { RescueLayer, type RescueView } from './art/rescueArt';
 import { TelegraphLayer } from './art/telegraph';
 import type { Telegraph } from './boss';
@@ -187,6 +189,8 @@ export class DeadZoneScene {
   /** 29단계: 보급품 투하의 그림. */
   private readonly supply: SupplyLayer;
   private readonly rescue: RescueLayer;
+  /** 39단계: 던지는 것·불·폭발. */
+  private readonly thrown: ThrowLayer;
   /** 구조 헬기에 탔다(37단계): 생존자를 그리지 않는다. */
   private aboard = false;
   private readonly telegraph: TelegraphLayer;
@@ -299,6 +303,7 @@ export class DeadZoneScene {
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.supply = new SupplyLayer(this.scene, this.surface);
     this.rescue = new RescueLayer(this.scene, this.surface);
+    this.thrown = new ThrowLayer(this.scene, this.surface);
     this.telegraph = new TelegraphLayer(this.scene, this.surface);
     this.rain = new RainLayer(this.scene);
     this.loadCars(0);
@@ -310,7 +315,8 @@ export class DeadZoneScene {
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
     this.torch = new TorchLight(this.survivor.body);
-    this.rig.add(this.fx.flashLight, this.torch.beam);
+    this.rig.add(this.fx.flashLight, this.torch.beam, this.thrown.light);
+    this.thrown.hold(this.survivor.fore[0]);
     this.rig.adopt(this.outdoor);
     this.reticle = this.makeReticle();
     this.scene.add(this.reticle);
@@ -684,7 +690,7 @@ export class DeadZoneScene {
    * 새 탐험·이어하기: 떨어진 것·핏자국·효과를 치운다. 카메라는 다음 프레임에 플레이어 자리로 바로
    * 옮긴다(이어할 때 먼 곳에서 미끄러져 오지 않게).
    */
-  resetRun() { this.setInterior(null); this.lying.clear(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.soaked = false; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
+  resetRun() { this.setInterior(null); this.thrown.clear(); this.lying.clear(); this.fx.clear(); this.zombies.clear(); this.structures.clear(); this.cars?.clear(); this.shakeAmount = 0; this.soaked = false; this.placed = false; this.sight = null; this.zoom = this.zoomTarget = this.speedZoom = 1; }
 
   /** 차 목록(11단계). 판이 바뀔 때(새 탐험·이어하기) 새 목록을 준다. */
   setVehicles(list: readonly Vehicle[]) { this.carList = list; }
@@ -744,6 +750,19 @@ export class DeadZoneScene {
     this.fx.blood(x, y, z, dir, heavy ? 16 : 9);
     this.fx.impact(x - Math.sin(dir) * 0.25, y, z - Math.cos(dir) * 0.25);
   }
+  /** 던지는 것(39단계): 날아가는 것과 불, 겨누는 자리(null이면 감춘다), 손에 든 것. */
+  setThrows(t: Throws) { this.thrown.track = t; }
+  setThrowAim(a: ThrowAim | null) { this.thrown.setAim(a); }
+  clearThrows() { this.thrown.clear(); }
+  /** 터졌다: 번쩍임, 연기, 튀는 흙과 불티. */
+  explodeFx(x: number, z: number) {
+    const y = this.surface(x, z) + 0.2;
+    this.thrown.explode(x, y, z);
+    this.fx.splinters(x, y, z, null, 22);
+    for (let i = 0; i < 5; i++) this.fx.ricochet(x, y + 0.3, z, (i / 5) * Math.PI * 2, 4);
+  }
+  /** 병이 깨졌다. */
+  shatterFx(x: number, z: number) { this.fx.ricochet(x, this.surface(x, z) + 0.15, z, 0, 5); }
   /** 우두머리의 예고(36단계): 곧 덮칠 자리를 바닥에 붉게 그린다. */
   setTelegraph(t: Telegraph | null) { this.telegraph.update(this.inside ? null : t); }
   /** 우두머리가 땅을 내려찍었다: 둘레로 흙과 부스러기가 튄다. */
@@ -924,6 +943,7 @@ export class DeadZoneScene {
     this.lying.update(dt);
     this.zombies.sync(zombies, dt, this.time, this.focus);
     this.fx.update(dt, this.surface);
+    this.thrown.update(dt, this.time, this.focus.x, this.focus.z, zombies);
     this.structures.update(dt, player.x, player.z, this.camera, building);
     this.cars?.sync(this.carList, this.driving, dt, this.time, this.daylight?.dark ?? 0, this.focus.x, this.focus.z);
     this.reticle.visible = !!aim;
@@ -948,7 +968,7 @@ export class DeadZoneScene {
     this.lying.dispose();
     this.structures.dispose();
     this.supply.dispose();
-    this.rescue.dispose();
+    this.rescue.dispose(); this.thrown.dispose();
     this.telegraph.dispose();
     this.cars?.dispose();
     const textures = new Set<T.Texture>();
