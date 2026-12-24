@@ -217,18 +217,10 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-toast span { color: var(--dz-accent); font-size: var(--dz-fs-xs); }
 @keyframes dz-toast { 0% { opacity: 0; transform: translate(-50%, -8px); } 10%, 82% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 
-/* ── 휴대폰 조작 */
-.dz-touch { position: absolute; inset: auto 0 0 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 max(22px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); pointer-events: none; }
-.dz-stick { position: relative; width: 132px; height: 132px; border: 1px solid rgba(228, 225, 214, .28); border-radius: 50%; background: rgba(17, 19, 17, .35); pointer-events: auto; touch-action: none; }
-.dz-stick span { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(228, 225, 214, .55); }
-.dz-touch-right { display: grid; justify-items: end; gap: 12px; }
-/* 공격이 가장 크고 엄지 바로 밑, 달리기는 그 왼쪽 위. */
-.dz-touch-row { display: flex; align-items: flex-end; gap: 12px; }
 .dz-attack { display: grid; place-items: center; gap: 2px; width: 104px; height: 104px; border: 2px solid rgba(194, 84, 61, .85); border-radius: 50%; background: rgba(60, 22, 16, .72); color: #f1ddd6 !important; font-size: var(--dz-fs-xs) !important; font-weight: 700; pointer-events: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .dz-attack:active { background: var(--dz-danger); transform: scale(.96); }
 .dz-attack[data-tired] { border-color: rgba(217, 164, 65, .55); background: rgba(30, 28, 22, .62); color: #b5ad98 !important; }
 .dz-attack[data-tired]:active { background: rgba(30, 28, 22, .62); transform: none; }
-.dz-touch-row .dz-run { width: 72px; height: 72px; margin-bottom: 40px; }
 .dz-act { display: grid; place-items: center; gap: 2px; width: 84px; height: 84px; border: 0; border-radius: 50%; background: var(--dz-accent); color: #1b1a14 !important; font-size: var(--dz-fs-xs) !important; font-weight: 700; pointer-events: auto; }
 .dz-run { display: grid; place-items: center; gap: 2px; width: 84px; height: 84px; border: 1px solid var(--dz-line); border-radius: 50%; background: var(--dz-panel); font-size: var(--dz-fs-xs) !important; font-weight: 700; pointer-events: auto; }
 .dz-run[aria-pressed='true'] { background: var(--dz-accent); color: #1b1a14; border-color: transparent; }
@@ -372,15 +364,15 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-quality p { margin: 8px 0 0; color: var(--dz-muted, #a19e92); font-size: var(--dz-fs-xs); line-height: 1.55; }
 /*
  * 가로 휴대폰(13단계): 일시정지 창이 화면보다 길어 화면 품질이 아래로 밀렸다. 두 칸으로 나눠 왼쪽에 버튼·저장,
- * 오른쪽 위에 화면 품질, 그 아래 소리 설정을 둔다. 오른쪽 품질은 왼쪽 세 줄(제목·요약·버튼)에 걸치고, 소리 설정은
- * 저장 줄과 남는 줄에 걸쳐 왼쪽 줄 높이를 늘리지 않는다. PC·세로 화면은 그대로다.
+ * 오른쪽 위에 화면 품질·배경 소리, 그 아래 소리 설정을 둔다. 오른쪽은 왼쪽 네 줄과 남는 줄(1fr)에 걸쳐, 남는 높이를
+ * 그 줄이 받고 왼쪽 버튼 사이는 벌어지지 않는다. PC·세로 화면은 그대로다.
  */
 @media (max-height: 520px) and (min-width: 641px) {
-  .dz-pause.kit-dialog[open] { --kit-dialog-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 24px; align-items: start; padding: 18px 22px; }
+  .dz-pause.kit-dialog[open] { --kit-dialog-width: 760px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr auto; column-gap: 24px; align-items: start; padding: 18px 22px; }
   .dz-pause > * { grid-column: 1; }
-  .dz-pause > .dz-pause-look { grid-column: 2; grid-row: 1 / 4; }
+  .dz-pause > .dz-pause-look { grid-column: 2; grid-row: 1 / 6; }
   .dz-pause-look > .dz-quality:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-  .dz-pause > .kit-section { grid-column: 2; grid-row: 4 / 6; }
+  .dz-pause > .kit-section { grid-column: 2; grid-row: 6; }
 }
 /* 13단계: 성능 표시(?perf, 개발·측정용). 생존 상태 아래 작은 판. 누르기를 막지 않는다. */
 .dz-perf { justify-self: start; max-width: min(380px, 100%); margin: 0; padding: 6px 8px; border-radius: 2px; background: rgba(14, 15, 12, .74); color: #dcd9cb; font: 600 11px/1.5 inherit; font-family: inherit; font-variant-numeric: tabular-nums; white-space: pre-wrap; pointer-events: none; }
@@ -500,17 +492,14 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-buildbar li { flex: 0 0 76px; }
   .dz-buildbar li button { min-height: 76px; padding: 6px 2px 5px; }
   .dz-build-desc { display: none; }
-  /* 감시탑 패널: 조이스틱 위 왼쪽에. 오른쪽의 손 버튼(내려가기)을 가리지 않는다. */
-  .dz-watch { top: auto; left: 8px; transform: none; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 168px); max-width: calc(100% - 132px); padding: 7px 10px; }
-  .dz-touch[data-build] .dz-run { width: 64px; height: 64px; }
   .dz-prompt-alt { display: none; }
   .dz-storage-body { grid-template-columns: 1fr; gap: 10px; }
   .dz-storage .dz-slots[data-side='bag'], .dz-storage .dz-slots[data-side='store'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dz-storage .dz-slot { min-height: 56px; padding: 6px 2px; font-size: var(--dz-fs-xs); }
 }
-/* 가로로 든 휴대폰: 건설 띠를 조이스틱과 오른쪽 버튼 사이에 두고 옆으로 민다(양 끝 칸이 버튼에 가리지 않게). */
+/* 가로로 든 휴대폰: 건설 띠를 낮게 두고 옆으로 민다(자리는 touch.css). */
 @media (max-height: 520px) and (min-width: 641px) and (pointer: coarse) {
-  .dz-buildbar { left: 166px; right: 304px; bottom: 6px; width: auto; transform: none; padding: 6px 6px 4px; }
+  .dz-buildbar { padding: 6px 6px 4px; }
   .dz-build-stage small { display: none; }
   .dz-buildbar header { gap: 2px 10px; margin-bottom: 4px; }
   .dz-buildbar ul { display: flex; overflow-x: auto; scrollbar-width: none; }
@@ -598,31 +587,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
  * 각진 칸(2px), 얇은 선, 든 무기만 앰버. 탄이 적으면 앰버, 비면 녹슨 빨강.
  */
 .dz-hotbar { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
-/*
- * 휴대폰: 조이스틱 바로 위 왼쪽 가장자리에 세로로(1이 위). 생존자는 바라보는 쪽에 따라 화면 가운데 둘레(360폭에서 x 100~280)를
- * 오가므로 가장자리 줄은 가리지 않는다. 오른쪽은 총을 들면 재장전·상호작용 버튼이 높이 쌓여 자리가 없다.
- */
-.dz-hotbar[data-coarse] { left: max(22px, env(safe-area-inset-left)); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 132px + 12px); transform: none; }
-.dz-hotbar[data-coarse] .dz-quick { flex-direction: column; }
-/*
- * 휴대폰 안내 띠: 생존자 발밑, 달리기·재장전 버튼 바로 위. 왼쪽 퀵슬롯 줄과 오른쪽 상호작용 버튼 사이 띠의 가운데에 두고,
- * 길면 줄을 바꾼다(9단계에 퀵슬롯 위에 붙였던 것을 퀵슬롯이 세로 줄로 가며 옮겼다).
- */
-.dz-prompt[data-coarse] {
-  top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 196px);
-  left: calc(max(22px, env(safe-area-inset-left)) + 64px); right: calc(max(22px, env(safe-area-inset-right)) + 94px);
-  width: fit-content; max-width: none; margin: 0 auto; transform: none; white-space: normal; flex-wrap: wrap; row-gap: 2px;
-}
-/*
- * 낮은 화면(휴대폰 가로): 세로 줄이 들어가지 않으니 퀵슬롯은 아래 가운데, 조이스틱과 오른쪽 버튼 사이에 가로로 둔다.
- * 생존자가 화면 높이의 가운데를 넓게 차지하므로 안내 띠는 위 가운데(계기판과 미니맵 사이)로, 업적 알림은 그 아래로.
- */
-@media (max-height: 520px) {
-  .dz-hotbar[data-coarse] { left: 50%; right: auto; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
-  .dz-hotbar[data-coarse] .dz-quick { flex-direction: row; }
-  .dz-prompt[data-coarse] { left: 50%; right: auto; top: max(14px, env(safe-area-inset-top)); bottom: auto; transform: translateX(-50%); white-space: nowrap; }
-  .dz-toast { top: calc(max(14px, env(safe-area-inset-top)) + 50px); }
-}
 .dz-quick { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .dz-qslot { position: relative; display: grid; place-items: center; width: 58px; height: 58px; padding: 0; border: 1px solid rgba(228, 225, 214, .22); border-radius: 2px; background: rgba(17, 17, 13, .8); color: #c9c3b0; pointer-events: auto; touch-action: manipulation; }
 .dz-qslot:hover { border-color: rgba(228, 225, 214, .4); }
@@ -682,8 +646,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-attack[data-gun='low'] .dz-fire-ammo b { color: var(--dz-accent); }
 .dz-attack[data-gun='empty'] .dz-fire-ammo b { color: #e98a72; }
 .dz-aim-knob { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid var(--dz-accent); border-radius: 50%; background: rgba(217, 164, 65, .25); pointer-events: none; }
-.dz-run-col { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 40px; }
-.dz-run-col .dz-run { width: 72px; height: 72px; margin-bottom: 0; }
 .dz-reload { position: relative; display: grid; place-items: center; gap: 1px; width: 62px; height: 62px; padding: 0; border: 1px solid rgba(228, 225, 214, .4); border-radius: 50%; background: var(--dz-panel); font-size: var(--dz-fs-xs) !important; font-weight: 700; pointer-events: auto; touch-action: manipulation; overflow: hidden; }
 .dz-reload[data-state='low'] { border-color: var(--dz-accent); color: #f0d39a; }
 .dz-reload[data-state='empty'] { border: 2px solid var(--dz-danger); color: #f2b9a8; }
@@ -692,8 +654,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 
 @media (max-width: 640px) {
   .dz-qslot { width: 54px; height: 54px; }
-  /* 감시탑 패널은 안내 띠 위, 왼쪽 퀵슬롯 줄 오른쪽에. */
-  .dz-watch { left: calc(max(22px, env(safe-area-inset-left)) + 64px); max-width: calc(100% - 64px - 22px - 8px); bottom: calc(max(26px, env(safe-area-inset-bottom)) + 280px); }
   /*
    * 업적 알림: 위 가운데에 두면 생존 계기판과 겹친다. 오른쪽 위 버튼 줄·미니맵·시계·저장 표시 아래 오른쪽에 붙이고,
    * 좁으면 줄을 바꾼다. 왼쪽의 알림 목록은 계기판 폭 안에서 줄을 바꿔, 둘이 나란히 떠도 겹치지 않는다.
@@ -705,8 +665,6 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   }
   .dz-toast span { font-size: var(--dz-fs-xs); }
   .dz-feed li { max-width: 176px; }
-  /* 습격 경고도 왼쪽 퀵슬롯 줄을 비켜 그 오른쪽 띠 가운데에. */
-  .dz-alert { left: calc(50% + 38px); width: calc(100% - 40px - 76px); }
 }
 /*
  * 휴대폰 소식 줄(10단계): 한 줄은 두 줄까지만 보이고 넘치면 자른다. 몇 줄을 두는지는 화면이 정한다(DeadZoneApp의
@@ -716,24 +674,8 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   .dz-feed li { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 }
 @media (max-height: 520px) and (min-width: 641px) { .dz-feed li { max-width: 320px; } }
-/*
- * 가로 휴대폰(10단계): 오른쪽 버튼을 위로 쌓으면 상호작용 버튼이 미니맵·시계를, 재장전이 처치 수를 덮었다. 상호작용 버튼은
- * 달리기 왼쪽 아래에 두고(수리까지 둘이면 위아래로), 재장전은 달리기 바로 위로 내린다. 퀵슬롯은 조이스틱 바로 오른쪽에 붙여
- * 좁은 가로 화면(667폭)에서도 상호작용 버튼과 닿지 않게 한다.
- */
-@media (max-height: 520px) {
-  .dz-touch-right { display: flex; align-items: flex-end; gap: 12px; }
-  .dz-touch-right > .dz-touch-row:not(:last-child) { flex-direction: column; align-items: flex-end; }
-  .dz-run-col { margin-bottom: 0; }
-  .dz-hotbar[data-coarse] { left: calc(max(22px, env(safe-area-inset-left)) + 132px + 16px); transform: none; }
-}
 @keyframes dz-toast-side { 0% { opacity: 0; transform: translateY(-6px); } 10%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) { .dz-toast { animation-name: dz-toast-fade; } }
-@media (max-width: 640px) and (max-height: 520px) {
-  /* 낮고 좁은 화면에서는 퀵슬롯이 아래 가운데에 있으니 습격 경고·감시탑 패널은 원래 자리로. */
-  .dz-alert { left: 50%; width: calc(100% - 40px); }
-  .dz-watch { left: 8px; max-width: calc(100% - 132px); }
-}
 @media (prefers-reduced-motion: reduce) { .dz-qslot[data-flash] { animation: none; } .dz-ammo-note { animation: none !important; } }
 
 /* ── 11단계: 차. 탄 동안의 계기판(아래 가운데, 휴대폰은 운전 버튼 위), 휴대폰 운전 버튼, 차량 메뉴(트렁크·상태와 수리·주유). */
@@ -900,10 +842,8 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-car-repairs li[data-done] { border-left-color: var(--dz-stamina); }
 .dz-car-repairs em { display: block; color: #f0d39a; font-style: normal; }
 /* 가방을 보는 동안 휴대폰의 공격·상호작용 버튼은 감춘다(조이스틱만 남는다). */
-.dz-app[data-bag] .dz-touch-right { visibility: hidden; }
+.dz-app[data-bag] :is(.dz-pad, .dz-acts, .dz-touch > .dz-nearlist) { visibility: hidden; }
 .dz-reload[aria-pressed='true'] { border-color: transparent; background: var(--dz-accent); color: #1b1a14; }
-/* 휴대폰 가로는 세로가 짧다: 조준·재장전을 나란히, 달리기를 그 아래에. */
-@media (max-height: 520px) { .dz-run-col { display: grid; grid-template-columns: auto auto; justify-items: center; } .dz-run-col .dz-run { grid-column: -2; } }
 /* 21단계: 조준 중 화면 가장자리를 어둡게. 4배율 스코프는 조준점(--dz-sx·sy)을 따라가는 둥근 테두리로 더 좁게 보인다. */
 .dz-scope { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .16s ease-out; background: radial-gradient(ellipse 75% 75% at 50% 50%, transparent 62%, rgba(8, 9, 8, .5) 100%); }
 .dz-scope[data-optic] { opacity: .55; }
