@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { CAMERA, FACILITY, INDOOR, RENDER } from './config';
+import type { TurretView } from './guard';
 import { TOWN_HALF } from './regions';
 import type { Throws } from './throwables';
 import type { Player } from './engine';
@@ -729,6 +730,15 @@ export class DeadZoneScene {
     this.structures.flash(id);
     this.fx.splinters(x, this.surface(x, z) + 0.9, z, destroyed ? null : dir, destroyed ? 26 : 7);
   }
+  /** 자동 포탑(40단계): 총이 보는 쪽, 쏜 순간의 불꽃·탄피·탄도. 감전: 푸른 불티. */
+  setTurret(id: string, view: TurretView) { this.structures.setTurret(id, view, this.daylight?.dark ?? 0); }
+  turretFx(x: number, z: number, dir: number, len: number) {
+    const sx = Math.sin(dir), sz = Math.cos(dir), y = this.surface(x, z) + 1.12;
+    this.fx.muzzle(x + sx * 0.95, y, z + sz * 0.95, dir, 0.75);
+    this.fx.eject(x + sx * 0.1, y, z + sz * 0.1, dir, false);
+    if (len > 1.1) this.fx.tracerFx(x + sx * 0.95, y, z + sz * 0.95, dir, len - 0.95);
+  }
+  shockFx(x: number, z: number, dir: number) { this.fx.ricochet(x, this.surface(x, z) + 1.1, z, dir, 9); }
   /** 지었다·고쳤다: 발밑에서 나뭇조각이 조금 튄다. */
   buildFx(x: number, z: number) { this.fx.splinters(x, this.surface(x, z) + 0.3, z, null, 10); }
   /** 카메라 거리 배율(1 = 평소). 감시탑 위에서 넓게 보거나 건설할 때 조금 물러선다. */

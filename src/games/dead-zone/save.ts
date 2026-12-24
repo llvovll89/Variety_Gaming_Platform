@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DAY, FATIGUE, INDOOR, INTERACT, PLAYER } from './config';
+import { BUILD, DAY, FATIGUE, INDOOR, INTERACT, PLAYER } from './config';
 import { newPlayer, resolveSolids, type Player, type SolidGrid } from './engine';
 import { Expedition, remapExplored, type Bag } from './explore';
 import { Horde } from './horde';
@@ -253,7 +253,7 @@ export const saveSchema = z.object({
     bosses: z.array(z.string().max(40)).max(16).optional(),
   }),
   shelter: z.object({
-    structures: z.array(structure).max(60),
+    structures: z.array(structure).max(Math.max(...BUILD.maxStructures)),
     nextId: z.number().int().min(1).max(1e9),
   }),
   /** 건물 안(9단계). player.x·z는 늘 바깥 자리다(건물 안이면 그 건물 문 앞). */

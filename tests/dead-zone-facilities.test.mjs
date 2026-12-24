@@ -196,12 +196,12 @@ test('짓기: 재료가 들고, 시설마다 정한 수까지만. 철거하면 �
   assert.ok(!s.demolish('s-3', bag).refund.some(r => r.item === 'veggies'));
 });
 
-test('쉘터 단계: 앞 단계를 다 갖춰야 오르고, 오를수록 더 지을 수 있고, 세이브가 받는 60개를 넘지 않는다', () => {
-  const wall = ['fence', 'barricade', 'gate', 'nailWall'], steps = [[], wall, [...wall, 'workbench'], [...wall, 'workbench', 'rainBarrel', 'garden'], [...wall, 'workbench', 'rainBarrel', 'garden', 'generator']];
+test('쉘터 단계: 앞 단계를 다 갖춰야 오르고, 오를수록 더 지을 수 있다', () => {
+  const wall = ['fence', 'barricade', 'gate', 'nailWall'], steps = [[], wall, [...wall, 'workbench'], [...wall, 'workbench', 'rainBarrel', 'garden'], [...wall, 'workbench', 'rainBarrel', 'garden', 'generator'], [...wall, 'workbench', 'rainBarrel', 'garden', 'generator', 'turret', ...Array(4).fill('shockWall')]];
   steps.forEach((kinds, i) => { const s = shelterWith(kinds); assert.equal(s.stage(), i); assert.equal(s.cap(), G.BUILD.maxStructures[i]); });
   assert.equal(G.BUILD.maxStructures.length, G.SHELTER_STAGES.length);
   assert.equal(G.BUILD.maxStructures[0], 40, '18단계 전에 지을 수 있던 만큼은 그대로다');
-  assert.ok(G.BUILD.maxStructures.every((n, i, a) => n <= 60 && (!i || n > a[i - 1])));
+  assert.ok(G.BUILD.maxStructures.every((n, i, a) => !i || n > a[i - 1]));
   assert.equal(shelterWith(['generator', 'workbench']).stage(), 0);
   const s = shelterWith(steps[4]);
   s.damage('s-1', 1e6);

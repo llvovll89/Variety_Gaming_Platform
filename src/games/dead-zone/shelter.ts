@@ -1,5 +1,5 @@
 import { objectParticle, subjectParticle } from '../../shared/korean';
-import { BUILD, FACILITY, INTERACT, WEATHER } from './config';
+import { BUILD, FACILITY, GUARD, INTERACT, WEATHER } from './config';
 import { crossesSolid, SolidGrid } from './engine';
 import { addToBag, countItem, newBag, type Bag } from './explore';
 import { bottles, facilityAction, facilityLook, growth, isFacility, newFacility, running, settle, type Facility, type FacilityAction, type FacilityKind } from './facilities';
@@ -14,10 +14,10 @@ import type { Solid } from './world';
  * 그림은 art/structures.ts, 화면은 DeadZoneApp이 맡는다.
  *
  * 구조물은 판(탐험)마다 이 Shelter 하나에 모인다. 짓거나 부서지거나 고칠 때마다 충돌 격자(플레이어용·좀비용)와
- * 좀비 길찾기의 구조물 칸을 다시 만든다. 구조물은 많아야 60개라 통째로 다시 만들어도 싸다.
+ * 좀비 길찾기의 구조물 칸을 다시 만든다. 구조물은 많아야 66개라 통째로 다시 만들어도 싸다.
  */
 
-export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine' | 'garage' | FacilityKind;
+export type StructureKind = 'fence' | 'barricade' | 'gate' | 'storage' | 'watchtower' | 'workbench' | 'nailWall' | 'spikeWall' | 'canLine' | 'garage' | 'shockWall' | FacilityKind;
 
 export interface StructureInfo {
   name: string;
@@ -43,6 +43,8 @@ export interface StructureInfo {
   bench?: boolean;
   /** 이것을 두드리는 좀비가 한 번에 입는 피해(가시 바리케이드, 17단계). */
   thorns?: number;
+  /** 전기가 들어오는 동안 두드리는 좀비가 한 번에 입는 피해(전기 울타리, 40단계). */
+  shock?: number;
   /** 막지 않고, 좀비가 넘으면 울린다(깡통 경보 줄, 17단계). 한 번 걸릴 때 닳는 내구도. */
   trip?: number;
   /** 지붕만 있어 아무것도 막지 않는다(차고, 19단계): 사람·좀비·차가 지나간다. */
@@ -124,6 +126,17 @@ export const STRUCTURES: Record<StructureKind, StructureInfo> = {
     cost: [{ item: 'planks', n: 8 }, { item: 'scrap', n: 6 }], maxHp: 200, w: 3.6, d: 6, h: 2.7,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 50 }, open: true, max: 1,
   },
+  // 40단계: 발전기가 돌 때 제 몫을 하는 둘.
+  shockWall: {
+    name: '전기 울타리', desc: '철선을 여러 줄 맨 울타리. 발전기가 돌면 두드리는 좀비가 감전된다. 꺼지면 그냥 철망이다.',
+    cost: [{ item: 'planks', n: 2 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 1 }], maxHp: 170, w: 2.4, d: 0.3, h: 1.7,
+    repair: { cost: [{ item: 'scrap', n: 1 }], amount: 55 }, shock: 24,
+  },
+  turret: {
+    name: '자동 포탑', desc: '9mm 탄을 넣고 발전기를 켜면 12m 안의 달려드는 좀비를 스스로 쏜다. 총소리에 밤 습격이 커진다.',
+    cost: [{ item: 'scrap', n: 6 }, { item: 'parts', n: 4 }, { item: 'batteries', n: 2 }], maxHp: 150, w: 1.2, d: 1.2, h: 1.5,
+    repair: { cost: [{ item: 'scrap', n: 1 }], amount: 45 }, max: 2,
+  },
 };
 
 /** 건설 창에 늘 보이는 차례(숫자 키 1~6). */
@@ -132,6 +145,8 @@ export const STRUCTURE_ORDER: readonly StructureKind[] = ['fence', 'barricade', 
 export const FACILITY_ORDER: readonly FacilityKind[] = ['rainBarrel', 'garden', 'generator'];
 /** 건설 창에서 시설 줄에 늘 보이는 것(Z·X·C·V 키): 시설 셋과 차고(19단계). */
 export const YARD_ORDER: readonly StructureKind[] = [...FACILITY_ORDER, 'garage'];
+/** 전기로 지키는 것(40단계). 건설 창에서 시설 다음에 늘 보인다(G·H 키). */
+export const GUARD_ORDER: readonly StructureKind[] = ['shockWall', 'turret'];
 /** 작업대에서 만든 한 벌로 세우는 것(숫자 키 7~9). 건설 창에는 가지고 있을 때만 보인다. */
 export const KIT_ORDER: readonly StructureKind[] = ['nailWall', 'spikeWall', 'canLine'];
 
@@ -145,8 +160,9 @@ export const SHELTER_STAGES: readonly { name: string; need: string }[] = [
   { name: '작업장', need: '작업대' },
   { name: '물과 밭', need: '빗물 수집기와 텃밭' },
   { name: '전기', need: '발전기' },
+  { name: '요새', need: '자동 포탑과 전기 울타리 네 칸' },
 ];
-const WALLS: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'nailWall', 'spikeWall'];
+const WALLS: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'nailWall', 'spikeWall', 'shockWall'];
 
 /** 작업대에서 만든 한 벌이면 그 아이템. */
 export function kitOf(kind: StructureKind): ItemId | null {
@@ -322,7 +338,7 @@ export interface ShelterState {
 
 export type BuildResult = { ok: true; structure: Structure } | { ok: false; reason: string };
 export type RepairResult = { ok: true; structure: Structure; amount: number; rebuilt: boolean } | { ok: false; reason: string };
-/** 시설에 한 일의 결과(18단계). got: 가방에 넣은 것, left: 자리가 없어 남은 수. */
+/** 시설에 한 일의 결과(18단계). got: 가방에 넣은 것(포탑은 가방에서 옮긴 탄), left: 자리가 없어 남은 수. */
 export type OperateResult = { ok: true; action: FacilityAction; got: Stack | null; left: number } | { ok: false; reason: string };
 /** 시간이 흘러 시설에 생긴 일: 채소가 다 자랐다, 발전기 연료가 떨어졌다. */
 export interface FacilityEvent { type: 'ripe' | 'out'; structure: Structure }
@@ -340,6 +356,7 @@ function loadFacility(kind: FacilityKind, f: Facility | undefined, now: number):
   const at = Math.min(f.at, now);
   if (kind === 'rainBarrel') return { at, n: Math.min(f.n, FACILITY.rain.cap), left: Math.min(f.left ?? 0, FACILITY.rain.filter) };
   if (kind === 'garden') return { at, n: f.n ? 1 : 0 };
+  if (kind === 'turret') return { at, n: Math.min(Math.floor(f.n), GUARD.cap) };
   return { at, n: Math.min(f.n, FACILITY.generator.cap), on: !!f.on && f.n > 0 };
 }
 
@@ -443,11 +460,11 @@ export class Shelter {
     return { structure: s, destroyed };
   }
 
-  /** 시설이 부서졌다(18단계): 받아 둔 물은 쏟아지고, 심은 것은 짓밟히고, 발전기는 꺼진다(연료와 필터는 남는다). */
+  /** 시설이 부서졌다(18단계): 받아 둔 물은 쏟아지고, 심은 것은 짓밟히고, 발전기는 꺼진다(연료와 필터, 포탑의 탄은 남는다). */
   private ruin(s: Structure) {
     if (!s.fac || !isFacility(s.kind)) return;
     const f = settle(s.kind, s.fac, this.now);
-    s.fac = s.kind === 'generator' ? { ...f, on: false } : { ...f, at: this.now, n: 0 };
+    s.fac = s.kind === 'generator' ? { ...f, on: false } : s.kind === 'turret' ? f : { ...f, at: this.now, n: 0 };
   }
 
   /**
@@ -479,10 +496,28 @@ export class Shelter {
     return this.standing().filter(s => WALLS.includes(s.kind)).length;
   }
 
-  /** 쉘터 단계 0~4(18단계, SHELTER_STAGES). */
+  /** 서 있는 자동 포탑(40단계). */
+  turrets(): Structure[] { return this.structures.filter(s => s.kind === 'turret' && s.hp > 0); }
+
+  /** 포탑이 한 발 쏜다. 탄이 없으면 false. 다 떨어질 때만 그림을 다시 맞춘다. */
+  spendRound(s: Structure): boolean {
+    if (!s.fac || s.fac.n < 1) return false;
+    s.fac.n--;
+    if (!s.fac.n) this.version++;
+    return true;
+  }
+
+  /** 전기로 지키는 것이 지금 제 몫을 못 하는 까닭(40단계, 습격 경고 때 알린다). 없거나 멀쩡하면 빈 문자열. */
+  guardLack(): string {
+    const guns = this.turrets(), wired = guns.length > 0 || this.structures.some(s => s.kind === 'shockWall' && s.hp > 0);
+    if (wired && !this.power()) return '발전기가 멈춰 있다 · 포탑과 전기 울타리에 전기가 없다';
+    return guns.some(s => !s.fac?.n) ? '탄이 없는 포탑이 있다' : '';
+  }
+
+  /** 쉘터 단계 0~5(18단계, SHELTER_STAGES). */
   stage(): number {
     const up = this.standing(), has = (k: StructureKind) => up.some(s => s.kind === k);
-    const met = [this.walls() >= 4, has('workbench'), has('rainBarrel') && has('garden'), has('generator')];
+    const met = [this.walls() >= 4, has('workbench'), has('rainBarrel') && has('garden'), has('generator'), has('turret') && up.filter(s => s.kind === 'shockWall').length >= 4];
     const miss = met.indexOf(false);
     return miss < 0 ? met.length : miss;
   }
@@ -500,7 +535,7 @@ export class Shelter {
   cap(): number { return BUILD.maxStructures[this.stage()]; }
 
   /**
-   * 시설에 지금 할 수 있는 일을 한다(18단계): 물 받기, 필터 갈기, 심기, 거두기, 켜고 끄기, 주유. 재료가 모자라거나 가방에
+   * 시설에 지금 할 수 있는 일을 한다(18단계): 물 받기, 필터 갈기, 심기, 거두기, 켜고 끄기, 주유, 탄 넣기. 재료가 모자라거나 가방에
    * 자리가 없으면 아무것도 바뀌지 않는다. 물은 들어가는 만큼만 받고 나머지는 통에 남는다.
    */
   operate(id: string, bag: Bag): OperateResult {
@@ -533,6 +568,12 @@ export class Shelter {
       case 'powerOn': return done({ ...f, on: true });
       case 'powerOff': return done({ ...f, on: false });
       case 'refuel': return this.refuel(id, bag);
+      case 'load': {
+        const n = Math.min(GUARD.load, GUARD.cap - f.n, countItem(bag, 'ammo9'));
+        if (!n) return { ok: false, reason: '9mm 탄이 없다' };
+        takeItems(bag, [{ item: 'ammo9', n }]);
+        return done({ ...f, n: f.n + n }, { item: 'ammo9', n });
+      }
       case 'wait': return { ok: false, reason: '아직 기다려야 한다' };
     }
   }
@@ -555,10 +596,12 @@ export class Shelter {
     return s.kind === 'generator' && s.hp > 0 && !!s.fac && countItem(bag, 'fuelCan') > 0 && settle(s.kind, s.fac, this.now).n + FACILITY.generator.can <= FACILITY.generator.cap;
   }
 
-  /** 이 구조물을 두드리는 좀비가 입는 피해(가시 바리케이드, 17단계). */
+  /** 이 구조물을 두드리는 좀비가 입는 피해(가시 바리케이드 17단계, 전기가 들어온 전기 울타리 40단계). */
   thorns(id: string): number {
     const s = this.get(id);
-    return s && s.hp > 0 ? STRUCTURES[s.kind].thorns ?? 0 : 0;
+    if (!s || s.hp <= 0) return 0;
+    const { thorns = 0, shock = 0 } = STRUCTURES[s.kind];
+    return shock && this.power() ? shock : thorns;
   }
 
   /**
@@ -643,8 +686,9 @@ export class Shelter {
   /** 철거하면 버리게 되는 연료(L, 18단계). */
   spill(s: Structure): number { return s.kind === 'generator' && s.fac ? settle(s.kind, s.fac, this.now).n : 0; }
 
-  /** 시설에 지금 모여 있는 것: 물, 다 자란 채소. */
+  /** 시설에 지금 모여 있는 것: 물, 다 자란 채소, 포탑의 탄(부서진 포탑에서도 꺼낸다). */
   private produce(s: Structure): Stack[] {
+    if (s.kind === 'turret') return s.fac?.n ? [{ item: 'ammo9', n: s.fac.n }] : [];
     if (!s.fac || s.hp <= 0) return [];
     if (s.kind === 'rainBarrel') { const n = bottles(s.fac, this.now); return n ? [{ item: 'water', n }] : []; }
     return s.kind === 'garden' && growth(s.fac, this.now) >= 1 ? [{ item: 'veggies', n: FACILITY.garden.yield }] : [];

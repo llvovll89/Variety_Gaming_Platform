@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { boostLevel } from './healing';
-import { BackpackIcon, BowlFoodIcon, BedIcon, BroadcastIcon, CarIcon, DropIcon, FlashlightIcon, HardHatIcon, HouseIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
+import { BackpackIcon, BowlFoodIcon, BedIcon, BroadcastIcon, CarIcon, DropIcon, CrosshairIcon, FlashlightIcon, HardHatIcon, HouseIcon, LightningIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
 import { COMPASS_SPAN, headingOf, markAt, ticksOf } from './compass';
 import { sizeOf } from './elementSize';
 import { ItemIcon } from './itemIcon';
@@ -76,15 +76,15 @@ export function Compass({ ref }: { ref: Ref<CompassHandle> }) {
 }
 
 /** 쓰러뜨린 기록 한 줄: 무엇으로(가시·차 포함) 누구를. */
-export interface Kill { id: number; by: ItemId | 'fists' | 'car' | 'spike'; name: string }
+export interface Kill { id: number; by: ItemId | 'fists' | 'car' | 'spike' | 'shock' | 'turret'; name: string }
 
 export function KillFeed({ kills, onEnd }: { kills: readonly Kill[]; onEnd: (id: number) => void }) {
   return (
     <ol className="dz-kills" aria-live="polite">
       {kills.map(k => (
         <li key={k.id} onAnimationEnd={() => onEnd(k.id)}>
-          <span className="dz-sr">{k.by === 'car' ? '차' : k.by === 'spike' ? '가시' : k.by === 'fists' ? '맨주먹' : itemInfo(k.by).name}, 쓰러뜨림: </span>
-          {k.by === 'car' ? <CarIcon size={20} weight="fill" aria-hidden="true" /> : k.by === 'spike' ? <ShieldIcon size={18} weight="fill" aria-hidden="true" /> : k.by !== 'fists' && itemInfo(k.by).throw ? <ItemIcon item={k.by} size={18} /> : <WeaponIcon item={k.by} size={24} />}
+          <span className="dz-sr">{k.by === 'car' ? '차' : k.by === 'spike' ? '가시' : k.by === 'shock' ? '전기 울타리' : k.by === 'turret' ? '자동 포탑' : k.by === 'fists' ? '맨주먹' : itemInfo(k.by).name}, 쓰러뜨림: </span>
+          {k.by === 'car' ? <CarIcon size={20} weight="fill" aria-hidden="true" /> : k.by === 'spike' ? <ShieldIcon size={18} weight="fill" aria-hidden="true" /> : k.by === 'shock' ? <LightningIcon size={18} weight="fill" aria-hidden="true" /> : k.by === 'turret' ? <CrosshairIcon size={20} weight="bold" aria-hidden="true" /> : k.by !== 'fists' && itemInfo(k.by).throw ? <ItemIcon item={k.by} size={18} /> : <WeaponIcon item={k.by} size={24} />}
           <b>{k.name}</b><SkullIcon size={14} weight="fill" aria-hidden="true" />
         </li>
       ))}
