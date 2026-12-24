@@ -228,6 +228,19 @@ const RECIPES = {
     { f: 190, to: 60, dur: 0.1, type: 'square', gain: 0.12 },
     { kind: 'noise', dur: 0.32, at: 0.05, filter: 'lowpass', freq: 600, sweepTo: 160, gain: 0.12, attack: 0.02 },
   ],
+  /** 자동 포탑(40단계): 권총보다 짧고 쇳소리가 섞인 탕. */
+  turret: [
+    { kind: 'noise', dur: 0.07, filter: 'lowpass', freq: 3800, sweepTo: 800, gain: 0.32 },
+    { f: 210, to: 75, dur: 0.07, type: 'square', gain: 0.09 },
+    { f: 1250, to: 980, dur: 0.05, at: 0.05, type: 'triangle', gain: 0.035 },
+    { kind: 'noise', dur: 0.2, at: 0.04, filter: 'lowpass', freq: 560, sweepTo: 170, gain: 0.08, attack: 0.01 },
+  ],
+  /** 전기 울타리에 감전: 지직거리는 소리와 낮은 웅 소리. */
+  shock: [
+    { kind: 'noise', dur: 0.09, filter: 'highpass', freq: 3200, gain: 0.13 },
+    { kind: 'noise', dur: 0.12, at: 0.1, filter: 'bandpass', freq: 4200, gain: 0.1 },
+    { f: 118, to: 96, dur: 0.24, type: 'sawtooth', gain: 0.07 },
+  ],
   /** 산탄총: 묵직한 쾅과 긴 메아리, 이어서 펌프 철컥. */
   shotgun: [
     { kind: 'noise', dur: 0.16, filter: 'lowpass', freq: 2600, sweepTo: 260, gain: 0.55 },

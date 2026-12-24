@@ -162,7 +162,9 @@ export type HordeEvent =
   /** 좀비가 구조물을 쳤다(6단계). destroyed면 그 한 대로 부서졌다. (x, zz)는 맞은 자리. */
   | { type: 'structureHit'; z: Zombie; id: string; x: number; zz: number; hp: number; destroyed: boolean }
   /** 가시 바리케이드에 찔렸다, 깡통 경보 줄에 걸렸다(17단계). */
-  | { type: 'pricked'; z: Zombie; damage: number; killed: boolean }
+  | { type: 'pricked'; z: Zombie; id: string; damage: number; killed: boolean }
+  /** 자동 포탑에 맞았다(40단계). */
+  | { type: 'gunned'; z: Zombie; damage: number; killed: boolean }
   /** 불에 데었다(39단계). */
   | { type: 'scorched'; z: Zombie; damage: number; killed: boolean }
   | { type: 'tripped'; z: Zombie; id: string; x: number; zz: number; destroyed: boolean }
@@ -182,7 +184,7 @@ export interface StructureHost {
   playerGrid: SolidGrid | null;
   intact(id: string): boolean;
   damage(id: string, amount: number): { structure: { hp: number }; destroyed: boolean } | null;
-  /** 두드리는 좀비가 입는 피해(가시 바리케이드), 이번에 깡통 경보 줄에 걸린 좀비(17단계). 건물 안에는 없다. */
+  /** 두드리는 좀비가 입는 피해(가시 바리케이드, 40단계의 전기 울타리), 이번에 깡통 경보 줄에 걸린 좀비(17단계). 건물 안에는 없다. */
   thorns?(id: string): number;
   trips?(zombies: readonly { id: number; x: number; z: number }[]): { zombie: number; structure: { id: string }; x: number; z: number; destroyed: boolean }[];
 }
@@ -513,7 +515,7 @@ export class Horde {
       const r = this.host?.damage(e.target, ZOMBIE_TYPES[z.kind].damage);
       this.noise.emit('hit', e.x, e.zz);
       if (r) out.push({ type: 'structureHit', z, id: e.target, x: e.x, zz: e.zz, hp: r.structure.hp, destroyed: r.destroyed });
-      if (r && thorns) this.prick(z, thorns, e.x, e.zz, out);
+      if (r && thorns) this.prick(z, thorns, e.target, e.x, e.zz, out);
     } else if (e.type === 'scream') {
       // 비명: 넓고 센 소리라 가까이서 들은 좀비는 달려오고(ALARM), 먼 좀비는 살피러 온다.
       this.noise.emit('scream', z.x, z.z);
@@ -522,13 +524,31 @@ export class Horde {
   }
 
   /** 가시에 찔렸다(17단계): 두드리던 박자는 끊기지 않는다(비틀거리면 벽이 부서지지 않는다). 다 닳으면 쓰러진다. */
-  private prick(z: Zombie, damage: number, fromX: number, fromZ: number, out: HordeEvent[]) {
+  private prick(z: Zombie, damage: number, id: string, fromX: number, fromZ: number, out: HordeEvent[]) {
     if (z.state === 'dead') return;
-    const killed = z.health <= damage;
-    if (killed) hitZombie(z, damage, fromX, fromZ, 1);
-    else { z.health -= damage; z.flash = 0.18; z.hitDir = Math.atan2(z.x - fromX, z.z - fromZ); }
-    out.push({ type: 'pricked', z, damage, killed });
+    const killed = this.graze(z, damage, fromX, fromZ);
+    out.push({ type: 'pricked', z, id, damage, killed });
     if (killed) this.onKill(z, out);
+  }
+
+  /** 다치게 하되 하던 일은 끊지 않는다. 다 닳았으면 쓰러뜨리고 true. */
+  private graze(z: Zombie, damage: number, fromX: number, fromZ: number): boolean {
+    // 우두머리는 hitZombie가 밀지도 비틀거리게 하지도 않고, 약해진 틈의 배율을 안다.
+    if (z.boss || z.health <= damage) return hitZombie(z, damage, fromX, fromZ, 1);
+    z.health -= damage; z.flash = 0.18; z.hitDir = Math.atan2(z.x - fromX, z.z - fromZ);
+    return false;
+  }
+
+  /**
+   * 자동 포탑에 맞았다(40단계). 비틀거리지 않고(쏘는 간격이 짧아 제자리에 묶이지 않게), 내가 어디 있는지도 모른다.
+   * 포탑 소리를 듣고 그쪽을 살피러 오는 것은 소리(NOISE.turret)가 맡는다.
+   */
+  gun(z: Zombie, damage: number, from: Point, level: Level, out: HordeEvent[]): boolean {
+    if (z.state === 'dead') return false;
+    const dmg = Math.round(damage * (z.boss ? LEVELS[level].boss : 1)), killed = this.graze(z, dmg, from.x, from.z);
+    out.push({ type: 'gunned', z, damage: dmg, killed });
+    if (killed) this.onKill(z, out);
+    return killed;
   }
 
   /** 깡통 경보 줄이 울렸다(17단계): 줄 자리에서 소리가 나고, 가까운 좀비가 살피러 온다. */

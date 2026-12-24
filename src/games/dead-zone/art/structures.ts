@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { facilityLook, isFacility } from '../facilities';
+import type { TurretView } from '../guard';
 import { footprint, SHELTER_AREA, STRUCTURES, type Structure, type StructureKind } from '../shelter';
 import type { BuildingTextures } from './buildings';
 import { box, cylinder, mat, mergeStatic, PALETTE } from './kit';
@@ -678,6 +679,123 @@ function garage(g: T.Group, k: Kit) {
   if (k.tier >= 1) debris(g, k, W, D, k.tier);
 }
 
+/**
+ * 전기 울타리(40단계): 굵은 말뚝 셋에 애자를 달고 철선 다섯 줄을 팽팽히 맸다. 아래는 널판을 대 기어들지 못하게 했다. 가운데 말뚝의 경고등과
+ * 철선의 푸른 기운은 전기가 들어올 때만 켜진다.
+ */
+function shockWall(g: T.Group, k: Kit) {
+  const L = STRUCTURES.shockWall.w, on = k.look > 0 && k.tier < 3;
+  const wire = on ? mat('#b9dcea', { roughness: 0.35, metalness: 0.6, emissive: '#5fb6e0', emissiveIntensity: 0.7 }) : k.steel;
+  const clay = mat('#d9d2bf', { roughness: 0.45 }), yellow = mat('#c9a02c', { roughness: 0.6 });
+  if (k.tier === 3) {
+    for (const x of [-1.1, 0.1, 1.05]) box(g, 0.14, 0.3 + k.rand() * 0.45, 0.14, x, 0.25, 0, k.post);
+    for (let i = 0; i < 5; i++) {
+      const w = cylinder(g, 0.014, 0.014, 0.9 + k.rand() * 0.6, (k.rand() - 0.5) * 1.4, 0.05 + i * 0.02, (k.rand() - 0.5) * 0.7, k.steel, 5);
+      w.rotation.set(0, k.rand() * 0.7, Math.PI / 2 + (k.rand() - 0.5) * 0.2);
+    }
+    debris(g, k, L, 0.9, 5);
+    return;
+  }
+  for (const x of [-1.12, 0, 1.12]) {
+    box(g, 0.14, 1.74, 0.14, x, 0.87, -0.02, k.post);
+    box(g, 0.17, 0.05, 0.17, x, 1.76, -0.02, k.rust, false);
+  }
+  // 아래 널판 둘.
+  for (let i = 0; i < 2; i++) { const s = wear(k); if (s !== 'gone') box(g, L, 0.17, 0.04, 0, 0.14 + i * 0.2, 0.06, k.woods[i], false).rotation.z = s === 'tilt' ? 0.05 : 0; }
+  // 철선과 애자. 상한 울타리는 한쪽이 끊겨 늘어진다.
+  for (let i = 0; i < 5; i++) {
+    const y = 0.58 + i * 0.26;
+    for (const x of [-1.12, 0, 1.12]) cylinder(g, 0.035, 0.045, 0.07, x, y, 0.09, clay, 8).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) {
+      if (wear(k) === 'gone') {
+        const loose = cylinder(g, 0.011, 0.011, 0.6, s * 0.95, y - 0.26, 0.14, wire, 5);
+        loose.rotation.z = s * 0.35;
+        continue;
+      }
+      cylinder(g, 0.013, 0.013, 1.12, s * 0.56, y, 0.12, wire, 5).rotation.z = Math.PI / 2;
+    }
+  }
+  // 세로로 묶은 철사 넷, 경고판(번개 자국), 경고등.
+  for (const x of [-0.84, -0.3, 0.3, 0.84]) box(g, 0.012, 1.08, 0.012, x, 1.1, 0.12, wire, false);
+  box(g, 0.34, 0.26, 0.02, -0.56, 0.98, 0.145, yellow, false);
+  box(g, 0.05, 0.12, 0.01, -0.54, 1.02, 0.16, k.dark, false).rotation.z = -0.4;
+  box(g, 0.05, 0.12, 0.01, -0.58, 0.95, 0.16, k.dark, false).rotation.z = -0.4;
+  box(g, 0.11, 0.16, 0.1, 0, 1.6, 0.1, k.dark, false);
+  cylinder(g, 0.035, 0.04, 0.06, 0, 1.82, -0.02, on ? mat('#ffd98a', { roughness: 0.3, emissive: '#ffb53a', emissiveIntensity: 2 }) : mat('#6a4a22', { roughness: 0.5 }), 8);
+  if (k.tier >= 1) debris(g, k, L * 0.8, 0.5, k.tier * 2);
+}
+
+/** 포탑의 총이 도는 높이(m). */
+const TURRET_PIVOT = 0.98;
+
+/**
+ * 자동 포탑(40단계): 모래주머니를 두른 삼각 받침, 탄통과 전선. 총(leaf)은 고철 방패를 단 기관총 몸통으로, 세로축으로 돌며 겨눈다.
+ * 앞은 +z다. 표시등과 바닥의 빛은 StructureLayer가 따로 단다.
+ */
+function turret(g: T.Group, k: Kit): T.Group | null {
+  const sand = [PALETTE.sand, '#8a7d60'];
+  if (k.tier === 3) {
+    for (let i = 0; i < 6; i++) sandbag(g, Math.cos(i * 1.1) * 0.42, 0.1, Math.sin(i * 1.1) * 0.42, i * 1.3, sand[i % 2]);
+    box(g, 0.3, 0.22, 0.6, 0.1, 0.24, 0.05, k.steel).rotation.set(0.3, 0.7, 0.4);
+    cylinder(g, 0.03, 0.03, 0.6, -0.2, 0.2, 0.25, k.dark, 8).rotation.set(1.3, 0.4, 0);
+    debris(g, k, 1.2, 1.2, 3);
+    return null;
+  }
+  // 모래주머니 두 단(상할수록 빠진다), 삼각 받침, 기둥.
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 8; i++) {
+    const a = ((i + row * 0.5) / 8) * Math.PI * 2;
+    if (row && wear(k) === 'gone') continue;
+    sandbag(g, Math.sin(a) * 0.45, 0.1 + row * 0.17, Math.cos(a) * 0.45, a, sand[(i + row) % 2]);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI, leg = box(g, 0.06, 0.62, 0.06, Math.sin(a) * 0.16, 0.42, Math.cos(a) * 0.16, k.rust);
+    leg.rotation.set(-Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42);
+  }
+  cylinder(g, 0.055, 0.07, 0.42, 0, 0.74, 0, k.steel, 10);
+  // 뒤에 둔 탄통과 전선 뭉치.
+  box(g, 0.22, 0.2, 0.32, 0.34, 0.5, -0.34, mat('#4c5a3a', { roughness: 0.7, metalness: 0.2 }));
+  cylinder(g, 0.1, 0.1, 0.05, -0.36, 0.44, -0.32, k.dark, 12);
+
+  const gun = new T.Group();
+  gun.position.y = TURRET_PIVOT;
+  g.add(gun);
+  const olive = mat('#59603f', { roughness: 0.65, metalness: 0.25 }), black = mat('#24272a', { roughness: 0.5, metalness: 0.5 });
+  cylinder(gun, 0.12, 0.12, 0.06, 0, -0.02, 0, k.dark, 12);
+  box(gun, 0.2, 0.2, 0.52, 0, 0.13, -0.04, olive);
+  box(gun, 0.13, 0.05, 0.4, 0, 0.255, -0.04, black, false);
+  // 총열과 덮개, 소염기.
+  const jacket = cylinder(gun, 0.052, 0.052, 0.36, 0, 0.14, 0.4, black, 10); jacket.rotation.x = Math.PI / 2;
+  const barrel = cylinder(gun, 0.026, 0.026, 0.34, 0, 0.14, 0.7, k.steel, 8); barrel.rotation.x = Math.PI / 2;
+  const tip = cylinder(gun, 0.04, 0.034, 0.08, 0, 0.14, 0.88, black, 8); tip.rotation.x = Math.PI / 2;
+  // 방패(가운데가 뚫린 철판 넷), 원통 탄창, 뒤의 전지와 안테나.
+  for (const s of [-1, 1]) { const p = box(gun, 0.2, 0.42, 0.025, s * 0.2, 0.16, 0.25, s < 0 ? k.rust : k.steel); p.rotation.y = s * 0.22; if (k.tier === 2 && s > 0) p.rotation.z = 0.25; }
+  box(gun, 0.2, 0.1, 0.025, 0, 0.33, 0.27, k.steel, false);
+  const drum = cylinder(gun, 0.13, 0.13, 0.12, 0.17, 0.06, -0.02, olive, 14); drum.rotation.z = Math.PI / 2;
+  box(gun, 0.17, 0.15, 0.14, 0, 0.13, -0.36, mat('#33383b', { roughness: 0.6 }));
+  box(gun, 0.012, 0.34, 0.012, -0.07, 0.36, -0.36, black, false);
+  // 앞을 비추는 갓등.
+  const lamp = cylinder(gun, 0.05, 0.065, 0.09, -0.17, 0.3, 0.2, black, 10); lamp.rotation.x = Math.PI / 2;
+  if (k.tier >= 1) debris(g, k, 1.2, 1.2, k.tier);
+  return gun;
+}
+
+/** 포탑 갓등이 바닥에 깔리는 빛: 앞으로 퍼지며 옅어지는 부채꼴(정점 색). 진짜 조명을 더하지 않아 셰이더 구성이 그대로다. */
+function beamFan(len: number, half: number): T.BufferGeometry {
+  const rows = [0.5, 2, len * 0.45, len], cols = 8, pos: number[] = [], col: number[] = [], idx: number[] = [];
+  rows.forEach((r, j) => {
+    for (let i = 0; i <= cols; i++) {
+      const a = ((i / cols) * 2 - 1) * half, edge = 1 - Math.abs((i / cols) * 2 - 1) ** 2, k = [0.5, 1, 0.55, 0][j] * edge;
+      pos.push(Math.sin(a) * r, 0, Math.cos(a) * r); col.push(k, k * 0.9, k * 0.68);
+      if (j && i) { const b = j * (cols + 1) + i; idx.push(b - cols - 2, b - 1, b - cols - 1, b - cols - 1, b - 1, b); }
+    }
+  });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+
 function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed: number, look = 0): { body: T.Group; leaf: T.Group | null } {
   const k: Kit = {
     rand: seeded(seed), tier, look,
@@ -703,6 +821,8 @@ function buildModel(kind: StructureKind, tier: Tier, tx: BuildingTextures, seed:
     case 'garden': garden(body, k); break;
     case 'generator': generator(body, k); break;
     case 'garage': garage(body, k); break;
+    case 'shockWall': shockWall(body, k); break;
+    case 'turret': leaf = turret(body, k); break;
   }
   if (leaf) body.remove(leaf);
   return { body, leaf };
@@ -716,7 +836,7 @@ interface Shown {
   x: number;
   z: number;
   root: T.Group;
-  /** 출입문 문짝(경첩 축 그룹)과 지금 열린 각도. */
+  /** 출입문 문짝(경첩 축 그룹)과 지금 열린 각도. 자동 포탑은 도는 총이다(각도는 setTurret이 준다). */
   leaf: T.Group | null;
   open: number;
   bar: T.Group;
@@ -725,6 +845,9 @@ interface Shown {
   maxHp: number;
   /** 최근에 맞았다(막대를 잠깐 보인다). */
   hit: number;
+  /** 자동 포탑(40단계): 표시등과 바닥의 빛. */
+  lamp?: T.Mesh;
+  beam?: T.Mesh;
 }
 
 const GHOST_OK = '#7fbf6a', GHOST_BAD = '#c4503a';
@@ -758,6 +881,10 @@ export class StructureLayer {
   private readonly barBg = new T.MeshBasicMaterial({ color: '#1b1c19', transparent: true, opacity: 0.8, depthTest: false });
   private readonly barMats = { good: new T.MeshBasicMaterial({ color: '#8fa36a', depthTest: false }), mid: new T.MeshBasicMaterial({ color: PALETTE.accent, depthTest: false }), low: new T.MeshBasicMaterial({ color: '#b2432f', depthTest: false }) };
   private readonly barGeo = new T.PlaneGeometry(1, 1);
+  private readonly lampGeo = new T.CircleGeometry(0.05, 10);
+  private readonly beamGeo = beamFan(9, 0.3);
+  private readonly lampMats = { on: new T.MeshBasicMaterial({ color: '#ffe7b0' }), off: new T.MeshBasicMaterial({ color: '#4a4338' }), hot: new T.MeshBasicMaterial({ color: '#ff6a3a' }) };
+  private readonly beamMat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
   private readonly ghostLine: T.Group;
   private readonly focusLine: T.Group;
   private readonly area: T.InstancedMesh;
@@ -801,10 +928,10 @@ export class StructureLayer {
   sync(list: readonly Structure[], version: number, now: number) {
     if (version === this.version) return;
     this.version = version;
-    const seen = new Set<string>();
+    const seen = new Set<string>(), power = list.some(s => s.kind === 'generator' && s.hp > 0 && !!s.fac && facilityLook(s.kind, s.fac, now) > 0);
     for (const s of list) {
       seen.add(s.id);
-      const tier = tierOf(s), look = s.fac && isFacility(s.kind) ? facilityLook(s.kind, s.fac, now) : 0, old = this.shown.get(s.id);
+      const tier = tierOf(s), look = s.fac && isFacility(s.kind) ? facilityLook(s.kind, s.fac, now) : s.kind === 'shockWall' && power ? 1 : 0, old = this.shown.get(s.id);
       const maxHp = STRUCTURES[s.kind].maxHp;
       if (old && old.tier === tier && old.look === look && old.kind === s.kind && old.rot === s.rot && old.x === s.x && old.z === s.z) {
         if (s.hp < old.hp) old.hit = 2.5;
@@ -854,13 +981,24 @@ export class StructureLayer {
     bar.position.set(s.x, this.surface(s.x, s.z) + top, s.z);
     bar.visible = false;
     this.scene.add(bar);
-    this.shown.set(s.id, { kind: s.kind, tier, look, rot: s.rot, x: s.x, z: s.z, root: holder, leaf: swing, open: 0, bar, fill, hp: s.hp, maxHp, hit: hit ? 2.5 : 0 });
+    const it: Shown = { kind: s.kind, tier, look, rot: s.rot, x: s.x, z: s.z, root: holder, leaf: swing, open: 0, bar, fill, hp: s.hp, maxHp, hit: hit ? 2.5 : 0 };
+    if (s.kind === 'turret' && swing) {
+      it.lamp = new T.Mesh(this.lampGeo, this.lampMats.off);
+      it.lamp.position.set(-0.17, 0.3, 0.255);
+      it.beam = new T.Mesh(this.beamGeo, this.beamMat);
+      it.beam.position.y = 0.07 - TURRET_PIVOT;
+      it.beam.renderOrder = 1;
+      it.beam.visible = false;
+      swing.add(it.lamp, it.beam);
+    }
+    this.shown.set(s.id, it);
   }
 
   private drop(id: string) {
     const it = this.shown.get(id);
     if (!it) return;
     for (const o of [it.root, it.bar]) this.scene.remove(o);
+    for (const o of [it.lamp, it.beam]) o?.removeFromParent();
     it.root.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
     this.shown.delete(id);
   }
@@ -905,6 +1043,18 @@ export class StructureLayer {
     this.focusMat.color.set(danger ? GHOST_BAD : PALETTE.accent);
   }
 
+  /** 자동 포탑(40단계)이 보는 쪽(라디안)과 반동, 살아 있는지. dark가 짙을수록 앞을 비추는 빛이 뚜렷하다. */
+  setTurret(id: string, view: TurretView, dark: number) {
+    const it = this.shown.get(id);
+    if (!it?.leaf || !it.lamp || !it.beam) return;
+    const a = view.facing - it.rot * (Math.PI / 2);
+    it.leaf.rotation.y = a;
+    it.leaf.position.set(-Math.sin(a) * view.kick * 0.07, 0, -Math.cos(a) * view.kick * 0.07);
+    it.lamp.material = view.hot ? this.lampMats.hot : view.live ? this.lampMats.on : this.lampMats.off;
+    this.beamMat.opacity = Math.min(1, dark * 1.1) * 0.34;
+    it.beam.visible = view.live && dark > 0.15;
+  }
+
   /** 건설 모드에서 쉘터 구역 점선을 보인다. */
   showArea(on: boolean) { this.area.visible = on; }
 
@@ -919,7 +1069,7 @@ export class StructureLayer {
     this.time += dt;
     for (const it of this.shown.values()) {
       it.hit = Math.max(0, it.hit - dt);
-      if (it.leaf) {
+      if (it.leaf && it.kind === 'gate') {
         const near = Math.hypot(px - it.x, pz - it.z) < 1.9 && it.tier < 3;
         const want = near ? -1.45 : 0;
         it.open += (want - it.open) * Math.min(1, dt * 6);
@@ -950,7 +1100,7 @@ export class StructureLayer {
     this.clear();
     for (const g of this.ghosts.values()) { this.scene.remove(g); g.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); }); }
     for (const o of [this.area, ...this.ghostLine.children, ...this.focusLine.children]) if (o instanceof T.Mesh) o.geometry.dispose();
-    this.barGeo.dispose();
-    for (const m of [this.ghostMat, this.lineMat, this.focusMat, this.barBg, this.area.material as T.Material, ...Object.values(this.barMats)]) m.dispose();
+    for (const o of [this.barGeo, this.lampGeo, this.beamGeo]) o.dispose();
+    for (const m of [...Object.values(this.lampMats), this.beamMat, this.ghostMat, this.lineMat, this.focusMat, this.barBg, this.area.material as T.Material, ...Object.values(this.barMats)]) m.dispose();
   }
 }

@@ -74,9 +74,9 @@ export function raidChance(night: number): number {
   return Math.min(RAID.chanceMax, RAID.chance + RAID.chancePerDay * Math.max(0, night - 1));
 }
 
-/** 밤 n에, 서 있는 구조물이 standing개일 때 오는 수. 초반은 작게, 날이 갈수록·많이 지을수록 조금씩 많이. */
-export function raidSize(night: number, standing: number): number {
-  return Math.min(RAID.max, RAID.base + Math.floor(Math.max(0, night - 1) / RAID.perDays) + Math.floor(standing / RAID.perStructures));
+/** 밤 n에, 서 있는 구조물이 standing개일 때 오는 수. 초반은 작게, 날이 갈수록·많이 지을수록 조금씩 많이. 자동 포탑(40단계)은 하나마다 더 부른다. */
+export function raidSize(night: number, standing: number, turrets = 0): number {
+  return Math.min(RAID.max, RAID.base + Math.floor(Math.max(0, night - 1) / RAID.perDays) + Math.floor(standing / RAID.perStructures)) + turrets * RAID.perTurret;
 }
 
 /** 밤 n의 무리에 섞이는 센 종류(RAID.mix 차례대로). 나머지는 출현 지점의 평소 구성이다. */
@@ -90,8 +90,8 @@ export function raidMixText(night: number): string {
   return names.length ? `${names.join('와 ')}가 섞여 있다` : '';
 }
 
-/** 둘레 사정: 서 있는 구조물 수, 살아 있는 습격 무리 수. */
-export interface RaidContext { standing: number; raiders: number }
+/** 둘레 사정: 서 있는 구조물 수, 살아 있는 습격 무리 수, 서 있는 자동 포탑 수(40단계). */
+export interface RaidContext { standing: number; raiders: number; turrets?: number }
 
 export class NightRaids {
   plan: RaidPlan = emptyPlan();
@@ -130,7 +130,7 @@ export class NightRaids {
     if (p.state === 'warned' && clock >= p.at) {
       if (!ctx.standing) { p.state = 'quiet'; out.push({ type: 'cancel' }); return; }
       p.state = 'active';
-      p.size = raidSize(p.night, ctx.standing);
+      p.size = raidSize(p.night, ctx.standing, ctx.turrets);
       out.push({ type: 'arrive', size: p.size });
       return;
     }
