@@ -1,6 +1,7 @@
 import { countItem, type Bag } from './explore';
 import type { Equipment } from './inventory';
 import { itemInfo, type ItemId } from './items';
+import type { ThrowId } from './throwables';
 
 /**
  * 퀵슬롯(8단계): 화면 아래 세 칸. 칸에는 아이템 종류(ID)를 적어 둔다(가방 칸 번호가 아니다). 그래서 가방 안에서
@@ -23,10 +24,10 @@ export function newQuickSlots(eq?: Equipment): QuickSlots {
   return out;
 }
 
-/** 퀵슬롯에 올릴 수 있는 것: 무기(근접·총), 쓰는 것(식량·음료·의료), 손전등. */
+/** 퀵슬롯에 올릴 수 있는 것: 무기(근접·총), 쓰는 것(식량·음료·의료), 손전등, 던지는 것(39단계). */
 export function canQuick(item: ItemId): boolean {
   const info = itemInfo(item);
-  return info.equip?.slot === 'weapon' || !!info.use || !!info.torch;
+  return info.equip?.slot === 'weapon' || !!info.use || !!info.torch || !!info.throw;
 }
 
 /** 무기인가(고르면 장착한다). */
@@ -84,6 +85,7 @@ export function autoQuick(slots: QuickSlots, item: ItemId): number {
  * - equip: 가방 칸 slot의 무기를 장착한다.
  * - use: 가방 칸 slot의 것을 쓴다.
  * - torch: 손전등을 켜거나 끈다.
+ * - throw: 던지는 것을 겨누거나, 겨누던 것이면 거둔다(39단계).
  * - held: 이미 든 무기다.
  * - empty: 빈 칸이다. gone: 칸에 적힌 것이 하나도 없다(칸을 비운다).
  */
@@ -91,6 +93,7 @@ export type QuickAction =
   | { type: 'equip'; item: ItemId; slot: number }
   | { type: 'use'; item: ItemId; slot: number }
   | { type: 'torch'; item: ItemId }
+  | { type: 'throw'; item: ThrowId }
   | { type: 'held'; item: ItemId }
   | { type: 'empty' }
   | { type: 'gone'; item: ItemId };
@@ -104,6 +107,8 @@ export function quickAction(slots: QuickSlots, i: number, bag: Bag, eq: Equipmen
     return slot < 0 ? { type: 'gone', item } : { type: 'equip', item, slot };
   }
   if (itemInfo(item).torch) return countItem(bag, item) > 0 ? { type: 'torch', item } : { type: 'gone', item };
+  const thrown = itemInfo(item).throw;
+  if (thrown) return countItem(bag, item) > 0 ? { type: 'throw', item: thrown } : { type: 'gone', item };
   // 쓰는 것: 덜 찬 묶음부터(가방 칸을 빨리 비운다).
   let slot = -1;
   bag.forEach((s, k) => { if (s?.item === item && (slot < 0 || s.n < bag[slot]!.n)) slot = k; });

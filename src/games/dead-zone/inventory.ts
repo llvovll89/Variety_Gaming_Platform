@@ -5,6 +5,7 @@ import { addToBag, countItem, type Bag } from './explore';
 import { fitsGun, fitted, GUNS, OPTICS, PART_EFFECT, PART_SLOTS, PARTS, type GunSpec, type PartId, type PartSlot } from './guns';
 import { itemInfo, ITEMS, wearOf, type EquipSlot, type ItemId, type ItemUse, type Stack, type Wear } from './items';
 import { staminaCap } from './survival';
+import { FIRE, GRENADE, RINGING, THROWS } from './throwables';
 import { WEAPONS, type Weapon } from './weapons';
 
 /**
@@ -394,6 +395,10 @@ export function effectText(item: ItemId): string {
     if (part === 'foregrip') return `손잡이 · 흩어짐 -${pct(PART_EFFECT.foregrip.spread)}% · 반동 -${pct(PART_EFFECT.foregrip.recoil)}% · ${guns}`;
     const o = OPTICS[part];
     return `조준경 · 조준할 때 흩어짐 -${pct(o.spread)}% · 사거리 +${pct(o.range)}% · ${guns}`;
+  }
+  if (info.throw) {
+    const t = THROWS[info.throw];
+    return `던지기 · 거리 ${t.range}m · ${info.throw === 'grenade' ? `반경 ${t.radius}m에 피해 ${GRENADE.damage}까지` : info.throw === 'molotov' ? `반경 ${t.radius}m가 ${FIRE.seconds}초 동안 불탄다` : `${RINGING.seconds}초 동안 감염자를 꾄다`}`;
   }
   if (info.equip?.slots) return `배낭 · 가방 +${info.equip.slots}칸`;
   if (info.equip?.armor) return `${info.equip.slot === 'head' ? '투구' : '방어구'} · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;

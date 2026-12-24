@@ -31,7 +31,7 @@ export interface GroundSpawn {
 /** 바닥 아이템이 차지하는 폭(m). 손 닿는 거리는 이 상자의 가장자리까지 잰다. */
 export const ITEM_BOX = 0.3;
 
-type Kind = 'gun' | 'ammo' | 'melee' | 'armor' | 'part' | 'medical' | 'food';
+type Kind = 'gun' | 'ammo' | 'melee' | 'armor' | 'part' | 'medical' | 'food' | 'throw';
 type Weighted<K extends string> = readonly (readonly [K, number])[];
 
 interface Profile {
@@ -40,6 +40,8 @@ interface Profile {
   kinds: Weighted<Kind>;
   guns: Weighted<GunId>;
   armor: Weighted<ItemId>;
+  /** 던지는 것(39단계). 없으면 집에 있을 법한 것(HANDMADE). */
+  throws?: Weighted<ItemId>;
 }
 
 type ProfileId = 'home' | 'shop' | 'work' | 'rural' | 'medical' | 'police' | 'military';
@@ -48,17 +50,19 @@ const MELEE: Weighted<ItemId> = [['bat', 3], ['axe', 2], ['knife', 2], ['baton',
 const PART: Weighted<ItemId> = [['reflexSight', 3], ['scope4', 1], ['suppressor', 1.5], ['extMag', 2.5], ['foregrip', 2]];
 const MEDICAL: Weighted<ItemId> = [['bandage', 5], ['antiseptic', 2], ['painkillers', 2], ['medkit', 1]];
 const FOOD: Weighted<ItemId> = [['canned', 3], ['water', 3], ['jerky', 1], ['soda', 1]];
+const HANDMADE: Weighted<ItemId> = [['molotov', 3], ['alarm', 2]];
+const ARMY: Weighted<ItemId> = [['grenade', 4], ['alarm', 1]];
 const LIGHT: Weighted<ItemId> = [['jacket', 3], ['bikeHelmet', 3], ['schoolBag', 3]];
 
 /** 곳마다 나오는 것이 다르다. 동네 집은 권총, 농가는 사냥총과 산탄총, 경찰서와 군사시설은 연사 총. */
 const PROFILES: Record<ProfileId, Profile> = {
-  home: { finds: [3, 5], kinds: [['gun', 24], ['ammo', 16], ['melee', 9], ['armor', 13], ['part', 7], ['medical', 18], ['food', 16]], guns: [['pistol', 5], ['shotgun', 2], ['smg', 1.5], ['hunter', 1]], armor: LIGHT },
-  shop: { finds: [3, 5], kinds: [['gun', 18], ['ammo', 16], ['melee', 10], ['armor', 10], ['part', 6], ['medical', 16], ['food', 26]], guns: [['pistol', 5], ['smg', 2], ['shotgun', 1]], armor: LIGHT },
-  work: { finds: [4, 6], kinds: [['gun', 20], ['ammo', 20], ['melee', 16], ['armor', 14], ['part', 9], ['medical', 14], ['food', 10]], guns: [['shotgun', 3], ['pistol', 3], ['smg', 2]], armor: LIGHT },
-  rural: { finds: [3, 5], kinds: [['gun', 24], ['ammo', 18], ['melee', 14], ['armor', 8], ['part', 6], ['medical', 12], ['food', 18]], guns: [['hunter', 4], ['shotgun', 4], ['pistol', 2]], armor: LIGHT },
-  medical: { finds: [4, 6], kinds: [['gun', 10], ['ammo', 12], ['melee', 6], ['armor', 8], ['part', 4], ['medical', 50], ['food', 10]], guns: [['pistol', 3], ['smg', 1]], armor: LIGHT },
-  police: { finds: [4, 6], kinds: [['gun', 26], ['ammo', 28], ['melee', 8], ['armor', 14], ['part', 13], ['medical', 12], ['food', 4]], guns: [['pistol', 3], ['smg', 4], ['shotgun', 3]], armor: [['policeHelmet', 3], ['policeVest', 2]] },
-  military: { finds: [4, 6], kinds: [['gun', 24], ['ammo', 30], ['melee', 4], ['armor', 14], ['part', 15], ['medical', 12], ['food', 6]], guns: [['rifle', 5], ['marksman', 2], ['smg', 2]], armor: [['combatHelmet', 3], ['combatVest', 2]] },
+  home: { finds: [3, 5], kinds: [['gun', 24], ['ammo', 16], ['melee', 9], ['armor', 13], ['part', 7], ['medical', 18], ['food', 16], ['throw', 6]], guns: [['pistol', 5], ['shotgun', 2], ['smg', 1.5], ['hunter', 1]], armor: LIGHT },
+  shop: { finds: [3, 5], kinds: [['gun', 18], ['ammo', 16], ['melee', 10], ['armor', 10], ['part', 6], ['medical', 16], ['food', 26], ['throw', 6]], guns: [['pistol', 5], ['smg', 2], ['shotgun', 1]], armor: LIGHT },
+  work: { finds: [4, 6], kinds: [['gun', 20], ['ammo', 20], ['melee', 16], ['armor', 14], ['part', 9], ['medical', 14], ['food', 10], ['throw', 9]], guns: [['shotgun', 3], ['pistol', 3], ['smg', 2]], armor: LIGHT },
+  rural: { finds: [3, 5], kinds: [['gun', 24], ['ammo', 18], ['melee', 14], ['armor', 8], ['part', 6], ['medical', 12], ['food', 18], ['throw', 8]], guns: [['hunter', 4], ['shotgun', 4], ['pistol', 2]], armor: LIGHT },
+  medical: { finds: [4, 6], kinds: [['gun', 10], ['ammo', 12], ['melee', 6], ['armor', 8], ['part', 4], ['medical', 50], ['food', 10], ['throw', 3]], guns: [['pistol', 3], ['smg', 1]], armor: LIGHT },
+  police: { finds: [4, 6], kinds: [['gun', 26], ['ammo', 28], ['melee', 8], ['armor', 14], ['part', 13], ['medical', 12], ['food', 4], ['throw', 15]], guns: [['pistol', 3], ['smg', 4], ['shotgun', 3]], armor: [['policeHelmet', 3], ['policeVest', 2]], throws: ARMY },
+  military: { finds: [4, 6], kinds: [['gun', 24], ['ammo', 30], ['melee', 4], ['armor', 14], ['part', 15], ['medical', 12], ['food', 6], ['throw', 18]], guns: [['rifle', 5], ['marksman', 2], ['smg', 2]], armor: [['combatHelmet', 3], ['combatVest', 2]], throws: ARMY },
 };
 
 /** 집이 아닌 건물의 결. 여기 없으면 집(home)이다. */
@@ -75,7 +79,7 @@ export const SURE_GUNS: Partial<Record<BuildingDef['id'], GunId>> = { house: 'pi
 
 /** 총과 함께(또는 따로) 놓는 탄의 수. */
 const AMMO: Record<GunId, readonly [number, number]> = { pistol: [8, 15], smg: [15, 25], shotgun: [4, 8], hunter: [4, 8], marksman: [6, 12], rifle: [12, 24] };
-const COUNT: Partial<Record<ItemId, readonly [number, number]>> = { bandage: [1, 3], painkillers: [1, 2], canned: [1, 2], water: [1, 2], jerky: [1, 2] };
+const COUNT: Partial<Record<ItemId, readonly [number, number]>> = { bandage: [1, 3], painkillers: [1, 2], canned: [1, 2], water: [1, 2], jerky: [1, 2], grenade: [1, 2], molotov: [1, 2] };
 
 /** 건물 문 앞과 바깥의 뒤질 곳 둘레에 놓을 확률. */
 const DOORSTEP = 0.3, ROADSIDE = 0.2;
@@ -94,7 +98,7 @@ function roll(p: Profile, rand: () => number, sure?: GunId): Stack[] {
     case 'gun': { const g = sure ?? pick(p.guns, rand); return [{ item: g, n: 1 }, { item: GUNS[g].ammo, n: between(AMMO[g], rand) }]; }
     case 'ammo': { const g = pick(p.guns, rand); return [{ item: GUNS[g].ammo, n: between(AMMO[g], rand) }]; }
     default: {
-      const item = pick({ melee: MELEE, armor: p.armor, part: PART, medical: MEDICAL, food: FOOD }[kind], rand);
+      const item = pick({ melee: MELEE, armor: p.armor, part: PART, medical: MEDICAL, food: FOOD, throw: p.throws ?? HANDMADE }[kind], rand);
       return [{ item, n: between(COUNT[item] ?? [1, 1], rand) }];
     }
   }

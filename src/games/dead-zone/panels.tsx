@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, CheckIcon, MapPinIcon, WarehouseIcon } from '@phosphor-icons/react';
 import { ItemIcon } from './itemIcon';
 import { GameDialog } from '../../shared/kit/GameDialog';
+import { causeText } from './throwables';
 import type { Bag } from './explore';
 import { fitted, GUNS } from './guns';
 import { capOf, durabilityOf, maxDurability, partsOf } from './inventory';
@@ -278,7 +279,7 @@ export function DeathDialog({ cause, seconds, kills, searched, day, lastSave, on
     <GameDialog labelledBy={titleId} onClose={onQuit} dismissible={false} className="dz-dialog dz-death">
       <h2 id={titleId}>쓰러졌다</h2>
       <p className="dz-death-cause">
-        {cause}에게 당했다. {lastSave ? `마지막 저장(${savedAtText(lastSave)})에서 다시 하면 그 뒤에 얻은 것은 잃는다.` : '다시 시작하면 가방과 지도는 처음부터다.'}
+        {causeText(cause)}. {lastSave ? `마지막 저장(${savedAtText(lastSave)})에서 다시 하면 그 뒤에 얻은 것은 잃는다.` : '다시 시작하면 가방과 지도는 처음부터다.'}
       </p>
       <dl className="dz-death-stats">
         <div><dt>버틴 날</dt><dd>{day}일차</dd></div>

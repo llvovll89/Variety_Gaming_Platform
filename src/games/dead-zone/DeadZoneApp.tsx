@@ -54,7 +54,7 @@ import { DifficultyRow, FirstKeys, GoalCard, GuidePicker, HelpDialog } from './g
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
-import { applyEquipment, attachPart, autoAttach, bagSize, breaksUse, canMount, detachPart, partsOf, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, takeOff, tickUse, unequip, wearWeapon, weaponOf, type Equipment, type Using } from './inventory';
+import { applyEquipment, attachPart, autoAttach, bagSize, breaksUse, canMount, detachPart, partsOf, capOf, dropFromBag, durabilityOf, equipFromBag, gunOf, loadMagazine, maxDurability, newEquipment, startUse, takeOff, tickUse, unequip, wearWeapon, weaponOf, type Equipment, type Using, takeFromSlot } from './inventory';
 import { addFatigue, FATIGUE_LABEL, FATIGUE_TEXT, fatigueLevel, NEED_LABEL, NEED_TEXT, restStamina, staminaCap, tickFatigue, tickSleep, tickSurvival, workMul, type FatigueEvent, type NeedEvent } from './survival';
 import { DeadZoneScene } from './scene';
 import { facilityAction, facilityText, isFacility, type FacilityAction } from './facilities';
@@ -66,6 +66,7 @@ import { EngineLoop, HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './so
 import { Ambience } from './ambience';
 import { AMBIENCE_GAIN, AMBIENCE_LABEL, AMBIENCE_LEVELS, ambientMix, distanceGain, easeTension, nextAmbient, nextNote, parseAmbience, pulseGap, soundPan, tensionOf, type AmbienceLevel } from './soundscape';
 import { weatherAt, WEATHER_LABEL, WEATHER_NEWS, weatherLight, weatherSenses, type WeatherKind } from './weather';
+import { autoLanding, landing, THROW_ORDER, THROWS, Throws, tooClose, type ThrowEvent, type ThrowId } from './throwables';
 import { canSwing, hurtPlayer, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
 import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
@@ -518,6 +519,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const [sightUi, setSightUi] = useState<OpticId | 'iron' | null>(null);
   /** 스코프 테두리: 조준점을 따라가게 프레임마다 자리를 직접 바꾼다. */
   const scopeRing = useRef<HTMLDivElement>(null);
+  /**
+   * 던지기(39단계): 겨누는 것(null이면 아니다), 마지막에 고른 것, G로 돌아가며 고를 때 처음 것, 던진 뒤 지난 시간. 휴대폰은 공격 버튼을 끈 방향과 정도
+   * (far 0~1)로 겨누고 손을 뗄 때 던진다(release). 'tap'은 끌지 않고 눌렀다.
+   */
+  const toss = useRef<{ item: ThrowId | null; last: ThrowId | null; first: ThrowId | null; since: number; aim: { dir: number; far: number } | null; release: { dir: number; far: number } | 'tap' | null }>({ item: null, last: null, first: null, since: 9, aim: null, release: null });
+  const throws = useRef(new Throws());
+  const [tossUi, setTossUi] = useState<ThrowId | null>(null);
   const touchAim = useRef<number | null>(null);
   const releaseAim = useRef<number | null>(null);
   /** 휴대폰 발사 버튼을 누를 때 든 무기. 누르는 사이 바꿨으면 뗄 때 쏘지 않는다(화면 값은 0.1초 늦으니 실제 장비로 본다). */
@@ -1453,6 +1461,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
    */
   function afterWeaponChange(draw = true) {
     const r = run.current, eq = r.eq;
+    readyToss(null);
     r.arm = newFirearm();
     r.draw = draw && eq.weapon ? 0 : 1;
     aimOff(true);
@@ -1497,6 +1506,37 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     return `${name}${objectParticle(name)} ${isWeapon ? '꺼내 들었다' : itemInfo(item).equip?.slot === 'pack' ? `멨다 · 가방 ${exp.bag.length}칸` : '장착했다'}${wasReloading ? ' · 장전을 멈췄다' : ''}`;
   }
 
+  /** 던질 것을 겨눈다(null이면 거둔다). 들던 무기는 그대로 쥐고 있다. */
+  function readyToss(item: ThrowId | null) {
+    const t = toss.current;
+    t.aim = t.release = null;
+    if (t.item === item) return;
+    t.item = item;
+    if (item) {
+      t.last = item;
+      aimOff(true);
+      cancelReload(run.current.arm);
+      sound.play('equip');
+    }
+    triggerHeld.current = attackPress.current = false;
+    touchAim.current = releaseAim.current = null;
+    setTossUi(item);
+  }
+  /** G(휴대폰은 던지기 칸): 겨누기 → 다음 것 → 거두기. */
+  function cycleToss() {
+    if (!live.current) return;
+    const r = run.current, p = player.current;
+    if (p.dead || p.asleep || r.driving || r.trans || build.current.on) return;
+    // 가방을 연 채로는 던지지 않는다: 닫고 겨눈다.
+    if (bagShown.current) setPanel(null);
+    const own = THROW_ORDER.filter(id => countItem(r.exp.bag, id) > 0), t = toss.current;
+    if (!own.length) { pushFeed('던질 것이 없다 · 작업대에서 만들거나 경찰서와 군사시설에서 찾자', 'info'); return; }
+    const next = t.item ? own[(own.indexOf(t.item) + 1) % own.length] : t.last && own.includes(t.last) ? t.last : own[0];
+    // 처음 고른 것까지 한 바퀴 돌면 거둔다.
+    if (t.item && next === t.first) { readyToss(null); return; }
+    if (!t.item) t.first = next;
+    readyToss(next);
+  }
   /**
    * 퀵슬롯 i(8단계: 1·2·3 키, 휴대폰은 칸을 누른다). 무기면 바꿔 들고, 먹고 마시고 감는 것이면 그 자리에서 쓴다.
    * 빈 칸·다 떨어진 칸은 알린다. 창이 열려 있거나 멈춘 동안은 부르지 않는다(키 처리기가 막는다).
@@ -1511,6 +1551,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (a.type === 'gone') { pruneQuick(r.quick, r.exp.bag, r.eq); pushFeed(`${ITEMS[a.item].name}: 남은 것이 없다`, 'warn'); sound.play('deny'); return; }
     if (a.type === 'held') return;
     if (a.type === 'torch') { switchTorch(); return; }
+    if (a.type === 'throw') { if (!r.driving && !r.trans) { toss.current.first = a.item; readyToss(toss.current.item === a.item ? null : a.item); } return; }
     if (a.type === 'equip') {
       const msg = equipSlot(a.slot);
       if (msg) pushFeed(msg, msg.includes('없다') ? 'warn' : 'item');
@@ -1672,12 +1713,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 가방을 연 동안에는 공격하지 않는다(휴대폰에서 발사 단추를 누른 채 가방을 열고 손을 떼도).
     if (live.current && !bagShown.current) attackPress.current = true;
   }
+  const tossRef = useRef(cycleToss);
+  tossRef.current = cycleToss;
+  const readyTossRef = useRef(readyToss);
+  readyTossRef.current = readyToss;
   const attackRef = useRef(attack);
   attackRef.current = attack;
 
   function togglePanel(next: Exclude<Panel, 'note' | null>) {
     if (screen !== 'play' || paused || ended) return;
-    if (next === 'bag') syncEquipment();
+    if (next === 'bag') { syncEquipment(); readyToss(null); }
     setPanel(p => (p === next ? null : p === null ? next : p));
   }
   const toggleRef = useRef(togglePanel);
@@ -1757,6 +1802,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 8단계: 1·2·3은 퀵슬롯(건설 모드에서는 위에서 구조물 고르기로 먼저 받는다). R은 수리 또는 재장전. T는 차량 메뉴(11단계).
       if (!build.current.on && e.code in QUICK_KEYS) { e.preventDefault(); if (!e.repeat) selectQuickRef.current(QUICK_KEYS[e.code]); return; }
       if (e.code === 'KeyR') { e.preventDefault(); if (!e.repeat) pressRRef.current(); return; }
+      if (e.code === 'KeyG' && !build.current.on) { e.preventDefault(); if (!e.repeat) tossRef.current(); return; }
       if (e.code === 'KeyH' && !build.current.on) { e.preventDefault(); if (!e.repeat) healRef.current(); return; }
       if (e.code === 'KeyV' && !build.current.on) { e.preventDefault(); if (!e.repeat) toggleSight(); return; }
       if (e.code === 'KeyL') { e.preventDefault(); if (!e.repeat) switchTorchRef.current(); return; }
@@ -2197,6 +2243,88 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         requestSaveRef.current();
       }
     };
+    /** 생존자가 맞았다: (fromX, fromZ)는 때린 것이나 터진 자리. */
+    const onHurt = (fromX: number, fromZ: number, killed: boolean, burn = false) => {
+      const p = player.current;
+      sound.play(killed ? 'death' : 'hurt');
+      haptic(killed ? [60, 40, 120] : 45);
+      // 불에 데는 것은 이어지므로 화면을 흔들거나 멈추지 않는다.
+      if (killed || !burn) scene.shake(killed ? 0.5 : 0.4);
+      if (!burn) scene.hitFx(p.x, p.z, Math.atan2(p.x - fromX, p.z - fromZ));
+      // 맞은 순간 세상을 아주 잠깐 멈춰(때릴 때와 같은 히트 스톱) 맞은 무게가 느껴지게 한다.
+      if (!burn) hitStop = Math.max(hitStop, COMBAT.hitStop);
+      const side = hurtSide(fromX - p.x, fromZ - p.z, CAMERA.yaw);
+      setHurt(h => ({ key: h.key + 1, side }));
+      // 맞으면 뒤지던 손을 놓고, 먹거나 감던 것도 그만둔다(아래 tickUse가 본다).
+      hurtNow = true;
+      const dropped = run.current.exp.cancel();
+      if (dropped) pushFeed(`${dropped.name}: 손을 놓쳤다`, 'warn');
+      // 건설 중에 맞으면 건설 모드를 닫는다(곧바로 맞서 싸울 수 있게).
+      if (build.current.on) { toggleBuildRef.current(false); pushFeed('공격받아 건설을 멈췄다', 'warn'); }
+      // 자다가 맞으면 깬다(7단계).
+      if (p.asleep) wakeRef.current('hit');
+      if (killed) clock.current.death = COMBAT.deathDelay;
+    };
+    /** 던진 것(39단계)에서 온 사건: 소리·그림·흔들림, 무리가 다친 것, 내가 다친 것. */
+    const throwEv: ThrowEvent[] = [];
+    let crackleT = 0;
+    const onThrow = (t: ThrowEvent) => {
+      const p = player.current;
+      if (t.type === 'horde') {
+        const e = t.e;
+        if (e.type !== 'zombieHit' && e.type !== 'scorched') { onHorde(e); return; }
+        const d = Math.hypot(e.z.x - p.x, e.z.z - p.z), pan = panOf(e.z.x, e.z.z);
+        if (e.type === 'zombieHit') scene.hitFx(e.z.x, e.z.z, e.z.hitDir, e.killed);
+        if (e.killed && d <= HEAR_NEAR) sound.play('kill', { pan, gain: distanceGain(d, 4, HEAR_NEAR, 0.6) });
+        if (e.killed) onDown(e.z, t.item);
+        return;
+      }
+      if (t.type === 'self') { onHurt(t.x, t.z, t.killed, t.item === 'molotov'); return; }
+      // 건물 안에서 난 큰 소리는 문밖으로 샌다(총과 같다).
+      const home = run.current.indoors.active;
+      if (home && (t.type === 'explode' || t.type === 'ring'))
+        run.current.horde.noise.emit(t.type === 'explode' ? 'blast' : 'lure', home.def.door.stand.x, home.def.door.stand.z, home.def.leak * INDOOR.leak);
+      const d = Math.hypot(t.x - p.x, t.z - p.z), near = Math.max(0, 1 - d / 26), pan = panOf(t.x, t.z);
+      if (t.type === 'explode') {
+        scene.explodeFx(t.x, t.z);
+        sound.play('explode', { pan: pan * 0.6, gain: 0.45 + 0.55 * near, rate: 0.95 + Math.random() * 0.1 });
+        scene.shake(0.15 + 0.45 * near);
+        hitStop = Math.max(hitStop, 0.05 * near);
+        haptic(near > 0.3 ? [50, 30, 70] : 25);
+      } else if (t.type === 'land') sound.play(t.item === 'molotov' ? 'glass' : 'clink', { pan, gain: 0.35 + 0.65 * near });
+      else if (t.type === 'ignite') { scene.shatterFx(t.x, t.z); sound.play('ignite', { pan, gain: 0.4 + 0.6 * near }); crackleT = 0.5; }
+      else if (t.type === 'ring') sound.play('lure', { pan, gain: 0.25 + 0.75 * near });
+    };
+    /**
+     * 던지려고 겨누는 한 프레임: 떨어질 자리를 보이고, 누르면 던진다. 자리는 휴대폰에서 끈 방향과 정도, 마우스 자리, 둘 다 없으면
+     * 가장 가까운 좀비 쪽. 하나 던지면 들던 무기로 돌아간다.
+     */
+    const throwFrame = (p: Player, aim: { x: number; z: number } | null, ready: boolean): { x: number; z: number } | null => {
+      const r = run.current, t = toss.current, item = t.item!, inside = r.indoors.active, horde = inside ? inside.horde : r.horde, seeNav = inside ? inside.nav : nav;
+      const far = t.release === 'tap' ? null : t.release ?? t.aim, reach = THROWS[item].range;
+      const target = far ? { x: p.x + Math.sin(far.dir) * far.far * reach, z: p.z + Math.cos(far.dir) * far.far * reach } : aim;
+      const to = target ? landing(p, target, item, seeNav) : autoLanding(p, item, horde.alive(), seeNav), near = tooClose(item, p, to), dir = Math.atan2(to.x - p.x, to.z - p.z), lift = 1.6 + p.perch;
+      scene.setThrowAim({ item, from: p, to, lift, danger: near });
+      if (!attackPress.current) return to;
+      attackPress.current = false;
+      t.release = null;
+      if (!ready) return to;
+      // 겨누지 않았는데 둘레가 좁아 내 곁에 떨어지면 던지지 않는다.
+      if (!target && near) { pushFeed('여기서는 너무 가깝다 · 트인 쪽을 겨누고 던지자', 'warn'); sound.play('deny'); return to; }
+      const slot = r.exp.bag.findIndex(s => s?.item === item);
+      if (slot < 0 || !takeFromSlot(r.exp.bag, slot, 1)) { readyTossRef.current(null); return null; }
+      throws.current.toss(item, p, to, lift);
+      p.facing = dir;
+      p.firing = 0.35;
+      r.exp.cancel();
+      r.repair = null;
+      sound.play('toss');
+      t.since = 0;
+      readyTossRef.current(null);
+      setBag([...r.exp.bag]);
+      markDirty();
+      return null;
+    };
     /** 깡통 줄마다 소식을 마지막으로 띄운 때(무리가 한꺼번에 넘어도 줄줄이 뜨지 않게, 다른 쪽 줄은 막지 않게). */
     const cansAt = new Map<string, number>();
     const onHorde = (e: HordeEvent) => {
@@ -2217,23 +2345,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         case 'zombieMiss': zombieSound(e.z, 'whiff', null); break;
         case 'boss': onBoss(e.z, e.what); break;
         case 'playerHit': {
-          sound.play(e.killed ? 'death' : 'hurt');
-          haptic(e.killed ? [60, 40, 120] : 45);
-          scene.shake(e.killed ? 0.5 : 0.4);
-          scene.hitFx(p.x, p.z, Math.atan2(p.x - e.z.x, p.z - e.z.z));
-          // 맞은 순간 세상을 아주 잠깐 멈춰(때릴 때와 같은 히트 스톱) 맞은 무게가 느껴지게 한다.
-          hitStop = Math.max(hitStop, COMBAT.hitStop);
-          const side = hurtSide(e.z.x - p.x, e.z.z - p.z, CAMERA.yaw);
-          setHurt(h => ({ key: h.key + 1, side }));
-          // 맞으면 뒤지던 손을 놓고, 먹거나 감던 것도 그만둔다(아래 tickUse가 본다).
-          hurtNow = true;
-          const dropped = exp.cancel();
-          if (dropped) pushFeed(`${dropped.name}: 손을 놓쳤다`, 'warn');
-          // 건설 중에 맞으면 건설 모드를 닫는다(곧바로 맞서 싸울 수 있게).
-          if (build.current.on) { toggleBuildRef.current(false); pushFeed('공격받아 건설을 멈췄다', 'warn'); }
-          // 자다가 맞으면 깬다(7단계).
-          if (p.asleep) wakeRef.current('hit');
-          if (e.killed) clock.current.death = COMBAT.deathDelay;
+          onHurt(e.z.x, e.z.z, e.killed);
           break;
         }
         case 'zombieHit': {
@@ -2256,6 +2368,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (e.killed) onDown(e.z, run.current.driving ? 'car' : shooting ? run.current.eq.weapon ?? 'fists' : hitWith);
           break;
         }
+        // 39단계: 불에 덴 것과 던진 것에 맞은 것은 onThrow가 다룬다.
+        case 'scorched': break;
         case 'pricked': {
           // 17단계: 가시 바리케이드에 찔렸다. 내가 때린 것이 아니라 화면을 흔들거나 멈추지 않는다.
           scene.hitFx(e.z.x, e.z.z, e.z.hitDir, e.killed);
@@ -2566,6 +2680,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           loading = !!st.waiting;
           if (st.timedOut) pushFeed(`${tr.it.def.name}: 안을 불러오지 못했다 · 연결을 확인하고 다시 들어가 보자(계속 안 되면 새로고침)`, 'warn');
           if (st.swap) {
+            throws.current.clear(); scene.clearThrows();
             const ind = run.current.indoors;
             if (tr.entering) {
               const first = !tr.it.populated;
@@ -2622,7 +2737,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 총이 부서졌거나 차에 탔거나 건설 중이면 켜 둔 조준을 끈다(끝난 뒤 저절로 다시 조준하지 않게).
         if (sight.current.on && (!heldNow || car || build.current.on)) aimOff(true);
         // 조준(21단계): 총을 다 꺼내 든 채 오른쪽 단추(V·휴대폰 버튼)를 누른 동안. 가방·건설·운전·잠 동안은 안 된다.
-        const sighting = !!heldNow && (sight.current.hold || sight.current.on) && live.current && !frozen && !car && !p.dead && !p.asleep && !bagShown.current && !build.current.on && run.current.draw >= 1;
+        const sighting = !!heldNow && (sight.current.hold || sight.current.on) && live.current && !frozen && !car && !p.dead && !p.asleep && !bagShown.current && !build.current.on && !toss.current.item && run.current.draw >= 1;
         if (sighting) {
           // 포인터가 화면 가운데에서 먼 쪽으로 시야를 내민다. 포인터가 없으면(휴대폰) 끌어서 겨눈 쪽, 아니면 바라보는 쪽.
           const o = OPTICS[optic ?? 'iron'], reach = o.ahead * (inside ? 0.45 : 1), off = pt ? scene.offsetAt(pt.x, pt.y) : null;
@@ -2645,8 +2760,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 무기를 꺼내 드는 동작(8단계): 다 꺼내야 휘두르거나 쏜다.
         run.current.draw = Math.min(1, run.current.draw + sim / COMBAT.drawTime);
         const ready = run.current.draw >= 1;
+        // 던지기(39단계): 겨눌 수 없게 되면 거둔다.
+        let tossAt: { x: number; z: number } | null = null;
+        toss.current.since += sim;
+        if (toss.current.item && (car || p.dead || p.asleep || build.current.on || frozen || !countItem(run.current.exp.bag, toss.current.item))) readyTossRef.current(null);
         if (car) {
           // 운전 중에는 휘두르거나 쏘지 않는다.
+        } else if (toss.current.item) {
+          tossAt = throwFrame(p, aim, !frozen);
         } else if (gun) {
           gunFrame(p, aimed(gun, optic, sighting), aim, sim, ready && !frozen);
         } else if (attackPress.current) {
@@ -2662,6 +2783,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 휴대폰 조준(끌어서 정한 방향)은 몸을 그쪽으로 돌린다(조준점이 없을 때).
         const ta = touchAim.current;
         if (ta !== null && !input.aim) input.aim = { x: p.x + Math.sin(ta) * 4, z: p.z + Math.cos(ta) * 4 };
+        // 던지려고 겨누는 동안은 떨어질 자리를 본다.
+        if (tossAt) { input.aim = tossAt; input.aimHold = true; }
         // 긴 프레임은 잘게 나눠 진행한다(벽을 뚫지 않게). 지은 구조물도 막는다(출입문은 지나간다).
         const blockers = inside ? inside.playerGrid : run.current.shelter.playerGrid;
         if (car) driveFrame(p, car, sim, cg.others);
@@ -2713,6 +2836,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         hev.length = 0;
         H.update(sim, p, hev);
         hev.forEach(onHorde);
+        // 39단계: 날아가는 것과 불.
+        if (throws.current.busy) {
+          throwEv.length = 0;
+          throws.current.tick(sim, { horde: H, nav: inside ? inside.nav : nav, player: p }, throwEv);
+          throwEv.forEach(onThrow);
+          const f = throws.current.fires[0];
+          if (f && (crackleT -= sim) <= 0) { crackleT = 0.5; const d = Math.hypot(f.x - p.x, f.z - p.z); if (d < 22) sound.play('crackle', { pan: panOf(f.x, f.z), gain: distanceGain(d, 3, 22, 0.9), rate: 0.9 + Math.random() * 0.2 }); }
+        }
         if (inside) {
           // 9단계: 건물 안에 있는 동안 바깥 무리는 문 앞의 대역을 두고 돈다(보이지 않으니 쫓지 못하고, 새어 나간 소리만
           // 듣는다). 습격 무리는 쉘터를 그대로 친다. 문 앞까지 온 놈은 문을 두드리거나(닫힘) 따라 들어온다(열림·부서짐).
@@ -3283,14 +3414,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const arm = run.current.arm, heldGun = gunOf(run.current.eq);
       const ta = touchAim.current;
       const touchReach = shownSight ? OPTICS[shownSight].ahead + 3 : Math.min(7, (heldGun?.range ?? 0) * 0.6);
-      const shownAim = b.on ? null : aim ?? (ta !== null && heldGun ? { x: p.x + Math.sin(ta) * touchReach, z: p.z + Math.cos(ta) * touchReach } : null);
+      const shownAim = b.on || toss.current.item ? null : aim ?? (ta !== null && heldGun ? { x: p.x + Math.sin(ta) * touchReach, z: p.z + Math.cos(ta) * touchReach } : null);
       if (shownSight === 'scope4' && scopeRing.current) {
         const at = pt ?? (shownAim && scene.toScreen(shownAim.x, shownAim.z)) ?? { x: scene.size.w / 2, y: scene.size.h / 2 };
         scopeRing.current.style.setProperty('--dz-sx', `${at.x.toFixed(0)}px`);
         scopeRing.current.style.setProperty('--dz-sy', `${at.y.toFixed(0)}px`);
       }
+      if (!toss.current.item) scene.setThrowAim(null);
       scene.syncDoors(run.current.indoors);
-      scene.render(p, shownAim, dt, inNow ? inNow.horde.zombies : horde.zombies, b.on, { gun: heldGun?.id ?? null, kick: arm.kick, reload: arm.reload ? arm.reload.t / arm.reload.total : -1, draw: run.current.draw, treat: !!using });
+      scene.render(p, shownAim, dt, inNow ? inNow.horde.zombies : horde.zombies, b.on, { gun: heldGun?.id ?? null, kick: arm.kick, reload: arm.reload ? arm.reload.t / arm.reload.total : -1, draw: run.current.draw, treat: !!using, toss: { ready: !!toss.current.item, since: toss.current.since } });
       if (reloadBar.current) reloadBar.current.style.transform = `scaleX(${arm.reload ? Math.min(1, arm.reload.t / arm.reload.total) : 0})`;
       // 출구 안내: 건물 안에서 출입문이 화면 밖(가장자리 여백 안쪽이 아님)이면 가장자리에 그쪽 화살표와 "출구"를 띄운다.
       const hint = exitHint.current;
@@ -3528,6 +3660,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     stageSeen.current = r.shelter.stage();
     const scene = sceneRef.current;
     scene?.resetRun();
+    throws.current.clear();
+    scene?.setThrows(throws.current);
+    readyToss(null);
+    toss.current.last = null;
     scene?.dress(r.eq);
     // 11단계: 차들과 탄 차(차에서 저장했으면 그 차에 앉아 이어 간다). 계기판·운전 버튼 모듈을 뒤에서 받아 둔다.
     void loadVehicleUi().catch(() => undefined);
@@ -3704,7 +3840,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const pressMouse = (e: React.PointerEvent<HTMLDivElement>) => {
     if (bagShown.current) return;
     // 오른쪽 단추: 누르는 동안 조준한다(21단계).
-    if (e.button === 2 && e.buttons & 2) { if (live.current) sight.current.hold = true; return; }
+    // 던지려고 겨누는 중이면 거둔다(39단계).
+    if (e.button === 2 && e.buttons & 2) { if (toss.current.item) readyToss(null); else if (live.current) sight.current.hold = true; return; }
     if (e.button !== 0 || !(e.buttons & 1)) return;
     // 건설 모드에서는 클릭이 놓기다(6단계).
     if (build.current.on) { if (live.current) build.current.place = true; return; }
@@ -3874,6 +4011,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 휴대폰 줍기 목록: 고를 것이 둘 넘게 있고 손 버튼이 할 일도 줍기일 때, 손 버튼과 안내 띠를 대신한다. */
   const picking = coarse && near.length > 1 && prompt?.action === 'pickup' && !building && panel !== 'bag';
 
+  /** 던지기 칸에 보일 것(39단계): 겨누는 것, 마지막에 고른 것, 가방의 첫째. */
+  const throwUi = tossUi ?? THROW_ORDER.filter(id => countItem(bag, id) > 0).sort((a, b) => Number(b === toss.current.last) - Number(a === toss.current.last))[0] ?? null;
   return (
     <main className="dz-app" data-screen={screen} data-hud={coarse ? 'touch' : 'wide'} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize}
       onDragStart={() => keys.current.clear()} onDragEnd={() => keys.current.clear()}>
@@ -4003,11 +4142,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           {/* 11단계: 탄 동안에는 퀵슬롯 자리에 차 계기판. */}
           {drivingUi && carHud && !ended && !sleeping && <Suspense fallback={null}><VehicleHud hud={carHud} coarse={coarse} /></Suspense>}
           <div className="dz-bottom">
+            {tossUi && !ended && <p className="dz-toss-tip"><b>{ITEMS[tossUi].name}</b>{coarse ? '버튼을 끌어 겨누고 떼기' : '클릭으로 던지기 · 우클릭으로 거두기'}</p>}
             {!building && !ended && !sleeping && !drivingUi && (
               <div className="dz-hotbar" data-coarse={coarse || undefined}>
                 {coarse && bagButton('dz-qslot', 24)}
                 <QuickBar slots={quickUi} flash={quickFlash} coarse={coarse} onPick={selectQuick} />
                 {hud.medicine && <HealSlot item={hud.medicine} n={hud.medicineN} ready={hud.healReady} busy={prompt?.action === 'use'} coarse={coarse} onPress={() => healRef.current()} />}
+                {/* 치료 칸이 비어도 던지기 칸이 손가락 밑에서 밀리지 않게 자리를 남긴다. */}
+                {coarse && throwUi && !hud.medicine && <span className="dz-qgap" aria-hidden="true" />}
+                {throwUi && <ThrowSlot item={throwUi} n={countItem(bag, throwUi)} held={!!tossUi} coarse={coarse} onPress={() => tossRef.current()} />}
                 {!coarse && (gunUi ? <AmmoPanel gun={gunUi} bar={reloadBar} /> : <MeleePanel eq={equipment} />)}
               </div>
             )}
@@ -4032,19 +4175,28 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   // 소총은 누르는 순간부터 이어 쏜다. 한 번 쏘는 총은 손을 뗄 때 쏜다(그동안 끌어서 겨눈다).
                   // 화면 값(gunUi)은 0.1초 늦을 수 있어 실제 장비로 본다.
                   const eq = run.current.eq;
-                  fireWeapon.current = eq.weapon;
+                  fireWeapon.current = toss.current.item ? `toss:${toss.current.item}` : eq.weapon;
+                  if (toss.current.item) return;
                   if (gunOf(eq)?.auto) { attack(); triggerHeld.current = true; }
                 },
-                aim: dir => { touchAim.current = dir; },
+                aim: (dir, far) => { if (toss.current.item) toss.current.aim = dir === null ? null : { dir, far }; else touchAim.current = dir; },
                 up: fire => {
                   const eq = run.current.eq, g = gunOf(eq);
                   triggerHeld.current = false;
+                  if (toss.current.item) {
+                    // 누를 때 이미 이것을 겨누고 있었을 때만 던진다(쏘던 손을 떼다가 날아가지 않게).
+                    if (fire && fireWeapon.current === `toss:${toss.current.item}`) { toss.current.release = toss.current.aim ?? 'tap'; attack(); }
+                    toss.current.aim = null;
+                    fireWeapon.current = null;
+                    return;
+                  }
                   // 누르는 사이 다른 손가락으로 무기를 바꿨으면(퀵슬롯) 바꾼 총이 뜻하지 않게 한 발 나가지 않게 쏘지 않는다.
                   if (fire && g && !g.auto && eq.weapon === fireWeapon.current) { releaseAim.current = touchAim.current; attack(); }
                   touchAim.current = null;
                   fireWeapon.current = null;
                 },
               }}
+              toss={tossUi}
               near={picking ? near : null} onTake={id => { const why = takeNear(id); if (why) pushFeed(why, 'warn'); }}
               interact={prompt && !picking && (!prompt.busy || isHold(prompt.action) || prompt.action === 'use') && prompt.action !== 'wait' && !building ? { label: prompt.action === 'use' ? '그만두기' : ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current(), onRelease: () => releaseRef.current() } : null}
               alt={prompt?.alt && !prompt.busy && !building ? { label: prompt.altLabel ?? '수리', onPress: () => (prompt.altKey === 'T' ? carMenuRef : pressRRef).current() } : null}
@@ -4400,6 +4552,17 @@ function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: {
   );
 }
 
+/** 던지기 칸(39단계): 던질 것이 있을 때만. 누르면 겨누고, 다시 누르면 다음 것, 한 바퀴 돌면 거둔다(PC는 G). */
+function ThrowSlot({ item, n, held, coarse, onPress }: { item: ThrowId; n: number; held: boolean; coarse: boolean; onPress: () => void }) {
+  return (
+    <button type="button" className="dz-qslot dz-throw" data-held={held || undefined} aria-pressed={held} aria-label={`던지기: ${ITEMS[item].name} ${n}개`} {...tapHandlers(onPress)}>
+      {!coarse && <kbd>G</kbd>}
+      <ItemIcon item={item} size={coarse ? 26 : 28} />
+      <b>{n}</b>
+    </button>
+  );
+}
+
 /** 치료 칸(31단계): 퀵슬롯 옆. 지금 쓰면 알맞은 약과 그 수. 누르면 쓴다(PC는 H). */
 function HealSlot({ item, n, ready, busy, coarse, onPress }: { item: ItemId; n: number; ready: boolean; busy: boolean; coarse: boolean; onPress: () => void }) {
   return (
@@ -4458,7 +4621,7 @@ interface TouchBuild { onPlace: () => void; onRotate: () => void; onClose: () =>
  * 그 둘레에 활 모양으로 선다(34단계, 자리는 touch.css). 건설 모드에서는 공격·달리기
  * 대신 설치·돌리기·닫기 버튼이 선다(6단계). 창고·감시탑을 고칠 수 있으면 손 버튼 옆에 수리 버튼이 선다.
  */
-function TouchControls({ stick, stickRunning, onStickRun, active, winded, running, onRun, onAttack, tired, near, onTake, interact, alt, build, weapon, gun, reloadBar, onReload, sighting, onSight, onFire }: {
+function TouchControls({ stick, stickRunning, onStickRun, active, winded, running, onRun, onAttack, tired, toss, near, onTake, interact, alt, build, weapon, gun, reloadBar, onReload, sighting, onSight, onFire }: {
   stick: React.RefObject<{ x: number; y: number }>; stickRunning: boolean; onStickRun: (on: boolean) => void; active: boolean; winded: boolean; running: boolean; onRun: (on: boolean) => void; onAttack: () => void; tired: boolean;
   /** 28단계: 발밑에 고를 것이 여럿이면 그 목록(손 버튼 대신). */
   near: readonly NearRow[] | null; onTake: (id: string) => void;
@@ -4467,29 +4630,33 @@ function TouchControls({ stick, stickRunning, onStickRun, active, winded, runnin
   gun: GunUi | null; reloadBar: React.RefObject<HTMLSpanElement | null>; onReload: () => void;
   /** 21단계: 조준을 켜 두었는가와 켜고 끄기. */
   sighting: boolean; onSight: () => void;
-  onFire: { down: () => void; aim: (dir: number | null) => void; up: (fire: boolean) => void };
+  /** far: 끈 정도(0~1). 던질 때 거리가 된다(39단계). */
+  onFire: { down: () => void; aim: (dir: number | null, far: number) => void; up: (fire: boolean) => void };
+  /** 39단계: 던지려고 겨누는 것. */
+  toss: ThrowId | null;
 }) {
   /** 발사 버튼을 누른 자리와 끌었는지(8단계). 끈 방향이 조준 방향이 된다. */
   const fireAt = useRef<{ x: number; y: number; id: number; dragged: boolean } | null>(null);
   const [aimKnob, setAimKnob] = useState<{ x: number; y: number } | null>(null);
-  const AIM_DRAG = 14, AIM_RANGE = 46;
+  // 던질 때는 끈 거리가 던지는 거리라, 더 멀리까지 끌어 잘게 맞춘다.
+  const AIM_DRAG = 14, AIM_RANGE = toss ? 84 : 46;
   const fireDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    if (!gun) { onAttack(); return; }
+    if (!gun && !toss) { onAttack(); return; }
     e.currentTarget.setPointerCapture(e.pointerId);
     fireAt.current = { x: e.clientX, y: e.clientY, id: e.pointerId, dragged: false };
     onFire.down();
   };
   const fireMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const f = fireAt.current;
-    if (!gun || !f || f.id !== e.pointerId) return;
+    if ((!gun && !toss) || !f || f.id !== e.pointerId) return;
     let dx = e.clientX - f.x, dy = e.clientY - f.y;
     const len = Math.hypot(dx, dy);
     if (len < AIM_DRAG && !f.dragged) return;
     f.dragged = true;
     // 화면에서 끈 방향을 월드 방향으로(이동 조이스틱과 같은 바꿈: 카메라가 돌아 있다).
     const w = screenToWorld(dx / (len || 1), dy / (len || 1), CAMERA.yaw);
-    onFire.aim(Math.atan2(w.x, w.z));
+    onFire.aim(Math.atan2(w.x, w.z), Math.min(1, Math.max(0.12, (len - AIM_DRAG) / (AIM_RANGE - AIM_DRAG))));
     if (len > AIM_RANGE) { dx = (dx / len) * AIM_RANGE; dy = (dy / len) * AIM_RANGE; }
     setAimKnob({ x: dx, y: dy });
   };
@@ -4544,11 +4711,11 @@ function TouchControls({ stick, stickRunning, onStickRun, active, winded, runnin
           {/* 숨이 모자라면 흐려지지만 누를 수는 있다(누르면 숨소리와 막대 흔들림으로 왜 안 되는지 알린다). */}
           {/* 총(8단계): 버튼을 끌면 그쪽을 겨눈다(화면에 조준 표시). 권총·산탄총은 손을 뗄 때, 소총은 누르는 동안 쏜다. */}
           {/* 끌지 않고 톡 누르면 사거리 안의 보이는 가장 가까운 좀비를 겨눈다. */}
-          <button type="button" className="dz-attack" data-gun={gun ? gun.state : undefined} data-tired={tired || undefined} data-aiming={aimKnob ? '' : undefined}
-            aria-label={gun ? `${gun.name} 쏘기, 탄창 ${gun.mag}/${gun.max}` : tired ? '공격(숨이 참)' : undefined}
+          <button type="button" className="dz-attack" data-gun={toss ? 'ok' : gun ? gun.state : undefined} data-toss={toss ? '' : undefined} data-tired={(!toss && tired) || undefined} data-aiming={aimKnob ? '' : undefined}
+            aria-label={toss ? `${ITEMS[toss].name} 던지기` : gun ? `${gun.name} 쏘기, 탄창 ${gun.mag}/${gun.max}` : tired ? '공격(숨이 참)' : undefined}
             onPointerDown={fireDown} onPointerMove={fireMove} onPointerUp={e => fireUp(e)} onPointerCancel={e => fireUp(e, true)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAttack(); } }}>
-            <WeaponGlyph item={weapon as ItemId | 'fists'} size={34} />{gun ? <span className="dz-fire-ammo"><b>{gun.mag}</b>/{gun.reserve}</span> : '공격'}
+            {toss ? <ItemIcon item={toss} size={28} /> : <WeaponGlyph item={weapon as ItemId | 'fists'} size={34} />}{toss ? '던지기' : gun ? <span className="dz-fire-ammo"><b>{gun.mag}</b>/{gun.reserve}</span> : '공격'}
             {aimKnob && <i className="dz-aim-knob" style={{ transform: `translate(${aimKnob.x}px, ${aimKnob.y}px)` }} aria-hidden="true" />}
           </button>
         </div>

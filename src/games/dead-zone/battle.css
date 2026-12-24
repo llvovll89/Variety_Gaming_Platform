@@ -78,6 +78,7 @@
   display: grid; justify-items: center; gap: 10px; width: min(460px, 100% - 420px); min-width: 300px; pointer-events: none;
 }
 .dz-app[data-hud='wide'] .dz-hotbar { position: static; transform: none; }
+.dz-app[data-hud='wide'] .dz-toss-tip { position: static; transform: none; }
 .dz-app[data-hud='wide'] .dz-status { width: 100%; }
 .dz-app[data-hud='wide'] .dz-needline { justify-content: center; }
 .dz-app[data-hud='wide'] .dz-toast { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }

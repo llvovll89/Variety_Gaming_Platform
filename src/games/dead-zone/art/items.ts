@@ -70,8 +70,19 @@ const DRAW: Partial<Record<ItemId, (b: Brush) => unknown>> = {
   hinge: b => b.box('#8b9092', 0.09, 0.012, 0.13, -0.05, 0.008, 0).box('#8b9092', 0.09, 0.012, 0.13, 0.05, 0.008, 0).add('#5d5f5c', tube(0.013, 0.013, 0.14), 0, 0.014, 0, LIE),
   seeds: b => b.box('#d8c79a', 0.12, 0.014, 0.17, 0, 0.008, 0).box('#5f8a3c', 0.08, 0.004, 0.08, 0, 0.017, 0),
   labCard: card, controlCard: card,
+  // 39단계: 던지는 것.
+  grenade: b => b.add('#4d5a34', new T.IcosahedronGeometry(0.075, 1), 0, 0.075, 0).add('#3a4427', tube(0.077, 0.077, 0.02, 10), 0, 0.075, 0).add('#8b9092', tube(0.026, 0.03, 0.05), 0, 0.165, 0).box('#a7abab', 0.02, 0.1, 0.035, 0.045, 0.14, 0, 0, 0, 0.35).add('#d8b45a', new T.TorusGeometry(0.03, 0.007, 4, 9), -0.05, 0.175, 0),
+  molotov: b => bottle(b, '#5a7a4a', '#d8cfb8', '#c98a2f', 0.05, 0.25).add('#d8cfb8', tube(0.036, 0.02, 0.08, 6), 0.008, 0.055, 0.2, LIE, 0, 0.2),
+  alarm: b => { b.add('#b0392c', tube(0.075, 0.075, 0.05, 14), 0, 0.085, 0, LIE).add('#f0ebe0', tube(0.062, 0.062, 0.054, 14), 0, 0.085, 0, LIE).box('#20262a', 0.008, 0.045, 0.006, 0, 0.1, 0.029).box('#20262a', 0.035, 0.008, 0.006, 0.014, 0.085, 0.029).box('#2a2c2b', 0.11, 0.035, 0.06, 0, 0.012, 0); for (const x of [-0.045, 0.045]) b.add('#d8b45a', new T.IcosahedronGeometry(0.03, 0), x, 0.17, 0); },
 };
 const FALLBACK = (b: Brush, item: ItemId) => (itemInfo(item).category === 'special' ? key(b) : itemInfo(item).kit ? planks(b) : cloth(b));
+
+/** 도형으로 그리는 아이템 하나(39단계: 날아가는 것·손에 든 것). 바닥 층과 따로 쓰므로 부른 쪽이 치운다. */
+export function drawItem(item: ItemId): T.BufferGeometry {
+  const f = new FigureBuilder([{ parent: -1, x: 0, y: 0, z: 0 }], paint => paint), b = f.at(0);
+  (DRAW[item] ?? (p => FALLBACK(p, item)))(b);
+  return f.build(false).geometry;
+}
 
 /** 눕히는 법: 들고 있던 방향에서 바닥에 놓인 방향으로. 총은 옆으로, 조끼는 등을, 배낭은 앞을 바닥에 댄다. */
 const LAY: Record<ReturnType<typeof looseGear>[number]['kind'], T.Matrix4> = {

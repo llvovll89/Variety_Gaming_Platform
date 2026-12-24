@@ -613,6 +613,10 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-qslot b { position: absolute; right: 4px; bottom: 5px; color: var(--dz-ink); font-size: var(--dz-fs-xs); font-variant-numeric: tabular-nums; }
 .dz-qslot > i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 2px; background: var(--dz-stamina); transform-origin: left; }
 .dz-qslot > i[data-low] { background: var(--dz-danger); }
+/* 던지기 칸(39단계)과 겨누는 동안의 안내 한 줄. */
+.dz-toss-tip { position: absolute; left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 72px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 5px 12px; border-left: 2px solid var(--dz-accent); background: rgba(17, 17, 13, .78); color: var(--dz-muted); font-size: var(--dz-fs-sm); pointer-events: none; }
+.dz-toss-tip b { margin-right: 8px; color: var(--dz-ink); }
+.dz-attack[data-toss] { border-color: var(--dz-accent); background: rgba(58, 44, 16, .9); }
 .dz-qplus { color: rgba(228, 225, 214, .3); font-size: var(--dz-fs-head); font-weight: 300; line-height: 1; }
 
 .dz-ammo { position: relative; display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 10px; min-width: 168px; padding: 7px 14px 9px 10px; border: 1px solid rgba(228, 225, 214, .14); border-left: 2px solid var(--dz-accent); border-radius: 2px; background: rgba(17, 17, 13, .82); color: #c9c3b0; }

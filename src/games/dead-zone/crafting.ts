@@ -9,11 +9,13 @@ import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
  * 해 보고, 다 될 때만 한꺼번에 적는다. 재료가 모자라거나 가방에 자리가 없으면 아무것도 바뀌지 않는다.
  */
 
-export type RecipeId = 'bandage' | 'canLine' | 'nailWall' | 'spikeWall';
+export type RecipeId = 'bandage' | 'canLine' | 'nailWall' | 'spikeWall' | 'molotov' | 'alarm';
 
 export interface Recipe {
   id: RecipeId;
   out: Stack;
+  /** 만들고 돌려받는 것(39단계: 화염병에 부은 연료통). */
+  back?: Stack;
   cost: readonly Stack[];
   /** 하나 만드는 데 걸리는 시간(초). 몹시 피곤하면 늘어난다. */
   time: number;
@@ -29,6 +31,8 @@ export const RECIPES: readonly Recipe[] = [
   { id: 'canLine', out: { item: 'canLine', n: 1 }, cost: [{ item: 'cloth', n: 1 }, { item: 'scrap', n: 2 }], time: 4, verb: '깡통을 엮는', loud: true },
   { id: 'nailWall', out: { item: 'nailWall', n: 1 }, cost: [{ item: 'planks', n: 4 }, { item: 'nails', n: 1 }], time: 6, verb: '못을 박는', loud: true },
   { id: 'spikeWall', out: { item: 'spikeWall', n: 1 }, cost: [{ item: 'planks', n: 3 }, { item: 'scrap', n: 2 }, { item: 'nails', n: 1 }], time: 6, verb: '가시를 박는', loud: true },
+  { id: 'molotov', out: { item: 'molotov', n: 3 }, back: { item: 'emptyCan', n: 1 }, cost: [{ item: 'fuelCan', n: 1 }, { item: 'cloth', n: 3 }], time: 5, verb: '병에 휘발유를 채우는', loud: false },
+  { id: 'alarm', out: { item: 'alarm', n: 1 }, cost: [{ item: 'batteries', n: 1 }, { item: 'parts', n: 1 }, { item: 'tape', n: 1 }], time: 4, verb: '알람을 엮는', loud: false },
 ];
 
 export function recipeOf(id: RecipeId): Recipe {
@@ -86,7 +90,7 @@ function tryCraft(r: Recipe, sources: readonly Bag[]): { ok: true; trial: Bag[] 
   const trial = copy(sources);
   take(trial, r.cost);
   // 재료를 빼고 나서 넣어 본다: 재료를 다 써서 빈 칸에도 들어갈 수 있다.
-  if (addToBag(trial[0], [{ ...r.out }]).left.length) return { ok: false, reason: '가방에 넣을 자리가 없다' };
+  if (addToBag(trial[0], [{ ...r.out }, ...(r.back ? [{ ...r.back }] : [])]).left.length) return { ok: false, reason: '가방에 넣을 자리가 없다' };
   return { ok: true, trial };
 }
 

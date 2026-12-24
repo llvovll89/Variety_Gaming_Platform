@@ -223,5 +223,17 @@ export function hurtPlayer(p: Player, damage: number, fromX: number, fromZ: numb
   return true;
 }
 
+/**
+ * 불에 데었을 때(39단계). 맞은 것과 달리 밀리지 않고 무적도 생기지 않는다(불 속이 좀비를 피하는 자리가 되지 않게).
+ * 난이도와 방어구는 똑같이 셈한다. 다쳤으면 true.
+ */
+export function burnPlayer(p: Player, damage: number, cause: string): boolean {
+  if (p.dead || p.hidden) return false;
+  p.health = Math.max(0, p.health - damage * LEVELS[p.level].hurt * (1 - p.armor));
+  p.hurt = COMBAT.hurtFlash;
+  if (p.health <= 0) { p.dead = true; p.cause = cause; p.swing = null; p.running = false; }
+  return true;
+}
+
 /** 탐험을 시작할 때 든 무기. 4단계부터는 장비(inventory.ts의 weaponOf)가 지금 무기를 정한다. */
 export const DEFAULT_WEAPON: Weapon = WEAPONS.crowbar;

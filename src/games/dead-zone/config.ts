@@ -195,6 +195,12 @@ export const NOISE = {
   cans: { radius: 13, strength: 2.2 },
   // 다듬기: 비명 감염자의 비명. 총소리만큼 세서 가까이(반지름의 절반 남짓) 있던 좀비는 소리 난 곳으로 달려온다.
   scream: { radius: 26, strength: 4.2 },
+  // 39단계: 던지는 것. 땅에 떨어지는 소리, 깨지는 병, 터지는 수류탄(가장 멀리 들린다), 유인 알람. 알람을 들은 좀비는 쫓던 것도 놓고
+  // 달려간다(zombies.ts의 lured). 총소리가 더 크게 들리면 알람을 놓는다.
+  thud: { radius: 7, strength: 1.4 },
+  shatter: { radius: 13, strength: 2.2 },
+  blast: { radius: 44, strength: 6.5 },
+  lure: { radius: 26, strength: 4.6 },
   /** 소리가 남아 있는 시간(초). 그동안 범위 안에 든 좀비가 듣는다. */
   ttl: 0.5,
 } as const;
@@ -204,6 +210,9 @@ export const NOISE = {
  * 걷지 않고 쫓는 빠르기로 소리 난 곳까지 달려온다.
  */
 export const ALARM = { strength: 4, near: 0.55 } as const;
+
+/** 유인 알람(39단계): 이 거리(m)보다 가까이 있는 플레이어는 놓치지 않는다. 알람 둘레 crowd(m)에 닿으면 서서 들여다본다. 소리가 그치고 hold초 뒤 풀린다. */
+export const LURE = { keep: 3, crowd: 1.5, hold: 0.7 } as const;
 
 /** 좀비 무리(출현·수 제한). 출현 지점은 horde.ts에 있다. */
 export const HORDE = {

@@ -62,6 +62,8 @@ export interface Survivor {
   aim: number;
   /** 약을 쓰거나 먹는 자세로 옮겨 간 정도(31단계, 0~1). */
   treat: number;
+  /** 던지려고 왼팔을 치켜든 정도(39단계). */
+  toss: number;
 }
 
 /** 손에 들고 보이는 것: 근접 무기(맨주먹 빼고)와 총. */
@@ -80,7 +82,7 @@ export interface Outfit { armor?: string | null; head?: string | null; pack?: st
  * 총을 든 모습(8단계): 어느 총인지, 쏜 직후 젖혀진 정도(kick 1 → 0), 재장전 진행(0~1, 안 하면 -1),
  * 꺼내 드는 진행(0 → 1, 다 꺼냈으면 1). 근접 무기를 꺼낼 때도 draw를 쓴다.
  */
-export interface HoldPose { gun: GunId | null; kick: number; reload: number; draw: number; treat?: boolean }
+export interface HoldPose { gun: GunId | null; kick: number; reload: number; draw: number; treat?: boolean; /** 던지기(39단계): 겨누는 중인가, 던진 뒤 지난 시간(초). */ toss?: { ready: boolean; since: number } }
 
 const IDLE_HOLD: HoldPose = { gun: null, kick: 0, reload: -1, draw: 1 };
 const GUN_IDS: readonly string[] = ['pistol', 'shotgun', 'rifle', 'smg', 'hunter', 'marksman'];
@@ -445,7 +447,7 @@ export function makeSurvivor(): Survivor {
   body.traverse(o => { if (o instanceof T.Mesh) meshes.push(o); });
   const s: Survivor = {
     root, body, head, legs: pair(BONE.leg), shins: pair(BONE.shin), arms: pair(BONE.arm), fore, swing: 0, sprint: 0, materials: [cloth, stiff, metal], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
-    hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 }, gear, reach: { ...w.tips, fists: fist }, holding: 'crowbar', aim: 0, treat: 0,
+    hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 }, gear, reach: { ...w.tips, fists: fist }, holding: 'crowbar', aim: 0, treat: 0, toss: 0,
   };
   dressSurvivor(s, 'crowbar', {});
   return s;
@@ -662,6 +664,16 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     s.fore[0].rotation.x = mix(s.fore[0].rotation.x, -1.35 + w);
     s.body.rotation.x += 0.2 * k; s.body.rotation.y *= 1 - k;
     s.body.position.y -= 0.04 * k;
+  }
+
+  // 던지기(39단계): 왼팔을 머리 뒤로 치켜들었다가 앞으로 뿌린다. 오른손은 들던 무기를 그대로 쥔다.
+  const since = hold.toss?.since ?? 9, fling = since < 0.32 && !sw;
+  s.toss += ((hold.toss?.ready && !sw ? 1 : 0) - s.toss) * Math.min(1, dt * 11);
+  if (s.toss > 0.01 || fling) {
+    const go = fling ? Math.min(1, since / 0.13) : 0, k = fling ? 1 - Math.max(0, since - 0.18) / 0.14 : s.toss, mix = (from: number, to: number) => from + (to - from) * k;
+    s.arms[0].rotation.x = mix(s.arms[0].rotation.x, -2.75 + go * 1.9); s.arms[0].rotation.z = mix(s.arms[0].rotation.z, -0.25 + go * 0.4); s.arms[0].rotation.y = mix(s.arms[0].rotation.y, 0);
+    s.fore[0].rotation.x = mix(s.fore[0].rotation.x, -0.95 + go * 0.8);
+    if (!gun) { s.body.rotation.y += (0.3 - go * 0.65) * k; s.body.rotation.x += (-0.06 + go * 0.2) * k; }
   }
 
   // 맞은 반동(약 0.45초): 밀린 쪽으로 윗몸이 크게 꺾이고, 무릎이 꺾이며 한 발이 밀린 쪽으로 물러나고, 팔이 휘청 들린다

@@ -394,6 +394,20 @@ const RECIPES = {
     { f: 62, to: 44, dur: 0.12, at: i / 6, type: 'sine' as const, gain: 0.09 },
   ]),
   /** 무거운 상자가 땅에 닿는다. Far는 멀리서. */
+  // 39단계: 던지는 것.
+  /** 안전핀을 뽑고 던진다. */
+  toss: [{ f: 2900, to: 2300, dur: 0.05, type: 'triangle', gain: 0.05 }, { kind: 'noise', dur: 0.2, at: 0.03, filter: 'bandpass', freq: 700, sweepTo: 1500, gain: 0.12, attack: 0.05 }],
+  clink: [{ f: 1300, to: 900, dur: 0.05, type: 'triangle', gain: 0.07 }, { f: 1050, to: 760, dur: 0.05, at: 0.13, type: 'triangle', gain: 0.045 }, { kind: 'noise', dur: 0.06, filter: 'lowpass', freq: 500, gain: 0.14 }],
+  explode: [
+    { f: 82, to: 26, dur: 0.75, type: 'square', gain: 0.2 },
+    { f: 52, to: 24, dur: 1.2, at: 0.04, type: 'sine', gain: 0.32 },
+    { kind: 'noise', dur: 0.09, filter: 'highpass', freq: 1900, gain: 0.32 },
+    { kind: 'noise', dur: 0.95, filter: 'lowpass', freq: 1900, sweepTo: 90, gain: 0.6 },
+    { kind: 'noise', dur: 0.8, at: 0.3, filter: 'bandpass', freq: 900, sweepTo: 380, gain: 0.08, attack: 0.1 },
+  ],
+  ignite: [{ kind: 'noise', dur: 0.12, filter: 'highpass', freq: 3200, gain: 0.2 }, { kind: 'noise', dur: 0.75, at: 0.05, filter: 'lowpass', freq: 380, sweepTo: 1300, gain: 0.32, attack: 0.12 }],
+  crackle: [{ kind: 'noise', dur: 0.55, filter: 'lowpass', freq: 620, sweepTo: 430, gain: 0.1, attack: 0.18 }, { kind: 'noise', dur: 0.02, at: 0.1, filter: 'highpass', freq: 2600, gain: 0.08 }, { kind: 'noise', dur: 0.02, at: 0.33, filter: 'highpass', freq: 3100, gain: 0.07 }],
+  lure: [{ f: 1960, dur: 0.07, type: 'square', gain: 0.055 }, { f: 1960, dur: 0.07, at: 0.11, type: 'square', gain: 0.055 }, { f: 2350, dur: 0.07, at: 0.22, type: 'square', gain: 0.05 }],
   crateLand: [{ f: 90, to: 36, dur: 0.35, type: 'square', gain: 0.14 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 700, sweepTo: 120, gain: 0.4 }, { kind: 'noise', dur: 0.14, at: 0.12, filter: 'bandpass', freq: 1500, gain: 0.12 }],
   crateLandFar: [{ f: 74, to: 38, dur: 0.4, type: 'sine', gain: 0.1 }, { kind: 'noise', dur: 0.5, filter: 'lowpass', freq: 320, sweepTo: 100, gain: 0.16, attack: 0.03 }],
 } satisfies Record<string, Recipe>;

@@ -78,9 +78,9 @@ export class NavGrid {
     this.closed = new Uint32Array(n);
     for (const s of solids) {
       this.mark(s, clearance, this.blocked);
-      if (SIGHT_BLOCKERS.has(s.kind)) this.mark(s, 0, this.sight);
+      if (SIGHT_BLOCKERS.has(s.kind)) this.markSight(s);
     }
-    for (const s of opts.sightOnly ?? []) this.mark(s, 0, this.sight);
+    for (const s of opts.sightOnly ?? []) this.markSight(s);
     // 걸을 수 있는 영역 밖(숲 너머)도 막는다.
     for (let row = 0; row < this.cols; row++) for (let col = 0; col < this.cols; col++) {
       const { x, z } = this.center(col, row);
@@ -110,8 +110,8 @@ export class NavGrid {
     if (!this.baseBlocked || !this.baseSight) { this.baseBlocked = this.blocked.slice(); this.baseSight = this.sight.slice(); }
     this.blocked.set(this.baseBlocked);
     this.sight.set(this.baseSight);
-    for (const s of blocked) { this.mark(s, this.clearance, this.blocked); this.mark(s, 0, this.sight); }
-    for (const s of sight) this.mark(s, 0, this.sight);
+    for (const s of blocked) { this.mark(s, this.clearance, this.blocked); this.markSight(s); }
+    for (const s of sight) this.markSight(s);
     this.regions = null;
   }
 
@@ -184,6 +184,21 @@ export class NavGrid {
           : ox < pad && oz < pad;
         if (inside) into[row * this.cols + col] = 1;
       }
+  }
+
+  /**
+   * 눈과 총알을 막는 칸. 칸보다 얇은 것(실내의 벽과 문)은 칸 가운데를 지나지 않을 수 있어, 놓인 줄을 한 칸 두께로 적는다
+   * (39단계 전에는 얇은 벽이 빠져 실내에서 벽 너머가 보이고 총알이 벽을 지났다).
+   */
+  private markSight(s: Solid) {
+    this.mark(s, 0, this.sight);
+    if (s.r !== undefined) return;
+    const thinX = (s.w ?? 0) < this.cell, thinZ = (s.d ?? 0) < this.cell;
+    if (!thinX && !thinZ) return;
+    const c0 = this.col(thinX ? s.x : s.x - s.w! / 2), c1 = this.col(thinX ? s.x : s.x + s.w! / 2);
+    const r0 = this.row(thinZ ? s.z : s.z - s.d! / 2), r1 = this.row(thinZ ? s.z : s.z + s.d! / 2);
+    for (let row = Math.max(0, r0); row <= Math.min(this.cols - 1, r1); row++)
+      for (let col = Math.max(0, c0); col <= Math.min(this.cols - 1, c1); col++) this.sight[row * this.cols + col] = 1;
   }
 
   private col(x: number) { return Math.floor((x - this.originX) / this.cell); }
