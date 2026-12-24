@@ -1,3 +1,4 @@
+import { BOSSES } from './boss';
 import { DAY } from './config';
 import { at, nightOf } from './daynight';
 import type { RaidPlan } from './raid';
@@ -15,12 +16,14 @@ export interface GoalState {
   stage: number;
   /** 들른 먼 지역 수. */
   regions: number;
+  /** 쓰러뜨린 우두머리 수(36단계). */
+  bosses: number;
   /** 게임 시계(분). */
   clock: number;
   raid: RaidPlan['state'];
 }
 
-export type GoalId = 'search' | 'walls' | 'night' | 'bench' | 'region' | 'water' | 'power' | 'raidSoon' | 'raid';
+export type GoalId = 'search' | 'walls' | 'night' | 'bench' | 'region' | 'water' | 'power' | 'boss' | 'raidSoon' | 'raid';
 
 export interface Goal {
   id: GoalId;
@@ -65,6 +68,11 @@ const STEPS: readonly Step[] = [
   { id: 'region', title: '먼 지역 가 보기', hint: () => '지도에서 지역을 살펴본다. 버려진 차를 고쳐 타면 빠르다', done: s => s.regions >= 1 },
   { id: 'water', title: '물과 먹을거리 마련하기', hint: () => '쉘터 마당에 빗물 수집기와 텃밭을 놓는다', done: s => s.stage >= 3 },
   { id: 'power', title: '전기 들이기', hint: () => '쉘터 마당에 발전기를 놓는다', done: s => s.stage >= 4 },
+  {
+    id: 'boss', title: '우두머리 쓰러뜨리기',
+    hint: () => '경찰서·병원·군사시설·연구시설에 하나씩 있다. 지도의 붉은 해골을 찾아간다',
+    done: s => s.bosses >= BOSSES.length, count: s => ({ have: s.bosses, need: BOSSES.length }),
+  },
 ];
 
 const show = (step: Step, s: GoalState, coarse: boolean): Goal => ({ id: step.id, title: step.title, hint: step.hint(coarse), ...(step.count ? { count: step.count(s) } : {}) });

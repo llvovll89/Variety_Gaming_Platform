@@ -314,7 +314,8 @@ export class Interior implements StructureHost {
   pressure(dt: number, outdoor: Horde, player: { x: number; z: number }, out: HordeEvent[], events: IndoorEvent[]) {
     const stand = this.def.door.stand, d = this.entrance;
     for (const z of [...outdoor.zombies]) {
-      if (z.state === 'dead' || z.raider) continue;
+      // 우두머리는 건물 안까지 따라오지 않는다(36단계).
+      if (z.state === 'dead' || z.raider || z.boss) continue;
       // 담 너머는 문 앞이 아니다(벽돌집은 문 앞 바로 남쪽이 담이다). 돌아와야 두드린다.
       const near = Math.hypot(z.x - stand.x, z.z - stand.z) <= INDOOR.doorNear && !crossesSolid(z.x, z.z, stand.x, stand.z, outdoor.grid);
       const hunting = z.state === 'chase' || z.state === 'investigate' || z.state === 'attack';

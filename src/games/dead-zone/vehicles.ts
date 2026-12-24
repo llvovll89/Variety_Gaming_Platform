@@ -6,7 +6,7 @@ import type { ItemId, Stack } from './items';
 import { hashId, rollTable, type TableId } from './loot';
 import { missingItems, takeItems } from './shelter';
 import { seeded, type Solid } from './world';
-import { ZOMBIE_TYPES, type Zombie } from './zombies';
+import { girthOf, ZOMBIE_TYPES, type Zombie } from './zombies';
 
 /**
  * 차(11단계): 차종·월드에 세워 둔 차·운전 물리·연료·배터리·엔진·수리·트렁크·주유기. three.js를 모르는 순수 로직이라
@@ -498,7 +498,7 @@ function ram(v: Vehicle, s: VehicleSpec, zombies: readonly Zombie[], dt: number,
   const reach = s.length / 2 + s.radius + 0.6;
   for (const z of zombies) {
     if (z.state === 'dead' || Math.abs(z.x - v.x) > reach || Math.abs(z.z - v.z) > reach) continue;
-    const zr = ZOMBIE_TYPES[z.kind].radius, min = s.radius + zr;
+    const zr = girthOf(z), min = s.radius + zr;
     let best = Infinity, bx = 0, bz = 0;
     for (const off of s.circles) {
       const cx = v.x + fx * off, cz = v.z + fz * off, d = Math.hypot(z.x - cx, z.z - cz);
@@ -509,16 +509,17 @@ function ram(v: Vehicle, s: VehicleSpec, zombies: readonly Zombie[], dt: number,
     const rel = vx * ux + vz * uz;
     if (rel > VEHICLE.ramMin && !v.hits.has(z.id)) {
       // 방호복·부푼 감염자는 무겁고 단단해 차가 더 다치고 더 느려진다.
-      const armored = z.kind === 'armored' || z.kind === 'bloater';
+      const armored = z.kind === 'armored' || z.kind === 'bloater' || z.kind === 'brute';
       const damage = Math.round(rel * VEHICLE.ramDamage * s.ram);
       v.hits.set(z.id, VEHICLE.ramCooldown);
       v.dur = Math.max(0, v.dur - rel * (armored ? 0.9 : 0.22) * s.armor);
       v.speed *= 1 - (armored ? 0.3 : 0.08) / s.mass;
       v.bump = Math.max(v.bump, armored ? 0.8 : 0.4);
       out.push({ type: 'ram', z, damage, knock: 2 + rel * 0.6, x: bx + ux * s.radius, zz: bz + uz * s.radius, impact: rel });
-    } else if (best < min) {
-      // 느리게 닿았다: 좀비만 차체 밖으로 민다.
-      z.x = bx + ux * min; z.z = bz + uz * min;
+    } else if (best < s.radius + ZOMBIE_TYPES[z.kind].radius) {
+      // 느리게 닿았다: 좀비만 차체 밖으로 민다. 걸을 때와 같은 몸(radius)으로 재야 우두머리의 돌진이 차에 부딪힌다(36단계).
+      const out = s.radius + ZOMBIE_TYPES[z.kind].radius;
+      z.x = bx + ux * out; z.z = bz + uz * out;
       const into = z.vx * ux + z.vz * uz;
       if (into < 0) { z.vx -= into * ux; z.vz -= into * uz; }
     }

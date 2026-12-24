@@ -1,3 +1,4 @@
+import type { BossState } from './boss';
 import { torchSightMul } from './flashlight';
 import { ALARM, BUILD, NIGHT } from './config';
 import { closestOnHull, crossesSolid, resolveSolids, touching, turnToward, type Body, type Hull, type SolidGrid } from './engine';
@@ -15,9 +16,11 @@ import type { NoiseBus } from './noise';
  *       → chase(쫓기) → attack(덤비기) / stagger(맞고 비틀) / dead.
  *       breach(6단계): 가려는 길이 플레이어가 지은 구조물에 막히면 그것을 부순다. 부서지면 하던 일로 돌아간다.
  */
-export type ZombieKind = 'walker' | 'runner' | 'armored' | 'bloater' | 'crawler' | 'screamer';
-/** 세이브 검사와 그림이 함께 쓰는 종류 목록(10단계: 방호복 감염자. 다듬기: 부푼·기는·비명 감염자). */
+export type ZombieKind = 'walker' | 'runner' | 'armored' | 'bloater' | 'crawler' | 'screamer' | 'brute';
+/** 세이브 검사가 쓰는 종류 목록(10단계: 방호복 감염자. 다듬기: 부푼·기는·비명 감염자). 우두머리(brute)는 세이브에 적지 않는다. */
 export const ZOMBIE_KINDS = ['walker', 'runner', 'armored', 'bloater', 'crawler', 'screamer'] as const satisfies readonly ZombieKind[];
+/** 세이브에 적는 종류(우두머리는 빼고). */
+export type SavedKind = (typeof ZOMBIE_KINDS)[number];
 export type ZombieState = 'idle' | 'patrol' | 'investigate' | 'chase' | 'attack' | 'stagger' | 'dead' | 'breach';
 
 export interface ZombieType {
@@ -26,6 +29,8 @@ export interface ZombieType {
   health: number;
   /** 몸 충돌 반지름. */
   radius: number;
+  /** 맞는 몸의 반지름(없으면 radius). 우두머리는 덩치가 크지만 길찾기는 보통 몸으로 한다(radius를 키우면 실내 길이 함께 좁아진다, indoor.ts). */
+  girth?: number;
   /** 상태별 걷는 속도(m/s). 플레이어는 걷기 3.6, 달리기 6.2. */
   speed: { patrol: number; investigate: number; chase: number };
   /** 속도를 바꾸는 빠르기(m/s²). 클수록 방향을 홱 바꾼다. */
@@ -109,7 +114,19 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
     sight: 16, fov: (80 * Math.PI) / 180, sense: 2.6, hearing: 1.3, memory: 5,
     stagger: 0.5, knockback: 1.2, drop: 'walker', dropChance: 0.4,
   },
+  // 우두머리 감염자(36단계, boss.ts): 위험한 지역에 하나씩. 체력·기술·이름은 BOSSES가 정하고 여기는 몸과 걸음만 둔다.
+  // 맞아도 비틀거리지 않고 밀리지 않는다(hitZombie). 떨어뜨리는 것도 BOSSES가 정한다.
+  brute: {
+    name: '우두머리 감염자', health: 1000, radius: 0.36, girth: 0.72,
+    speed: { patrol: 0.6, investigate: 2.6, chase: 3 }, accel: 10, turnSpeed: 4,
+    damage: 24, attackRange: 1.75, attackReach: 2.15, attackWindup: 0.6, attackRecover: 0.7,
+    sight: 22, fov: (80 * Math.PI) / 180, sense: 6, hearing: 1.2, memory: 8,
+    stagger: 0.3, knockback: 0, drop: 'armored', dropChance: 0,
+  },
 };
+
+/** 맞는 몸의 반지름. */
+export function girthOf(z: { kind: ZombieKind }): number { return ZOMBIE_TYPES[z.kind].girth ?? ZOMBIE_TYPES[z.kind].radius; }
 
 /** 비명 감염자: 비명을 지르는 시간(그동안 서서 고개를 젖힌다)과 다시 지를 수 있을 때까지의 시간(초). */
 export const SCREAM = { time: 1.1, cooldown: 14 } as const;
@@ -178,6 +195,8 @@ export interface Zombie extends Body {
   /** 비명 감염자: 다시 비명을 지를 수 있을 때까지 남은 시간, 지금 지르는 비명의 남은 시간(없으면 0). */
   screamCool?: number;
   screaming?: number;
+  /** 우두머리(36단계): 누구이고 지금 쓰는 기술. 보통 좀비는 없다. */
+  boss?: BossState;
 }
 
 export interface ZombieEnv {
@@ -513,11 +532,16 @@ export function updateZombie(z: Zombie, env: ZombieEnv, dt: number, out: ZombieE
  */
 export function hitZombie(z: Zombie, damage: number, fromX: number, fromZ: number, knockback: number, staggerMul = 1): boolean {
   if (z.state === 'dead') return false;
-  const type = ZOMBIE_TYPES[z.kind];
-  z.health = Math.max(0, z.health - damage);
+  const type = ZOMBIE_TYPES[z.kind], boss = z.boss;
+  z.health = Math.max(0, z.health - damage * (boss ? boss.weak : 1));
   z.flash = 0.18;
   const dx = z.x - fromX, dz = z.z - fromZ, d = Math.hypot(dx, dz) || 1;
   z.hitDir = Math.atan2(dx, dz);
+  if (boss && z.health > 0) {
+    // 우두머리는 하던 것을 멈추지 않는다. 쉬던 중이면 때린 쪽을 쫓는다(제자리로 돌아가는 중이면 그대로 간다).
+    if (!boss.act && !boss.leaving && (z.state === 'idle' || z.state === 'patrol' || z.state === 'investigate')) setState(z, 'chase');
+    return false;
+  }
   const k = knockback * type.knockback;
   z.vx = (dx / d) * k; z.vz = (dz / d) * k;
   if (z.health <= 0) {

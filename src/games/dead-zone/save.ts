@@ -243,6 +243,8 @@ export const saveSchema = z.object({
     kills: z.number().int().min(0).max(1e9),
     nextId: z.number().int().min(1).max(1e9),
     zombies: z.array(zombie).max(40),
+    /** 쓰러뜨린 우두머리(36단계). 버전을 올리지 않은 선택 필드다: 없으면 빈 목록, 모르는 이름은 되살릴 때 버린다. */
+    bosses: z.array(z.string().max(40)).max(16).optional(),
   }),
   shelter: z.object({
     structures: z.array(structure).max(60),

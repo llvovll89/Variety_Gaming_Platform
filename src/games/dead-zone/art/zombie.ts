@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { BOSS, BOSSES } from '../boss';
 import { HORDE } from '../config';
 import { SCREAM, ZOMBIE_TYPES, type Zombie, type ZombieKind } from '../zombies';
 import { bindFigure, makeBones } from './figure';
@@ -126,7 +127,7 @@ export class ZombieLayer {
   }
 
   private shapeOf(kind: ZombieKind, look: ZombieLook): ZombieShape {
-    const key = kind === 'walker' ? `walker:${look.outfit}` : kind;
+    const key = kind === 'walker' || kind === 'brute' ? `${kind}:${look.outfit}` : kind;
     let s = this.shapes.get(key);
     if (!s) { s = buildZombie(kind, look.outfit); this.shapes.set(key, s); }
     return s;
@@ -134,6 +135,8 @@ export class ZombieLayer {
 
   private make(z: Zombie): View {
     const look = zombieLook(z.id, z.kind);
+    // 우두머리(36단계)의 겉모습은 누구인지로 정해진다.
+    if (z.boss) Object.assign(look, { outfit: BOSSES.findIndex(b => b.id === z.boss!.id), scale: 1, lean: 0, tilt: 0 });
     const s = this.shapeOf(z.kind, look);
     const { material, lift } = zombieMaterial(look);
     const root = new T.Group(), rig = new T.Group();
@@ -147,6 +150,7 @@ export class ZombieLayer {
     const pair = (at: readonly [number, number]): [T.Object3D, T.Object3D] => [bones[at[0]], bones[at[1]]];
     const blob = new T.Mesh(this.blobGeo, this.blobMat);
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02;
+    if (z.boss) blob.scale.setScalar(1.5);
     root.add(blob);
     this.scene.add(root);
     return {
@@ -196,7 +200,7 @@ export class ZombieLayer {
     v.swing += (Math.min(1, speed / (runner ? 3.5 : 1.6)) - v.swing) * Math.min(1, dt * 8);
     const sw = v.swing;
     // 걸음: 감염자는 한 걸음 약 0.9m(질질 끈다), 러너는 1.5m(성큼성큼).
-    const phase = z.stride * (Math.PI / (runner ? 1.5 : 0.9)) + z.id;
+    const phase = z.stride * (Math.PI / (runner || z.boss ? 1.5 : 0.9)) + z.id;
     const a = Math.sin(phase);
     const [la, ra] = v.arms, [ll, rl] = v.legs, [lf, rf] = v.fore, [ls, rs] = v.shins;
     // 반쯤 든 팔(lead)과 처진 팔(hang): 어느 쪽인지는 개체마다.
@@ -219,6 +223,7 @@ export class ZombieLayer {
     v.rig.position.z = 0;
 
     if (z.kind === 'crawler') { this.poseCrawler(v, z, time, sw, phase); return; }
+    if (z.boss?.act) { this.poseBoss(v, z, time, phase); return; }
     // 비명 자세는 쫓는 중(그 자리에 서서 지르는 동안)에만. 지르다 맞으면 비틀거리는 자세가 먼저다.
     if (z.kind === 'screamer' && z.state === 'chase' && (z.screaming ?? 0) > 0) {
       // 비명: 그 자리에 서서 윗몸을 젖히고 고개를 하늘로 꺾은 채 두 팔을 뒤로 벌린다. 온몸이 떨린다.
@@ -356,6 +361,49 @@ export class ZombieLayer {
       roll += Math.sin(z.t * 30) * 0.05 * u;
     }
     v.body.rotation.set(lean, twist, roll);
+    v.rig.position.y = bob;
+    v.head.rotation.set(headX, 0, headZ);
+  }
+
+  /**
+   * 우두머리의 기술 자세(36단계). 돌진: 몸을 낮추고 팔을 뒤로 당겼다가 어깨를 앞세워 달린다. 내려찍기: 두 팔을 머리 위로 높이
+   * 들었다가 땅을 친다. 부르기: 가슴을 펴고 하늘에 울부짖는다. 어지러움: 고개를 떨구고 비틀거린다.
+   */
+  private poseBoss(v: View, z: Zombie, time: number, phase: number) {
+    const { move, phase: step, t } = z.boss!.act!, [la, ra] = v.arms, [lf, rf] = v.fore, [ll, rl] = v.legs, [ls, rs] = v.shins;
+    let lean = 0, roll = 0, bob = 0, headX = 0, headZ = 0;
+    const arms = (x: number, open: number, fore: number) => { la.rotation.set(x, 0, -open); ra.rotation.set(x, 0, open); lf.rotation.x = rf.rotation.x = fore; };
+    const stand = (k: number) => { ll.rotation.set(-0.35 * k, 0, -0.12); rl.rotation.set(0.25 * k, 0, 0.12); ls.rotation.x = 0.55 * k; rs.rotation.x = 0.35 * k; bob = -0.07 * k; };
+    if (step === 'stun') {
+      const u = Math.min(1, t / 0.15) * (1 - smooth01((t - BOSS.charge.stun + 0.4) / 0.4));
+      lean = 0.45 * u; roll = Math.sin(time * 3.2) * 0.14 * u; headX = 0.45 * u; headZ = Math.sin(time * 4.1) * 0.35 * u;
+      arms(-0.35 * u, 0.12, -0.2); stand(u);
+    } else if (move === 'charge') {
+      if (step === 'wind') {
+        const u = smooth01(t / 0.35);
+        lean = 0.62 * u; headX = -0.5 * u; arms(0.75 * u, 0.4 * u, -0.7 * u); stand(1.2 * u);
+        // 뒷발로 땅을 긁는다.
+        rl.rotation.x += Math.sin(time * 14) * 0.22 * u; roll = Math.sin(time * 40) * 0.015 * u;
+      } else {
+        const u = step === 'go' ? 1 : 1 - smooth01(t / 0.5), a = Math.sin(phase), c = Math.cos(phase);
+        lean = 0.75 * u; headX = -0.55 * u; arms(-0.9 * u, 0.25, -0.9 * u);
+        ll.rotation.x = a * 0.9 * u; rl.rotation.x = -a * 0.9 * u; ls.rotation.x = 1.1 * Math.max(0, -c) * u; rs.rotation.x = 1.1 * Math.max(0, c) * u;
+        bob = Math.abs(c) * 0.08 * u; roll = a * 0.08 * u;
+      }
+    } else if (move === 'slam') {
+      if (step === 'wind') {
+        const u = smooth01(t / (BOSS.slam.wind * 0.7)), drop = smooth01((t - BOSS.slam.wind + 0.12) / 0.12);
+        lean = -0.28 * u + 0.95 * drop; headX = -0.3 * u + 0.2 * drop; arms(-2.75 * u + 1.75 * drop, 0.18, -0.35 * u + 0.3 * drop); stand(0.5 * u + 0.7 * drop);
+      } else {
+        const u = 1 - smooth01((t - 0.35) / 0.5);
+        lean = 0.67 * u; headX = -0.1 * u; arms(-1.0 * u, 0.18, -0.05); stand(1.2 * u);
+      }
+    } else {
+      const u = step === 'wind' ? smooth01(t / 0.3) : 1 - smooth01(t / 0.35);
+      lean = -0.34 * u; headX = -0.7 * u + Math.sin(time * 37) * 0.04 * u; roll = Math.sin(time * 42) * 0.025 * u;
+      arms(0.35 * u, 0.95 * u, -0.5 * u); stand(0.5 * u);
+    }
+    v.body.rotation.set(lean, 0, roll);
     v.rig.position.y = bob;
     v.head.rotation.set(headX, 0, headZ);
   }

@@ -29,7 +29,7 @@ function jointsOf(f: Frame): Joint[] {
 
 const BLOOD = '#4a1410', BLOOD2 = '#5e1a13', SOCKET = '#161210', MOUTH = '#2e0d0a', TEETH = '#8f8a74', EYE = '#b9b48a';
 /** 피부 색(개체마다 피부 배율을 따로 받는다). 나머지 색은 모두 옷·피로 본다. */
-const SKIN = new Set(['#8b8c74', '#6b6c58', '#9b9b85', '#74745f', '#8c917a', '#6c705c', '#a3a08c', '#7a7866']);
+const SKIN = new Set(['#8b8c74', '#6b6c58', '#9b9b85', '#74745f', '#8c917a', '#6c705c', '#a3a08c', '#7a7866', '#8a7f86']);
 const builder = (f: Frame) => { const joints = jointsOf(f); return { f: new FigureBuilder(joints, c => c, c => SKIN.has(c)), joints }; };
 
 interface LegOptions {
@@ -273,6 +273,51 @@ function armored(): ZombieShape {
   return { ...f.build(), joints, scale: 1.14 };
 }
 
+/**
+ * 우두머리 감염자(36단계): 어깨가 산처럼 솟고 팔이 무릎까지 온다. 같은 몸에 지역마다 옷과 장비가 다르다(boss.ts의 BOSSES 순서).
+ * 진압대장: 남색 진압복·투구·부서진 방패 조각. 수간호사: 찢긴 간호복·앞치마·머릿수건. 거한 병장: 위장 군복·방탄판·군용 투구.
+ * 실험체 0호: 창백한 맨몸, 등에 박힌 관과 번진 핏줄.
+ */
+const BRUTE_OUTFITS = [
+  { top: '#2b3a55', trim: '#161c28', pants: '#20283a', skin: '#74745f', dark: '#6b6c58', sleeve: 0.3 },
+  { top: '#5f8f88', trim: '#c9c4b2', pants: '#47706a', skin: '#a3a08c', dark: '#7a7866', sleeve: 0.18 },
+  { top: '#5a6038', trim: '#3a3c26', pants: '#4a4c30', skin: '#8b8c74', dark: '#6b6c58', sleeve: 0.34 },
+  { top: '#b9b7a6', trim: '#5b2a2c', pants: '#4a5a66', skin: '#b9b7a6', dark: '#8a7f86', sleeve: 0 },
+] as const;
+function brute(which: number): ZombieShape {
+  const n = which % BRUTE_OUTFITS.length, o = BRUTE_OUTFITS[n];
+  const fr: Frame = { hip: [0.19, 0.9], shoulder: [0.47, 1.5, 0.04], neck: [1.6, 0.17], elbow: 0.42, knee: 0.44 }, { f, joints } = builder(fr);
+  const T = f.at(BONE.body, BONE.body, true), H = f.at(BONE.head);
+  T.loft(o.pants, [[0.78, 0.44, 0.32], [0.88, 0.6, 0.4], [1.02, 0.58, 0.4]], 'bottom').loft(o.trim, [[1.0, 0.6, 0.42], [1.06, 0.6, 0.42]], 'none');
+  // 역삼각형 몸통과 솟은 등.
+  T.loft(o.top, [[1.02, 0.56, 0.38], [1.18, 0.66, 0.46, 0, 0.01], [1.38, 0.86, 0.56, 0, 0.01], [1.54, 0.92, 0.56, 0, -0.03], [1.68, 0.62, 0.44, 0, -0.07], [1.77, 0.3, 0.26, 0, -0.06]]);
+  for (const i of [0, 1] as const) {
+    leg(f, fr, i, { w: [0.29, 0.23, 0.18], pants: o.pants, skin: o.skin, hem: i ? 0.95 : 0.6, shoe: n === 3 ? null : '#1d1b18' });
+    arm(f, fr, i, { w: [0.29, 0.25, 0.2], sleeve: o.top, skin: o.skin, hand: o.dark, hem: o.sleeve, wrist: 0.8, claw: [0.17, 0.5] });
+    f.at(BONE.arm[i]).loft(o.top, [[0.11, 0.16, 0.2], [0.03, 0.36, 0.38], [-0.12, 0.34, 0.36]], 'both');
+  }
+  head(f, { skin: o.skin, dark: o.dark, size: 0.98, jaw: 0.04, hair: n === 0 || n === 2 ? undefined : '#2b2722', bald: n === 3 });
+  if (n === 0) {
+    H.loft([o.trim, '#26324a', '#26324a', o.trim], [[0.13, 0.3, 0.3, 0, -0.03], [0.24, 0.33, 0.34, 0, -0.01], [0.38, 0.27, 0.29, 0, -0.01], [0.45, 0.12, 0.14, 0, -0.01]]).box('#8fa3ad', 0.26, 0.05, 0.02, 0, 0.31, 0.165, -0.4);
+    T.loft(o.trim, [[1.16, 0.7, 0.5, 0, 0.01], [1.48, 0.8, 0.62, 0, 0.0]], 'none').box('#c9c4b2', 0.34, 0.08, 0.02, 0, 1.42, 0.31);
+    f.at(BONE.fore[0]).box('#39455c', 0.06, 0.62, 0.44, -0.17, -0.18, 0, 0.1).box('#8fa3ad', 0.02, 0.3, 0.3, -0.205, -0.1, 0, 0.1);
+  } else if (n === 1) {
+    T.box(o.trim, 0.44, 0.5, 0.03, 0, 1.24, 0.27, -0.12).box(o.trim, 0.34, 0.34, 0.03, 0.02, 0.86, 0.22, 0.05, 0, 0.06).box('#8a2a22', 0.12, 0.035, 0.012, 0, 1.38, 0.31, -0.12).box('#8a2a22', 0.035, 0.12, 0.012, 0, 1.38, 0.312, -0.12);
+    H.loft(o.trim, [[0.34, 0.24, 0.16, 0, -0.01], [0.42, 0.27, 0.13, 0, -0.03]], 'both').box('#8a2a22', 0.07, 0.022, 0.01, 0, 0.385, 0.062).box('#8a2a22', 0.022, 0.07, 0.01, 0, 0.385, 0.063);
+  } else if (n === 2) {
+    T.loft(o.trim, [[1.14, 0.7, 0.52, 0, 0.01], [1.2, 0.74, 0.56], [1.5, 0.84, 0.64], [1.56, 0.7, 0.58]], 'both');
+    for (const x of [-0.24, -0.08, 0.08, 0.24]) T.box('#2c2d1e', 0.13, 0.15, 0.08, x, 1.24, 0.3);
+    for (const s of [-1, 1]) f.at(BONE.arm[s < 0 ? 0 : 1]).box('#6c7048', 0.3, 0.09, 0.36, s * 0.03, 0.1, 0, 0, 0, -s * 0.3);
+    H.loft(['#474a2e', '#5a6038', '#474a2e'], [[0.21, 0.33, 0.36, 0, 0], [0.34, 0.31, 0.33, 0, -0.01], [0.44, 0.14, 0.16, 0, -0.01]]).box('#2c2d1e', 0.03, 0.2, 0.03, 0.12, 0.13, 0.09, 0, 0, 0.2);
+  } else {
+    for (const [x, y] of [[-0.18, 1.62], [0.18, 1.62], [0, 1.48]] as const) T.box('#5b6a72', 0.07, 0.07, 0.3, x, y, -0.38, 0.5).box('#9db84a', 0.05, 0.05, 0.05, x, y + 0.08, -0.53, 0.5);
+    for (const [x, y, r] of [[-0.2, 1.34, 0.4], [0.22, 1.28, -0.5], [0.05, 1.5, 0.2], [-0.05, 1.18, -0.2]] as const) T.box(o.trim, 0.026, 0.28, 0.014, x, y, 0.285, 0, 0, r);
+    for (const i of [0, 1] as const) f.at(BONE.fore[i]).loft('#5b6a72', [[-0.32, 0.25, 0.27], [-0.24, 0.27, 0.29]], 'both');
+  }
+  f.stain(BLOOD, 0.14, 1.36, 0.28, 0.16).stain(BLOOD2, -0.24, 1.2, 0.24, 0.12).stain(BLOOD, -0.47, 0.72, 0.06, 0.14).stain(BLOOD, 0.47, 0.72, 0.06, 0.14).stain(BLOOD, 0.1, 1.5, -0.28, 0.16).stain(BLOOD, 0.2, 0.3, 0.1, 0.1);
+  return { ...f.build(), joints, scale: 1.42 };
+}
+
 /** 종류(감염자는 옷차림마다)의 모양을 짓는다. 한 번 지어 모두가 함께 쓴다. */
 export function buildZombie(kind: ZombieKind, outfit: number): ZombieShape {
   switch (kind) {
@@ -281,6 +326,7 @@ export function buildZombie(kind: ZombieKind, outfit: number): ZombieShape {
     case 'armored': return armored();
     case 'bloater': return bloater();
     case 'crawler': return crawler();
+    case 'brute': return brute(outfit);
     default: return screamer();
   }
 }

@@ -91,6 +91,34 @@ export function KillFeed({ kills, onEnd }: { kills: readonly Kill[]; onEnd: (id:
   );
 }
 
+export interface BossBarState { name: string; ratio: number; weak: boolean }
+export interface BossBarHandle { update: (s: BossBarState | null) => void }
+/** 우두머리의 이름과 남은 체력(36단계). 싸우는 동안에만 위 가운데에 뜬다. 매 프레임 바뀌므로 React로 올리지 않는다. */
+export function BossBar({ ref }: { ref: Ref<BossBarHandle> }) {
+  const box = useRef<HTMLDivElement>(null), fill = useRef<HTMLSpanElement>(null), name = useRef<HTMLElement>(null), was = useRef('');
+  useImperativeHandle(ref, () => ({
+    update(s) {
+      const el = box.current;
+      if (!el) return;
+      const key = s ? `${s.name}|${Math.ceil(s.ratio * 200)}|${s.weak}` : '';
+      if (key === was.current) return;
+      was.current = key;
+      el.hidden = !s;
+      if (!s) return;
+      if (name.current) name.current.textContent = s.name;
+      if (fill.current) fill.current.style.transform = `scaleX(${Math.max(0, s.ratio).toFixed(3)})`;
+      el.dataset.weak = String(s.weak);
+      el.setAttribute('aria-valuenow', String(Math.ceil(s.ratio * 100)));
+    },
+  }), []);
+  return (
+    <div className="dz-bossbar" ref={box} hidden role="meter" aria-label="우두머리 체력" aria-valuemin={0} aria-valuemax={100} aria-valuenow={100}>
+      <p><SkullIcon size={15} weight="fill" aria-hidden="true" /><b ref={name} /><em>빈틈</em></p>
+      <i><span ref={fill} /></i>
+    </div>
+  );
+}
+
 export interface BodyState {
   health: number; /** 활력(31단계)과, 쓰는 중이면 다 쓴 뒤의 체력(아니면 0). */ boost: number; healTo: number; stamina: number; cap: number; winded: boolean; hunger: number; thirst: number; fatigue: number;
   head: ItemId | null; vest: ItemId | null; pack: ItemId | null; torch: string; torchLow: boolean;
