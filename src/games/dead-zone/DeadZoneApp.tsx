@@ -15,7 +15,8 @@ import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resol
 import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
 import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec, type OpticId } from './guns';
 import { herdPlan } from './herd';
-import { Horde, SHELTER_CENTER, type HordeEvent } from './horde';
+import { BOSS, bossDef, BOSSES, knownBosses, laneReach, telegraphOf, type BossId } from './boss';
+import { Horde, nameOf, SHELTER_CENTER, type HordeEvent } from './horde';
 import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
 import type { Lootable, Note } from './loot';
 import { drawInterior, mapPoint, MapPainter, type MapExtras } from './minimap';
@@ -24,12 +25,12 @@ import { refillGround, scatterGround } from './ground';
 import { guardSpots, SupplyDrops, supplyGuards, supplyId, supplySites, supplySolid, type SupplyEvent } from './supply';
 import { ALL_LOOTABLES, DOOR_PREFIX, exteriorDoorAt, OUTDOOR_LOOTABLES, SEARCHABLE_ALL, type BuildingId } from './interiors';
 import { SHELTER_CLEAR } from './shelterHome';
-import { regionAt, WORLD_HALF, type RegionId } from './regions';
+import { region, regionAt, WORLD_HALF, type RegionId } from './regions';
 import { roundOf, weekOf } from './restock';
 import { NavGrid } from './nav';
 import { ConfirmDialog, DeathDialog, MapDialog, NoteDialog, SleepDialog, StorageDialog, type MapZoom, type SleepOption } from './panels';
 import { BagDialog, draggedOf, isDragged, type BagActions, type BagHandle } from './bagDialog';
-import { CastRing, Compass, KillFeed, NearList, StatusBar, type CastHandle, type CompassHandle, type CompassMark, type Kill } from './combatHud';
+import { BossBar, CastRing, Compass, KillFeed, NearList, StatusBar, type BossBarHandle, type CastHandle, type CompassHandle, type CompassMark, type Kill } from './combatHud';
 import { bearingTo, dirName } from './compass';
 import { byKind, sameRows, type NearRow } from './nearby';
 import { drawThumbs } from './art/thumbs';
@@ -63,7 +64,7 @@ import { weatherAt, WEATHER_LABEL, WEATHER_NEWS, weatherLight, weatherSenses, ty
 import { canSwing, hurtPlayer, pressAttack, swingDirection, updateSwing, type WeaponId } from './weapons';
 import { WeaponIcon as WeaponGlyph } from './weaponIcons';
 import { BED, BED_CLEAR, buildWorld, type World } from './world';
-import { ZOMBIE_TYPES, type Zombie } from './zombies';
+import { girthOf, ZOMBIE_TYPES, type Zombie } from './zombies';
 import {
   applyRepair, batteryState, carAction, carHudOf, drainable, drainCans, driveStep, exitSpot, fillCans, forceCar, hasWrench, hullOf, lowFuel, makeRoom, mapCars, newPumps, newVehicles, pourCans, pourPlan,
   pumpInto, pumpNear, repairOptions, sameCarHud, screenDrive, specOf, startEngine, stopEngine, unlockCar, VEHICLE_SPAWNS, vehicleAt, vehicleGrid, wrecked,
@@ -507,6 +508,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const mini = useRef<HTMLCanvasElement>(null);
   /** 나침반과, 시간이 걸리는 일의 둥근 진행 표시(28단계). 프레임마다 직접 바꾼다. */
   const compass = useRef<CompassHandle>(null);
+  const bossBar = useRef<BossBarHandle>(null);
   const cast = useRef<CastHandle>(null);
   const [screen, setScreen] = useState<'menu' | 'play'>('menu');
   const [paused, setPaused] = useState(false);
@@ -1753,9 +1755,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 11단계: 찾은 차와 탄 차(같은 배열을 다시 채운다).
       const cars = mapCars(run.current.vehicles, run.current.driving, seenAt, carMarks);
       const supply = supplyAt();
-      if (!p.perch) return { structures, cars, mark, supply };
+      const bosses = knownBosses(horde, regionsSeen.current, shelter.stage());
+      if (!p.perch) return { structures, cars, mark, supply, bosses };
       const r = BUILD.watchRadius;
-      return { structures, cars, mark, supply, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
+      return { structures, cars, mark, supply, bosses, watch: { x: p.x, z: p.z, r }, threats: horde.alive().filter(z => Math.hypot(z.x - p.x, z.z - p.z) <= r) };
     };
     /** 구조물마다 "공격받고 있다"를 마지막으로 알린 게임 시각(같은 것을 거듭 알리지 않게). */
     const warnedAt = new Map<string, number>();
@@ -1983,7 +1986,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const p = player.current, d = Math.hypot(z.x - p.x, z.z - p.z);
       // 방호복 감염자(10단계)는 방독면 너머로 낮고 탁하게 운다. 부푼 감염자는 더 낮게, 비명 감염자는 높게.
       const rate = z.kind === 'runner' ? 1.15 : z.kind === 'screamer' ? 1.35 + (z.id % 3) * 0.04 : z.kind === 'armored' ? 0.7 + (z.id % 3) * 0.03
-        : z.kind === 'bloater' ? 0.62 + (z.id % 3) * 0.03 : 0.9 + (z.id % 5) * 0.05;
+        : z.kind === 'brute' ? 0.5 : z.kind === 'bloater' ? 0.62 + (z.id % 3) * 0.03 : 0.9 + (z.id % 5) * 0.05;
       const pan = panOf(z.x, z.z);
       if (d <= HEAR_NEAR) sound.play(near, { rate, pan, gain: distanceGain(d, 4, HEAR_NEAR, 0.6) });
       else if (far && d <= HEAR_FAR) sound.play(far, { rate, pan, gain: distanceGain(d, HEAR_NEAR, HEAR_FAR, 0.5) });
@@ -2040,11 +2043,34 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 밤 습격 중에 쓰러뜨린 습격 무리는 결과에 센다(7단계).
       if (z.raider && run.current.raids.active) run.current.raids.plan.kills++;
       scene.corpseFx(z.x, z.z, z.id);
-      setKillFeed(list => [...list.slice(1 - KILL_MAX), { id: ++killId.current, by, name: ZOMBIE_TYPES[z.kind].name }]);
+      setKillFeed(list => [...list.slice(1 - KILL_MAX), { id: ++killId.current, by, name: nameOf(z) }]);
       const n = run.current.horde.kills;
       setKills(n);
       const unlocked = recordsRef.current.reportProgress('kills', n);
       if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
+    };
+    /** 우두머리(36단계)를 처음 마주쳤다: 이름과 요령을 한 번 알린다. */
+    const metBosses = new Set<BossId>();
+    const meetBoss = (id: BossId) => {
+      if (metBosses.has(id)) return;
+      metBosses.add(id);
+      const b = bossDef(id);
+      showToastRef.current(b.name, b.tip);
+    };
+    const onBoss = (z: Zombie, what: Extract<HordeEvent, { type: 'boss' }>['what']) => {
+      const d = Math.hypot(z.x - player.current.x, z.z - player.current.z), pan = panOf(z.x, z.z), near = Math.max(0, 1 - d / 26);
+      const def = bossDef(z.boss!.id);
+      if (what === 'wind') { meetBoss(def.id); zombieSound(z, 'lunge', 'groanFar'); }
+      else if (what === 'charge') { zombieSound(z, 'groan', 'groanFar'); scene.shake(0.1 * near); }
+      else if (what === 'slam') { sound.play('crateLand', { pan, gain: 0.4 + 0.6 * near }); scene.slamFx(z.x, z.z); scene.shake(0.42 * near); haptic(near > 0.5 ? 30 : 0); }
+      else if (what === 'crash') { sound.play('crashHeavy', { pan, gain: 0.4 + 0.6 * near, rate: 0.8 }); scene.slamFx(z.x, z.z); scene.shake(0.35 * near); pushFeed(`${def.name}${subjectParticle(def.name)} 부딪혀 비틀거린다 · 지금이 빈틈이다`, 'info'); }
+      else if (what === 'call') { sound.play('shriek', { pan, rate: 0.55, gain: 0.5 + 0.5 * near }); scene.shake(0.2 * near); pushFeed(`${def.name}${subjectParticle(def.name)} 무리를 불렀다`, 'danger'); }
+      else {
+        const left = BOSSES.length - run.current.horde.bossesDown.size;
+        sound.play('collapse', { pan }); scene.shake(0.5);
+        showToastRef.current(`${def.name}${objectParticle(def.name)} 쓰러뜨렸다`, left ? `${region(def.region).name}에 감염자가 줄었다 · 남은 우두머리 ${left}` : '우두머리를 모두 쓰러뜨렸다 · 이 땅에서 가장 센 생존자다');
+        requestSaveRef.current();
+      }
     };
     /** 깡통 줄마다 소식을 마지막으로 띄운 때(무리가 한꺼번에 넘어도 줄줄이 뜨지 않게, 다른 쪽 줄은 막지 않게). */
     const cansAt = new Map<string, number>();
@@ -2052,7 +2078,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const { exp } = run.current, p = player.current;
       switch (e.type) {
         case 'removed': scene.clearCorpse(e.z.id); break;
-        case 'spotted': zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', e.z.kind === 'runner' ? 'shriekFar' : 'groanFar'); break;
+        case 'spotted':
+          if (e.z.boss) meetBoss(e.z.boss.id);
+          zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', e.z.kind === 'runner' ? 'shriekFar' : 'groanFar'); break;
         case 'zombieSwing': zombieSound(e.z, 'lunge', null); break;
         case 'scream': {
           // 비명 감염자: 멀리서도 들리고(둘레 좀비가 몰려온다), 처음 보는 것이면 알린다.
@@ -2062,6 +2090,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           break;
         }
         case 'zombieMiss': zombieSound(e.z, 'whiff', null); break;
+        case 'boss': onBoss(e.z, e.what); break;
         case 'playerHit': {
           sound.play(e.killed ? 'death' : 'hurt');
           haptic(e.killed ? [60, 40, 120] : 45);
@@ -2138,12 +2167,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (p.asleep) wakeRef.current('knock');
           sound.play('carHit', { rate: 0.85 + Math.random() * 0.3 });
           markDirty();
-          if (clawT <= 0) { const n = ZOMBIE_TYPES[e.z.kind].name; pushFeed(`${n}${subjectParticle(n)} 차를 두드린다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`, 'warn'); clawT = 8; }
+          if (clawT <= 0) { const n = nameOf(e.z); pushFeed(`${n}${subjectParticle(n)} 차를 두드린다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`, 'warn'); clawT = 8; }
           if (wrecked(v)) {
             v.glass = true;
             // 창 철망(19단계)은 뜯겨도 손이 덜 들어온다. 아주 막지는 않는다(부서진 차가 안전한 방이 되지 않게).
             const dmg = e.damage * 0.5 * specOf(v).claw;
-            if (hurtPlayer(p, dmg, e.z.x, e.z.z, ZOMBIE_TYPES[e.z.kind].name)) onHorde({ type: 'playerHit', z: e.z, damage: dmg, killed: p.dead });
+            if (hurtPlayer(p, dmg, e.z.x, e.z.z, nameOf(e.z))) onHorde({ type: 'playerHit', z: e.z, damage: dmg, killed: p.dead });
           }
           break;
         }
@@ -2290,7 +2319,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         return;
       }
       eq.wear.mag = res.mag;
-      const targets = horde.alive().map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius }));
+      const targets = horde.alive().map(z => ({ x: z.x, z: z.z, radius: girthOf(z) }));
       const dir = pressAim ?? touchAim.current
         ?? (aim && Math.hypot(aim.x - p.x, aim.z - p.z) > PLAYER.aimDeadzone ? Math.atan2(aim.x - p.x, aim.z - p.z)
           : gunAutoAim(p, gun, targets, tg => seeNav.seeLine(p.x, p.z, tg.x, tg.z)));
@@ -2357,7 +2386,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.forEach(onHorde);
           shooting = false;
           r.horde.noise.emit('crash', e.x, e.zz, 0.6);
-          scene.shake(ramShake(e.impact, e.z.kind === 'armored' || e.z.kind === 'bloater'));
+          scene.shake(ramShake(e.impact, e.z.kind === 'armored' || e.z.kind === 'bloater' || !!e.z.boss));
           markDirty();
         }
       }
@@ -2486,7 +2515,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (frozen || car) { attackPress.current = false; triggerHeld.current = false; }
         const moving = Math.hypot(input.moveX, input.moveY) > 0.1;
         // 휘두를 방향: 마우스 조준점(몸 위를 가리키면 무시), 없으면(휴대폰·키보드만) 가까운 좀비 쪽.
-        const swingDir = () => swingDirection(p, aim, H.zombies.filter(z => z.state !== 'dead').map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius })));
+        const swingDir = () => swingDirection(p, aim, H.zombies.filter(z => z.state !== 'dead').map(z => ({ x: z.x, z: z.z, radius: girthOf(z) })));
         const eqNow = run.current.eq, gun = gunOf(eqNow);
         // 무기를 꺼내 드는 동작(8단계): 다 꺼내야 휘두르거나 쏜다.
         run.current.draw = Math.min(1, run.current.draw + sim / COMBAT.drawTime);
@@ -2658,6 +2687,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           cycleTold.current.herd = true;
           sound.play('groanFar');
           pushFeed('국도를 따라 무리가 지나간다 · 소리를 죽이고 비켜서자', 'warn');
+        }
+
+        // 우두머리(36단계): 가까워지면 제자리에 선다.
+        if (!p.dead && !inside) {
+          hev.length = 0;
+          horde.wakeBoss(p.x, p.z, hev);
+          hev.forEach(onHorde);
         }
 
         // 보급품 투하(29단계): 낮에 비행기가 지나가며 상자를 떨어뜨린다. 자는 동안에는 소리 없이 지나가고 깬 뒤 알린다.
@@ -2983,6 +3019,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       scene.syncStructures(shelter.structures, shelter.version, shelter.now);
       scene.syncGround(exp);
       const drop = run.current.supply.now(clock.current.game);
+      // 우두머리(36단계): 예고를 바닥에 그리고, 싸우는 동안 체력 막대를 띄운다.
+      const chief = run.current.indoors.active || player.current.dead ? undefined : run.current.horde.boss(player.current.x, player.current.z), tele = chief ? telegraphOf(chief) : null;
+      if (tele?.kind === 'lane') tele.length = laneReach(tele, grid);
+      scene.setTelegraph(tele);
+      const fighting = !!chief && Math.hypot(chief.x - player.current.x, chief.z - player.current.z) < BOSS.barDist && (!!chief.boss!.act || chief.state === 'chase' || chief.state === 'attack' || chief.state === 'breach');
+      bossBar.current?.update(fighting ? { name: nameOf(chief), ratio: chief.health / bossDef(chief.boss!.id).health, weak: chief.boss!.weak > 1 } : null);
       scene.setSupply(drop, !!drop && drop.phase === 'down' && exp.status(supplyId(drop.plan.day)) === 'empty', run.current.supply.dir);
       exp.mount = mount;
       exp.hover = aim ? { x: aim.x, z: aim.z } : null;
@@ -3277,7 +3319,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const next = hudOf(p, eq, zone, torch, exp.bag, run.current.using);
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
         // 할 일 안내(26단계): 보이던 일을 마쳤으면 소식 줄로 알리고 다음 것으로 바꾼다.
-        const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, clock: clock.current.game, raid: run.current.raids.plan.state };
+        const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, bosses: run.current.horde.bossesDown.size, clock: clock.current.game, raid: run.current.raids.plan.state };
         const was = goalShown.current, nextGoal = goalOf(gs, coarse);
         if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(`할 일 끝 · ${was.title}`, 'item');
         goalShown.current = nextGoal;
@@ -3716,6 +3758,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               </ol>
             </div>
             <Compass ref={compass} />
+            <BossBar ref={bossBar} />
             <div className="dz-side">
               <div className="dz-buttons">
                 <button type="button" className="dz-icon" aria-label="일시정지" onClick={pause}><PauseIcon size={20} weight="bold" /></button>
@@ -3938,12 +3981,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               // 10단계: 둘레(내 자리 가운데, MAP.nearRadius) 또는 전체(돌려 그린 월드가 다 들어가게 √2배).
               else {
                 // 11단계: 찾은 차와 탄 차도 그린다.
-                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)), mark, supply: r.supply.mark(clock.current.game, id => r.exp.status(id)) };
+                const r = run.current, extras = { regions: regionsSeen.current, districts: districtsSeen.current, safe: r.indoors.entered().filter(it => it.safe).map(it => it.def.door.stand), cars: mapCars(r.vehicles, r.driving, (x, z) => r.exp.isExplored(x, z)), mark, supply: r.supply.mark(clock.current.game, id => r.exp.status(id)), bosses: knownBosses(r.horde, regionsSeen.current, r.shelter.stage()) };
                 const v = mapView();
                 r.painter?.draw(ctx, size, dpr, v.center, v.radius, p, true, extras);
               }
             }}
-              visited={visitedList} regions={regionList} entered={run.current.indoors.entered().map(it => it.def.id)} safe={run.current.indoors.entered().filter(it => it.safe).map(it => it.def.id)} searched={searched} total={SEARCHABLE_ALL}
+              visited={visitedList} regions={regionList} entered={run.current.indoors.entered().map(it => it.def.id)} safe={run.current.indoors.entered().filter(it => it.safe).map(it => it.def.id)} bosses={knownBosses(run.current.horde, regionsSeen.current, run.current.shelter.stage()).map(b => b.region)} searched={searched} total={SEARCHABLE_ALL}
               marked={!!mark} onMark={run.current.indoors.active ? null : pickMark} onClearMark={() => setMark(null)}
               coarse={coarse} zoom={run.current.indoors.active ? null : mapZoom} onZoom={setMapZoom} onClose={() => setPanel(null)} />
           )}

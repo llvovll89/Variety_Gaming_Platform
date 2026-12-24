@@ -122,7 +122,7 @@ export interface ZombieLook {
 export const OUTFITS = 5;
 
 /** 좀비 종류(zombies.ts의 ZombieKind와 같다. 이 파일은 로직 모듈을 부르지 않는다). */
-export type LookKind = 'walker' | 'runner' | 'armored' | 'bloater' | 'crawler' | 'screamer';
+export type LookKind = 'walker' | 'runner' | 'armored' | 'bloater' | 'crawler' | 'screamer' | 'brute';
 
 const DEATHS: Record<LookKind, DeathStyle[]> = {
   walker: ['back', 'front', 'side', 'crumple'],
@@ -136,6 +136,8 @@ const DEATHS: Record<LookKind, DeathStyle[]> = {
   crawler: ['front', 'front', 'front', 'front'],
   // 비명 감염자는 가벼워 이리저리 넘어간다.
   screamer: ['back', 'front', 'side', 'side'],
+  // 우두머리는 무릎부터 무너지거나 앞으로 넘어간다.
+  brute: ['crumple', 'front', 'crumple', 'front'],
 };
 
 /** id로 정해지는 겉모습 차이(±8% 색, 0.95~1.05 배율, 자세 차이, 쓰러지는 모양). */

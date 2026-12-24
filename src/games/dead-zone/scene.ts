@@ -35,6 +35,8 @@ import { FxLayer } from './art/fx';
 import { StructureLayer } from './art/structures';
 import { RainLayer } from './art/weather';
 import { SupplyLayer } from './art/supplyArt';
+import { TelegraphLayer } from './art/telegraph';
+import type { Telegraph } from './boss';
 import type { Structure, StructureKind } from './shelter';
 import { ZombieLayer } from './art/zombie';
 import type { Zombie } from './zombies';
@@ -183,6 +185,7 @@ export class DeadZoneScene {
 
   /** 29단계: 보급품 투하의 그림. */
   private readonly supply: SupplyLayer;
+  private readonly telegraph: TelegraphLayer;
   /** 33단계: 비. bolt는 번개 뒤 남은 밝기(0~1). */
   private readonly rain: RainLayer;
   private rainNow = 0;
@@ -291,6 +294,7 @@ export class DeadZoneScene {
     this.fx = new FxLayer(this.scene);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.supply = new SupplyLayer(this.scene, this.surface);
+    this.telegraph = new TelegraphLayer(this.scene, this.surface);
     this.rain = new RainLayer(this.scene);
     this.loadCars(0);
     this.entrances = new ExteriorDoors(this.chunks, tx);
@@ -733,6 +737,13 @@ export class DeadZoneScene {
     this.fx.blood(x, y, z, dir, heavy ? 16 : 9);
     this.fx.impact(x - Math.sin(dir) * 0.25, y, z - Math.cos(dir) * 0.25);
   }
+  /** 우두머리의 예고(36단계): 곧 덮칠 자리를 바닥에 붉게 그린다. */
+  setTelegraph(t: Telegraph | null) { this.telegraph.update(this.inside ? null : t); }
+  /** 우두머리가 땅을 내려찍었다: 둘레로 흙과 부스러기가 튄다. */
+  slamFx(x: number, z: number) {
+    const y = this.surface(x, z) + 0.15;
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; this.fx.splinters(x + Math.sin(a) * 1.4, y, z + Math.cos(a) * 1.4, a, 4); }
+  }
   /** 쓰러진 자리의 핏자국(key = 좀비 id, 치울 때 함께 지운다). */
   corpseFx(x: number, z: number, key: number) { this.fx.bloodPool(x, this.surface(x, z), z, key); }
   clearCorpse(key: number) { this.fx.clearPool(key); }
@@ -930,6 +941,7 @@ export class DeadZoneScene {
     this.lying.dispose();
     this.structures.dispose();
     this.supply.dispose();
+    this.telegraph.dispose();
     this.cars?.dispose();
     const textures = new Set<T.Texture>();
     this.scene.traverse(o => {

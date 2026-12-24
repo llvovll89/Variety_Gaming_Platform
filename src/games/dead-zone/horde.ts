@@ -1,3 +1,4 @@
+import { BOSS, BOSSES, bossDef, isBossId, newBossState, updateBoss, type BossEvent, type BossId } from './boss';
 import { HERD, HORDE, MAX_STEP, NIGHT, PLAYER, RAID } from './config';
 import { resolveSolids, type Hull, type Player, type SolidGrid } from './engine';
 import { damageAt, rayHits, type GunSpec } from './guns';
@@ -11,7 +12,7 @@ import { NoiseBus } from './noise';
 import { hurtPlayer, swingHits, type Weapon } from './weapons';
 import type { World } from './world';
 import { seeded } from './world';
-import { hitZombie, newZombie, updateZombie, walkerVariant, ZOMBIE_TYPES, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
+import { girthOf, hitZombie, newZombie, updateZombie, walkerVariant, ZOMBIE_TYPES, type SavedKind, type Zombie, type ZombieEvent, type ZombieKind } from './zombies';
 
 /**
  * 좀비 무리(3단계): 구역별 출현 지점, 수 제한, 좀비끼리·플레이어와 몸 부딪힘, 맞히기, 떨어뜨리기.
@@ -134,6 +135,10 @@ const BASE_POINTS = SPAWN_POINTS.filter(sp => !sp.district);
 export const MAX_TOTAL = 36;
 /** 해가 뜰 때 이보다 멀리 있는 습격 무리는 사라진다(어둠 속으로 물러간다). */
 const RETREAT_HIDE = 18;
+/** 차로 친 우두머리가 입는 피해의 비율(36단계). */
+const RAM_BOSS = 0.35;
+/** 화면에 보일 이름: 우두머리는 제 이름이 있다. */
+export const nameOf = (z: Pick<Zombie, 'kind' | 'boss'>) => (z.boss ? bossDef(z.boss.id).name : ZOMBIE_TYPES[z.kind].name);
 
 /** 한 알이 날아간 줄(8단계): 방향, 멈춘 거리, 좀비를 맞혔는가, 벽에 막혔는가. 그림(탄도·불티)이 쓴다. */
 export interface ShotTrace { dir: number; len: number; hit: boolean; wall: boolean }
@@ -161,7 +166,9 @@ export type HordeEvent =
   /** 플레이어가 탄 차를 할퀴었다(11단계). 차 내구도는 화면이 깎는다(damage는 좀비 공격력). */
   | { type: 'vehicleHit'; z: Zombie; damage: number }
   /** 비명 감염자가 비명을 질렀다(둘레 좀비를 부르는 소리는 이미 냈다). */
-  | { type: 'scream'; z: Zombie };
+  | { type: 'scream'; z: Zombie }
+  /** 우두머리(36단계): 예고, 돌진 시작, 내려찍음, 벽에 부딪힘, 무리를 부름. 그리고 쓰러짐. */
+  | { type: 'boss'; z: Zombie; what: 'wind' | 'charge' | 'slam' | 'crash' | 'call' | 'down' };
 
 /**
  * 좀비 무리가 쉘터 구조물을 대하는 창구(6단계). shelter.ts의 Shelter가 이 모양을 갖는다(무리는 쉘터를 모른다).
@@ -181,8 +188,8 @@ export interface StructureHost {
  * 세이브(5단계)에 적는 좀비 한 마리. 살아 있는 것만, 자리·체력·사는 곳만 적는다. 쫓던 중이었어도
  * 이어하면 서 있는 상태로 돌아온다(가까이 있으면 금방 다시 알아챈다). 시체는 적지 않는다.
  */
-export interface SavedZombie { id: number; kind: ZombieKind; x: number; z: number; facing: number; health: number; home: { x: number; z: number; r: number }; raider?: boolean; march?: March }
-export interface HordeState { kills: number; nextId: number; zombies: SavedZombie[] }
+export interface SavedZombie { id: number; kind: SavedKind; x: number; z: number; facing: number; health: number; home: { x: number; z: number; r: number }; raider?: boolean; march?: March }
+export interface HordeState { kills: number; nextId: number; zombies: SavedZombie[]; /** 쓰러뜨린 우두머리(36단계). 없으면 적지 않는다. */ bosses?: string[] }
 
 export class Horde {
   readonly zombies: Zombie[] = [];
@@ -200,7 +207,9 @@ export class Horde {
   /** 14단계: 마지막으로 본 구역(지역과 같은 방식으로, 구역이 바뀌면 그 몫을 빨리 채운다). */
   private lastDistrict: DistrictId | null | undefined = undefined;
   private readonly rand: () => number;
-  private readonly zev: ZombieEvent[] = [];
+  private readonly zev: (ZombieEvent | BossEvent)[] = [];
+  /** 쓰러뜨린 우두머리(36단계). 다시 나오지 않고, 그 지역은 평소보다 붐비지 않는다. */
+  readonly bossesDown = new Set<BossId>();
   /** 쉘터 구조물(6단계). 판마다 DeadZoneApp(또는 restoreRun)이 붙인다. 없으면 구조물이 없는 것과 같다. */
   host: StructureHost | null = null;
   /** 밤 정도(7단계, 0~1). 화면이 시계에 맞춰 매 프레임 넣는다. 밤에는 좀비가 더 예민하고 거리에 조금 더 많다. */
@@ -259,7 +268,58 @@ export class Horde {
    */
   cap(px = this.at.x, pz = this.at.z): number {
     const r = regionAt(px, pz), d = districtAt(px, pz);
-    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night))) + (r ? r.extraAlive : 0) + (d ? d.extraAlive : 0);
+    return HORDE.maxAlive + Math.round(NIGHT.extraAlive * Math.max(0, Math.min(1, this.night))) + (r && !this.quiet(r.id) ? r.extraAlive : 0) + (d ? d.extraAlive : 0);
+  }
+
+  /** 우두머리를 쓰러뜨린 지역인가(붐비지 않는다). */
+  private quiet(id: RegionId): boolean { return BOSSES.some(b => b.region === id && this.bossesDown.has(b.id)); }
+
+  /** 서 있는 우두머리 가운데 가장 가까운 것(없으면 undefined). 지역 사이에서는 둘이 함께 서 있을 수 있다. */
+  boss(px = this.at.x, pz = this.at.z): Zombie | undefined {
+    let best: Zombie | undefined, bd = Infinity;
+    for (const z of this.zombies) {
+      const d = Math.hypot(z.x - px, z.z - pz);
+      if (z.boss && z.state !== 'dead' && d < bd) { best = z; bd = d; }
+    }
+    return best;
+  }
+  /** 이어하기 직후인가: 그때 한 번은 눈앞이라도 우두머리를 세운다(다시 불러와 싸움을 지우지 못하게). */
+  private restored = false;
+
+  /**
+   * 플레이어가 가까워진 우두머리를 제자리에 세운다(36단계). 화면 밖(BOSS.wakeNear 밖)에서만 선다(이어하기 직후 한 번은 가까워도 선다). 세이브에는 쓰러뜨린 것만 적으므로
+   * 이어하면 제자리에서 온전한 체력으로 다시 선다. 무리의 난수를 쓰지 않아 평소 출현 순서는 그대로다.
+   */
+  wakeBoss(px: number, pz: number, out: HordeEvent[]) {
+    const near = this.restored ? 0 : BOSS.wakeNear;
+    this.restored = false;
+    for (const b of BOSSES) {
+      if (this.bossesDown.has(b.id) || this.zombies.some(z => z.boss?.id === b.id)) continue;
+      const d = Math.hypot(b.x - px, b.z - pz);
+      if (d < near || d > BOSS.wakeFar) continue;
+      const spot = this.nav.nearestWalkable(b.x, b.z, 4);
+      if (!spot) continue;
+      const z = newZombie(this.nextId++, 'brute', spot.x, spot.z, { x: b.x, z: b.z, r: 5 }, () => 0.5);
+      z.health = b.health; z.boss = newBossState(b.id);
+      z.facing = Math.atan2(px - b.x, pz - b.z);
+      this.zombies.push(z);
+      out.push({ type: 'spawned', z });
+    }
+  }
+
+  /** 우두머리가 무리를 불렀다: 화면 밖에서 하나씩 달려온다. 모두 합친 수는 MAX_TOTAL을 넘지 않고 습격 무리의 자리는 남긴다. */
+  private answer(z: Zombie, player: Player, out: HordeEvent[]) {
+    const kinds = bossDef(z.boss!.id).minions, alive = this.alive(), room = MAX_TOTAL - alive.length - this.raidRoom(alive);
+    const from = Math.atan2(z.x - player.x, z.z - player.z);
+    for (let i = 0; i < Math.min(kinds.length, room); i++) {
+      // 우두머리 쪽에서 부채꼴로 온다. 그쪽이 막혔으면 다른 쪽을 찾는다.
+      for (let k = 0; k < 8; k++) {
+        const a = from + (i - (kinds.length - 1) / 2) * 0.7 + Math.ceil(k / 2) * (k % 2 ? 1 : -1) * 0.8;
+        const x = player.x + Math.sin(a) * BOSS.call.dist, zz = player.z + Math.cos(a) * BOSS.call.dist;
+        if (Math.max(Math.abs(x), Math.abs(zz)) > this.world.half - 2 || !this.nav.connected(x, zz, player.x, player.z)) continue;
+        if (this.place(kinds[i], x, zz, { x: z.home.x, z: z.home.z, r: 7 }, out, { x: player.x, z: player.z })) break;
+      }
+    }
   }
 
   /**
@@ -308,9 +368,11 @@ export class Horde {
 
   /** 세이브에 적을 상태. */
   exportState(): HordeState {
+    // 우두머리는 적지 않는다: 쓰러뜨리지 않았으면 이어할 때 제자리에 다시 선다(wakeBoss).
     return {
       kills: this.kills, nextId: this.nextId,
-      zombies: this.alive().map(z => ({ id: z.id, kind: z.kind, x: z.x, z: z.z, facing: z.facing, health: z.health, home: { ...z.home }, ...(z.raider ? { raider: true } : {}), ...(z.march ? { march: { ...z.march } } : {}) })),
+      zombies: this.alive().filter(z => !z.boss).map(z => ({ id: z.id, kind: z.kind as SavedKind, x: z.x, z: z.z, facing: z.facing, health: z.health, home: { ...z.home }, ...(z.raider ? { raider: true } : {}), ...(z.march ? { march: { ...z.march } } : {}) })),
+      ...(this.bossesDown.size ? { bosses: [...this.bossesDown] } : {}),
     };
   }
 
@@ -331,6 +393,9 @@ export class Horde {
       this.zombies.push(z);
     }
     this.kills = s.kills;
+    this.restored = true;
+    this.bossesDown.clear();
+    for (const id of s.bosses ?? []) if (isBossId(id)) this.bossesDown.add(id);
     this.nextId = Math.max(s.nextId, ...s.zombies.map(z => z.id + 1), 1);
   }
 
@@ -363,7 +428,7 @@ export class Horde {
         const s = Math.min(h, MAX_STEP);
         h -= s;
         this.zev.length = 0;
-        updateZombie(z, env, s, this.zev);
+        if (z.boss) updateBoss(z, env, s, this.zev); else updateZombie(z, env, s, this.zev as ZombieEvent[]);
         for (const e of this.zev) this.onZombieEvent(e, player, out);
       }
     }
@@ -379,14 +444,14 @@ export class Horde {
         : this.refills && !z.raider && !z.march && (z.state === 'idle' || z.state === 'patrol') && Math.hypot(z.x - player.x, z.z - player.z) > HORDE.despawnDist;
       if (stale) {
         this.zombies.splice(i, 1); out.push({ type: 'removed', z });
-        if (z.state !== 'dead' && !z.passer) this.fastFill++;
+        if (z.state !== 'dead' && !z.passer && !z.boss) this.fastFill++;
       }
     }
     const region = regionAt(player.x, player.z);
     const rid = region?.id ?? null;
     if (rid !== this.lastRegion) {
       // 처음 보는 것(판 시작·이어하기)은 세지 않는다. 그 뒤 지역이 바뀌면 새 지역의 몫만큼 빨리 채운다.
-      if (this.lastRegion !== undefined && region) this.fastFill += region.extraAlive;
+      if (this.lastRegion !== undefined && region && !this.quiet(region.id)) this.fastFill += region.extraAlive;
       this.lastRegion = rid;
     }
     const dist = districtAt(player.x, player.z), did = dist?.id ?? null;
@@ -401,7 +466,7 @@ export class Horde {
     // 지나가는 무리(20단계)도 습격 무리처럼 따로 센다. 다만 그 무리가 있는 동안은 습격이 올 자리를 남기고 채운다.
     const living = this.alive();
     const room = living.some(z => z.march) ? MAX_TOTAL - living.length - this.raidRoom(living) : Infinity;
-    const short = Math.min(this.cap(player.x, player.z) - living.filter(z => !z.raider && !z.march).length, room);
+    const short = Math.min(this.cap(player.x, player.z) - living.filter(z => !z.raider && !z.march && !z.boss).length, room);
     if (short <= 0) this.fastFill = 0;
     else this.fastFill = Math.min(this.fastFill, short);
     if (this.refills && short > 0) {
@@ -416,8 +481,19 @@ export class Horde {
     }
   }
 
-  private onZombieEvent(e: ZombieEvent, player: Player, out: HordeEvent[]) {
+  private onZombieEvent(e: ZombieEvent | BossEvent, player: Player, out: HordeEvent[]) {
     const z = e.z;
+    if (e.type === 'boss') {
+      if (e.what === 'call') { this.noise.emit('scream', z.x, z.z); this.answer(z, player, out); }
+      out.push(e);
+      return;
+    }
+    if (e.type === 'bossHit') {
+      // 탄 차가 막아 준다(보통 할퀴기와 같은 길).
+      if (this.hull) out.push({ type: 'vehicleHit', z, damage: e.damage });
+      else if (!player.perch && hurtPlayer(player, e.damage, z.x, z.z, bossDef(z.boss!.id).name)) out.push({ type: 'playerHit', z, damage: e.damage, killed: player.dead });
+      return;
+    }
     if (e.type === 'spotted') out.push({ type: 'spotted', z });
     else if (e.type === 'heard') out.push({ type: 'heard', z });
     else if (e.type === 'swing') out.push({ type: 'zombieSwing', z });
@@ -426,7 +502,7 @@ export class Horde {
       // 11단계: 차에 탔으면 차를 할퀸다(문을 두드린다). 플레이어는 다치지 않는다.
       if (this.hull) out.push(e.hit && !player.dead ? { type: 'vehicleHit', z, damage: type.damage } : { type: 'zombieMiss', z });
       // 감시탑 위에 서 있으면 손이 닿지 않는다(6단계).
-      else if (e.hit && !player.perch && hurtPlayer(player, type.damage, z.x, z.z, type.name)) out.push({ type: 'playerHit', z, damage: type.damage, killed: player.dead });
+      else if (e.hit && !player.perch && hurtPlayer(player, type.damage, z.x, z.z, nameOf(z))) out.push({ type: 'playerHit', z, damage: type.damage, killed: player.dead });
       else out.push({ type: 'zombieMiss', z });
     } else if (e.type === 'bash') {
       // 구조물을 쳤다: 내구도를 깎고, 부수는 소리가 둘레 좀비를 부른다.
@@ -470,20 +546,24 @@ export class Horde {
     const grounded = !player.dead && !player.perch && !player.hidden && !this.hull;
     const alive = this.zombies.filter(z => z.state !== 'dead');
     for (let i = 0; i < alive.length; i++) {
-      const a = alive[i], ra = ZOMBIE_TYPES[a.kind].radius;
+      const a = alive[i], ra = girthOf(a);
       for (let j = i + 1; j < alive.length; j++) {
-        const b = alive[j], min = ra + ZOMBIE_TYPES[b.kind].radius;
+        const b = alive[j], min = ra + girthOf(b);
         const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
         if (d >= min) continue;
-        const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = (min - d) / 2;
-        a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+        const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = min - d;
+        // 우두머리는 밀리지 않고 남을 민다.
+        const ka = a.boss ? 0 : b.boss ? 1 : 0.5;
+        a.x -= nx * push * ka; a.z -= nz * push * ka; b.x += nx * push * (1 - ka); b.z += nz * push * (1 - ka);
       }
       if (!grounded) continue;
       const min = ra + PLAYER.radius, dx = player.x - a.x, dz = player.z - a.z, d = Math.hypot(dx, dz);
       if (d < min) {
         const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0, push = min - d;
-        a.x -= nx * push * 0.7; a.z -= nz * push * 0.7;
-        player.x += nx * push * 0.3; player.z += nz * push * 0.3;
+        // 우두머리는 밀리지 않고 플레이어를 민다. 한 번에 조금씩만 밀어 얇은 담을 넘기지 않는다(남은 겹침은 다음 프레임에).
+        const mine = a.boss ? Math.min(push, 0.12) : push * 0.3, its = a.boss ? 0 : push * 0.7;
+        a.x -= nx * its; a.z -= nz * its;
+        player.x += nx * mine; player.z += nz * mine;
       }
     }
     for (const z of alive) resolveSolids(z, ZOMBIE_TYPES[z.kind].radius, this.grid, this.world.half, zg, this.vehicles);
@@ -613,7 +693,7 @@ export class Horde {
    */
   strike(player: Player, weapon: Weapon, dir: number, out: HordeEvent[]): number {
     const alive = this.zombies.filter(z => z.state !== 'dead');
-    const targets = alive.map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius, zombie: z }));
+    const targets = alive.map(z => ({ x: z.x, z: z.z, radius: girthOf(z), zombie: z }));
     const hits = swingHits(player.x, player.z, dir, weapon, targets);
     this.noise.emit(weapon.noise, player.x, player.z);
     if (hits.length) this.noise.emit('hit', player.x, player.z, weapon.hitNoise);
@@ -633,7 +713,7 @@ export class Horde {
    */
   shoot(player: Player, gun: GunSpec, dirs: readonly number[], out: HordeEvent[]): { traces: ShotTrace[]; hits: number } {
     const alive = this.zombies.filter(z => z.state !== 'dead');
-    const targets = alive.map(z => ({ x: z.x, z: z.z, radius: ZOMBIE_TYPES[z.kind].radius * 1.1, zombie: z }));
+    const targets = alive.map(z => ({ x: z.x, z: z.z, radius: girthOf(z) * 1.1, zombie: z }));
     this.noise.emit(gun.noise, player.x, player.z);
     const sum = new Map<Zombie, { damage: number; n: number }>();
     const traces: ShotTrace[] = [];
@@ -665,6 +745,8 @@ export class Horde {
    */
   ram(z: Zombie, damage: number, fromX: number, fromZ: number, knockback: number, out: HordeEvent[]): boolean {
     if (z.state === 'dead') return false;
+    // 우두머리는 차로도 쉽게 쓰러뜨리지 못한다.
+    if (z.boss) damage = Math.round(damage * RAM_BOSS);
     const killed = hitZombie(z, damage, fromX, fromZ, knockback, 1.6);
     z.lastSeen = { x: fromX, z: fromZ }; z.unseen = 0;
     out.push({ type: 'zombieHit', z, damage, killed });
@@ -675,6 +757,14 @@ export class Horde {
   /** 쓰러뜨렸다: 센다, 이따금 무언가를 떨어뜨린다. */
   private onKill(z: Zombie, out: HordeEvent[]) {
     (this.killSink ?? this).kills++;
+    if (z.boss) {
+      const spot = this.nav.nearestWalkable(z.x, z.z) ?? { x: z.x, z: z.z };
+      this.bossesDown.add(z.boss.id);
+      // 떨어뜨린 것을 먼저 알린다: 쓰러뜨렸다는 소식에 바로 저장하므로 보상이 빠지면 안 된다.
+      out.push({ type: 'drop', z, x: spot.x, zz: spot.z, items: bossDef(z.boss.id).reward.map(s => ({ ...s })) });
+      out.push({ type: 'boss', z, what: 'down' });
+      return;
+    }
     const type = ZOMBIE_TYPES[z.kind];
     if (this.rand() < type.dropChance) {
       // 쓰러지며 밀려난 자리 근처의 걸을 수 있는 땅에 떨어뜨린다(벽 속에 묻히지 않게).

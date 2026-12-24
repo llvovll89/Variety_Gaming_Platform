@@ -158,10 +158,10 @@ export type MapZoom = 'near' | 'all';
  * 전체 지도: 밝힌 땅, 뒤질 곳(남은 곳·비운 곳), 지역(이름·위험도·가 봤는지), 둘러본 구역 목록.
  * 10단계: 넓어진 월드라 "둘레"(내 둘레 70m)와 "전체"를 고른다. 건물 안이면 고르는 단추를 감춘다(평면도 하나뿐).
  */
-export function MapDialog({ draw, visited, regions, entered, safe, searched, total, marked, onMark, onClearMark, zoom, onZoom, coarse, onClose }: {
+export function MapDialog({ draw, visited, regions, entered, safe, bosses, searched, total, marked, onMark, onClearMark, zoom, onZoom, coarse, onClose }: {
   draw: (ctx: CanvasRenderingContext2D, size: number, dpr: number) => void; visited: string[]; regions: readonly RegionId[];
   /** 들어가 본 건물과 그중 정리한 건물(16단계). */
-  entered: readonly BuildingId[]; safe: readonly BuildingId[];
+  entered: readonly BuildingId[]; safe: readonly BuildingId[]; /** 우두머리가 남아 있는 지역 가운데 알려진 곳(36단계). */ bosses: readonly RegionId[];
   /** 28단계: 목적지를 찍었는가, 지도의 어디(0~1)를 눌렀는가(건물 안에서는 null). */
   marked: boolean; onMark: ((u: number, v: number) => void) | null; onClearMark: () => void;
   searched: number; total: number; zoom: MapZoom | null; onZoom: (z: MapZoom) => void; coarse: boolean; onClose: () => void;
@@ -202,12 +202,12 @@ export function MapDialog({ draw, visited, regions, entered, safe, searched, tot
           {onMark && (marked
             ? <button type="button" className="dz-secondary dz-map-clear" onClick={onClearMark}><MapPinIcon size={16} weight="fill" aria-hidden="true" />목적지 지우기</button>
             : <p className="dz-map-tip"><MapPinIcon size={16} weight="fill" aria-hidden="true" />지도를 눌러 목적지를 찍는다</p>)}
-          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="supply" />보급 상자</span> <span><i data-k="me" />나</span></p>
+          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="supply" />보급 상자</span> <span><i data-k="boss" />우두머리</span> <span><i data-k="me" />나</span></p>
           <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
           <ul className="dz-regions">
             {REGIONS.map(r => (
               <li key={r.id} data-seen={regions.includes(r.id) ? '' : undefined}>
-                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(r.building) && <em className="dz-safe">안전</em>}</span>
+                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(r.building) && <em className="dz-safe">안전</em>}{bosses.includes(r.id) && <em className="dz-boss-tag">우두머리</em>}</span>
                 <RiskBars info={r} />
                 <small className="dz-place-reward">{r.reward}</small>
               </li>

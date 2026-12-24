@@ -313,6 +313,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-legend i[data-k='loot'] { background: #e7b552; }
 .dz-legend i[data-k='empty'] { border: 1.5px solid #7c7a72; }
 .dz-legend i[data-k='car'] { width: 12px; height: 7px; border-radius: 1px; background: #7fa6b5; }
+.dz-legend i[data-k='boss'] { width: 10px; height: 10px; border-radius: 50%; background: #b8322a; }
 .dz-legend i[data-k='supply'] { width: 11px; height: 9px; border-radius: 6px 6px 1px 1px; background: #e07f45; }
 .dz-legend i[data-k='me'] { width: 0; height: 0; border-radius: 0; border-left: 9px solid #f1ede0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
 .dz-zones { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--dz-fs-xs); color: #e4e1d6; }
@@ -845,6 +846,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 16단계: 장소의 얻는 것 한 줄과 정리한 건물의 표시. */
 .dz-regions li:has(.dz-place-reward) { flex-wrap: wrap; row-gap: 1px; }
 .dz-place-reward { flex-basis: 100%; font-size: var(--dz-fs-xs); color: #8a877c; }
+.dz-boss-tag { font-style: normal; font-size: var(--dz-fs-xs); font-weight: 700; color: #f08a76; }
 .dz-safe { font-style: normal; font-size: var(--dz-fs-xs); font-weight: 700; color: #9db86f; }
 /* 19단계: 개조 목록. 단 것은 초록 띠, 못 다는 까닭은 한 줄 아래에. */
 .dz-car-repairs li[data-done] { border-left-color: var(--dz-stamina); }

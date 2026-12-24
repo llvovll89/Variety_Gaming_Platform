@@ -61,6 +61,8 @@ export interface MapExtras {
   safe?: readonly { x: number; z: number }[];
   /** 29단계: 아직 열지 않은 보급 상자(떨어지는 중이면 falling). 지도 밖이면 가장자리에 붙인다. */
   supply?: { x: number; z: number; falling: boolean } | null;
+  /** 36단계: 아직 쓰러뜨리지 않은 우두머리의 자리(붉은 해골). */
+  bosses?: readonly { x: number; z: number }[];
   /** 28단계: 지도에 찍은 목적지. 지도 밖이면 가장자리에 붙인다. */
   mark?: { x: number; z: number } | null;
   /** 11단계: 밝혀진 땅의 차와 타고 있는 차(vehicles.mapCars). 차체 크기로 돌려 그린다. */
@@ -72,6 +74,8 @@ export interface MapExtras {
 const SAFE_COLOR = '#9db86f';
 export const RISK_COLOR = ['#8fae7a', '#c9b45a', '#d9a441', '#d0763b', '#d0533b'] as const;
 
+/** 우두머리의 표시 색(36단계). */
+const BOSS_COLOR = '#b8322a';
 /** 보급 상자의 표시 색(29단계). 낙하산 천과 연기의 주황. */
 export const SUPPLY_COLOR = '#e07f45';
 
@@ -268,6 +272,18 @@ export class MapPainter {
           ctx.fillRect(x0 + i * (bw + gap), y, bw, 3 * dpr);
         }
       }
+    }
+
+    // 우두머리(36단계): 붉은 바탕의 해골.
+    for (const b of extras.bosses ?? []) {
+      const q = toScreen(b.x, b.z), r = (labels ? 7.5 : 6) * dpr;
+      ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fillStyle = BOSS_COLOR; ctx.fill();
+      ctx.strokeStyle = '#1b1a14'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+      ctx.fillStyle = '#f1ede0';
+      ctx.beginPath(); ctx.arc(q.x, q.y - r * 0.12, r * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(q.x - r * 0.3, q.y + r * 0.25, r * 0.6, r * 0.4);
+      ctx.fillStyle = '#1b1a14';
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(q.x + s * r * 0.23, q.y - r * 0.08, r * 0.15, 0, Math.PI * 2); ctx.fill(); }
     }
 
     if (extras.supply) {
