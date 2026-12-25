@@ -27,6 +27,8 @@ import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
 import type { Indoors } from './indoor';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt, type Wetness } from './art/ground';
 import { castShadows, clearMaterials, mergeStatic, PALETTE } from './art/kit';
+import { buildContact } from './art/contact';
+import { clearSurface, leafWindow, surfaceDetail, weathered } from './art/surface';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
 import { GroundLayer, type Lying } from './art/items';
@@ -70,6 +72,16 @@ const occludes = (s: Solid) => OCCLUDERS.has(s.kind) || (s.kind === 'container' 
 
 /** 총마다 총구 불꽃의 크기. */
 const FLASH: Record<GunId, number> = { pistol: 0.7, shotgun: 1.3, rifle: 0.85, smg: 0.6, hunter: 1.15, marksman: 1 };
+
+/**
+ * 흐려질 수 있는 재질(42단계). 또렷할 때는 불투명한 것과 함께 먼저 그려 뒤에 가린 땅을 셈하지 않게 하고, 흐려지는 동안에만
+ * 투명한 것으로 옮긴다. 섞는 식을 직접 적어 두면 transparent를 바꿔도 셰이더를 다시 짓지 않는다.
+ */
+function fadable(m: T.Material) {
+  m.blending = T.CustomBlending;
+  m.blendSrc = T.SrcAlphaFactor; m.blendDst = T.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = T.OneFactor; m.blendDstAlpha = T.OneMinusSrcAlphaFactor;
+}
 
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
@@ -205,6 +217,7 @@ export class DeadZoneScene {
   /** 이번 프레임에 카메라가 보는 범위(35단계). 이 밖의 칸은 훑지 않는다. */
   private readonly view3d = new T.Frustum();
   private readonly viewProj = new T.Matrix4();
+  private readonly leafEye = new T.Vector3();
 
   constructor(canvas: HTMLCanvasElement, world: World, lootables: readonly Lootable[], options: { quality?: QualityChoice } = {}) {
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -265,7 +278,7 @@ export class DeadZoneScene {
     };
     const sidewalks = new T.Group();
     buildSidewalks(sidewalks, world.strips);
-    this.outdoor.add(mergeStatic(sidewalks));
+    this.outdoor.add(mergeStatic(sidewalks, { tint: true, worn: 'outdoor' }));
     for (const s of world.solids) {
       // 풍차·통신탑(14단계 랜드마크)은 칸 감추기에서 빼고 LandmarkLayer가 따로 짓는다.
       if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot' || s.kind === 'windmill' || s.kind === 'radiotower') continue;
@@ -274,17 +287,18 @@ export class DeadZoneScene {
       this.buildSolid(g, s, tx);
       if (occludes(s)) {
         // 가림 건물은 건물마다 따로 합쳐 재질을 복제한다(그 건물만 흐리게).
-        const merged = mergeStatic(g, { tint: true });
+        const merged = mergeStatic(g, { tint: true, worn: 'outdoor' });
         this.chunks.at(s.x, s.z, s.r ?? (s.w ?? 1) / 2, s.r ?? (s.d ?? 1) / 2).add(merged);
         this.addOccluder(merged, s);
       } else rawAt(s).add(g);
     }
     // 칸 안에서 색만 다른 재질은 하나로 모은다(14단계: 구역 소품이 늘며 칸마다 재질 수만큼 늘던 그리기 호출을 줄인다).
-    for (const [chunk, g] of raw) { const merged = mergeStatic(g, { tint: true }); merged.matrixAutoUpdate = false; chunk.add(merged); }
+    for (const [chunk, g] of raw) { const merged = mergeStatic(g, { tint: true, worn: 'outdoor' }); merged.matrixAutoUpdate = false; chunk.add(merged); }
     for (const r of world.roofs ?? []) this.addRoof(r, tx);
     // 나무·바닥 자국도 칸마다 나눠 먼 칸·화면 밖 칸을 건너뛴다.
     const place = (x: number, z: number) => this.chunks.at(x, z);
     buildNature(place, world.solids, TOWN_HALF);
+    buildContact(place, world.solids, this.surface);
     this.decorCasters = buildDecals(place, world.decals, this.surface);
     // 13단계 월드 꾸밈: 월드 데이터(buildWorld)는 읽기만 하고 따로 시드로 놓는다(dressing.ts). 부딪히지 않는다.
     const avoid = dressingAvoid(world, lootables);
@@ -367,6 +381,7 @@ export class DeadZoneScene {
     for (const m of this.decorCasters) m.castShadow = p.decorShadows;
     this.roadside.setShadows(p.decorShadows);
     this.cover.setShare(p.cover.share, p.cover.shrubs);
+    surfaceDetail.value = p.surface;
     this.fields.setShare(p.district.crops);
     this.landmarks.setSpin(p.district.spin);
     this.cover.chunks.invalidate();
@@ -441,7 +456,8 @@ export class DeadZoneScene {
       if (!(o instanceof T.Mesh)) return;
       const base = o.material as T.MeshStandardMaterial;
       let c = clones.get(base);
-      if (!c) { c = base.clone(); c.transparent = true; clones.set(base, c); }
+      // 복제는 셰이더에 덧붙인 것(낡은 자국)을 옮겨 오지 않으므로 다시 입힌다.
+      if (!c) { c = base.clone(); if (base.vertexColors) weathered(c); fadable(c); clones.set(base, c); }
       o.material = c;
     });
     const top = s.kind === 'tower' ? (s.h ?? 10) : (s.h ?? 3) * 1.6;
@@ -451,7 +467,7 @@ export class DeadZoneScene {
 
   /** 부딪히지 않는 지붕(10단계): 그 칸에 넣고, 뒤에 가거나 밑에 들어서면 흐려지게 한다. */
   private addRoof(r: Roof, tx: BuildingTextures) {
-    const merged = mergeStatic(roofMesh(tx, r));
+    const merged = mergeStatic(roofMesh(tx, r), { tint: true, worn: 'outdoor' });
     this.chunks.at(r.x, r.z, r.w / 2, r.d / 2).add(merged);
     const o = this.addOccluder(merged, { kind: 'shed', x: r.x, z: r.z, w: r.w, d: r.d, h: r.h });
     o.top = r.h + 1;
@@ -481,11 +497,11 @@ export class DeadZoneScene {
       const front = dx * Math.sign(-fx) > o.hw || dz * Math.sign(-fz) > o.hd;
       const behind = (!front && along > 0 && along < o.radius + o.top * reach + 0.6 && side < o.radius + 0.9)
         || (!!o.cover && Math.abs(dx) < o.cover.hw && Math.abs(dz) < o.cover.hd);
-      const want = behind ? 0.28 : 1;
+      const want = behind ? (o.cover ? 0.16 : 0.28) : 1;
       if (Math.abs(want - o.opacity) < 1e-3) continue;
       o.opacity += (want - o.opacity) * Math.min(1, dt * 8);
       if (Math.abs(want - o.opacity) < 0.01) o.opacity = want;
-      for (const m of o.materials) { m.opacity = o.opacity; m.depthWrite = o.opacity > 0.99; }
+      for (const m of o.materials) { m.opacity = o.opacity; m.transparent = !(m.depthWrite = o.opacity > 0.99); }
     }
   }
 
@@ -914,6 +930,9 @@ export class DeadZoneScene {
     this.camera.position.set(this.focus.x + Math.sin(CAMERA.yaw) * flat + jx, Math.sin(this.pitch) * dist, this.focus.z + Math.cos(CAMERA.yaw) * flat + jz);
     this.camera.lookAt(this.focus.x + jx, 0.8, this.focus.z + jz);
     this.camera.updateMatrixWorld();
+    // 생존자(차를 탔으면 차)를 가리는 잎을 비운다.
+    const mid = this.leafEye.set(ox, 1, oz).applyMatrix4(this.camera.matrixWorldInverse);
+    leafWindow.value.set(mid.x, mid.y, mid.z, this.inside ? 0 : 1);
     this.view3d.setFromProjectionMatrix(this.viewProj.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
     // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
@@ -992,6 +1011,7 @@ export class DeadZoneScene {
     textures.forEach(t => t.dispose());
     clearMaterials();
     clearRegionArt();
+    clearSurface();
     this.sun.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

@@ -46,9 +46,9 @@ test('게임 시계: 날짜·시각·때를 읽고, 밤은 해 질 녘부터 다
   assert.equal(G.nextAt(at(2, 3), G.DAY.sunrise), at(2, 6));
 });
 
-test('빛: 낮은 6단계 장면과 같고, 밤은 어둡지만 보이며, 시각이 흘러도 빛이 튀지 않는다', () => {
+test('빛: 낮은 정해 둔 세기이고(42단계에 해를 세게, 하늘빛을 약하게), 밤은 어둡지만 보이며, 시각이 흘러도 빛이 튀지 않는다', () => {
   const noon = G.lightAt(at(1, 12)), night = G.lightAt(at(1, 23)), dusk = G.lightAt(at(1, 19));
-  assert.equal(noon.sun, 2.1); assert.equal(noon.hemi, 1.75); assert.equal(noon.fogFar, 105);
+  assert.equal(noon.sun, 2.7); assert.equal(noon.hemi, 1.5); assert.equal(noon.fogFar, 105);
   assert.equal(noon.dark, 0); assert.equal(noon.lamp, 0);
   assert.equal(night.dark, 1); assert.equal(night.lamp, 1);
   assert.ok(night.sun < noon.sun / 2 && night.hemi < noon.hemi, '밤은 낮보다 어둡다');

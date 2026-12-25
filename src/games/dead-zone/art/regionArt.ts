@@ -23,22 +23,24 @@ interface Style {
   /** 벽 위쪽 띠(경찰서 청색, 마트 회청색 등). */
   band?: string;
   roof: 'flat' | 'gable' | 'metal';
-  /** 판자 벽(캠핑장 관리동)이면 판자 결, 아니면 콘크리트 결. */
-  siding?: boolean;
+  /** 바깥벽의 결(42단계): 판자, 미장, 외장 패널, 콘크리트 블록, 벽돌 허리벽이 있는 미장. 건물의 쓰임이 멀리서도 갈리게 한다. */
+  skin: 'siding' | 'stucco' | 'cladding' | 'block';
+  /** 아래 1.3m를 벽돌로 쌓았다. */
+  brick?: boolean;
   sign: { text: string; bg: string; fg: string; w: number; stripes?: boolean };
   /** 2층 창 줄(병원). */
   storeys?: number;
 }
 
 const STYLE: Record<RegionBuildingKind, Style> = {
-  garage: { wall: '#b3ad9e', base: '#6f6c64', band: '#7d3d2e', trim: '#3f4a44', roof: 'flat', roofColor: '#a29e92', sign: { text: '정비 편의점', bg: '#d2c7a4', fg: '#6b2f24', w: 6 } },
-  lodge: { wall: '#8a7660', base: '#5a4b3d', trim: '#3b3a35', roof: 'gable', roofColor: '#4a3f38', siding: true, sign: { text: '관리동', bg: '#6a5946', fg: '#e0d6bd', w: 2.6 } },
-  market: { wall: '#bdb8aa', base: '#76736b', band: '#3f5361', trim: '#3b4246', roof: 'flat', roofColor: '#a8a497', sign: { text: '대형 마트', bg: '#d9d6cc', fg: '#2f4a5c', w: 9 } },
-  police: { wall: '#a9aca6', base: '#5f6466', band: '#2f4a6a', trim: '#2f3436', roof: 'flat', roofColor: '#9a9d97', sign: { text: '경찰서', bg: '#2f4a6a', fg: '#e4e6e0', w: 5 } },
-  hospital: { wall: '#c8c6bc', base: '#7d7a72', band: '#8a8d88', trim: '#4a4e4f', roof: 'flat', roofColor: '#aaa69a', storeys: 2, sign: { text: '병원', bg: '#d9d8cf', fg: '#8c2f26', w: 4 } },
-  barracks: { wall: '#7e8268', base: '#55584a', trim: '#3a3d33', roof: 'metal', roofColor: '#4d5240', sign: { text: '제3 보급대', bg: '#4b5233', fg: '#d8d2b0', w: 4 } },
-  lab: { wall: '#d2d3cc', base: '#86898a', band: '#2b3436', trim: '#3f4446', roof: 'flat', roofColor: '#b3b4ad', sign: { text: '생명과학 연구동', bg: '#e1e2dc', fg: '#2b3436', w: 7, stripes: true } },
-  autoshop: { wall: '#a8a291', base: '#5d5a53', band: '#b08a34', trim: '#3a3d3b', roof: 'flat', roofColor: '#96928a', sign: { text: '자동차 정비', bg: '#b08a34', fg: '#23231f', w: 5 } },
+  garage: { skin: 'block', wall: '#b3ad9e', base: '#6f6c64', band: '#7d3d2e', trim: '#3f4a44', roof: 'flat', roofColor: '#a29e92', sign: { text: '정비 편의점', bg: '#d2c7a4', fg: '#6b2f24', w: 6 } },
+  lodge: { wall: '#8a7660', base: '#5a4b3d', trim: '#3b3a35', roof: 'gable', roofColor: '#4a3f38', skin: 'siding', sign: { text: '관리동', bg: '#6a5946', fg: '#e0d6bd', w: 2.6 } },
+  market: { skin: 'cladding', wall: '#bdb8aa', base: '#76736b', band: '#3f5361', trim: '#3b4246', roof: 'flat', roofColor: '#a8a497', sign: { text: '대형 마트', bg: '#d9d6cc', fg: '#2f4a5c', w: 9 } },
+  police: { skin: 'stucco', brick: true, wall: '#a9aca6', base: '#5f6466', band: '#2f4a6a', trim: '#2f3436', roof: 'flat', roofColor: '#9a9d97', sign: { text: '경찰서', bg: '#2f4a6a', fg: '#e4e6e0', w: 5 } },
+  hospital: { skin: 'cladding', wall: '#c8c6bc', base: '#7d7a72', band: '#8a8d88', trim: '#4a4e4f', roof: 'flat', roofColor: '#aaa69a', storeys: 2, sign: { text: '병원', bg: '#d9d8cf', fg: '#8c2f26', w: 4 } },
+  barracks: { skin: 'block', wall: '#7e8268', base: '#55584a', trim: '#3a3d33', roof: 'metal', roofColor: '#4d5240', sign: { text: '제3 보급대', bg: '#4b5233', fg: '#d8d2b0', w: 4 } },
+  lab: { skin: 'cladding', wall: '#d2d3cc', base: '#86898a', band: '#2b3436', trim: '#3f4446', roof: 'flat', roofColor: '#b3b4ad', sign: { text: '생명과학 연구동', bg: '#e1e2dc', fg: '#2b3436', w: 7, stripes: true } },
+  autoshop: { skin: 'stucco', wall: '#a8a291', base: '#5d5a53', band: '#b08a34', trim: '#3a3d3b', roof: 'flat', roofColor: '#96928a', sign: { text: '자동차 정비', bg: '#b08a34', fg: '#23231f', w: 5 } },
 };
 
 /** 실내 바닥 높이와 같은 문턱(문짝 기본값 exteriorSpec의 y와 같다). */
@@ -72,11 +74,13 @@ export function regionBuilding(g: T.Group, tx: BuildingTextures, s: Solid) {
   const def = BUILDINGS.find(b => b.id === kind);
   const w = s.w ?? 10, d = s.d ?? 8, h = s.h ?? 4;
   const rand = seeded(Math.round(s.x * 13 + s.z * 7));
-  const wallMat = st.siding ? mat(st.wall, { map: tx.siding, tile: [2, 1.2] }) : mat(st.wall, { map: tx.concrete, tile: [1.2, 1.2] });
+  const tiles: Record<Style['skin'], [number, number]> = { siding: [3, 3.2], stucco: [2.4, 2.4], cladding: kind === 'lab' ? [3, 1.5] : [2.4, 1.2], block: [0.8, 0.4] };
+  const wallMat = mat(st.wall, { map: tx[st.skin], tile: tiles[st.skin] });
   const eave = st.roof === 'flat' ? h : h - (st.roof === 'gable' ? 1.4 : 1.0);
   box(g, w + 0.14, SILL, d + 0.14, 0, SILL / 2, 0, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
   box(g, w, eave - SILL, d, 0, SILL + (eave - SILL) / 2, 0, wallMat);
-  box(g, w + 0.04, 0.7, d + 0.04, 0, SILL + 0.35, 0, mat(st.base, { map: tx.concrete, tile: [1.2, 1.2] }));
+  box(g, w + 0.04, 0.7, d + 0.04, 0, SILL + 0.35, 0, mat(st.base, { map: tx.stucco, tile: [2.4, 2.4] }));
+  if (st.brick) box(g, w + 0.03, 1.3, d + 0.03, 0, SILL + 0.65, 0, mat('#ffffff', { map: tx.brick, tile: [1.2, 0.6] }));
   if (st.band) box(g, w + 0.06, 0.32, d + 0.06, 0, eave - 0.55, 0, mat(st.band, { roughness: 0.7 }), false);
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(g, 0.18, eave, 0.18, sx * w / 2, eave / 2, sz * d / 2, mat(st.base, { roughness: 0.8 }), false);
 
@@ -88,7 +92,10 @@ export function regionBuilding(g: T.Group, tx: BuildingTextures, s: Solid) {
       for (const o of line.open ?? []) {
         if (o.window) {
           const wide = o.w >= 1.8, bottom = wide ? 0.45 : 0.9, top = 2.1;
-          windowUnit(onWall(g, w, d, side, o.at, SILL + (bottom + top) / 2), tx, o.window as WindowState, st.trim, o.w, top - bottom, st.siding, rand);
+          // 밑단(0.02m)과 벽돌 띠(0.015m)보다 앞에 달아, 창 아래쪽이 그 뒤로 묻히지 않게 한다.
+          const unit = onWall(g, w, d, side, o.at, SILL + (bottom + top) / 2);
+          unit.translateZ(0.02);
+          windowUnit(unit, tx, o.window as WindowState, st.trim, o.w, top - bottom, st.skin === 'siding', rand);
           // 위층 창 줄(병원): 같은 자리 위에, 몇 개는 깨졌다.
           for (let k = 1; k < (st.storeys ?? 1); k++) {
             const state: WindowState = rand() < 0.3 ? 'broken' : rand() < 0.15 ? 'boarded' : 'glass';
@@ -128,7 +135,7 @@ export function regionBuilding(g: T.Group, tx: BuildingTextures, s: Solid) {
   } else {
     // 낮은 박공 함석지붕(막사): 용마루가 긴 쪽(x)을 따른다.
     const rise = h - eave, half = d / 2 + 0.35, slab = Math.hypot(half, rise), angle = Math.atan2(rise, half);
-    const roof = mat(st.roofColor, { roughness: 0.7, metalness: 0.35 });
+    const roof = mat(st.roofColor, { map: tx.metal, tile: [2, 2], roughness: 0.7, metalness: 0.35 });
     for (const side of [-1, 1]) {
       const m = box(g, w + 0.5, 0.08, slab, 0, 0, 0, roof);
       m.rotation.x = side * angle;
@@ -426,8 +433,10 @@ export function roofMesh(tx: BuildingTextures, r: Roof): T.Group {
   const g = new T.Group();
   g.position.set(r.x, 0, r.z);
   if (r.kind === 'canopy') {
-    box(g, r.w, 0.7, r.d, 0, r.h + 0.35, 0, mat('#c9c6bb', { map: tx.concrete, tile: [2, 2], roughness: 0.6 }));
-    box(g, r.w + 0.05, 0.34, r.d + 0.05, 0, r.h + 0.5, 0, mat('#8c3a2e', { roughness: 0.6 }), false);
+    box(g, r.w, 0.7, r.d, 0, r.h + 0.35, 0, mat('#b9b6ab', { map: tx.metal, tile: [2, 2], roughness: 0.7 }));
+    // 붉은 띠는 옆면에만 두른다: 속까지 붉은 판이면 지붕이 흐려질 때 마당이 온통 분홍으로 덮인다.
+    const red = mat('#8c3a2e', { roughness: 0.6 });
+    for (const k of [-1, 1]) { box(g, r.w + 0.06, 0.34, 0.03, 0, r.h + 0.5, k * (r.d / 2 + 0.015), red, false); box(g, 0.03, 0.34, r.d, k * (r.w / 2 + 0.015), r.h + 0.5, 0, red, false); }
     // 밑면의 등(깨진 것 몇 개)과 녹물
     for (let i = 0; i < 4; i++) box(g, 1.2, 0.04, 0.6, -r.w * 0.36 + i * r.w * 0.24, r.h - 0.02, 0, mat(i === 2 ? '#3a3b37' : '#d8dcd2', { roughness: 0.3 }), false);
     box(g, r.w * 0.3, 0.02, r.d * 0.3, r.w * 0.2, r.h - 0.01, -r.d * 0.2, mat(PALETTE.rust, { roughness: 0.9 }), false);

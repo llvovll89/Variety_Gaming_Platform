@@ -9,7 +9,7 @@ import { box, cylinder, mat, PALETTE, prism } from './kit';
  * 남쪽(+z)·동쪽(+x) 면에 둔다.
  */
 
-const plaster = (tx: BuildingTextures) => mat('#d9d4c5', { map: tx.plaster, tile: [3, 2] });
+const plaster = (tx: BuildingTextures) => mat('#d9d4c5', { map: tx.stucco, tile: [2.4, 2.4] });
 const stone = (tx: BuildingTextures) => mat('#8b8a80', { map: tx.concrete, tile: [1.4, 1.4] });
 const slate = (tx: BuildingTextures) => mat('#3e4347', { map: tx.shingles, tile: [3, 2] });
 const glassOf = (k: number) => mat(['#3a4a5e', '#5a3a3e', '#3e5446', '#4a4532'][k % 4], { roughness: 0.25, metalness: 0.3 });

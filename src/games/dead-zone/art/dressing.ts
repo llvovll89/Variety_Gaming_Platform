@@ -6,6 +6,7 @@ import { seeded, type World } from '../world';
 import { Chunks } from './chunks';
 import { groundColor } from './ground';
 import { PALETTE } from './kit';
+import { chunksShape, clothShape, PANELS } from './scatter';
 import { asphalt, glowTexture, gravelDecal } from './textures';
 
 /**
@@ -157,7 +158,7 @@ function propShapes(): Record<PropKind, { geometry: T.BufferGeometry; colors: re
   const sack = new T.DodecahedronGeometry(0.32, 0); sack.scale(1.05, 0.78, 0.9); sack.translate(0, 0.22, 0);
   const knot = new T.ConeGeometry(0.08, 0.16, 5); knot.translate(0, 0.5, 0);
   const tire = new T.TorusGeometry(0.32, 0.12, 4, 9); tire.rotateX(Math.PI / 2); tire.translate(0, 0.12, 0);
-  const debris = new T.DodecahedronGeometry(0.22, 0); debris.scale(1, 0.55, 0.85); debris.translate(0, 0.08, 0);
+  const debris = chunksShape();
   const stone = new T.DodecahedronGeometry(0.16, 0); stone.scale(1, 0.7, 1); stone.translate(0, 0.08, 0);
   const branch = new T.CylinderGeometry(0.035, 0.06, 1.5, 5); branch.rotateZ(Math.PI / 2); branch.translate(0, 0.06, 0);
   const twig = new T.CylinderGeometry(0.02, 0.03, 0.6, 4); twig.rotateZ(Math.PI / 2); twig.rotateY(0.7); twig.translate(0.3, 0.08, 0.15);
@@ -174,8 +175,8 @@ function propShapes(): Record<PropKind, { geometry: T.BufferGeometry; colors: re
   return {
     tire: { geometry: join([tire]), colors: [PALETTE.tire] },
     bag: { geometry: join([sack, knot]), colors: ['#3a3d3c', '#3e4d40', '#4f5150', '#2f3236', '#5a5546'] },
-    debris: { geometry: join([debris]), colors: ['#9b978c', '#85817a', '#a8a294'] },
-    paper: { geometry: join([lifted(new T.BoxGeometry(0.32, 0.006, 0.24), 0.01)]), colors: ['#c9c4b4', '#b3ad9d', '#d6d0bf'] },
+    debris: { geometry: join([debris]), colors: ['#837f74', '#6f6c65', '#8f897b'] },
+    paper: { geometry: join([clothShape(0.3, 0.21, 3, 2, 0.035, 3)]), colors: ['#a7a190', '#918b7b', '#b5ae9c'] },
     plank: { geometry: join([lifted(new T.BoxGeometry(1.6, 0.05, 0.15), 0.03)]), colors: PALETTE.wood },
     branch: { geometry: join([branch, twig]), colors: ['#55493c', '#4c4235'] },
     cone: { geometry: join([cone, coneBase]), colors: ['#b5612f', '#a8582c'] },
@@ -184,7 +185,7 @@ function propShapes(): Record<PropKind, { geometry: T.BufferGeometry; colors: re
     stone: { geometry: join([stone]), colors: ['#7c7a72', '#6c6a63', '#8a877e'] },
     sign: { geometry: join([plate, post]), colors: ['#b8a04a', '#a9a49a', '#9c4a3a'] },
     glass: { geometry: shards, colors: ['#8a9a9c', '#6f8083'] },
-    part: { geometry: join([lifted(new T.BoxGeometry(1.05, 0.05, 0.65), 0.03)]), colors: PALETTE.car },
+    part: { geometry: join([clothShape(1.05, 0.65, 4, 3, 0.1, 12)]), colors: PANELS },
     can: { geometry: join([can]), colors: ['#8d3a2e', '#9a9c98', '#3f5a78'] },
   };
 }
@@ -274,7 +275,7 @@ export class RoadsideLayer {
       for (const part of markParts(m, rand)) {
         c.set(part.color).multiplyScalar(0.92 + rand() * 0.14);
         const geo = place(colored(part.geometry, c), m.x, y, m.z, m.rot);
-        worldUV(geo, 8);
+        worldUV(geo, 4);
         bucket(m.x, m.z).marks.push(geo);
         part.geometry.dispose();
       }
