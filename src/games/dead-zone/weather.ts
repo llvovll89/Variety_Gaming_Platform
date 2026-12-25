@@ -47,18 +47,22 @@ export function weatherSenses(w: Weather): { sight: number; hearing: number } {
   return { sight: (1 - (1 - WEATHER.fogSight) * w.fog) * (1 - (1 - WEATHER.rainSight) * w.rain), hearing: 1 - (1 - WEATHER.rainHearing) * w.rain };
 }
 
-/** 그 시각의 빛에 날씨를 입힌다: 비는 해를 가리고 푸르게, 안개는 희뿌옇게 가까이 온다. 밤 정도(dark)는 건드리지 않는다. */
+/**
+ * 그 시각의 빛에 날씨를 입힌다. 비: 구름이 해를 가려 그림자가 옅고 넓게 퍼지며, 빛이 고르고 푸르다. 안개: 희뿌옇게 가까이 오고
+ * 땅에 물안개가 깔린다. 밤 정도(dark)와 등불(lamp)은 건드리지 않는다.
+ */
 export function weatherLight(l: Light, w: Weather): Light {
   if (!w.rain && !w.fog) return l;
-  const day = 1 - l.dark, wet = w.rain, haze = w.fog;
-  const grey = mixColor(0x141a22, 0x727c83, day), mist = mixColor(0x3a4450, 0xb3b9b7, day);
+  const day = 1 - l.dark, wet = w.rain, haze = w.fog, open = (1 - 0.66 * wet) * (1 - 0.55 * haze);
+  const grey = mixColor(0x141a22, 0x68747d, day), mist = mixColor(0x36424f, 0xb3bcbc, day);
   // 밤에는 이미 가까이 와 있으니 비로 더 당기지 않는다.
-  const near = l.fogNear * (1 - 0.2 * wet * day), far = l.fogFar * (1 - 0.22 * wet * day);
+  const near = l.fogNear * (1 - 0.25 * wet * day), far = l.fogFar * (1 - 0.26 * wet * day);
   return {
     ...l,
-    sun: l.sun * (1 - 0.5 * wet) * (1 - 0.45 * haze), sunColor: mixColor(l.sunColor, 0xcfd8e2, Math.max(wet, haze) * 0.7 * day),
-    hemi: l.hemi * (1 - 0.1 * wet) * (1 + 0.15 * haze), hemiSky: mixColor(l.hemiSky, mixColor(l.hemiSky, 0xb4c2cf, 0.7), wet * day),
-    sky: mixColor(mixColor(l.sky, grey, wet * 0.8), mist, haze * 0.95),
+    open: l.open * open, sun: l.sun * open, sunColor: mixColor(l.sunColor, 0xc6d4e4, Math.max(wet, haze) * 0.8 * day),
+    hemi: l.hemi * (1 + 0.26 * wet * day) * (1 + 0.15 * haze), hemiSky: mixColor(l.hemiSky, mixColor(l.hemiSky, 0xa9bccf, 0.8), wet * day), hemiGround: mixColor(l.hemiGround, 0x3e444a, wet * 0.6 * day),
+    sky: mixColor(mixColor(l.sky, grey, wet * 0.85), mist, haze * 0.95),
+    shade: l.shade * (1 - 0.55 * wet) * (1 - 0.6 * haze), mist: Math.max(l.mist * (1 - wet), haze, wet * 0.16),
     fogNear: near + (Math.min(near, WEATHER.fogNear) - near) * haze, fogFar: far + (Math.min(far, WEATHER.fogFar) - far) * haze,
   };
 }

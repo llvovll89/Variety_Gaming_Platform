@@ -361,6 +361,16 @@ export function lampGlow(lamp: number, state: LampState, time: number, phase = 0
 }
 
 /**
+ * 가장 가까운 등이 진짜 빛을 내는 몫(0~1, 44단계). distances는 켜진 등까지의 거리(가까운 순). 다음 등과 거리가 비슷해지면 0으로
+ * 사그라들어, 걸으며 등이 바뀔 때 빛이 튀지 않는다. 화면 밖으로 멀어져도 0이다.
+ */
+export function leadShare(distances: readonly number[]): number {
+  if (!distances.length) return 0;
+  const [d, next = Infinity] = distances;
+  return smooth(0, 5, Math.min(5, next - d)) * (1 - smooth(20, 30, d));
+}
+
+/**
  * 통신탑 붉은 항공등의 세기(0~1). 가로등처럼 해가 지면 켜지고, 2.4초마다 한 번 켜졌다 서서히 꺼진다(비상 발전기로 도는 등이라
  * 꺼진 동안에도 희미하게 남는다).
  */

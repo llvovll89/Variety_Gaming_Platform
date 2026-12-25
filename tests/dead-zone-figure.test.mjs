@@ -106,8 +106,8 @@ test('덧붙인 셰이더 조각은 지금 three.js의 표준 셰이더 자리�
   const s = { uniforms: {}, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader };
   m.onBeforeCompile(s);
   for (const word of ['vRest = position', 'attribute float skinMask']) assert.ok(s.vertexShader.includes(word), word);
-  for (const word of ['wBlood', 'bodyLift;', 'wBlood * 0.8', 'outgoingLight *= 1.0']) assert.ok(s.fragmentShader.includes(word), word);
-  for (const u of ['surfNoise', 'wornGrime', 'wornSeed', 'clothTint', 'skinTint', 'bodyLift', 'wornBlood']) assert.ok(s.uniforms[u], u);
+  for (const word of ['wBlood', '( bodyLift + bodySky * wUp )', 'wBlood * 0.8', 'outgoingLight *= 1.0']) assert.ok(s.fragmentShader.includes(word), word);
+  for (const u of ['surfNoise', 'wornGrime', 'wornSeed', 'clothTint', 'skinTint', 'bodyLift', 'bodySky', 'wornBlood']) assert.ok(s.uniforms[u], u);
   // 준 핏자국이 없으면 모든 칸의 반지름이 0이다(기본값 1이면 발밑이 온통 핏자국이 된다).
   assert.ok(s.uniforms.wornBlood.value.length === G.MAX_BLOOD && s.uniforms.wornBlood.value.every(b => b.w === 0));
   // 머리·몸 기준 좌표로 지은 장비에는 흙이 튀지 않는다(y가 땅에서 잰 높이가 아니다).

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded, type Solid } from '../world';
 import { box, cylinder, mat, PALETTE, prism } from './kit';
 import { blockwork, brick, carpetTex, cladding, concrete, corrugated, floorBoards, floorTiles, floorVinyl, pharmacySign, plaster, roofing, shingles, siding, signTexture, stucco, woodGrain } from './textures';
@@ -215,6 +216,23 @@ export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boole
     glow.position.set(-1.3, 2.3, d / 2 + 0.9); g.add(glow);
     // 지붕 위 빗물 통과 손으로 쓴 판자 표지는 두지 않는다(글자 없이 불빛과 철문으로 알린다).
   }
+}
+
+/** 쉘터 창의 자리에 세운 판(44단계): 판자 틈으로 새는 빛. house의 창 배치(한 층, 남쪽과 동쪽 벽)와 같은 셈이다. */
+export function shelterPanes(w: number, d: number): T.BufferGeometry {
+  const parts: T.BufferGeometry[] = [];
+  for (const side of [0, 1]) {
+    const span = side ? d : w, count = Math.max(2, Math.floor(span / 2.5));
+    for (let i = 0; i < count; i++) {
+      if (!side && i === Math.floor(count / 2)) continue;
+      const t = -span / 2 + (i + 0.5) * (span / count), g = new T.PlaneGeometry(1.03, 1.23);
+      if (side) g.rotateY(Math.PI / 2);
+      parts.push(g.translate(side ? w / 2 + 0.03 : t, 1.6, side ? t : d / 2 + 0.03));
+    }
+  }
+  const out = mergeGeometries(parts)!;
+  parts.forEach(p => p.dispose());
+  return out;
 }
 
 /** 편의점: 블록 벽, 난간 지붕, 유리 전면(깨지고 막힌 칸), 처진 차양, 바랜 간판, 옥상 실외기. */

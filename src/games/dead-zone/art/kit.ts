@@ -66,8 +66,8 @@ export function clearMaterials() { cache.clear(); tinted.clear(); }
  * 색만 다른 재질을 한 재질로 모은다(mergeStatic의 tint). 같은 질감·거칠기·금속성·자체 발광이면 색은 꼭짓점 색으로 옮기고
  * 흰 재질 하나를 나눠 쓴다. 투명·양면·다른 종류 재질은 모으지 않는다(키 없음).
  */
-/** 낡은 자국의 종류: 비바람을 맞은 바깥, 사람이 살던 실내. 없으면 입히지 않는다. */
-export type Worn = 'outdoor' | 'indoor' | undefined;
+/** 낡은 자국의 종류: 비바람을 맞은 바깥, 사람이 살던 실내, 실내의 뒤질 곳(어두운 구석에서도 덜 어둡다). 없으면 입히지 않는다. */
+export type Worn = 'outdoor' | 'indoor' | 'loot' | undefined;
 const tinted = new Map<string, T.MeshStandardMaterial>();
 function tintKey(m: T.Material): string | null {
   if (m.type !== 'MeshStandardMaterial') return null;
@@ -83,7 +83,7 @@ function tintedMaterial(key: string, s: T.MeshStandardMaterial, worn: Worn) {
       color: '#ffffff', roughness: s.roughness, metalness: s.metalness, flatShading: true, map: s.map, vertexColors: true,
       emissive: s.emissive.clone(), emissiveIntensity: s.emissiveIntensity,
     });
-    if (worn && !(s.emissiveIntensity > 0 && s.emissive.getHex())) weathered(m, worn === 'indoor'); // 불 켜진 등갓에는 금이 비치지 않게
+    if (worn && !(s.emissiveIntensity > 0 && s.emissive.getHex())) weathered(m, worn !== 'outdoor', worn === 'loot' ? 0.85 : 0); // 불 켜진 등갓에는 금이 비치지 않게
     tinted.set(key, m);
   }
   return m;

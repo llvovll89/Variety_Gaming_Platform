@@ -140,9 +140,9 @@ function decalMaterial(map: T.Texture, color: string, opacity: number) {
 const lifted = (g: T.BufferGeometry, y: number) => { g.translate(0, y, 0); return g; };
 
 /**
- * 바닥 장식을 그린다. 그림자를 드리우는 작은 장식 묶음을 돌려준다(13단계: 품질 단계 low에서 그림자를 끈다).
+ * 바닥 장식을 그린다. 그림자를 드리우는 작은 장식 묶음을 돌려준다(13단계: 품질 단계 low에서 그림자를 끈다). indoor면 잔해에 실내의 때와 창빛을 입힌다.
  */
-export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number, z: number) => number): T.InstancedMesh[] {
+export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number, z: number) => number, indoor = false): T.InstancedMesh[] {
   const casters: T.InstancedMesh[] = [];
   const blot = blotDecal();
   const can = new T.CylinderGeometry(0.05, 0.05, 0.14, 6); can.rotateZ(Math.PI / 2); can.translate(0, 0.05, 0);
@@ -159,7 +159,7 @@ export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number
   const paper = clothShape(0.3, 0.21, 3, 2, 0.035, 3), weeds = tuftGeometry(), blades = leafMaterial();
 
   const specs: Record<DecalKind, Spec> = {
-    debris: { geometry: debris, material: weathered(standard()), size: 1, colors: ['#837f74', '#6f6c65', '#8f897b'], cast: true },
+    debris: { geometry: debris, material: weathered(standard(), indoor), size: 1, colors: ['#837f74', '#6f6c65', '#8f897b'], cast: true },
     bush: { geometry: bushGeometry(9), material: blades, size: 0.85, colors: PALETTE.leaf, cast: true },
     grass: { geometry: weeds, material: blades, size: 0.55, colors: ['#6f7a4a', '#7d8350', '#636d42'] },
     weeds: { geometry: weeds, material: blades, size: 0.95, colors: ['#8e8656', '#7a7a4c', '#9a9060', '#6d7346'], cast: true },

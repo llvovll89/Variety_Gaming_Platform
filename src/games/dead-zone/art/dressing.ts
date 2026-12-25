@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { pickLamps, type CoverItem, type PropItem, type PropKind, type RoadMark, type StreetLamp } from '../dressing';
+import { leadShare, pickLamps, type CoverItem, type PropItem, type PropKind, type RoadMark, type StreetLamp } from '../dressing';
 import type { QualityProfile } from '../quality';
 import { seeded, type World } from '../world';
 import { Chunks } from './chunks';
@@ -311,6 +311,8 @@ export class RoadsideLayer {
 // ── 가로등 가짜 불빛 ──────────────────────────────────────────────────────
 
 const LAMP_COLOR = new T.Color('#ffc98a');
+/** 진짜 빛을 내는 등 하나의 세기와 닿는 거리(m). 등이 6m 높이라 바닥까지 닿으려면 세야 한다. */
+const LEAD = { power: 40, reach: 15, decay: 1.5 } as const;
 /** 바닥 빛 웅덩이의 지름(m)과 높이(보도 윗면 위, 겹쳐 그려지지 않게 땅에서 띄운다). */
 const POOL_SIZE = 10.5, POOL_Y = 0.17;
 
@@ -319,6 +321,9 @@ const POOL_SIZE = 10.5, POOL_Y = 0.17;
  * - 등 머리: 빛나는 작은 판(빛을 받지 않는 재질, 톤 매핑 없음).
  * - 바닥: 더하기 섞기(additive)로 그린 둥근 빛 웅덩이. 그 위의 물체·땅이 밝아 보인다.
  * - 머리 둘레 번짐(높음): 카메라를 보는 판. 카메라 방향은 고정(쿼터뷰)이라 한 번 돌려 두면 된다.
+ * - 진짜 빛(44단계, 보통·높음): 가장 가까운 등 하나만 점조명(lead)을 조명 모으기에 맡긴다. 그 아래를 지나는 생존자·좀비·차가 빛을 받고
+ *   젖은 길에 비친다. 그 등의 바닥 웅덩이는 그만큼 옅게 그려 밝기가 튀지 않는다.
+ * - 빛기둥(44단계, 높음): 등에서 바닥까지의 옅은 원뿔. 비와 안개 속에서 짙어진다.
  * 켜 둘 등은 초점에서 가까운 순으로 품질 단계의 수만큼, 거리에 따라 흐려진다. 낮에는 셋 다 감춘다.
  * 모든 등을 인스턴스 하나씩에 담고, 켜진 것만 앞으로 모아 count로 그린다(꺼진 등은 그리지 않는다).
  */
@@ -326,6 +331,9 @@ export class StreetLights {
   private readonly lens: T.InstancedMesh;
   private readonly pool: T.InstancedMesh;
   private readonly halo: T.InstancedMesh;
+  private readonly shaft: T.InstancedMesh<T.BufferGeometry, T.ShaderMaterial>;
+  /** 가장 가까운 켜진 등의 진짜 빛(LightRig에 맡긴다). */
+  readonly lead = new T.PointLight('#ffc98a', 0, LEAD.reach, LEAD.decay);
   private readonly o = new T.Object3D();
   private readonly c = new T.Color();
   private lit = 0;
@@ -338,8 +346,24 @@ export class StreetLights {
     const additive = { map: glow, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, toneMapped: false } as const;
     this.pool = new T.InstancedMesh(poolGeo, new T.MeshBasicMaterial({ ...additive, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n);
     this.halo = new T.InstancedMesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ ...additive }), n);
-    this.pool.renderOrder = 2; this.halo.renderOrder = 3;
-    for (const m of [this.lens, this.pool, this.halo]) {
+    const cone = new T.CylinderGeometry(0.16, 1, 1, 20, 1, true); cone.translate(0, -0.5, 0);
+    this.shaft = new T.InstancedMesh(cone, new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+      vertexShader: /* glsl */`
+        varying vec3 vN, vV, vC; varying float vDown;
+        void main() {
+          vec4 at = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );
+          vDown = - position.y; vC = instanceColor; vV = - at.xyz;
+          vN = normalMatrix * ( mat3( instanceMatrix ) * vec3( normal.x, 0.0, normal.z ) );
+          gl_Position = projectionMatrix * at;
+        }`,
+      // 비스듬히 스치는 가장자리는 지워 원뿔의 테두리가 보이지 않게 한다.
+      fragmentShader: /* glsl */`
+        varying vec3 vN, vV, vC; varying float vDown;
+        void main() { float face = abs( dot( normalize( vN ), normalize( vV ) ) ); gl_FragColor = vec4( vC * face * face * pow( 1.0 - vDown, 1.4 ), 1.0 ); }`,
+    }), n);
+    this.pool.renderOrder = 2; this.halo.renderOrder = 3; this.shaft.renderOrder = 3;
+    for (const m of [this.lens, this.pool, this.halo, this.shaft]) {
       m.castShadow = false; m.receiveShadow = false; m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.count = 0;
       m.instanceMatrix.setUsage(T.DynamicDrawUsage);
       m.setColorAt(0, this.c.setScalar(0));
@@ -349,13 +373,17 @@ export class StreetLights {
 
   /**
    * lamp: daynight 등불 세기(0~1). 켜 둘 등을 고르고 세기를 넣는다. 등이 스무 개 남짓이라 매 프레임 불러도 싸다.
+   * room: 진짜 빛의 몫(0~1). 쉘터 등불이 보이는 곳에 다가가면 0이 된다. murk: 비와 안개로 빛이 흩어지는 정도(0~1).
    */
-  update(lamp: number, fx: number, fz: number, time: number, profile: QualityProfile, camera: T.Camera) {
+  update(lamp: number, fx: number, fz: number, time: number, profile: QualityProfile, camera: T.Camera, room = 1, murk = 0) {
     const on = pickLamps(this.lamps, lamp, fx, fz, time, profile.lamps), halo = profile.lamps.halo;
     this.lit = on.length;
     const night = lamp > 0.15;
     // 등 머리(렌즈)는 밤이면 꺼진 등도 그린다(어두운 유리). 낮에는 전봇대 모양의 머리만 보인다.
-    this.lens.visible = night; this.pool.visible = night && on.length > 0; this.halo.visible = night && halo && on.length > 0;
+    this.lens.visible = night; this.pool.visible = night && on.length > 0; this.halo.visible = this.shaft.visible = night && halo && on.length > 0;
+    const real = profile.light.street ? leadShare(on.map(e => e.d)) * room : 0;
+    this.lead.intensity = real > 0 ? LEAD.power * on[0].glow * real : 0;
+    if (real > 0) this.lead.position.set(on[0].lamp.hx, this.surface(on[0].lamp.x, on[0].lamp.z) + on[0].lamp.hy - 0.35, on[0].lamp.hz);
     if (!night) return;
     const { o, c } = this;
     // 렌즈: 등마다 하나. 켜 둔 등은 빛나고, 나머지(꺼짐·멀리)는 어두운 유리다.
@@ -370,15 +398,19 @@ export class StreetLights {
       const L = e.lamp;
       o.position.set(L.hx, POOL_Y, L.hz); o.quaternion.identity(); o.scale.set(POOL_SIZE, 1, POOL_SIZE); o.updateMatrix();
       this.pool.setMatrixAt(i, o.matrix);
-      this.pool.setColorAt(i, c.copy(LAMP_COLOR).multiplyScalar(0.42 * e.glow));
-      o.position.set(L.hx, this.surface(L.x, L.z) + L.hy - 0.15, L.hz); o.quaternion.copy(camera.quaternion); o.scale.setScalar(2.2); o.updateMatrix();
+      this.pool.setColorAt(i, c.copy(LAMP_COLOR).multiplyScalar((0.42 - (i ? 0 : 0.24 * real)) * e.glow * (1 - 0.25 * murk)));
+      o.position.set(L.hx, this.surface(L.x, L.z) + L.hy - 0.15, L.hz); o.quaternion.copy(camera.quaternion); o.scale.setScalar(2.2 + 1.6 * murk); o.updateMatrix();
       this.halo.setMatrixAt(i, o.matrix);
       this.halo.setColorAt(i, c.copy(LAMP_COLOR).multiplyScalar(0.5 * e.glow));
+      const top = this.surface(L.x, L.z) + L.hy - 0.05;
+      o.position.set(L.hx, top, L.hz); o.quaternion.identity(); o.scale.set(3.1, top - 0.1, 3.1); o.updateMatrix();
+      this.shaft.setMatrixAt(i, o.matrix);
+      this.shaft.setColorAt(i, c.copy(LAMP_COLOR).multiplyScalar((0.09 + 0.2 * murk) * e.glow));
     });
-    this.pool.count = this.halo.count = on.length;
-    for (const m of [this.lens, this.pool, this.halo]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    this.pool.count = this.halo.count = this.shaft.count = on.length;
+    for (const m of [this.lens, this.pool, this.halo, this.shaft]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
   /** 시험·성능 표시용: 등 수, 지금 켜 둔 수, 낮인가(감췄는가). */
-  stats() { return { lamps: this.lamps.length, lit: this.pool.visible ? this.lit : 0, visible: this.lens.visible }; }
+  stats() { return { lamps: this.lamps.length, lit: this.pool.visible ? this.lit : 0, visible: this.lens.visible, lead: Math.round(this.lead.intensity) }; }
 }

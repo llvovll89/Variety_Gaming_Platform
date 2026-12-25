@@ -19,6 +19,8 @@ export interface WornOptions {
   blood?: readonly T.Vector4[];
   /** 어두운 때 스스로 내는 밝기(좀비가 밤에 묻히지 않게). */
   lift?: { value: number };
+  /** 흐린 하늘이 위에서 비추는 만큼(하늘을 보는 면만 밝힌다). */
+  sky?: { value: number };
 }
 
 const WHITE = new T.Color(1, 1, 1);
@@ -31,13 +33,13 @@ export function wornBody(material: T.MeshStandardMaterial, o: WornOptions): T.Me
   material.onBeforeCompile = s => {
     Object.assign(s.uniforms, {
       surfNoise: noiseUniform(), wornGrime: { value: o.grime }, wornSeed: { value: o.seed ?? 0 }, wornMud: { value: o.mud === false ? 0 : 1 },
-      clothTint: { value: o.cloth ?? WHITE }, skinTint: { value: o.skin ?? WHITE }, bodyLift: o.lift ?? { value: 0 }, wornBlood: { value: blood },
+      clothTint: { value: o.cloth ?? WHITE }, skinTint: { value: o.skin ?? WHITE }, bodyLift: o.lift ?? { value: 0 }, bodySky: o.sky ?? { value: 0 }, wornBlood: { value: blood },
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float skinMask;\nvarying vec3 vRest;\nvarying float vSkin;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvRest = position; vSkin = skinMask;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D surfNoise;\nuniform float wornGrime, wornSeed, wornMud, bodyLift;\nuniform vec3 clothTint, skinTint;\nuniform vec4 wornBlood[ ' + MAX_BLOOD + ' ];\nvarying vec3 vRest;\nvarying float vSkin;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D surfNoise;\nuniform float wornGrime, wornSeed, wornMud, bodyLift, bodySky;\nuniform vec3 clothTint, skinTint;\nuniform vec4 wornBlood[ ' + MAX_BLOOD + ' ];\nvarying vec3 vRest;\nvarying float vSkin;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float wSkin = vSkin;
         diffuseColor.rgb *= mix( clothTint, skinTint, wSkin );
@@ -60,7 +62,7 @@ export function wornBody(material: T.MeshStandardMaterial, o: WornOptions): T.Me
         float wBlood = smoothstep( 0.3, 0.46, wSoak + ( wFine.r * 0.55 + wBig.g * 0.45 - 0.5 ) * 0.95 * step( 0.001, wSoak ) );
         diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.088, 0.017, 0.012 ), vec3( 0.036, 0.007, 0.006 ), smoothstep( 0.4, 0.85, wSoak ) ), wBlood * 0.96 );`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = mix( roughnessFactor, 0.48, wBlood * 0.8 );')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * bodyLift;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\tfloat wUp = max( 0.0, dot( normal, viewMatrix[ 1 ].xyz ) );\n\ttotalEmissiveRadiance += diffuseColor.rgb * ( bodyLift + bodySky * wUp ) + vec3( 0.03, 0.036, 0.04 ) * bodySky * wUp * wUp;')
       // 윤곽에 받는 하늘빛: 배경이 복잡해진 만큼 몸의 가장자리를 살짝 띄운다. 받은 빛에 곱하므로 밤에 저 혼자 빛나지 않는다.
       .replace('#include <opaque_fragment>', '\toutgoingLight *= 1.0 + 0.6 * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );\n#include <opaque_fragment>');
   };

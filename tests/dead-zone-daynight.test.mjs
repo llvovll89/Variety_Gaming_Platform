@@ -61,7 +61,8 @@ test('빛: 낮은 정해 둔 세기이고(42단계에 해를 세게, 하늘빛�
   const fall = [16, 18, 19, 19.5, 20, 21].map(h => sky(G.lightAt(at(1, h))));
   for (let i = 1; i < fall.length; i++) assert.ok(fall[i] < fall[i - 1], `저녁 하늘빛 ${i}`);
   assert.equal(G.zombieLift(noon.dark), 0, '낮에는 좀비를 따로 밝히지 않는다');
-  assert.equal(G.zombieLift(night.dark), 0.3); assert.ok(G.zombieLift(dusk.dark) > 0.25);
+  assert.equal(G.zombieLift(night.dark), 0.38, '44단계: 43단계에 어두워진 만큼 올렸다'); assert.ok(G.zombieLift(dusk.dark) > 0.25);
+  assert.ok(G.zombieLift(noon.dark, 0.6) > 0.05 && G.overcast(noon.dark, 0.6) > 0.7, '흐린 낮에는 온몸을 조금, 하늘을 보는 면을 더 밝힌다'); assert.equal(G.zombieLift(night.dark, 1), G.zombieLift(night.dark), '한밤은 날씨로 더 밝히지 않는다');
   // 하루를 1분씩 돌며 한 번에 크게 바뀌는 곳이 없다(낮 → 밤 전환이 부드럽다).
   let prev = G.lightAt(0), maxJump = 0;
   for (let m = 1; m <= D; m++) {

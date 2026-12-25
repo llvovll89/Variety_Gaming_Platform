@@ -324,6 +324,20 @@ export const gravelDecal = () => canvasTexture(256, 181, (g, s, rand) => {
   }
 }, false);
 
+/** 창빛(44단계): 왼쪽 절반은 바닥에 비친 창(가운데 창살, 번진 가장자리), 오른쪽 절반은 창에서 내려오며 옅어지는 빛줄기. */
+export const windowLight = () => canvasTexture(128, 193, (g, s) => {
+  const img = g.createImageData(s, s), soft = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const floor = x < s / 2, u = (floor ? x : x - s / 2) / (s / 2), v = y / s, edge = Math.min(u, 1 - u), blur = 0.05 + 0.12 * v;
+    const a = floor
+      ? soft(0, blur * 2, edge) * soft(0, 0.12, v) * soft(0, 0.3, 1 - v) * (0.3 + 0.7 * soft(0.01, blur * 0.6 + 0.02, Math.abs(u - 0.5))) * (0.4 + 0.6 * soft(0.01, blur * 0.5 + 0.02, Math.abs(v - 0.46)))
+      : soft(0, 0.28, edge) * (1 - v) ** 1.3 * soft(0, 0.06, v);
+    const o = (y * s + x) * 4;
+    img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; img.data[o + 3] = a * 255;
+  }
+  g.putImageData(img, 0, 0);
+}, false);
+
 /** 둥근 빛 번짐(13단계 가짜 가로등 빛). 흰색이고 가운데가 밝다. 색은 재질·인스턴스 색이 정한다. */
 export const glowTexture = () => canvasTexture(128, 191, (g, s) => {
   const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
