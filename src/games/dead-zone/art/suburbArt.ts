@@ -85,7 +85,7 @@ export function school(root: T.Group, tx: BuildingTextures, s: Solid) {
   const w = (s.w ?? 26) - 0.2, d = (s.d ?? 10) - SCHOOL_STEPS - 0.1, h = s.h ?? 7.4, base = 0.4;
   const g = new T.Group(); g.position.z = -SCHOOL_STEPS / 2 + 0.05; root.add(g);
   const rand = seeded(Math.round(s.x * 13 + s.z * 7));
-  const wall = mat('#cfc6ab', { map: tx.plaster, tile: [3, 2] }), trim = mat('#7d8f84', { roughness: 0.8 }), stone = mat('#8f8b81', { map: tx.concrete, tile: [1.5, 1.5] });
+  const wall = mat('#cfc6ab', { map: tx.stucco, tile: [2.4, 2.4] }), trim = mat('#7d8f84', { roughness: 0.8 }), stone = mat('#8f8b81', { map: tx.concrete, tile: [1.5, 1.5] });
   const dark = mat('#2a2c2a', { roughness: 0.8 }), door = mat('#4a5a52', { map: tx.wood, tile: [1, 2.2] });
   box(g, w, h, d, 0, h / 2, 0, wall);
   box(g, w + 0.04, 1.3, d + 0.04, 0, 0.65, 0, brickOf(tx));
@@ -94,7 +94,7 @@ export function school(root: T.Group, tx: BuildingTextures, s: Solid) {
   // 평지붕 난간과 옥상(물탱크, 계단실, 환기구)
   for (const z of [-1, 1]) box(g, w + 0.16, 0.6, 0.25, 0, h + 0.3, z * (d / 2 - 0.05), stone);
   for (const x of [-1, 1]) box(g, 0.25, 0.6, d - 0.3, x * (w / 2 - 0.05), h + 0.3, 0, stone);
-  box(g, w - 0.5, 0.06, d - 0.5, 0, h + 0.03, 0, mat('#5e5c56', { roughness: 1 }), false);
+  box(g, w - 0.5, 0.06, d - 0.5, 0, h + 0.03, 0, mat('#5e5c56', { map: tx.roofing, tile: [3, 3], roughness: 1 }), false);
   box(g, 3.2, 2.1, 2.8, -w * 0.3, h + 1.05, -d * 0.18, wall); box(g, 3.4, 0.14, 3, -w * 0.3, h + 2.17, -d * 0.18, stone);
   cylinder(g, 0.9, 0.9, 1.5, w * 0.3, h + 1.05, -d * 0.2, mat('#6f8a94', { roughness: 0.6 }), 12);
   box(g, 1.2, 0.8, 1, w * 0.08, h + 0.45, d * 0.12, mat('#8d918b', { roughness: 0.6, metalness: 0.3 }));

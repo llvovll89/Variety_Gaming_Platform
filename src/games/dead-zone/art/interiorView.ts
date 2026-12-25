@@ -123,7 +123,7 @@ export class InteriorView {
       statics.add(g);
     }
     this.lampFixtures(statics);
-    this.root.add(mergeStatic(statics));
+    this.root.add(mergeStatic(statics, { tint: true, worn: 'indoor' }));
     statics.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
     for (const w of def.walls) this.wall(w, tx);
     this.makeCovers();
@@ -199,7 +199,7 @@ export class InteriorView {
         box(g, 1.15, 0.04, 0.14, l.x, WALL.h - 0.17, l.z, mat('#d9e4e6', { emissive: l.broken ? '#4a5254' : '#cfe6ff', emissiveIntensity: l.broken ? 0.3 : 1.4, roughness: 0.4 }), false);
       } else if (l.kind === 'bulb') {
         box(g, 0.02, 0.5, 0.02, l.x, WALL.h - 0.25, l.z, mat('#2b2a27'), false);
-        const shade = new T.Mesh(new T.ConeGeometry(0.22, 0.18, 10, 1, true), mat('#5a5346', { roughness: 0.7 }));
+        const shade = new T.Mesh(new T.ConeGeometry(0.22, 0.18, 10, 1, true), mat('#5a5346', { roughness: 0.7, emissive: '#ffcf8a', emissiveIntensity: l.broken ? 0.01 : 0.05 }));
         shade.position.set(l.x, WALL.h - 0.55, l.z); g.add(shade);
         box(g, 0.1, 0.1, 0.1, l.x, WALL.h - 0.62, l.z, mat('#f0d9a8', { emissive: '#ffcf8a', emissiveIntensity: l.broken ? 0.4 : 1.6 }), false);
       } else {
@@ -289,7 +289,7 @@ export class InteriorView {
     }
     piece(coreS, from, b + WALL.t / 2, 0, WALL.h, true);
     for (const [src, dst] of [[coreS, core], [upperS, upper]] as const) {
-      dst.add(mergeStatic(src));
+      dst.add(mergeStatic(src, { tint: true, worn: 'indoor' }));
       src.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
     }
     // 벽 윗면을 덮는 얇은 마감(낮아졌을 때 잘린 면이 어둡게 읽히도록 위에서는 짙은 색).

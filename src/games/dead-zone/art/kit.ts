@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { weathered } from './surface';
 
 /**
  * 장면을 만드는 공용 도구: 색, 재질 캐시, 기본 도형, 면 기준 UV, 정적 물체 합치기.
@@ -65,6 +66,8 @@ export function clearMaterials() { cache.clear(); tinted.clear(); }
  * 색만 다른 재질을 한 재질로 모은다(mergeStatic의 tint). 같은 질감·거칠기·금속성·자체 발광이면 색은 꼭짓점 색으로 옮기고
  * 흰 재질 하나를 나눠 쓴다. 투명·양면·다른 종류 재질은 모으지 않는다(키 없음).
  */
+/** 낡은 자국의 종류: 비바람을 맞은 바깥, 사람이 살던 실내. 없으면 입히지 않는다. */
+export type Worn = 'outdoor' | 'indoor' | undefined;
 const tinted = new Map<string, T.MeshStandardMaterial>();
 function tintKey(m: T.Material): string | null {
   if (m.type !== 'MeshStandardMaterial') return null;
@@ -72,13 +75,15 @@ function tintKey(m: T.Material): string | null {
   if (s.transparent || s.opacity !== 1 || s.side !== T.FrontSide || s.vertexColors || s.alphaMap || s.normalMap || s.alphaTest || !s.flatShading || !s.fog || !s.toneMapped || !s.depthWrite) return null;
   return `${s.map?.uuid ?? ''}|${s.roughness}|${s.metalness}|${s.emissive.getHexString()}|${s.emissiveIntensity}`;
 }
-function tintedMaterial(key: string, s: T.MeshStandardMaterial) {
+function tintedMaterial(key: string, s: T.MeshStandardMaterial, worn: Worn) {
+  if (worn) key += `|${worn}`;
   let m = tinted.get(key);
   if (!m) {
     m = new T.MeshStandardMaterial({
       color: '#ffffff', roughness: s.roughness, metalness: s.metalness, flatShading: true, map: s.map, vertexColors: true,
       emissive: s.emissive.clone(), emissiveIntensity: s.emissiveIntensity,
     });
+    if (worn && !(s.emissiveIntensity > 0 && s.emissive.getHex())) weathered(m, worn === 'indoor'); // 불 켜진 등갓에는 금이 비치지 않게
     tinted.set(key, m);
   }
   return m;
@@ -152,8 +157,11 @@ export function faceUV(geometry: T.BufferGeometry, tileU: number, tileV: number)
  *
  * tint를 켜면 색만 다른 재질끼리 한 덩어리로 모은다(색은 꼭짓점 색). 바깥 정적 물체 칸처럼 합친 뒤 재질을 따로 바꾸지
  * 않는 곳에서만 쓴다(재질 하나를 여러 색이 나눠 쓰게 되므로).
+ *
+ * worn을 켜면 모은 재질에 낡은 자국을 입힌다(42단계, art/surface.ts weathered). 자국은 월드 좌표에 붙으므로 움직이지 않는
+ * 바깥 물체와 실내에만 쓴다.
  */
-export function mergeStatic(group: T.Object3D, opts: { tint?: boolean } = {}): T.Group {
+export function mergeStatic(group: T.Object3D, opts: { tint?: boolean; worn?: Worn } = {}): T.Group {
   group.updateMatrixWorld(true);
   const buckets = new Map<string, { material: T.Material; cast: boolean; parts: T.BufferGeometry[] }>();
   const out = new T.Group();
@@ -181,7 +189,7 @@ export function mergeStatic(group: T.Object3D, opts: { tint?: boolean } = {}): T
     }
     const key = tk ? `tint|${tk}|${o.castShadow}` : `${material.uuid}|${o.castShadow}`;
     let bucket = buckets.get(key);
-    if (!bucket) { bucket = { material: tk ? tintedMaterial(tk, material) : material, cast: o.castShadow, parts: [] }; buckets.set(key, bucket); }
+    if (!bucket) { bucket = { material: tk ? tintedMaterial(tk, material, opts.worn) : material, cast: o.castShadow, parts: [] }; buckets.set(key, bucket); }
     bucket.parts.push(g);
   });
   for (const { material, cast, parts } of buckets.values()) {

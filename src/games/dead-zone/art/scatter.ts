@@ -2,6 +2,8 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded, type Decal, type DecalKind, type Solid } from '../world';
 import { PALETTE } from './kit';
+import { bushGeometry, crownGeometry, firCore, firGeometry, leafMaterial, rockGeometry, trunkGeometry, thinShadow, tuftGeometry } from './foliage';
+import { leafy as clearOfPlayer, weathered } from './surface';
 import { blotDecal, crackDecal, leavesDecal, potholeDecal } from './textures';
 
 /**
@@ -50,56 +52,65 @@ function instanced(place: Place, geometry: T.BufferGeometry, material: T.Materia
 const pick = <V,>(list: readonly V[], r: number) => list[Math.floor(r * list.length) % list.length];
 const standard = (o: T.MeshStandardMaterialParameters = {}) => new T.MeshStandardMaterial({ roughness: 0.9, flatShading: true, ...o });
 
-/** 웃자란 잡초 한 덤불: 가늘고 긴 삼각뿔 여섯 개를 기울여 묶은 한 덩어리. */
-function weedGeometry() {
-  const parts: T.BufferGeometry[] = [];
-  const blades = [[0, 0, 1.3, 0], [0.2, 0.08, 1, 0.35], [-0.18, 0.1, 1.1, -0.3], [0.06, -0.2, 0.85, 0.28], [-0.1, -0.14, 1.15, -0.22], [0.16, -0.1, 0.75, 0.45]];
-  for (const [x, z, h, tilt] of blades) {
-    const g = new T.ConeGeometry(0.11, h, 3);
-    g.translate(0, h / 2, 0); g.rotateZ(tilt); g.rotateX(tilt * 0.6); g.translate(x, 0, z);
-    parts.push(g.toNonIndexed());
+/** 떨어져 나온 차체 조각의 색. 차의 색 가운데 흰 것은 뺐다(바닥에서 종잇장처럼 튄다). */
+export const PANELS = ['#6e3d32', '#3f5361', '#8a8779', '#5a5e45', '#7b7468', '#55626a'];
+
+/** 바닥에 떨어진 천·종이: 잘게 나눈 판을 구김만큼 들어 올리고 가장자리를 흩뜨린다. 바닥 장식과 길가 소품이 함께 쓴다. */
+export function clothShape(w: number, d: number, nx: number, nz: number, lift: number, seed: number) {
+  const rand = seeded(seed), g = new T.PlaneGeometry(w, d, nx, nz); g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position, p = rand() * 9, q = rand() * 9;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), rim = Math.max(Math.abs(x) / (w / 2), Math.abs(z) / (d / 2)) > 0.98 ? 1 : 0;
+    const fold = Math.abs(Math.sin(x / w * 7 + z / d * 4 + p)) * 0.6 + Math.abs(Math.sin(z / d * 9 - x / w * 3 + q)) * 0.4;
+    pos.setXYZ(i, x + rim * (rand() - 0.5) * w * 0.09, 0.012 + lift * fold * (1 - rim * 0.75), z + rim * (rand() - 0.5) * d * 0.09);
   }
-  const out = new T.BufferGeometry();
-  const count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
-  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3);
-  let o = 0;
-  for (const g of parts) {
-    pos.set(g.attributes.position.array as Float32Array, o * 3);
-    nor.set(g.attributes.normal.array as Float32Array, o * 3);
-    o += g.attributes.position.count; g.dispose();
-  }
-  out.setAttribute('position', new T.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new T.BufferAttribute(nor, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 깨진 콘크리트 조각 한 무더기: 큰 조각 하나와 잔조각 셋. */
+export function chunksShape() {
+  const rand = seeded(23), parts = [[0, 0, 0.2], [0.27, 0.12, 0.1], [-0.2, 0.2, 0.08], [0.1, -0.26, 0.11]].map(([x, z, r]) => {
+    const g = new T.BoxGeometry(r * 2, r * 1.1, r * 1.5), pos = g.attributes.position, jog = new Map<string, number[]>();
+    for (let i = 0; i < pos.count; i++) {
+      const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].map(v => v.toFixed(3)).join();
+      let j = jog.get(key); if (!j) jog.set(key, j = [0, 1, 2].map(() => (rand() - 0.5) * r * 0.45));
+      pos.setXYZ(i, pos.getX(i) + j[0], pos.getY(i) + j[1], pos.getZ(i) + j[2]);
+    }
+    g.rotateY(rand() * 3); g.rotateZ((rand() - 0.5) * 0.7); g.translate(x, r * 0.45, z);
+    return g.toNonIndexed();
+  });
+  const out = mergeGeometries(parts)!;
+  out.computeVertexNormals();
   return out;
 }
 
 /**
- * 나무: 활엽수(덩어리 셋), 소나무(원뿔 셋), 마른 나무(잎 없이 가지만), 바위.
+ * 나무: 활엽수·침엽수(잎 무리를 그린 판, art/foliage.ts), 마른 나무(잎 없이 가지만), 바위.
  * 마른 나무는 동네(half 안쪽)의 활엽수 일부로, 버려진 동네의 쓸쓸함을 더한다.
  */
+const FIR = ['#5c6b4c', '#667452', '#546349', '#6c7550'];
 export function buildNature(scene: Place, solids: Solid[], half: number) {
   const rand = seeded(5);
   const trees = solids.filter(s => s.kind === 'tree'), pines = solids.filter(s => s.kind === 'pine'), rocks = solids.filter(s => s.kind === 'rock');
   const inside = (s: Solid) => Math.abs(s.x) < half && Math.abs(s.z) < half;
   const dead = trees.filter(s => (s.variant ?? 0) === 3 && inside(s)), leafy = trees.filter(s => !dead.includes(s));
 
-  const trunk = new T.CylinderGeometry(0.14, 0.24, 1, 6); trunk.translate(0, 0.5, 0);
-  instanced(scene, trunk, standard({ color: PALETTE.bark }), [...trees, ...pines].map(s => ({ x: s.x, y: 0, z: s.z, ry: rand() * 6, sx: dead.includes(s) ? 1.1 : 1, sy: (s.h ?? 6) * (s.kind === 'pine' ? 0.35 : dead.includes(s) ? 0.8 : 0.5) })), true);
+  const leaves = leafMaterial();
+  instanced(scene, trunkGeometry(), standard({ color: PALETTE.bark }), trees.map(s => ({ x: s.x, y: 0, z: s.z, ry: rand() * 6, sx: dead.includes(s) ? 1.1 : (s.h ?? 6) / 6.5, sy: (s.h ?? 6) * (dead.includes(s) ? 0.8 : 0.5) })), true);
+  const spruce = new T.CylinderGeometry(0.06, 0.2, 1, 6); spruce.translate(0, 0.5, 0);
+  instanced(scene, spruce, standard({ color: PALETTE.bark }), pines.map(s => ({ x: s.x, y: 0, z: s.z, ry: rand() * 6, sx: 1, sy: (s.h ?? 7) * 0.6 })), true);
 
-  const crown = new T.IcosahedronGeometry(1, 0);
-  instanced(scene, crown, standard({ color: '#ffffff' }), leafy.flatMap(s => {
-    const h = s.h ?? 6, v = s.variant ?? 0;
-    return [[0, 0.62, 0, 0.34], [0.7, 0.74, -0.4, 0.24], [-0.5, 0.8, 0.45, 0.22]].map(([dx, y, dz, k]) => ({
-      x: s.x + dx * (h / 6), y: h * y, z: s.z + dz * (h / 6), ry: rand() * 6, rx: rand() * 0.6,
-      sx: h * k * (0.9 + rand() * 0.2), sy: h * k * (0.75 + rand() * 0.2), color: pick(PALETTE.leaf, (v + rand()) / 4),
-    }));
-  }), true);
-
-  const cone = new T.ConeGeometry(1, 1, 7);
-  instanced(scene, cone, standard({ color: '#ffffff' }), pines.flatMap(s => {
-    const h = s.h ?? 7, color = pick(PALETTE.pine, rand());
-    return [0, 1, 2].map(k => ({ x: s.x, y: h * (0.4 + k * 0.19), z: s.z, ry: s.x + k, sx: h * (0.25 - k * 0.055), sy: h * 0.34, color }));
-  }), true);
+  // 잎: 모양을 둘씩 두고 자리마다 돌리고 늘여, 나란히 선 나무가 똑같아 보이지 않게 한다.
+  for (const k of [0, 1]) for (const m of instanced(scene, crownGeometry(31 + k * 58), leaves, leafy.filter((_, i) => i % 2 === k).map(s => {
+    const h = s.h ?? 6, wide = h * (0.68 + rand() * 0.14);
+    return { x: s.x, y: h * 0.3, z: s.z, ry: rand() * 6, sx: wide, sy: h * (0.68 + rand() * 0.12), sz: wide * (0.9 + rand() * 0.2), color: pick(PALETTE.leaf, ((s.variant ?? 0) + rand()) / 4) };
+  }), true)) thinShadow(m);
+  for (const k of [0, 1]) for (const m of instanced(scene, firGeometry(17 + k * 44), leaves, pines.filter((_, i) => i % 2 === k).map(s => {
+    const h = s.h ?? 7, wide = h * (0.98 + rand() * 0.2);
+    return { x: s.x, y: 0, z: s.z, ry: rand() * 6, sx: wide, sy: h * 1.04, color: pick(FIR, rand()) };
+  }), true)) thinShadow(m);
+  instanced(scene, firCore(), clearOfPlayer(new T.MeshStandardMaterial({ color: '#1c231a', roughness: 1 })), pines.map(s => ({ x: s.x, y: 0, z: s.z, ry: s.x, sx: s.h ?? 7, sy: s.h ?? 7 })), false);
 
   // 마른 나무 가지: 줄기 위쪽에서 비스듬히 뻗는다.
   const branch = new T.CylinderGeometry(0.03, 0.07, 1, 5); branch.translate(0, 0.5, 0);
@@ -108,8 +119,7 @@ export function buildNature(scene: Place, solids: Solid[], half: number) {
     return Array.from({ length: 6 }, (_, k) => ({ x: s.x, y: h * (0.45 + k * 0.09), z: s.z, ry: k * 2.1 + rand(), rz: 0.55 + rand() * 0.5, sx: 1, sy: h * (0.45 - k * 0.04) }));
   }), true);
 
-  const rock = new T.DodecahedronGeometry(1, 0);
-  instanced(scene, rock, standard({ color: '#ffffff' }), rocks.map(s => ({ x: s.x, y: (s.r ?? 1) * 0.3, z: s.z, ry: s.x * 3, sx: s.r ?? 1, sy: (s.r ?? 1) * 0.7, color: rand() < 0.5 ? PALETTE.rock : '#6e6c65' })), true);
+  instanced(scene, rockGeometry(5), weathered(standard({ color: '#ffffff' })), rocks.map(s => ({ x: s.x, y: (s.r ?? 1) * 0.3, z: s.z, ry: s.x * 3, sx: s.r ?? 1, sy: (s.r ?? 1) * 0.7, color: rand() < 0.5 ? PALETTE.rock : '#6e6c65' })), true);
 }
 
 interface Spec {
@@ -143,22 +153,21 @@ export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number
   const sack = new T.DodecahedronGeometry(0.32, 0); sack.scale(1.05, 0.78, 0.9); sack.translate(0, 0.22, 0);
   const knot = new T.ConeGeometry(0.08, 0.16, 5); knot.translate(0, 0.5, 0);
   const bag = mergeGeometries([sack, knot.toNonIndexed()])!;
-  const debris = new T.DodecahedronGeometry(0.22, 0); debris.scale(1, 0.55, 0.85); debris.translate(0, 0.08, 0);
+  const debris = chunksShape();
   const stone = new T.DodecahedronGeometry(0.16, 0); stone.scale(1, 0.7, 1); stone.translate(0, 0.08, 0);
   const glass = new T.CircleGeometry(0.12, 3); glass.rotateX(-Math.PI / 2); glass.translate(0, 0.012, 0);
-  const paper = new T.PlaneGeometry(0.32, 0.24); paper.rotateX(-Math.PI / 2); paper.translate(0, 0.012, 0);
-  const weeds = weedGeometry();
+  const paper = clothShape(0.3, 0.21, 3, 2, 0.035, 3), weeds = tuftGeometry(), blades = leafMaterial();
 
   const specs: Record<DecalKind, Spec> = {
-    debris: { geometry: debris, material: standard(), size: 1, colors: ['#9b978c', '#85817a', '#a8a294'], cast: true },
-    bush: { geometry: lifted(new T.IcosahedronGeometry(0.6, 0), 0.3), material: standard(), size: 1, colors: PALETTE.leaf, cast: true },
-    grass: { geometry: weeds, material: standard(), size: 0.6, colors: ['#6f7a4a', '#7d8350', '#636d42'] },
-    weeds: { geometry: weeds, material: standard(), size: 1, colors: ['#8e8656', '#7a7a4c', '#9a9060', '#6d7346'], cast: true },
-    paper: { geometry: paper, material: standard({ side: T.DoubleSide }), size: 1, colors: ['#c9c4b4', '#b3ad9d', '#d6d0bf'] },
+    debris: { geometry: debris, material: weathered(standard()), size: 1, colors: ['#837f74', '#6f6c65', '#8f897b'], cast: true },
+    bush: { geometry: bushGeometry(9), material: blades, size: 0.85, colors: PALETTE.leaf, cast: true },
+    grass: { geometry: weeds, material: blades, size: 0.55, colors: ['#6f7a4a', '#7d8350', '#636d42'] },
+    weeds: { geometry: weeds, material: blades, size: 0.95, colors: ['#8e8656', '#7a7a4c', '#9a9060', '#6d7346'], cast: true },
+    paper: { geometry: paper, material: standard({ side: T.DoubleSide }), size: 1, colors: ['#a7a190', '#918b7b', '#b5ae9c'] },
     tire: { geometry: tire, material: standard({ color: PALETTE.tire }), size: 1, cast: true },
     bag: { geometry: bag, material: standard({ roughness: 0.35 }), size: 1, colors: ['#3a3d3c', '#3e4d40', '#4f5150', '#2f3236', '#5a5546'], cast: true },
     can: { geometry: can, material: standard({ roughness: 0.4, metalness: 0.5 }), size: 1, colors: ['#8d3a2e', '#9a9c98', '#3f5a78'] },
-    part: { geometry: lifted(new T.BoxGeometry(1.05, 0.05, 0.65), 0.03), material: standard({ roughness: 0.6, metalness: 0.25 }), size: 1, colors: PALETTE.car, cast: true },
+    part: { geometry: clothShape(1.05, 0.65, 4, 3, 0.1, 12), material: weathered(standard({ roughness: 0.6, metalness: 0.25, side: T.DoubleSide })), size: 1, colors: PANELS, cast: true },
     plank: { geometry: lifted(new T.BoxGeometry(1.6, 0.05, 0.15), 0.03), material: standard(), size: 1, colors: PALETTE.wood, cast: true },
     block: { geometry: lifted(new T.BoxGeometry(0.4, 0.2, 0.2), 0.1), material: standard(), size: 1, colors: ['#8f8b80', '#9c988d'], cast: true },
     glass: { geometry: glass, material: standard({ roughness: 0.15, metalness: 0.4, side: T.DoubleSide }), size: 1, colors: ['#8a9a9c', '#6f8083'] },
@@ -169,7 +178,7 @@ export function buildDecals(scene: Place, decals: Decal[], surfaceAt: (x: number
     oil: { geometry: flatPlane(), material: decalMaterial(blot, '#141414', 0.6), size: 1.6, flat: true },
     stain: { geometry: flatPlane(), material: decalMaterial(blot, '#3a1712', 0.82), size: [1.5, 0.9], flat: true },
     ash: { geometry: flatPlane(), material: decalMaterial(blot, '#1f1c19', 0.9), size: 1.5, flat: true },
-    tarp: { geometry: lifted(new T.BoxGeometry(1.9, 0.03, 1.3), 0.03), material: standard({ roughness: 0.7 }), size: 1, colors: ['#4f6a7c', '#56707e'] },
+    tarp: { geometry: clothShape(1.9, 1.35, 9, 7, 0.13, 8), material: weathered(standard({ roughness: 0.7, side: T.DoubleSide })), size: 1, colors: ['#4a5c66', '#56605a'], cast: true },
     stone: { geometry: stone, material: standard(), size: 1, colors: ['#7c7a72', '#6c6a63', '#8a877e'], cast: true },
     box: { geometry: lifted(new T.BoxGeometry(0.5, 0.36, 0.42), 0.18), material: standard(), size: 1, colors: ['#9a8463', '#8a7658', '#a48f6c'], cast: true },
     branch: { geometry: branch, material: standard({ color: '#55493c' }), size: 1, cast: true },

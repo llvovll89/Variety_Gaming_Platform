@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { seeded, type Solid } from '../world';
 import { box, cylinder, mat, PALETTE, prism } from './kit';
-import { brick, carpetTex, concrete, corrugated, floorBoards, floorTiles, floorVinyl, pharmacySign, plaster, shingles, siding, signTexture, woodGrain } from './textures';
+import { blockwork, brick, carpetTex, cladding, concrete, corrugated, floorBoards, floorTiles, floorVinyl, pharmacySign, plaster, roofing, shingles, siding, signTexture, stucco, woodGrain } from './textures';
 
 /**
  * 건물이 쓰는 질감. 장면마다 한 번 만든다. 9단계: 골함석(자재 창고), 약국 간판, 실내 벽(회반죽)과 바닥(마루·타일·
@@ -10,10 +10,13 @@ import { brick, carpetTex, concrete, corrugated, floorBoards, floorTiles, floorV
 export interface BuildingTextures {
   siding: T.Texture; shingles: T.Texture; brick: T.Texture; concrete: T.Texture; wood: T.Texture; sign: T.Texture;
   metal: T.Texture; pharmacy: T.Texture; plaster: T.Texture; boards: T.Texture; tiles: T.Texture; vinyl: T.Texture; carpet: T.Texture;
+  /** 42단계: 미장 벽, 외장 패널, 콘크리트 블록, 평지붕 방수층. */
+  stucco: T.Texture; cladding: T.Texture; block: T.Texture; roofing: T.Texture;
 }
 export const buildingTextures = (): BuildingTextures => ({
   siding: siding(), shingles: shingles(), brick: brick(), concrete: concrete(), wood: woodGrain(), sign: signTexture(),
   metal: corrugated(), pharmacy: pharmacySign(), plaster: plaster(), boards: floorBoards(), tiles: floorTiles(), vinyl: floorVinyl(), carpet: carpetTex(),
+  stucco: stucco(), cladding: cladding(), block: blockwork(), roofing: roofing(),
 });
 
 export type WindowState = 'glass' | 'broken' | 'boarded';
@@ -218,10 +221,10 @@ export function house(g: T.Group, tx: BuildingTextures, s: Solid, shelter: boole
 export function store(g: T.Group, tx: BuildingTextures, s: Solid, enterable = false) {
   const w = s.w ?? 18, d = s.d ?? 9, h = s.h ?? 4;
   const rand = seeded(311);
-  box(g, w, h, d, 0, h / 2, 0, mat('#a19d92', { map: tx.concrete, tile: [0.9, 0.45] }));
+  box(g, w, h, d, 0, h / 2, 0, mat('#a19d92', { map: tx.block, tile: [0.8, 0.4] }));
   // 평지붕(검은 방수층)과 둘레 난간벽
-  box(g, w - 0.1, 0.1, d - 0.1, 0, h + 0.05, 0, mat('#4c4b47', { roughness: 1 }), false);
-  const parapet = mat('#8e8b82', { map: tx.concrete, tile: [0.9, 0.45] });
+  box(g, w - 0.1, 0.1, d - 0.1, 0, h + 0.05, 0, mat('#5b5952', { map: tx.roofing, tile: [3, 3], roughness: 1 }), false);
+  const parapet = mat('#8e8b82', { map: tx.block, tile: [0.8, 0.4] });
   for (const sz of [-1, 1]) box(g, w + 0.2, 0.6, 0.2, 0, h + 0.3, sz * (d / 2), parapet);
   for (const sx of [-1, 1]) box(g, 0.2, 0.6, d + 0.2, sx * (w / 2), h + 0.3, 0, parapet);
   // 유리 전면: 칸마다 틀, 상태가 다르다.
@@ -319,8 +322,8 @@ export function doorway(parent: T.Object3D, w: number, h: number, frameColor: st
 
 /** 평지붕의 난간벽과 방수층, 옥상 실외기. */
 export function flatRoof(g: T.Object3D, tx: BuildingTextures, w: number, d: number, h: number, color: string, units: [number, number][]) {
-  box(g, w - 0.1, 0.1, d - 0.1, 0, h + 0.05, 0, mat('#4c4b47', { roughness: 1 }), false);
-  const parapet = mat(color, { map: tx.concrete, tile: [0.9, 0.45] });
+  box(g, w - 0.1, 0.1, d - 0.1, 0, h + 0.05, 0, mat('#5b5952', { map: tx.roofing, tile: [3, 3], roughness: 1 }), false);
+  const parapet = mat(color, { map: tx.stucco, tile: [2.4, 2.4] });
   for (const sz of [-1, 1]) box(g, w + 0.2, 0.5, 0.2, 0, h + 0.25, sz * (d / 2), parapet);
   for (const sx of [-1, 1]) box(g, 0.2, 0.5, d + 0.2, sx * (w / 2), h + 0.25, 0, parapet);
   for (const [x, z] of units) {
@@ -337,7 +340,7 @@ export function shop(g: T.Group, tx: BuildingTextures, s: Solid) {
   const w = s.w ?? 8, d = s.d ?? 9, h = s.h ?? 3.4;
   const rand = seeded(733);
   box(g, w + 0.1, 0.18, d + 0.1, 0, 0.09, 0, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
-  box(g, w, h - 0.18, d, 0, 0.18 + (h - 0.18) / 2, 0, mat('#b9b5a6', { map: tx.concrete, tile: [1.2, 1.2] }));
+  box(g, w, h - 0.18, d, 0, 0.18 + (h - 0.18) / 2, 0, mat('#b9b5a6', { map: tx.stucco, tile: [2.4, 2.4] }));
   box(g, w + 0.05, 0.95, d + 0.05, 0, 0.18 + 0.47, 0, mat('#ffffff', { map: tx.brick, tile: [1.2, 0.6] }));
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) box(g, 0.16, h, 0.16, sx * w / 2, h / 2, sz * d / 2, mat('#8a8578'), false);
   flatRoof(g, tx, w, d, h, '#a8a497', [[-1.8, -2], [1.6, -1.2]]);
@@ -417,7 +420,7 @@ export function office(g: T.Group, tx: BuildingTextures, s: Solid) {
   const w = s.w ?? 8, d = s.d ?? 9, h = s.h ?? 3.6;
   const rand = seeded(577);
   box(g, w + 0.1, 0.2, d + 0.1, 0, 0.1, 0, mat(PALETTE.foundation, { map: tx.concrete, tile: [1.5, 1.5] }));
-  box(g, w, h - 0.2, d, 0, 0.2 + (h - 0.2) / 2, 0, mat('#c2beb2', { map: tx.concrete, tile: [1.2, 1.2] }));
+  box(g, w, h - 0.2, d, 0, 0.2 + (h - 0.2) / 2, 0, mat('#c2beb2', { map: tx.stucco, tile: [2.4, 2.4] }));
   box(g, w + 0.04, 0.6, d + 0.04, 0, 0.5, 0, mat('#6f706a', { map: tx.concrete, tile: [1.2, 1.2] }));
   box(g, w + 0.06, 0.12, d + 0.06, 0, h - 0.5, 0, mat('#8e8b82'), false);
   flatRoof(g, tx, w, d, h, '#aaa69a', [[-2, -1.5], [1.8, 1]]);

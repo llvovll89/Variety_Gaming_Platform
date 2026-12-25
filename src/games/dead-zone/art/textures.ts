@@ -62,47 +62,75 @@ export const grassDetail = () => canvasTexture(512, 11, (g, s, rand) => {
   speckle(g, s, rand, 900, () => grey(110 + rand() * 50, 0.5), [1, 3]);
 });
 
-/** 아스팔트(8m 한 장): 골재 알갱이, 바퀴 자국처럼 바랜 띠, 그물처럼 갈라진 금, 덧바른 자리. */
+/**
+ * 아스팔트(4m 한 장): 골재 알갱이만 그린다. 바랜 곳·바퀴 자국·균열은 되풀이되면 바로 눈에 띄므로 질감에 두지 않고 셰이더가
+ * 월드 자리로 정한다(art/surface.ts paved).
+ */
 export const asphalt = () => canvasTexture(512, 23, (g, s, rand) => {
   g.fillStyle = '#4b4c4b'; g.fillRect(0, 0, s, s);
-  // 바랜 얼룩: 13단계에서 작고 옅게 줄였다(크고 짙은 얼룩이 8m마다 똑같이 되풀이돼 보였다). 넓은 밝기 차이는
-  // 질감이 아니라 포장 꼭짓점 색(art/ground.ts buildPavement의 20~50m 잡음)이 맡는다.
-  for (let i = 0; i < 40; i++) {
-    const x = rand() * s, y = rand() * s, r = 18 + rand() * 40;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    const light = rand() < 0.55;
-    grad.addColorStop(0, light ? 'rgba(120,120,116,.1)' : 'rgba(20,20,20,.11)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  speckle(g, s, rand, 14000, () => (rand() < 0.5 ? grey(95 + rand() * 60, 0.55) : grey(25 + rand() * 25, 0.5)), [1, 2.4]);
-  // 가는 금(굵고 큰 금·구멍은 바닥 자국으로 따로 놓아, 같은 무늬가 8m마다 되풀이되지 않게)
-  g.strokeStyle = 'rgba(22,22,21,.5)';
-  for (let i = 0; i < 4; i++) crack(g, rand, rand() * s, rand() * s, rand() * Math.PI * 2, 60 + rand() * 90, 1 + rand() * 0.6);
+  speckle(g, s, rand, 16000, () => (rand() < 0.5 ? grey(92 + rand() * 50, 0.5) : grey(28 + rand() * 25, 0.5)), [1, 2.6]);
+  speckle(g, s, rand, 1500, () => (rand() < 0.6 ? 'rgba(150,146,134,.7)' : 'rgba(30,29,28,.7)'), [2, 4.4]);
 });
 
-/** 보도 콘크리트 판(1.5m 한 장): 가장자리 이음줄, 얼룩, 가끔 금. */
-export const concrete = () => canvasTexture(256, 37, (g, s, rand) => {
+/** 콘크리트 결(색 없는 밝은 회색): 알갱이와 거푸집 기포. 얼룩과 금은 셰이더가 입힌다. */
+function cement(g: CanvasRenderingContext2D, s: number, rand: () => number) {
   g.fillStyle = grey(214); g.fillRect(0, 0, s, s);
-  speckle(g, s, rand, 3500, () => grey(160 + rand() * 80, 0.35), [1, 2.5]);
-  for (let i = 0; i < 6; i++) {
-    const x = rand() * s, y = rand() * s, r = 20 + rand() * 50;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(70,66,58,${0.08 + rand() * 0.14})`); grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  g.strokeStyle = 'rgba(60,58,52,.55)';
-  crack(g, rand, rand() * s, rand() * s, rand() * 6, 90, 1.2);
+  speckle(g, s, rand, s * 18, () => grey(165 + rand() * 75, 0.32), [1, 2.6]);
+  speckle(g, s, rand, s / 2, () => 'rgba(92,88,80,.42)', [1.5, 3]);
+}
+
+/** 보도 콘크리트 판(1.5m 한 장): 가장자리 이음줄. */
+export const concrete = () => canvasTexture(256, 37, (g, s, rand) => {
+  cement(g, s, rand);
   // 판 이음줄(바깥 2px 어둡게, 안쪽 1px 밝게)
-  g.fillStyle = 'rgba(55,53,48,.8)';
+  g.fillStyle = 'rgba(55,53,48,.62)';
   g.fillRect(0, 0, s, 3); g.fillRect(0, 0, 3, s);
-  g.fillStyle = 'rgba(255,255,255,.25)';
+  g.fillStyle = 'rgba(255,255,255,.2)';
   g.fillRect(0, 3, s, 1); g.fillRect(3, 0, 1, s);
 });
 
+/** 미장 벽(2.4m 한 장): 흙손 자국. 이음줄이 없어 넓은 벽에 바둑판 무늬가 생기지 않는다. */
+export const stucco = () => canvasTexture(256, 211, (g, s, rand) => {
+  cement(g, s, rand);
+  for (let i = 0; i < 260; i++) {
+    const x = rand() * s, y = rand() * s, a = rand() * Math.PI, l = 8 + rand() * 22;
+    g.strokeStyle = rand() < 0.5 ? 'rgba(255,255,255,.1)' : 'rgba(80,74,64,.09)'; g.lineWidth = 2 + rand() * 4;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+});
+
+/** 외장 패널(가로 2.4m × 세로 1.2m 한 장): 넓은 판과 가는 홈. 병원·연구동처럼 반듯한 건물에 쓴다. */
+export const cladding = () => canvasTexture(256, 223, (g, s, rand) => {
+  g.fillStyle = grey(224); g.fillRect(0, 0, s, s);
+  speckle(g, s, rand, 1800, () => grey(195 + rand() * 45, 0.22), [1, 2]);
+  g.fillStyle = 'rgba(38,40,40,.72)'; g.fillRect(0, 0, s, 5); g.fillRect(0, 0, 3, s);
+  g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(0, 5, s, 2); g.fillRect(3, 0, 1, s);
+  // 네 귀의 나사
+  g.fillStyle = 'rgba(60,60,58,.5)';
+  for (const x of [14, s - 11]) for (const y of [20, s - 14]) g.fillRect(x, y, 3, 5);
+});
+
+/** 콘크리트 블록(0.8m × 0.4m 한 장, 엇갈린 두 줄): 편의점·막사 벽. */
+export const blockwork = () => canvasTexture(256, 227, (g, s, rand) => {
+  cement(g, s, rand);
+  const half = s / 2;
+  for (let r = 0; r < 2; r++) for (let k = -1; k < 3; k++) {
+    const x = k * half + (r ? half / 2 : 0), v = rand();
+    g.fillStyle = v < 0.5 ? `rgba(60,56,48,${0.05 + v * 0.16})` : `rgba(255,255,255,${(v - 0.5) * 0.24})`; g.fillRect(x, r * half, half, half);
+    g.fillStyle = 'rgba(62,58,50,.6)'; g.fillRect(x, r * half, half, 5); g.fillRect(x, r * half, 4, half);
+    g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + 4, r * half + 5, half - 4, 2);
+  }
+});
+
+/** 평지붕 방수층(3m 한 장): 덧댄 이음매, 자갈, 물 고인 자국. */
+export const roofing = () => canvasTexture(256, 229, (g, s, rand) => {
+  g.fillStyle = grey(196); g.fillRect(0, 0, s, s);
+  speckle(g, s, rand, 6000, () => grey(120 + rand() * 130, 0.4), [1, 2.8]);
+  for (const x of [0, s / 3, s * 2 / 3]) { g.fillStyle = 'rgba(30,30,28,.5)'; g.fillRect(x, 0, 4, s); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 4, 0, 9, s); }
+});
+
 /**
- * 판자 외벽(가로 3m × 세로 3.2m): 겹쳐 붙인 가로 판, 벗겨진 페인트, 물때 자국, 밑동의 흙때.
- * 세로는 반복하지 않는다(ClampToEdge). 맨 아래(땅 쪽)가 캔버스 아래쪽이다.
+ * 판자 외벽(가로 3m × 세로 3.2m): 겹쳐 붙인 가로 판, 벗겨진 페인트, 판 이음매.
  */
 export const siding = () => {
   const t = canvasTexture(512, 41, (g, s, rand) => {
@@ -120,24 +148,14 @@ export const siding = () => {
       g.fillStyle = rand() < 0.6 ? 'rgba(120,104,84,.55)' : 'rgba(255,255,255,.22)';
       g.fillRect(rand() * s, rand() * s, w, h);
     }
-    // 위에서 흘러내린 물때
-    for (let i = 0; i < 26; i++) {
-      const x = rand() * s, len = 40 + rand() * 220, w = 3 + rand() * 9;
-      const grad = g.createLinearGradient(0, 0, 0, len);
-      grad.addColorStop(0, 'rgba(60,54,44,.3)'); grad.addColorStop(1, 'rgba(60,54,44,0)');
-      g.fillStyle = grad; g.fillRect(x, 0, w, len);
-    }
-    // 밑동의 흙때(아래 18%)
-    const dirt = g.createLinearGradient(0, s, 0, s * 0.78);
-    dirt.addColorStop(0, 'rgba(66,56,40,.75)'); dirt.addColorStop(1, 'rgba(66,56,40,0)');
-    g.fillStyle = dirt; g.fillRect(0, s * 0.78, s, s * 0.22);
+    // 판마다 엇갈린 세로 이음매. 물때와 밑동의 흙때는 셰이더가 입힌다(되풀이되지 않게).
+    for (let i = 0; i < boards; i++) { g.fillStyle = 'rgba(40,36,30,.45)'; g.fillRect(rand() * s, i * bh, 2, bh); }
     speckle(g, s, rand, 1400, () => grey(120 + rand() * 80, 0.22), [1, 2]);
   });
-  t.wrapT = T.ClampToEdgeWrapping;
   return t;
 };
 
-/** 지붕널(2m 한 장): 엇갈린 줄, 널마다 다른 밝기, 빠진 널, 이끼·때. */
+/** 지붕널(2m 한 장): 엇갈린 줄, 널마다 다른 밝기, 빠진 널. 이끼와 때는 셰이더가 입힌다. */
 export const shingles = () => canvasTexture(512, 53, (g, s, rand) => {
   g.fillStyle = grey(200); g.fillRect(0, 0, s, s);
   const rows = 14, rh = s / rows, tab = s / 10;
@@ -151,12 +169,7 @@ export const shingles = () => canvasTexture(512, 53, (g, s, rand) => {
       g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x, y + rh - 3, tab, 3);
     }
   }
-  for (let i = 0; i < 10; i++) {
-    const x = rand() * s, y = rand() * s, r = 20 + rand() * 60;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, rand() < 0.5 ? 'rgba(78,92,52,.32)' : 'rgba(40,36,30,.3)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
+  speckle(g, s, rand, 5000, () => grey(120 + rand() * 120, 0.22), [1, 2.4]);
 });
 
 /** 나뭇결(1m 한 장, 세로결): 울타리·판자·상자. */
@@ -188,12 +201,66 @@ export const brick = () => canvasTexture(256, 79, (g, s, rand) => {
     const off = (r % 2) * bw / 2;
     for (let k = -1; k < 5; k++) {
       const v = rand();
-      g.fillStyle = `rgb(${120 + v * 40},${70 + v * 22},${56 + v * 18})`;
+      g.fillStyle = `rgb(${108 + v * 34},${74 + v * 22},${62 + v * 18})`;
       g.fillRect(k * bw + off + 2, r * rh + 2, bw - 4, rh - 4);
     }
   }
   speckle(g, s, rand, 1500, () => grey(60 + rand() * 120, 0.25), [1, 2]);
 });
+
+/**
+ * 잎 무리 네 칸(투명 배경, 흰빛 위주. 색은 나무마다 인스턴스 색이 입힌다): 넓은 잎, 웃자란 풀, 바늘잎 가지, 덤불.
+ * 바탕을 잎과 같은 밝기의 투명으로 깔아 두어, 멀리서 줄여 읽을 때 잎 가장자리에 검은 테가 끼지 않는다.
+ */
+export const leafCards = () => {
+  const t = canvasTexture(512, 241, (g, s, rand) => {
+    const h = s / 2, image = g.createImageData(s, s);
+    for (let i = 0; i < image.data.length; i += 4) { image.data[i] = image.data[i + 1] = image.data[i + 2] = 150; image.data[i + 3] = 1; }
+    g.putImageData(image, 0, 0);
+    const leaf = (x: number, y: number, len: number, a: number, v: number) => {
+      g.save(); g.translate(x, y); g.rotate(a);
+      g.fillStyle = grey(v); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(len * 0.5, -len * 0.42, len, 0); g.quadraticCurveTo(len * 0.5, len * 0.42, 0, 0); g.fill();
+      g.strokeStyle = grey(v * 0.72, 0.8); g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(len * 0.9, 0); g.stroke();
+      g.restore();
+    };
+    // 칸마다 제 자리 안에만 그린다: 옆 칸으로 넘친 잎은 다른 나무에 엉뚱한 잎으로 붙는다.
+    const cell = (x: number, y: number, draw: () => void) => { g.save(); g.beginPath(); g.rect(x, y, h, h); g.clip(); draw(); g.restore(); };
+    // 넓은 잎: 가운데에서 바깥으로 갈수록 성기게. 안쪽을 먼저(어둡게), 바깥쪽을 나중에(밝게) 찍어 겹친 느낌을 낸다.
+    const clump = (ox: number, oy: number, count: number, size: number, spread: number) => {
+      for (let i = 0; i < count; i++) {
+        const k = i / count, a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * h * spread * (0.55 + 0.45 * k);
+        leaf(ox + h / 2 + Math.cos(a) * d, oy + h / 2 + Math.sin(a) * d, size * (0.7 + rand() * 0.6), a + (rand() - 0.5) * 2, 105 + 120 * k + rand() * 28);
+      }
+    };
+    cell(0, 0, () => clump(0, 0, 820, 15, 0.43));
+    // 웃자란 풀: 밑동에서 부채꼴로 솟아 끝이 휘는 가는 잎.
+    cell(h, 0, () => { for (let i = 0; i < 74; i++) {
+      const x0 = h + h / 2 + (rand() - 0.5) * h * 0.34, lean = (rand() - 0.5) * 1.5, len = h * (0.45 + rand() * 0.5), tip = x0 + lean * len * 0.62, v = 95 + (i / 74) * 95 + rand() * 40;
+      g.strokeStyle = grey(v); g.lineWidth = 2 + rand() * 2.4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x0, h - 3); g.quadraticCurveTo(x0 + lean * len * 0.14, h - len * 0.62, Math.max(h + 5, Math.min(s - 5, tip)), h - len * (0.96 - Math.abs(lean) * 0.22)); g.stroke();
+    } });
+    // 바늘잎 가지: 줄기(위)에서 끝(아래)으로 뻗은 가지에 잔가지가 비스듬히 달린다.
+    const needles = (x0: number, y0: number, x1: number, y1: number, len: number) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2.4), dir = Math.atan2(y1 - y0, x1 - x0);
+      for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
+        const k = i / n, x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k, a = dir + side * (0.55 + rand() * 0.45), l = len * (1.05 - k * 0.45) * (0.75 + rand() * 0.5);
+        g.strokeStyle = grey(125 + 85 * k + rand() * 45); g.lineWidth = 2.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+      }
+    };
+    cell(0, h, () => { for (let i = 0; i < 10; i++) {
+      const k = i / 9, y = h + h * (0.05 + k * 0.66), reach = h * (0.16 + 0.31 * Math.sin(Math.min(1, k * 1.1) * Math.PI * 0.62));
+      for (const side of [-1, 1]) needles(h / 2, y, h / 2 + side * reach, y + h * (0.13 + rand() * 0.12), 10);
+    }
+    needles(h / 2, h + 4, h / 2, s - 14, 13); });
+    // 덤불: 아래에서 부채꼴로 솟은 줄기에 잔잎.
+    cell(h, h, () => { for (let i = 0; i < 46; i++) {
+      const a = -Math.PI / 2 + (rand() - 0.5) * 1.15, len = h * (0.5 + rand() * 0.42), x0 = h + h / 2 + (rand() - 0.5) * h * 0.3, v = 110 + (i / 46) * 90;
+      for (let k = 0.12; k < 1; k += 0.075) leaf(x0 + Math.cos(a) * len * k, s - 6 + Math.sin(a) * len * k, 15 + rand() * 9, a + (rand() < 0.5 ? 0.9 : -0.9) + (rand() - 0.5) * 0.6, v + rand() * 40);
+    } });
+  }, false);
+  t.anisotropy = 8;
+  return t;
+};
 
 /** 바닥 자국(투명 배경, 256). */
 export const crackDecal = () => canvasTexture(256, 89, (g, s, rand) => {
@@ -285,7 +352,7 @@ export const signTexture =() => canvasTexture(512, 127, (g, s, rand) => {
 
 // ── 9단계: 건물 안과 새 건물의 질감.
 
-/** 골함석 벽(1m 한 장, 세로 골): 자재 창고 바깥벽. 골마다 밝고 어두운 띠, 녹물 줄기, 밑동의 흙때. */
+/** 골함석 벽(1m 한 장, 세로 골): 자재 창고 바깥벽. 골마다 밝고 어두운 띠. 녹은 셰이더가 입힌다. */
 export const corrugated = () => canvasTexture(256, 131, (g, s, rand) => {
   g.fillStyle = grey(206); g.fillRect(0, 0, s, s);
   const ribs = 8, rw = s / ribs;
@@ -294,12 +361,6 @@ export const corrugated = () => canvasTexture(256, 131, (g, s, rand) => {
     grad.addColorStop(0, 'rgba(255,255,255,.28)'); grad.addColorStop(0.45, 'rgba(0,0,0,0)'); grad.addColorStop(0.9, 'rgba(0,0,0,.3)'); grad.addColorStop(1, 'rgba(0,0,0,.12)');
     g.fillStyle = grad; g.fillRect(i * rw, 0, rw, s);
   }
-  for (let i = 0; i < 14; i++) {
-    const x = rand() * s, len = 30 + rand() * 160, w = 2 + rand() * 6;
-    const grad = g.createLinearGradient(0, 0, 0, len);
-    grad.addColorStop(0, 'rgba(120,62,30,.45)'); grad.addColorStop(1, 'rgba(120,62,30,0)');
-    g.fillStyle = grad; g.fillRect(x, rand() * s * 0.3, w, len);
-  }
   speckle(g, s, rand, 900, () => grey(110 + rand() * 90, 0.2), [1, 2]);
 });
 
@@ -307,16 +368,16 @@ export const corrugated = () => canvasTexture(256, 131, (g, s, rand) => {
 export const plaster = () => canvasTexture(256, 137, (g, s, rand) => {
   g.fillStyle = grey(226); g.fillRect(0, 0, s, s);
   speckle(g, s, rand, 2200, () => grey(180 + rand() * 60, 0.25), [1, 2]);
-  for (let i = 0; i < 7; i++) {
-    const x = rand() * s, y = rand() * s, r = 18 + rand() * 50;
+  for (let i = 0; i < 9; i++) {
+    const x = rand() * s, y = rand() * s, r = 14 + rand() * 30;
     const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(96,84,62,${0.08 + rand() * 0.12})`); grad.addColorStop(1, 'rgba(0,0,0,0)');
+    grad.addColorStop(0, `rgba(96,84,62,${0.03 + rand() * 0.05})`); grad.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   for (let i = 0; i < 6; i++) {
     const x = rand() * s, len = 40 + rand() * 120;
     const grad = g.createLinearGradient(0, 0, 0, len);
-    grad.addColorStop(0, 'rgba(70,62,48,.22)'); grad.addColorStop(1, 'rgba(70,62,48,0)');
+    grad.addColorStop(0, 'rgba(70,62,48,.07)'); grad.addColorStop(1, 'rgba(70,62,48,0)');
     g.fillStyle = grad; g.fillRect(x, 0, 3 + rand() * 6, len);
   }
   g.strokeStyle = 'rgba(70,66,58,.45)';
@@ -352,12 +413,6 @@ export const floorVinyl = () => canvasTexture(256, 151, (g, s, rand) => {
   g.fillStyle = grey(214); g.fillRect(0, 0, s, s);
   const n = 2, t = s / n;
   for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { g.fillStyle = grey(196 + ((i + k) % 2) * 22); g.fillRect(i * t + 1, k * t + 1, t - 2, t - 2); }
-  for (let i = 0; i < 10; i++) {
-    const x = rand() * s, y = rand() * s, r = 14 + rand() * 40;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(60,54,44,${0.1 + rand() * 0.15})`); grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
   speckle(g, s, rand, 1200, () => grey(120 + rand() * 80, 0.15), [1, 2]);
 });
 export const carpetTex = () => canvasTexture(128, 157, (g, s, rand) => {
