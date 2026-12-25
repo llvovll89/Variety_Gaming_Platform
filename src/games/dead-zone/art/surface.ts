@@ -72,7 +72,7 @@ function tiledPoints(cells: number, seed: number) {
   return f;
 }
 
-function noiseUniform() {
+export function noiseUniform() {
   if (!shared) {
     const t = new T.DataTexture(noisePixels(), SIZE, SIZE, T.RGBAFormat);
     t.wrapS = t.wrapT = T.RepeatWrapping;
