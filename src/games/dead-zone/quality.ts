@@ -44,6 +44,11 @@ export interface QualityProfile {
   roadside: number;
   /** 밤 가로등 가짜 불빛: 한꺼번에 켜 두는 수, 초점에서 이 거리(m) 안만, 머리 둘레 번짐을 그리는가. */
   lamps: { count: number; radius: number; halo: boolean };
+  /**
+   * 44단계 빛: street 켜진 가로등 가운데 가장 가까운 하나가 진짜 빛을 내 둘레의 물체와 좀비를 비춘다. torchShadow 손전등과 전조등이
+   * 비춘 것이 뒤로 그림자를 드리운다. mist 땅에 깔린 물안개의 층 수. low도 시간대·날씨·실내의 색과 세기는 똑같이 바뀐다.
+   */
+  light: { street: boolean; torchShadow: boolean; mist: number };
   /** 비(33단계): 가장 굵을 때의 빗줄기 수와 땅에 번지는 물방울 수. */
   rain: { drops: number; rings: number };
   /** 표면의 잔 굴곡과 잔금(42단계, art/surface.ts)을 셈하는가(0 또는 1). 끄면 화소마다의 셈이 준다. */
@@ -56,17 +61,17 @@ export const QUALITY: Record<QualityLevel, QualityProfile> = {
   low: {
     level: 'low', label: '낮음', pixelRatio: 1, shadowMap: 1024, shadowEvery: 6, zombieShadowRange: 0, decorShadows: false,
     cover: { share: 0.3, radius: 26, shrubs: false }, roadside: 0, lamps: { count: 4, radius: 45, halo: false },
-    rain: { drops: 800, rings: 80 }, surface: 0, district: { crops: 0.4, spin: false },
+    light: { street: false, torchShadow: false, mist: 1 }, rain: { drops: 800, rings: 80 }, surface: 0, district: { crops: 0.4, spin: false },
   },
   mid: {
     level: 'mid', label: '보통', pixelRatio: 1.25, shadowMap: 1024, shadowEvery: 1, zombieShadowRange: 24, decorShadows: true,
     cover: { share: 0.55, radius: 42, shrubs: true }, roadside: 70, lamps: { count: 10, radius: 60, halo: false },
-    rain: { drops: 1500, rings: 180 }, surface: 1, district: { crops: 0.7, spin: true },
+    light: { street: true, torchShadow: false, mist: 1 }, rain: { drops: 1500, rings: 180 }, surface: 1, district: { crops: 0.7, spin: true },
   },
   high: {
     level: 'high', label: '높음', pixelRatio: 1.5, shadowMap: 2048, shadowEvery: 1, zombieShadowRange: null, decorShadows: true,
     cover: { share: 1, radius: 52, shrubs: true }, roadside: 100, lamps: { count: 16, radius: 75, halo: true },
-    rain: { drops: 2600, rings: 320 }, surface: 1, district: { crops: 1, spin: true },
+    light: { street: true, torchShadow: true, mist: 2 }, rain: { drops: 2600, rings: 320 }, surface: 1, district: { crops: 1, spin: true },
   },
 };
 
