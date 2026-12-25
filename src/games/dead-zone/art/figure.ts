@@ -9,6 +9,8 @@ import * as T from 'three';
  * - 색: 꼭짓점 색. 면이 아래를 볼수록, 땅에 가까울수록 조금 어둡게 구워 넣어 텍스처 없이도 덩어리가 읽힌다.
  *   얼룩(stain)은 도형을 더하지 않고 그 자리의 면 색만 바꾼다. 피는 면을 칠하지 않고 자리만 넘겨 셰이더(art/worn.ts)가 번진
  *   가장자리로 그린다(43단계).
+ * - 그림자: 그림자 지도에는 여덟 모 단면을 네 모로 줄이고 손가락·버클 같은 잔 조각을 뺀 면만 그린다(44단계 보완, slim). 꼭짓점은
+ *   같은 것을 쓰므로 자세가 똑같고, 윤곽의 폭도 그대로다.
  * - 음영: 이웃한 면이 완만하게 만나면 법선을 이어 둥글게, 모서리처럼 꺾이면 각지게 받는다. 맞닿은 곳은 그늘을 굽는다(43단계).
  */
 
@@ -48,6 +50,8 @@ export interface Brush {
 }
 
 const CORNERS = 8;
+/** 가운데 변이 이보다 가는(m) 조각은 그림자에 넣지 않는다(그림자 지도의 두 칸이 안 된다). */
+const SLIGHT = 0.045;
 /** 피가 스미는 범위: 얼룩 반지름의 이만큼까지 옅어지며 번진다. */
 const SOAK_REACH = 1.4;
 /** 이보다 완만하게(코사인) 만나는 면은 둥글게 잇는다. 여덟 모 단면의 이웃 면은 45°, 상자의 모서리는 90°다. */
@@ -127,6 +131,8 @@ export class FigureBuilder {
   private bone: number[] = [];
   private weight: number[] = [];
   private runs: PaintRange[] = [];
+  /** 그림자에 그릴 면(꼭짓점 번호). */
+  private slim: number[] = [];
   private readonly stains: { x: number; y: number; z: number; r: number; paint: string }[] = [];
 
   /** colors = 칠 이름 → 색. mask에 든 칠은 skinMask 1(좀비 피부처럼 따로 물들일 곳). soaks에 든 얼룩은 칠하지 않고 자리만 넘긴다(Figure.blood). */
@@ -153,8 +159,12 @@ export class FigureBuilder {
         const up = slices[0][0] <= slices[slices.length - 1][0], rings = slices.map(ring);
         if (!up) { rings.reverse(); paints.reverse(); }
         const n = rings.length;
+        // 그림자용 네 모: 단면의 꼭짓점을 하나 걸러 쓴다(네 변에 모두 닿아 폭과 깊이가 같다).
+        if (caps === 'both' || caps === 'bottom') { const o = this.pos.length / 3; this.slim.push(o, o + 11, o + 5, o, o + 17, o + 11); }
         if (caps === 'both' || caps === 'bottom') run(paints[0], () => { for (let i = 1; i < CORNERS - 1; i++) { put(rings[0][0]); put(rings[0][i + 1]); put(rings[0][i]); } });
         for (let s = 0; s < n - 1; s++) run(paints[s], () => {
+          const o = this.pos.length / 3;
+          for (let i = 0; i < CORNERS; i += 2) { const p = o + i * 6, q = o + ((i + 2) % CORNERS) * 6; this.slim.push(p, q, q + 5, p, q + 5, p + 5); }
           const a = rings[s], b = rings[s + 1];
           for (let i = 0; i < CORNERS; i++) {
             const j2 = (i + 1) % CORNERS;
@@ -162,6 +172,7 @@ export class FigureBuilder {
             put(a[i]); put(b[j2]); put(b[i]);
           }
         });
+        if (caps === 'both' || caps === 'top') { const o = this.pos.length / 3; this.slim.push(o, o + 4, o + 10, o, o + 10, o + 16); }
         if (caps === 'both' || caps === 'top') run(paints[n - 2], () => { for (let i = 1; i < CORNERS - 1; i++) { put(rings[n - 1][0]); put(rings[n - 1][i]); put(rings[n - 1][i + 1]); } });
         return brush;
       },
@@ -170,6 +181,9 @@ export class FigureBuilder {
         const g = geometry.index ? geometry.toNonIndexed() : geometry;
         g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)).setPosition(x, y, z));
         const a = g.attributes.position;
+        g.computeBoundingBox();
+        const size = g.boundingBox!.getSize(new T.Vector3()), o = this.pos.length / 3;
+        if ([size.x, size.y, size.z].sort((p, q) => p - q)[1] > SLIGHT) for (let i = 0; i < a.count; i++) this.slim.push(o + i);
         run(paint, () => { for (let i = 0; i < a.count; i++) put([a.getX(i), a.getY(i), a.getZ(i), k]); });
         geometry.dispose(); g.dispose();
         return brush;
@@ -188,10 +202,10 @@ export class FigureBuilder {
    */
   private splitStained(stains: readonly { x: number; y: number; z: number; r: number }[], soft: Float32Array): Float32Array {
     if (!stains.length) return soft;
-    const { pos: P, bone: B, weight: W } = this, pos: number[] = [], bone: number[] = [], weight: number[] = [], runs: PaintRange[] = [], kept: number[] = [];
-    // 꼭짓점은 [x, y, z, 첫째 뼈, 둘째 뼈, 둘째 뼈의 몫, 법선 셋, 그늘]로 다룬다.
+    const { pos: P, bone: B, weight: W } = this, pos: number[] = [], bone: number[] = [], weight: number[] = [], runs: PaintRange[] = [], kept: number[] = [], moved: number[] = [];
+    // 꼭짓점은 [x, y, z, 첫째 뼈, 둘째 뼈, 둘째 뼈의 몫, 법선 셋, 그늘, 나누기 전 번호(새로 생긴 가운데는 NaN)]로 다룬다.
     const tri = new T.Triangle(), q = new T.Vector3(), c = new T.Vector3();
-    const put = (v: number[]) => { pos.push(v[0], v[1], v[2]); bone.push(v[3], v[4]); weight.push(1 - v[5], v[5]); kept.push(v[6], v[7], v[8], v[9]); };
+    const put = (v: number[]) => { if (v[10] >= 0) moved[v[10]] = pos.length / 3; pos.push(v[0], v[1], v[2]); bone.push(v[3], v[4]); weight.push(1 - v[5], v[5]); kept.push(v[6], v[7], v[8], v[9]); };
     const length = (u: number[], v: number[]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
     const emit = (vs: number[][], depth: number) => {
       const edge = [length(vs[0], vs[1]), length(vs[1], vs[2]), length(vs[2], vs[0])], long = edge.indexOf(Math.max(...edge));
@@ -203,15 +217,15 @@ export class FigureBuilder {
         return tri.closestPointToPoint(c.set(s.x, s.y, s.z), q).distanceTo(c) < s.r;
       });
       if (!hit) { vs.forEach(put); return; }
-      const u = vs[long], v = vs[(long + 1) % 3], w = vs[(long + 2) % 3], mid = u.map((n, i) => (i === 3 || i === 4 ? n : (n + v[i]) / 2));
+      const u = vs[long], v = vs[(long + 1) % 3], w = vs[(long + 2) % 3], mid = u.map((n, i) => (i === 3 || i === 4 ? n : i === 10 ? NaN : (n + v[i]) / 2));
       emit([u, mid, w], depth + 1); emit([mid, v, w], depth + 1);
     };
     for (const r of this.runs) {
       const start = pos.length / 3;
-      for (let t = r.start; t < r.start + r.count; t += 3) emit([t, t + 1, t + 2].map(i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], B[i * 2], B[i * 2 + 1], W[i * 2 + 1], soft[i * 4], soft[i * 4 + 1], soft[i * 4 + 2], soft[i * 4 + 3]]), 0);
+      for (let t = r.start; t < r.start + r.count; t += 3) emit([t, t + 1, t + 2].map(i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], B[i * 2], B[i * 2 + 1], W[i * 2 + 1], soft[i * 4], soft[i * 4 + 1], soft[i * 4 + 2], soft[i * 4 + 3], i]), 0);
       runs.push({ paint: r.paint, start, count: pos.length / 3 - start });
     }
-    this.pos = pos; this.bone = bone; this.weight = weight; this.runs = runs;
+    this.pos = pos; this.bone = bone; this.weight = weight; this.runs = runs; this.slim = this.slim.map(i => moved[i]);
     return new Float32Array(kept);
   }
 
@@ -270,6 +284,10 @@ export class FigureBuilder {
       }
       geometry.setAttribute('skinIndex', new T.BufferAttribute(skinIndex, 4));
       geometry.setAttribute('skinWeight', new T.BufferAttribute(skinWeight, 4));
+      const slim = new T.BufferAttribute(new Uint16Array(this.slim), 1);
+      geometry.userData.slim = slim;
+      // 버릴 때 함께 지워지게(three.js는 그 순간 달려 있는 index만 지운다).
+      geometry.addEventListener('dispose', () => geometry.setIndex(slim));
     }
     if (mask) geometry.setAttribute('skinMask', new T.BufferAttribute(mask, 1));
     // 얼룩이 덮은 면은 갈아입어도 그대로 두게, 구간을 다시 센다.
@@ -310,12 +328,17 @@ const IDENTITY = new T.Matrix4();
 /** 화면 밖이면 그리지 않게 재는 공: 팔을 뻗거나 쓰러져도 벗어나지 않게 넉넉하다(그림 크기 1 기준). */
 const REACH = new T.Sphere(new T.Vector3(0, 0.9, 0), 2.3);
 
+/** 그림자를 그리는 동안만 간단한 면(slim)으로 바꾼다. */
+function slimShadow(this: T.Object3D) { const g = (this as T.SkinnedMesh).geometry; g.setIndex(g.userData.slim as T.BufferAttribute); }
+function fullBody(this: T.Object3D) { (this as T.SkinnedMesh).geometry.setIndex(null); }
+
 /** 모양과 뼈를 이은 메시. parent(뼈들이 매달린 뿌리)의 자식으로 붙인다. */
 export function bindFigure(geometry: T.BufferGeometry, material: T.Material, joints: readonly Joint[], bones: T.Bone[], parent: T.Object3D): T.SkinnedMesh {
   const mesh = new T.SkinnedMesh(geometry, material);
   mesh.bind(new T.Skeleton(bones, joints.map(j => new T.Matrix4().makeTranslation(-j.x, -j.y, -j.z))), IDENTITY);
   mesh.boundingSphere = REACH.clone();
   mesh.castShadow = mesh.receiveShadow = true;
+  if (geometry.userData.slim) { mesh.onBeforeShadow = slimShadow; mesh.onAfterShadow = fullBody; }
   parent.add(mesh);
   return mesh;
 }

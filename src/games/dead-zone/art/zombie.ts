@@ -40,6 +40,7 @@ interface View {
   material: T.MeshStandardMaterial;
   /** 어두울 때 제 색으로 밝히는 정도(재질의 유니폼). */
   lift: { value: number };
+  sky: { value: number };
   look: ZombieLook;
   /** 그림자를 그리는가(쓰러졌거나 멀면 끈다). */
   shadow: boolean;
@@ -56,7 +57,7 @@ function blobTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d')!;
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(0,0,0,.5)'); grad.addColorStop(0.6, 'rgba(0,0,0,.22)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  grad.addColorStop(0, 'rgba(0,0,0,.81)'); grad.addColorStop(0.6, 'rgba(0,0,0,.355)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
   return new T.CanvasTexture(c);
 }
@@ -66,9 +67,9 @@ function blobTexture() {
  * 더 밝힌다(어두울 때 배경에 묻히지 않게, daynight.zombieLift). 쓰러진 좀비는 밝히지 않으므로 재질마다 따로 둔다.
  */
 function zombieMaterial(look: ZombieLook, blood: readonly T.Vector4[], seed = 0) {
-  const lift = { value: 0 }, material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
-  wornBody(material, { grime: 1, seed, blood, cloth: new T.Color(...look.cloth), skin: new T.Color(...look.skin), lift });
-  return { material, lift };
+  const lift = { value: 0 }, sky = { value: 0 }, material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  wornBody(material, { grime: 1, seed, blood, cloth: new T.Color(...look.cloth), skin: new T.Color(...look.skin), lift, sky });
+  return { material, lift, sky };
 }
 
 /** 쓰러짐 동작의 길이(초). 무릎이 꺾이는 것은 앞 0.3초. */
@@ -91,6 +92,7 @@ export class ZombieLayer {
   /** 맞았을 때 달아오르는 세기. 세게 하면 온몸이 붉은 덩어리로 보여 자세와 종류를 못 읽는다. */
   private readonly hitGlow = 0.16;
   private lift = 0;
+  private sky = 0;
   private shadowRange: number | null;
   /**
    * 감춰 둔 좀비 조각 하나. 좀비가 모두 사라지면 three.js가 좀비 셰이더를 버려 다음 좀비가 나올 때 다시 짓느라 멈칫하므로,
@@ -100,8 +102,12 @@ export class ZombieLayer {
   private readonly keeperRoot = new T.Group();
   /** 그림자 거리를 바꾼다(13단계 품질 단계). 다음 sync에서 좀비마다 다시 정한다. */
   setShadowRange(range: number | null) { this.shadowRange = range; }
-  /** 어두울 때 좀비를 배경보다 밝히는 정도(0이면 그대로). */
-  setLift(value: number) { this.lift = value; }
+  /** 어두울 때 좀비를 배경보다 밝히는 정도(0이면 그대로)와, 흐린 하늘이 위에서 비추는 정도. */
+  setLift(value: number, sky = 0) {
+    this.lift = value; this.sky = sky;
+    // 흐린 날은 해 그림자가 옅은 대신 발밑의 그늘이 짙다.
+    this.blobMat.opacity = Math.min(1, 0.62 + 0.48 * sky);
+  }
 
   constructor(private readonly scene: T.Scene, private readonly surface: (x: number, z: number) => number, options: ZombieLayerOptions = {}) {
     this.blobMat = new T.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false });
@@ -125,7 +131,7 @@ export class ZombieLayer {
     // 우두머리(36단계)의 겉모습은 누구인지로 정해진다.
     if (z.boss) Object.assign(look, { outfit: BOSSES.findIndex(b => b.id === z.boss!.id), scale: 1, lean: 0, tilt: 0 });
     const s = this.shapeOf(z.kind, look);
-    const { material, lift } = zombieMaterial(look, s.blood, (z.id % 97) * 0.37);
+    const { material, lift, sky } = zombieMaterial(look, s.blood, (z.id % 97) * 0.37);
     const root = new T.Group(), rig = new T.Group();
     root.rotation.order = 'YXZ';
     // 개체마다 그림 크기가 조금 다르다(충돌 반지름은 로직이 정하므로 그대로).
@@ -142,7 +148,7 @@ export class ZombieLayer {
     this.scene.add(root);
     return {
       root, rig, blob, body: bones[BONE.body], head: bones[BONE.head], arms: pair(BONE.arm), fore: pair(BONE.fore), legs: pair(BONE.leg), shins: pair(BONE.shin),
-      meshes: [mesh], material, lift, look, shadow: true, swing: 0, y: this.surface(z.x, z.z), rest: Number.NaN,
+      meshes: [mesh], material, lift, sky, look, shadow: true, swing: 0, y: this.surface(z.x, z.z), rest: Number.NaN,
     };
   }
 
@@ -201,7 +207,8 @@ export class ZombieLayer {
     // 번쩍임: 맞으면 잠깐 옅게 달아오른다.
     v.material.emissive.copy(this.hitColor).multiplyScalar(z.flash > 0 ? (z.flash / 0.18) * this.hitGlow : 0);
     // 쓰러지면 밝힘을 거둔다: 시체가 산 좀비처럼 눈에 띄지 않게.
-    v.lift.value = z.state === 'dead' ? this.lift * Math.max(0, 1 - z.t / SETTLE_TIME) : this.lift;
+    const alive = z.state === 'dead' ? Math.max(0, 1 - z.t / SETTLE_TIME) : 1;
+    v.lift.value = this.lift * alive; v.sky.value = this.sky * alive;
 
     if (z.state === 'dead') { this.poseDead(v, z); return; }
     v.blob.visible = true;

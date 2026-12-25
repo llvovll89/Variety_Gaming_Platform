@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { RENDER } from '../config';
 import type { LootStatus } from '../explore';
+import { buildingAt } from '../interiors';
 import type { Lootable, LootKind } from '../loot';
 import type { BuildingTextures } from './buildings';
 import { parkedType, shiny } from './carBody';
@@ -612,10 +613,11 @@ export class LootLayer {
     const W = side ? l.d : l.w, D = side ? l.w : l.d;
     const { closed, open, top } = build(l.kind, W, D, this.tx, !!l.locked, l.paint);
     const y = this.surface(l.x, l.z);
+    const lit = !!buildingAt(l.x, l.z)?.mood.day; // 창빛의 성격을 정한 건물 안의 것은 창가에서 함께 밝아진다
     const place = (g: T.Group) => {
       const root = new T.Group();
       root.position.set(l.x, y, l.z); root.rotation.y = l.face; root.add(g);
-      const merged = mergeStatic(root);
+      const merged = mergeStatic(root, lit ? { tint: true, worn: 'loot' } : undefined);
       merged.matrixAutoUpdate = false;
       this.chunks.at(l.x, l.z, W, D).add(merged);
       return merged;

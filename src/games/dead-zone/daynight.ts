@@ -79,6 +79,8 @@ export interface Light {
   dir: { x: number; y: number; z: number };
   /** 그림자의 짙기(0~1). 해와 달이 자리를 바꾸는 때와 흐린 날에는 옅다. */
   shade: number;
+  /** 해와 달이 구름과 안개에 가리지 않은 정도(맑으면 1). 실내 창빛이 이만큼 든다. */
+  open: number;
   /** 땅에 깔린 물안개(0~1): 새벽과 안개 낀 날. */
   mist: number;
   /** 쉘터 등불의 세기와, 몸 둘레가 보이는 정도(0~1). 저녁부터 켜진다. */
@@ -95,7 +97,7 @@ const RULES: readonly [number, readonly [number, number]][] = [
   [0, [1, 1]], [4.5 * 60, [1, 1]], [6 * 60, [0.35, 0.45]], [7.5 * 60, [0, 0]], [16 * 60, [0, 0]], [18 * 60, [0.4, 0.3]], [19.5 * 60, [0.85, 0.7]], [21 * 60, [1, 1]], [24 * 60, [1, 1]],
 ];
 
-type Tone = Omit<Light, 'dir' | 'shade' | 'mist' | 'lamp' | 'dark'>;
+type Tone = Omit<Light, 'dir' | 'shade' | 'open' | 'mist' | 'lamp' | 'dark'>;
 /** 해가 뜨고 달이 지는 때, 해가 지고 달이 뜨는 때(하루 안의 분). 이때 해 자리의 빛을 거의 끄고 방향을 바꾼다. */
 export const HANDOVER = { dawn: 5 * 60 + 20, dusk: 19 * 60 + 55 } as const;
 const NIGHT: Tone = { sun: 0.94, sunColor: 0xa9c2f2, hemi: 0.95, hemiSky: 0x7489b4, hemiGround: 0x363c4a, fill: 0.2, sky: 0x18212f, fogNear: 14, fogFar: 58 };
@@ -155,12 +157,20 @@ export function mixColor(a: number, b: number, t: number) {
 /**
  * 어두울 때 좀비를 제 색으로 밝히는 정도(0~0.6). 밤에는 바닥과 옷이 비슷하게 어두워 좀비가 묻히므로, 배경은 어두운
  * 채로 두고 좀비만 또렷하게 한다. 43단계에 옷이 바래고 때가 타며 밤에 5%쯤 어두워진 만큼 44단계에 올렸다.
- * murk(비와 안개로 흐린 정도 0~1): 흐린 날은 해가 약해 낮에도 옷이 바닥에 묻히므로 조금 밝힌다. 노을은 빛이 낮게 들어 카메라 쪽
- * 몸이 그늘지므로 한밤보다 조금 더 밝힌다.
+ * murk(비와 안개로 흐린 정도 0~1): 흐린 날은 해가 약해 낮에도 옷이 바닥에 묻히므로 조금 밝힌다(나머지는 overcast가 맡는다). 노을은
+ * 빛이 낮게 들어 카메라 쪽 몸이 그늘지므로 한밤보다 조금 더 밝힌다.
  */
 export function zombieLift(dark: number, murk = 0): number {
   const d = Math.max(0, Math.min(1, dark / 0.6)), low = Math.max(0, 1 - Math.abs(dark - 0.55) / 0.3);
-  return 0.38 * d + 0.12 * low + 0.22 * murk * (1 - d);
+  return 0.38 * d + 0.12 * low + 0.1 * murk * (1 - d);
+}
+
+/**
+ * 흐린 낮에 구름 낀 하늘이 위에서 고루 내리비치는 정도(0~0.8, 44단계 보완). 폭풍우 낮에는 감염자와 젖은 땅의 평균 밝기가 같아 형체를
+ * 놓쳤다. 온몸을 밝히면 스스로 빛나는 것처럼 보이므로, 하늘을 보는 머리와 어깨만 밝히고 발밑의 그늘을 짙게 해 윤곽을 띄운다.
+ */
+export function overcast(dark: number, murk: number): number {
+  return 0.8 * Math.min(1, murk / 0.6) * (1 - Math.max(0, Math.min(1, dark / 0.6)));
 }
 
 /** 그 시각의 빛. clock은 시각(분)이며 하루 안의 분으로 바꿔 쓴다. */
@@ -177,7 +187,7 @@ export function lightAt(clock: number): Light {
     sun: num('sun'), hemi: num('hemi'), fill: num('fill'), fogNear: num('fogNear'), fogFar: num('fogFar'),
     lamp: r0[0] + (r1[0] - r0[0]) * w, dark: r0[1] + (r1[1] - r0[1]) * w,
     sunColor: mixColor(a.sunColor, b.sunColor, s), hemiSky: mixColor(a.hemiSky, b.hemiSky, s), hemiGround: mixColor(a.hemiGround, b.hemiGround, s), sky: mixColor(a.sky, b.sky, s),
-    dir: sunDirection(m), shade: 0.95 * ease(Math.min(1, swap / 30)),
+    dir: sunDirection(m), shade: 0.95 * ease(Math.min(1, swap / 30)), open: 1,
     mist: 0.5 * ease(Math.max(0, 1 - Math.abs(m - 6 * 60) / 85)),
   };
 }

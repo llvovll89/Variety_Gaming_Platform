@@ -6,6 +6,8 @@ import type { BuildingTextures } from './buildings';
 import { furniture } from './furniture';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, mat, mergeStatic, PALETTE } from './kit';
+import { indoorDay } from './surface';
+import { daylightMap } from '../indoorDaylight';
 import { windowLight } from './textures';
 import { buildDecals } from './scatter';
 import { barGrid, barModel, DoorVisual, lockModel, lookOf } from './interior';
@@ -102,6 +104,9 @@ export class InteriorView {
   /** 유리창(반투명, 낮빛이 비쳐 보인다). */
   private readonly pane = new T.MeshStandardMaterial({ color: '#28333a', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.35 });
   private readonly owned: T.Material[] = [];
+  /** 창에서 드는 빛의 지도(indoorDaylight.ts)와 놓인 자리. 창빛의 성격(mood.day)을 정한 건물에만 있다. */
+  private readonly dayMap: T.DataTexture | null = null;
+  private readonly dayRect = new T.Vector4();
   /** 방 사이 이어짐(문·통로). 덮개를 엷게 할 때 쓴다. */
   private readonly links: { a: string; b: string; door?: string }[] = [];
   /** 바깥 출입문 표시: 문 위에 뜬 "출구" 표지(벽·덮개에 가리지 않는다)와 문 앞 바닥의 화살표. */
@@ -113,6 +118,12 @@ export class InteriorView {
   constructor(scene: T.Scene, def: BuildingDef, tx: BuildingTextures) {
     this.def = def;
     this.root.position.set(def.ox, 0, def.oz);
+    if (def.mood.day) {
+      const day = daylightMap(def);
+      this.dayMap = new T.DataTexture(day.data, day.cols, day.rows, T.RGFormat);
+      this.dayMap.minFilter = this.dayMap.magFilter = T.LinearFilter; this.dayMap.needsUpdate = true;
+      this.dayRect.set(def.ox + day.x0, def.oz + day.z0, 1 / (day.cols * day.cell), 1 / (day.rows * day.cell));
+    }
     this.root.visible = false;
     scene.add(this.root);
     this.sky = new T.MeshStandardMaterial({ color: '#000000', emissive: def.mood.window, emissiveIntensity: 0.6, roughness: 1, side: T.FrontSide });
@@ -445,11 +456,11 @@ export class InteriorView {
     }
     const g = new T.Group();
     this.root.add(g);
-    buildDecals(g, list, () => 0);
+    buildDecals(g, list, () => 0, true);
     g.traverse(o => { if (o instanceof T.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.owned.push(m); });
   }
 
-  setVisible(v: boolean) { this.root.visible = v; }
+  setVisible(v: boolean) { this.root.visible = v; if (v) { indoorDay.map.value = this.dayMap; indoorDay.rect.value.copy(this.dayRect); } }
 
   /** 문 상태를 맞춘다. */
   setDoor(id: string, state: DoorState) { this.doors.get(id)?.set(state); }
@@ -503,7 +514,7 @@ export class InteriorView {
     }
     // 밤에는 창으로 푸른 달빛이 옅게 든다.
     this.sky.emissiveIntensity = 0.14 + day * 0.95;
-    this.pool.opacity = 0.09 + day * 0.33;
+    this.pool.opacity = this.dayMap ? 0.12 + day * 0.22 : 0.09 + day * 0.33;
     this.glow.set(this.def.mood.window).lerp(MOON, 1 - day);
     this.sky.emissive.copy(this.glow); this.pool.color.copy(this.glow);
   }
@@ -517,6 +528,8 @@ export class InteriorView {
     this.root.parent?.remove(this.root);
     this.root.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
     for (const m of this.owned) { const map = (m as T.MeshStandardMaterial).map; map?.dispose(); m.dispose(); }
+    if (indoorDay.map.value === this.dayMap) indoorDay.map.value = null;
+    this.dayMap?.dispose();
     this.exitSign = null; this.exitArrows = null;
   }
 }

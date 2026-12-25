@@ -121,6 +121,9 @@ export class LightRig {
     return true;
   }
 
+  /** 원뿔 빛의 그림자(장면이 화면 밖의 것을 빼도록 걸어 둔다, shadowCull.ts). */
+  get spotShadows(): T.LightShadow[] { return this.spots.map(l => l.shadow); }
+
   /** 가로등 구성을 쓰는가. 켜면 그 구성의 셰이더를 지어야 하므로 true(부르는 쪽이 chill한다). */
   setStreet(on: boolean): boolean {
     this.street = on;

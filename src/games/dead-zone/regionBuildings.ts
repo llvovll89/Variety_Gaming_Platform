@@ -109,7 +109,8 @@ export const REGION_DEFS: BuildingDef[] = [
   {
     id: 'market', name: '대형 마트', ...origin(7), w: 22, d: 16,
     door: { x: -111, z: -21.98, stand: { x: -111, z: -20.95 } }, entry: { x: -3, z: 7.15 },
-    mood: { lamp: '#e9f0ff', window: '#d0d6d4', dark: 0.5 }, echo: 1.35, leak: 0.8,
+    // 앞쪽 큰 유리로만 빛이 든다: 계산대는 환하고, 진열대 사이로 갈수록 어두워진다.
+    mood: { lamp: '#e9f0ff', window: '#d0d6d4', dark: 0.5, day: { deep: 0.42, beam: 0.72, moon: 1.4, sun: '#e2e8e0' } }, echo: 1.35, leak: 0.8,
     rooms: [
       { id: 'checkout', name: '계산대', rects: [[-11, 4.6, 5, 8]], floor: 'vinyl', paint: '#c8c4b6', zone: true },
       { id: 'floor', name: '식품 매장', rects: [[-11, -4, 5, 8]], floor: 'vinyl', paint: '#c8c4b6', lamps: [{ x: -6.5, z: 0, kind: 'tube' }, { x: 0.5, z: 0, kind: 'tube', broken: true }, { x: -3, z: 5.5, kind: 'tube' }] },
@@ -231,7 +232,8 @@ export const REGION_DEFS: BuildingDef[] = [
   {
     id: 'hospital', name: '병원', ...origin(9), w: 22, d: 14,
     door: { x: -41, z: -96.98, stand: { x: -41, z: -95.95 } }, entry: { x: -7, z: 6.15 },
-    mood: { lamp: '#e4f4ee', window: '#cad6d4', dark: 0.58 }, echo: 1.2, leak: 0.65,
+    // 창이 많고 벽이 희어 빛이 고루 번진다: 서늘하고 창백한 낮.
+    mood: { lamp: '#e4f4ee', window: '#cad6d4', dark: 0.58, day: { deep: 0.72, beam: 0.6, moon: 1.1, sun: '#d3e8ea' } }, echo: 1.2, leak: 0.65,
     rooms: [
       { id: 'lobby', name: '접수실', rects: [[-11, 2, -3, 7]], floor: 'tile', paint: '#c3c9c2', lamps: [{ x: -7, z: 4.5, kind: 'tube' }] },
       { id: 'er', name: '응급실', rects: [[-3, 2, 11, 7]], floor: 'vinyl', paint: '#bccac6', lamps: [{ x: 1, z: 4.5, kind: 'tube', broken: true }, { x: 7, z: 4.5, kind: 'tube' }] },

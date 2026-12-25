@@ -36,6 +36,13 @@ export interface Wetness { wet: { value: number }; sky: { value: T.Color } }
 /** 모든 바깥 재질이 이 값 하나를 함께 본다. 장면이 매 프레임 넣는다. */
 export const wetness: Wetness = { wet: { value: 0 }, sky: { value: new T.Color() } };
 
+/**
+ * 지금 들어가 있는 건물의 바깥빛 지도(44단계 보완, indoorDaylight.ts)와 그 세기. 실내 재질이 모두 함께 본다. 등을 더하지 않고 화소마다
+ * 질감 한 번만 읽는다. rect: 지도의 왼쪽 위(세상 x, z)와 1/폭, 1/깊이. shade: 번진 빛이 없는 곳과 가득한 곳의 하늘빛 배율.
+ * sun: 창에서 곧게 든 빛의 색과 세기.
+ */
+export const indoorDay = { map: { value: null as T.Texture | null }, rect: { value: new T.Vector4(0, 0, 1, 1) }, shade: { value: new T.Vector2(1, 1) }, sun: { value: new T.Color(0, 0, 0) } };
+
 /** 여러 겹을 포갠 잡음을 0~1로 넓게 편다. */
 function layered(cells: number, seed: number, octaves: number) {
   const layers = Array.from({ length: octaves }, (_, k) => tiled(cells << k, seed + k * 977));
@@ -126,13 +133,22 @@ const MUD = 'vec3( 0.108, 0.083, 0.054 )', DUST = 'vec3( 0.255, 0.226, 0.158 )',
 /**
  * 버려진 지 오래된 겉면. 정적 물체를 합친 재질에만 쓴다(움직이는 것에 쓰면 때가 제자리에 남고 물체만 움직인다).
  * 금속(metalness)은 녹이 슬고, 그 밖의 것은 칠이 벗겨진다. 아주 매끈한 것(거칠기 0.19 미만)은 유리로 본다.
+ * keep은 실내에서 창에서 멀어도 남기는 하늘빛이다(뒤질 곳은 어두운 구석에서도 알아보게 높게 준다).
  * indoor면 비바람 대신 사람이 남긴 때다: 바닥의 먼지와 얼룩, 걸레받이 둘레의 때. 이끼와 흙탕은 없다.
  */
-export function weathered(material: T.MeshStandardMaterial, indoor = false): T.MeshStandardMaterial {
+export function weathered(material: T.MeshStandardMaterial, indoor = false, keep = 0): T.MeshStandardMaterial {
   material.onBeforeCompile = s => {
     common(s);
-    s.uniforms.surfIndoor = { value: indoor ? 1 : 0 };
-    s.fragmentShader = after(s.fragmentShader, 'common', 'uniform float surfIndoor;');
+    s.uniforms.surfIndoor = { value: indoor ? 1 : 0 }; s.uniforms.dayKeep = { value: keep };
+    Object.assign(s.uniforms, { dayMap: indoorDay.map, dayRect: indoorDay.rect, dayShade: indoorDay.shade, daySun: indoorDay.sun });
+    s.fragmentShader = after(s.fragmentShader, 'common', 'uniform float surfIndoor; uniform sampler2D dayMap; uniform vec4 dayRect; uniform vec2 dayShade; uniform vec3 daySun; uniform float dayKeep;');
+    // 실내: 창에서 먼 곳은 하늘빛을 줄이고, 창이 보이는 곳에는 그만큼 빛을 더한다. 벽은 제 방 쪽 칸을 읽는다(옆방 빛이 새지 않게).
+    s.fragmentShader = after(s.fragmentShader, 'aomap_fragment', `
+      if ( surfIndoor > 0.5 ) {
+        vec2 dAt = texture2D( dayMap, ( vSurf.xz + sN.xz * 0.3 - dayRect.xy ) * dayRect.zw ).rg;
+        reflectedLight.indirectDiffuse *= max( dayKeep, mix( dayShade.x, dayShade.y, max( dAt.r, dAt.g * 0.6 ) ) );
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * daySun * dAt.r * ( 0.55 + 0.45 * sTop );
+      }`);
     s.fragmentShader = after(s.fragmentShader, 'color_fragment', `
       vec3 sN = normalize( cross( dFdx( vSurf ), dFdy( vSurf ) ) );
       float sTop = smoothstep( 0.35, 0.8, sN.y ), sSide = 1.0 - sTop;

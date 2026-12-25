@@ -13,7 +13,7 @@ import type { Roof } from './regionWorld';
 import { Chunks } from './art/chunks';
 import { sizeOf } from './elementSize';
 import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generator, picnic, pump, regionBuilding, REGION_BUILDING_KINDS, roofMesh, signpost, tank, tent, truck } from './art/regionArt';
-import { zombieLift, type Light } from './daynight';
+import { overcast, zombieLift, type Light } from './daynight';
 import { eyeGlow, murk } from './flashlight';
 import { TorchLight } from './art/torch';
 import { LightRig, pickSet, viewRadius } from './art/lights';
@@ -26,9 +26,10 @@ type InteriorArt = typeof import('./art/interiorView');
 import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
 import type { Indoors } from './indoor';
 import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
+import { trimShadow } from './art/shadowCull';
 import { castShadows, clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { buildContact } from './art/contact';
-import { clearSurface, leafWindow, surfaceDetail, weathered, wetness } from './art/surface';
+import { clearSurface, indoorDay, leafWindow, surfaceDetail, weathered, wetness } from './art/surface';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
 import { GroundLayer, type Lying } from './art/items';
@@ -266,6 +267,10 @@ export class DeadZoneScene {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.sun, this.sun.target);
+    // 그림자를 몇 프레임에 한 번만 그리는 품질에서는 그사이 화면이 움직인 만큼(ShadowPace의 1.5m) 더 넉넉히 남긴다.
+    const pad = () => (this.profile.shadowEvery > 1 ? 3 : 0.5);
+    trimShadow(this.sun.shadow, this.view3d, this.sunDir, pad);
+    for (const s of this.rig.spotShadows) trimShadow(s, this.view3d, null, pad);
 
     this.surface = surfaceAt(world.strips);
     this.addLamps(world);
@@ -574,7 +579,7 @@ export class DeadZoneScene {
   setDaylight(l: Light) {
     this.daylight = l;
     // 건물 안은 손전등으로 살피는 곳이라 좀비를 따로 밝히지 않는다.
-    this.zombies.setLift(this.inside ? 0 : zombieLift(l.dark, this.haze));
+    this.zombies.setLift(this.inside ? 0 : zombieLift(l.dark, this.haze), this.inside ? 0 : overcast(l.dark, this.haze));
     if (this.inside) { this.indoorLight(l, this.inside); return; }
     // 번개는 하늘빛과 함께 해 자리의 빛도 밝혀, 번쩍이는 순간 그림자가 선다.
     this.sun.intensity = l.sun + this.bolt * 2.2; this.sun.color.setHex(l.sunColor);
@@ -604,12 +609,18 @@ export class DeadZoneScene {
    * 몸 둘레의 약한 빛은 낮에도 둔다(어두운 건물일수록 약하다: 손전등이 필요하다). 밤이면 더 어둡다.
    */
   private indoorLight(l: Light, def: BuildingDef) {
-    const day = 1 - l.dark, dim = 1 - def.mood.dark * 0.55;
+    const day = 1 - l.dark, dim = 1 - def.mood.dark * 0.55, own = def.mood.day;
     this.sunDir.set(...INDOOR_SUN);
     this.sun.shadow.intensity = 0.95; this.sun.shadow.radius = 1.5;
-    this.sun.intensity = (0.1 + 0.9 * day) * dim; this.sun.color.set(def.mood.window).lerp(this.tint.setHex(l.sunColor), 0.45);
+    this.sun.intensity = (0.1 + (own ? 0.5 : 0.9) * day) * dim; this.sun.color.set(def.mood.window).lerp(this.tint.setHex(l.sunColor), 0.45);
     this.hemi.intensity = (0.27 + 0.8 * day) * dim * (1 - 0.35 * murk(def.mood.dark)); this.hemi.color.set(def.mood.window).lerp(this.tint.setHex(0x7f97c8), 0.75 * l.dark); this.hemi.groundColor.setHex(0x1d1e1b);
     this.fill.intensity = 0.08;
+    // 창에서 드는 빛(44단계 보완, indoorDaylight.ts): 낮에는 햇빛, 밤에는 푸른 달빛. 세기와 안쪽의 어둡기는 건물마다 다르고,
+    // 비와 안개에는 바깥의 해와 달만큼 약해진다. 성격을 정하지 않은 건물(쉘터 등)은 예전 빛 그대로다.
+    if (own) {
+      indoorDay.shade.value.set(own.deep + (0.34 - own.deep) * l.dark, 1.25 - 0.6 * l.dark);
+      indoorDay.sun.value.set(own.sun ?? def.mood.window).lerp(this.tint.setHex(l.sunColor), 0.35).multiplyScalar(own.beam * day * l.open).add(this.tint.setHex(0x5d82d6).multiplyScalar(0.17 * own.moon * l.dark * l.open));
+    } else { indoorDay.shade.value.set(1, 1); indoorDay.sun.value.setHex(0x000000); }
     (this.scene.background as T.Color).setHex(0x060708);
     const fog = this.scene.fog as T.Fog;
     fog.color.setHex(0x060708); fog.near = 60; fog.far = 200;
@@ -709,7 +720,7 @@ export class DeadZoneScene {
       light.position.set(l.x, 2.3, l.z);
       const flicker = l.broken ? (Math.sin(this.time * 23 + i * 7) > 0.35 && Math.sin(this.time * 3.1 + i) > -0.6 ? 0.85 : 0.08) : 1;
       if (l.kind === 'emergency') { light.color.setHex(0xff4a32); light.intensity = 3.2 * flicker; light.distance = 6; }
-      else { light.color.set(v.def.mood.lamp); light.intensity = (l.kind === 'tube' ? 5.5 : 4.6) * (0.4 + dark * 0.75) * flicker; light.distance = 8; }
+      else { light.color.set(v.def.mood.lamp); light.intensity = (l.kind === 'tube' ? 5.5 : 4.6) * (v.def.mood.day ? 0.2 + dark * 0.56 : 0.4 + dark * 0.75) * flicker; light.distance = 8; }
       // 쉘터 안(44단계): 발전기가 멎었으면 천장등 대신 등잔불만 있다. 어둡고 붉고 조금씩 흔들린다.
       if (v.def.home && !this.powered) { light.color.setHex(0xff9a4a); light.intensity *= 0.62 + 0.05 * Math.sin(this.time * 5.3 + i * 2) + 0.03 * Math.sin(this.time * 11.7 + i); }
     });

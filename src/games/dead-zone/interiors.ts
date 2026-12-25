@@ -26,7 +26,8 @@ const TOWN_DEFS: BuildingDef[] = [
   {
     id: 'house', name: '단층 주택', ...origin(0), w: 10, d: 8,
     door: { x: 18, z: 24.02, stand: { x: 18, z: 25.05 } }, entry: { x: 0, z: 3.15 },
-    mood: { lamp: '#ffcf8a', window: '#dfe6d8', dark: 0.55 }, echo: 1, leak: 0.55,
+    // 작은 창 몇 개로만 볕이 든다: 창가만 환하고 방 안쪽은 어둑하다. 밤에는 누런 전등만 남는다.
+    mood: { lamp: '#ffcf8a', window: '#dfe6d8', dark: 0.55, day: { deep: 0.5, beam: 0.95, moon: 1.4, sun: '#f6ecd2' } }, echo: 1, leak: 0.55,
     art: { exterior: { y: 0.45, w: 1.0, h: 2.1, color: '#5a3a2c', inset: HOUSE_DOOR_INSET }, papers: 7, debris: 4, litter: ['can', 'debris'] },
     rooms: [
       { id: 'entry', name: '현관', rects: [[-1.2, 2.7, 1.2, 4]], floor: 'tile', paint: '#a8a08c', zone: true },

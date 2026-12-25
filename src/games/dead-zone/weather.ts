@@ -53,13 +53,13 @@ export function weatherSenses(w: Weather): { sight: number; hearing: number } {
  */
 export function weatherLight(l: Light, w: Weather): Light {
   if (!w.rain && !w.fog) return l;
-  const day = 1 - l.dark, wet = w.rain, haze = w.fog;
+  const day = 1 - l.dark, wet = w.rain, haze = w.fog, open = (1 - 0.66 * wet) * (1 - 0.55 * haze);
   const grey = mixColor(0x141a22, 0x68747d, day), mist = mixColor(0x36424f, 0xb3bcbc, day);
   // 밤에는 이미 가까이 와 있으니 비로 더 당기지 않는다.
   const near = l.fogNear * (1 - 0.25 * wet * day), far = l.fogFar * (1 - 0.26 * wet * day);
   return {
     ...l,
-    sun: l.sun * (1 - 0.66 * wet) * (1 - 0.55 * haze), sunColor: mixColor(l.sunColor, 0xc6d4e4, Math.max(wet, haze) * 0.8 * day),
+    open: l.open * open, sun: l.sun * open, sunColor: mixColor(l.sunColor, 0xc6d4e4, Math.max(wet, haze) * 0.8 * day),
     hemi: l.hemi * (1 + 0.26 * wet * day) * (1 + 0.15 * haze), hemiSky: mixColor(l.hemiSky, mixColor(l.hemiSky, 0xa9bccf, 0.8), wet * day), hemiGround: mixColor(l.hemiGround, 0x3e444a, wet * 0.6 * day),
     sky: mixColor(mixColor(l.sky, grey, wet * 0.85), mist, haze * 0.95),
     shade: l.shade * (1 - 0.55 * wet) * (1 - 0.6 * haze), mist: Math.max(l.mist * (1 - wet), haze, wet * 0.16),

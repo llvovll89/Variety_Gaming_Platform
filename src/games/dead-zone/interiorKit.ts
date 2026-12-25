@@ -127,7 +127,12 @@ export interface BuildingDef {
    * 분위기: 등 색, 창으로 드는 빛의 색, 실내 기본 어둠(0~1, 클수록 어둡다). echo: 실내에서 소리가 퍼지는 배율
    * (창고는 울린다), leak: 실내 소리가 문밖으로 새는 배율(깨진 유리가 많을수록 크다).
    */
-  mood: { lamp: string; window: string; dark: number };
+  mood: { lamp: string; window: string; dark: number;
+    /**
+     * 바깥빛의 성격(44단계 보완, indoorDaylight.ts의 지도에 곱한다). 없으면 예전 빛 그대로다. deep: 창에서 먼 곳에 남는 밝기(작을수록 안쪽이
+     * 어둡다), beam: 창가에 드는 빛의 세기, moon: 밤에 창으로 드는 달빛의 세기, sun: 낮에 드는 빛의 색(없으면 window).
+     */
+    day?: { deep: number; beam: number; moon: number; sun?: string } };
   echo: number;
   leak: number;
   rooms: RoomDef[];
