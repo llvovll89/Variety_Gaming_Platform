@@ -78,3 +78,16 @@ test('휴대폰 조작 버튼은 누르는 순간 듣고, 자리는 touch.css에
   assert.ok(!/onClick=/.test(pad.slice(0, pad.indexOf('\n}\n'))), '조작 버튼에 onClick만 두면 두 손가락일 때 듣지 않는다');
   for (const f of ['dead-zone.css', 'battle.css']) assert.ok(!/\.dz-(stick|pad|acts)[^{]*\{[^}]*(left|right|bottom):/.test(read(f)), f);
 });
+
+test('누르는 순간 창을 연 단추: 뗄 때 창 위에 떨어지는 click 하나만 버린다', () => {
+  const s = stage(), other = {};
+  let stopped = 0;
+  const click = target => s.fire('click', { isTrusted: true, target, preventDefault() {}, stopPropagation() { stopped++; } });
+  const press = o => { s.fire('pointerdown', s.ev(1, 0, 0, { target: s.button, ...o })); s.fire('pointerup', s.ev(1)); };
+  press({ defaultPrevented: true }); click(other); click(other);
+  assert.equal(stopped, 1, '다음 click은 받는다');
+  press({ defaultPrevented: true }); click(s.button);
+  assert.equal(stopped, 1, '그 단추의 click은 단추가 알아서 버린다');
+  press({}); click(other);
+  assert.equal(stopped, 1, 'click으로 듣는 단추는 그대로 둔다');
+});

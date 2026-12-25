@@ -4,7 +4,7 @@ import { GameDialog } from '../../shared/kit/GameDialog';
 import type { CarMod, ModOption } from './carMods';
 import { SIPHON, VEHICLE } from './config';
 import type { Bag } from './explore';
-import { ITEMS } from './items';
+import { ITEMS, type ItemId } from './items';
 import { TransferPanel } from './panels';
 import { BATTERY_ICON, type VehicleTab } from './vehicleUi';
 import { BATTERY_LABEL, batteryState, conditionOf, drainable, durPct, pourPlan, specOf, type Pump, type RepairKind, type RepairOption, type Vehicle } from './vehicles';
@@ -35,10 +35,13 @@ const durTone = (v: Vehicle) => { const p = durPct(v); return p < 20 ? 'danger' 
  * - 개조(19단계): 넷 가운데 단 것과 달 수 있는 것, 드는 재료와 효과.
  * - 주유: 연료통 붓기(몇 통, 넘치면 흘린다), 주유기 옆이면 주유기로 넣기·빈 통 채우기, 호스가 있으면 차에서 빼기.
  */
-export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods, garage, pump, onMove, onRepair, onMod, onDrain, onPour, onPump, onFill, onClose }: {
+export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods, garage, pump, keep, onMove, onUnload, onTidy, onRepair, onMod, onDrain, onPour, onPump, onFill, onClose }: {
   v: Vehicle; place: string; bag: Bag; tab: VehicleTab; onTab: (t: VehicleTab) => void;
   repairs: RepairOption[]; mods: ModOption[]; garage: boolean; pump: Pump | null;
+  /** 트렁크에 짐 풀기로 넣지 않을 것(41단계). */
+  keep: ReadonlySet<ItemId>;
   onMove: (from: 'bag' | 'store', slot: number, n: number) => string;
+  onUnload: () => string; onTidy: () => string;
   onRepair: (kind: RepairKind) => string | null;
   onMod: (mod: CarMod) => string | null;
   onDrain: (cans: number) => string | null;
@@ -81,7 +84,7 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods
           </button>
         ))}
       </div>
-      {tab === 'trunk' && <TransferPanel bag={bag} store={v.trunk} storeLabel="트렁크" onMove={onMove} extra={close} />}
+      {tab === 'trunk' && <TransferPanel bag={bag} store={v.trunk} storeLabel="트렁크" keep={keep} onMove={onMove} onUnload={onUnload} onTidy={onTidy} extra={close} />}
       {tab === 'status' && (
         <>
           <ul className="dz-car-repairs">

@@ -61,7 +61,8 @@ import { facilityAction, facilityText, isFacility, type FacilityAction } from '.
 import { Guards, type GuardEvent } from './guard';
 import { applyMod, CAR_MOD_INFO, modOptions, type CarMod } from './carMods';
 import { fillOne, siphonBlock, Wrecks, type Wreck } from './siphon';
-import { BUILD_MATERIALS, costText, footprint, GUARD_ORDER, KIT_ORDER, kitOf, lackText, missingItems, repairPlan, Shelter, SHELTER_AREA, SHELTER_STAGES, snap, STRUCTURE_ORDER, STRUCTURES, transfer, YARD_ORDER, type PlaceCheck, type Structure, type StructureKind } from './shelter';
+import { tidied, unload } from './stash';
+import { BUILD_GROUPS, BUILD_MATERIALS, costText, footprint, GUARD_ORDER, KIT_ORDER, kitOf, lackText, missingItems, repairPlan, Shelter, SHELTER_AREA, SHELTER_STAGES, snap, STRUCTURE_ORDER, STRUCTURES, transfer, YARD_ORDER, type PlaceCheck, type Structure, type StructureKind } from './shelter';
 import { craft, craftCheck, recipeOf, repairWeapon, weaponAt, weaponRepair, type RecipeId, type WeaponRef } from './crafting';
 import { EngineLoop, HEAR_FAR, HEAR_NEAR, sound, type DeadZoneSound } from './sound';
 import { Ambience } from './ambience';
@@ -3917,6 +3918,39 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     markDirty();
     return `${name} ${moved}개를 ${from === 'bag' ? '트렁크에 넣었다' : '가방에 넣었다'}${moved < n ? ` · 자리가 모자라 ${n - moved}개는 그대로` : ''}`;
   };
+  /** 짐 풀기(41단계)로 넣지 않을 것: 퀵슬롯에 올린 것과, 들었거나 퀵슬롯에 올린 총의 탄. */
+  const keepItems = (): ReadonlySet<ItemId> => {
+    const { quick, eq } = run.current, keep = new Set<ItemId>(quick.flatMap(q => (q ? [q] : [])));
+    for (const id of [eq.weapon, ...quick]) { const gun = id && itemInfo(id).equip?.gun; if (gun) keep.add(GUNS[gun].ammo); }
+    return keep;
+  };
+  /** 짐 풀기와 정리의 결과 글. 창고와 트렁크가 함께 쓴다. */
+  const unloadInto = (store: Bag, where: string): string => {
+    const { exp } = run.current, { moved, left } = unload(exp.bag, store, keepItems());
+    if (!moved) return left ? `${where}에 자리가 없다` : '넣을 것이 없다';
+    setBag([...exp.bag]);
+    sound.play('pickup');
+    markDirty();
+    return `${moved}개를 ${where}에 넣었다${left ? ` · 자리가 모자라 ${left}개는 그대로` : ''}`;
+  };
+  const tidyUp = (store: Bag): string => {
+    tidied(store).forEach((s, i) => { store[i] = s; });
+    markDirty();
+    return '같은 것끼리 모아 정리했다';
+  };
+  /** 열린 창고에 한 일을 화면에 올린다. */
+  const withStorage = (work: (items: Bag) => string): string => {
+    const s = storage ? run.current.shelter.get(storage.id) : undefined;
+    if (!s?.items || s.hp <= 0) return '창고가 부서졌다';
+    const said = work(s.items);
+    setStorage({ id: s.id, items: [...s.items] });
+    return said;
+  };
+  const withTrunk = (v: Vehicle, work: (items: Bag) => string): string => {
+    const said = work(v.trunk);
+    setCarPanel(c => c && { ...c, rev: c.rev + 1 });
+    return said;
+  };
   const closeCarPanel = () => { setPanel(null); setCarPanel(null); };
 
   const materials = BUILD_MATERIALS.map(item => ({ item, n: countItem(bag, item) }));
@@ -4194,7 +4228,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             {!coarse && !sleeping && status}
           </div>
 
-          {building && !ended && <BuildBar ui={buildUi} bag={bag} materials={materials} stage={run.current.shelter.stage()} count={run.current.shelter.structures.length} cap={run.current.shelter.cap()} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
+          {building && !ended && <BuildBar ui={buildUi} bag={bag} stores={run.current.shelter.stores()} materials={materials} stage={run.current.shelter.stage()} count={run.current.shelter.structures.length} cap={run.current.shelter.cap()} coarse={coarse} onPick={pickBuild} onRotate={rotateBuild} onClose={() => toggleBuild(false)} />}
 
           {!coarse && toastCard}
           {coarse && !ended && !sleeping && drivingUi && (
@@ -4241,7 +4275,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           )}
           {panel === 'storage' && storage && (() => {
             const s = run.current.shelter.get(storage.id);
-            return s ? <StorageDialog name={STRUCTURES[s.kind].name} bag={bag} store={storage.items} hp={s.hp} maxHp={STRUCTURES[s.kind].maxHp} onMove={moveStorage} onClose={() => { setPanel(null); setStorage(null); }} /> : null;
+            return s ? <StorageDialog name={STRUCTURES[s.kind].name} bag={bag} store={storage.items} hp={s.hp} maxHp={STRUCTURES[s.kind].maxHp} keep={keepItems()} onMove={moveStorage}
+              onUnload={() => withStorage(items => unloadInto(items, '창고'))} onTidy={() => withStorage(tidyUp)} onClose={() => { setPanel(null); setStorage(null); }} /> : null;
           })()}
           {panel === 'craft' && bench && (() => {
             const r = run.current, s = r.shelter.get(bench);
@@ -4261,7 +4296,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             return (
               <Suspense fallback={null}>
               <VehicleDialog v={v} place={carPlace(v)} bag={bag} tab={carPanel.tab} onTab={tab => setCarPanel(c => c && { ...c, tab })} repairs={repairOptions(v, r.exp.bag, wrench, garage)} mods={modOptions(v, r.exp.bag, wrench || garage)} garage={garage} pump={pump}
-                onMove={(from, slot, n) => moveTrunk(v, from, slot, n)}
+                keep={keepItems()} onMove={(from, slot, n) => moveTrunk(v, from, slot, n)} onUnload={() => withTrunk(v, items => unloadInto(items, '트렁크'))} onTidy={() => withTrunk(v, tidyUp)}
                 onRepair={kind => {
                   const o = repairOptions(v, run.current.exp.bag, hasWrench(run.current.exp.bag, run.current.eq.weapon), garage).find(x => x.kind === kind);
                   if (!o?.ok) return o?.reason ?? '';
@@ -4504,10 +4539,10 @@ function SaveChip({ status }: { status: SaveStatus }) {
 
 /**
  * 건설 창(6단계): 위에 가방의 재료 수와 지금 고른 것의 판정(못 놓는 까닭), 아래에 구조물 여섯, 시설 셋(18단계)과 차고, 전기로 지키는 둘(40단계), 작업대에서 만든 것(가진 것만), 철거.
- * 구조물마다 드는 재료를 보이고, 모자란 재료는 붉게 적는다. PC는 숫자 키, 휴대폰은 눌러서 고른다.
+ * 구조물마다 드는 재료를 보이고, 모자란 재료는 붉게 적는다. PC는 숫자 키, 휴대폰은 갈래(벽·방어·시설)를 고르고 눌러서 고른다.
  */
-function BuildBar({ ui, bag, materials, stage, count, cap, coarse, onPick, onRotate, onClose }: {
-  ui: BuildUi; bag: Bag; materials: Stack[]; stage: number; count: number; cap: number; coarse: boolean; onPick: (k: BuildPick) => void; onRotate: () => void; onClose: () => void;
+function BuildBar({ ui, bag, stores, materials, stage, count, cap, coarse, onPick, onRotate, onClose }: {
+  ui: BuildUi; bag: Bag; /** 쉘터 창고들: 모자란 재료가 여기 있으면 알린다(41단계). */ stores: readonly Bag[]; materials: Stack[]; stage: number; count: number; cap: number; coarse: boolean; onPick: (k: BuildPick) => void; onRotate: () => void; onClose: () => void;
 }) {
   const have = (item: Stack['item']) => countItem(bag, item);
   const kits = KIT_ORDER.filter(k => have(kitOf(k)!) > 0 || ui.kind === k);
@@ -4516,6 +4551,11 @@ function BuildBar({ ui, bag, materials, stage, count, cap, coarse, onPick, onRot
   // 늘 보이는 재료 셋에 없는 것(천·경첩)은 그것이 드는 시설을 골랐을 때만 덧붙인다.
   const extra = picked && !kitOf(ui.kind as StructureKind) ? picked.cost.filter(c => !BUILD_MATERIALS.includes(c.item)).map(c => ({ item: c.item, n: have(c.item) })) : [];
   const next = SHELTER_STAGES[stage + 1];
+  const [group, setGroup] = useState(() => BUILD_GROUPS.find(g => g.kinds.includes(ui.kind as StructureKind))?.id ?? 'wall');
+  const all: BuildPick[] = [...STRUCTURE_ORDER, ...YARD_ORDER, ...GUARD_ORDER, ...kits, 'demolish'];
+  const shown = coarse ? all.filter(k => BUILD_GROUPS.find(g => g.id === group)!.kinds.includes(k as StructureKind)) : all;
+  // 재료가 모자라 못 짓는데 창고에는 있으면 가지러 가라고 알린다.
+  const away = ui.ok || !picked ? [] : missingItems(bag, picked.cost).map(c => ({ item: c.item, n: stores.reduce((n, b) => n + countItem(b, c.item), 0) })).filter(c => c.n > 0);
   return (
     <section className="dz-buildbar" aria-label="건설">
       <header>
@@ -4527,7 +4567,7 @@ function BuildBar({ ui, bag, materials, stage, count, cap, coarse, onPick, onRot
         </p>
         <p className="dz-build-state" data-ok={ui.ok || undefined} role="status" aria-live="polite">
           {ui.ok ? <CheckIcon size={14} weight="bold" aria-hidden="true" /> : <WarningCircleIcon size={14} weight="bold" aria-hidden="true" />}
-          {ui.kind === 'demolish' ? ui.reason : ui.ok ? `${picked!.name} · 놓을 수 있다` : ui.reason || '놓을 자리를 고르자'}
+          {ui.kind === 'demolish' ? ui.reason : ui.ok ? `${picked!.name} · 놓을 수 있다` : ui.reason || '놓을 자리를 고르자'}{away.length > 0 && ` · 창고에 ${costText(away)}`}
         </p>
         {!coarse && (
           <p className="dz-build-keys">
@@ -4537,13 +4577,20 @@ function BuildBar({ ui, bag, materials, stage, count, cap, coarse, onPick, onRot
           </p>
         )}
       </header>
+      {/* 철거하다 갈래를 누르면 다시 짓기로 돌아간다: 놓는 줄 알고 누른 단추가 철거하지 않게. */}
+      {coarse && (
+        <div className="dz-build-groups" role="group" aria-label="갈래">
+          {BUILD_GROUPS.map(g => <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => { setGroup(g.id); if (ui.kind === 'demolish') onPick(g.kinds[0]); }}>{g.label}</button>)}
+          <button type="button" data-k="demolish" aria-pressed={ui.kind === 'demolish'} onClick={() => onPick('demolish')}><TrashIcon size={16} weight="bold" aria-hidden="true" />철거</button>
+        </div>
+      )}
       <ul>
-        {[...STRUCTURE_ORDER, ...YARD_ORDER, ...GUARD_ORDER, ...kits, 'demolish' as const].map(k => {
+        {shown.map(k => {
           const Icon = BUILD_ICON[k], info = k === 'demolish' ? null : STRUCTURES[k], kit = info && k !== 'demolish' ? kitOf(k) : null;
           const short = info ? info.cost.some(c => have(c.item) < c.n) : false;
           return (
             <li key={k}>
-              <button type="button" aria-pressed={ui.kind === k} data-short={short || undefined} onClick={() => onPick(k)}
+              <button type="button" aria-pressed={ui.kind === k} data-k={k === 'demolish' ? k : undefined} data-short={short || undefined} onClick={() => onPick(k)}
                 aria-label={info ? `${info.name}, ${kit ? `${have(kit)}개 가지고 있다` : costText(info.cost)}, 내구도 ${info.maxHp}${short ? ', 재료 모자람' : ''}` : '철거'}>
                 {!coarse && <kbd>{keyOf(k)}</kbd>}
                 <Icon size={coarse ? 22 : 24} weight="duotone" aria-hidden="true" />

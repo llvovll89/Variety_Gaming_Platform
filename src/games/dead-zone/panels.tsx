@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, CheckIcon, MapPinIcon, WarehouseIcon } from '@phosphor-icons/react';
+import { ArrowFatLinesDownIcon, ArrowFatLinesUpIcon, BedIcon, BroomIcon, CheckIcon, MapPinIcon, StackIcon, WarehouseIcon } from '@phosphor-icons/react';
 import { ItemIcon } from './itemIcon';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { causeText } from './throwables';
@@ -8,6 +8,7 @@ import { fitted, GUNS } from './guns';
 import { capOf, durabilityOf, maxDurability, partsOf } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type ItemId, type Wear } from './items';
 import type { Note } from './loot';
+import { isTidy, unloadSlots } from './stash';
 import { LEVELS, type Level } from './difficulty';
 import { playedText, savedAtText } from './save';
 import { EXPLORE_ZONES } from './zones';
@@ -46,10 +47,14 @@ type StoragePick = { side: 'bag' | 'store'; slot: number };
  * 가방과 보관함 사이 옮기기(6단계 창고, 11단계 트렁크가 함께 쓴다): 왼쪽(휴대폰은 위)에 가방, 오른쪽(아래)에 보관함 칸.
  * 칸을 고르고 개수를 정해(− / +, 1개·모두) 건너편으로 옮긴다. 옮기기는 onMove가 맡고(넘치면 들어간 만큼만), 결과 문장을
  * 돌려받아 보인다. extra는 아래 버튼 줄 끝에 붙일 것(닫기 등).
+ * 41단계: 재료 따위를 한 번에 넣는 "짐 풀기"와 보관함 "정리"가 있고, 칸을 두 번 누르거나 오른쪽 클릭하면 통째로 옮긴다.
  */
-export function TransferPanel({ bag, store, storeLabel, onMove, extra }: {
+export function TransferPanel({ bag, store, storeLabel, keep, onMove, onUnload, onTidy, extra }: {
   bag: Bag; store: Bag; storeLabel: string;
+  /** 짐 풀기로 넣지 않을 것(퀵슬롯에 올린 것, 쓰는 총의 탄). */
+  keep: ReadonlySet<ItemId>;
   onMove: (from: 'bag' | 'store', slot: number, n: number) => string;
+  onUnload: () => string; onTidy: () => string;
   extra?: React.ReactNode;
 }) {
   const [pick, setPick] = useState<StoragePick | null>(() => {
@@ -69,6 +74,10 @@ export function TransferPanel({ bag, store, storeLabel, onMove, extra }: {
     setNotice(onMove(pick.side, pick.slot, k));
     setQty(1);
   };
+  /** 한 칸을 통째로 건너편으로(두 번 누르기·오른쪽 클릭). */
+  const moveAll = (side: 'bag' | 'store', slot: number, k: number) => { choose(side, slot); setNotice(onMove(side, slot, k)); };
+  const bulk = (run: () => string) => { setPick(null); setQty(1); setNotice(run()); };
+  const load = unloadSlots(bag, store, keep).reduce((sum, i) => sum + bag[i]!.n, 0);
   const grid = (side: 'bag' | 'store', list: Bag, label: string) => (
     <ul className="dz-slots" data-side={side} aria-label={label}>
       {list.map((s, i) => {
@@ -77,7 +86,9 @@ export function TransferPanel({ bag, store, storeLabel, onMove, extra }: {
         const si = itemInfo(s.item);
         return (
           <li key={i}>
-            <button type="button" className="dz-slot" data-rarity={si.rarity} aria-pressed={on} onClick={() => choose(side, i)} data-kit-autofocus={on ? '' : undefined}>
+            <button type="button" className="dz-slot" data-rarity={si.rarity} aria-pressed={on} data-kit-autofocus={on ? '' : undefined}
+              onClick={() => choose(side, i)} onDoubleClick={() => moveAll(side, i, s.n)}
+              onContextMenu={e => { e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') moveAll(side, i, s.n); }}>
               <ItemIcon item={s.item} />
               <span>{si.name}</span>
               {s.n > 1 && <b>×{s.n}</b>}
@@ -94,11 +105,19 @@ export function TransferPanel({ bag, store, storeLabel, onMove, extra }: {
     <>
       <div className="dz-storage-body">
         <section>
-          <h3>가방 <small>{used} / {bag.length}칸 · 빈 칸 {bag.length - used}</small></h3>
+          <header>
+            <h3>가방 <small>{used} / {bag.length}칸</small></h3>
+            <button type="button" className="dz-bulk" disabled={!load} title={`재료와, ${storeLabel}에 이미 있는 것을 한 번에 넣는다. 약과 쓰는 총의 탄, 연료통, 퀵슬롯에 올린 것은 남긴다.`} onClick={() => bulk(onUnload)}>
+              <StackIcon size={16} weight="bold" aria-hidden="true" />짐 풀기{load > 0 && <small>{load}개</small>}
+            </button>
+          </header>
           {grid('bag', bag, '가방')}
         </section>
         <section>
-          <h3>{storeLabel} <small>{stored} / {store.length}칸 · 빈 칸 {store.length - stored} · 보관 {total}개</small></h3>
+          <header>
+            <h3>{storeLabel} <small>{stored} / {store.length}칸 · {total}개</small></h3>
+            <button type="button" className="dz-bulk" disabled={isTidy(store)} onClick={() => bulk(onTidy)}><BroomIcon size={16} weight="bold" aria-hidden="true" />정리</button>
+          </header>
           {grid('store', store, storeLabel)}
         </section>
       </div>
@@ -106,13 +125,13 @@ export function TransferPanel({ bag, store, storeLabel, onMove, extra }: {
         {info && stack ? (
           <>
             <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {stack.n}개 · {toStore ? '가방' : storeLabel}에 있다</small></p>
-            <p>{info.desc}</p>
+            <p className="dz-detail-desc">{info.desc}</p>
             {wearText(stack.item, stack) && <p className="dz-effect">{wearText(stack.item, stack)}</p>}
           </>
-        ) : <p>{stored || used ? '빈 칸이다. 옮길 것을 골라 보자.' : `가방도 ${storeLabel}도 비었다.`}</p>}
-        {notice && <p className="dz-notice" role="status">{notice}</p>}
+        ) : <p>{stored || used ? '옮길 것을 고른다. 두 번 누르면 통째로 옮긴다.' : `가방도 ${storeLabel}도 비었다.`}</p>}
       </div>
       <div className="dz-item-actions">
+        {notice && <p className="dz-notice" role="status">{notice}</p>}
         {stack && (
           <>
             {stack.n > 1 && (
@@ -136,9 +155,10 @@ export function TransferPanel({ bag, store, storeLabel, onMove, extra }: {
 }
 
 /** 쉘터 창고(6단계): 이름과 내구도 아래에 가방·창고 옮기기(TransferPanel). 게임은 멈춰 있다. */
-export function StorageDialog({ name, bag, store, hp, maxHp, onMove, onClose }: {
-  name: string; bag: Bag; store: Bag; hp: number; maxHp: number;
+export function StorageDialog({ name, bag, store, hp, maxHp, keep, onMove, onUnload, onTidy, onClose }: {
+  name: string; bag: Bag; store: Bag; hp: number; maxHp: number; keep: ReadonlySet<ItemId>;
   onMove: (from: 'bag' | 'store', slot: number, n: number) => string;
+  onUnload: () => string; onTidy: () => string;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -148,7 +168,7 @@ export function StorageDialog({ name, bag, store, hp, maxHp, onMove, onClose }: 
         <h2 id={titleId}><WarehouseIcon size={20} weight="bold" aria-hidden="true" />{name}</h2>
         <span>내구도 {Math.ceil(hp)} / {maxHp}</span>
       </header>
-      <TransferPanel bag={bag} store={store} storeLabel="창고" onMove={onMove} extra={<button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button>} />
+      <TransferPanel bag={bag} store={store} storeLabel="창고" keep={keep} onMove={onMove} onUnload={onUnload} onTidy={onTidy} extra={<button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button>} />
     </GameDialog>
   );
 }

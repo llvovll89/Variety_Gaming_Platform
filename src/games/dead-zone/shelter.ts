@@ -149,6 +149,12 @@ export const YARD_ORDER: readonly StructureKind[] = [...FACILITY_ORDER, 'garage'
 export const GUARD_ORDER: readonly StructureKind[] = ['shockWall', 'turret'];
 /** 작업대에서 만든 한 벌로 세우는 것(숫자 키 7~9). 건설 창에는 가지고 있을 때만 보인다. */
 export const KIT_ORDER: readonly StructureKind[] = ['nailWall', 'spikeWall', 'canLine'];
+/** 휴대폰 건설 창의 갈래(41단계). 열 가지가 넘어 한 줄로는 옆으로 한참 밀어야 했다. 구조물마다 꼭 한 갈래에 든다. */
+export const BUILD_GROUPS: readonly { id: string; label: string; kinds: readonly StructureKind[] }[] = [
+  { id: 'wall', label: '벽', kinds: ['fence', 'barricade', 'gate', 'shockWall', 'nailWall', 'spikeWall'] },
+  { id: 'guard', label: '방어', kinds: ['watchtower', 'turret', 'canLine'] },
+  { id: 'yard', label: '시설', kinds: ['storage', 'workbench', ...YARD_ORDER] },
+];
 
 /**
  * 쉘터 단계(18단계): 갖춘 것으로 정한다(따로 적어 두지 않는다). 앞 단계를 모두 갖춰야 다음으로 오르고, 오를수록 더 많이
