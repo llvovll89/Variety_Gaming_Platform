@@ -32,10 +32,11 @@ type PointerEventLike = Pick<globalThis.PointerEvent, 'pointerId' | 'pointerType
  * 다른 손가락이 닿아 있는 동안의 탭을 click으로 바꾼다(34단계). 휴대폰 브라우저는 손가락이 하나일 때만 click을 만들어서, 조이스틱을
  * 잡은 채 누른 단추(가방·수리·닫기…)는 onClick이 듣지 않았다. 누르는 순간 처리하는 단추(tapHandlers)는 pointerdown을 막으므로
  * 건드리지 않는다. 브라우저가 click을 또 보내면 한 번은 버린다.
+ * 41단계: 누르는 순간 창을 여는 단추(창고 열기, 제작)는 손을 뗄 때의 click이 막 열린 창의 칸이나 단추에 떨어진다. 그 click 하나도 버린다.
  */
 export function listenSecondTaps(root: Pick<Document, 'addEventListener' | 'removeEventListener'>): () => void {
   const fingers = new Set<number>(), presses = new Map<number, Press>();
-  let made: { button: HTMLElement; until: number } | null = null;
+  let made: { button: HTMLElement; until: number } | null = null, held: { button: HTMLElement; until: number } | null = null;
   const down = (e: PointerEventLike) => {
     if (e.pointerType !== 'touch') return;
     fingers.add(e.pointerId);
@@ -47,6 +48,7 @@ export function listenSecondTaps(root: Pick<Document, 'addEventListener' | 'remo
     fingers.delete(e.pointerId);
     const p = presses.get(e.pointerId);
     presses.delete(e.pointerId);
+    held = p?.alone && p.down.defaultPrevented ? { button: p.button, until: Date.now() + 400 } : null;
     if (!p || p.alone || p.down.defaultPrevented || !p.button.isConnected) return;
     if (Math.hypot(e.clientX - p.down.clientX, e.clientY - p.down.clientY) > TAP_SLOP) return;
     made = { button: p.button, until: Date.now() + 400 };
@@ -54,7 +56,11 @@ export function listenSecondTaps(root: Pick<Document, 'addEventListener' | 'remo
   };
   const cancel = (e: PointerEventLike) => { fingers.delete(e.pointerId); presses.delete(e.pointerId); };
   const click = (e: Event) => {
-    if (!made || !e.isTrusted) return;
+    if (!e.isTrusted) return;
+    const astray = held && Date.now() < held.until && !held.button.contains(e.target as Node);
+    held = null;
+    if (astray) { e.preventDefault(); e.stopPropagation(); return; }
+    if (!made) return;
     if (Date.now() < made.until && made.button.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); }
     made = null;
   };

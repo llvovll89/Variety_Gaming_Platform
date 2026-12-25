@@ -52,6 +52,8 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
   const [tab, setTab] = useState<Tab>('make');
   const [qty, setQty] = useState<Partial<Record<RecipeId, number>>>({});
   const [notice, setNotice] = useState('');
+  // 지금 만들 수 있는 것을 위로(41단계). 열 때 한 번만 정해, 고르는 동안 줄이 자리를 바꾸지 않는다.
+  const [recipes] = useState(() => [...RECIPES].sort((a, b) => Number(craftCheck(b, sources).ok) - Number(craftCheck(a, sources).ok)));
   const run = (why: string | null) => { if (why) setNotice(why); };
   const bag = sources[0], stores = sources.length - 1, used = bag.filter(Boolean).length;
   const weapons = weaponRepairs(sources, equipment);
@@ -68,7 +70,7 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
       </div>
       {tab === 'make' ? (
         <ul className="dz-craft-list">
-          {RECIPES.map(r => {
+          {recipes.map(r => {
             const check = craftCheck(r, sources), most = craftable(r, sources), n = Math.max(1, Math.min(qty[r.id] ?? 1, most)), info = itemInfo(r.out.item);
             return (
               <li key={r.id} data-ok={check.ok || undefined}>

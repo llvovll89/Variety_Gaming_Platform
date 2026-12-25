@@ -7,6 +7,7 @@ import { DISTRICTS, type DistrictId } from './districts';
 import { REGIONS, WORLD_HALF, type RegionId } from './regions';
 import { EXTRA_LABELS } from './regionWorld';
 import { DISTRICT_LABELS } from './districtWorld';
+import { placeLabels, type MapLabel } from './mapLabels';
 import type { World } from './world';
 
 /**
@@ -23,13 +24,14 @@ const EXTENT = WORLD_HALF + 12;
 const SIZE = EXTENT * 2 * PX;
 
 const COLORS = {
-  forest: '#24271f',
-  grass: '#3b4030',
-  dirt: '#4d473a',
-  road: '#1f2122',
-  lot: '#2a2c2d',
-  sidewalk: '#5d5c55',
-  building: '#8f8b7e',
+  // 41단계: 길을 땅보다 밝게 한다. 어두운 길은 안개에 덮이면 땅과 구별되지 않아, 못 가 본 곳의 길이 보이지 않았다.
+  forest: '#22261d',
+  grass: '#383e2d',
+  dirt: '#534b3a',
+  road: '#77736a',
+  lot: '#565650',
+  sidewalk: '#4c4d45',
+  building: '#b3ab98',
   shelter: '#d9a441',
   fence: '#76674f',
   car: '#575a56',
@@ -193,7 +195,7 @@ export class MapPainter {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.base, 0, 0);
     // 전체 지도는 못 가 본 땅도 길 윤곽이 희미하게 비치게(길을 잃지 않게), 미니맵은 완전히 가린다.
-    ctx.globalAlpha = labels ? 0.86 : 1;
+    ctx.globalAlpha = labels ? 0.7 : 1;
     ctx.drawImage(this.fog, 0, 0);
     ctx.globalAlpha = 1;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -254,11 +256,6 @@ export class MapPainter {
         ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(14,15,13,.85)'; ctx.strokeText(name, x, y);
         ctx.fillStyle = color; ctx.fillText(name, x, y);
       };
-      for (const lb of [...MAP_LABELS, ...EXTRA_LABELS, ...DISTRICT_LABELS]) {
-        if (!this.exp.isExplored(lb.x, lb.z)) continue;
-        const p = toScreen(lb.x, lb.z);
-        text(lb.name, p.x, p.y, '#e4e1d6');
-      }
       for (const b of extras.safe ?? []) { const q = toScreen(b.x, b.z); text('안전', q.x, q.y + 13 * dpr, SAFE_COLOR); }
       // 지역(10단계): 안개와 상관없이 이름과 위험도(작은 막대 다섯)를 쓴다. 가 본 지역은 밝게, 아직이면 흐리게.
       // 14단계 구역도 같은 모양이고, 글씨가 조금 작고 옅다(지역보다 넓은 땅의 이름).
@@ -266,14 +263,28 @@ export class MapPainter {
         ...REGIONS.map(r => ({ name: r.name, label: r.label, risk: r.risk, seen: extras.regions?.has(r.id) ?? false, size: 13 })),
         ...DISTRICTS.map(d => ({ name: d.name, label: d.label, risk: d.risk, seen: extras.districts?.has(d.id) ?? false, size: 12 })),
       ];
-      for (const r of named) {
-        ctx.font = `800 ${r.size * dpr}px Pretendard, system-ui, sans-serif`;
-        const p = toScreen(r.label.x, r.label.z), seen = r.seen;
-        text(r.name, p.x, p.y, seen ? '#f1ede0' : 'rgba(228,225,214,.62)');
-        const bw = 5 * dpr, gap = 2 * dpr, y = p.y + 11 * dpr, x0 = p.x - (5 * bw + 4 * gap) / 2;
+      // 큰 창에서는 글씨도 조금 키운다.
+      const k1 = dpr * Math.max(1, Math.min(1.3, size / 520));
+      // 41단계: 이름끼리 겹치거나 지도 끝에서 잘리지 않게 자리를 잡는다. 지역이 먼저다. 전체 보기에서는 작은 곳 이름은 쉘터만 쓴다.
+      const small = [...MAP_LABELS, ...EXTRA_LABELS, ...DISTRICT_LABELS].filter(lb => this.exp.isExplored(lb.x, lb.z) && (radius < 100 || lb.name === '쉘터'));
+      const measure = (name: string, font: string, at: { x: number; z: number }, down: number, must: boolean): MapLabel => {
+        ctx.font = font;
+        return { ...toScreen(at.x, at.z), w: ctx.measureText(name).width + 4 * dpr, up: 7 * k1, down: down * k1, must };
+      };
+      const fontOf = (px: number, weight: number) => `${weight} ${px * k1}px Pretendard, system-ui, sans-serif`;
+      // 우두머리 표시도 자리를 차지한다(이름을 덮지 않게).
+      const taken = (extras.bosses ?? []).map(b => ({ ...toScreen(b.x, b.z), w: 16 * dpr, up: 8 * dpr, down: 8 * dpr, must: true }));
+      const spots = placeLabels([...taken, ...named.map(r => measure(r.name, fontOf(r.size, 800), r.label, 14, true)), ...small.map(lb => measure(lb.name, fontOf(12, 700), lb, 7, false))], size * dpr, 2 * dpr).slice(taken.length);
+      small.forEach((lb, i) => { const p = spots[named.length + i]; if (p) { ctx.font = fontOf(12, 700); text(lb.name, p.x, p.y, '#e4e1d6'); } });
+      for (const [i, r] of named.entries()) {
+        const p = spots[i], seen = r.seen;
+        if (!p) continue;
+        ctx.font = fontOf(r.size, 800);
+        text(r.name, p.x, p.y, seen ? '#f1ede0' : 'rgba(228,225,214,.78)');
+        const bw = 5 * k1, gap = 2 * k1, y = p.y + 11 * k1, x0 = p.x - (5 * bw + 4 * gap) / 2;
         for (let i = 0; i < 5; i++) {
           ctx.fillStyle = i < r.risk ? RISK_COLOR[r.risk - 1] : 'rgba(228,225,214,.18)';
-          ctx.fillRect(x0 + i * (bw + gap), y, bw, 3 * dpr);
+          ctx.fillRect(x0 + i * (bw + gap), y, bw, 3 * k1);
         }
       }
     }
