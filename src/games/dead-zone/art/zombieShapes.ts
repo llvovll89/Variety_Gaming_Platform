@@ -29,8 +29,8 @@ function jointsOf(f: Frame): Joint[] {
 
 const BLOOD = '#4a1410', BLOOD2 = '#5e1a13', SOCKET = '#161210', MOUTH = '#2e0d0a', TEETH = '#8f8a74', EYE = '#b9b48a';
 /** 피부 색(개체마다 피부 배율을 따로 받는다). 나머지 색은 모두 옷·피로 본다. */
-const SKIN = new Set(['#8b8c74', '#6b6c58', '#9b9b85', '#74745f', '#8c917a', '#6c705c', '#a3a08c', '#7a7866', '#8a7f86']);
-const builder = (f: Frame) => { const joints = jointsOf(f); return { f: new FigureBuilder(joints, c => c, c => SKIN.has(c)), joints }; };
+const SKIN = new Set(['#8b8c74', '#6b6c58', '#9b9b85', '#74745f', '#8c917a', '#6c705c', '#a3a08c', '#7a7866', '#8a7f86', '#b9b7a6']);
+const builder = (f: Frame) => { const joints = jointsOf(f); return { f: new FigureBuilder(joints, c => c, c => SKIN.has(c), c => c === BLOOD || c === BLOOD2), joints }; };
 
 interface LegOptions {
   /** 허벅지·종아리·발목 폭. */

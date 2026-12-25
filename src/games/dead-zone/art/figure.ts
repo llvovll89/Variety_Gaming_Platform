@@ -7,7 +7,9 @@ import * as T from 'three';
  *   이어지고, 팔꿈치·무릎의 단면은 위아래 뼈를 반씩 따라가 굽혀도 틈이 벌어지지 않는다.
  * - 비용: 한 사람이 뼈대 하나로 움직이는 메시 하나다(그리기 1번 + 그림자 1번). 마디마다 메시를 두던 때는 6~9번이었다.
  * - 색: 꼭짓점 색. 면이 아래를 볼수록, 땅에 가까울수록 조금 어둡게 구워 넣어 텍스처 없이도 덩어리가 읽힌다.
- *   얼룩(stain)은 도형을 더하지 않고 그 자리의 면 색만 바꾼다.
+ *   얼룩(stain)은 도형을 더하지 않고 그 자리의 면 색만 바꾼다. 피는 면을 칠하지 않고 자리만 넘겨 셰이더(art/worn.ts)가 번진
+ *   가장자리로 그린다(43단계).
+ * - 음영: 이웃한 면이 완만하게 만나면 법선을 이어 둥글게, 모서리처럼 꺾이면 각지게 받는다. 맞닿은 곳은 그늘을 굽는다(43단계).
  */
 
 /** 뼈 하나: 부모 뼈의 번호(-1이면 뿌리)와 서 있는 자세의 자리(발바닥 가운데가 원점, 앞이 +z). */
@@ -29,6 +31,8 @@ export interface Figure {
   ranges: PaintRange[];
   /** 꼭짓점마다 구워 넣은 밝기(다시 칠할 때 곱한다). */
   shade: Float32Array;
+  /** 피가 스민 자리(x·y·z)와 번지는 반지름(w). 셰이더가 화소마다 거리를 잰다(art/worn.ts). */
+  blood: T.Vector4[];
 }
 
 type Point = [x: number, y: number, z: number, k: number];
@@ -44,10 +48,78 @@ export interface Brush {
 }
 
 const CORNERS = 8;
+/** 피가 스미는 범위: 얼룩 반지름의 이만큼까지 옅어지며 번진다. */
+const SOAK_REACH = 1.4;
+/** 이보다 완만하게(코사인) 만나는 면은 둥글게 잇는다. 여덟 모 단면의 이웃 면은 45°, 상자의 모서리는 90°다. */
+const CREASE = 0.55;
+
+/** 자리를 숫자 하나로(1mm 눈금, 축마다 ±2m). 글자로 이으면 도형 하나에 수십 ms가 든다. */
+const spot = (p: Float32Array, v: number) => ((Math.round(p[v * 3] * 1000) + 2048) * 4096 + Math.round(p[v * 3 + 1] * 1000) + 2048) * 4096 + Math.round(p[v * 3 + 2] * 1000) + 2048;
+
+/** 삼각형에서 이 꼭짓점의 각. 법선을 섞는 몫이다: 네모를 어느 대각선으로 갈랐든 결과가 같다. */
+function corner(p: Float32Array, v: number) {
+  const f = v - (v % 3), a = v * 3, b = (f + ((v + 1) % 3)) * 3, c = (f + ((v + 2) % 3)) * 3;
+  const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], wx = p[c] - p[a], wy = p[c + 1] - p[a + 1], wz = p[c + 2] - p[a + 2];
+  const l = Math.hypot(ux, uy, uz) * Math.hypot(wx, wy, wz);
+  return l > 0 ? Math.acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / l))) : 0;
+}
+
+/** 면마다 하나이던 법선(normal에 들어 있다)을, 같은 자리의 완만한 이웃 면들과 섞는다. 면의 배치는 그대로다. */
+function smoothNormals(position: Float32Array, flat: Float32Array, normal: Float32Array) {
+  const at = new Map<number, number[]>(), n = position.length / 3;
+  for (let v = 0; v < n; v++) { const key = spot(position, v), list = at.get(key); if (list) list.push(v); else at.set(key, [v]); }
+  for (const list of at.values()) for (const v of list) {
+    let x = 0, y = 0, z = 0;
+    const nx = flat[v * 3], ny = flat[v * 3 + 1], nz = flat[v * 3 + 2];
+    for (const u of list) { const ux = flat[u * 3], uy = flat[u * 3 + 1], uz = flat[u * 3 + 2]; if (nx * ux + ny * uy + nz * uz > CREASE) { const k = corner(position, u); x += ux * k; y += uy * k; z += uz * k; } }
+    const l = Math.hypot(x, y, z);
+    // 넓이가 없는 면(법선 0)은 그대로 둔다.
+    if (l > 1e-6) { normal[v * 3] = x / l; normal[v * 3 + 1] = y / l; normal[v * 3 + 2] = z / l; }
+  }
+}
 /** 위에서 보아 반시계 방향인 여덟 모 단면. */
 function ring([y, w, d, x = 0, z = 0, k = 0, cut = 0.28]: Slice): Point[] {
   const a = w / 2, b = d / 2, c = Math.min(w, d) * cut;
   return ([[a, b - c], [a, c - b], [a - c, -b], [c - a, -b], [-a, c - b], [-a, b - c], [c - a, b], [a - c, b]] as const).map(([px, pz]) => [px + x, y, pz + z, k]);
+}
+
+/** 맞닿은 곳의 그늘을 재는 거리(m)와 가장 짙을 때 남는 밝기. */
+const NEAR = 0.2, DEEPEST = 0.42;
+
+/**
+ * 맞닿은 곳의 그늘(겨드랑이·옷깃 아래·허리띠 밑). 꼭짓점마다 앞을 가로막은 면의 넓이를 거리로 나눠 더한다. 서 있는 자세로
+ * 한 번 재어 꼭짓점 색에 굽는다: 팔을 들어도 남지만 옅어서 때처럼 보이고, 그리는 비용은 없다.
+ */
+function creviceLight(position: Float32Array, flat: Float32Array, normal: Float32Array): Float32Array {
+  const n = position.length / 3, m = n / 3, light = new Float32Array(n).fill(1), known = new Map<number, number>();
+  // 면의 가운데와 넓이. 높이 순으로 늘어놓아 위아래 NEAR 안에 든 면만 본다.
+  const cx = new Float32Array(m), cy = new Float32Array(m), cz = new Float32Array(m), area = new Float32Array(m);
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+  for (let f = 0; f < m; f++) {
+    a.fromArray(position, f * 9); b.fromArray(position, f * 9 + 3); c.fromArray(position, f * 9 + 6);
+    cx[f] = (a.x + b.x + c.x) / 3; cy[f] = (a.y + b.y + c.y) / 3; cz[f] = (a.z + b.z + c.z) / 3;
+    area[f] = b.sub(a).cross(c.sub(a)).length() / 2;
+  }
+  const order = Array.from({ length: m }, (_, f) => f).sort((p, q) => cy[p] - cy[q]);
+  const firstAbove = (y: number) => { let lo = 0, hi = m; while (lo < hi) { const mid = (lo + hi) >> 1; if (cy[order[mid]] < y) lo = mid + 1; else hi = mid; } return lo; };
+  for (let v = 0; v < n; v++) {
+    const px = position[v * 3], py = position[v * 3 + 1], pz = position[v * 3 + 2], nx = normal[v * 3], ny = normal[v * 3 + 1], nz = normal[v * 3 + 2];
+    // 같은 자리·같은 방향의 꼭짓점은 한 번만 잰다.
+    const key = ((spot(position, v) * 17 + Math.round(nx * 8) + 8) * 17 + Math.round(ny * 8) + 8) * 17 + Math.round(nz * 8) + 8, had = known.get(key);
+    if (had !== undefined) { light[v] = had; continue; }
+    let shut = 0;
+    for (let k = firstAbove(py - NEAR); k < m; k++) {
+      const f = order[k], y = cy[f] - py;
+      if (y > NEAR) break;
+      const x = cx[f] - px, z = cz[f] - pz, d2 = x * x + y * y + z * z;
+      if (d2 > NEAR * NEAR || d2 < 1e-6) continue;
+      const d = Math.sqrt(d2), ahead = (x * nx + y * ny + z * nz) / d;
+      if (ahead > 0.12) shut += area[f] * ahead * Math.abs(x * flat[f * 9] + y * flat[f * 9 + 1] + z * flat[f * 9 + 2]) / d / (Math.PI * d2 + area[f]) * (1 - d / NEAR);
+    }
+    light[v] = Math.max(DEEPEST, 1 - shut * 1.5);
+    known.set(key, light[v]);
+  }
+  return light;
 }
 
 export class FigureBuilder {
@@ -57,8 +129,8 @@ export class FigureBuilder {
   private runs: PaintRange[] = [];
   private readonly stains: { x: number; y: number; z: number; r: number; paint: string }[] = [];
 
-  /** colors = 칠 이름 → 색. mask에 든 칠은 skinMask 1(좀비 피부처럼 따로 물들일 곳). */
-  constructor(private readonly joints: readonly Joint[], private readonly colors: (paint: string) => string, private readonly mask?: (paint: string) => boolean) {}
+  /** colors = 칠 이름 → 색. mask에 든 칠은 skinMask 1(좀비 피부처럼 따로 물들일 곳). soaks에 든 얼룩은 칠하지 않고 자리만 넘긴다(Figure.blood). */
+  constructor(private readonly joints: readonly Joint[], private readonly colors: (paint: string) => string, private readonly mask?: (paint: string) => boolean, private readonly soaks?: (paint: string) => boolean) {}
 
   /** 뼈 joint에 붙이는 붓. 좌표는 그 뼈의 자리가 원점이고, root면 발바닥 가운데가 원점이다. child는 k가 가리키는 아래쪽 뼈. */
   at(joint: number, child = joint, root = false): Brush {
@@ -111,18 +183,19 @@ export class FigureBuilder {
 
   /**
    * 얼룩이 닿는 큰 면을 얼룩보다 잘게 나눈다(긴 변의 가운데를 거듭 자른다). 나누지 않으면 얼룩이 커다란 세모로 보인다.
-   * 뼈의 몫도 변을 따라 고르게 섞이므로 굽혀도 틈이 생기지 않는다.
+   * 뼈의 몫·법선·그늘도 변을 따라 고르게 섞는다: 나누지 않은 이웃 면과 값이 같아 굽혀도 틈이 없고 빛의 경계도 생기지 않는다.
+   * 그래서 법선과 그늘(soft: 꼭짓점마다 넷)은 나누기 전에 잰다.
    */
-  private splitStained() {
-    if (!this.stains.length) return;
-    const { pos: P, bone: B, weight: W } = this, pos: number[] = [], bone: number[] = [], weight: number[] = [], runs: PaintRange[] = [];
-    // 꼭짓점은 [x, y, z, 첫째 뼈, 둘째 뼈, 둘째 뼈의 몫]으로 다룬다.
+  private splitStained(stains: readonly { x: number; y: number; z: number; r: number }[], soft: Float32Array): Float32Array {
+    if (!stains.length) return soft;
+    const { pos: P, bone: B, weight: W } = this, pos: number[] = [], bone: number[] = [], weight: number[] = [], runs: PaintRange[] = [], kept: number[] = [];
+    // 꼭짓점은 [x, y, z, 첫째 뼈, 둘째 뼈, 둘째 뼈의 몫, 법선 셋, 그늘]로 다룬다.
     const tri = new T.Triangle(), q = new T.Vector3(), c = new T.Vector3();
-    const put = (v: number[]) => { pos.push(v[0], v[1], v[2]); bone.push(v[3], v[4]); weight.push(1 - v[5], v[5]); };
+    const put = (v: number[]) => { pos.push(v[0], v[1], v[2]); bone.push(v[3], v[4]); weight.push(1 - v[5], v[5]); kept.push(v[6], v[7], v[8], v[9]); };
     const length = (u: number[], v: number[]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
     const emit = (vs: number[][], depth: number) => {
       const edge = [length(vs[0], vs[1]), length(vs[1], vs[2]), length(vs[2], vs[0])], long = edge.indexOf(Math.max(...edge));
-      const hit = depth < 4 && this.stains.some(s => {
+      const hit = depth < 4 && stains.some(s => {
         if (edge[long] <= s.r * 1.3) return false;
         // 멀리 있는 면은 정확히 재지 않고 넘긴다.
         if (Math.hypot(vs[0][0] - s.x, vs[0][1] - s.y, vs[0][2] - s.z) > s.r + edge[long]) return false;
@@ -135,15 +208,33 @@ export class FigureBuilder {
     };
     for (const r of this.runs) {
       const start = pos.length / 3;
-      for (let t = r.start; t < r.start + r.count; t += 3) emit([t, t + 1, t + 2].map(i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], B[i * 2], B[i * 2 + 1], W[i * 2 + 1]]), 0);
+      for (let t = r.start; t < r.start + r.count; t += 3) emit([t, t + 1, t + 2].map(i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], B[i * 2], B[i * 2 + 1], W[i * 2 + 1], soft[i * 4], soft[i * 4 + 1], soft[i * 4 + 2], soft[i * 4 + 3]]), 0);
       runs.push({ paint: r.paint, start, count: pos.length / 3 - start });
     }
     this.pos = pos; this.bone = bone; this.weight = weight; this.runs = runs;
+    return new Float32Array(kept);
+  }
+
+  /** 이은 법선 셋과 맞닿은 곳의 그늘을 꼭짓점마다 잰다. */
+  private softness(crevices: boolean): Float32Array {
+    const position = new Float32Array(this.pos), n = position.length / 3, flat = new Float32Array(n * 3), soft = new Float32Array(n * 4);
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+    for (let i = 0; i < n * 3; i += 9) {
+      a.fromArray(position, i); b.fromArray(position, i + 3); c.fromArray(position, i + 6);
+      b.sub(a).cross(c.sub(a)).normalize();
+      for (let v = i; v < i + 9; v += 3) b.toArray(flat, v);
+    }
+    const normal = flat.slice();
+    smoothNormals(position, flat, normal);
+    const near = crevices ? creviceLight(position, flat, normal) : null;
+    for (let v = 0; v < n; v++) { soft.set(normal.subarray(v * 3, v * 3 + 3), v * 4); soft[v * 4 + 3] = near ? near[v] : 1; }
+    return soft;
   }
 
   /** 모아 둔 도형을 하나로 합친다. skinned = false면 뼈를 따라가지 않는 물건: 뼈 속성을 빼고, 발치를 어둡게 하는 것도 뺀다(손·머리 좌표라 y가 땅에서 잰 높이가 아니다). */
   build(skinned = true): Figure {
-    this.splitStained();
+    const paints = this.stains.filter(s => !this.soaks?.(s.paint)), soft = this.splitStained(paints, this.softness(skinned));
+    const blood = this.stains.filter(s => this.soaks?.(s.paint)).map(s => new T.Vector4(s.x, s.y, s.z, s.r * SOAK_REACH));
     const n = this.pos.length / 3, position = new Float32Array(this.pos), normal = new Float32Array(n * 3), color = new Float32Array(n * 3);
     const shade = new Float32Array(n), mask = this.mask ? new Float32Array(n) : null;
     const paintAt: string[] = new Array(n / 3);
@@ -155,14 +246,17 @@ export class FigureBuilder {
       a.fromArray(position, t * 9); b.fromArray(position, t * 9 + 3); c.fromArray(position, t * 9 + 6);
       m.copy(a).add(b).add(c).divideScalar(3);
       e.subVectors(b, a).cross(c.sub(a)).normalize();
-      for (const s of this.stains) if ((m.x - s.x) ** 2 + (m.y - s.y) ** 2 + (m.z - s.z) ** 2 < s.r * s.r) paintAt[t] = s.paint;
-      const col = colorOf(paintAt[t]), light = (0.92 + 0.14 * e.y) * (skinned && m.y < 0.4 ? 0.8 + 0.5 * Math.max(0, m.y) : 1), skin = this.mask?.(paintAt[t]) ? 1 : 0;
+      for (const s of paints) if ((m.x - s.x) ** 2 + (m.y - s.y) ** 2 + (m.z - s.z) ** 2 < s.r * s.r) paintAt[t] = s.paint;
+      const light = (0.92 + 0.14 * e.y) * (skinned && m.y < 0.4 ? 0.8 + 0.5 * Math.max(0, m.y) : 1), skin = this.mask?.(paintAt[t]) ? 1 : 0;
       for (let v = t * 3; v < t * 3 + 3; v++) {
-        shade[v] = light;
-        color[v * 3] = col.r * light; color[v * 3 + 1] = col.g * light; color[v * 3 + 2] = col.b * light;
-        normal[v * 3] = e.x; normal[v * 3 + 1] = e.y; normal[v * 3 + 2] = e.z;
+        shade[v] = light * soft[v * 4 + 3];
+        normal.set(soft.subarray(v * 4, v * 4 + 3), v * 3);
         if (mask) mask[v] = skin;
       }
+    }
+    for (let v = 0; v < n; v++) {
+      const col = colorOf(paintAt[Math.floor(v / 3)]);
+      color[v * 3] = col.r * shade[v]; color[v * 3 + 1] = col.g * shade[v]; color[v * 3 + 2] = col.b * shade[v];
     }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.BufferAttribute(position, 3));
@@ -184,7 +278,7 @@ export class FigureBuilder {
       const last = ranges[ranges.length - 1];
       if (last && last.paint === paint) last.count += 3; else ranges.push({ paint, start: t * 3, count: 3 });
     });
-    return { geometry, ranges, shade };
+    return { geometry, ranges, shade, blood };
   }
 }
 

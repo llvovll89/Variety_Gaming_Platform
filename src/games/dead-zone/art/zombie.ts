@@ -3,6 +3,7 @@ import { BOSS, BOSSES } from '../boss';
 import { HORDE } from '../config';
 import { SCREAM, ZOMBIE_TYPES, type Zombie, type ZombieKind } from '../zombies';
 import { bindFigure, makeBones } from './figure';
+import { wornBody } from './worn';
 import { FOOT_SINK, lowestAbove } from './lowest';
 import { hitLean, pushLocal, smooth01, swingPhase, zombieLook, type ZombieLook } from './motion';
 import { BONE, buildZombie, type ZombieShape } from './zombieShapes';
@@ -61,26 +62,12 @@ function blobTexture() {
 }
 
 /**
- * 좀비 재질: 꼭짓점 색에 개체마다 피부·옷 배율을 곱한다(skinMask로 고른다). 셰이더 열쇠를 하나로 묶어 모든 좀비가
- * 같은 셰이더를 쓰고, 배율만 재질마다 다르다. lift는 제 색을 그만큼 더 밝힌다(어두울 때 배경에 묻히지
- * 않게, daynight.zombieLift). 쓰러진 좀비는 밝히지 않으므로 재질마다 따로 둔다.
+ * 좀비 재질(43단계: art/worn.ts). 개체마다 피부·옷 배율과 자국의 자리만 다르고 셰이더는 하나를 나눠 쓴다. lift는 제 색을 그만큼
+ * 더 밝힌다(어두울 때 배경에 묻히지 않게, daynight.zombieLift). 쓰러진 좀비는 밝히지 않으므로 재질마다 따로 둔다.
  */
-function zombieMaterial(look: ZombieLook) {
-  const lift = { value: 0 };
-  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
-  const skinTint = new T.Vector3(...look.skin), clothTint = new T.Vector3(...look.cloth);
-  material.onBeforeCompile = shader => {
-    shader.uniforms.skinTint = { value: skinTint };
-    shader.uniforms.clothTint = { value: clothTint };
-    shader.uniforms.zombieLift = lift;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float skinMask;\nuniform vec3 skinTint;\nuniform vec3 clothTint;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\n\tvColor.rgb *= mix( clothTint, skinTint, skinMask );');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float zombieLift;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * zombieLift;');
-  };
-  material.customProgramCacheKey = () => 'dz-zombie-tint';
+function zombieMaterial(look: ZombieLook, blood: readonly T.Vector4[], seed = 0) {
+  const lift = { value: 0 }, material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  wornBody(material, { grime: 1, seed, blood, cloth: new T.Color(...look.cloth), skin: new T.Color(...look.skin), lift });
   return { material, lift };
 }
 
@@ -121,7 +108,7 @@ export class ZombieLayer {
     this.shadowRange = options.shadowRange ?? null;
     const look = zombieLook(1, 'walker');
     const s = this.shapeOf('walker', look);
-    this.keeper = bindFigure(s.geometry, zombieMaterial(look).material, s.joints, makeBones(s.joints, this.keeperRoot), this.keeperRoot);
+    this.keeper = bindFigure(s.geometry, zombieMaterial(look, s.blood).material, s.joints, makeBones(s.joints, this.keeperRoot), this.keeperRoot);
     this.keeperRoot.visible = false;
     scene.add(this.keeperRoot);
   }
@@ -138,7 +125,7 @@ export class ZombieLayer {
     // 우두머리(36단계)의 겉모습은 누구인지로 정해진다.
     if (z.boss) Object.assign(look, { outfit: BOSSES.findIndex(b => b.id === z.boss!.id), scale: 1, lean: 0, tilt: 0 });
     const s = this.shapeOf(z.kind, look);
-    const { material, lift } = zombieMaterial(look);
+    const { material, lift } = zombieMaterial(look, s.blood, (z.id % 97) * 0.37);
     const root = new T.Group(), rig = new T.Group();
     root.rotation.order = 'YXZ';
     // 개체마다 그림 크기가 조금 다르다(충돌 반지름은 로직이 정하므로 그대로).

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { wornBody } from './art/worn';
 import { bindFigure, FigureBuilder, makeBones, repaint, type Brush, type Figure, type Joint } from './art/figure';
 import { FOOT_SINK, lowestAbove } from './art/lowest';
 import { hitLean, knockDir, pushLocal, recoil, smooth01, swingPhase } from './art/motion';
@@ -171,8 +172,11 @@ const JOINTS: Joint[] = [
 const colorOf = (paint: string) => PALETTE[paint as Paint];
 
 /** 몸에 붙지 않는 장비 하나: 붓으로 그린 도형을 메시 하나로 합쳐 parent에 매단다. */
+/** 살(때가 아니라 핏기로 칠하는 곳). 장비에는 살이 없다. */
+const isSkin = (paint: string) => paint === 'skin', NO_SKIN = () => false;
+
 function piece(parent: T.Object3D, material: T.Material, draw: (b: Brush) => void): T.Mesh {
-  const f = new FigureBuilder([{ parent: -1, x: 0, y: 0, z: 0 }], colorOf);
+  const f = new FigureBuilder([{ parent: -1, x: 0, y: 0, z: 0 }], colorOf, NO_SKIN);
   draw(f.at(0));
   const mesh = new T.Mesh(f.build(false).geometry, material);
   mesh.castShadow = mesh.receiveShadow = true;
@@ -193,7 +197,7 @@ function blobTexture() {
 
 /** 몸: 바지·부츠, 재킷, 얼굴과 비니, 스카프, 팔. 재킷·바지 구간은 갈아입을 때 다시 칠한다. */
 function bodyFigure() {
-  const f = new FigureBuilder(JOINTS, colorOf), B = f.at(BONE.body), H = f.at(BONE.head);
+  const f = new FigureBuilder(JOINTS, colorOf, isSkin), B = f.at(BONE.body), H = f.at(BONE.head);
   for (const i of [0, 1] as const) {
     const side = i ? 1 : -1, L = f.at(BONE.leg[i], BONE.shin[i]);
     // 다리: 허벅지에서 부츠 목까지 이어진 바지. 바깥 주머니, 무릎 보호대, 끈 묶은 부츠와 두꺼운 밑창.
@@ -205,7 +209,7 @@ function bodyFigure() {
     L.box('strap', 0.145, 0.018, 0.02, 0, -0.75, 0.083, 0, 0, 0, 1);
     // 팔: 둥근 어깨에서 걷어 올린 소매까지 재킷, 그 아래 맨 팔뚝과 장갑.
     const A = f.at(BONE.arm[i], BONE.fore[i]);
-    A.loft(['jacket', 'jacket', 'jacket', 'jacket', 'jacket', 'jacketDark', 'jacketDark'], [[0.085, 0.1, 0.12, -side * 0.02], [0.045, 0.168, 0.19], [-0.08, 0.16, 0.18], [-ELBOW + 0.05, 0.135, 0.155], [-ELBOW, 0.132, 0.15, 0, 0, 0.5], [-0.37, 0.136, 0.155, 0, 0.004, 1], [-0.375, 0.148, 0.166, 0, 0.004, 1], [-0.43, 0.145, 0.162, 0, 0.006, 1]]);
+    A.loft(['jacket', 'jacket', 'jacket', 'jacket', 'jacket', 'jacketDark', 'jacketDark'], [[0.1, 0.11, 0.13, -side * 0.055], [0.055, 0.176, 0.195, -side * 0.014], [-0.08, 0.16, 0.18], [-ELBOW + 0.05, 0.135, 0.155], [-ELBOW, 0.132, 0.15, 0, 0, 0.5], [-0.37, 0.136, 0.155, 0, 0.004, 1], [-0.375, 0.148, 0.166, 0, 0.004, 1], [-0.43, 0.145, 0.162, 0, 0.006, 1]]);
     A.loft(['skin', 'glove', 'glove', 'glove', 'glove'], [[-0.42, 0.108, 0.12, 0, 0.006, 1], [-0.505, 0.09, 0.1, 0, 0.01, 1], [-0.5, 0.108, 0.116, 0, 0.01, 1], [-0.565, 0.1, 0.108, 0, 0.012, 1], [-0.62, 0.108, 0.1, 0, 0.018, 1], [-0.685, 0.09, 0.075, 0, 0.028, 1]], 'bottom');
     A.box('glove', 0.034, 0.075, 0.036, -side * 0.055, -0.6, 0.05, -0.3, 0, side * 0.25, 1);
   }
@@ -410,9 +414,10 @@ export function makeSurvivor(): Survivor {
   root.rotation.order = 'YXZ';
   const bones = makeBones(JOINTS, root), pair = (at: readonly [number, number]): [T.Object3D, T.Object3D] => [bones[at[0]], bones[at[1]]];
   const body = bones[BONE.body], head = bones[BONE.head], fore = pair(BONE.fore);
-  const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+  // 살아 있는 사람이라 좀비보다 덜 더럽다.
+  const worn = (mud: boolean) => wornBody(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { grime: 0.45, mud }), cloth = worn(true);
   // 뼈로 휘는 몸과 딱딱한 장비가 재질 하나를 나눠 쓰면 프레임마다 셰이더를 두 번 다시 고른다(35단계).
-  const stiff = cloth.clone();
+  const stiff = worn(false);
   const metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45, flatShading: true });
   const figure = bodyFigure();
   bindFigure(figure.geometry, cloth, JOINTS, bones, body);
