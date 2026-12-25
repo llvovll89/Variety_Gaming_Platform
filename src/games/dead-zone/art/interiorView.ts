@@ -4,7 +4,9 @@ import { BUILDINGS, roomAt, WALL, type BuildingDef, type DoorDef, type DoorState
 import { seeded, type Decal } from '../world';
 import type { BuildingTextures } from './buildings';
 import { furniture } from './furniture';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, mat, mergeStatic, PALETTE } from './kit';
+import { windowLight } from './textures';
 import { buildDecals } from './scatter';
 import { barGrid, barModel, DoorVisual, lockModel, lookOf } from './interior';
 
@@ -83,6 +85,8 @@ function exitTexture(): T.CanvasTexture {
 }
 interface Cover { room: RoomDef; mesh: T.Mesh; material: T.MeshBasicMaterial; opacity: number }
 
+const MOON = new T.Color('#7f9fe0');
+
 export class InteriorView {
   readonly root = new T.Group();
   readonly def: BuildingDef;
@@ -94,6 +98,7 @@ export class InteriorView {
   /** 낮빛(창·판자 틈)과 창 앞 바닥의 빛 웅덩이: 건물마다 따로(세기가 바뀐다). */
   private readonly sky: T.MeshStandardMaterial;
   private readonly pool: T.MeshBasicMaterial;
+  private readonly beams: T.BufferGeometry[] = [];
   /** 유리창(반투명, 낮빛이 비쳐 보인다). */
   private readonly pane = new T.MeshStandardMaterial({ color: '#28333a', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.35 });
   private readonly owned: T.Material[] = [];
@@ -103,6 +108,7 @@ export class InteriorView {
   private exitSign: T.Sprite | null = null;
   private exitArrows: T.MeshBasicMaterial | null = null;
   private exitTime = 0;
+  private readonly glow = new T.Color();
 
   constructor(scene: T.Scene, def: BuildingDef, tx: BuildingTextures) {
     this.def = def;
@@ -110,7 +116,7 @@ export class InteriorView {
     this.root.visible = false;
     scene.add(this.root);
     this.sky = new T.MeshStandardMaterial({ color: '#000000', emissive: def.mood.window, emissiveIntensity: 0.6, roughness: 1, side: T.FrontSide });
-    this.pool = new T.MeshBasicMaterial({ color: def.mood.window, transparent: true, opacity: 0.1, depthWrite: false, blending: T.AdditiveBlending });
+    this.pool = new T.MeshBasicMaterial({ map: windowLight(), color: def.mood.window, vertexColors: true, transparent: true, opacity: 0.1, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending });
     this.owned.push(this.sky, this.pool, this.pane);
 
     const statics = new T.Group();
@@ -126,6 +132,11 @@ export class InteriorView {
     this.root.add(mergeStatic(statics, { tint: true, worn: 'indoor' }));
     statics.traverse(o => { if (o instanceof T.Mesh) o.geometry.dispose(); });
     for (const w of def.walls) this.wall(w, tx);
+    if (this.beams.length) {
+      const light = new T.Mesh(mergeGeometries(this.beams)!, this.pool);
+      this.beams.forEach(g => g.dispose());
+      light.renderOrder = 1; this.root.add(light);
+    }
     this.makeCovers();
     this.decals();
     this.exitMarker();
@@ -336,13 +347,24 @@ export class InteriorView {
   }
 
   /** 창 앞 바닥에 드는 빛(가산 혼합 판). */
+  /**
+   * 창 하나의 빛(44단계에 다시 그림): 바닥에 비스듬히 드리운 창살 무늬와, 뒤쪽(서쪽·북쪽) 벽이면 창에서 그 자리까지 내려오는 옅은
+   * 빛줄기. 카메라 쪽 벽은 가까이 가면 낮아지므로 빛줄기가 허공에 남지 않게 바닥에만 둔다. 모두 한 덩어리로 합쳐 한 번에 그린다.
+   */
   private lightPool(at: number, c: number, w: number, horizontal: boolean) {
-    const inward = horizontal ? (c > 0 ? -1 : 1) : (c > 0 ? -1 : 1);
-    const m = new T.Mesh(new T.PlaneGeometry(horizontal ? w * 1.2 : 1.8, horizontal ? 1.8 : w * 1.2), this.pool);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(horizontal ? at : c + inward * 0.95, 0.03, horizontal ? c + inward * 0.95 : at);
-    m.renderOrder = 1;
-    this.root.add(m);
+    const inward = c > 0 ? -1 : 1, lean = horizontal ? 0.75 : -0.6, back = c < 0;
+    // t는 벽을 따라, n은 벽에서 방 안쪽으로.
+    const put = (t: number, y: number, n: number): [number, number, number] => horizontal ? [at + t, y, c + inward * n] : [c + inward * n, y, at + t];
+    const quad = (p: [number, number, number][], u: [number, number], bright: number) => {
+      const g = new T.BufferGeometry(), [a, b, d, e] = p;
+      g.setAttribute('position', new T.Float32BufferAttribute([...a, ...b, ...d, ...a, ...d, ...e], 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute([u[0], 1, u[1], 1, u[1], 0, u[0], 1, u[1], 0, u[0], 0], 2));
+      g.setAttribute('color', new T.Float32BufferAttribute(new Array(18).fill(bright), 3));
+      this.beams.push(g);
+    };
+    const h = w / 2, near = 0.55, far = 2.9;
+    quad([put(-h + lean * 0.2, 0.035, near), put(h + lean * 0.2, 0.035, near), put(h * 1.15 + lean, 0.035, far), put(-h * 1.15 + lean, 0.035, far)], [0, 0.5], back ? 1 : 0.8);
+    if (back) quad([put(-h, 2.05, 0.1), put(h, 2.05, 0.1), put(h * 1.15 + lean, 0.05, far), put(-h * 1.15 + lean, 0.05, far)], [0.5, 1], 0.42);
   }
 
   private door(parent: T.Group, d: DoorDef, tx: BuildingTextures) {
@@ -479,8 +501,11 @@ export class InteriorView {
       c.material.opacity = c.opacity;
       c.mesh.visible = c.opacity > 0.01;
     }
-    this.sky.emissiveIntensity = 0.12 + day * 0.9;
-    this.pool.opacity = 0.03 + day * 0.16;
+    // 밤에는 창으로 푸른 달빛이 옅게 든다.
+    this.sky.emissiveIntensity = 0.14 + day * 0.95;
+    this.pool.opacity = 0.09 + day * 0.33;
+    this.glow.set(this.def.mood.window).lerp(MOON, 1 - day);
+    this.sky.emissive.copy(this.glow); this.pool.color.copy(this.glow);
   }
 
   /** 지금 낮춘 벽의 수(시험용). */

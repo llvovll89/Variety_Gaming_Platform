@@ -17,7 +17,7 @@ import { zombieLift, type Light } from './daynight';
 import { eyeGlow, murk } from './flashlight';
 import { TorchLight } from './art/torch';
 import { LightRig, pickSet, viewRadius } from './art/lights';
-import { buildingTextures, house, office, shed, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
+import { buildingTextures, house, office, shed, shelterPanes, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
 import { ExteriorDoors } from './art/interior';
 import type { InteriorView } from './art/interiorView';
 
@@ -25,10 +25,10 @@ import type { InteriorView } from './art/interiorView';
 type InteriorArt = typeof import('./art/interiorView');
 import { BUILDINGS, type BuildingDef, type BuildingId } from './interiors';
 import type { Indoors } from './indoor';
-import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt, type Wetness } from './art/ground';
+import { buildGround, buildPavement, buildRoadLines, buildSidewalks, surfaceAt } from './art/ground';
 import { castShadows, clearMaterials, mergeStatic, PALETTE } from './art/kit';
 import { buildContact } from './art/contact';
-import { clearSurface, leafWindow, surfaceDetail, weathered } from './art/surface';
+import { clearSurface, leafWindow, surfaceDetail, weathered, wetness } from './art/surface';
 import { barrel, barrier, bin, cot, crate, dumpster, fence, log, pallet, pole, rubble, sandbags, vehicle, wall, woodpile } from './art/props';
 import { buildDecals, buildNature } from './art/scatter';
 import { GroundLayer, type Lying } from './art/items';
@@ -37,6 +37,7 @@ import type { LootStatus } from './explore';
 import type { Lootable } from './loot';
 import { FxLayer } from './art/fx';
 import { StructureLayer } from './art/structures';
+import { MistLayer } from './art/mist';
 import { RainLayer } from './art/weather';
 import { SupplyLayer } from './art/supplyArt';
 import { ThrowLayer, type ThrowAim } from './art/throwArt';
@@ -83,11 +84,14 @@ function fadable(m: T.Material) {
   m.blendSrcAlpha = T.OneFactor; m.blendDstAlpha = T.OneMinusSrcAlphaFactor;
 }
 
+/** 건물 안의 해 방향(남남서쪽 높이). 시각을 따르면 아침저녁에 방이 통째로 벽 그림자에 들어 가구가 읽히지 않는다. */
+const INDOOR_SUN = [-0.279, 0.836, 0.474] as const;
+
 /**
  * 3D 장면. 월드 데이터를 받아 한 번 짓고, 매 프레임 플레이어 자세·카메라·해만 옮긴다.
  *
  * 그리는 비용: 건물·차·울타리 같은 정적 물체는 재질별로 합쳐(건물은 건물마다) 그리기 호출을 줄이고,
- * 나무·잡초·쓰레기·바닥 자국은 종류마다 InstancedMesh 하나로 그린다. 그림자는 해 하나만 드리우고,
+ * 나무·잡초·쓰레기·바닥 자국은 종류마다 InstancedMesh 하나로 그린다. 그림자는 해(밤에는 달)가 드리우고(품질 높음은 손전등도),
  * 그림자 범위는 플레이어 둘레만 잡아 해와 함께 옮긴다. 작은 소품과 바닥 자국은 그림자를 드리우지 않는다.
  */
 export class DeadZoneScene {
@@ -198,6 +202,11 @@ export class DeadZoneScene {
   private readonly landmarks: LandmarkLayer;
   private readonly decorCasters: T.Object3D[];
   private lampNow = 0;
+  /** 지난 프레임에 화면에 보인 땅까지의 거리(m). */
+  private seen = 40;
+  private readonly tint = new T.Color();
+  /** 쉘터 창 틈으로 새는 빛. */
+  private readonly homeGlow = new T.MeshStandardMaterial({ color: '#0d0b08', emissive: '#ffb765', emissiveIntensity: 0, roughness: 1 });
 
   /** 29단계: 보급품 투하의 그림. */
   private readonly supply: SupplyLayer;
@@ -210,8 +219,13 @@ export class DeadZoneScene {
   /** 33단계: 비. bolt는 번개 뒤 남은 밝기(0~1). */
   private readonly rain: RainLayer;
   private rainNow = 0;
-  /** 젖은 길. 비가 오면 금방 젖고 그친 뒤 천천히 마른다. 판을 시작할 때는 그때 날씨에 바로 맞춘다(soaked). */
-  private readonly road: Wetness;
+  /** 44단계: 땅에 깔린 물안개. */
+  private readonly mist: MistLayer;
+  /** 해(밤에는 달)를 보는 방향과, 그림자 지도의 칸에 맞춰 초점을 옮길 때 쓰는 축. */
+  private readonly sunDir = new T.Vector3(...INDOOR_SUN);
+  private readonly sunSide = new T.Vector3();
+  private readonly sunUp = new T.Vector3();
+  /** 젖은 바깥(surface.ts wetness). 비가 오면 금방 젖고 그친 뒤 천천히 마른다. 판을 시작할 때는 그때 날씨에 바로 맞춘다(soaked). */
   private soaked = false;
   private bolt = 0;
   /** 이번 프레임에 카메라가 보는 범위(35단계). 이 밖의 칸은 훑지 않는다. */
@@ -242,14 +256,13 @@ export class DeadZoneScene {
     // 하늘빛을 넉넉히 줘서 그늘에서도 물체 모양이 보이게(그림자가 새까매지지 않게).
     this.scene.add(this.hemi);
     // 반대편에서 오는 약한 보조광(그림자 없음): 해를 등진 면이 평평한 검정이 되지 않게.
-    this.fill.position.set(18, 14, -10);
     this.scene.add(this.fill);
     this.rig = new LightRig(this.scene);
     this.rig.add(this.lantern);
-    // 해: 남남서쪽 높이(이른 오후). 카메라에 보이는 남쪽 벽이 밝고, 그림자는 적당히 짧게 화면 위쪽으로 진다.
+    // 해와 달: 시각마다 자리를 옮긴다(44단계, daynight.sunDirection). 건물 안에서는 늘 남남서쪽 높이다(INDOOR_SUN).
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.profile.shadowMap, this.profile.shadowMap);
-    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
+    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 104 });
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
     this.scene.add(this.sun, this.sun.target);
@@ -262,7 +275,7 @@ export class DeadZoneScene {
     this.chunks = new Chunks(this.outdoor);
     // 땅은 동네(둘레 30m 여유까지)만 1m 격자, 바깥은 2m.
     buildGround(this.chunks, world, TOWN_HALF + 30);
-    this.road = buildPavement(this.outdoor, world.strips);
+    buildPavement(this.outdoor, world.strips);
     buildRoadLines(this.outdoor, world.strips, world.solids);
 
     const tx = buildingTextures();
@@ -289,7 +302,9 @@ export class DeadZoneScene {
         // 가림 건물은 건물마다 따로 합쳐 재질을 복제한다(그 건물만 흐리게).
         const merged = mergeStatic(g, { tint: true, worn: 'outdoor' });
         this.chunks.at(s.x, s.z, s.r ?? (s.w ?? 1) / 2, s.r ?? (s.d ?? 1) / 2).add(merged);
-        this.addOccluder(merged, s);
+        const seen = this.addOccluder(merged, s);
+        // 쉘터 창의 불빛은 따로 그린 판이라, 집이 흐려질 때 함께 흐려지게 맡긴다.
+        if (s.kind === 'shelter') { fadable(this.homeGlow); seen.materials.push(this.homeGlow); }
       } else rawAt(s).add(g);
     }
     // 칸 안에서 색만 다른 재질은 하나로 모은다(14단계: 구역 소품이 늘며 칸마다 재질 수만큼 늘던 그리기 호출을 줄인다).
@@ -321,6 +336,7 @@ export class DeadZoneScene {
     this.thrown = new ThrowLayer(this.scene, this.surface);
     this.telegraph = new TelegraphLayer(this.scene, this.surface);
     this.rain = new RainLayer(this.scene);
+    this.mist = new MistLayer(this.scene);
     this.loadCars(0);
     this.entrances = new ExteriorDoors(this.chunks, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
@@ -330,7 +346,7 @@ export class DeadZoneScene {
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
     this.torch = new TorchLight(this.survivor.body);
-    this.rig.add(this.fx.flashLight, this.torch.beam, this.thrown.light);
+    this.rig.add(this.fx.flashLight, this.torch.beam, this.thrown.light, this.streetLights.lead);
     this.thrown.hold(this.survivor.fore[0]);
     this.rig.adopt(this.outdoor);
     this.reticle = this.makeReticle();
@@ -372,6 +388,8 @@ export class DeadZoneScene {
         this.sun.shadow.map = null;
       }
     }
+    const spot = this.rig.setSpotShadow(p.light.torchShadow), street = this.rig.setStreet(p.light.street);
+    if ((spot || street) && !first) { this.rig.chill(); this.warmIn = 0.3; }
     // 갱신을 거르는 단계에서는 render가 needsUpdate로 때를 정한다.
     this.renderer.shadowMap.autoUpdate = p.shadowEvery <= 1;
     this.shadowPace.reset();
@@ -515,6 +533,9 @@ export class DeadZoneScene {
     if (!house) return;
     const hw = (house.w ?? 0) / 2, hd = (house.d ?? 0) / 2;
     const spots = [{ x: house.x + 1.6, z: house.z + hd + 0.18, y: 2.35 }, { x: house.x + hw + 0.18, z: BED.z - 0.2, y: 2.25 }];
+    const panes = new T.Mesh(shelterPanes(house.w ?? 0, house.d ?? 0), this.homeGlow);
+    panes.position.set(house.x, this.surface(house.x, house.z), house.z);
+    this.outdoor.add(panes);
     const metal = new T.MeshStandardMaterial({ color: '#3b3c37', roughness: 0.6, metalness: 0.4, flatShading: true });
     for (const sp of spots) {
       const glow = new T.MeshStandardMaterial({ color: '#d8c29a', emissive: '#ffcf86', emissiveIntensity: 0, roughness: 0.4 });
@@ -553,9 +574,13 @@ export class DeadZoneScene {
   setDaylight(l: Light) {
     this.daylight = l;
     // 건물 안은 손전등으로 살피는 곳이라 좀비를 따로 밝히지 않는다.
-    this.zombies.setLift(this.inside ? 0 : zombieLift(l.dark));
+    this.zombies.setLift(this.inside ? 0 : zombieLift(l.dark, this.haze));
     if (this.inside) { this.indoorLight(l, this.inside); return; }
-    this.sun.intensity = l.sun; this.sun.color.setHex(l.sunColor);
+    // 번개는 하늘빛과 함께 해 자리의 빛도 밝혀, 번쩍이는 순간 그림자가 선다.
+    this.sun.intensity = l.sun + this.bolt * 2.2; this.sun.color.setHex(l.sunColor);
+    this.sunDir.set(l.dir.x, l.dir.y, l.dir.z);
+    // 흐린 날은 그림자가 옅고 가장자리가 넓게 번진다.
+    this.sun.shadow.intensity = Math.max(l.shade, this.bolt * 0.8); this.sun.shadow.radius = 1 + 3 * (1 - l.shade / 0.95);
     this.hemi.intensity = l.hemi + this.bolt * 1.5; this.hemi.color.setHex(l.hemiSky); this.hemi.groundColor.setHex(l.hemiGround);
     this.fill.intensity = l.fill;
     (this.scene.background as T.Color).setHex(l.sky);
@@ -567,22 +592,27 @@ export class DeadZoneScene {
       this.lampLevel = l.lamp;
       const k = this.powered ? FACILITY.generator.lampMul : 1;
       for (const m of this.lamps) { m.light.intensity = l.lamp * 7 * k; m.glow.emissiveIntensity = l.lamp * 2.4 * k; }
+      // 판자로 막은 창 틈으로 새는 빛(44단계): 전기가 들어오면 환하고, 없으면 등잔불만큼만 비친다.
+      this.homeGlow.emissiveIntensity = l.lamp * (this.powered ? 1.5 : 0.16);
       this.workLamp.intensity = this.powered ? l.lamp * 11 : 0;
     }
   }
 
   /**
    * 건물 안의 빛(9단계): 바깥 하늘·안개 대신 어둠, 해는 창으로 드는 정도로 약하게(그림자는 남긴다), 하늘빛도
-   * 건물 분위기(mood.dark)만큼 줄인다. 몸 둘레의 약한 빛은 낮에도 둔다(어두운 건물일수록 약하다: 손전등이 필요하다). 밤이면 더 어둡다.
+   * 건물 분위기(mood.dark)만큼 줄인다. 44단계: 낮에는 창빛과 하늘빛이 방을 밝히고 등은 약하며, 밤에는 푸른 어둠 속에 등 둘레만 밝다.
+   * 몸 둘레의 약한 빛은 낮에도 둔다(어두운 건물일수록 약하다: 손전등이 필요하다). 밤이면 더 어둡다.
    */
   private indoorLight(l: Light, def: BuildingDef) {
     const day = 1 - l.dark, dim = 1 - def.mood.dark * 0.55;
-    this.sun.intensity = (0.25 + 0.55 * day) * dim; this.sun.color.set(def.mood.window);
-    this.hemi.intensity = (0.32 + 0.6 * day) * dim * (1 - 0.35 * murk(def.mood.dark)); this.hemi.color.set(def.mood.window); this.hemi.groundColor.setHex(0x1d1e1b);
+    this.sunDir.set(...INDOOR_SUN);
+    this.sun.shadow.intensity = 0.95; this.sun.shadow.radius = 1.5;
+    this.sun.intensity = (0.1 + 0.9 * day) * dim; this.sun.color.set(def.mood.window).lerp(this.tint.setHex(l.sunColor), 0.45);
+    this.hemi.intensity = (0.27 + 0.8 * day) * dim * (1 - 0.35 * murk(def.mood.dark)); this.hemi.color.set(def.mood.window).lerp(this.tint.setHex(0x7f97c8), 0.75 * l.dark); this.hemi.groundColor.setHex(0x1d1e1b);
     this.fill.intensity = 0.08;
-    (this.scene.background as T.Color).setHex(0x060706);
+    (this.scene.background as T.Color).setHex(0x060708);
     const fog = this.scene.fog as T.Fog;
-    fog.color.setHex(0x060706); fog.near = 60; fog.far = 200;
+    fog.color.setHex(0x060708); fog.near = 60; fog.far = 200;
     this.lantern.intensity = eyeGlow(l.lamp, l.dark, def.mood.dark);
   }
 
@@ -679,7 +709,9 @@ export class DeadZoneScene {
       light.position.set(l.x, 2.3, l.z);
       const flicker = l.broken ? (Math.sin(this.time * 23 + i * 7) > 0.35 && Math.sin(this.time * 3.1 + i) > -0.6 ? 0.85 : 0.08) : 1;
       if (l.kind === 'emergency') { light.color.setHex(0xff4a32); light.intensity = 3.2 * flicker; light.distance = 6; }
-      else { light.color.set(v.def.mood.lamp); light.intensity = (l.kind === 'tube' ? 5.5 : 4.6) * (0.75 + dark * 0.35) * flicker; light.distance = 8; }
+      else { light.color.set(v.def.mood.lamp); light.intensity = (l.kind === 'tube' ? 5.5 : 4.6) * (0.4 + dark * 0.75) * flicker; light.distance = 8; }
+      // 쉘터 안(44단계): 발전기가 멎었으면 천장등 대신 등잔불만 있다. 어둡고 붉고 조금씩 흔들린다.
+      if (v.def.home && !this.powered) { light.color.setHex(0xff9a4a); light.intensity *= 0.62 + 0.05 * Math.sin(this.time * 5.3 + i * 2) + 0.03 * Math.sin(this.time * 11.7 + i); }
     });
   }
 
@@ -905,7 +937,7 @@ export class DeadZoneScene {
     // 몸 둘레의 약한 빛: 몸 앞 1m, 머리 위(밤과 건물 안에서만, setDaylight).
     this.lantern.position.set(player.x + Math.sin(player.facing) * 1.1, this.surface(player.x, player.z) + player.perch + 2.6, player.z + Math.cos(player.facing) * 1.1);
     // 손전등(15단계): 건물 안은 낮에도 어두워 빛이 드러난다.
-    this.torch.update(dt, player.x, this.surface(player.x, player.z) + player.perch, player.z, player.facing, Math.max(this.daylight?.dark ?? 0, this.inside ? this.inside.mood.dark : 0));
+    this.torch.update(dt, player.x, this.surface(player.x, player.z) + player.perch, player.z, player.facing, Math.max(this.daylight?.dark ?? 0, this.inside ? this.inside.mood.dark : 0), this.inside ? 0 : this.haze);
 
     // 카메라: 플레이어보다 바라보는 쪽으로 조금 앞을 보고, 첫 프레임은 바로 그 자리에서 시작한다.
     // 차를 타면(11단계) 가는 쪽으로 빠르기만큼 앞을 본다(후진이면 뒤를 조금). 빠를수록 조금 물러선다.
@@ -935,9 +967,7 @@ export class DeadZoneScene {
     leafWindow.value.set(mid.x, mid.y, mid.z, this.inside ? 0 : 1);
     this.view3d.setFromProjectionMatrix(this.viewProj.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
 
-    // 그림자 범위가 플레이어를 따라가도록 해를 함께 옮긴다(방향은 고정).
-    this.sun.position.set(this.focus.x - 10, 30, this.focus.z + 17);
-    this.sun.target.position.set(this.focus.x, 0, this.focus.z);
+    this.aimSun();
 
     if (this.inside) {
       if (this.view) {
@@ -953,7 +983,7 @@ export class DeadZoneScene {
       // 13단계 꾸밈: 품질 단계의 거리 안 칸만, 가로등은 밤에만.
       this.cover.update(this.focus.x, this.focus.z, this.profile.cover.radius);
       this.roadside.update(this.focus.x, this.focus.z, this.profile.roadside);
-      this.streetLights.update(this.lampNow, this.focus.x, this.focus.z, this.time, this.profile, this.camera);
+      this.streetLights.update(this.lampNow, this.focus.x, this.focus.z, this.time, this.profile, this.camera, Math.max(0, Math.min(1, (this.rig.lampGap(this.focus.x, this.focus.z, this.seen) + 14) / 6)), this.haze);
       // 지역 안개(10단계): 배율이 바뀌는 동안만 안개를 다시 맞춘다.
       if (Math.abs(this.fogTarget - this.fogScale) > 1e-3) {
         this.fogScale += (this.fogTarget - this.fogScale) * Math.min(1, dt * 0.8);
@@ -963,10 +993,11 @@ export class DeadZoneScene {
     }
     this.bolt = this.bolt < 0.01 ? 0 : this.bolt * Math.exp(-dt * 4.5);
     this.rain.update(dt, this.inside ? 0 : this.rainNow, this.daylight?.dark ?? 0, this.focus.x, this.focus.z, this.profile.rain);
-    const wet = Math.min(1, this.rainNow * 1.25), was = this.road.wet.value;
-    this.road.wet.value = this.soaked ? was + Math.max(-dt * 0.015, Math.min(dt * 0.05, wet - was)) : wet;
+    this.mist.update(dt, this.inside ? 0 : this.daylight?.mist ?? 0, this.scene.background as T.Color, this.focus.x, this.focus.z, this.profile.light.mist);
+    const wet = Math.min(1, this.rainNow * 1.25), was = wetness.wet.value;
+    wetness.wet.value = this.soaked ? was + Math.max(-dt * 0.015, Math.min(dt * 0.05, wet - was)) : wet;
     this.soaked = true;
-    this.road.sky.value.copy(this.scene.background as T.Color).multiplyScalar(0.13 + 0.3 * (this.daylight?.dark ?? 0) + this.bolt * 0.4);
+    wetness.sky.value.copy(this.scene.background as T.Color).multiplyScalar(0.13 + 0.3 * (this.daylight?.dark ?? 0) + this.bolt * 0.4);
     this.entrances.update(dt);
     this.loot.update(dt, this.focus.x, this.focus.z, this.view3d);
     this.lying.update(dt);
@@ -979,18 +1010,40 @@ export class DeadZoneScene {
     if (aim) this.reticle.position.set(aim.x, this.surface(aim.x, aim.z), aim.z);
 
     // 조명: 지금 켜진 것을 모두 담는 가장 작은 구성을 쓴다(art/lights.ts). 빠지는 빛이 없어 구성이 바뀌어도 티가 나지 않는다.
-    const view = viewRadius(this.camera.fov, this.camera.aspect, this.pitch, dist);
+    const view = this.seen = viewRadius(this.camera.fov, this.camera.aspect, this.pitch, dist);
     const dim = (this.daylight?.dark ?? 0) > 0 || this.lampNow > 0;
-    this.rig.use(pickSet({ inside: !!this.inside, dim, near: this.rig.nearLamps(this.focus.x, this.focus.z, view), spot: this.rig.spotLit }));
-    this.rig.update(this.focus.x, this.focus.z, view);
+    this.rig.use(pickSet({ inside: !!this.inside, dim, near: this.rig.nearLamps(this.focus.x, this.focus.z, view), spot: this.rig.spotLit, street: !this.inside && this.streetLights.lead.intensity > 0.01 }));
+    if (this.rig.update(this.focus.x, this.focus.z, view)) this.shadowPace.reset();
     if (this.warmIn !== null && (this.warmIn -= dt) <= 0) this.warmIn = this.rig.warm(this.renderer, this.camera) ? 0.3 : null;
     // 운전 중에는 차 그림자가 차를 따라가야 하므로 매 프레임 그린다.
     if (this.shadowPace.due(this.driving ? 1 : this.profile.shadowEvery, this.focus.x, this.focus.z, this.inside?.id ?? null)) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * 그림자 범위가 초점을 따라가게 해를 옮긴다. 그림자 지도의 칸에 맞춰 끊어 옮겨야 걸을 때 그림자 가장자리가 자글거리지 않는다.
+   */
+  private aimSun() {
+    const { sunDir: d, sunSide: side, sunUp: up, focus } = this, cam = this.sun.shadow.camera;
+    // 해가 낮을수록 같은 상자가 땅을 앞뒤로 길게 덮어 화면 밖 물건까지 그린다. 덮는 땅이 늘 비슷하도록 상자를 줄인다(그림자도 또렷해진다).
+    const tall = Math.min(24, Math.ceil((28.6 * d.y + 3 * Math.hypot(d.x, d.z)) * 2) / 2);
+    if (cam.top !== tall) { cam.top = tall; cam.bottom = -tall; cam.updateProjectionMatrix(); }
+    const cell = 48 / this.profile.shadowMap, row = (tall * 2) / this.profile.shadowMap;
+    side.set(d.z, 0, -d.x).normalize(); up.crossVectors(d, side);
+    const a = focus.x * side.x + focus.z * side.z, b = focus.x * up.x + focus.z * up.z;
+    const da = Math.round(a / cell) * cell - a, db = Math.round(b / row) * row - b;
+    const t = this.sun.target.position.set(focus.x, 0, focus.z).addScaledVector(side, da).addScaledVector(up, db);
+    this.sun.position.copy(t).addScaledVector(d, 50);
+    // 보조광은 늘 해의 반대쪽에서 낮게 온다.
+    this.fill.position.set(-d.x * 36, 14, -d.z * 36);
+  }
+
+  /** 비와 안개로 빛이 흩어지는 정도(0~1). */
+  private get haze() { return Math.max(this.rainNow * 0.6, this.daylight?.mist ?? 0); }
+
   dispose() {
     this.disposed = true;
+    this.mist.dispose();
     for (const v of this.views.values()) v.dispose();
     this.zombies.dispose();
     this.fx.dispose();

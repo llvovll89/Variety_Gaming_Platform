@@ -31,6 +31,11 @@ function tiled(cells: number, seed: number) {
   };
 }
 
+/** 젖은 바깥(33단계 길, 44단계 땅·보도·지붕·벽)에 넣는 값: 젖은 정도(0~1)와 웅덩이에 비치는 하늘색. */
+export interface Wetness { wet: { value: number }; sky: { value: T.Color } }
+/** 모든 바깥 재질이 이 값 하나를 함께 본다. 장면이 매 프레임 넣는다. */
+export const wetness: Wetness = { wet: { value: 0 }, sky: { value: new T.Color() } };
+
 /** 여러 겹을 포갠 잡음을 0~1로 넓게 편다. */
 function layered(cells: number, seed: number, octaves: number) {
   const layers = Array.from({ length: octaves }, (_, k) => tiled(cells << k, seed + k * 977));
@@ -94,6 +99,7 @@ const after = (source: string, chunk: string, code: string) => source.replace(`#
 /** 월드 좌표(vSurf)와 잡음 질감을 쓸 수 있게 한다. extra는 꼭짓점 셰이더에 더할 [선언, 본문]. */
 function common(s: Shader, extra: [string, string] = ['', '']) {
   s.uniforms.surfNoise = noiseUniform(); s.uniforms.surfDetail = surfaceDetail;
+  s.uniforms.wet = wetness.wet; s.uniforms.wetSky = wetness.sky;
   s.vertexShader = after(after(s.vertexShader, 'common', `varying vec3 vSurf;\n${extra[0]}`), 'project_vertex', `
     vec4 surfAt = vec4( transformed, 1.0 );
     #ifdef USE_INSTANCING
@@ -102,7 +108,9 @@ function common(s: Shader, extra: [string, string] = ['', '']) {
     vSurf = ( modelMatrix * surfAt ).xyz;
     ${extra[1]}`);
   s.fragmentShader = after(s.fragmentShader, 'common', `
-    varying vec3 vSurf; uniform sampler2D surfNoise; uniform float surfDetail;
+    varying vec3 vSurf; uniform sampler2D surfNoise; uniform float surfDetail; uniform float wet; uniform vec3 wetSky;
+    /** 웅덩이에 비친 하늘의 밝기: 구름 사이가 비치고, 걸으면 비친 것이 바닥과 다른 빠르기로 흐른다. */
+    float skyPool( vec2 p ) { return 0.55 + 1.05 * smoothstep( 0.35, 0.75, texture2D( surfNoise, ( p - cameraPosition.xz * 0.6 ) * 0.05 ).r ); }
     ${extra[0]}
     /** 높이 h의 기울기만큼 빛 받는 방향을 꺾는다(노멀맵 없이 잔 굴곡을 낸다). */
     vec3 surfBump( vec3 n, float h, float face ) {
@@ -166,11 +174,21 @@ export function weathered(material: T.MeshStandardMaterial, indoor = false): T.M
           float line = 1.0 - smoothstep( 0.0, 0.07, sMid.b );
           diffuseColor.rgb *= 1.0 - 0.45 * line * ( 1.0 - iron ) * ( 1.0 - surfIndoor * sTop ) * smoothstep( 0.5, 0.66, sBig.r );
         }
+      }
+      // 비: 윗면은 고르게 짙어지고 벽은 물이 흐른 줄만 짙어진다. 평평한 곳(보도, 옥상)의 낮은 자리에는 물이 고인다.
+      float sWet = wet * ( 1.0 - surfIndoor ) * ( 1.0 - sPane ), sPool = 0.0;
+      if ( sWet > 0.0 ) {
+        float edge = 0.76 - 0.2 * sWet;
+        sPool = step( 0.98, sN.y ) * smoothstep( edge, edge + 0.07, sBig.r * 0.55 + sMid.g * 0.45 );
+        diffuseColor.rgb *= 1.0 - sWet * mix( 0.12 + 0.24 * smoothstep( 0.4, 0.7, texture2D( surfNoise, vec2( sAlong * 0.31, vSurf.y * 0.03 + 0.7 ) ).r ), 0.34, sTop );
+        diffuseColor.rgb *= 1.0 - 0.4 * sPool;
+        sWet *= 0.35 + 0.65 * sTop;
       }`);
-    s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = mix( roughnessFactor, 0.95, max( sWorn, ( 1.0 - sPane ) * 0.5 * sMid.g ) );');
+    s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = mix( roughnessFactor, 0.95, max( sWorn, ( 1.0 - sPane ) * 0.5 * sMid.g ) );\nroughnessFactor = mix( mix( roughnessFactor, 0.5, sWet * 0.8 ), 0.12, sPool );');
+    s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', 'if ( sPool > 0.0 ) totalEmissiveRadiance += wetSky * sPool * skyPool( vSurf.xz );');
     s.fragmentShader = after(s.fragmentShader, 'metalnessmap_fragment', 'metalnessFactor *= 1.0 - 0.85 * sWorn;');
     s.fragmentShader = after(s.fragmentShader, 'normal_fragment_maps', `
-      if ( surfDetail > 0.5 && sPane < 0.5 ) {
+      if ( surfDetail > 0.5 && sPane < 0.5 && sPool < 0.5 ) {
         float sH = - 0.007 * sWorn + 0.006 * sGrain.a;
         #ifdef USE_MAP
           sH += 0.024 * texture2D( map, vMapUv, 1.3 ).g; // 한 단계 흐린 밝기: 가는 줄눈이 점선으로 부서지지 않게
@@ -209,27 +227,30 @@ export function terrain(material: T.MeshStandardMaterial): T.MeshStandardMateria
       float gStone = smoothstep( 0.62, 0.86, gFine.b ) * step( 0.55, gMid.a );
       gEarth = mix( gEarth, vec3( 0.29, 0.268, 0.225 ), gStone * 0.42 );
       if ( surfDetail > 0.5 ) gEarth *= 1.0 - 0.3 * ( 1.0 - smoothstep( 0.0, 0.06, gMid.b ) ) * smoothstep( 0.48, 0.62, gMid.g );
-      diffuseColor.rgb = mix( gGrass, gEarth, gSoil ) * ( 1.0 - 0.2 * gRim );`);
+      diffuseColor.rgb = mix( gGrass, gEarth, gSoil ) * ( 1.0 - 0.2 * gRim );
+      // 비: 흙은 짙은 진흙이 되고 파인 곳에 물이 고인다. 풀은 조금 짙어지고 푸르러진다.
+      float gPool = 0.0;
+      if ( wet > 0.0 ) {
+        float edge = 0.74 - 0.2 * wet;
+        gPool = gSoil * smoothstep( edge, edge + 0.08, gBig.r * 0.4 + gMid.g * 0.6 );
+        diffuseColor.rgb *= mix( vec3( 1.0 - 0.24 * wet, 1.0 - 0.17 * wet, 1.0 - 0.2 * wet ), vec3( 1.0 - 0.42 * wet ), gSoil ) * ( 1.0 - 0.35 * gPool );
+      }`);
+    s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = mix( mix( roughnessFactor, 0.62, wet * ( 0.35 + 0.65 * gSoil ) ), 0.12, gPool );');
+    s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', 'if ( gPool > 0.0 ) totalEmissiveRadiance += wetSky * gPool * skyPool( vSurf.xz );');
     s.fragmentShader = after(s.fragmentShader, 'normal_fragment_maps', `
-      if ( surfDetail > 0.5 ) normal = surfBump( normal, mix( 0.05 * gBlade + 0.05 * gFine.r, 0.022 * gFine.a + 0.02 * gStone, gSoil ), 1.0 );`);
+      if ( surfDetail > 0.5 && gPool < 0.5 ) normal = surfBump( normal, mix( 0.05 * gBlade + 0.05 * gFine.r, 0.022 * gFine.a + 0.02 * gStone, gSoil ), 1.0 );`);
   };
   return material;
 }
-
-/** 젖은 길(33단계)에 넣는 값: 젖은 정도(0~1)와 웅덩이에 비치는 하늘색. */
-export interface Wetness { wet: { value: number }; sky: { value: T.Color } }
 
 /**
  * 포장. road 속성: x 바깥 가장자리까지 거리(m), y 길 가운데에서 옆으로 잰 거리(m), z 바퀴 자국의 몫, w 콘크리트 판의 몫.
  * 가장자리는 잡음만큼 덜 그려(discard) 아래의 흙과 풀이 드러난다. 비가 오면 짙고 매끈해지며 낮은 곳부터 웅덩이가 번진다.
  */
 export function paved(material: T.MeshStandardMaterial): Wetness {
-  const u: Wetness = { wet: { value: 0 }, sky: { value: new T.Color() } };
   material.onBeforeCompile = s => {
     common(s, ['varying vec4 vRoad;', 'vRoad = road;']);
-    s.uniforms.wet = u.wet; s.uniforms.wetSky = u.sky;
     s.vertexShader = after(s.vertexShader, 'common', 'attribute vec4 road;');
-    s.fragmentShader = after(s.fragmentShader, 'common', 'uniform float wet; uniform vec3 wetSky;');
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
       vec2 rP = vSurf.xz;
       vec4 rBig = texture2D( surfNoise, rP * 0.027 + 0.2 ), rMid = texture2D( surfNoise, rP * 0.165 ), rFine = texture2D( surfNoise, rP * 0.71 );
@@ -268,9 +289,9 @@ export function paved(material: T.MeshStandardMaterial): Wetness {
     s.fragmentShader = after(s.fragmentShader, 'roughnessmap_fragment', 'roughnessFactor = mix( mix( roughnessFactor - 0.18 * rTrack, 0.6, wet ), 0.12, puddle );');
     s.fragmentShader = after(s.fragmentShader, 'normal_fragment_maps', `
       if ( surfDetail > 0.5 && puddle < 0.5 ) normal = surfBump( normal, 0.014 * sampledDiffuseColor.g + 0.012 * rFine.a - 0.03 * rCrack, 1.0 );`);
-    s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', 'totalEmissiveRadiance += wetSky * puddle;');
+    s.fragmentShader = after(s.fragmentShader, 'emissivemap_fragment', 'if ( puddle > 0.0 ) totalEmissiveRadiance += wetSky * puddle * skyPool( vSurf.xz );');
   };
-  return u;
+  return wetness;
 }
 
 /** 길에 칠한 선: 닳은 곳은 칠이 떨어져 아스팔트가 드러난다. */

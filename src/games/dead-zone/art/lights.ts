@@ -5,24 +5,27 @@ import * as T from 'three';
  * 전조등·손전등을 저마다 장면에 두면, 꺼져 있는 낮에도 내장 그래픽에서는 화면 그리는 시간의 절반을 먹는다.
  *
  * 여기서는 그 조명들을 장면에 넣지 않고 값만 든 "광원"으로 맡아 두고, 매 프레임 지금 보이는 것 가운데 센 것부터 몇
- * 안 되는 진짜 조명에 옮겨 담는다. 조명 수가 바뀌면 셰이더를 다시 지으므로 구성은 세 가지뿐이다.
+ * 안 되는 진짜 조명에 옮겨 담는다. 조명 수가 바뀌면 셰이더를 다시 지으므로 구성은 네 가지뿐이다.
  *
  * - day(한낮 바깥, 쉘터에서 먼 곳): 점조명 1. 총구 섬광.
  * - night(저녁·밤 바깥, 낮의 쉘터 둘레, 낮에 손전등을 켰을 때): 점조명 2, 원뿔 빛 1. 총구 섬광에 몸 둘레 빛이나 문간 등불.
+ * - street(밤거리의 켜진 가로등 둘레, 44단계): 점조명 3, 원뿔 빛 1. night에 가장 가까운 가로등 하나를 더한다.
  * - lamps(밤의 쉘터 둘레, 건물 안): 점조명 5, 원뿔 빛 1. 총구 섬광, 몸 둘레 빛, 쉘터 등불 셋이나 실내등 셋.
  * 자리는 한꺼번에 켜질 수 있는 광원 수만큼 둔다. 모자라면 총을 쏠 때마다 다른 등이 깜빡인다.
  *   전조등과 손전등은 함께 켜지지 않는다(운전하는 동안 손전등은 비추지 않는다).
  */
-export type LightSet = 'day' | 'night' | 'lamps';
+export type LightSet = 'day' | 'night' | 'street' | 'lamps';
 export const LIGHT_SETS: Record<LightSet, { points: number; spots: number }> = {
   day: { points: 1, spots: 0 },
   night: { points: 2, spots: 1 },
+  street: { points: 3, spots: 1 },
   lamps: { points: 5, spots: 1 },
 };
 
-/** 지금 필요한 구성. near: 달아 둔 등이 화면에 닿는다, spot: 원뿔 빛(손전등·전조등)이 켜져 있다. */
-export function pickSet(s: { inside: boolean; dim: boolean; near: boolean; spot: boolean }): LightSet {
+/** 지금 필요한 구성. near: 달아 둔 등이 화면에 닿는다, spot: 원뿔 빛(손전등·전조등)이 켜져 있다, street: 가로등 하나가 진짜 빛을 낸다. */
+export function pickSet(s: { inside: boolean; dim: boolean; near: boolean; spot: boolean; street?: boolean }): LightSet {
   if (s.inside || (s.dim && s.near)) return 'lamps';
+  if (s.dim && s.street) return 'street';
   return s.dim || s.near || s.spot ? 'night' : 'day';
 }
 
@@ -70,6 +73,11 @@ export class LightRig {
   /** 한자리에 달린 등(쉘터 등불). pointSources에도 들어 있다. */
   private readonly fixed: T.PointLight[] = [];
   private set: LightSet = 'lamps';
+  /** 가로등의 진짜 빛을 쓰는가(품질 낮음은 쓰지 않아 그 구성의 셰이더를 짓지 않는다). */
+  private street = true;
+  private spotShadow = false;
+  /** 셰이더를 한 번이라도 지은 구성들. */
+  private readonly built = new Set<LightSet>();
   /** 아직 셰이더를 미리 짓지 않은 구성들. */
   private cold: LightSet[] = [];
 
@@ -83,10 +91,41 @@ export class LightRig {
 
   /** 한자리에 달린 등을 맡는다(nearLamps가 본다). */
   addFixed(l: T.PointLight) { this.fixed.push(l); this.pointSources.push(l); }
+  /** 달아 둔 등이 화면에 닿기까지 남은 거리(m). 닿으면 0 이하. 화면 끝에 막 걸린 때까지는 가로등의 진짜 빛과 함께 두고(자리가 모자라면 먼 등부터 빠진다), 더 다가가면 가로등이 사그라든다. */
+  lampGap(x: number, z: number, view: number): number {
+    let gap = Infinity;
+    for (const s of this.fixed) if (s.intensity > 0.01) gap = Math.min(gap, Math.hypot(s.position.x - x, s.position.z - z) - s.distance - view);
+    return gap;
+  }
   /** 달아 둔 등(쉘터 등불)이 화면에 닿는 곳인가. */
   nearLamps(x: number, z: number, view: number): boolean { return this.fixed.some(s => inView(s, x, z, view)); }
   /** 손전등이나 전조등이 켜져 있는가. */
   get spotLit() { return this.spotSources.some(s => s.intensity > 0.01); }
+
+  /**
+   * 원뿔 빛(손전등·전조등)이 그림자를 드리우는가(44단계, 품질 높음). 그림자 지도는 원뿔 빛이 켜진 동안만 새로 그린다. 처음 켜면
+   * 셰이더가 달라지므로 true(부르는 쪽이 chill한다). 켰다가 끌 때는 셰이더를 그대로 두고 그림자만 지우고 그리지 않는다: 자동
+   * 품질이 느릴 때 단계를 낮추는데, 거기서 셰이더를 다시 지으면 그 순간 멈칫한다.
+   */
+  setSpotShadow(on: boolean): boolean {
+    const l = this.spots[0];
+    this.spotShadow = on;
+    l.shadow.intensity = on ? 1 : 0;
+    if (!on || l.castShadow) return false;
+    l.castShadow = true;
+    l.shadow.autoUpdate = false;
+    l.shadow.mapSize.set(768, 768);
+    // 가까운 것(손에 든 총, 제 몸)은 넣지 않는다: 빛 바로 앞이라 화면을 덮는 그림자가 된다.
+    l.shadow.camera.near = 1.3;
+    l.shadow.bias = -0.0012; l.shadow.normalBias = 0.03; l.shadow.radius = 2;
+    return true;
+  }
+
+  /** 가로등 구성을 쓰는가. 켜면 그 구성의 셰이더를 지어야 하므로 true(부르는 쪽이 chill한다). */
+  setStreet(on: boolean): boolean {
+    this.street = on;
+    return on && !this.built.has('street');
+  }
 
   /** 광원을 맡는다. 장면에 넣지 않은 조명이어야 한다(자리는 월드 좌표). */
   add(...lights: (T.PointLight | T.SpotLight)[]) {
@@ -119,7 +158,7 @@ export class LightRig {
   }
 
   /** 새 재질이 생겼다: 모든 구성의 셰이더를 다시 지어 두어야 한다(지금 쓰는 구성부터). */
-  chill() { this.cold = [this.set, ...(Object.keys(LIGHT_SETS) as LightSet[]).filter(s => s !== this.set)]; }
+  chill() { this.cold = [this.set, ...(Object.keys(LIGHT_SETS) as LightSet[]).filter(s => s !== this.set && (s !== 'street' || this.street))]; }
 
   /**
    * 구성 하나의 셰이더를 미리 짓는다(해 질 녘과 건물에 들어갈 때 멈칫하지 않게). 감춰 둔 먼 칸의 재질도 함께 지으므로
@@ -130,13 +169,17 @@ export class LightRig {
     if (!next) return false;
     const now = this.set;
     this.use(next);
+    this.built.add(next);
     renderer.compile(this.scene, camera);
     this.use(now);
     return this.cold.length > 0;
   }
 
-  /** 매 프레임, 그리기 바로 앞에서: 초점(x, z) 둘레의 광원을 진짜 조명에 옮겨 담는다. */
-  update(x: number, z: number, view: number) {
+  /**
+   * 매 프레임, 그리기 바로 앞에서: 초점(x, z) 둘레의 광원을 진짜 조명에 옮겨 담는다. 원뿔 빛의 그림자 지도가 아직 없으면 true:
+   * 그림자를 몇 프레임에 한 번만 그리는 품질에서도 이번 프레임에는 꼭 그려야 한다.
+   */
+  update(x: number, z: number, view: number): boolean {
     const n = LIGHT_SETS[this.set];
     const picked = pickSources(this.pointSources, x, z, view, n.points);
     for (let i = 0; i < n.points; i++) {
@@ -145,12 +188,16 @@ export class LightRig {
       l.position.copy(s.position); l.color.copy(s.color);
       l.intensity = s.intensity; l.distance = s.distance; l.decay = s.decay;
     }
-    if (!n.spots) return;
+    if (!n.spots) return false;
     let best: T.SpotLight | null = null;
     for (const s of this.spotSources) if (s.intensity > 0.01 && (!best || s.intensity > best.intensity)) best = s;
     const l = this.spots[0];
-    if (!best) { l.intensity = 0; return; }
+    // 지도가 아직 없으면 빛이 꺼져 있어도 한 번 그린다: 빈 지도를 읽는 재질은 그리기가 통째로 실패해 땅과 건물이 사라진다.
+    const missing = l.castShadow && !l.shadow.map;
+    if (missing || (l.castShadow && best && this.spotShadow)) l.shadow.needsUpdate = true;
+    if (!best) { l.intensity = 0; return missing; }
     l.position.copy(best.position); l.target.position.copy(best.target.position); l.color.copy(best.color);
     l.intensity = best.intensity; l.distance = best.distance; l.angle = best.angle; l.penumbra = best.penumbra; l.decay = best.decay;
+    return missing;
   }
 }

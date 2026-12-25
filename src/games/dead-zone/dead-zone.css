@@ -562,7 +562,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 밤 어둠: 가운데(생존자 둘레)는 비우고 가장자리를 푸르스름하게 덮는다. 세기는 프레임마다 시계에 맞춘다. */
 .dz-night {
   position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  background: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 38%, rgba(6, 10, 20, .42) 72%, rgba(4, 6, 14, .7) 100%);
+  background: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 42%, rgba(6, 10, 22, .28) 74%, rgba(4, 7, 16, .52) 100%);
 }
 /* 드나들기(9단계): 문이 열린 뒤 화면이 잠깐 어두워졌다가 다른 쪽에서 밝아진다(세기는 프레임마다 바꾼다). */
 .dz-fade { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #050605; }
