@@ -16,11 +16,13 @@ import { useRecords } from '../../platform/meta/api';
 import { RewardStrip } from '../../platform/meta/RewardStrip';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
-import { prefersReducedMotion } from '../../shared/kit/settings';
+import { prefersReducedMotion, settingsStore } from '../../shared/kit/settings';
+import { shouldShowHelp } from '../../shared/kit/HelpDialog';
 import type { RunRewards } from '../../platform/meta/types';
 import { hearBattle, unlockTacticsSound } from './sound';
 import './tactics.css';
 
+const GAME_ID = 'fantasy-tactics';
 const SAVE_KEY = 'gh-arcade:fantasy-tactics:v1';
 /** Narrow phones and phones on their side both get the compact battle controls (keep in sync with tactics.css). */
 const COMPACT_BATTLE = '(max-width:760px), (orientation:landscape) and (max-height:500px)';
@@ -36,7 +38,9 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   const [pending, setPending] = useState<Point | null>(null);
   const previewPanel = useRef<HTMLDivElement>(null);
   useEffect(() => { if(pending) previewPanel.current?.scrollIntoView({block:'nearest'}); }, [pending]);
-  const [paused, setPaused] = useState(false), [help, setHelp] = useState(false), [confirmNew, setConfirmNew] = useState(false);
+  // The game's own help opens once by itself on the title screen; a player with a saved expedition has already played.
+  const [paused, setPaused] = useState(false), [help, setHelp] = useState(() => !saved && shouldShowHelp(GAME_ID)), [confirmNew, setConfirmNew] = useState(false);
+  const closeHelp = () => { settingsStore.markHelpSeen(GAME_ID); setHelp(false); };
   const [storageMessage, setStorageMessage] = useState(''), [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'unit' | 'log' | null>(null);
@@ -80,7 +84,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
     });
     setRewards({ ...earned, unlocked: [...chapters, ...earned.unlocked] });
   }, [screen, battle, revision, records, clock, play]);
-  const overlay = screen === 'title' ? (confirmNew ? 'new' : '') : gearOpen ? 'gear' : help ? 'help' : paused ? 'paused' : (!busy && ['intro', 'won', 'lost', 'ending'].includes(battle.phase)) ? battle.phase : '';
+  const overlay = screen === 'title' ? (help ? 'help' : confirmNew ? 'new' : '') : gearOpen ? 'gear' : help ? 'help' : paused ? 'paused' : (!busy && ['intro', 'won', 'lost', 'ending'].includes(battle.phase)) ? battle.phase : '';
   useEffect(() => {
     if (!mobilePanel || overlay || !window.matchMedia(COMPACT_BATTLE).matches) return;
     const panel = mobilePanel === 'unit' ? unitPanel.current : logPanel.current;
@@ -123,7 +127,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   useEffect(() => () => { if (busyTimer.current) clearTimeout(busyTimer.current); }, []);
   // 전투 결과와 대화는 Escape로 닫지 않는다. 다음에 무엇을 할지 골라야 한다.
   const escapable = gearOpen || help || paused || confirmNew;
-  const dismissOverlay = () => { if (gearOpen) setGearOpen(false); else if (help) setHelp(false); else if (paused) setPaused(false); else if (confirmNew) setConfirmNew(false); };
+  const dismissOverlay = () => { if (gearOpen) setGearOpen(false); else if (help) closeHelp(); else if (paused) setPaused(false); else if (confirmNew) setConfirmNew(false); };
   const select = (u: Unit) => {
     if (u.team !== 'ally' || u.hp === 0 || battle.phase !== 'player' || busy || overlay) return;
     battle.selected = u.id; resetMode(); setHover({ x: u.x, y: u.y }); update();
@@ -155,7 +159,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   const speaker = battle.roster.find(u => u.name === line.speaker);
 
   return <main className={`ft-app ft-${screen}-screen ${mobilePanel ? `ft-mobile-${mobilePanel}` : ''}`} onClickCapture={unlockTacticsSound} onKeyDownCapture={e=>{if(e.key!=='Escape'||overlay)return;if(pending){e.preventDefault();e.stopPropagation();setPending(null);setHover(null);}else if(mobilePanel&&window.matchMedia(COMPACT_BATTLE).matches){e.preventDefault();e.stopPropagation();closeMobilePanel();}}}>
-    <header className="ft-header"><button onClick={onExit}><ArrowLeft size={17} />게임 목록</button><span className="ft-brand">별빛 원정대</span><div>{screen === 'battle' && <button disabled={!!overlay} onClick={()=>setGearOpen(true)}>장비·가방</button>}<button onClick={() => setHelp(true)} disabled={screen === 'title' || !!overlay}>게임 방법</button>{screen === 'battle' && <button onClick={() => setPaused(true)} disabled={!!overlay} aria-label="일시 정지"><Pause size={19} /></button>}</div></header>
+    <header className="ft-header"><button onClick={onExit}><ArrowLeft size={17} />게임 목록</button><span className="ft-brand">별빛 원정대</span><div>{screen === 'battle' && <button disabled={!!overlay} onClick={()=>setGearOpen(true)}>장비·가방</button>}<button onClick={() => setHelp(true)} disabled={!!overlay}>게임 방법</button>{screen === 'battle' && <button onClick={() => setPaused(true)} disabled={!!overlay} aria-label="일시 정지"><Pause size={19} /></button>}</div></header>
     {screen === 'battle' && battle.phase === 'camp' ? <CampScreen battle={battle} revision={revision} locked={!!overlay} onGear={()=>setGearOpen(true)} onUpdate={update} onSideQuest={() => { const next=battle.startSideQuest();if(next){setBattle(next);resetMode();update();} }} onDepart={() => { const next = battle.nextStage(); if (next) { setBattle(next); resetMode(); update(); } }} /> : <div className="ft-shell">
       <div className="ft-chapter"><div><span>{screen === 'title' ? '별의 등대를 찾아서' : battle.sideQuest ? '외전 · 별빛 구출 작전' : `${battle.stage>=3?'2부':'1부'} · 제${battle.stage + 1}장 · ${stage.place}`}</span><h1>{screen === 'title' ? '별빛 원정대' : battle.sideQuest ? '숲길의 작은 영웅들' : stage.name}</h1></div>{screen === 'battle' && <div className={`ft-turn ${battle.phase === 'enemy' ? 'is-enemy' : ''}`}><b>{battle.round}</b><span>번째 차례<strong>{battle.phase === 'enemy' ? '적이 움직입니다' : battle.phase === 'player' ? '아군의 차례' : '별빛 원정대'}</strong></span></div>}</div>
       <div className={`ft-layout ${screen === 'title' ? 'ft-title-layout' : ''}`}>
@@ -223,7 +227,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
         : overlay === 'lost' ? <><Shield className="ft-result-icon" size={44} /><h2>{battle.sideQuest?'구출 작전 실패':'전투 패배'}</h2>{battle.sideQuest&&<><p>8턴 안에 주민 3명을 구출하세요. 적을 모두 처치해도 구출 임무는 계속됩니다.</p><button className="ft-secondary" onClick={()=>{const next=battle.returnFromSideQuest();if(next){setBattle(next);resetMode();update();}}}>야영지로 귀환</button></>}<p>원정이 잠시 멈췄어요. 회복과 보호 마법을 활용하고, 적이 모였을 때 범위 마법을 사용해 보세요.</p><RewardStrip rewards={rewards} audience="general"/><button className="ft-primary" onClick={() => { setBattle(battle.retryStage()); resetMode(); update(); }}>이 전투 다시 도전</button><button className="ft-secondary" onClick={() => setScreen('title')}>시작 화면으로</button><NextGameActions/></>
         : overlay === 'ending' ? <><Sparkle className="ft-result-icon" size={48} weight="duotone" /><span className="ft-modal-kicker">{battle.stage===2?'1부 완료 · 바다 건너에서 온 응답':'2부 완료 · 바다를 잇는 별빛'}</span><h2>{battle.stage===2?'우리의 빛은 꺼지지 않아.':'어떤 별도 혼자 남지 않도록.'}</h2><p>{stage.after}</p>{battle.stage===2&&<><p>등대에 돌아온 별빛에 바다 건너 신호가 응답했습니다. 성장과 장비를 이어 새 원정을 떠나세요.</p><button className="ft-primary" onClick={()=>{if(battle.continuePartTwo()){resetMode();update();}}}>2부 · 바다 건너의 별빛으로</button></>}<div className="ft-ending-party">{battle.allies.map(u => <div key={u.id}><Portrait promoted={u.promoted} role={u.role} /><b>{u.name} · Lv.{u.level}</b></div>)}</div><button className="ft-secondary" onClick={()=>setGearOpen(true)}>획득 장비 보기</button><button className="ft-primary" onClick={() => setScreen('title')}>원정을 마치기</button><button className="ft-secondary" onClick={onExit}>게임 목록으로</button><NextGameActions/></>
         : overlay === 'new' ? <><h2>새 원정을 시작할까요?</h2><p>기존 원정의 저장 기록이 새 이야기로 바뀝니다.</p><button className="ft-primary" onClick={() => start()}>처음부터 시작</button><button className="ft-secondary" onClick={() => setConfirmNew(false)}>돌아가기</button></>
-        : overlay === 'help' ? <><h2>동료와 함께 싸우는 법</h2><ol><li>동료를 선택하고 파란 칸으로 이동하세요. 적을 바로 누르면 이동 가능한 공격 칸으로 이동해 일반 공격합니다.</li><li>공격이나 마법을 고른 뒤 대상을 선택하세요. 마법은 MP를 소모합니다.</li><li>높은 곳에서 공격하면 피해가 커집니다. 직선 3칸 이동 후 앞의 적을 근접 공격하면 돌진합니다.</li><li>노아의 치유와 보호, 리아의 범위 마법을 활용하세요. 물은 건널 수 없고 동료도 통과할 수 없어요.</li><li>Lv.3부터 야영지에서 전직과 기술 강화를 선택합니다. 전직 후 Lv.5가 되면 히든스킬이 열립니다. 외전에서는 주민 옆으로 이동한 뒤 구출 버튼을 누르세요.</li><li>2부에서는 지형 전술을 사용하세요. 낡은 빈 다리는 옆에서 끊고, 인접 적을 밀어 낙하 피해를 줍니다. 보스는 밀어내기 면역이에요. 점화와 리아의 불꽃 마법은 풀밭을 태웁니다. 불은 아군 차례 종료마다 8 피해를 두 번 주며 아군도 다칩니다.</li><li>보스의 붉은 공격 예고 칸을 피하세요. 체력이 절반 이하가 되면 2페이즈로 강화됩니다.</li><li>모두 행동하면 적의 차례가 됩니다. 일찍 마치려면 ‘아군 차례 마치기’를 누르세요.</li></ol><p>키보드: 전장을 선택한 뒤 방향키로 칸 이동, Enter로 결정. 동료와 명령 버튼은 Tab으로 선택할 수 있어요.</p><button className="ft-primary" onClick={() => { setHelp(false); board.current?.focus({ preventScroll: true }); }}>이제 알겠어요</button></>
+        : overlay === 'help' ? <><h2>동료와 함께 싸우는 법</h2><ol><li>전장 위에 적힌 목표를 이루면 승리합니다. 첫 전투는 적을 모두 물리치면 돼요.</li><li>동료를 선택하고 파란 칸이나 적을 누른 뒤, 미리보기에서 ‘확인’을 누르세요. 적을 누르면 닿는 칸까지 이동해 공격합니다.</li><li>공격이나 마법을 고른 뒤 대상을 선택하세요. 마법은 MP를 소모합니다.</li><li>모두 행동하면 적의 차례가 됩니다. 일찍 마치려면 ‘차례 종료’(큰 화면은 ‘아군 차례 마치기’)를 누르세요.</li></ol><p>키보드: 전장에서 방향키로 칸을 고르고 Enter, 버튼은 Tab으로 이동해요.</p><button className="ft-primary" onClick={() => { closeHelp(); if (screen === 'battle') board.current?.focus({ preventScroll: true }); }}>이제 알겠어요</button><details><summary className="min-h-11 cursor-pointer py-2.5 text-sm font-bold">더 알아보기 · 지형, 전직, 2부</summary><ol><li>높은 곳에서 공격하면 피해가 커집니다. 직선 3칸 이동 후 앞의 적을 근접 공격하면 돌진합니다.</li><li>노아의 치유와 보호, 리아의 범위 마법을 활용하세요. 물은 건널 수 없고 동료도 통과할 수 없어요.</li><li>Lv.3부터 야영지에서 전직과 기술 강화를 선택합니다. 전직 후 Lv.5가 되면 히든스킬이 열립니다. 외전에서는 주민 옆으로 이동한 뒤 구출 버튼을 누르세요.</li><li>2부에서는 지형 전술을 사용하세요. 낡은 빈 다리는 옆에서 끊고, 인접 적을 밀어 낙하 피해를 줍니다. 보스는 밀어내기 면역이에요. 점화와 리아의 불꽃 마법은 풀밭을 태웁니다. 불은 아군 차례 종료마다 8 피해를 두 번 주며 아군도 다칩니다.</li><li>보스의 붉은 공격 예고 칸을 피하세요. 체력이 절반 이하가 되면 2페이즈로 강화됩니다.</li></ol></details></>
         : <><h2>일시 정지</h2><p>진행 상황은 이 브라우저에 저장됩니다.</p><button className="ft-primary" onClick={() => { setPaused(false); board.current?.focus({ preventScroll: true }); }}>계속하기</button><button className="ft-secondary" onClick={() => { setPaused(false); setScreen('title'); }}>시작 화면으로</button></>}
     </GameDialog>}
   </main>;

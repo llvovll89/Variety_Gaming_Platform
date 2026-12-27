@@ -2,6 +2,8 @@ import { NextGameActions, ScoreFeedback } from '../../platform/PlaySession';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AUTOFOCUS, GameDialog } from '../../shared/kit/GameDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
+import { HelpDialog, shouldShowHelp } from '../../shared/kit/HelpDialog';
+import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useBest, useRecords } from '../../platform/meta/api';
 import { RewardStrip } from '../../platform/meta/RewardStrip';
 import type { RunRewards } from '../../platform/meta/types';
@@ -29,6 +31,18 @@ type Screen = "menu" | "playing" | "dead";
 /** Endless: grow until you crash. Timed: the longest you can get in three minutes. */
 type Mode = "endless" | "timed";
 
+const GAME_ID = "hachuping-slither";
+/** The kit's help and pause dialogs in this game's own colours. */
+const DIALOG_LOOK = "slither-session-dialog [--kit-surface:#152130] [--kit-ink:#ecf0dd] [--kit-accent:#b6d477] [--kit-radius:8px]";
+const HELP_PAGES = [{
+  title: "냠냠 먹고 길어져요",
+  body: <ul className="mt-3 list-disc space-y-2 break-keep pl-5 text-left leading-relaxed">
+    <li>빛나는 먹이를 먹으면 몸이 길어져요.</li>
+    <li>마우스나 손가락이 있는 쪽으로 기어가요.</li>
+    <li>지렁이 몸이나 벽에 머리를 부딪히면 끝나요.</li>
+    <li>번개 단추를 꾹 누르면 빨라져요. 마우스도 꾹! 대신 몸이 조금 줄어요.</li>
+  </ul>,
+}];
 const FALLBACK_SNAPSHOT = emptySnapshot();
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
@@ -45,6 +59,7 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
   const endlessBest = useBest("default") ?? 0;
   const bodyPalette = useBodyPalette();
   const [usePortrait, setUsePortrait] = useState(false);
+  const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
 
   const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK_SNAPSHOT);
   // Sound follows what the engine publishes: eating, kills, level-ups, boosting and the end of the run.
@@ -133,13 +148,12 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
           />
         </>
       )}
-      {isPaused && (
-        <GameDialog className="slither-result slither-session-dialog" labelledBy="slither-result-title" onClose={handleTogglePause}>
-          <span className="slither-kicker">TAKE A BREATH</span><h2 id="slither-result-title">잠시 쉬어가기</h2>
-          <p>길이 {snapshot.score} · LV {snapshot.level}</p>
-          <button {...AUTOFOCUS} className="slither-primary" onClick={handleTogglePause}>계속하기</button><button onClick={handleMainMenu}>게임 메뉴</button>
-        </GameDialog>
+      {/* The run stays paused under the help opened from here. */}
+      {isPaused && !help && (
+        <PauseDialog className={DIALOG_LOOK} buttons={{ primary: "slither-primary" }} title="잠시 쉬어가기" summary={`길이 ${snapshot.score} · LV ${snapshot.level}`}
+          onResume={handleTogglePause} onRestart={() => handleStart()} onHelp={() => setHelp(true)} onQuit={handleMainMenu} quitLabel="게임 메뉴" />
       )}
+      {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} className={DIALOG_LOOK} buttons={{ primary: "slither-primary" }} />}
       {screen === 'playing' && snapshot.status === 'playing' && snapshot.pendingUpgrades > 0 && engine && <UpgradeDialog snapshot={snapshot} onChoose={key => engine.upgrade(key)} />}
       {screen === "dead" && result && (
         <GameDialog className="slither-result slither-session-dialog" labelledBy="slither-result-title" dismissible={false} onClose={handleMainMenu}>
