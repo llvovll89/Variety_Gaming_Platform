@@ -275,6 +275,18 @@ test('바닥 덮개 그림: 칸마다 몫만큼만 그리고, 관목을 끌 수 
   assert.equal(layer.stats().shown, 0);
 });
 
+test('HUD 배율: 기준 창 이하에서는 1이고, 큰 창에서는 덜 큰 쪽에 맞춰 0.05 단위로 커지며 상한을 넘지 않는다', () => {
+  for (const [w, h] of [[1280, 720], [1366, 768], [1440, 810], [1440, 2000], [3000, 810], [0, 0]]) assert.equal(G.hudScale(w, h), 1, `${w}x${h}`);
+  assert.equal(G.hudScale(1920, 1080), 1.35);
+  assert.equal(G.hudScale(2560, 1440), 1.8);
+  // 가로로만 넓은 창(21:9)은 세로에 맞춘다.
+  assert.equal(G.hudScale(3440, 1440), 1.8);
+  assert.equal(G.hudScale(7680, 4320), G.HUD_BASE.max);
+  // 1080p에서 가장 작은 글자(13px)가 PC 권장(18px)에 가깝게 커진다.
+  assert.ok(13 * G.hudScale(1920, 1080) >= 17);
+  for (let w = 1440; w < 4000; w += 37) { const z = G.hudScale(w, w * 9 / 16); assert.ok(Math.abs(z * 20 - Math.round(z * 20)) < 1e-9, `0.05 단위 ${w}`); assert.ok(z >= 1 && z <= G.HUD_BASE.max); }
+});
+
 test('글자 크기: 모르는 값은 보통이고, 두 크기 모두 가장 작은 글자가 13px 이상이며 "크게"가 단계마다 더 크다', () => {
   for (const bad of [undefined, null, 1, 'huge', '']) assert.equal(G.parseTextSize(bad), 'normal');
   for (const t of G.TEXT_SIZES) assert.equal(G.parseTextSize(t), t);

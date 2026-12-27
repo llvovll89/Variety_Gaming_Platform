@@ -50,7 +50,9 @@
 .dz-heal[data-busy] { border-color: var(--dz-accent); }
 /* 막대가 <i>라 기울지 않게 되돌린다. */
 .dz-hp > b, .dz-sta > b { font-style: normal; }
-.dz-hp > b { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: var(--dz-fs-xs); font-weight: 800; line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
+.dz-hp > b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px; color: #fff; font-size: var(--dz-fs-xs); font-weight: 800; line-height: 1; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
+/* 하트: 막대가 체력임을 색 말고 모양으로도 알린다(막대는 크림색이라 색만으로는 무엇인지 알기 어렵다). */
+.dz-hp > b > svg { color: #e0644a; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
 .dz-needline { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: #cfcab9; font-size: var(--dz-fs-xs); font-weight: 700; text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
 .dz-needline > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .dz-needline > span[data-level='1'] { color: #efbd5c; }
@@ -67,6 +69,12 @@
 @keyframes dz-kill { 0% { opacity: 0; transform: translateX(8px); } 5%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 
 /* ── 넓은 화면의 자리 */
+/*
+ * HUD 배율(textSize.ts hudScale): 큰 창에서는 HUD를 통째로 키운다. 화면 전체를 덮는 층(3D 화면·밤·필름·피격)과 자리를 px로 직접
+ * 옮기는 것(출구·표식 화살표, 조준경), 처음 화면, 가운데 창(지도·일시정지 등)은 그대로 둔다. 가방은 HUD처럼 화면에 얹히므로 함께 키운다.
+ */
+.dz-app[data-hud='wide'] > :not(.dz-stage, .dz-night, .dz-fade, .dz-exit-hint, .dz-mark-hint, .dz-film, .dz-scope, .dz-hurt, .dz-hurt-side, .dz-error, .dz-menu, dialog),
+.dz-app[data-hud='wide'] > dialog.dz-bag { zoom: var(--dz-ui, 1); }
 .dz-app[data-hud='wide'] .dz-side { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: center; gap: 8px 10px; }
 .dz-app[data-hud='wide'] .dz-buttons { display: flex; grid-column: 2; grid-row: 1; }
 .dz-app[data-hud='wide'] .dz-chips { grid-column: 1; grid-row: 1; }

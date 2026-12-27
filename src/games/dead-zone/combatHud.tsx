@@ -1,8 +1,8 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { boostLevel } from './healing';
-import { BackpackIcon, BowlFoodIcon, BedIcon, BroadcastIcon, CarIcon, DropIcon, CrosshairIcon, FlashlightIcon, HardHatIcon, HouseIcon, LightningIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
+import { BackpackIcon, BowlFoodIcon, BedIcon, BroadcastIcon, CarIcon, DropIcon, CrosshairIcon, FlashlightIcon, HardHatIcon, HeartIcon, HouseIcon, LightningIcon, MapPinIcon, ParachuteIcon, ShieldIcon, SkullIcon } from '@phosphor-icons/react';
 import { COMPASS_SPAN, headingOf, markAt, ticksOf } from './compass';
-import { sizeOf } from './elementSize';
+import { canvasScale, sizeOf } from './elementSize';
 import { ItemIcon } from './itemIcon';
 import { itemInfo, type ItemId } from './items';
 import { nearMax, rowName, type NearRow } from './nearby';
@@ -30,7 +30,7 @@ export function Compass({ ref }: { ref: Ref<CompassHandle> }) {
       const h = shown.current = (was + turn + 360) % 360;
       const c = canvas.current;
       if (!c) return;
-      const { w } = sizeOf(c), dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const { w } = sizeOf(c), dpr = canvasScale();
       if (!w) return;
       for (const [id, el] of [['home', home.current], ['mark', pin.current], ['supply', crate.current], ['rescue', radio.current]] as const) {
         const m = marks.find(x => x.id === id);
@@ -163,7 +163,7 @@ export function StatusBar({ s, note, denied }: { s: BodyState; note: string; den
             {s.healTo > s.health && <i className="dz-hp-gain" style={{ transform: `scaleX(${s.healTo / 100})` }} />}
             <i style={{ transform: `scaleX(${s.health / 100})` }} />
             {s.boost > 0 && <i className="dz-boost" data-strong={boostLevel(s.boost) === 2 || undefined} style={{ transform: `scaleX(${s.boost / 100})` }} />}
-            <b>{s.health}{s.boost > 0 && <span className="dz-sr"> 활력 {s.boost}</span>}</b>
+            <b><HeartIcon size={12} weight="fill" aria-hidden="true" />{s.health}{s.boost > 0 && <span className="dz-sr"> 활력 {s.boost}</span>}</b>
           </i>
         </span>
       </div>

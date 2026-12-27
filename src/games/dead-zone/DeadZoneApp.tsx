@@ -12,7 +12,7 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, RESCUE, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY, WEATHER } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
-import { sizeOf } from './elementSize';
+import { canvasScale, setHudZoom, sizeOf } from './elementSize';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
 import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type Firearm, type GunSpec, type OpticId } from './guns';
@@ -45,7 +45,7 @@ import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, prune
 import type { RescueView } from './art/rescueArt';
 import { bossNames, HELI_SOLID, Rescue, waveSpots, type RescueEvent } from './rescue';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
-import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
+import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize, hudScale } from './textSize';
 import { hasMedicine, healedTo, pickMedicine, tickBoost, treatMoveMul } from './healing';
 import { footfall, GUN_KILL, hitFeel, hurtSide, QUIET_RATE, ramShake, SHAKE_GAIN, shakeLevel, SHOT_FEEL } from './feel';
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
@@ -699,6 +699,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   // 조이스틱을 잡은 채 다른 손가락으로 누른 단추도 듣게 한다(34단계).
   useEffect(() => (coarse ? listenSecondTaps(document) : undefined), [coarse]);
+  /** 넓은 화면의 HUD 배율(textSize.ts hudScale). 터치 화면은 화면이 작아 키우지 않는다. 크기는 CSS가 --dz-ui를 zoom으로 쓴다. */
+  const [uiScale, setUiScale] = useState(() => (coarse || typeof window === 'undefined' ? 1 : hudScale(window.innerWidth, window.innerHeight)));
+  useEffect(() => {
+    if (coarse) return;
+    const fit = () => setUiScale(hudScale(window.innerWidth, window.innerHeight));
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [coarse]);
+  useEffect(() => { setHudZoom(uiScale); return () => setHudZoom(1); }, [uiScale]);
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
   // 일시정지는 열린 가방을 닫고 멈춘다(가방은 게임을 멈추지 않아 창을 떠나도 자동 일시정지가 걸린다. 두 대화창이 겹치지 않게).
@@ -3586,7 +3595,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 미니맵: 매 프레임 돌려 붙이기만 한다(바닥 그림과 안개는 미리 그려 둔다).
       const c = mini.current;
       if (c && painter && onScreen.current === 'play') {
-        const size = sizeOf(c).w, dpr = Math.min(window.devicePixelRatio || 1, 2), px = Math.round(size * dpr);
+        const size = sizeOf(c).w, dpr = canvasScale(), px = Math.round(size * dpr);
         if (px > 0) {
           if (c.width !== px) { c.width = px; c.height = px; }
           const ctx = c.getContext('2d');
@@ -4160,7 +4169,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 던지기 칸에 보일 것(39단계): 겨누는 것, 마지막에 고른 것, 가방의 첫째. */
   const throwUi = tossUi ?? THROW_ORDER.filter(id => countItem(bag, id) > 0).sort((a, b) => Number(b === toss.current.last) - Number(a === toss.current.last))[0] ?? null;
   return (
-    <main className="dz-app" data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize}
+    <main className="dz-app" data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize} style={{ '--dz-ui': uiScale } as CSSProperties}
       onDragStart={() => keys.current.clear()} onDragEnd={() => keys.current.clear()}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }}
         onDragOver={e => { if (isDragged(e)) e.preventDefault(); }} onDrop={onWorldDrop} />
