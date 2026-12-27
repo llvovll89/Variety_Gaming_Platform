@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { key, LEVELS, DIRECTIONS, type MazeRun } from './engine';
 import { masonry, capstone, starGeometry, stoneArch } from './art';
+import { prefersReducedMotion } from '../../shared/kit/settings';
 
 const mat = (color: string) => new T.MeshStandardMaterial({ color, roughness: .85 });
 type Decoration = { x: number; z: number; object: T.Object3D };
@@ -28,7 +29,7 @@ export class MazeScene {
   private decorations: Decoration[] = [];
   private dummy = new T.Object3D();
   private width = 0; private height = 0; private time = 0;
-  private reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private reduced = prefersReducedMotion();
   private face: T.Sprite;
   private disposed = false;
   private portrait: HTMLImageElement | null = null;

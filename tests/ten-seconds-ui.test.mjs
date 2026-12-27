@@ -7,7 +7,7 @@ const compiled=await build({stdin:{contents:`export {createElement} from 'react'
 const mod={exports:{}};runInThisContext(`(function(require,module,exports){${compiled.outputFiles[0].text}\n})`,{filename:'ten-seconds-ui.bundle.cjs'})(createRequire(import.meta.url),mod,mod.exports);
 const {createElement,renderToStaticMarkup,App,buildRoom,updateRoom,drawFallback,TimeRun,LEVELS,HowToPlay,TutorialGuide,tutorialStep}=mod.exports;
 test('lobby renders Korean instructions, playable entry points and accessible sound/map controls without browser APIs',()=>{
- const html=renderToStaticMarkup(createElement(App,{onExit:()=>{},profile:{}}));for(const text of ['10초 전의 나와','첫 번째 시간 시작','방 선택하기','연구소 지도','효과음 켜기','WASD / 방향키','최대 4명의 잔상','루프 · 시간 탐험가'])assert.ok(html.includes(text),text);assert.equal((html.match(/<h1/g)||[]).length,1);
+ const html=renderToStaticMarkup(createElement(App,{onExit:()=>{},profile:{}}));for(const text of ['10초 전의 나와','첫 번째 시간 시작','방 선택하기','연구소 지도','효과음 끄기','WASD / 방향키','최대 4명의 잔상','루프 · 시간 탐험가'])assert.ok(html.includes(text),text);assert.equal((html.match(/<h1/g)||[]).length,1);
 });
 test('all room models, animated actors and fallback graphics have finite coordinates',()=>{
  const context=new Proxy({}, {get:(target,name)=>target[name]??((...args)=>{for(const a of args)if(typeof a==='number')assert.ok(Number.isFinite(a),String(name));}),set:(target,name,value)=>{target[name]=value;return true;}});

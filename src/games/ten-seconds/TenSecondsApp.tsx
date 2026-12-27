@@ -1,6 +1,7 @@
 import { keyOf } from '../../shared/kit/keys';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { kitOutput } from '../../shared/kit/sound';
+import { effectiveAudio, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { NextGameActions } from '../../platform/PlaySession';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { useRecords } from '../../platform/meta/api';
@@ -39,7 +40,10 @@ function Board({run,held,onRefresh,onNavigate}:{run:TimeRun;held:React.RefObject
 export default function TenSecondsApp({onExit,launchIntent}:GameProps){
   const [run,setRun]=useState<TimeRun|null>(()=>{if(launchIntent!=="resume")return null;try{const p=loadProgress(localStorage.getItem(SAVE_KEY));if(!Object.keys(p.best).length)return null;return new TimeRun(p.unlocked);}catch{return null;}}),[,refresh]=useState(0),[mapOpen,setMapOpen]=useState(false);
   const [progress,setProgress]=useState(()=>{try{return loadProgress(localStorage.getItem(SAVE_KEY));}catch{return loadProgress(null);}});
-  const [sound,setSound]=useState(false),[saveError,setSaveError]=useState(false),[helpOpen,setHelpOpen]=useState(false);
+  const [saveError,setSaveError]=useState(false),[helpOpen,setHelpOpen]=useState(false);
+  // 효과음은 아케이드 설정을 따른다(기본 켜짐, 다음 방문에도 유지).
+  const sound=!useSettingsValue(s=>effectiveAudio(s,'ten-seconds').muted);
+  const toggleSound=()=>{if(!sound&&settingsStore.get().muted)settingsStore.set({muted:false});settingsStore.setGame('ten-seconds',{muted:sound});};
   const resumeAfterHelp=useRef(false),touchMove=useRef<number|null>(null);
   const preview=useMemo(()=>{const p=new TimeRun(0);p.player.direction=2;p.echoes=[Array.from({length:600},()=>({x:3,y:3,direction:2 as Direction}))];return p;},[]),held=useRef<Direction|null>(null),page=useRef<HTMLElement>(null),wonRun=useRef<TimeRun|null>(null),audio=useRef<AudioContext|null>(null);
   const update=()=>refresh(n=>n+1);
@@ -97,7 +101,7 @@ export default function TenSecondsApp({onExit,launchIntent}:GameProps){
   const totalStars=Object.values(progress.best).reduce((n,v)=>n+v.stars,0);
   return <main className="ts-app" ref={page}>
     <div className="ts-shell" inert={modal}>
-      <header className="ts-header"><button className="ts-back" onClick={onExit}><ArrowLeft size={18}/>게임 허브</button><div className="ts-brand"><span className="ts-brand-mark"><Clock size={25}/></span><span>TEN SECONDS<small>시간의 잔상</small></span></div><div className="ts-header-tools"><button className="ts-help-button" onClick={openHelp} aria-label="게임 방법 보기">?<span>게임 방법</span></button><button className="ts-icon" aria-label={sound?'효과음 끄기':'효과음 켜기'} aria-pressed={sound} onClick={()=>setSound(v=>!v)}>{sound?<SpeakerHigh size={20}/>:<SpeakerSlash size={20}/>}</button><button className="ts-map-button" onClick={openMap}><MapTrifold size={19}/><span>연구소 지도</span></button>{run&&<button className="ts-icon" aria-label="일시 정지" onClick={pause}><Pause size={20}/></button>}</div></header>
+      <header className="ts-header"><button className="ts-back" onClick={onExit}><ArrowLeft size={18}/>게임 허브</button><div className="ts-brand"><span className="ts-brand-mark"><Clock size={25}/></span><span>TEN SECONDS<small>시간의 잔상</small></span></div><div className="ts-header-tools"><button className="ts-help-button" onClick={openHelp} aria-label="게임 방법 보기">?<span>게임 방법</span></button><button className="ts-icon" aria-label={sound?'효과음 끄기':'효과음 켜기'} aria-pressed={sound} onClick={toggleSound}>{sound?<SpeakerHigh size={20}/>:<SpeakerSlash size={20}/>}</button><button className="ts-map-button" onClick={openMap}><MapTrifold size={19}/><span>연구소 지도</span></button>{run&&<button className="ts-icon" aria-label="일시 정지" onClick={pause}><Pause size={20}/></button>}</div></header>
       {!run?<>
         <section className="ts-lobby"><div className="ts-lobby-copy"><span className="ts-eyebrow"><i/>TIME-LOOP PUZZLE · 3D</span><h1>10초 전의 나와<br/><em>다음 순간으로.</em></h1><p>혼자서는 열 수 없는 문.<br/>과거의 나를 남기고, 함께 길을 만들어 보세요.</p><div className="ts-lobby-actions"><button className="ts-primary" onClick={()=>launch(progress.unlocked)}><Play weight="fill" size={19}/>{progress.unlocked===0?'첫 번째 시간 시작':'원정 이어하기'}<ArrowRight size={19}/></button><button className="ts-secondary" onClick={openMap}>방 선택하기</button></div>{today&&<button className="ts-daily" onClick={()=>launch(today.level,false,false,today.challenge)}><Star weight="fill" size={18}/><span><b>오늘의 방 · {LEVELS[today.level].name}</b><small>{today.challenge.label}</small></span><ArrowRight size={18}/></button>}<div className="ts-lobby-meta"><span><Ghost size={18}/>최대 4명의 잔상</span><span><Star size={18}/>{totalStars} / {LEVELS.length*3}</span><span>9개의 시간 퍼즐</span></div></div>
         <div className="ts-lobby-scene"><Board run={preview} held={held} onRefresh={()=>{}}/><div className="ts-scene-caption"><span>SUBJECT 01</span><b>루프 · 시간 탐험가</b><small>태엽 배낭에 담긴 10초의 기억</small></div><div className="ts-floating-tag"><span className="ts-status-dot"/>시간 연결 대기 중</div></div></section>

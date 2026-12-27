@@ -31,7 +31,8 @@ import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { cue, hear, unlockSound } from './sound';
 import { SettingsPanel } from '../../shared/kit/SettingsPanel';
-import { effectiveAudio, useSettings } from '../../shared/kit/settings';
+import { effectiveAudio, useReducedMotion, useSettings } from '../../shared/kit/settings';
+import { haptic } from '../../shared/kit/haptics';
 import { bgmLevel, setBgmLevel, setMusic, wakeMusic } from './music';
 import { keyOf } from '../../shared/kit/keys';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
@@ -496,6 +497,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     return () => setMusic(null);
   }, []);
   const soundSettings = useSettings();
+  const calm = useReducedMotion();
   const bgm = bgmLevel(soundSettings), soundMuted = effectiveAudio(soundSettings, GAME_ID).muted;
   useEffect(() => {
     if (awakenHead === undefined || paused || help) return;
@@ -517,7 +519,6 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     let frame = 0;
     let last = performance.now();
     let hudAt = 0;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     /**
      * 지난 뒤로 흐른 시간만큼 판을 돌린다(최대 maxSec초). 한 번에 0.1초씩 끊어 한 틱이 커지지 않게 한다.
      * 보이는 동안은 예전처럼 한 프레임 0.1초까지만(느린 기기가 밀린 시간을 몰아 돌리다 더 느려지지 않게),
@@ -597,7 +598,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     };
     frame = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(frame); window.clearInterval(hiddenTick); };
-  }, [screen, running, speed, refresh, drainNotes]);
+  }, [screen, running, speed, refresh, drainNotes, calm]);
 
   /**
    * 칸이나 대기열을 눌렀을 때(왼쪽 단추·탭·키보드).
@@ -669,7 +670,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       // 누르던 손가락이 끌기·판 옮기기로 바뀌지 않게 접는다. 뗄 때 따라오는 탭은 menuPress가 막는다.
       cancelDrag(); panning.current = null;
       openMenu(loc);
-      navigator.vibrate?.(10);
+      haptic(10);
     }, LONG_PRESS_MS);
     longPress.current = { pointerId: event.pointerId, timer, x: event.clientX, y: event.clientY };
   };
@@ -855,7 +856,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         if (!p || p.pointerId !== id || p.active || !run.current || !canManage(run.current)) return;
         panning.current = null;
         boxSel.current = { pointerId: id, x0: p.x, y0: p.y, x: p.x, y: p.y };
-        navigator.vibrate?.(10);
+        haptic(10);
       }, LONG_PRESS_MS);
     }
   };

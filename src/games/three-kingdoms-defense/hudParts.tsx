@@ -11,6 +11,7 @@ import {
 } from './data';
 import { dealtRanking, NO_BUFF, statsOf, ultOpen, unitValue, type Dealt, type RunState } from './engine';
 import { drawBust } from './render';
+import { useReducedMotion } from '../../shared/kit/settings';
 
 export const GAME_ID = 'three-kingdoms-defense';
 /** 도감 수집을 남기는 기록 열쇠(아케이드 기록의 progress). */
@@ -44,10 +45,10 @@ export function Portrait({ id, star = 1, className = 'td-portrait' }: { id: stri
 /** 도감 전신상. 숨 쉬고 이따금 무기를 휘두르도록 이 캔버스만 따로 움직인다(움직임 줄이기면 한 장만). */
 export function Hero({ id, star, className }: { id: string; star?: number; className: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const calm = useReducedMotion();
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     const loop = (now: number) => {
       drawBust(el, id, { full: true, star, t: calm ? undefined : now / 1000 });
@@ -55,7 +56,7 @@ export function Hero({ id, star, className }: { id: string; star?: number; class
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [id, star]);
+  }, [id, star, calm]);
   return <canvas ref={ref} className={className} aria-hidden="true" />;
 }
 
