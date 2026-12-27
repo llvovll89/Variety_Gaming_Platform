@@ -2,6 +2,7 @@ import { burnPlayer, hurtPlayer } from './weapons';
 import type { Player } from './engine';
 import type { Horde, HordeEvent } from './horde';
 import type { ItemId } from './items';
+import { L } from './lang';
 import type { NavGrid } from './nav';
 
 /**
@@ -107,9 +108,9 @@ export function tooClose(item: ThrowId, p: Point & { perch?: number }, at: Point
   return item !== 'alarm' && !(item === 'molotov' && p.perch) && Math.hypot(p.x - at.x, p.z - at.z) < THROWS[item].radius + 0.3;
 }
 
-const SELF: Partial<Record<ItemId, string>> = { grenade: '내가 던진 수류탄', molotov: '내가 지른 불' };
+const SELF: Partial<Record<ItemId, string>> = { grenade: L('내가 던진 수류탄', 'your own grenade'), molotov: L('내가 지른 불', 'your own fire') };
 /** 사망 화면의 말: 좀비는 '에게', 던진 것은 '에'. */
-export const causeText = (cause: string) => `${cause}${Object.values(SELF).includes(cause) ? '에' : '에게'} 당했다`;
+export const causeText = (cause: string) => L(`${cause}${Object.values(SELF).includes(cause) ? '에' : '에게'} 당했다`, `Killed by ${cause}`);
 
 export interface ThrowEnv { horde: Horde; nav: NavGrid; player: Player }
 

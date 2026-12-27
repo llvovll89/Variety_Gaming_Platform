@@ -5,6 +5,7 @@ import type { Bag } from './explore';
 import type { Stack } from './items';
 import type { Solid } from './world';
 import type { ZombieKind } from './zombies';
+import { L } from './lang';
 
 /**
  * 구조 신호(37단계): 이 게임의 이기는 끝. 우두머리를 모두 쓰러뜨리면 북부 통신탑의 무전기로 구조를 부를 수 있다. 헬기가 올 때까지
@@ -136,11 +137,11 @@ export class Rescue {
 
   /** 시계 옆에 보일 말. 없으면 빈 문자열. */
   text(): string {
-    if (this.state === 'landed') return '구조 헬기가 기다린다';
+    if (this.state === 'landed') return L('구조 헬기가 기다린다', 'The rescue helicopter is waiting');
     if (this.state !== 'calling') return '';
-    if (this.away > 0) return `신호가 끊긴다 · ${Math.max(0, Math.ceil(RESCUE.grace - this.away))}초`;
+    if (this.away > 0) return L(`신호가 끊긴다 · ${Math.max(0, Math.ceil(RESCUE.grace - this.away))}초`, `Signal dropping · ${Math.max(0, Math.ceil(RESCUE.grace - this.away))}s`);
     const left = Math.max(0, Math.ceil(RESCUE.hold - this.t));
-    return `구조까지 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    return L(`구조까지 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, `Rescue in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
   }
 
   /** 처음 상태면 적지 않는다. */

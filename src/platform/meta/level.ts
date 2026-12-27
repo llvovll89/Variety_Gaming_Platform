@@ -1,5 +1,6 @@
 import { achievementKey } from './achievements';
 import type { AchievementDef, MetaState } from './types';
+import { L } from '../../shared/lang';
 
 /**
  * The arcade level. Nothing new is stored: experience is worked out from the records already kept
@@ -17,7 +18,7 @@ const RUN_CAP = 50;
 const xpForLevel = (level: number) => 50 * level * (level - 1);
 
 const TITLES: readonly (readonly [number, string])[] = [
-  [1, '새내기'], [3, '단골'], [5, '도전자'], [8, '숙련자'], [12, '달인'], [16, '명인'], [20, '전설'],
+  [1, L('새내기', 'Newcomer')], [3, L('단골', 'Regular')], [5, L('도전자', 'Challenger')], [8, L('숙련자', 'Veteran')], [12, L('달인', 'Expert')], [16, L('명인', 'Master')], [20, L('전설', 'Legend')],
 ];
 
 export function totalXp(meta: MetaState, games: readonly { id: string; meta?: { achievements: readonly AchievementDef[] } }[]): number {

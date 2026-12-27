@@ -51,6 +51,7 @@ import { footfall, GUN_KILL, hitFeel, hurtSide, QUIET_RATE, ramShake, SHAKE_GAIN
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
 import { crowdKinds, crowdSize, LEVELS, parseLevel, type Level } from './difficulty';
 import { DifficultyRow, FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
+import { L, LANG, LANG_LABEL, LANGS, pickLang } from './lang';
 import { DirRepeat, focusStep, keyOfCode, PAD_LAYOUT, padBusy, padGlyph, pickPad, readPad, stickDir, type PadAction, type PadButton, type PadRead } from './gamepad';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
@@ -80,7 +81,7 @@ import {
   type CarHud, type DriveEvent, type DriveInput, type DriveTouch, type MapCar, type Pump, type RepairKind, type Vehicle,
 } from './vehicles';
 import type { VehicleTab } from './vehicleUi';
-import { EXPLORE_ZONES, TOWER_ZONE, zoneAt } from './zones';
+import { EXPLORE_ZONES, TOWER_ZONE, zoneAt, zoneLabel } from './zones';
 import { districtAt, type DistrictId } from './districts';
 import { edgeSpot, hintDistance, landmarkHints, type ScreenBox } from './landmarkHints';
 import './dead-zone.css';
@@ -157,6 +158,14 @@ interface DoorWork { building: BuildingId; door: string; kind: 'unlock' | 'force
  * 상호작용 안내: 무엇을(이름) 어떻게(행동) 할지, 하는 중인지. verb는 "먹는"·"감는" 같은 말. detail은 덧붙일 사정
  * (내구도·드는 재료), alt는 둘째 행동(R: 창고·감시탑을 고칠 때, altKey가 T면 차량 메뉴).
  */
+/** 장착하지 못한 이유(equipSlot). 알림의 색을 이 글인지로 가린다. */
+const EQUIP_FAIL = {
+  swing: L('휘두르는 중에는 바꿀 수 없다', 'Cannot switch mid-swing'),
+  notEquip: L('장착할 수 없는 물건이다', 'This cannot be equipped'),
+  noRoom: L('짐이 넘쳐 이 배낭으로는 바꿀 수 없다. 가방을 조금 비우자.', 'Too much to carry for this backpack. Empty the bag a little.'),
+};
+const EQUIP_FAILS: readonly string[] = Object.values(EQUIP_FAIL);
+
 interface Prompt { name: string; action: PromptAction; busy: boolean; verb?: string; detail?: string; alt?: string; altLabel?: string; altKey?: string }
 /**
  * 차에 하는 일(11단계): 연료통 붓기·주유기로 넣기·빈 통 채우기·수리·열쇠로 열기·억지로 열기. 시간이 걸리고, 움직이거나 맞거나
@@ -230,12 +239,12 @@ type SaveInfo = (LoadResult | { status: 'checking' }) & { persistent?: boolean }
 type Confirm = 'new' | 'clear' | null;
 
 const ACTION_LABEL: Record<PromptAction, string> = {
-  search: '뒤지기', read: '읽기', unlock: '열쇠로 열기', locked: '잠김', pickup: '줍기', use: '사용',
-  repair: '수리', rebuild: '다시 짓기', open: '열기', climb: '오르기', descend: '내려가기', sleep: '잠자기',
-  enter: '들어가기', exit: '나가기', doorOpen: '문 열기', doorClose: '문 닫기', force: '사슬 끊기', barred: '막혀 있다',
-  board: '탑승', carUnlock: '열쇠로 열기', carForce: '억지로 열기', carLocked: '잠김', carWork: '작업', fill: '연료통 채우기', siphon: '연료 빼기',
-  craft: '제작', radio: '구조 부르기', escape: '헬기에 타기',
-  collect: '물 받기', filter: '필터 갈기', plant: '심기', harvest: '거두기', powerOn: '켜기', powerOff: '끄기', refuel: '주유', load: '탄 넣기', wait: '기다리는 중',
+  search: L('뒤지기', 'Search'), read: L('읽기', 'Read'), unlock: L('열쇠로 열기', 'Unlock with key'), locked: L('잠김', 'Locked'), pickup: L('줍기', 'Pick up'), use: L('사용', 'Use'),
+  repair: L('수리', 'Repair'), rebuild: L('다시 짓기', 'Rebuild'), open: L('열기', 'Open'), climb: L('오르기', 'Climb'), descend: L('내려가기', 'Climb down'), sleep: L('잠자기', 'Sleep'),
+  enter: L('들어가기', 'Enter'), exit: L('나가기', 'Exit'), doorOpen: L('문 열기', 'Open door'), doorClose: L('문 닫기', 'Close door'), force: L('사슬 끊기', 'Break chain'), barred: L('막혀 있다', 'Barred'),
+  board: L('탑승', 'Get in'), carUnlock: L('열쇠로 열기', 'Unlock with key'), carForce: L('억지로 열기', 'Force open'), carLocked: L('잠김', 'Locked'), carWork: L('작업', 'Work'), fill: L('연료통 채우기', 'Fill fuel cans'), siphon: L('연료 빼기', 'Siphon fuel'),
+  craft: L('제작', 'Craft'), radio: L('구조 부르기', 'Call rescue'), escape: L('헬기에 타기', 'Board helicopter'),
+  collect: L('물 받기', 'Collect water'), filter: L('필터 갈기', 'Change filter'), plant: L('심기', 'Plant'), harvest: L('거두기', 'Harvest'), powerOn: L('켜기', 'Turn on'), powerOff: L('끄기', 'Turn off'), refuel: L('주유', 'Refuel'), load: L('탄 넣기', 'Load ammo'), wait: L('기다리는 중', 'Waiting'),
 };
 
 /** 건설 창의 구조물 아이콘. 철거는 휴지통. */
@@ -253,12 +262,12 @@ const GEN_HEAR = 24;
 const TURRET_HEAR = 60;
 /** 시설의 지금 사정. 포탑은 전기가 없으면 그것도 알린다(40단계). */
 function facilityNote(s: Structure, shelter: Shelter) {
-  return s.fac && isFacility(s.kind) ? `${facilityText(s.kind, s.fac, shelter.now)}${s.kind === 'turret' && !shelter.power() ? ' · 전기가 없다' : ''}` : '';
+  return s.fac && isFacility(s.kind) ? `${facilityText(s.kind, s.fac, shelter.now)}${s.kind === 'turret' && !shelter.power() ? L(' · 전기가 없다', ' · No power') : ''}` : '';
 }
 /** 쉘터 가운데에서 본 쪽(네 방위). 북은 −z, 동은 +x. */
 function shelterSide(x: number, z: number) {
   const dx = x - SHELTER_CENTER.x, dz = z - SHELTER_CENTER.z;
-  return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? '동쪽' : '서쪽') : dz > 0 ? '남쪽' : '북쪽';
+  return Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? L('동쪽', 'east') : L('서쪽', 'west')) : dz > 0 ? L('남쪽', 'south') : L('북쪽', 'north');
 }
 
 /** 건설 모드를 열 수 있는 곳: 쉘터 구역과 그 둘레 몇 미터. */
@@ -289,7 +298,7 @@ function hudOf(p: Player, eq: Equipment, zone: string, torch: Torch, bag: Bag, u
     health: Math.round(p.health), boost: Math.ceil(p.boost), healTo: use?.health ? Math.round(healedTo(p.health, use)) : 0, medicine: med?.item ?? null, medicineN: med ? countItem(bag, med.item) : 0, healReady: at >= 0, stamina: Math.round(p.stamina), winded: p.winded, running: p.running, canAttack: g ? true : canSwing(p, w), zone,
     hunger: Math.ceil(p.hunger), thirst: Math.ceil(p.thirst), cap: staminaCap(p), weapon: g ? g.name : w.name, weaponId: eq.weapon ?? 'fists', armor: [eq.head, eq.armor].flatMap(id => (id ? [ITEMS[id].name] : [])).join(' · '),
     fatigue: Math.ceil(p.fatigue),
-    torch: torch.on ? `${torchPercent(torch)}% · 건전지 ${countItem(bag, BATTERY_ITEM)}` : '', torchLow: torch.on && torch.left <= FLASHLIGHT.low,
+    torch: torch.on ? L(`${torchPercent(torch)}% · 건전지 ${countItem(bag, BATTERY_ITEM)}`, `${torchPercent(torch)}% · Batteries ${countItem(bag, BATTERY_ITEM)}`) : '', torchLow: torch.on && torch.left <= FLASHLIGHT.low,
   };
 }
 
@@ -347,7 +356,7 @@ function atBed(p: { x: number; z: number }, it: Interior | null): boolean {
 /** 차가 있는 곳의 이름(11단계): 처음 자리 둘레면 그 자리 이름(쉘터 앞 길가 등), 몰고 가서 세웠으면 지금 있는 곳의 이름. */
 function carPlace(v: Vehicle): string {
   const sp = VEHICLE_SPAWNS.find(s => s.id === v.id);
-  return sp && Math.hypot(v.x - sp.x, v.z - sp.z) < 8 ? v.place : zoneAt(v.x, v.z);
+  return sp && Math.hypot(v.x - sp.x, v.z - sp.z) < 8 ? v.place : zoneLabel(zoneAt(v.x, v.z));
 }
 
 /** 걸어서 주유기에 손이 닿는 거리(주유기 가운데까지, 11단계). 차는 VEHICLE.pumpReach로 더 멀리서도 넣는다. */
@@ -358,9 +367,9 @@ function sleepOptions(clock: number): SleepOption[] {
   const m = minuteOfDay(clock), list: SleepOption[] = [];
   if (m >= DAY.sunset - 60 || m < DAY.sunrise - 30) {
     const until = nextAt(clock, DAY.sunrise);
-    list.push({ id: 'morning', label: '아침까지', until, wake: timeText(until), hours: (until - clock) / 60 });
+    list.push({ id: 'morning', label: L('아침까지', 'Until morning'), until, wake: timeText(until), hours: (until - clock) / 60 });
   }
-  for (const h of SLEEP.hours) list.push({ id: `h${h}`, label: `${h}시간`, until: clock + h * 60, wake: timeText(clock + h * 60), hours: h });
+  for (const h of SLEEP.hours) list.push({ id: `h${h}`, label: L(`${h}시간`, `${h} hours`), until: clock + h * 60, wake: timeText(clock + h * 60), hours: h });
   return list;
 }
 
@@ -838,7 +847,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const st = store.current;
     if (!st) return;
     saveClock.current = { since: 0, dirty: false };
-    void st.save(() => snapshotRef.current()).then(ok => { if (manual && ok) pushFeedRef.current('저장했다', 'info'); });
+    void st.save(() => snapshotRef.current()).then(ok => { if (manual && ok) pushFeedRef.current(L('저장했다', 'Saved'), 'info'); });
   }
   const requestSaveRef = useRef(requestSave);
   requestSaveRef.current = requestSave;
@@ -855,7 +864,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       off = st.subscribe(s => {
         setSaveStatus(s);
         // 실패는 연달아 나도 한 번만 알린다(한 번 성공하면 다시 알린다).
-        if (s.state === 'failed' && !failing) pushFeedRef.current(`저장하지 못했다 · ${s.error ?? '저장 공간을 확인해 주세요'}`, 'danger');
+        if (s.state === 'failed' && !failing) pushFeedRef.current(L(`저장하지 못했다 · ${s.error ?? '저장 공간을 확인해 주세요'}`, `Save failed · ${s.error ?? 'Check your storage space'}`), 'danger');
         if (s.state !== 'saving') failing = s.state === 'failed';
       });
       const r = await st.load();
@@ -946,7 +955,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current, plan = repairPlan(s);
     if (plan.kind === 'full') return;
     const lack = missingItems(r.exp.bag, plan.cost);
-    if (lack.length) { pushFeed(`${STRUCTURES[s.kind].name}: 재료가 모자란다 · ${costText(lack)}`, 'warn'); sound.play('deny'); return; }
+    if (lack.length) { pushFeed(L(`${STRUCTURES[s.kind].name}: 재료가 모자란다 · ${costText(lack)}`, `${STRUCTURES[s.kind].name}: Not enough materials · ${costText(lack)}`), 'warn'); sound.play('deny'); return; }
     r.exp.cancel();
     // 몹시 피곤하면 손이 느리다(7단계).
     r.repair = { id: s.id, kind: plan.kind, t: 0, total: plan.time * workMul(player.current) };
@@ -962,9 +971,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!res.ok) { pushFeed(`${name}: ${res.reason}`, 'warn'); sound.play('deny'); return; }
     const got = res.got ? stackText(res.got) : '';
     const text: Partial<Record<FacilityAction, string>> = {
-      collect: `${got} 받았다${res.left ? ` · 가방이 차서 ${res.left}병은 통에 남겼다` : ''}`, filter: '필터를 새 천으로 갈았다', plant: '씨앗을 심었다 · 사흘 뒤에 거둔다',
-      harvest: `${got} 거두었다 · 씨를 받아 다시 심었다`, powerOn: '발전기를 켰다 · 도는 소리가 멀리 들린다', powerOff: '발전기를 껐다', refuel: '연료 10L를 부었다 · 빈 연료통이 남았다',
-      load: `${got} 넣었다${r.shelter.power() ? '' : ' · 발전기를 켜야 쏜다'}`,
+      collect: L(`${got} 받았다${res.left ? ` · 가방이 차서 ${res.left}병은 통에 남겼다` : ''}`, `Collected ${got}${res.left ? ` · Bag is full, left ${res.left} in the barrel` : ''}`), filter: L('필터를 새 천으로 갈았다', 'Changed the filter with fresh cloth'), plant: L('씨앗을 심었다 · 사흘 뒤에 거둔다', 'Planted seeds · Harvest in three days'),
+      harvest: L(`${got} 거두었다 · 씨를 받아 다시 심었다`, `Harvested ${got} · Saved seeds and replanted`), powerOn: L('발전기를 켰다 · 도는 소리가 멀리 들린다', 'Generator on · The noise carries far'), powerOff: L('발전기를 껐다', 'Generator off'), refuel: L('연료 10L를 부었다 · 빈 연료통이 남았다', 'Poured 10L of fuel · Empty fuel can left'),
+      load: L(`${got} 넣었다${r.shelter.power() ? '' : ' · 발전기를 켜야 쏜다'}`, `Loaded ${got}${r.shelter.power() ? '' : ' · Fires only with the generator on'}`),
     };
     const noise: Partial<Record<FacilityAction, DeadZoneSound>> = { collect: 'pour', harvest: 'pickup', powerOn: 'engineCatch', powerOff: 'stall', refuel: 'pour', load: 'reloadEnd' };
     sound.play(noise[res.action] ?? 'use');
@@ -979,7 +988,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const { shelter } = run.current, n = shelter.stage();
     if (n <= stageSeen.current) return;
     stageSeen.current = n;
-    pushFeed(`쉘터 ${n}단계 · ${SHELTER_STAGES[n].name} · 이제 ${shelter.cap()}개까지 지을 수 있다`, 'info');
+    pushFeed(L(`쉘터 ${n}단계 · ${SHELTER_STAGES[n].name} · 이제 ${shelter.cap()}개까지 지을 수 있다`, `Shelter stage ${n} · ${SHELTER_STAGES[n].name} · Can now build up to ${shelter.cap()}`), 'info');
   }
   const noteStageRef = useRef(noteStage);
   noteStageRef.current = noteStage;
@@ -992,7 +1001,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     p.x = s.x; p.z = s.z; p.vx = p.vz = 0;
     sceneRef.current?.setZoom(BUILD.watchZoom);
     setWatch({ count: 0, nearest: null, raiders: 0 });
-    pushFeed('감시탑에 올랐다 · 둘레의 좀비가 지도에 붉게 보인다', 'info');
+    pushFeed(L('감시탑에 올랐다 · 둘레의 좀비가 지도에 붉게 보인다', 'Climbed the watchtower · Nearby zombies show red on the map'), 'info');
   }
 
   /** 감시탑에서 내려온다(사다리 발치로). fell이면 탑이 무너져 떨어졌다. */
@@ -1008,7 +1017,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setWatch(null);
     if (fell) {
       p.health = Math.max(1, p.health - 10);
-      pushFeed('감시탑이 무너져 떨어졌다 · 체력 −10', 'danger');
+      pushFeed(L('감시탑이 무너져 떨어졌다 · 체력 −10', 'The watchtower collapsed and you fell · Health −10'), 'danger');
       setHurt(h => ({ key: h.key + 1, side: null }));
     }
   }
@@ -1018,18 +1027,18 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 지금 잠들 수 없는 까닭(7단계). 잘 수 있으면 null. */
   function sleepBlock(p: Player): string | null {
     const { raids, horde } = run.current, inside = run.current.indoors.active;
-    if (raids.pressing) return '습격이 다가온다 · 지금은 잘 수 없다';
+    if (raids.pressing) return L('습격이 다가온다 · 지금은 잘 수 없다', 'A raid is coming · Cannot sleep now');
     // 쉘터 안(24단계): 바깥에 어슬렁거리는 것은 문이 막아 준다. 안에 들어온 놈이 있거나 뚫린 곳이 있으면 못 잔다.
     if (inside) {
-      if (inside.horde.alive().length) return '집 안에 좀비가 있다 · 먼저 쓰러뜨리자';
-      if (inside.breached) return '문이나 창이 뚫려 있다 · 먼저 막자';
-      return p.fatigue < SLEEP.minFatigue ? `아직 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)}` : null;
+      if (inside.horde.alive().length) return L('집 안에 좀비가 있다 · 먼저 쓰러뜨리자', 'Zombies in the house · Take them down first');
+      if (inside.breached) return L('문이나 창이 뚫려 있다 · 먼저 막자', 'A door or window is breached · Block it first');
+      return p.fatigue < SLEEP.minFatigue ? L(`아직 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)}`, `Not sleepy yet · Fatigue ${Math.ceil(p.fatigue)}`) : null;
     }
-    if (horde.alive().some(z => Math.hypot(z.x - p.x, z.z - p.z) < SLEEP.wakeDist)) return '가까이 좀비가 있다 · 먼저 쫓아내자';
-    if (p.fatigue < SLEEP.minFatigue) return `아직 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)}`;
+    if (horde.alive().some(z => Math.hypot(z.x - p.x, z.z - p.z) < SLEEP.wakeDist)) return L('가까이 좀비가 있다 · 먼저 쫓아내자', 'Zombies nearby · Drive them off first');
+    if (p.fatigue < SLEEP.minFatigue) return L(`아직 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)}`, `Not sleepy yet · Fatigue ${Math.ceil(p.fatigue)}`);
     // 잠드는 자리(침대 옆)가 구조물에 막혔다: 침대 둘레는 짓지 못하지만 6단계 세이브에는 이미 있을 수 있다.
     const blockers = run.current.shelter.playerGrid;
-    if (blockers && overlapsAt(BEDSIDE.x, BEDSIDE.z, PLAYER.radius, blockers)) return '침대 옆이 구조물에 막혀 있다 · 먼저 치우자';
+    if (blockers && overlapsAt(BEDSIDE.x, BEDSIDE.z, PLAYER.radius, blockers)) return L('침대 옆이 구조물에 막혀 있다 · 먼저 치우자', 'The bedside is blocked by a structure · Clear it first');
     return null;
   }
 
@@ -1041,11 +1050,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current, r = run.current, v = r.driving;
     if (!v || !live.current || p.dead || p.asleep) return;
     const near = r.horde.alive().some(z => Math.hypot(z.x - p.x, z.z - p.z) < SLEEP.wakeDist);
-    const why = Math.abs(v.speed) > VEHICLE.exitSpeed ? '차를 세워야 잘 수 있다'
-      : r.raids.pressing ? '습격이 다가온다 · 지금은 잘 수 없다'
-      : near ? '가까이 좀비가 있다 · 먼저 따돌리자'
-      : wrecked(v) || (v.glass && !v.mods.includes('mesh')) ? '창이 깨져 문을 잠가도 소용없다 · 차체를 고치거나 창 철망을 달자'
-      : p.fatigue < SLEEP.nap.minFatigue ? `차에서 잘 만큼 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)} (${SLEEP.nap.minFatigue}부터)` : null;
+    const why = Math.abs(v.speed) > VEHICLE.exitSpeed ? L('차를 세워야 잘 수 있다', 'Stop the car to sleep')
+      : r.raids.pressing ? L('습격이 다가온다 · 지금은 잘 수 없다', 'A raid is coming · Cannot sleep now')
+      : near ? L('가까이 좀비가 있다 · 먼저 따돌리자', 'Zombies nearby · Lose them first')
+      : wrecked(v) || (v.glass && !v.mods.includes('mesh')) ? L('창이 깨져 문을 잠가도 소용없다 · 차체를 고치거나 창 철망을 달자', 'Windows are broken, locking the doors is no use · Repair the body or fit window mesh')
+      : p.fatigue < SLEEP.nap.minFatigue ? L(`차에서 잘 만큼 졸리지 않다 · 피로 ${Math.ceil(p.fatigue)} (${SLEEP.nap.minFatigue}부터)`, `Not sleepy enough to sleep in the car · Fatigue ${Math.ceil(p.fatigue)} (from ${SLEEP.nap.minFatigue})`) : null;
     if (why) { pushFeed(why, 'warn'); sound.play('deny'); return; }
     if (v.engine !== 'off') stopEngine(v);
     v.speed = 0; v.steer = 0; v.braking = false;
@@ -1102,9 +1111,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (it) resolveSolids(p, PLAYER.radius, it.grid, it.world.half, it.playerGrid);
     else if (!r.driving) resolveSolids(p, PLAYER.radius, grid, world.half, r.shelter.playerGrid);
     const slept = Math.max(0, clock.current.game - sl.from), b = sl.before;
-    const change = `${Math.floor(slept / 60)}시간 ${Math.round(slept % 60)}분 잠 · 피로 ${Math.round(p.fatigue - b.fatigue)} · 허기 ${Math.round(p.hunger - b.hunger)} · 갈증 ${Math.round(p.thirst - b.thirst)}`;
-    const lead = reason === 'rested' ? `잘 잤다 · ${clockText(clock.current.game)}` : reason === 'raid' ? '습격 경고에 잠에서 깼다'
-      : reason === 'hit' ? '공격받아 잠에서 깼다' : reason === 'near' ? '인기척에 잠에서 깼다' : reason === 'cans' ? '깡통 소리에 잠에서 깼다' : reason === 'knock' ? '차를 두드리는 소리에 잠에서 깼다' : reason === 'door' ? '집을 두드리는 소리에 잠에서 깼다' : '일어났다';
+    const change = L(`${Math.floor(slept / 60)}시간 ${Math.round(slept % 60)}분 잠 · 피로 ${Math.round(p.fatigue - b.fatigue)} · 허기 ${Math.round(p.hunger - b.hunger)} · 갈증 ${Math.round(p.thirst - b.thirst)}`, `Slept ${Math.floor(slept / 60)}h ${Math.round(slept % 60)}m · Fatigue ${Math.round(p.fatigue - b.fatigue)} · Hunger ${Math.round(p.hunger - b.hunger)} · Thirst ${Math.round(p.thirst - b.thirst)}`);
+    const lead = reason === 'rested' ? L(`잘 잤다 · ${clockText(clock.current.game)}`, `Slept well · ${clockText(clock.current.game)}`) : reason === 'raid' ? L('습격 경고에 잠에서 깼다', 'Woke to the raid warning')
+      : reason === 'hit' ? L('공격받아 잠에서 깼다', 'Woke up under attack') : reason === 'near' ? L('인기척에 잠에서 깼다', 'Woke to something nearby') : reason === 'cans' ? L('깡통 소리에 잠에서 깼다', 'Woke to the cans rattling') : reason === 'knock' ? L('차를 두드리는 소리에 잠에서 깼다', 'Woke to banging on the car') : reason === 'door' ? L('집을 두드리는 소리에 잠에서 깼다', 'Woke to banging on the house') : L('일어났다', 'Got up');
     pushFeed(lead, reason === 'rested' || reason === 'user' ? 'info' : 'danger');
     pushFeed(change, 'item');
     markDirty();
@@ -1162,7 +1171,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current.exp.begin(p.x, p.z, workMul(p));
     if (r?.result === 'locked') {
       const key = r.target.loot.locked;
-      pushFeed(`${r.target.loot.name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, 'warn');
+      pushFeed(L(`${r.target.loot.name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, `${r.target.loot.name}: Locked${key ? ` · Needs ${ITEMS[key].name}` : ''}`), 'warn');
     }
   }
   /** 손이 닿는 무전기나 헬기(37단계). 무전기는 발밑의 것을 줍는 데 양보하고, 헬기는 무엇보다 먼저다. */
@@ -1178,7 +1187,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const { rescue, horde, exp } = run.current, no = rescue.blocked(horde.bossesDown, exp.bag);
     if (no) {
       sound.play('deny');
-      pushFeed('bosses' in no ? `무전기 · 우두머리가 남은 땅에는 헬기를 보낼 수 없다고 한다. 남은 것: ${bossNames(no.bosses)}` : `무전기: 재료가 모자란다 · ${costText(no.lack)}`, 'warn');
+      pushFeed('bosses' in no ? L(`무전기 · 우두머리가 남은 땅에는 헬기를 보낼 수 없다고 한다. 남은 것: ${bossNames(no.bosses)}`, `Radio · They cannot send a helicopter while bosses remain. Left: ${bossNames(no.bosses)}`) : L(`무전기: 재료가 모자란다 · ${costText(no.lack)}`, `Radio: Not enough materials · ${costText(no.lack)}`), 'warn');
       return;
     }
     const spent = costText(rescue.cost);
@@ -1187,8 +1196,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     setBag([...exp.bag]);
     sound.play('radio');
     haptic([20, 30, 20]);
-    setAlert({ id: Date.now(), text: '구조 신호를 보냈다', sub: '헬기가 올 때까지 3분 · 통신탑에서 멀어지지 말자', tone: 'danger' });
-    pushFeed(`신호가 잡혔다${spent ? ` · ${spent} 씀` : ''} · 소리를 듣고 무리가 온다`, 'warn');
+    setAlert({ id: Date.now(), text: L('구조 신호를 보냈다', 'Rescue signal sent'), sub: L('헬기가 올 때까지 3분 · 통신탑에서 멀어지지 말자', 'Helicopter in 3 minutes · Stay near the radio tower'), tone: 'danger' });
+    pushFeed(L(`신호가 잡혔다${spent ? ` · ${spent} 씀` : ''} · 소리를 듣고 무리가 온다`, `Signal picked up${spent ? ` · Used ${spent}` : ''} · A horde heard it and is coming`), 'warn');
     requestSave();
   }
 
@@ -1212,14 +1221,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const { horde, exp } = run.current;
     const { unlocked } = recordsRef.current.reportRun({ outcome, difficulty: player.current.level, durationMs: playClock.elapsed(), reportedMs: play.reportedMs(), stats: { days: dayOf(clock.current.game), kills: horde.kills, searched: exp.searched(), bosses: horde.bossesDown.size } });
     play.markReported();
-    if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
+    if (unlocked.length) showToastRef.current(L('업적 달성', 'Achievement unlocked'), unlocked.map(u => u.title).join(' · '));
   }
 
   /** 떠난 뒤에도 남아 산다: 헬기는 갔고, 판은 이어진다. */
   function stayBehind() {
     player.current.invuln = Math.max(player.current.invuln, 3);
     setEscape(null);
-    pushFeed('헬기를 보내고 이 땅에 남았다', 'info');
+    pushFeed(L('헬기를 보내고 이 땅에 남았다', 'Sent the helicopter away and stayed'), 'info');
   }
 
   // 헬기가 떠나는 모습을 보이고 나서 결과를 띄운다.
@@ -1283,12 +1292,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       case 'locked': {
         sound.play('doorLocked');
         const key = d.def.key;
-        pushFeed(`${name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, 'warn');
+        pushFeed(L(`${name}: 잠겨 있다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 필요하다` : ''}`, `${name}: Locked${key ? ` · Needs ${ITEMS[key].name}` : ''}`), 'warn');
         return;
       }
-      case 'barred': sound.play('doorLocked'); pushFeed(`${name}: 바깥에서 단단히 막혀 열리지 않는다`, 'warn'); return;
+      case 'barred': sound.play('doorLocked'); pushFeed(L(`${name}: 바깥에서 단단히 막혀 열리지 않는다`, `${name}: Barred tight from outside`), 'warn'); return;
       case 'unlock': case 'force': {
-        if (t.action === 'force' && (!r.eq.weapon || gunOf(r.eq))) { pushFeed(`${name}: 사슬을 끊으려면 근접 무기를 들어야 한다`, 'warn'); sound.play('deny'); return; }
+        if (t.action === 'force' && (!r.eq.weapon || gunOf(r.eq))) { pushFeed(L(`${name}: 사슬을 끊으려면 근접 무기를 들어야 한다`, `${name}: Hold a melee weapon to break the chain`), 'warn'); sound.play('deny'); return; }
         r.exp.cancel(); r.repair = null; r.using = null;
         r.doorWork = { building: t.it.def.id, door: d.def.id, kind: t.action, t: 0, total: (t.action === 'force' ? INDOOR.forceTime : INDOOR.unlockTime) * workMul(p), noiseT: 0, outside: t.outside };
         if (t.action === 'unlock') sound.play('unlock');
@@ -1310,7 +1319,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const r = run.current, it = r.indoors.active, plan = it?.mendPlan(d);
     if (!it || !plan || plan.kind === 'full') return;
     const lack = missingItems(r.exp.bag, plan.cost);
-    if (lack.length) { pushFeed(`${d.def.name}: 재료가 모자란다 · ${costText(lack)}`, 'warn'); sound.play('deny'); return; }
+    if (lack.length) { pushFeed(L(`${d.def.name}: 재료가 모자란다 · ${costText(lack)}`, `${d.def.name}: Not enough materials · ${costText(lack)}`), 'warn'); sound.play('deny'); return; }
     r.exp.cancel(); r.repair = null; r.using = null;
     r.doorWork = { building: it.def.id, door: d.def.id, kind: 'mend', rebuild: plan.kind === 'rebuild', t: 0, total: plan.time * workMul(player.current), noiseT: 0, outside: false };
   }
@@ -1372,11 +1381,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 무기 고치기를 시작한다(제작 창에서). 재료는 다 고쳤을 때 쓴다. */
   function startWeaponRepair(id: string, ref: WeaponRef): string | null {
     const r = run.current, w = weaponRepair(ref, benchSources(), r.eq);
-    if (!w) return '고칠 무기가 없다';
+    if (!w) return L('고칠 무기가 없다', 'No weapon to repair');
     if (!w.ok) return w.reason;
     r.exp.cancel(); r.repair = null; r.using = null;
     const name = ITEMS[w.item].name;
-    r.craftWork = { bench: id, recipe: null, weapon: { ref, item: w.item, dur: durabilityOf(w.item, w.wear), cap: capOf(w.item, w.wear) }, left: 1, made: 0, t: 0, total: w.time * benchMul(), noiseT: 0, verb: `${name}${objectParticle(name)} 고치는`, loud: true };
+    r.craftWork = { bench: id, recipe: null, weapon: { ref, item: w.item, dur: durabilityOf(w.item, w.wear), cap: capOf(w.item, w.wear) }, left: 1, made: 0, t: 0, total: w.time * benchMul(), noiseT: 0, verb: L(`${name}${objectParticle(name)} 고치는`, `Repairing ${name}`), loud: true };
     return null;
   }
 
@@ -1406,7 +1415,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function startSiphon(w: Wreck) {
     const why = siphonBlock(run.current.exp.bag);
     if (why) { pushFeed(`${w.name}: ${why}`, 'warn'); sound.play('deny'); return; }
-    startCarWork({ car: null, wreck: w.id, kind: 'siphon', n: 1, total: SIPHON.time * workMul(player.current), verb: '연료를 빼는' });
+    startCarWork({ car: null, wreck: w.id, kind: 'siphon', n: 1, total: SIPHON.time * workMul(player.current), verb: L('연료를 빼는', 'Siphoning fuel') });
   }
 
   /** 시간이 걸리는 차 일을 시작한다(하던 다른 일은 놓는다). */
@@ -1424,11 +1433,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (a === 'locked') {
       sound.play('doorLocked');
       const key = ITEMS[v.lock!].name;
-      pushFeed(`${name}: 잠겨 있다 · ${key}${subjectParticle(key)} 있거나 쇠지렛대로 억지로 열 수 있다`, 'warn');
+      pushFeed(L(`${name}: 잠겨 있다 · ${key}${subjectParticle(key)} 있거나 쇠지렛대로 억지로 열 수 있다`, `${name}: Locked · Needs ${key}, or force it with a crowbar`), 'warn');
       return;
     }
-    if (a === 'unlock') { sound.play('unlock'); startCarWork({ car: v.id, kind: 'unlock', total: 1, n: 0, verb: '열쇠로 여는' }); return; }
-    startCarWork({ car: v.id, kind: 'force', total: VEHICLE.forceTime * workMul(p), n: 0, verb: '억지로 여는' });
+    if (a === 'unlock') { sound.play('unlock'); startCarWork({ car: v.id, kind: 'unlock', total: 1, n: 0, verb: L('열쇠로 여는', 'Unlocking') }); return; }
+    startCarWork({ car: v.id, kind: 'force', total: VEHICLE.forceTime * workMul(p), n: 0, verb: L('억지로 여는', 'Forcing it open') });
   }
 
   /** 차에 탄다: 몸을 운전석(차 가운데)에 두고, 카메라가 차를 따라가고, 좀비는 차체를 노린다. 시동은 따로 건다. */
@@ -1448,7 +1457,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
     sound.play('doorClose');
     const s = specOf(v);
-    pushFeed(`${s.name}에 탔다 · ${coarse ? '시동 버튼이나 가속' : 'W(가속)나 R'}로 시동을 건다${v.fuel <= 0 ? ' · 연료가 없다' : lowFuel(v) ? ' · 연료가 적다' : ''}`, 'info');
+    pushFeed(L(`${s.name}에 탔다 · ${coarse ? '시동 버튼이나 가속' : 'W(가속)나 R'}로 시동을 건다${v.fuel <= 0 ? ' · 연료가 없다' : lowFuel(v) ? ' · 연료가 적다' : ''}`, `Got in ${s.name} · Start the engine with ${coarse ? 'the engine button or gas' : 'W (gas) or R'}${v.fuel <= 0 ? ' · No fuel' : lowFuel(v) ? ' · Low fuel' : ''}`), 'info');
     markDirty();
   }
 
@@ -1459,11 +1468,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function leaveCar() {
     const p = player.current, r = run.current, v = r.driving;
     if (!v) return;
-    if (Math.abs(v.speed) > VEHICLE.exitSpeed) { pushFeed(`차를 세워야 내릴 수 있다 · ${coarse ? '브레이크' : 'Space'}`, 'warn'); sound.play('deny'); return; }
+    if (Math.abs(v.speed) > VEHICLE.exitSpeed) { pushFeed(L(`차를 세워야 내릴 수 있다 · ${coarse ? '브레이크' : 'Space'}`, `Stop the car to get out · ${coarse ? 'Brake' : 'Space'}`), 'warn'); sound.play('deny'); return; }
     const cars = vehicleGrid(r.vehicles, v, [...r.exp.crates.map(supplySolid), ...(r.rescue.state === 'landed' ? [HELI_SOLID] : [])]), blockers = r.shelter.playerGrid, zs = r.horde.alive();
     const spot = exitSpot(v, (x, z) => !overlapsAt(x, z, PLAYER.radius, grid) && !(blockers && overlapsAt(x, z, PLAYER.radius, blockers)) && !overlapsAt(x, z, PLAYER.radius, cars)
       && nav.walkable(x, z) && !crossesSolid(v.x, v.z, x, z, grid) && !(blockers && crossesSolid(v.x, v.z, x, z, blockers)) && !crossesSolid(v.x, v.z, x, z, cars) && !zs.some(zz => Math.hypot(zz.x - x, zz.z - z) < PLAYER.radius + ZOMBIE_TYPES[zz.kind].radius + 0.1));
-    if (!spot) { pushFeed('내릴 자리가 없다 · 문 옆이 막히지 않은 곳에 차를 세우자', 'warn'); sound.play('deny'); return; }
+    if (!spot) { pushFeed(L('내릴 자리가 없다 · 문 옆이 막히지 않은 곳에 차를 세우자', 'No room to get out · Park where the door side is clear'), 'warn'); sound.play('deny'); return; }
     stopEngine(v);
     v.speed = 0; v.steer = 0; v.braking = false;
     r.driving = null;
@@ -1485,7 +1494,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const res = startEngine(v);
     if (!res.ok) { sound.play(res.click ? 'crankFail' : 'deny'); pushFeed(res.reason, 'warn'); return; }
     sound.play('crank', { rate: batteryState(v) === 'weak' ? 0.8 : 1 });
-    if (batteryState(v) === 'weak') pushFeed('배터리가 약해 시동이 더디다', 'info');
+    if (batteryState(v) === 'weak') pushFeed(L('배터리가 약해 시동이 더디다', 'Weak battery, slow to start'), 'info');
     markDirty();
   }
   const tryStartRef = useRef(tryStart);
@@ -1521,7 +1530,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (v.lock) {
       sound.play('doorLocked');
       const key = ITEMS[v.lock].name;
-      pushFeed(`${specOf(v).name}: 문과 트렁크가 잠겨 있다 · ${key}${subjectParticle(key)} 있어야 한다`, 'warn');
+      pushFeed(L(`${specOf(v).name}: 문과 트렁크가 잠겨 있다 · ${key}${subjectParticle(key)} 있어야 한다`, `${specOf(v).name}: Doors and trunk are locked · Needs ${key}`), 'warn');
       return;
     }
     r.exp.cancel(); r.repair = null; r.using = null;
@@ -1532,10 +1541,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 주유기 옆에서 F(걸어서): 가방의 빈 연료통을 채운다(한 통 10L, 주유기에 남은 만큼). */
   function startFill(pump: Pump, n: number) {
     const empty = countItem(run.current.exp.bag, 'emptyCan');
-    if (!empty) { pushFeed('주유기: 빈 연료통이 있어야 채울 수 있다', 'warn'); sound.play('deny'); return; }
-    if (pump.fuel < 10) { pushFeed('주유기: 남은 휘발유가 10L도 안 된다', 'warn'); sound.play('deny'); return; }
+    if (!empty) { pushFeed(L('주유기: 빈 연료통이 있어야 채울 수 있다', 'Gas pump: Needs an empty fuel can to fill'), 'warn'); sound.play('deny'); return; }
+    if (pump.fuel < 10) { pushFeed(L('주유기: 남은 휘발유가 10L도 안 된다', 'Gas pump: Less than 10L of gas left'), 'warn'); sound.play('deny'); return; }
     const cans = Math.min(n, empty, Math.floor(pump.fuel / 10));
-    startCarWork({ car: null, kind: 'fill', pump: pump.id, total: cans * 10 * VEHICLE.pourPerL, n: cans, verb: '연료통을 채우는' });
+    startCarWork({ car: null, kind: 'fill', pump: pump.id, total: cans * 10 * VEHICLE.pourPerL, n: cans, verb: L('연료통을 채우는', 'Filling fuel cans') });
   }
 
   /**
@@ -1576,17 +1585,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current, { exp, eq, arm } = run.current;
     const item = exp.bag[slot]?.item;
     if (!item) return '';
-    if (p.swing) return '휘두르는 중에는 바꿀 수 없다';
+    if (p.swing) return EQUIP_FAIL.swing;
     const isWeapon = itemInfo(item).equip?.slot === 'weapon';
     const wasReloading = isWeapon && cancelReload(arm);
     const done = equipFromBag(exp.bag, eq, slot);
-    if (done === 'notEquip') return '장착할 수 없는 물건이다';
-    if (done === 'noRoom') return '짐이 넘쳐 이 배낭으로는 바꿀 수 없다. 가방을 조금 비우자.';
+    if (done === 'notEquip') return EQUIP_FAIL.notEquip;
+    if (done === 'noRoom') return EQUIP_FAIL.noRoom;
     if (isWeapon) afterWeaponChange();
     else afterGear();
     sound.play(isWeapon && gunOf(eq) ? 'draw' : 'equip');
     const name = ITEMS[item].name;
-    return `${name}${objectParticle(name)} ${isWeapon ? '꺼내 들었다' : itemInfo(item).equip?.slot === 'pack' ? `멨다 · 가방 ${exp.bag.length}칸` : '장착했다'}${wasReloading ? ' · 장전을 멈췄다' : ''}`;
+    return L(`${name}${objectParticle(name)} ${isWeapon ? '꺼내 들었다' : itemInfo(item).equip?.slot === 'pack' ? `멨다 · 가방 ${exp.bag.length}칸` : '장착했다'}${wasReloading ? ' · 장전을 멈췄다' : ''}`, `${isWeapon ? 'Drew' : itemInfo(item).equip?.slot === 'pack' ? 'Put on' : 'Equipped'} ${name}${!isWeapon && itemInfo(item).equip?.slot === 'pack' ? ` · Bag ${exp.bag.length} slots` : ''}${wasReloading ? ' · Reload stopped' : ''}`);
   }
 
   /** 던질 것을 겨눈다(null이면 거둔다). 들던 무기는 그대로 쥐고 있다. */
@@ -1614,7 +1623,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 가방을 연 채로는 던지지 않는다: 닫고 겨눈다.
     if (bagShown.current) setPanel(null);
     const own = THROW_ORDER.filter(id => countItem(r.exp.bag, id) > 0), t = toss.current;
-    if (!own.length) { pushFeed('던질 것이 없다 · 작업대에서 만들거나 경찰서와 군사시설에서 찾자', 'info'); return; }
+    if (!own.length) { pushFeed(L('던질 것이 없다 · 작업대에서 만들거나 경찰서와 군사시설에서 찾자', 'Nothing to throw · Craft at a workbench or look in the police station and military base'), 'info'); return; }
     const next = t.item ? own[(own.indexOf(t.item) + 1) % own.length] : t.last && own.includes(t.last) ? t.last : own[0];
     // 처음 고른 것까지 한 바퀴 돌면 거둔다.
     if (t.item && next === t.first) { readyToss(null); return; }
@@ -1631,17 +1640,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (p.dead || p.asleep) return;
     setQuickFlash({ i, key: Date.now() });
     const a = quickAction(r.quick, i, r.exp.bag, r.eq);
-    if (a.type === 'empty') { pushFeed(`퀵슬롯 ${i + 1}이 비었다 · 가방(${coarse ? '배낭 버튼' : 'I'})에서 올리자`, 'info'); return; }
-    if (a.type === 'gone') { pruneQuick(r.quick, r.exp.bag, r.eq); pushFeed(`${ITEMS[a.item].name}: 남은 것이 없다`, 'warn'); sound.play('deny'); return; }
+    if (a.type === 'empty') { pushFeed(L(`퀵슬롯 ${i + 1}이 비었다 · 가방(${coarse ? '배낭 버튼' : 'I'})에서 올리자`, `Quick slot ${i + 1} is empty · Assign from the bag (${coarse ? 'backpack button' : 'I'})`), 'info'); return; }
+    if (a.type === 'gone') { pruneQuick(r.quick, r.exp.bag, r.eq); pushFeed(L(`${ITEMS[a.item].name}: 남은 것이 없다`, `${ITEMS[a.item].name}: None left`), 'warn'); sound.play('deny'); return; }
     if (a.type === 'held') return;
     if (a.type === 'torch') { switchTorch(); return; }
     if (a.type === 'throw') { if (!r.driving && !r.trans) { toss.current.first = a.item; readyToss(toss.current.item === a.item ? null : a.item); } return; }
     if (a.type === 'equip') {
       const msg = equipSlot(a.slot);
-      if (msg) pushFeed(msg, msg.includes('없다') ? 'warn' : 'item');
+      if (msg) pushFeed(msg, EQUIP_FAILS.includes(msg) ? 'warn' : 'item');
       return;
     }
-    if (r.using) { pushFeed(`${ITEMS[r.using.item].name}: 이미 쓰는 중이다`, 'info'); return; }
+    if (r.using) { pushFeed(L(`${ITEMS[r.using.item].name}: 이미 쓰는 중이다`, `${ITEMS[r.using.item].name}: Already in use`), 'info'); return; }
     const u = startUse(p, r.exp.bag, a.slot);
     if ('reason' in u) { pushFeed(`${ITEMS[a.item].name}: ${u.reason}`, 'warn'); sound.play('deny'); return; }
     beginUse(u);
@@ -1662,7 +1671,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const u = run.current.using;
     if (!u) return;
     run.current.using = null;
-    pushFeed(`${ITEMS[u.item].name}: 그만두었다`, 'info');
+    pushFeed(L(`${ITEMS[u.item].name}: 그만두었다`, `${ITEMS[u.item].name}: Stopped`), 'info');
   }
   /** 치료(31단계: H, 휴대폰은 치료 칸): 지금 알맞은 약을 골라 쓴다. */
   function heal() {
@@ -1671,7 +1680,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (p.dead || p.asleep || r.driving || r.using || r.trans) return;
     const at = pickMedicine(p, r.exp.bag);
     if (at < 0) {
-      const why = !hasMedicine(r.exp.bag) ? '약이 없다 · 집 욕실이나 약국을 뒤져 보자' : p.health >= PLAYER.maxHealth - 1 ? '다친 곳이 없다' : '지금 쓸 만한 약이 없다 · 붕대류는 체력 75까지만 낫는다';
+      const why = !hasMedicine(r.exp.bag) ? L('약이 없다 · 집 욕실이나 약국을 뒤져 보자', 'No medicine · Search house bathrooms or the pharmacy') : p.health >= PLAYER.maxHealth - 1 ? L('다친 곳이 없다', 'Not hurt') : L('지금 쓸 만한 약이 없다 · 붕대류는 체력 75까지만 낫는다', 'No medicine fits now · Bandages only heal up to 75 health');
       pushFeed(why, 'info'); sound.play('deny');
       return;
     }
@@ -1686,10 +1695,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function switchTorch(quiet = false): string {
     const r = run.current, p = player.current;
     if (!live.current || p.dead || p.asleep) return '';
-    if (r.driving) return '운전하는 동안에는 손전등을 쓰지 않는다';
+    if (r.driving) return L('운전하는 동안에는 손전등을 쓰지 않는다', 'No flashlight while driving');
     const res = toggleTorch(r.torch, r.exp.bag);
-    const text = res === 'none' ? '손전등이 없다 · 집이나 관리실을 뒤져 보자' : res === 'empty' ? '손전등에 넣을 건전지가 없다'
-      : res === 'loaded' ? '새 건전지를 넣고 손전등을 켰다' : res === 'on' ? '손전등을 켰다' : '손전등을 껐다';
+    const text = res === 'none' ? L('손전등이 없다 · 집이나 관리실을 뒤져 보자', 'No flashlight · Search houses or the office') : res === 'empty' ? L('손전등에 넣을 건전지가 없다', 'No batteries for the flashlight')
+      : res === 'loaded' ? L('새 건전지를 넣고 손전등을 켰다', 'Loaded a fresh battery and turned the flashlight on') : res === 'on' ? L('손전등을 켰다', 'Flashlight on') : L('손전등을 껐다', 'Flashlight off');
     const failed = res === 'none' || res === 'empty';
     sound.play(failed ? 'deny' : 'equip');
     if (!quiet && (failed || res === 'loaded')) pushFeed(text, failed ? 'warn' : 'item');
@@ -1758,8 +1767,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const p = player.current, b = build.current;
     if (on) {
       if (!live.current || p.dead || p.perch || p.asleep) return;
-      if (run.current.driving) { pushFeed('차에서 내려야 지을 수 있다', 'warn'); sound.play('deny'); return; }
-      if (!nearShelter(p.x, p.z)) { pushFeed('건설은 쉘터 마당에서만 할 수 있다', 'warn'); sound.play('deny'); return; }
+      if (run.current.driving) { pushFeed(L('차에서 내려야 지을 수 있다', 'Get out of the car to build'), 'warn'); sound.play('deny'); return; }
+      if (!nearShelter(p.x, p.z)) { pushFeed(L('건설은 쉘터 마당에서만 할 수 있다', 'You can only build in the shelter yard'), 'warn'); sound.play('deny'); return; }
       run.current.exp.cancel();
       run.current.repair = null;
       run.current.craftWork = null;
@@ -1833,11 +1842,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   function takeNear(id: string, quiet = false): string {
     const { exp } = run.current, p = player.current;
     const ev = nearRows().some(r => r.id === id) ? exp.take(id, p.x, p.z) : null;
-    if (!ev || ev.type !== 'looted') return '손이 닿지 않는다';
+    if (!ev || ev.type !== 'looted') return L('손이 닿지 않는다', 'Out of reach');
     if (ev.added.length || ev.mounted.length) pickedRef.current(ev, quiet);
     else if (!quiet) sound.play('deny');
     refreshNear();
-    return ev.left.length ? '가방이 가득 찼다. 가방에 한 칸을 비우자.' : '';
+    return ev.left.length ? L('가방이 가득 찼다. 가방에 한 칸을 비우자.', 'Bag is full. Free a slot in the bag.') : '';
   }
 
   useEffect(() => {
@@ -1991,7 +2000,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         setPadOn(true);
         // 멈춰 있던 마우스 커서가 겨눌 곳을 가로채지 않게 한다.
         pointer.current = null;
-        if (!greeted && onScreen.current === 'play') { greeted = true; pushFeedRef.current('게임패드로 조작한다 · 단추는 일시정지(Menu)의 게임 방법에 있다', 'info'); }
+        if (!greeted && onScreen.current === 'play') { greeted = true; pushFeedRef.current(L('게임패드로 조작한다 · 단추는 일시정지(Menu)의 게임 방법에 있다', 'Gamepad controls · Buttons are under How to play in pause (Menu)'), 'info'); }
       }
       if (!padOnRef.current && !held.size) {
         // 패드를 놓았으면 남은 이동·겨눔을 지운다.
@@ -2050,9 +2059,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!host) return;
     const el = document.createElement('canvas');
     el.className = 'dz-canvas';
-    el.setAttribute('aria-label', '폐허가 된 주택가를 내려다보는 3D 화면');
+    el.setAttribute('aria-label', L('폐허가 된 주택가를 내려다보는 3D 화면', 'A 3D top-down view of a ruined neighborhood'));
     host.appendChild(el);
-    const failed = () => { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); };
+    const failed = () => { el.remove(); setRenderError(L('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.', 'Could not start the 3D view. Turn on hardware acceleration in your browser settings and reopen.')); };
     let made: DeadZoneScene;
     try { made = new DeadZoneScene(el, world, ALL_LOOTABLES, { quality: parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality) }); }
     catch { failed(); return; }
@@ -2089,9 +2098,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const torchEv: TorchEvent[] = [];
     const onTorch = (e: TorchEvent) => {
       markDirty();
-      if (e === 'low') pushFeed('손전등 불빛이 약해진다 · 건전지가 거의 닳았다', 'warn');
-      else if (e === 'swap') { setBag([...run.current.exp.bag]); sound.play('equip'); pushFeed(`손전등에 새 건전지를 넣었다 · 남은 건전지 ${countItem(run.current.exp.bag, BATTERY_ITEM)}개`, 'item'); }
-      else if (e === 'dead') { sound.play('deny'); pushFeed('손전등이 꺼졌다 · 건전지가 다 닳았다', 'warn'); }
+      if (e === 'low') pushFeed(L('손전등 불빛이 약해진다 · 건전지가 거의 닳았다', 'Flashlight is dimming · Battery almost dead'), 'warn');
+      else if (e === 'swap') { setBag([...run.current.exp.bag]); sound.play('equip'); pushFeed(L(`손전등에 새 건전지를 넣었다 · 남은 건전지 ${countItem(run.current.exp.bag, BATTERY_ITEM)}개`, `Loaded a fresh battery in the flashlight · Batteries left ${countItem(run.current.exp.bag, BATTERY_ITEM)}`), 'item'); }
+      else if (e === 'dead') { sound.play('deny'); pushFeed(L('손전등이 꺼졌다 · 건전지가 다 닳았다', 'Flashlight went out · Battery is dead'), 'warn'); }
     };
     const raidEv: RaidEvent[] = [];
     // 20단계: 보급 순환을 살필 때까지 남은 시간.
@@ -2164,7 +2173,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 막 세운 자리에 놓여 있던 것을 발밑으로 치운다(27단계). */
     const clearUnder = (s: Structure, p: Player) => {
       const { w, d } = footprint(s.kind, s.rot), n = run.current.exp.shove(s.x, s.z, w, d, p.x, p.z);
-      if (n) pushFeed(`그 자리에 있던 것 ${n}개를 발밑으로 치웠다`, 'info');
+      if (n) pushFeed(L(`그 자리에 있던 것 ${n}개를 발밑으로 치웠다`, `Moved ${n} things from that spot to your feet`), 'info');
     };
 
     /**
@@ -2196,8 +2205,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         scene.setGhost(null);
         scene.setStructureFocus(b.target, true);
         const name = t ? STRUCTURES[t.kind].name : '', back = t ? shelter.salvage(t) : [];
-        const spill = t ? shelter.spill(t) : 0, lost = spill >= 0.1 ? ` · 남은 연료 ${spill.toFixed(1)}L는 버린다` : '';
-        ui = { kind: 'demolish', rot: b.rot, target: b.target, ok: !!t, reason: !t ? '철거할 구조물을 가리키자' : b.armed ? `한 번 더 누르면 ${name}${objectParticle(name)} 철거한다${lost}` : t.hp <= 0 ? `${name} 잔해 · 치우기만 한다` : `${name} · ${back.length ? `철거하면 ${back.map(stackText).join(', ')} 돌려받음` : '철거해도 돌려받는 것이 없다'}${lost}` };
+        const spill = t ? shelter.spill(t) : 0, lost = spill >= 0.1 ? L(` · 남은 연료 ${spill.toFixed(1)}L는 버린다`, ` · Remaining ${spill.toFixed(1)}L of fuel is lost`) : '';
+        ui = { kind: 'demolish', rot: b.rot, target: b.target, ok: !!t, reason: !t ? L('철거할 구조물을 가리키자', 'Point at a structure to demolish') : b.armed ? L(`한 번 더 누르면 ${name}${objectParticle(name)} 철거한다${lost}`, `Press again to demolish ${name}${lost}`) : t.hp <= 0 ? L(`${name} 잔해 · 치우기만 한다`, `${name} rubble · Clears it only`) : L(`${name} · ${back.length ? `철거하면 ${back.map(stackText).join(', ')} 돌려받음` : '철거해도 돌려받는 것이 없다'}${lost}`, `${name} · ${back.length ? `Demolish to get back ${back.map(stackText).join(', ')}` : 'Nothing comes back from demolishing'}${lost}`) };
         if (b.place) {
           b.place = false;
           if (!t) { if (!denyT) { sound.play('deny'); denyT = 0.4; } }
@@ -2207,10 +2216,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             const r = shelter.demolish(t.id, exp.bag);
             if (!r.ok) { pushFeed(r.reason, 'warn'); sound.play('deny'); }
             else {
-              for (const st of r.left) exp.dropHere(p.x, p.z, st, `내려놓은 ${ITEMS[st.item].name}`);
+              for (const st of r.left) exp.dropHere(p.x, p.z, st, L(`내려놓은 ${ITEMS[st.item].name}`, `Dropped ${ITEMS[st.item].name}`));
               sound.play('build');
               scene.buildFx(t.x, t.z);
-              pushFeed(`${name}${objectParticle(name)} 철거했다${r.refund.length ? ` · ${r.refund.map(stackText).join(', ')} 돌려받음` : ''}${r.left.length ? ' · 가방이 차서 일부는 발밑에' : ''}`, 'info');
+              pushFeed(L(`${name}${objectParticle(name)} 철거했다${r.refund.length ? ` · ${r.refund.map(stackText).join(', ')} 돌려받음` : ''}${r.left.length ? ' · 가방이 차서 일부는 발밑에' : ''}`, `Demolished ${name}${r.refund.length ? ` · Got back ${r.refund.map(stackText).join(', ')}` : ''}${r.left.length ? ' · Bag is full, some left at your feet' : ''}`), 'info');
               setBag([...exp.bag]);
               setStanding(shelter.standing().length);
               markDirty();
@@ -2243,7 +2252,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             scene.buildFx(x, z);
             // 망치질은 소리가 난다(둘레 좀비가 살피러 온다).
             horde.noise.emit('search', x, z);
-            pushFeed(`${name}${objectParticle(name)} 세웠다${kitOf(b.kind) ? '' : ` · ${costText(STRUCTURES[b.kind].cost)} 씀`}`, 'item');
+            pushFeed(L(`${name}${objectParticle(name)} 세웠다${kitOf(b.kind) ? '' : ` · ${costText(STRUCTURES[b.kind].cost)} 씀`}`, `Built ${name}${kitOf(b.kind) ? '' : ` · Used ${costText(STRUCTURES[b.kind].cost)}`}`), 'item');
             setBag([...exp.bag]);
             setStanding(shelter.standing().length);
             noteStageRef.current();
@@ -2266,7 +2275,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
     /** 피로가 한 단계 나빠졌다(7단계): 알림과 숨소리. */
     const onFatigue = (e: FatigueEvent) => {
-      pushFeed(`피로 · ${FATIGUE_TEXT[e.level]}`, e.level >= 3 ? 'danger' : 'warn');
+      pushFeed(L(`피로 · ${FATIGUE_TEXT[e.level]}`, `Fatigue · ${FATIGUE_TEXT[e.level]}`), e.level >= 3 ? 'danger' : 'warn');
       if (e.level >= 2) sound.play('breath');
     };
 
@@ -2281,20 +2290,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     /** 보급품 투하(29단계)의 소리와 알림. at은 바깥에서의 플레이어 자리. */
     const onSupply = (e: SupplyEvent, at: { x: number; z: number }, asleep: boolean, indoors: boolean) => {
       const { supply, horde } = run.current, plan = supply.now(clock.current.game)!.plan;
-      const dist = Math.hypot(plan.x - at.x, plan.z - at.z), where = `${dirName(bearingTo(at.x, at.z, plan.x, plan.z))}쪽 ${Math.round(dist)}m`;
+      const dist = Math.hypot(plan.x - at.x, plan.z - at.z), where = L(`${dirName(bearingTo(at.x, at.z, plan.x, plan.z))}쪽 ${Math.round(dist)}m`, `${dirName(bearingTo(at.x, at.z, plan.x, plan.z))} ${Math.round(dist)}m`);
       if (e === 'land') {
         horde.noise.emit('supply', plan.x, plan.z);
         if (!asleep && dist < 90) sound.play(dist < 30 && !indoors ? 'crateLand' : 'crateLandFar', { pan: panOf(plan.x, plan.z, at) });
-        pushFeed(`보급 상자가 떨어졌다 · ${where} · 감염자가 모인다`, 'warn');
+        pushFeed(L(`보급 상자가 떨어졌다 · ${where} · 감염자가 모인다`, `Supply crate landed · ${where} · Infected are gathering`), 'warn');
       } else if (asleep) return;
       else if (e === 'plane') {
         // 플레이어 위를 지나 떨어질 곳으로 간다: 그림자가 가는 쪽이 길잡이가 된다.
         if (dist > 8) supply.dir = Math.atan2(plan.x - at.x, plan.z - at.z);
         sound.play('plane');
-        pushFeed('비행기 소리가 다가온다', 'info');
+        pushFeed(L('비행기 소리가 다가온다', 'A plane is approaching'), 'info');
       } else {
         if (dist < 60 && !indoors) sound.play('chute', { pan: panOf(plan.x, plan.z, at) });
-        showToastRef.current('보급품 투하', `${where} · 지도에 표시했다`);
+        showToastRef.current(L('보급품 투하', 'Supply drop'), L(`${where} · 지도에 표시했다`, `${where} · Marked on the map`));
       }
     };
     /** 구조 신호(37단계)의 소리와 알림. 무리와 헬기는 플레이어가 바깥에 있을 때만 온다. */
@@ -2306,19 +2315,19 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const kinds = crowdKinds(p.level, e.kinds), made = horde.rush(kinds, waveSpots(e.n, kinds.length), radio, p.x, p.z, hev);
           hev.forEach(onHorde);
           horde.noise.emit('rescue', radio.x, radio.z);
-          if (made) { sound.play('groanFar'); pushFeed(`신호를 듣고 ${made}마리가 몰려온다`, 'danger'); }
+          if (made) { sound.play('groanFar'); pushFeed(L(`신호를 듣고 ${made}마리가 몰려온다`, `${made} heard the signal and are coming`), 'danger'); }
           return;
         }
-        case 'half': sound.play('radio'); pushFeed('무전 · "헬기가 떴다. 조금만 더 버텨라"', 'info'); break;
-        case 'inbound': sound.play('radio'); showToastRef.current('헬기가 다가온다', '통신탑 북쪽 길의 초록 연막에 내린다'); break;
+        case 'half': sound.play('radio'); pushFeed(L('무전 · "헬기가 떴다. 조금만 더 버텨라"', 'Radio · "Helicopter is up. Hold on a little longer"'), 'info'); break;
+        case 'inbound': sound.play('radio'); showToastRef.current(L('헬기가 다가온다', 'Helicopter inbound'), L('통신탑 북쪽 길의 초록 연막에 내린다', 'Lands at the green smoke on the road north of the radio tower')); break;
         case 'landed':
           // 내려앉을 자리에 세워 둔 차는 비켜난다(보급 상자와 같다).
           makeRoom(run.current.vehicles, HELI_SOLID, grid, world.half);
           sound.play('crateLandFar', { pan: panOf(pad.x, pad.z) });
-          setAlert({ id: Date.now(), text: '헬기가 내렸다', sub: '초록 연막으로 가서 탄다 · 헬기는 기다린다', tone: 'calm' });
+          setAlert({ id: Date.now(), text: L('헬기가 내렸다', 'Helicopter has landed'), sub: L('초록 연막으로 가서 탄다 · 헬기는 기다린다', 'Go to the green smoke and board · The helicopter waits'), tone: 'calm' });
           break;
-        case 'weak': sound.play('deny'); pushFeed('신호가 약해진다 · 통신탑 둘레의 바깥으로 돌아가자', 'danger'); return;
-        case 'lost': sound.play('deny'); setAlert({ id: Date.now(), text: '신호가 끊겼다', sub: '무전기로 돌아가 다시 부르자 · 재료는 들지 않는다', tone: 'danger' }); break;
+        case 'weak': sound.play('deny'); pushFeed(L('신호가 약해진다 · 통신탑 둘레의 바깥으로 돌아가자', 'Signal is fading · Get back outside near the radio tower'), 'danger'); return;
+        case 'lost': sound.play('deny'); setAlert({ id: Date.now(), text: L('신호가 끊겼다', 'Signal lost'), sub: L('무전기로 돌아가 다시 부르자 · 재료는 들지 않는다', 'Go back to the radio and call again · No materials needed'), tone: 'danger' }); break;
       }
       markDirty();
     };
@@ -2326,15 +2335,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const { horde, raids } = run.current;
       switch (e.type) {
         case 'forecast':
-          if (e.coming) pushFeed('해가 진다 · 오늘 밤 쉘터 쪽이 수상하다. 방어를 살피자', 'warn');
-          else if (run.current.shelter.standing().length) pushFeed('해가 진다 · 오늘 밤은 조용할 것 같다', 'info');
-          else pushFeed('해가 진다 · 밤에는 좀비가 더 예민하다', 'info');
+          if (e.coming) pushFeed(L('해가 진다 · 오늘 밤 쉘터 쪽이 수상하다. 방어를 살피자', 'Sun is setting · Something stirs near the shelter tonight. Check your defenses'), 'warn');
+          else if (run.current.shelter.standing().length) pushFeed(L('해가 진다 · 오늘 밤은 조용할 것 같다', 'Sun is setting · Tonight looks quiet'), 'info');
+          else pushFeed(L('해가 진다 · 밤에는 좀비가 더 예민하다', 'Sun is setting · Zombies are more alert at night'), 'info');
           break;
         case 'warn':
           sound.play('alarm');
           haptic([40, 60, 40]);
-          setAlert({ id: Date.now(), text: '습격 경고', sub: `무리가 쉘터로 다가온다 · ${timeText(e.at)} 도착`, tone: 'danger' });
-          pushFeed(`습격 경고 · ${timeText(e.at)}쯤 무리가 온다`, 'danger');
+          setAlert({ id: Date.now(), text: L('습격 경고', 'Raid warning'), sub: L(`무리가 쉘터로 다가온다 · ${timeText(e.at)} 도착`, `A horde is closing on the shelter · Arrives ${timeText(e.at)}`), tone: 'danger' });
+          pushFeed(L(`습격 경고 · ${timeText(e.at)}쯤 무리가 온다`, `Raid warning · A horde arrives around ${timeText(e.at)}`), 'danger');
           if (raidMixText(raids.plan.night)) pushFeed(raidMixText(raids.plan.night), 'warn');
           if (run.current.shelter.guardLack()) pushFeed(run.current.shelter.guardLack(), 'warn');
           if (p.asleep) wakeRef.current('raid');
@@ -2348,23 +2357,23 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           hev.forEach(onHorde);
           raids.plan.spawned = raidersLeft();
           sound.play('alarm');
-          pushFeed(made.length ? `습격 · ${made.length}마리가 쉘터로 몰려온다` : '습격 · 남아 있던 무리가 쉘터로 몰려온다', 'danger');
-          if (run.current.indoors.active?.def.home) pushFeed('집 안도 안전하지 않다 · 현관문과 남쪽·동쪽 창을 지키자', 'warn');
+          pushFeed(made.length ? L(`습격 · ${made.length}마리가 쉘터로 몰려온다`, `Raid · ${made.length} are rushing the shelter`) : L('습격 · 남아 있던 무리가 쉘터로 몰려온다', 'Raid · The remaining horde is rushing the shelter'), 'danger');
+          if (run.current.indoors.active?.def.home) pushFeed(L('집 안도 안전하지 않다 · 현관문과 남쪽·동쪽 창을 지키자', 'The house is not safe either · Guard the front door and the south and east windows'), 'warn');
           markDirty();
           break;
         }
         case 'cancel':
-          pushFeed('지킬 것이 없어 무리가 다른 곳으로 갔다', 'info');
+          pushFeed(L('지킬 것이 없어 무리가 다른 곳으로 갔다', 'Nothing to defend, so the horde moved on'), 'info');
           break;
         case 'end': {
           const r = e.result;
           // 맵에 좀비가 꽉 차서 무리가 하나도 생기지 못했다: 조용히 끝낸다.
-          if (!r.spawned) { pushFeed('습격 무리가 다른 곳으로 흩어졌다', 'info'); markDirty(); break; }
+          if (!r.spawned) { pushFeed(L('습격 무리가 다른 곳으로 흩어졌다', 'The raid horde scattered elsewhere'), 'info'); markDirty(); break; }
           const at = run.current.indoors.active?.def.door.stand ?? p;
           const gone = r.left ? horde.retreat(at.x, at.z) + run.current.indoors.retreat() : 0;
-          const stats = `습격 무리 ${r.kills}마리 쓰러뜨림 · 무너진 구조물 ${r.broken}개`;
-          setAlert({ id: Date.now(), text: r.held ? '습격을 막아냈다' : '해가 떴다 · 습격이 끝났다', sub: r.held ? stats : `${stats} · 남은 ${r.left}마리는 물러간다`, tone: 'calm' });
-          pushFeed(r.held ? `습격을 막아냈다 · ${stats}` : `해가 떴다 · 남은 무리가 물러간다${gone ? ` (${gone}마리는 사라졌다)` : ''}`, r.held ? 'kill' : 'info');
+          const stats = L(`습격 무리 ${r.kills}마리 쓰러뜨림 · 무너진 구조물 ${r.broken}개`, `Raiders killed ${r.kills} · Structures lost ${r.broken}`);
+          setAlert({ id: Date.now(), text: r.held ? L('습격을 막아냈다', 'Raid held off') : L('해가 떴다 · 습격이 끝났다', 'Sunrise · The raid is over'), sub: r.held ? stats : L(`${stats} · 남은 ${r.left}마리는 물러간다`, `${stats} · The remaining ${r.left} fall back`), tone: 'calm' });
+          pushFeed(r.held ? L(`습격을 막아냈다 · ${stats}`, `Raid held off · ${stats}`) : L(`해가 떴다 · 남은 무리가 물러간다${gone ? ` (${gone}마리는 사라졌다)` : ''}`, `Sunrise · The remaining horde falls back${gone ? ` (${gone} vanished)` : ''}`), r.held ? 'kill' : 'info');
           markDirty();
           break;
         }
@@ -2397,13 +2406,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (ev.type === 'read') { setNote(ev.loot.note ?? null); setPanel('note'); return; }
       // 27단계: 상자에서 나온 것은 발밑에 놓인다. 고른 것만 F로 줍는다.
       if (ev.type === 'opened') {
-        if (ev.unlocked) pushFeed(`${ev.loot.name}의 자물쇠를 열었다`, 'info');
-        pushFeed(ev.items.length ? `${ev.loot.name} · ${ev.items.map(stackText).join(', ')}` : `${ev.loot.name}: 쓸 만한 것이 없다`, 'info');
+        if (ev.unlocked) pushFeed(L(`${ev.loot.name}의 자물쇠를 열었다`, `Unlocked ${ev.loot.name}`), 'info');
+        pushFeed(ev.items.length ? `${ev.loot.name} · ${ev.items.map(stackText).join(', ')}` : L(`${ev.loot.name}: 쓸 만한 것이 없다`, `${ev.loot.name}: Nothing useful`), 'info');
         sound.play('doorOpen');
         setSearched(exp.searched());
         const rec = recordsRef.current;
         const unlocked = [...rec.reportProgress('searched', exp.searched()), ...(ev.unlocked ? rec.reportProgress('unlocked', 1) : [])];
-        if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
+        if (unlocked.length) showToastRef.current(L('업적 달성', 'Achievement unlocked'), unlocked.map(u => u.title).join(' · '));
         return;
       }
       // 든 총에 맞는 부착물은 줍는 대로 달렸다(30단계).
@@ -2413,20 +2422,20 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         scene.dress(eq);
         setEquipment({ ...eq, wear: { ...eq.wear } });
         sound.play('equip');
-        for (const i of ev.mounted) pushFeed(`${gun}에 ${ITEMS[i].name}${objectParticle(ITEMS[i].name)} 달았다`, 'info');
+        for (const i of ev.mounted) pushFeed(L(`${gun}에 ${ITEMS[i].name}${objectParticle(ITEMS[i].name)} 달았다`, `Fitted ${ITEMS[i].name} to ${gun}`), 'info');
       }
       for (const s of ev.added) {
         pushFeed(`+ ${stackText(s)}`, 'item');
         // 새 무기는 빈 퀵슬롯에 올린다(8단계).
         const qi = autoQuick(run.current.quick, s.item);
-        if (itemInfo(s.item).torch) pushFeed(qi >= 0 ? `손전등 → 퀵슬롯 ${qi + 1} · ${coarseRef.current ? '칸을 눌러' : `${qi + 1}이나 L 키로`} 켜고 끈다` : `손전등은 ${coarseRef.current ? '가방에서' : 'L 키로'} 켜고 끈다`, 'info');
-        else if (qi >= 0) pushFeed(`${ITEMS[s.item].name} → 퀵슬롯 ${qi + 1} · ${coarseRef.current ? '칸을 눌러' : `${qi + 1} 키로`} 꺼내 든다`, 'info');
+        if (itemInfo(s.item).torch) pushFeed(qi >= 0 ? L(`손전등 → 퀵슬롯 ${qi + 1} · ${coarseRef.current ? '칸을 눌러' : `${qi + 1}이나 L 키로`} 켜고 끈다`, `Flashlight → Quick slot ${qi + 1} · ${coarseRef.current ? 'Tap the slot' : `Press ${qi + 1} or L`} to toggle`) : L(`손전등은 ${coarseRef.current ? '가방에서' : 'L 키로'} 켜고 끈다`, `Toggle the flashlight ${coarseRef.current ? 'from the bag' : 'with L'}`), 'info');
+        else if (qi >= 0) pushFeed(L(`${ITEMS[s.item].name} → 퀵슬롯 ${qi + 1} · ${coarseRef.current ? '칸을 눌러' : `${qi + 1} 키로`} 꺼내 든다`, `${ITEMS[s.item].name} → Quick slot ${qi + 1} · ${coarseRef.current ? 'Tap the slot' : `Press ${qi + 1}`} to draw`), 'info');
       }
       if (ev.added.length && !quiet) sound.play('pickup');
       if (ev.left.length) {
         // 조사는 마지막 물건 이름에 맞춘다(개수 '×2'가 붙으면 숫자 끝이라 '을(를)'이 되므로 이름으로 본다).
         const lastName = ITEMS[ev.left[ev.left.length - 1].item].name;
-        pushFeed(`가방이 가득 찼다 · ${ev.left.map(stackText).join(', ')}${objectParticle(lastName)} 두고 왔다`, 'warn');
+        pushFeed(L(`가방이 가득 찼다 · ${ev.left.map(stackText).join(', ')}${objectParticle(lastName)} 두고 왔다`, `Bag is full · Left ${ev.left.map(stackText).join(', ')} behind`), 'warn');
       }
       setBag([...exp.bag]);
     };
@@ -2443,13 +2452,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const n = run.current.horde.kills;
       setKills(n);
       const unlocked = recordsRef.current.reportProgress('kills', n);
-      if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
+      if (unlocked.length) showToastRef.current(L('업적 달성', 'Achievement unlocked'), unlocked.map(u => u.title).join(' · '));
     };
     /** 자동 포탑(40단계)이 쏘았거나 탄이 떨어졌다. */
     const guards = new Guards(), guardEv: GuardEvent[] = [];
     const onGuard = (e: GuardEvent) => {
       const ear = earOf(player.current), d = Math.hypot(e.x - ear.x, e.z - ear.z);
-      if (e.type === 'empty') { markDirty(); if (d <= TURRET_HEAR) { pushFeed('자동 포탑의 탄이 떨어졌다', 'danger'); sound.play('dryFire', { pan: panOf(e.x, e.z, ear) }); } return; }
+      if (e.type === 'empty') { markDirty(); if (d <= TURRET_HEAR) { pushFeed(L('자동 포탑의 탄이 떨어졌다', 'The turret is out of ammo'), 'danger'); sound.play('dryFire', { pan: panOf(e.x, e.z, ear) }); } return; }
       scene.turretFx(e.x, e.z, e.dir, e.len);
       if (d <= TURRET_HEAR) sound.play('turret', { rate: 0.95 + Math.random() * 0.1, pan: panOf(e.x, e.z, ear), gain: distanceGain(d, 3, TURRET_HEAR, 0.12) });
     };
@@ -2467,12 +2476,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (what === 'wind') { meetBoss(def.id); zombieSound(z, 'lunge', 'groanFar'); }
       else if (what === 'charge') { zombieSound(z, 'groan', 'groanFar'); scene.shake(0.1 * near); }
       else if (what === 'slam') { sound.play('crateLand', { pan, gain: 0.4 + 0.6 * near }); scene.slamFx(z.x, z.z); scene.shake(0.42 * near); haptic(near > 0.5 ? 30 : 0); }
-      else if (what === 'crash') { sound.play('crashHeavy', { pan, gain: 0.4 + 0.6 * near, rate: 0.8 }); scene.slamFx(z.x, z.z); scene.shake(0.35 * near); pushFeed(`${def.name}${subjectParticle(def.name)} 부딪혀 비틀거린다 · 지금이 빈틈이다`, 'info'); }
-      else if (what === 'call') { sound.play('shriek', { pan, rate: 0.55, gain: 0.5 + 0.5 * near }); scene.shake(0.2 * near); pushFeed(`${def.name}${subjectParticle(def.name)} 무리를 불렀다`, 'danger'); }
+      else if (what === 'crash') { sound.play('crashHeavy', { pan, gain: 0.4 + 0.6 * near, rate: 0.8 }); scene.slamFx(z.x, z.z); scene.shake(0.35 * near); pushFeed(L(`${def.name}${subjectParticle(def.name)} 부딪혀 비틀거린다 · 지금이 빈틈이다`, `${def.name} crashes and staggers · Now is your opening`), 'info'); }
+      else if (what === 'call') { sound.play('shriek', { pan, rate: 0.55, gain: 0.5 + 0.5 * near }); scene.shake(0.2 * near); pushFeed(L(`${def.name}${subjectParticle(def.name)} 무리를 불렀다`, `${def.name} called a horde`), 'danger'); }
       else {
         const left = BOSSES.length - run.current.horde.bossesDown.size;
         sound.play('collapse', { pan }); scene.shake(0.5);
-        showToastRef.current(`${def.name}${objectParticle(def.name)} 쓰러뜨렸다`, left ? `${region(def.region).name}에 감염자가 줄었다 · 남은 우두머리 ${left}` : '우두머리를 모두 쓰러뜨렸다 · 북부 통신탑에서 구조를 부를 수 있다');
+        showToastRef.current(L(`${def.name}${objectParticle(def.name)} 쓰러뜨렸다`, `${def.name} is down`), left ? L(`${region(def.region).name}에 감염자가 줄었다 · 남은 우두머리 ${left}`, `Fewer infected in ${region(def.region).name} · Bosses left ${left}`) : L('우두머리를 모두 쓰러뜨렸다 · 북부 통신탑에서 구조를 부를 수 있다', 'All bosses are down · Call rescue at the northern radio tower'));
         requestSaveRef.current();
       }
     };
@@ -2491,9 +2500,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 맞으면 뒤지던 손을 놓고, 먹거나 감던 것도 그만둔다(아래 tickUse가 본다).
       hurtNow = true;
       const dropped = run.current.exp.cancel();
-      if (dropped) pushFeed(`${dropped.name}: 손을 놓쳤다`, 'warn');
+      if (dropped) pushFeed(L(`${dropped.name}: 손을 놓쳤다`, `${dropped.name}: Lost your grip`), 'warn');
       // 건설 중에 맞으면 건설 모드를 닫는다(곧바로 맞서 싸울 수 있게).
-      if (build.current.on) { toggleBuildRef.current(false); pushFeed('공격받아 건설을 멈췄다', 'warn'); }
+      if (build.current.on) { toggleBuildRef.current(false); pushFeed(L('공격받아 건설을 멈췄다', 'Attacked, building stopped'), 'warn'); }
       // 자다가 맞으면 깬다(7단계).
       if (p.asleep) wakeRef.current('hit');
       if (killed) clock.current.death = COMBAT.deathDelay;
@@ -2543,7 +2552,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       t.release = null;
       if (!ready) return to;
       // 겨누지 않았는데 둘레가 좁아 내 곁에 떨어지면 던지지 않는다.
-      if (!target && near) { pushFeed('여기서는 너무 가깝다 · 트인 쪽을 겨누고 던지자', 'warn'); sound.play('deny'); return to; }
+      if (!target && near) { pushFeed(L('여기서는 너무 가깝다 · 트인 쪽을 겨누고 던지자', 'Too close here · Aim at open ground and throw'), 'warn'); sound.play('deny'); return to; }
       const slot = r.exp.bag.findIndex(s => s?.item === item);
       if (slot < 0 || !takeFromSlot(r.exp.bag, slot, 1)) { readyTossRef.current(null); return null; }
       throws.current.toss(item, p, to, lift);
@@ -2572,7 +2581,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           // 비명 감염자: 멀리서도 들리고(둘레 좀비가 몰려온다), 처음 보는 것이면 알린다.
           zombieSound(e.z, 'shriek', 'shriekFar');
           scene.shake(0.08);
-          if (screamT <= 0) { pushFeed('비명 감염자가 비명을 질렀다 · 둘레 좀비가 몰려온다', 'danger'); screamT = 10; }
+          if (screamT <= 0) { pushFeed(L('비명 감염자가 비명을 질렀다 · 둘레 좀비가 몰려온다', 'A screaming infected shrieked · Nearby zombies are coming'), 'danger'); screamT = 10; }
           break;
         }
         case 'zombieMiss': zombieSound(e.z, 'whiff', null); break;
@@ -2633,7 +2642,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           sound.play(d <= HEAR_FAR ? 'cans' : 'cansFar', { rate: 0.94 + Math.random() * 0.12, pan: panOf(e.x, e.zz, ear) });
           if (Math.abs(clock.current.played - (cansAt.get(e.id) ?? -99)) > 5 || e.destroyed) {
             cansAt.set(e.id, clock.current.played);
-            pushFeed(`${shelterSide(e.x, e.zz)} 깡통 줄이 울렸다${e.destroyed ? ' · 줄이 끊어졌다' : ''}`, 'danger');
+            pushFeed(L(`${shelterSide(e.x, e.zz)} 깡통 줄이 울렸다${e.destroyed ? ' · 줄이 끊어졌다' : ''}`, `Can line rang on the ${shelterSide(e.x, e.zz)} side${e.destroyed ? ' · The line snapped' : ''}`), 'danger');
           }
           if (p.asleep) wakeRef.current('cans');
           break;
@@ -2653,7 +2662,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (p.asleep) wakeRef.current('knock');
           sound.play('carHit', { rate: 0.85 + Math.random() * 0.3 });
           markDirty();
-          if (clawT <= 0) { const n = nameOf(e.z); pushFeed(`${n}${subjectParticle(n)} 차를 두드린다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`, 'warn'); clawT = 8; }
+          if (clawT <= 0) { const n = nameOf(e.z); pushFeed(L(`${n}${subjectParticle(n)} 차를 두드린다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`, `${n} is pounding the car · Durability ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`), 'warn'); clawT = 8; }
           if (wrecked(v)) {
             v.glass = true;
             // 창 철망(19단계)은 뜯겨도 손이 덜 들어온다. 아주 막지는 않는다(부서진 차가 안전한 방이 되지 않게).
@@ -2672,7 +2681,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             const dist = Math.hypot(e.x - p.x, e.zz - p.z);
             if (e.destroyed) {
               sound.play(d.def.glass ? 'glass' : 'collapse', { pan: panOf(e.x, e.zz) });
-              pushFeed(`${d.def.name}${subjectParticle(d.def.name)} 부서졌다`, 'danger');
+              pushFeed(L(`${d.def.name}${subjectParticle(d.def.name)} 부서졌다`, `${d.def.name} broke`), 'danger');
             } else if (dist <= HEAR_NEAR) sound.play('bash', { rate: 0.9 + Math.random() * 0.2, pan: panOf(e.x, e.zz) });
             break;
           }
@@ -2686,7 +2695,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             if (run.current.raids.active) run.current.raids.plan.broken++;
             sound.play('collapse', { pan: panOf(e.x, e.zz, ear) });
             if (d < 12) scene.shake(0.15);
-            pushFeed(`${name}${subjectParticle(name)} 무너졌다 · 잔해에서 다시 지을 수 있다`, 'danger');
+            pushFeed(L(`${name}${subjectParticle(name)} 무너졌다 · 잔해에서 다시 지을 수 있다`, `${name} collapsed · Can be rebuilt from the rubble`), 'danger');
             setStanding(run.current.shelter.standing().length);
             // 올라서 있던 감시탑이 무너지면 떨어진다.
             if (s.kind === 'watchtower' && p.perch && Math.hypot(p.x - s.x, p.z - s.z) < 0.5) descendRef.current(true);
@@ -2695,7 +2704,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             else if (d <= HEAR_FAR) sound.play('bashFar', { pan: panOf(e.x, e.zz, ear) });
             if (warnedFor !== run.current.shelter) { warnedAt.clear(); warnedFor = run.current.shelter; }
             const last = warnedAt.get(e.id) ?? -99;
-            if (clock.current.played - last > 12) pushFeed(`${name}${subjectParticle(name)} 공격받고 있다`, 'warn');
+            if (clock.current.played - last > 12) pushFeed(L(`${name}${subjectParticle(name)} 공격받고 있다`, `${name} is under attack`), 'warn');
             warnedAt.set(e.id, clock.current.played);
           }
           break;
@@ -2713,24 +2722,24 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       switch (e.type) {
         case 'followed':
           zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', null);
-          pushFeed('따라오던 놈이 문으로 들어왔다', 'danger');
+          pushFeed(L('따라오던 놈이 문으로 들어왔다', 'One that followed you came in through the door'), 'danger');
           markDirty();
           break;
         case 'breached':
           zombieSound(e.z, e.z.kind === 'runner' ? 'shriek' : 'groan', null);
           // 여럿이 잇달아 들어와도 알림이 화면을 덮지 않게 잠시 묶는다.
-          if (breachT <= 0) { pushFeed(`습격 무리가 ${e.gap.door.def.name}으로 들어온다`, 'danger'); breachT = 6; }
+          if (breachT <= 0) { pushFeed(L(`습격 무리가 ${e.gap.door.def.name}으로 들어온다`, `Raiders are coming in through: ${e.gap.door.def.name}`), 'danger'); breachT = 6; }
           markDirty();
           break;
         case 'bang':
           sound.play('bash', { rate: 0.85 + Math.random() * 0.2 });
-          if (bangT <= 0) { pushFeed(`무언가 ${e.door.def.name}${objectParticle(e.door.def.name)} 두드린다`, 'warn'); bangT = 10; }
+          if (bangT <= 0) { pushFeed(L(`무언가 ${e.door.def.name}${objectParticle(e.door.def.name)} 두드린다`, `Something is pounding on: ${e.door.def.name}`), 'warn'); bangT = 10; }
           if (e.gap) gapFx(e.door, false);
           if (player.current.asleep) wakeRef.current('door');
           break;
         case 'doorBroken':
           sound.play(e.door.def.glass ? 'glass' : 'collapse');
-          pushFeed(`${e.door.def.name}${subjectParticle(e.door.def.name)} 부서졌다 · 놈들이 들어온다`, 'danger');
+          pushFeed(L(`${e.door.def.name}${subjectParticle(e.door.def.name)} 부서졌다 · 놈들이 들어온다`, `${e.door.def.name} broke · They are coming in`), 'danger');
           if (e.gap) gapFx(e.door, true);
           if (player.current.asleep) wakeRef.current('door');
           markDirty();
@@ -2748,12 +2757,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       haptic([20, 30, 20]);
       // 받아 둔 다음 휘두르기는 맨주먹으로 넘긴다(부러진 무기로 한 번 더 맞히지 않게).
       if (p.swing?.queued) { p.swing.queued = false; attackPress.current = true; }
-      pushFeed(`${name}${subjectParticle(name)} ${g ? '망가졌다' : '부러졌다'} · 맨주먹으로 싸운다`, 'danger');
+      pushFeed(L(`${name}${subjectParticle(name)} ${g ? '망가졌다' : '부러졌다'} · 맨주먹으로 싸운다`, `${name} broke · Fighting bare-handed`), 'danger');
       // 탄창에 남은 탄과 단 부착물은 돌려받는다.
       const back: Stack[] = [...(g && wear.mag ? [{ item: GUNS[g].ammo, n: wear.mag }] : []), ...partsOf(wear).map(item => ({ item, n: 1 }))];
       if (back.length) {
         const { left } = addToBag(r.exp.bag, back);
-        for (const st of left) r.exp.dropHere(p.x, p.z, st, `내려놓은 ${ITEMS[st.item].name}`);
+        for (const st of left) r.exp.dropHere(p.x, p.z, st, L(`내려놓은 ${ITEMS[st.item].name}`, `Dropped ${ITEMS[st.item].name}`));
       }
       r.arm = newFirearm();
       r.draw = 1;
@@ -2810,7 +2819,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (res.result === 'empty') {
         sound.play('dryFire');
         if (reserve > 0) reloadRef.current();
-        else if (!dryT) { pushFeed(`${gun.name} 탄이 없다 · 다른 무기로 바꾸자`, 'warn'); dryT = 2; }
+        else if (!dryT) { pushFeed(L(`${gun.name} 탄이 없다 · 다른 무기로 바꾸자`, `${gun.name} is out of ammo · Switch weapons`), 'warn'); dryT = 2; }
         return;
       }
       eq.wear.mag = res.mag;
@@ -2866,14 +2875,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       crashT = Math.max(0, crashT - sim);
       for (const e of dev) {
         if (e.type === 'started') { sound.play('engineCatch'); r.horde.noise.emit('engineStart', car.x, car.z); }
-        else if (e.type === 'stall') { sound.play('stall'); pushFeed(e.reason === 'fuel' ? '연료가 바닥났다 · 엔진이 꺼졌다. 연료통이나 주유기로 채우자' : '차가 다 부서져 엔진이 꺼졌다', 'danger'); markDirty(); }
+        else if (e.type === 'stall') { sound.play('stall'); pushFeed(e.reason === 'fuel' ? L('연료가 바닥났다 · 엔진이 꺼졌다. 연료통이나 주유기로 채우자', 'Out of fuel · Engine died. Refill from a fuel can or a gas pump') : L('차가 다 부서져 엔진이 꺼졌다', 'The car is wrecked and the engine died'), 'danger'); markDirty(); }
         else if (e.type === 'crash') {
           sound.play(e.damage >= 10 ? 'crashHeavy' : 'crash', { rate: 0.9 + Math.random() * 0.2 });
           scene.crashFx(e.x, e.z, car.heading, e.impact);
           scene.shake(Math.min(0.45, 0.06 + e.impact * 0.022));
           haptic(e.damage >= 10 ? [30, 20, 50] : 20);
           r.horde.noise.emit('crash', e.x, e.z, Math.min(1.3, 0.5 + e.impact / 14));
-          if (e.damage >= 6 && crashT <= 0) { pushFeed(`쾅 · 차 내구도 −${Math.round(e.damage)} (${Math.round((car.dur / specOf(car).maxDur) * 100)}%)`, e.damage >= 15 ? 'danger' : 'warn'); crashT = 1.5; }
+          if (e.damage >= 6 && crashT <= 0) { pushFeed(L(`쾅 · 차 내구도 −${Math.round(e.damage)} (${Math.round((car.dur / specOf(car).maxDur) * 100)}%)`, `Crash · Car durability −${Math.round(e.damage)} (${Math.round((car.dur / specOf(car).maxDur) * 100)}%)`), e.damage >= 15 ? 'danger' : 'warn'); crashT = 1.5; }
           markDirty();
         } else if (e.type === 'ram') {
           hev.length = 0;
@@ -2935,7 +2944,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (!ready) void scene.loadInterior().catch(() => undefined);
           const st = stepTransition(tr, dt, p.dead, ready);
           loading = !!st.waiting;
-          if (st.timedOut) pushFeed(`${tr.it.def.name}: 안을 불러오지 못했다 · 연결을 확인하고 다시 들어가 보자(계속 안 되면 새로고침)`, 'warn');
+          if (st.timedOut) pushFeed(L(`${tr.it.def.name}: 안을 불러오지 못했다 · 연결을 확인하고 다시 들어가 보자(계속 안 되면 새로고침)`, `${tr.it.def.name}: Could not load the inside · Check your connection and try again (reload if it keeps failing)`), 'warn');
           if (st.swap) {
             throws.current.clear(); scene.clearThrows();
             const ind = run.current.indoors;
@@ -2947,14 +2956,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               const place = tr.it.def.place;
               // 16단계: 구역의 새 장소는 지역처럼 위험도와 한 줄 안내를 띄운다.
               if (first && place) {
-                showToastRef.current(`새 장소 · 위험 ${place.riskLabel}`, tr.it.def.name);
+                showToastRef.current(L(`새 장소 · 위험 ${place.riskLabel}`, `New place · Risk ${place.riskLabel}`), tr.it.def.name);
                 pushFeed(place.intro, place.risk >= 4 ? 'danger' : 'warn');
               }
-              pushFeed(`${tr.it.def.name}에 들어왔다${first && light.dark > 0.5 ? ' · 밤이라 안이 더 어둡다' : ''}`, 'info');
+              pushFeed(L(`${tr.it.def.name}에 들어왔다${first && light.dark > 0.5 ? ' · 밤이라 안이 더 어둡다' : ''}`, `Entered ${tr.it.def.name}${first && light.dark > 0.5 ? ' · Darker inside at night' : ''}`), 'info');
             } else {
               ind.exit(p);
               scene.setInterior(null);
-              pushFeed('밖으로 나왔다', 'info');
+              pushFeed(L('밖으로 나왔다', 'Back outside'), 'info');
             }
             markDirty();
           }
@@ -3083,7 +3092,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
         // 16단계: 경보가 걸린 것에 처음 손댔다. 울리는 동안 건물 안과 문 앞 바깥에 경적만큼 들린다(나가도 이어 울린다).
         const touching = exp.search?.loot;
-        if (inside && touching?.alarm && exp.status(touching.id) === 'closed' && inside.trip(touching)) pushFeed('도난 경보가 울린다 · 안팎의 좀비가 몰려온다', 'danger');
+        if (inside && touching?.alarm && exp.status(touching.id) === 'closed' && inside.trip(touching)) pushFeed(L('도난 경보가 울린다 · 안팎의 좀비가 몰려온다', 'A burglar alarm goes off · Zombies inside and out are coming'), 'danger');
         for (const it of run.current.indoors.list.values()) {
           const at = it.def.door.stand;
           if (it.ring(sim, horde, inside === it) && (inside === it || (!inside && Math.hypot(at.x - p.x, at.z - p.z) <= HEAR_FAR))) sound.play('horn');
@@ -3130,7 +3139,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         }
         // 16단계: 건물 안의 마지막 좀비가 쓰러졌다(실내 좀비는 다시 나지 않는다).
         const safeNow = inside?.safe && !inside.def.home ? inside : null;
-        if (safeNow && safeSeen.it === safeNow && !safeSeen.safe) { pushFeed(`${safeNow.def.name}: 남은 좀비가 없다 · 지도에 안전으로 적었다`, 'info'); markDirty(); }
+        if (safeNow && safeSeen.it === safeNow && !safeSeen.safe) { pushFeed(L(`${safeNow.def.name}: 남은 좀비가 없다 · 지도에 안전으로 적었다`, `${safeNow.def.name}: No zombies left · Marked safe on the map`), 'info'); markDirty(); }
         safeSeen = { it: inside, safe: !!safeNow };
         const shelter = run.current.shelter;
         if (build.current.on) buildFrame(p, aim, sim);
@@ -3160,8 +3169,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         for (const e of shelter.tick(clock.current.game, weather.rain)) {
           const ear = earOf(p);
           if (Math.hypot(e.structure.x - ear.x, e.structure.z - ear.z) > HEAR_CANS) continue;
-          if (e.type === 'ripe') pushFeed('텃밭의 채소가 다 자랐다', 'info');
-          else { pushFeed('발전기 연료가 떨어졌다 · 마당이 어두워졌다', 'warn'); sound.play('stall'); }
+          if (e.type === 'ripe') pushFeed(L('텃밭의 채소가 다 자랐다', 'The garden vegetables are ripe'), 'info');
+          else { pushFeed(L('발전기 연료가 떨어졌다 · 마당이 어두워졌다', 'Generator is out of fuel · The yard went dark'), 'warn'); sound.play('stall'); }
         }
         const gen = shelter.power();
         if (gen && !p.dead && (genNoiseT -= sim) <= 0) { genNoiseT = NOISE.generator.every; horde.noise.emit('generator', gen.x, gen.z); }
@@ -3174,13 +3183,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const at = inside?.def.door.stand ?? p, ids = exp.restock(at.x, at.z);
           if (ids.length) {
             for (const id of ids) scene.setLoot(id, 'closed');
-            if (cycleTold.current.week !== exp.week) pushFeed('한 주가 지났다 · 위험한 지역에 누군가 새 짐을 두고 갔다', 'info');
+            if (cycleTold.current.week !== exp.week) pushFeed(L('한 주가 지났다 · 위험한 지역에 누군가 새 짐을 두고 갔다', 'A week has passed · Someone left new supplies in the dangerous areas'), 'info');
             cycleTold.current.week = exp.week;
             markDirty();
           }
           // 32단계: 이틀마다 다 주운 바닥 자리 일부에 새 물건이 놓인다.
           if (exp.restockGround(inside ? [at, p] : [at])) {
-            if (cycleTold.current.round !== exp.round) pushFeed('집과 길가에 새 물건이 보인다 · 이틀마다 조금씩 채워진다', 'info');
+            if (cycleTold.current.round !== exp.round) pushFeed(L('집과 길가에 새 물건이 보인다 · 이틀마다 조금씩 채워진다', 'New items in houses and along the roads · They refill a little every two days'), 'info');
             cycleTold.current.round = exp.round;
             markDirty();
           }
@@ -3205,7 +3214,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (!cycleTold.current.herd && !inside && horde.zombies.some(z => z.march && z.state !== 'dead' && Math.hypot(z.x - p.x, z.z - p.z) < HERD.notice)) {
           cycleTold.current.herd = true;
           sound.play('groanFar');
-          pushFeed('국도를 따라 무리가 지나간다 · 소리를 죽이고 비켜서자', 'warn');
+          pushFeed(L('국도를 따라 무리가 지나간다 · 소리를 죽이고 비켜서자', 'A horde is passing along the highway · Keep quiet and step aside'), 'warn');
         }
 
         // 우두머리(36단계): 가까워지면 제자리에 선다.
@@ -3268,11 +3277,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             const name = ITEMS[r.item].name;
             if (r.type === 'done') {
               sound.play('use');
-              const g = r.gained, parts = [['체력', g.health], ['활력', g.boost], ['허기', g.hunger], ['갈증', g.thirst], ['스태미나', g.stamina]] as const;
+              const g = r.gained, parts = [[L('체력', 'Health'), g.health], [L('활력', 'Vigor'), g.boost], [L('허기', 'Hunger'), g.hunger], [L('갈증', 'Thirst'), g.thirst], [L('스태미나', 'Stamina'), g.stamina]] as const;
               pushFeed(`${name} · ${parts.filter(([, v]) => Math.round(v)).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${Math.round(v)}`).join(' · ')}`, 'item');
               setBag([...exp.bag]);
               markDirty();
-            } else if (!p.dead) pushFeed(`${name}: 그만두었다`, 'info');
+            } else if (!p.dead) pushFeed(L(`${name}: 그만두었다`, `${name}: Stopped`), 'info');
           }
         }
 
@@ -3285,7 +3294,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const lostTool = dw.kind === 'force' && (!run.current.eq.weapon || !!gunOf(run.current.eq));
           if (!d || p.dead || moving || hurtNow || p.swing || p.firing > 0 || (dw.kind === 'mend' ? !dw.rebuild && d.state === 'broken' : d.state !== 'locked') || lostTool) {
             run.current.doorWork = null;
-            if (d && !p.dead && (dw.kind === 'mend' || d.state === 'locked')) pushFeed(`${d.def.name}: 그만두었다`, 'info');
+            if (d && !p.dead && (dw.kind === 'mend' || d.state === 'locked')) pushFeed(L(`${d.def.name}: 그만두었다`, `${d.def.name}: Stopped`), 'info');
           } else {
             dw.t += sim;
             const at = dw.outside ? owner.def.door : { x: owner.def.ox + d.def.x, z: owner.def.oz + d.def.z };
@@ -3306,7 +3315,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   scene.buildFx(at.x, at.z);
                   // 망치질은 집 밖에도 들린다(구조물을 고칠 때와 같다).
                   horde.noise.emit('search', owner.def.door.stand.x, owner.def.door.stand.z);
-                  pushFeed(`${d.def.name}${res.rebuilt ? `${objectParticle(d.def.name)} 다시 막았다` : ` 수리 · 내구도 +${Math.round(res.amount)}`} (${Math.round(d.hp)}/${d.def.hp})`, 'item');
+                  pushFeed(L(`${d.def.name}${res.rebuilt ? `${objectParticle(d.def.name)} 다시 막았다` : ` 수리 · 내구도 +${Math.round(res.amount)}`} (${Math.round(d.hp)}/${d.def.hp})`, `${res.rebuilt ? `Blocked again: ${d.def.name}` : `Repaired ${d.def.name} · Durability +${Math.round(res.amount)}`} (${Math.round(d.hp)}/${d.def.hp})`), 'item');
                   setBag([...exp.bag]);
                   markDirty();
                 }
@@ -3314,7 +3323,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 const key = d.def.key;
                 if (owner.unlock(dw.door, exp.bag)) {
                   sound.play('doorOpen');
-                  pushFeed(`${d.def.name}${objectParticle(d.def.name)} 열었다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 자물쇠에 꽂아 두었다` : ''}`, 'item');
+                  pushFeed(L(`${d.def.name}${objectParticle(d.def.name)} 열었다${key ? ` · ${ITEMS[key].name}${subjectParticle(ITEMS[key].name)} 자물쇠에 꽂아 두었다` : ''}`, `Opened ${d.def.name}${key ? ` · Left ${ITEMS[key].name} in the lock` : ''}`), 'item');
                   setBag([...exp.bag]);
                   pruneQuick(run.current.quick, exp.bag, run.current.eq);
                   markDirty();
@@ -3322,7 +3331,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               } else if (owner.force(dw.door)) {
                 sound.play('collapse');
                 bus.emit('hit', at.x, at.z, 1.6);
-                pushFeed(`사슬을 끊었다 · ${d.def.name}${subjectParticle(d.def.name)} 열렸다`, 'item');
+                pushFeed(L(`사슬을 끊었다 · ${d.def.name}${subjectParticle(d.def.name)} 열렸다`, `Broke the chain · ${d.def.name} is open`), 'item');
                 const broke = wearWeapon(run.current.eq);
                 if (broke) onBreak(broke.item, broke.wear);
                 markDirty();
@@ -3337,7 +3346,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const s = shelter.get(rp.id);
           if (!s || p.dead || moving || hurtNow || p.swing || (rp.kind === 'repair' && s.hp <= 0)) {
             run.current.repair = null;
-            if (s && !p.dead) pushFeed(`${STRUCTURES[s.kind].name}: ${rp.kind === 'rebuild' ? '다시 짓기' : '수리'}를 그만두었다`, 'info');
+            if (s && !p.dead) pushFeed(L(`${STRUCTURES[s.kind].name}: ${rp.kind === 'rebuild' ? '다시 짓기' : '수리'}를 그만두었다`, `${STRUCTURES[s.kind].name}: Stopped ${rp.kind === 'rebuild' ? 'rebuilding' : 'repairing'}`), 'info');
           } else if ((rp.t += sim) >= rp.total) {
             run.current.repair = null;
             const bodies = [{ x: p.x, z: p.z, r: PLAYER.radius }, ...horde.alive().map(z => ({ x: z.x, z: z.z, r: ZOMBIE_TYPES[z.kind].radius }))];
@@ -3349,7 +3358,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               sound.play('build');
               scene.buildFx(s.x, s.z);
               horde.noise.emit('search', s.x, s.z);
-              pushFeed(r.rebuilt ? `${name}${objectParticle(name)} 다시 세웠다` : `${name} 수리 · 내구도 +${Math.round(r.amount)} (${Math.round(s.hp)}/${STRUCTURES[s.kind].maxHp})`, 'item');
+              pushFeed(r.rebuilt ? L(`${name}${objectParticle(name)} 다시 세웠다`, `Rebuilt ${name}`) : L(`${name} 수리 · 내구도 +${Math.round(r.amount)} (${Math.round(s.hp)}/${STRUCTURES[s.kind].maxHp})`, `Repaired ${name} · Durability +${Math.round(r.amount)} (${Math.round(s.hp)}/${STRUCTURES[s.kind].maxHp})`), 'item');
               setBag([...exp.bag]);
               setStanding(shelter.standing().length);
               noteStageRef.current();
@@ -3363,7 +3372,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const r = run.current, s = shelter.get(kw.bench), stopped = !s || s.hp <= 0 || p.dead || moving || hurtNow || !!p.swing || p.firing > 0 || !!r.using || !!r.repair;
           if (stopped) {
             r.craftWork = null;
-            if (!p.dead) pushFeed(`작업대: 그만두었다${kw.made ? ` · ${kw.made}개는 만들었다` : ''}`, 'info');
+            if (!p.dead) pushFeed(L(`작업대: 그만두었다${kw.made ? ` · ${kw.made}개는 만들었다` : ''}`, `Workbench: Stopped${kw.made ? ` · Made ${kw.made}` : ''}`), 'info');
           } else {
             kw.t += sim;
             if (kw.loud && (kw.noiseT -= sim) <= 0) {
@@ -3377,12 +3386,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 const rc = recipeOf(kw.recipe), done = craft(rc, from), name = ITEMS[rc.out.item].name;
                 if (done.ok) { kw.made++; kw.left--; kw.t = 0; }
                 else kw.left = 0;
-                if (!done.ok) { pushFeed(`작업대: ${done.reason}`, 'warn'); sound.play('deny'); }
+                if (!done.ok) { pushFeed(L(`작업대: ${done.reason}`, `Workbench: ${done.reason}`), 'warn'); sound.play('deny'); }
                 if (kw.left <= 0) {
                   r.craftWork = null;
                   if (kw.made) {
                     sound.play('build');
-                    pushFeed(`${name} ${kw.made}개를 만들었다${itemInfo(rc.out.item).kit ? ` · 건설(${coarseRef.current ? '망치 버튼' : 'B'})에서 세우자` : ''}`, 'item');
+                    pushFeed(L(`${name} ${kw.made}개를 만들었다${itemInfo(rc.out.item).kit ? ` · 건설(${coarseRef.current ? '망치 버튼' : 'B'})에서 세우자` : ''}`, `Made ${name} ×${kw.made}${itemInfo(rc.out.item).kit ? ` · Place it in build (${coarseRef.current ? 'hammer button' : 'B'})` : ''}`), 'item');
                   }
                 }
               } else if (kw.weapon) {
@@ -3390,13 +3399,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 // 하는 동안 가방을 열어 무기를 바꿨으면 그 자리에 다른 것(같은 종류의 다른 한 자루일 수도)이 있다.
                 const k = kw.weapon, now = weaponAt(k.ref, exp.bag, r.eq);
                 const same = now?.item === k.item && durabilityOf(k.item, now.wear) === k.dur && capOf(k.item, now.wear) === k.cap;
-                const done = same ? repairWeapon(kw.weapon.ref, from, r.eq) : { ok: false as const, reason: '고치던 무기가 그 자리에 없다' };
+                const done = same ? repairWeapon(kw.weapon.ref, from, r.eq) : { ok: false as const, reason: L('고치던 무기가 그 자리에 없다', 'The weapon being repaired is gone') };
                 if (done.ok) {
                   const w = weaponAt(kw.weapon.ref, exp.bag, r.eq)!, name = ITEMS[w.item].name;
                   sound.play('equip');
-                  pushFeed(`${name}${objectParticle(name)} 고쳤다 · 내구도 ${durabilityOf(w.item, w.wear)}/${maxDurability(w.item)}`, 'item');
+                  pushFeed(L(`${name}${objectParticle(name)} 고쳤다 · 내구도 ${durabilityOf(w.item, w.wear)}/${maxDurability(w.item)}`, `Repaired ${name} · Durability ${durabilityOf(w.item, w.wear)}/${maxDurability(w.item)}`), 'item');
                   setEquipment({ ...r.eq, wear: { ...r.eq.wear } });
-                } else { pushFeed(`작업대: ${done.reason}`, 'warn'); sound.play('deny'); }
+                } else { pushFeed(L(`작업대: ${done.reason}`, `Workbench: ${done.reason}`), 'warn'); sound.play('deny'); }
               }
               setBag([...exp.bag]);
               setQuickUi(quickUiOf(r.quick, exp.bag, r.eq, r.torch));
@@ -3411,11 +3420,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           const pump = cw.pump ? r.pumps.find(x => x.id === cw.pump) ?? null : null, wreck = cw.wreck ? r.wrecks.get(cw.wreck) : null;
           if ((cw.car && !v) || p.dead || moving || hurtNow || p.swing || p.firing > 0 || r.driving) {
             r.carWork = null;
-            if (!p.dead && !r.driving) pushFeed(`${v ? specOf(v).name : wreck ? wreck.name : '주유기'}: 그만두었다`, 'info');
+            if (!p.dead && !r.driving) pushFeed(L(`${v ? specOf(v).name : wreck ? wreck.name : '주유기'}: 그만두었다`, `${v ? specOf(v).name : wreck ? wreck.name : 'Gas pump'}: Stopped`), 'info');
           } else if (wreck && !wreck.fuel && cw.t >= cw.total * (SIPHON.check / SIPHON.time)) {
             r.carWork = null;
             r.wrecks.finish(wreck.id);
-            pushFeed(`${wreck.name}: 연료통이 말라 있다`, 'info');
+            pushFeed(L(`${wreck.name}: 연료통이 말라 있다`, `${wreck.name}: The tank is dry`), 'info');
             markDirty();
           } else {
             cw.t += sim;
@@ -3431,39 +3440,39 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               r.carWork = null;
               const bag = exp.bag;
               if (cw.kind === 'unlock' && v) {
-                if (unlockCar(v, bag)) { sound.play('doorOpen'); pushFeed(`${specOf(v).name} 문을 열었다 · 열쇠는 꽂아 두었다`, 'item'); pruneQuick(r.quick, bag, r.eq); }
+                if (unlockCar(v, bag)) { sound.play('doorOpen'); pushFeed(L(`${specOf(v).name} 문을 열었다 · 열쇠는 꽂아 두었다`, `Unlocked ${specOf(v).name} · Left the key in`), 'item'); pruneQuick(r.quick, bag, r.eq); }
               } else if (cw.kind === 'force' && v) {
                 forceCar(v); sound.play('glass'); horde.noise.emit('crash', v.x, v.z, 0.7);
-                pushFeed(`${specOf(v).name} 창을 깨고 문을 열었다 · 내구도 −${VEHICLE.forceDamage}`, 'warn');
+                pushFeed(L(`${specOf(v).name} 창을 깨고 문을 열었다 · 내구도 −${VEHICLE.forceDamage}`, `Broke a window and opened ${specOf(v).name} · Durability −${VEHICLE.forceDamage}`), 'warn');
               } else if (cw.kind === 'pour' && v) {
                 const got = pourCans(v, bag, cw.n);
-                pushFeed(`연료통을 부었다 · +${got.toFixed(1)}L (${v.fuel.toFixed(1)}/${specOf(v).maxFuel}L) · 빈 통이 남았다`, 'item');
+                pushFeed(L(`연료통을 부었다 · +${got.toFixed(1)}L (${v.fuel.toFixed(1)}/${specOf(v).maxFuel}L) · 빈 통이 남았다`, `Poured the fuel cans · +${got.toFixed(1)}L (${v.fuel.toFixed(1)}/${specOf(v).maxFuel}L) · Empty cans left`), 'item');
               } else if (cw.kind === 'pump' && v && pump) {
                 const got = pumpInto(v, pump, cw.n);
-                pushFeed(`주유기로 넣었다 · +${got.toFixed(1)}L (${v.fuel.toFixed(1)}/${specOf(v).maxFuel}L) · 주유기에 ${pump.fuel.toFixed(0)}L 남음`, 'item');
+                pushFeed(L(`주유기로 넣었다 · +${got.toFixed(1)}L (${v.fuel.toFixed(1)}/${specOf(v).maxFuel}L) · 주유기에 ${pump.fuel.toFixed(0)}L 남음`, `Pumped fuel · +${got.toFixed(1)}L (${v.fuel.toFixed(1)}/${specOf(v).maxFuel}L) · ${pump.fuel.toFixed(0)}L left in the pump`), 'item');
               } else if (cw.kind === 'fill' && pump) {
                 const filled = fillCans(bag, pump, cw.n);
-                pushFeed(filled ? `연료통 ${filled}통을 채웠다 · 주유기에 ${pump.fuel.toFixed(0)}L 남음` : '연료통을 채우지 못했다', filled ? 'item' : 'warn');
+                pushFeed(filled ? L(`연료통 ${filled}통을 채웠다 · 주유기에 ${pump.fuel.toFixed(0)}L 남음`, `Filled ${filled} fuel cans · ${pump.fuel.toFixed(0)}L left in the pump`) : L('연료통을 채우지 못했다', 'Could not fill the fuel cans'), filled ? 'item' : 'warn');
               } else if (cw.kind === 'siphon' && wreck) {
                 // 빼는 동안에도 가방을 열어 버릴 수 있다. 못 담았으면 차의 연료는 그대로 둔다.
                 const why = siphonBlock(bag);
                 if (!why && fillOne(bag)) {
                   r.wrecks.finish(wreck.id);
-                  pushFeed(`${wreck.name}에서 연료를 뺐다 · 연료통 1`, 'item');
-                } else { pushFeed(why ?? '연료를 담지 못했다', 'warn'); sound.play('deny'); }
+                  pushFeed(L(`${wreck.name}에서 연료를 뺐다 · 연료통 1`, `Siphoned fuel from ${wreck.name} · Fuel can 1`), 'item');
+                } else { pushFeed(why ?? L('연료를 담지 못했다', 'Could not collect the fuel'), 'warn'); sound.play('deny'); }
               } else if (cw.kind === 'drain' && v) {
                 const got = drainCans(v, bag, cw.n);
-                pushFeed(got ? `${specOf(v).name}에서 연료를 뺐다 · 연료통 ${got} · 차에 ${v.fuel.toFixed(1)}L 남음` : '연료를 빼지 못했다', got ? 'item' : 'warn');
+                pushFeed(got ? L(`${specOf(v).name}에서 연료를 뺐다 · 연료통 ${got} · 차에 ${v.fuel.toFixed(1)}L 남음`, `Siphoned fuel from ${specOf(v).name} · Fuel cans ${got} · ${v.fuel.toFixed(1)}L left in the car`) : L('연료를 빼지 못했다', 'Could not siphon fuel'), got ? 'item' : 'warn');
               } else if (cw.kind === 'mod' && v && cw.mod) {
                 if (applyMod(v, bag, cw.mod, hasWrench(bag, r.eq.weapon) || shelter.garaged(v.x, v.z))) {
                   sound.play('build');
-                  pushFeed(`${specOf(v).name}에 ${CAR_MOD_INFO[cw.mod].name}${objectParticle(CAR_MOD_INFO[cw.mod].name)} 달았다 · ${CAR_MOD_INFO[cw.mod].result.split(' · ')[0]}`, 'item');
-                } else { pushFeed('달지 못했다 · 재료나 렌치를 확인하자', 'warn'); sound.play('deny'); }
+                  pushFeed(L(`${specOf(v).name}에 ${CAR_MOD_INFO[cw.mod].name}${objectParticle(CAR_MOD_INFO[cw.mod].name)} 달았다 · ${CAR_MOD_INFO[cw.mod].result.split(' · ')[0]}`, `Fitted ${CAR_MOD_INFO[cw.mod].name} to ${specOf(v).name} · ${CAR_MOD_INFO[cw.mod].result.split(' · ')[0]}`), 'item');
+                } else { pushFeed(L('달지 못했다 · 재료나 렌치를 확인하자', 'Could not fit it · Check materials or the wrench'), 'warn'); sound.play('deny'); }
               } else if (cw.kind === 'repair' && v && cw.repair) {
                 if (applyRepair(v, bag, cw.repair, hasWrench(bag, r.eq.weapon), shelter.garaged(v.x, v.z))) {
                   sound.play('build');
-                  pushFeed(cw.repair === 'body' ? `차체를 고쳤다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%` : cw.repair === 'engine' ? '엔진을 고쳤다 · 이제 시동이 걸린다' : '배터리를 갈았다 · 100%', 'item');
-                } else { pushFeed('고치지 못했다 · 재료나 렌치를 확인하자', 'warn'); sound.play('deny'); }
+                  pushFeed(cw.repair === 'body' ? L(`차체를 고쳤다 · 내구도 ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`, `Repaired the body · Durability ${Math.round((v.dur / specOf(v).maxDur) * 100)}%`) : cw.repair === 'engine' ? L('엔진을 고쳤다 · 이제 시동이 걸린다', 'Repaired the engine · It starts now') : L('배터리를 갈았다 · 100%', 'Replaced the battery · 100%'), 'item');
+                } else { pushFeed(L('고치지 못했다 · 재료나 렌치를 확인하자', 'Could not repair · Check materials or the wrench'), 'warn'); sound.play('deny'); }
               }
               setBag([...bag]);
               markDirty();
@@ -3599,48 +3608,48 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const pickupPrompt = (l: Lootable): Prompt => {
         const items = exp.itemsOf(l.id), more = exp.reachable(p.x, p.z) - 1;
         return {
-          name: items.length === 1 ? `${l.own ? '내려놓은 ' : ''}${stackText(items[0])}` : l.name, action: 'pickup', busy: false,
-          detail: !exp.takes(items) ? '가방이 가득 찼다' : more > 0 ? `둘레에 ${more}개 더` : undefined,
+          name: items.length === 1 ? `${l.own ? L('내려놓은 ', 'Dropped ') : ''}${stackText(items[0])}` : l.name, action: 'pickup', busy: false,
+          detail: !exp.takes(items) ? L('가방이 가득 찼다', 'Bag is full') : more > 0 ? L(`둘레에 ${more}개 더`, `${more} more nearby`) : undefined,
         };
       };
       const structurePrompt = (s: Structure, action: PromptAction, isBusy: boolean, alt: 'repair' | 'refuel' | null): Prompt => {
         const info = STRUCTURES[s.kind], plan = repairPlan(s);
         const cost = plan.kind === 'full' ? '' : costText(plan.cost);
-        const hp = `내구도 ${Math.ceil(s.hp)}/${info.maxHp}`;
+        const hp = L(`내구도 ${Math.ceil(s.hp)}/${info.maxHp}`, `Durability ${Math.ceil(s.hp)}/${info.maxHp}`);
         const stored = s.items ? s.items.reduce((n, x) => n + (x?.n ?? 0), 0) : 0;
-        const detail = action === 'rebuild' ? `${cost}${stored ? ` · 안에 ${stored}개` : ''}`
-          : action === 'open' ? `${s.items!.filter(Boolean).length}/${s.items!.length}칸 · ${hp}`
-          : action === 'climb' ? hp : action === 'craft' ? `무기 수리·붕대·방어물 · ${hp}`
+        const detail = action === 'rebuild' ? L(`${cost}${stored ? ` · 안에 ${stored}개` : ''}`, `${cost}${stored ? ` · ${stored} inside` : ''}`)
+          : action === 'open' ? L(`${s.items!.filter(Boolean).length}/${s.items!.length}칸 · ${hp}`, `${s.items!.filter(Boolean).length}/${s.items!.length} slots · ${hp}`)
+          : action === 'climb' ? hp : action === 'craft' ? L(`무기 수리·붕대·방어물 · ${hp}`, `Weapon repair, bandages, defenses · ${hp}`)
           : s.fac && isFacility(s.kind) && action !== 'repair' ? facilityNote(s, shelter) : `${hp} · ${cost}`;
-        return { name: info.name, action, busy: isBusy, detail, alt: alt === 'refuel' ? '주유 · 연료통 1' : alt && plan.kind === 'repair' ? `수리 · ${cost}` : undefined, altLabel: alt === 'refuel' ? '주유' : undefined };
+        return { name: info.name, action, busy: isBusy, detail, alt: alt === 'refuel' ? L('주유 · 연료통 1', 'Refuel · Fuel can 1') : alt && plan.kind === 'repair' ? L(`수리 · ${cost}`, `Repair · ${cost}`) : undefined, altLabel: alt === 'refuel' ? L('주유', 'Refuel') : undefined };
       };
       const radioDetail = () => {
         const no = sos.blocked(horde.bossesDown, exp.bag);
-        return no && 'bosses' in no ? `우두머리 ${no.bosses.length}마리가 남아 헬기가 오지 못한다` : `3분 버티기${sos.cost.length ? ` · ${costText(sos.cost)}` : ''}`;
+        return no && 'bosses' in no ? L(`우두머리 ${no.bosses.length}마리가 남아 헬기가 오지 못한다`, `${no.bosses.length} bosses remain, no helicopter can come`) : L(`3분 버티기${sos.cost.length ? ` · ${costText(sos.cost)}` : ''}`, `Hold out 3 minutes${sos.cost.length ? ` · ${costText(sos.cost)}` : ''}`);
       };
       const gapPrompt = (d: DoorRuntime): Prompt => {
         const plan = inNow!.mendPlan(d);
-        return { name: d.def.name, action: plan.kind === 'rebuild' ? 'rebuild' : 'repair', busy: false, detail: `내구도 ${Math.ceil(d.hp)}/${d.def.hp}${plan.kind === 'full' ? '' : ` · ${costText(plan.cost)}`}` };
+        return { name: d.def.name, action: plan.kind === 'rebuild' ? 'rebuild' : 'repair', busy: false, detail: L(`내구도 ${Math.ceil(d.hp)}/${d.def.hp}${plan.kind === 'full' ? '' : ` · ${costText(plan.cost)}`}`, `Durability ${Math.ceil(d.hp)}/${d.def.hp}${plan.kind === 'full' ? '' : ` · ${costText(plan.cost)}`}`) };
       };
       const doorPrompt = (t: DoorTarget): Prompt => {
         const d = t.door, k = d.def.key;
         const action: PromptAction = t.action === 'open' ? 'doorOpen' : t.action === 'close' ? 'doorClose' : t.action;
-        const detail = t.action === 'locked' && k ? `${ITEMS[k].name} 필요` : t.action === 'unlock' && k ? `${ITEMS[k].name} 사용`
-          : t.action === 'force' ? '근접 무기 · 소리가 크다' : t.action === 'enter' ? (d.state === 'broken' ? (t.it.def.home ? '문이 부서져 있다 · 안에서 고친다' : '문이 부서져 있다') : t.it.def.home ? `내구도 ${Math.ceil(d.hp)}/${d.def.hp}` : t.it.safe ? '정리한 곳 · 안에 좀비가 없다' : !t.it.populated && light.dark > 0.5 ? '밤이라 안이 더 위험하다' : !t.it.populated && t.it.def.place ? `위험 ${t.it.def.place.riskLabel} · ${t.it.def.place.reward}` : undefined)
-          : t.action === 'exit' ? '바깥으로' : undefined;
+        const detail = t.action === 'locked' && k ? L(`${ITEMS[k].name} 필요`, `Needs ${ITEMS[k].name}`) : t.action === 'unlock' && k ? L(`${ITEMS[k].name} 사용`, `Uses ${ITEMS[k].name}`)
+          : t.action === 'force' ? L('근접 무기 · 소리가 크다', 'Melee weapon · Loud') : t.action === 'enter' ? (d.state === 'broken' ? (t.it.def.home ? L('문이 부서져 있다 · 안에서 고친다', 'Door is broken · Repair it from inside') : L('문이 부서져 있다', 'Door is broken')) : t.it.def.home ? L(`내구도 ${Math.ceil(d.hp)}/${d.def.hp}`, `Durability ${Math.ceil(d.hp)}/${d.def.hp}`) : t.it.safe ? L('정리한 곳 · 안에 좀비가 없다', 'Cleared · No zombies inside') : !t.it.populated && light.dark > 0.5 ? L('밤이라 안이 더 위험하다', 'More dangerous inside at night') : !t.it.populated && t.it.def.place ? L(`위험 ${t.it.def.place.riskLabel} · ${t.it.def.place.reward}`, `Risk ${t.it.def.place.riskLabel} · ${t.it.def.place.reward}`) : undefined)
+          : t.action === 'exit' ? L('바깥으로', 'To the outside') : undefined;
         const mend = !t.outside && d === gapDoor ? t.it.mendPlan(d) : null;
         return {
-          name: t.outside && !t.it.def.home ? `${t.it.def.name} · ${d.def.name}` : d.def.name, action, busy: false, detail: mend ? `내구도 ${Math.ceil(d.hp)}/${d.def.hp}` : detail,
-          alt: mend && mend.kind !== 'full' ? `${mend.kind === 'rebuild' ? '다시 막기' : '수리'} · ${costText(mend.cost)}` : undefined,
+          name: t.outside && !t.it.def.home ? `${t.it.def.name} · ${d.def.name}` : d.def.name, action, busy: false, detail: mend ? L(`내구도 ${Math.ceil(d.hp)}/${d.def.hp}`, `Durability ${Math.ceil(d.hp)}/${d.def.hp}`) : detail,
+          alt: mend && mend.kind !== 'full' ? L(`${mend.kind === 'rebuild' ? '다시 막기' : '수리'} · ${costText(mend.cost)}`, `${mend.kind === 'rebuild' ? 'Block again' : 'Repair'} · ${costText(mend.cost)}`) : undefined,
         };
       };
       const dwDoor = dw ? run.current.indoors.get(dw.building).doors.get(dw.door) ?? run.current.indoors.get(dw.building).windows.get(dw.door) ?? null : null;
       const carPrompt = (v: Vehicle): Prompt => {
         const s = specOf(v), a = carAction(v, exp.bag, run.current.eq.weapon);
         const action: PromptAction = a === 'board' ? 'board' : a === 'unlock' ? 'carUnlock' : a === 'force' ? 'carForce' : 'carLocked';
-        const state = `연료 ${v.fuel.toFixed(0)}/${s.maxFuel}L · 내구도 ${Math.round((v.dur / s.maxDur) * 100)}%`;
-        const detail = a === 'board' ? state : a === 'unlock' ? `${ITEMS[v.lock!].name} 사용` : a === 'force' ? '쇠지렛대 · 창이 깨지고 소리가 난다' : `${ITEMS[v.lock!].name} 필요`;
-        return { name: `${s.name} · ${carPlace(v)}`, action, busy: false, detail, alt: v.lock ? undefined : '차량 메뉴 · 트렁크·수리·개조·주유', altLabel: '차량', altKey: 'T' };
+        const state = L(`연료 ${v.fuel.toFixed(0)}/${s.maxFuel}L · 내구도 ${Math.round((v.dur / s.maxDur) * 100)}%`, `Fuel ${v.fuel.toFixed(0)}/${s.maxFuel}L · Durability ${Math.round((v.dur / s.maxDur) * 100)}%`);
+        const detail = a === 'board' ? state : a === 'unlock' ? L(`${ITEMS[v.lock!].name} 사용`, `Uses ${ITEMS[v.lock!].name}`) : a === 'force' ? L('쇠지렛대 · 창이 깨지고 소리가 난다', 'Crowbar · Breaks a window, makes noise') : L(`${ITEMS[v.lock!].name} 필요`, `Needs ${ITEMS[v.lock!].name}`);
+        return { name: `${s.name} · ${carPlace(v)}`, action, busy: false, detail, alt: v.lock ? undefined : L('차량 메뉴 · 트렁크·수리·개조·주유', 'Vehicle menu · Trunk, repair, mods, refuel'), altLabel: L('차량', 'Vehicle'), altKey: 'T' };
       };
       const cwCar = cw?.car ? run.current.vehicles.find(x => x.id === cw.car) ?? null : null;
       const key = kw ? `kw:${kw.bench}:${kw.verb}:${kw.left}` : cw ? `cw:${cw.car ?? cw.wreck}:${cw.kind}:${cw.n}` : dw ? `dw:${dw.building}:${dw.door}:${dw.kind}` : using ? `u:${using.item}` : busy ? `b:${busy.loot.id}:${busy.action}` : repairing ? `r:${repairing.id}:${rp!.kind}`
@@ -3654,21 +3663,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         : target ? `t:${target.loot.id}:${target.action}:${target.action === 'pickup' ? `${exp.reachable(p.x, p.z)}:${exp.itemsOf(target.loot.id)[0]?.n}:${exp.takes(exp.itemsOf(target.loot.id))}` : ''}` : '';
       if (key !== lastPrompt) {
         lastPrompt = key;
-        setPrompt(kw ? { name: STRUCTURES.workbench.name, action: 'craft', busy: true, verb: kw.verb, detail: kw.left > 1 ? `${kw.left}개 남음` : undefined }
-          : cw ? { name: cwCar ? specOf(cwCar).name : (cw.wreck && run.current.wrecks.get(cw.wreck)?.name) || '주유기', action: 'carWork', busy: true, verb: cw.verb }
-          : dw && dwDoor ? dw.kind === 'mend' ? { name: dwDoor.def.name, action: 'repair', busy: true } : { name: dwDoor.def.name, action: dw.kind, busy: true, verb: dw.kind === 'force' ? '사슬을 끊는' : '열쇠로 여는' }
-          : using ? { name: ITEMS[using.item].name, action: 'use', busy: true, verb: itemInfo(using.item).use?.verb, alt: '그만두기', altKey: 'F' }
+        setPrompt(kw ? { name: STRUCTURES.workbench.name, action: 'craft', busy: true, verb: kw.verb, detail: kw.left > 1 ? L(`${kw.left}개 남음`, `${kw.left} left`) : undefined }
+          : cw ? { name: cwCar ? specOf(cwCar).name : (cw.wreck && run.current.wrecks.get(cw.wreck)?.name) || L('주유기', 'Gas pump'), action: 'carWork', busy: true, verb: cw.verb }
+          : dw && dwDoor ? dw.kind === 'mend' ? { name: dwDoor.def.name, action: 'repair', busy: true } : { name: dwDoor.def.name, action: dw.kind, busy: true, verb: dw.kind === 'force' ? L('사슬을 끊는', 'Breaking the chain') : L('열쇠로 여는', 'Unlocking') }
+          : using ? { name: ITEMS[using.item].name, action: 'use', busy: true, verb: itemInfo(using.item).use?.verb, alt: L('그만두기', 'Stop'), altKey: 'F' }
           : busy ? { name: busy.loot.name, action: busy.action, busy: true }
           : repairing ? structurePrompt(repairing, rp!.kind, true, null)
           : key === 'perch' ? { name: STRUCTURES.watchtower.name, action: 'descend', busy: false }
-          : bed ? { name: inNow?.def.home?.bed.name ?? BED.name, action: 'sleep', busy: false, detail: `피로 ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}` }
-          : sosT ? sosT === 'heli' ? { name: '구조 헬기', action: 'escape', busy: false, detail: '이 땅을 떠난다' } : { name: '비상 무전기', action: 'radio', busy: false, detail: radioDetail() }
+          : bed ? { name: inNow?.def.home?.bed.name ?? BED.name, action: 'sleep', busy: false, detail: L(`피로 ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}`, `Fatigue ${Math.ceil(p.fatigue)} · ${FATIGUE_LABEL[fatigueLevel(p.fatigue)]}`) }
+          : sosT ? sosT === 'heli' ? { name: L('구조 헬기', 'Rescue helicopter'), action: 'escape', busy: false, detail: L('이 땅을 떠난다', 'Leave this land') } : { name: L('비상 무전기', 'Emergency radio'), action: 'radio', busy: false, detail: radioDetail() }
           : st ? structurePrompt(st.s, st.action, false, st.alt)
           : gapT ? gapPrompt(gapT)
           : door ? doorPrompt(door)
           : carT ? carPrompt(carT.v)
-          : pumpT ? { name: '주유기', action: 'fill', busy: false, detail: `빈 연료통 ${countItem(exp.bag, 'emptyCan')}개 · 남은 휘발유 ${pumpT.fuel.toFixed(0)}L` }
-          : wreckT ? { name: wreckT.name, action: 'siphon', busy: false, detail: `호스 · 빈 연료통 ${countItem(exp.bag, 'emptyCan')}개` }
+          : pumpT ? { name: L('주유기', 'Gas pump'), action: 'fill', busy: false, detail: L(`빈 연료통 ${countItem(exp.bag, 'emptyCan')}개 · 남은 휘발유 ${pumpT.fuel.toFixed(0)}L`, `Empty fuel cans ${countItem(exp.bag, 'emptyCan')} · ${pumpT.fuel.toFixed(0)}L of gas left`) }
+          : wreckT ? { name: wreckT.name, action: 'siphon', busy: false, detail: L(`호스 · 빈 연료통 ${countItem(exp.bag, 'emptyCan')}개`, `Hose · Empty fuel cans ${countItem(exp.bag, 'emptyCan')}`) }
           : target ? target.action === 'pickup' ? pickupPrompt(target.loot) : { name: target.loot.name, action: target.action, busy: false } : null);
       }
       const doing = kw ?? cw ?? dw ?? using ?? busy ?? rp;
@@ -3736,7 +3745,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       }
       // 나침반(28단계): 바라보는 쪽과 쉘터·목적지. 건물 안은 좌표가 따로라 방위만 보인다.
       const goalAt = markRef.current;
-      if (goalAt && !inNow && live.current && Math.hypot(goalAt.x - p.x, goalAt.z - p.z) < MARK_NEAR) { markRef.current = null; setMark(null); pushFeedRef.current('찍어 둔 곳에 왔다', 'info'); }
+      if (goalAt && !inNow && live.current && Math.hypot(goalAt.x - p.x, goalAt.z - p.z) < MARK_NEAR) { markRef.current = null; setMark(null); pushFeedRef.current(L('찍어 둔 곳에 왔다', 'Reached your marked spot'), 'info'); }
       if (compass.current) {
         const at: CompassMark[] = [];
         if (!inNow) {
@@ -3842,7 +3851,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             setVisitedList([...visited.current]);
             markDirty();
             const unlocked = [...recordsRef.current.reportProgress('zones', visited.current.size), ...(zone === TOWER_ZONE ? recordsRef.current.reportProgress('tower', 1) : [])];
-            if (unlocked.length) showToastRef.current('업적 달성', unlocked.map(u => u.title).join(' · '));
+            if (unlocked.length) showToastRef.current(L('업적 달성', 'Achievement unlocked'), unlocked.map(u => u.title).join(' · '));
           }
           // 10단계: 새 지역에 처음 들어섰다. 위험도와 한 줄 안내를 띄우고 들른 지역으로 적는다(세이브).
           const reg = hereNow ? null : regionAt(p.x, p.z);
@@ -3853,7 +3862,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             regionsSeen.current.add(reg.id);
             setRegionList([...regionsSeen.current]);
             markDirty();
-            showToastRef.current(`새 지역 · 위험 ${reg.riskLabel}`, reg.name);
+            showToastRef.current(L(`새 지역 · 위험 ${reg.riskLabel}`, `New region · Risk ${reg.riskLabel}`), reg.name);
             pushFeedRef.current(reg.intro, reg.risk >= 4 ? 'danger' : reg.risk >= 3 ? 'warn' : 'info');
           }
           // 14단계: 새 구역에 처음 들어섰다(지역과 같은 알림).
@@ -3861,7 +3870,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (dist && !districtsSeen.current.has(dist.id)) {
             districtsSeen.current.add(dist.id);
             markDirty();
-            showToastRef.current(`새 구역 · 위험 ${dist.riskLabel}`, dist.name);
+            showToastRef.current(L(`새 구역 · 위험 ${dist.riskLabel}`, `New district · Risk ${dist.riskLabel}`), dist.name);
             pushFeedRef.current(dist.intro, dist.risk >= 4 ? 'danger' : dist.risk >= 3 ? 'warn' : 'info');
           }
         }
@@ -3873,7 +3882,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         // 할 일 안내(26단계): 보이던 일을 마쳤으면 소식 줄로 알리고 다음 것으로 바꾼다.
         const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, bosses: run.current.horde.bossesDown.size, rescue: run.current.rescue.state, clock: clock.current.game, raid: run.current.raids.plan.state };
         const was = goalShown.current, nextGoal = goalOf(gs, coarseRef.current, padOnRef.current);
-        if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(`할 일 끝 · ${was.title}`, 'item');
+        if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(L(`할 일 끝 · ${was.title}`, `Goal done · ${was.title}`), 'item');
         goalShown.current = nextGoal;
         setGoal(g => (sameGoal(g, nextGoal) ? g : nextGoal));
         // 퀵슬롯·총(8단계): 다 떨어진 칸을 비우고, 바뀐 것이 있을 때만 올린다.
@@ -4028,8 +4037,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 세이브에서 이어 간다. 본 저장이 깨져 백업을 불렀으면 그렇다고 알린다. */
   function continueFrom(data: SaveData, how?: { recovered?: boolean }) {
     enter(restoreRun(data, world, grid, nav));
-    if (how?.recovered) pushFeed('저장이 손상되어 바로 전 저장에서 이어 간다', 'warn');
-    else pushFeed(`저장한 곳에서 이어 간다 · ${clockText(data.time.clock)}`, 'info');
+    if (how?.recovered) pushFeed(L('저장이 손상되어 바로 전 저장에서 이어 간다', 'Save was damaged, continuing from the one before'), 'warn');
+    else pushFeed(L(`저장한 곳에서 이어 간다 · ${clockText(data.time.clock)}`, `Continuing from your save · ${clockText(data.time.clock)}`), 'info');
   }
   const continueRef = useRef(continueFrom);
   continueRef.current = continueFrom;
@@ -4049,7 +4058,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!st) return false;
     const ok = await st.clear();
     setSaveInfo(ok ? { status: 'none', persistent: st.persistent } : { status: 'corrupt', persistent: st.persistent });
-    if (!ok) setMenuNote('저장을 지우지 못했습니다. 브라우저 저장 공간 설정을 확인해 주세요.');
+    if (!ok) setMenuNote(L('저장을 지우지 못했습니다. 브라우저 저장 공간 설정을 확인해 주세요.', 'Could not clear the save. Check your browser storage settings.'));
     return ok;
   }
 
@@ -4060,7 +4069,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   async function confirmClear() {
     setConfirm(null);
-    if (await wipe()) setMenuNote('저장을 지웠습니다.');
+    if (await wipe()) setMenuNote(L('저장을 지웠습니다.', 'Save cleared.'));
   }
 
   /** 쓰러진 뒤: 마지막 저장을 다시 읽어 이어 간다. 읽을 수 없으면 처음 화면으로. */
@@ -4070,7 +4079,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (st && r?.status === 'ok') { continueFrom(r.data, r); return; }
     toMenu();
     if (st && r) setSaveInfo({ ...r, persistent: st.persistent });
-    setMenuNote('마지막 저장을 읽을 수 없습니다.');
+    setMenuNote(L('마지막 저장을 읽을 수 없습니다.', 'Could not read the last save.'));
   }
 
   function toMenu() {
@@ -4140,17 +4149,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 창고 창의 옮기기: 들어간 만큼만 옮기고(넘치면 일부), 결과 문장을 돌려준다. 개수는 늘거나 사라지지 않는다. */
   const moveStorage = (from: 'bag' | 'store', slot: number, n: number): string => {
     const { shelter, exp } = run.current, s = storage ? shelter.get(storage.id) : undefined;
-    if (!s?.items || s.hp <= 0) return '창고가 부서졌다';
+    if (!s?.items || s.hp <= 0) return L('창고가 부서졌다', 'The storage is destroyed');
     const [src, dst] = from === 'bag' ? [exp.bag, s.items] : [s.items, exp.bag];
     const st = src[slot];
     if (!st) return '';
     const name = ITEMS[st.item].name;
     const moved = transfer(src, slot, dst, n);
-    if (!moved) return from === 'bag' ? '창고가 가득 찼다' : '가방이 가득 찼다. 가방에 한 칸을 비우자.';
+    if (!moved) return from === 'bag' ? L('창고가 가득 찼다', 'Storage is full') : L('가방이 가득 찼다. 가방에 한 칸을 비우자.', 'Bag is full. Free a slot in the bag.');
     setBag([...exp.bag]);
     setStorage({ id: s.id, items: [...s.items] });
     markDirty();
-    return `${name} ${moved}개를 ${from === 'bag' ? '창고에 넣었다' : '가방에 넣었다'}${moved < n ? ` · 자리가 모자라 ${n - moved}개는 그대로` : ''}`;
+    return L(`${name} ${moved}개를 ${from === 'bag' ? '창고에 넣었다' : '가방에 넣었다'}${moved < n ? ` · 자리가 모자라 ${n - moved}개는 그대로` : ''}`, `Moved ${name} ×${moved} to the ${from === 'bag' ? 'storage' : 'bag'}${moved < n ? ` · No room, ${n - moved} stayed` : ''}`);
   };
 
   /** 트렁크 옮기기(11단계): 창고와 같다(들어간 만큼만 옮기고 결과 문장을 돌려준다). */
@@ -4161,11 +4170,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!st) return '';
     const name = ITEMS[st.item].name;
     const moved = transfer(src, slot, dst, n);
-    if (!moved) return from === 'bag' ? '트렁크가 가득 찼다' : '가방이 가득 찼다. 가방에 한 칸을 비우자.';
+    if (!moved) return from === 'bag' ? L('트렁크가 가득 찼다', 'Trunk is full') : L('가방이 가득 찼다. 가방에 한 칸을 비우자.', 'Bag is full. Free a slot in the bag.');
     setBag([...exp.bag]);
     setCarPanel(c => c && { ...c, rev: c.rev + 1 });
     markDirty();
-    return `${name} ${moved}개를 ${from === 'bag' ? '트렁크에 넣었다' : '가방에 넣었다'}${moved < n ? ` · 자리가 모자라 ${n - moved}개는 그대로` : ''}`;
+    return L(`${name} ${moved}개를 ${from === 'bag' ? '트렁크에 넣었다' : '가방에 넣었다'}${moved < n ? ` · 자리가 모자라 ${n - moved}개는 그대로` : ''}`, `Moved ${name} ×${moved} to the ${from === 'bag' ? 'trunk' : 'bag'}${moved < n ? ` · No room, ${n - moved} stayed` : ''}`);
   };
   /** 짐 풀기(41단계)로 넣지 않을 것: 퀵슬롯에 올린 것과, 들었거나 퀵슬롯에 올린 총의 탄. */
   const keepItems = (): ReadonlySet<ItemId> => {
@@ -4176,21 +4185,21 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 짐 풀기와 정리의 결과 글. 창고와 트렁크가 함께 쓴다. */
   const unloadInto = (store: Bag, where: string): string => {
     const { exp } = run.current, { moved, left } = unload(exp.bag, store, keepItems());
-    if (!moved) return left ? `${where}에 자리가 없다` : '넣을 것이 없다';
+    if (!moved) return left ? L(`${where}에 자리가 없다`, `No room in the ${where.toLowerCase()}`) : L('넣을 것이 없다', 'Nothing to store');
     setBag([...exp.bag]);
     sound.play('pickup');
     markDirty();
-    return `${moved}개를 ${where}에 넣었다${left ? ` · 자리가 모자라 ${left}개는 그대로` : ''}`;
+    return L(`${moved}개를 ${where}에 넣었다${left ? ` · 자리가 모자라 ${left}개는 그대로` : ''}`, `Moved ${moved} to the ${where.toLowerCase()}${left ? ` · No room, ${left} stayed` : ''}`);
   };
   const tidyUp = (store: Bag): string => {
     tidied(store).forEach((s, i) => { store[i] = s; });
     markDirty();
-    return '같은 것끼리 모아 정리했다';
+    return L('같은 것끼리 모아 정리했다', 'Stacked like items together');
   };
   /** 열린 창고에 한 일을 화면에 올린다. */
   const withStorage = (work: (items: Bag) => string): string => {
     const s = storage ? run.current.shelter.get(storage.id) : undefined;
-    if (!s?.items || s.hp <= 0) return '창고가 부서졌다';
+    if (!s?.items || s.hp <= 0) return L('창고가 부서졌다', 'The storage is destroyed');
     const said = work(s.items);
     setStorage({ id: s.id, items: [...s.items] });
     return said;
@@ -4211,7 +4220,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const rows = nearRows(), left = rows.filter(r => takeNear(r.id, true)).length;
       if (left < rows.length) sound.play('pickup');
       else sound.play('deny');
-      return left ? `가방이 가득 차서 ${left}개는 두었다` : '';
+      return left ? L(`가방이 가득 차서 ${left}개는 두었다`, `Bag is full, left ${left} behind`) : '';
     },
     onUse: slot => {
       const picked = run.current.exp.bag[slot]?.item;
@@ -4226,14 +4235,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     onDrop: (slot, n) => {
       const p = player.current, { exp } = run.current;
       const st = dropFromBag(exp.bag, slot, n);
-      if (!st) return '버릴 수 없는 물건이다';
+      if (!st) return L('버릴 수 없는 물건이다', 'This cannot be dropped');
       const name = ITEMS[st.item].name;
       // 발밑에 둔다. 좀비가 떨어뜨린 것과 같아서 F로 다시 주울 수 있다. 발밑에 버린 같은 것이 있으면 거기에 보탠다.
-      exp.dropHere(p.x, p.z, st, `내려놓은 ${name}`);
+      exp.dropHere(p.x, p.z, st, L(`내려놓은 ${name}`, `Dropped ${name}`));
       setBag([...exp.bag]);
       refreshNear();
       markDirty();
-      return `${name} ${st.n}개를 발밑에 내려놓았다. ${coarse ? '손 버튼' : 'F'}로 다시 주울 수 있다.`;
+      return L(`${name} ${st.n}개를 발밑에 내려놓았다. ${coarse ? '손 버튼' : 'F'}로 다시 주울 수 있다.`, `Dropped ${name} ×${st.n} at your feet. Pick it up again with ${coarse ? 'the hand button' : 'F'}.`);
     },
     onEquip: slot => {
       const item = run.current.exp.bag[slot]?.item;
@@ -4246,61 +4255,61 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     onUnequip: which => {
       const { exp, eq, arm } = run.current;
       const item = eq[which];
-      if (which === 'weapon' && player.current.swing) return '휘두르는 중에는 바꿀 수 없다';
+      if (which === 'weapon' && player.current.swing) return L('휘두르는 중에는 바꿀 수 없다', 'Cannot switch mid-swing');
       const r = unequip(exp.bag, eq, which);
-      if (r === 'bagFull' && which === 'pack') return `짐이 넘쳐 벗을 수 없다. 배낭까지 ${bagSize(null)}칸에 들어가야 한다.`;
-      if (r === 'bagFull') return '가방이 가득 차서 벗을 수 없다. 가방에 한 칸을 비우자.';
+      if (r === 'bagFull' && which === 'pack') return L(`짐이 넘쳐 벗을 수 없다. 배낭까지 ${bagSize(null)}칸에 들어가야 한다.`, `Too much to carry to take it off. Everything, backpack included, must fit in ${bagSize(null)} slots.`);
+      if (r === 'bagFull') return L('가방이 가득 차서 벗을 수 없다. 가방에 한 칸을 비우자.', 'Bag is full, cannot take it off. Free a slot in the bag.');
       if (r === 'empty' || !item) return '';
       if (which === 'weapon') { cancelReload(arm); afterWeaponChange(false); }
       else afterGear();
       sound.play('equip');
       const name = ITEMS[item].name;
-      return `${name}${objectParticle(name)} 가방에 넣었다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`;
+      return L(`${name}${objectParticle(name)} 가방에 넣었다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`, `Put ${name} in the bag${which === 'weapon' ? ' · Fighting bare-handed' : ''}`);
     },
     onDropGear: which => {
       const { exp, eq, arm } = run.current, p = player.current;
-      if (which === 'weapon' && p.swing) return '휘두르는 중에는 바꿀 수 없다';
+      if (which === 'weapon' && p.swing) return L('휘두르는 중에는 바꿀 수 없다', 'Cannot switch mid-swing');
       const st = takeOff(exp.bag, eq, which);
-      if (st === 'bagFull') return `짐이 넘쳐 벗을 수 없다. 배낭에 든 것이 ${bagSize(null)}칸에 들어가야 한다.`;
+      if (st === 'bagFull') return L(`짐이 넘쳐 벗을 수 없다. 배낭에 든 것이 ${bagSize(null)}칸에 들어가야 한다.`, `Too much to carry to take it off. What is in the backpack must fit in ${bagSize(null)} slots.`);
       if (st === 'empty') return '';
       const name = ITEMS[st.item].name;
-      exp.dropHere(p.x, p.z, st, `내려놓은 ${name}`);
+      exp.dropHere(p.x, p.z, st, L(`내려놓은 ${name}`, `Dropped ${name}`));
       if (which === 'weapon') { cancelReload(arm); afterWeaponChange(false); }
       else afterGear();
       sound.play('equip');
       refreshNear();
-      return `${name}${objectParticle(name)} 발밑에 내려놓았다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`;
+      return L(`${name}${objectParticle(name)} 발밑에 내려놓았다${which === 'weapon' ? ' · 맨주먹으로 싸운다' : ''}`, `Dropped ${name} at your feet${which === 'weapon' ? ' · Fighting bare-handed' : ''}`);
     },
     onAttach: slot => {
       const { exp, eq } = run.current, item = exp.bag[slot]?.item, g = gunOf(eq);
       const done = attachPart(exp.bag, eq, slot);
-      if (done === 'noGun') return '총을 들고 있어야 달 수 있다';
-      if (done === 'notFit') return `${g!.name}에는 달 수 없다`;
-      if (done === 'same') return '이미 같은 것이 달려 있다';
+      if (done === 'noGun') return L('총을 들고 있어야 달 수 있다', 'Hold a gun to attach it');
+      if (done === 'notFit') return L(`${g!.name}에는 달 수 없다`, `Does not fit ${g!.name}`);
+      if (done === 'same') return L('이미 같은 것이 달려 있다', 'The same part is already attached');
       if (done === 'notPart' || !item) return '';
       // 탄창을 바꾸면 하던 재장전은 처음부터다.
       if (PARTS[itemInfo(item).part!].slot === 'magazine') cancelReload(run.current.arm);
       afterGear();
       sound.play('equip');
-      return `${g!.name}에 ${ITEMS[item].name}${objectParticle(ITEMS[item].name)} 달았다${PARTS[itemInfo(item).part!].slot === 'optic' ? ` · ${coarse ? '조준 버튼' : '우클릭'}으로 겨눈다` : ''}`;
+      return L(`${g!.name}에 ${ITEMS[item].name}${objectParticle(ITEMS[item].name)} 달았다${PARTS[itemInfo(item).part!].slot === 'optic' ? ` · ${coarse ? '조준 버튼' : '우클릭'}으로 겨눈다` : ''}`, `Fitted ${ITEMS[item].name} to ${g!.name}${PARTS[itemInfo(item).part!].slot === 'optic' ? ` · Aim with ${coarse ? 'the aim button' : 'right click'}` : ''}`);
     },
     onDetach: which => {
       const { exp, eq } = run.current, part = eq.wear[which];
       const done = detachPart(exp.bag, eq, which);
-      if (done === 'bagFull') return '가방이 가득 차서 뗄 수 없다. 가방에 자리를 비우자.';
+      if (done === 'bagFull') return L('가방이 가득 차서 뗄 수 없다. 가방에 자리를 비우자.', 'Bag is full, cannot detach. Free space in the bag.');
       if (done === 'empty' || !part) return '';
       if (which === 'magazine') cancelReload(run.current.arm);
       afterGear();
       sound.play('equip');
-      return `${PARTS[part].name}${objectParticle(PARTS[part].name)} 떼어 가방에 넣었다`;
+      return L(`${PARTS[part].name}${objectParticle(PARTS[part].name)} 떼어 가방에 넣었다`, `Detached ${PARTS[part].name} into the bag`);
     },
     onQuick: (i, item) => {
       const q = run.current.quick, name = ITEMS[item].name;
-      if (q[i] === item) { clearQuick(q, i); markDirty(); setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq, run.current.torch)); return `${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에서 내렸다`; }
-      if (!assignQuick(q, i, item)) return '퀵슬롯에 올릴 수 없는 물건이다';
+      if (q[i] === item) { clearQuick(q, i); markDirty(); setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq, run.current.torch)); return L(`${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에서 내렸다`, `Removed ${name} from quick slot ${i + 1}`); }
+      if (!assignQuick(q, i, item)) return L('퀵슬롯에 올릴 수 없는 물건이다', 'This cannot go in a quick slot');
       markDirty();
       setQuickUi(quickUiOf(q, run.current.exp.bag, run.current.eq, run.current.torch));
-      return `${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에 올렸다 · ${coarse ? '화면 아래 칸을 눌러' : `${i + 1} 키로`} ${isQuickWeapon(item) ? '꺼내 든다' : itemInfo(item).torch ? '켜고 끈다' : '쓴다'}`;
+      return L(`${name}${objectParticle(name)} 퀵슬롯 ${i + 1}에 올렸다 · ${coarse ? '화면 아래 칸을 눌러' : `${i + 1} 키로`} ${isQuickWeapon(item) ? '꺼내 든다' : itemInfo(item).torch ? '켜고 끈다' : '쓴다'}`, `Assigned ${name} to quick slot ${i + 1} · ${coarse ? 'Tap the slot at the bottom' : `Press ${i + 1}`} to ${isQuickWeapon(item) ? 'draw' : itemInfo(item).torch ? 'toggle' : 'use'}`);
     },
   };
 
@@ -4308,7 +4317,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const low = hud.health <= PLAYER.maxHealth * 0.3;
   /** 몸 상태(28단계): 넓은 화면은 아래 가운데, 휴대폰은 왼쪽 위. */
   const status = (
-    <StatusBar denied={tiredKey} note={hud.winded ? '탈진 · 멈춰서 숨 고르기' : !hud.canAttack ? '숨이 차서 휘두를 수 없다' : hud.cap < PLAYER.maxStamina ? `${hud.thirst <= 0 ? '탈수' : FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 최대 ${hud.cap}까지만 찬다` : ''}
+    <StatusBar denied={tiredKey} note={hud.winded ? L('탈진 · 멈춰서 숨 고르기', 'Winded · Stop and catch your breath') : !hud.canAttack ? L('숨이 차서 휘두를 수 없다', 'Too winded to swing') : hud.cap < PLAYER.maxStamina ? L(`${hud.thirst <= 0 ? '탈수' : FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 최대 ${hud.cap}까지만 찬다`, `${hud.thirst <= 0 ? 'Dehydrated' : FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · Fills only up to ${hud.cap}`) : ''}
       s={{ health: hud.health, boost: hud.boost, healTo: hud.healTo, stamina: hud.stamina, cap: hud.cap, winded: hud.winded, hunger: hud.hunger, thirst: hud.thirst, fatigue: hud.fatigue, head: equipment.head, vest: equipment.armor, pack: equipment.pack, torch: hud.torch, torchLow: hud.torchLow }} />
   );
   /** 가운데 알림(업적·새 지역). 휴대폰은 왼쪽 줄에 끼워 다른 것과 겹치지 않게 한다. */
@@ -4317,14 +4326,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const mapCol = (
     <div className="dz-mapcol">
       <SaveChip status={saveStatus} />
-      <button type="button" className="dz-mini" aria-label={`지도 열기. 현재 위치 ${hud.zone}`} onClick={() => togglePanel('map')}>
+      <button type="button" className="dz-mini" aria-label={L(`지도 열기. 현재 위치 ${hud.zone}`, `Open map. Current location ${zoneLabel(hud.zone)}`)} onClick={() => togglePanel('map')}>
         <canvas ref={mini} aria-hidden="true" />
-        <strong aria-live="polite">{hud.zone}</strong>
+        <strong aria-live="polite">{zoneLabel(hud.zone)}</strong>
       </button>
     </div>
   );
   const bagButton = (kind: string, size: number) => (
-    <button type="button" className={`${kind} dz-bagbtn`} aria-label={`가방 열기, ${used}/${bag.length}칸`} onClick={() => { tabBag.current = false; togglePanel('bag'); }}>
+    <button type="button" className={`${kind} dz-bagbtn`} aria-label={L(`가방 열기, ${used}/${bag.length}칸`, `Open bag, ${used}/${bag.length} slots`)} onClick={() => { tabBag.current = false; togglePanel('bag'); }}>
       <BackpackIcon size={size} weight="bold" aria-hidden="true" /><small>{used}/{bag.length}</small>
     </button>
   );
@@ -4336,14 +4345,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 던지기 칸에 보일 것(39단계): 겨누는 것, 마지막에 고른 것, 가방의 첫째. */
   const throwUi = tossUi ?? THROW_ORDER.filter(id => countItem(bag, id) > 0).sort((a, b) => Number(b === toss.current.last) - Number(a === toss.current.last))[0] ?? null;
   return (
-    <main className="dz-app" data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-pad={padOn ? '' : undefined} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize} style={{ '--dz-ui': uiScale } as CSSProperties}
+    <main className="dz-app" lang={LANG} data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-pad={padOn ? '' : undefined} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize} style={{ '--dz-ui': uiScale } as CSSProperties}
       onDragStart={() => keys.current.clear()} onDragEnd={() => keys.current.clear()}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }}
         onDragOver={e => { if (isDragged(e)) e.preventDefault(); }} onDrop={onWorldDrop} />
       {/* 밤(7단계): 화면 가장자리가 어두워져 둘레만 보인다(세기는 프레임마다 시계에 맞춘다). */}
       <div ref={nightVeil} className="dz-night" aria-hidden="true" />
       <div ref={fadeVeil} className="dz-fade" aria-hidden="true" />
-      <div ref={exitHint} className="dz-exit-hint" data-on="false" aria-hidden="true"><span className="dz-exit-arrow" />출구</div>
+      <div ref={exitHint} className="dz-exit-hint" data-on="false" aria-hidden="true"><span className="dz-exit-arrow" />{L('출구', 'Exit')}</div>
       {[0, 1].map(i => <div key={i} ref={el => { markHints.current[i] = el; }} className="dz-mark-hint" data-on="false" aria-hidden="true"><span className="dz-mark-arrow" /><span /></div>)}
       <div className="dz-film" aria-hidden="true" />
       {screen === 'play' && <div ref={scopeRing} className="dz-scope" data-optic={sightUi ?? undefined} aria-hidden="true" />}
@@ -4356,29 +4365,33 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         <section className="dz-menu" aria-labelledby="dz-title">
           <p className="dz-kicker">HOLD TILL DAWN</p>
           <h1 id="dz-title">FENCELINE</h1>
-          <p className="dz-lede">문명이 무너진 뒤의 주택가. 남서쪽 마당의 단층집이 당신의 임시 쉘터입니다. 동네를 뒤져 쓸 만한 것을 모으세요. 거리에는 그것들이 돌아다닙니다.</p>
+          <p className="dz-lede">{L('문명이 무너진 뒤의 주택가. 남서쪽 마당의 단층집이 당신의 임시 쉘터입니다. 동네를 뒤져 쓸 만한 것을 모으세요. 거리에는 그것들이 돌아다닙니다.', 'A neighborhood after civilization fell. The bungalow in the southwest yard is your makeshift shelter. Search the area and gather anything useful. Those things roam the streets.')}</p>
           <SaveCard info={saveInfo} onClear={() => setConfirm('clear')} />
           {/* 저장이 있으면 새 탐험을 물을 때 고른다. */}
           {saveInfo.status === 'none' && <DifficultyRow value={newLevel} onPick={pickNewLevel} />}
           <div className="dz-actions">
             {saveInfo.status === 'ok' ? (
               <>
-                <button type="button" className="dz-primary" onClick={() => continueFrom(saveInfo.data, saveInfo)} disabled={!!renderError || built < 1} data-kit-autofocus="">{built < 1 && !renderError ? `월드 준비 중 ${Math.round(built * 100)}%` : '이어하기'}</button>
-                <button type="button" className="dz-secondary" onClick={askNew} disabled={!!renderError || built < 1}>새 탐험</button>
+                <button type="button" className="dz-primary" onClick={() => continueFrom(saveInfo.data, saveInfo)} disabled={!!renderError || built < 1} data-kit-autofocus="">{built < 1 && !renderError ? L(`월드 준비 중 ${Math.round(built * 100)}%`, `Preparing world ${Math.round(built * 100)}%`) : L('이어하기', 'Continue')}</button>
+                <button type="button" className="dz-secondary" onClick={askNew} disabled={!!renderError || built < 1}>{L('새 탐험', 'New run')}</button>
               </>
             ) : (
               <button type="button" className="dz-primary" onClick={askNew} disabled={!!renderError || built < 1 || saveInfo.status === 'checking'} data-kit-autofocus="">
-                {built < 1 && !renderError ? `월드 준비 중 ${Math.round(built * 100)}%` : saveInfo.status === 'checking' ? '저장 확인 중…' : '탐험 시작'}
+                {built < 1 && !renderError ? L(`월드 준비 중 ${Math.round(built * 100)}%`, `Preparing world ${Math.round(built * 100)}%`) : saveInfo.status === 'checking' ? L('저장 확인 중…', 'Checking save…') : L('탐험 시작', 'Start run')}
               </button>
             )}
-            <button type="button" className="dz-secondary" onClick={() => setHelp(true)}>게임 방법</button>
+            <button type="button" className="dz-secondary" onClick={() => setHelp(true)}>{L('게임 방법', 'How to play')}</button>
             {coarse && <FullscreenButton />}
-            <button type="button" className="dz-secondary" onClick={onExit}><ArrowLeftIcon size={16} aria-hidden="true" />게임 허브</button>
+            <button type="button" className="dz-secondary" onClick={onExit}><ArrowLeftIcon size={16} aria-hidden="true" />{L('게임 허브', 'Game hub')}</button>
           </div>
-          {built < 1 && !renderError && <div className="dz-loadbar" role="progressbar" aria-label="월드 준비" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(built * 100)}><i style={{ transform: `scaleX(${built})` }} /></div>}
+          {built < 1 && !renderError && <div className="dz-loadbar" role="progressbar" aria-label={L('월드 준비', 'Preparing world')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(built * 100)}><i style={{ transform: `scaleX(${built})` }} /></div>}
           {menuNote && <p className="dz-menu-note" role="status">{menuNote}</p>}
           <FirstKeys coarse={coarse} />
-          <p className="dz-build">개발 중인 시험판 · 진행은 이 브라우저에 자동으로 저장돼요.</p>
+          <p className="dz-build">{L('개발 중인 시험판 · 진행은 이 브라우저에 자동으로 저장돼요.', 'Work in progress · your run saves to this browser automatically.')}</p>
+          {/* 언어: 바꾸면 다시 불러온다(lang.ts). 처음 화면에만 둔다: 판 도중에 다시 불러오지 않게. */}
+          <div className="dz-lang" role="group" aria-label="Language">
+            {LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}
+          </div>
         </section>
       )}
 
@@ -4388,7 +4401,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-left">
               {coarse && status}
               {coarse && toastCard}
-              {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>성능 재는 중…</span><span className="dz-perf-more" /></pre>}
+              {perfOn && <pre className="dz-perf" ref={perfBox} aria-hidden="true"><span>{L('성능 재는 중…', 'Measuring performance…')}</span><span className="dz-perf-more" /></pre>}
               {goal && guideOn && !ended && !sleeping && <GoalCard goal={goal} />}
               <ol className="dz-feed" aria-live="polite" ref={feedRef}>
                 {feed.map(f => <li key={f.id} data-tone={f.tone} onAnimationEnd={() => setFeed(list => list.filter(x => x.id !== f.id))}>{f.text}</li>)}
@@ -4398,17 +4411,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <BossBar ref={bossBar} />
             <div className="dz-side">
               <div className="dz-buttons">
-                <button type="button" className="dz-icon" aria-label="일시정지" onClick={pause}><PauseIcon size={20} weight="bold" /></button>
+                <button type="button" className="dz-icon" aria-label={L('일시정지', 'Pause')} onClick={pause}><PauseIcon size={20} weight="bold" /></button>
                 {/* 휴대폰은 퀵슬롯 옆에 선다(34단계). 퀵슬롯이 없는 동안(건설·운전)만 여기. */}
                 {(!coarse || building || drivingUi) && bagButton('dz-icon', 20)}
-                <button type="button" className="dz-icon dz-buildbtn" aria-pressed={building} aria-label={building ? '건설 모드 닫기' : '건설 모드'} onClick={() => toggleBuild()} disabled={!!watch || !!sleeping || drivingUi}>
+                <button type="button" className="dz-icon dz-buildbtn" aria-pressed={building} aria-label={building ? L('건설 모드 닫기', 'Close build mode') : L('건설 모드', 'Build mode')} onClick={() => toggleBuild()} disabled={!!watch || !!sleeping || drivingUi}>
                   <HardHatIcon size={20} weight="bold" aria-hidden="true" />{standing > 0 && <small>{standing}</small>}
                 </button>
               </div>
               {coarse && mapCol}
               <div className="dz-chips">
                 <ClockChip sky={sky} />
-                <p className="dz-tally" role="status" aria-label={`쓰러뜨린 좀비 ${kills}`}><SkullIcon size={14} weight="fill" aria-hidden="true" />{kills}</p>
+                <p className="dz-tally" role="status" aria-label={L(`쓰러뜨린 좀비 ${kills}`, `Zombies killed ${kills}`)}><SkullIcon size={14} weight="fill" aria-hidden="true" />{kills}</p>
               </div>
               <KillFeed kills={killFeed} onEnd={id => setKillFeed(list => list.filter(k => k.id !== id))} />
             </div>
@@ -4422,7 +4435,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               {prompt.busy ? <CastRing ref={cast} />
                 : !coarse && <kbd>{prompt.action === 'wait' ? <ClockIcon size={14} weight="bold" aria-hidden="true" /> : prompt.action === 'locked' || prompt.action === 'barred' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : kbd('F')}</kbd>}
               <span>
-                <b>{prompt.busy ? `${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…` : `${isHold(prompt.action) ? '꾹 눌러 ' : ''}${ACTION_LABEL[prompt.action]}`}</b> · {prompt.name}
+                <b>{prompt.busy ? L(`${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…`, `${prompt.verb ?? ACTION_LABEL[prompt.action]}…`) : `${isHold(prompt.action) ? L('꾹 눌러 ', 'Hold: ') : ''}${ACTION_LABEL[prompt.action]}`}</b> · {prompt.name}
                 {prompt.detail && <small> · {prompt.detail}</small>}
               </span>
               {prompt.alt && !coarse && <em className="dz-prompt-alt"><kbd>{kbd(prompt.altKey ?? 'R')}</kbd>{prompt.alt}</em>}
@@ -4433,11 +4446,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-watch" role="status" aria-live="polite">
               <BinocularsIcon size={20} weight="bold" aria-hidden="true" />
               <p>
-                <b>{watch.count ? `둘레 ${BUILD.watchRadius}m 안에 ${watch.count}마리` : `둘레 ${BUILD.watchRadius}m 안에 보이는 것이 없다`}</b>
-                {watch.count > 0 && <small>가장 가까운 것 {watch.nearest}m{watch.raiders ? ` · 습격 무리 ${watch.raiders}` : ''}</small>}
+                <b>{watch.count ? L(`둘레 ${BUILD.watchRadius}m 안에 ${watch.count}마리`, `${watch.count} within ${BUILD.watchRadius}m`) : L(`둘레 ${BUILD.watchRadius}m 안에 보이는 것이 없다`, `Nothing in sight within ${BUILD.watchRadius}m`)}</b>
+                {watch.count > 0 && <small>{L(`가장 가까운 것 ${watch.nearest}m${watch.raiders ? ` · 습격 무리 ${watch.raiders}` : ''}`, `Nearest ${watch.nearest}m${watch.raiders ? ` · Raiders ${watch.raiders}` : ''}`)}</small>}
               </p>
               {/* 휴대폰은 오른쪽 아래 손 버튼이 내려가기다(같은 버튼을 두 번 두지 않는다). */}
-              {!coarse && <button type="button" className="dz-secondary" onClick={() => descend()}><LadderIcon size={16} weight="bold" aria-hidden="true" />내려가기<kbd>{kbd('F')}</kbd></button>}
+              {!coarse && <button type="button" className="dz-secondary" onClick={() => descend()}><LadderIcon size={16} weight="bold" aria-hidden="true" />{L('내려가기', 'Climb down')}<kbd>{kbd('F')}</kbd></button>}
             </div>
           )}
 
@@ -4446,10 +4459,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-sleep" role="status" aria-live="polite">
               <div className="dz-sleep-card">
                 <MoonIcon size={26} weight="fill" aria-hidden="true" />
-                <p><b>잠자는 중</b>{sky.day}일차 {sky.time} · {timeText(sleeping.until)}에 깬다</p>
+                <p><b>{L('잠자는 중', 'Sleeping')}</b>{L(`${sky.day}일차 ${sky.time} · ${timeText(sleeping.until)}에 깬다`, `Day ${sky.day} ${sky.time} · Wake at ${timeText(sleeping.until)}`)}</p>
                 <i aria-hidden="true"><span ref={sleepBar} /></i>
-                <small>피로 {hud.fatigue} · {FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 허기 {hud.hunger} · 갈증 {hud.thirst}</small>
-                <button type="button" className="dz-secondary" onClick={() => wake('user')}>일어나기{!coarse && <kbd>{kbd('F')}</kbd>}</button>
+                <small>{L(`피로 ${hud.fatigue} · ${FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 허기 ${hud.hunger} · 갈증 ${hud.thirst}`, `Fatigue ${hud.fatigue} · ${FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · Hunger ${hud.hunger} · Thirst ${hud.thirst}`)}</small>
+                <button type="button" className="dz-secondary" onClick={() => wake('user')}>{L('일어나기', 'Get up')}{!coarse && <kbd>{kbd('F')}</kbd>}</button>
               </div>
             </div>
           )}
@@ -4465,7 +4478,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           {/* 11단계: 탄 동안에는 퀵슬롯 자리에 차 계기판. */}
           {drivingUi && carHud && !ended && !sleeping && <Suspense fallback={null}><VehicleHud hud={carHud} coarse={coarse} /></Suspense>}
           <div className="dz-bottom">
-            {tossUi && !ended && <p className="dz-toss-tip"><b>{ITEMS[tossUi].name}</b>{coarse ? '버튼을 끌어 겨누고 떼기' : '클릭으로 던지기 · 우클릭으로 거두기'}</p>}
+            {tossUi && !ended && <p className="dz-toss-tip"><b>{ITEMS[tossUi].name}</b>{coarse ? L('버튼을 끌어 겨누고 떼기', 'Drag the button to aim, release') : L('클릭으로 던지기 · 우클릭으로 거두기', 'Click to throw · Right click to cancel')}</p>}
             {!building && !ended && !sleeping && !drivingUi && (
               <div className="dz-hotbar" data-coarse={coarse || undefined}>
                 {coarse && bagButton('dz-qslot', 24)}
@@ -4521,14 +4534,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               }}
               toss={tossUi}
               near={picking ? near : null} onTake={id => { const why = takeNear(id); if (why) pushFeed(why, 'warn'); }}
-              interact={prompt && !picking && (!prompt.busy || isHold(prompt.action) || prompt.action === 'use') && prompt.action !== 'wait' && !building ? { label: prompt.action === 'use' ? '그만두기' : ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current(), onRelease: () => releaseRef.current() } : null}
-              alt={prompt?.alt && !prompt.busy && !building ? { label: prompt.altLabel ?? '수리', onPress: () => (prompt.altKey === 'T' ? carMenuRef : pressRRef).current() } : null}
+              interact={prompt && !picking && (!prompt.busy || isHold(prompt.action) || prompt.action === 'use') && prompt.action !== 'wait' && !building ? { label: prompt.action === 'use' ? L('그만두기', 'Stop') : ACTION_LABEL[prompt.action], icon: TOUCH_ICON[prompt.action] ?? 'hand', onPress: () => interactRef.current(), onRelease: () => releaseRef.current() } : null}
+              alt={prompt?.alt && !prompt.busy && !building ? { label: prompt.altLabel ?? L('수리', 'Repair'), onPress: () => (prompt.altKey === 'T' ? carMenuRef : pressRRef).current() } : null}
               build={building ? { onPlace: () => { if (live.current) build.current.place = true; }, onRotate: rotateBuild, onClose: () => toggleBuild(false), ok: buildUi.ok, demolish: buildUi.kind === 'demolish' } : null} />
           )}
           {panel === 'storage' && storage && (() => {
             const s = run.current.shelter.get(storage.id);
             return s ? <StorageDialog name={STRUCTURES[s.kind].name} bag={bag} store={storage.items} hp={s.hp} maxHp={STRUCTURES[s.kind].maxHp} keep={keepItems()} onMove={moveStorage}
-              onUnload={() => withStorage(items => unloadInto(items, '창고'))} onTidy={() => withStorage(tidyUp)} onClose={() => { setPanel(null); setStorage(null); }} /> : null;
+              onUnload={() => withStorage(items => unloadInto(items, L('창고', 'Storage')))} onTidy={() => withStorage(tidyUp)} onClose={() => { setPanel(null); setStorage(null); }} /> : null;
           })()}
           {panel === 'craft' && bench && (() => {
             const r = run.current, s = r.shelter.get(bench);
@@ -4548,47 +4561,47 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             return (
               <Suspense fallback={null}>
               <VehicleDialog v={v} place={carPlace(v)} bag={bag} tab={carPanel.tab} onTab={tab => setCarPanel(c => c && { ...c, tab })} repairs={repairOptions(v, r.exp.bag, wrench, garage)} mods={modOptions(v, r.exp.bag, wrench || garage)} garage={garage} pump={pump}
-                keep={keepItems()} onMove={(from, slot, n) => moveTrunk(v, from, slot, n)} onUnload={() => withTrunk(v, items => unloadInto(items, '트렁크'))} onTidy={() => withTrunk(v, tidyUp)}
+                keep={keepItems()} onMove={(from, slot, n) => moveTrunk(v, from, slot, n)} onUnload={() => withTrunk(v, items => unloadInto(items, L('트렁크', 'Trunk')))} onTidy={() => withTrunk(v, tidyUp)}
                 onRepair={kind => {
                   const o = repairOptions(v, run.current.exp.bag, hasWrench(run.current.exp.bag, run.current.eq.weapon), garage).find(x => x.kind === kind);
                   if (!o?.ok) return o?.reason ?? '';
-                  startCarWork({ car: v.id, kind: 'repair', repair: kind, total: o.time * workMul(player.current), n: 0, verb: `${o.label.replace(/ .*/, '')}${kind === 'battery' ? '를 가는' : '를 고치는'}` });
+                  startCarWork({ car: v.id, kind: 'repair', repair: kind, total: o.time * workMul(player.current), n: 0, verb: L(`${o.label.replace(/ .*/, '')}${kind === 'battery' ? '를 가는' : '를 고치는'}`, kind === 'battery' ? 'Replacing the battery' : kind === 'engine' ? 'Repairing the engine' : 'Repairing the body') });
                   closeCarPanel();
                   return null;
                 }}
                 onMod={mod => {
                   const o = modOptions(v, run.current.exp.bag, wrench || garage).find(x => x.mod === mod);
                   if (!o?.ok) return o?.reason ?? '';
-                  startCarWork({ car: v.id, kind: 'mod', mod, n: 0, total: o.time * workMul(player.current), verb: `${o.name}${objectParticle(o.name)} 다는` });
+                  startCarWork({ car: v.id, kind: 'mod', mod, n: 0, total: o.time * workMul(player.current), verb: L(`${o.name}${objectParticle(o.name)} 다는`, `Fitting ${o.name}`) });
                   closeCarPanel();
                   return null;
                 }}
                 onDrain={n => {
                   const cans = Math.min(n, drainable(v, run.current.exp.bag)), why = siphonBlock(run.current.exp.bag);
                   if (why) return why;
-                  if (!cans) return '한 통(10L)을 채울 만큼 남아 있지 않다';
-                  startCarWork({ car: v.id, kind: 'drain', n: cans, total: cans * SIPHON.time * workMul(player.current), verb: '연료를 빼는' });
+                  if (!cans) return L('한 통(10L)을 채울 만큼 남아 있지 않다', 'Not enough left to fill one can (10L)');
+                  startCarWork({ car: v.id, kind: 'drain', n: cans, total: cans * SIPHON.time * workMul(player.current), verb: L('연료를 빼는', 'Siphoning fuel') });
                   closeCarPanel();
                   return null;
                 }}
                 onPour={n => {
                   const plan = pourPlan(v, run.current.exp.bag, n);
-                  if (!plan.cans) return '부을 연료통이 없다';
-                  if (plan.room <= 0.05) return '차 연료통이 가득 찼다';
-                  startCarWork({ car: v.id, kind: 'pour', n: plan.cans, total: plan.cans * 10 * VEHICLE.pourPerL, verb: '연료를 붓는' });
+                  if (!plan.cans) return L('부을 연료통이 없다', 'No fuel cans to pour');
+                  if (plan.room <= 0.05) return L('차 연료통이 가득 찼다', 'The car tank is full');
+                  startCarWork({ car: v.id, kind: 'pour', n: plan.cans, total: plan.cans * 10 * VEHICLE.pourPerL, verb: L('연료를 붓는', 'Pouring fuel') });
                   closeCarPanel();
                   return null;
                 }}
                 onPump={liters => {
                   const pm = pumpNear(run.current.pumps, v.x, v.z);
-                  if (!pm) return '주유기 옆이 아니다';
-                  startCarWork({ car: v.id, kind: 'pump', pump: pm.id, n: liters, total: Math.max(0.6, liters * VEHICLE.pourPerL), verb: '주유하는' });
+                  if (!pm) return L('주유기 옆이 아니다', 'Not next to a gas pump');
+                  startCarWork({ car: v.id, kind: 'pump', pump: pm.id, n: liters, total: Math.max(0.6, liters * VEHICLE.pourPerL), verb: L('주유하는', 'Refueling') });
                   closeCarPanel();
                   return null;
                 }}
                 onFill={n => {
                   const pm = pumpNear(run.current.pumps, v.x, v.z);
-                  if (!pm) return '주유기 옆이 아니다';
+                  if (!pm) return L('주유기 옆이 아니다', 'Not next to a gas pump');
                   closeCarPanel();
                   startFill(pm, n);
                   return null;
@@ -4602,16 +4615,16 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
               recover={SLEEP.recoverPerHour} raid={run.current.raids.plan.state === 'coming'} onPick={until => startSleep(until)} onClose={() => setPanel(null)} />
           )}
           {paused && (
-            <PauseDialog className="dz-pause" title="잠시 숨을 돌려요" summary={`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`} onResume={() => setPaused(false)} onHelp={() => setHelp(true)} onQuit={toMenu} quitLabel="저장하고 처음 화면으로">
+            <PauseDialog className="dz-pause" title={L('잠시 숨을 돌려요', 'Take a breather')} summary={L(`${sky.day}일차 ${sky.time} · ${hud.zone} · 허기 ${hud.hunger} · 갈증 ${hud.thirst} · 피로 ${hud.fatigue} · 쓰러뜨린 좀비 ${kills}`, `Day ${sky.day} ${sky.time} · ${zoneLabel(hud.zone)} · Hunger ${hud.hunger} · Thirst ${hud.thirst} · Fatigue ${hud.fatigue} · Zombies killed ${kills}`)} onResume={() => setPaused(false)} onHelp={() => setHelp(true)} onQuit={toMenu} quitLabel={L('저장하고 처음 화면으로', 'Save and return to title')}>
               <div className="dz-pause-save">
                 <p role="status">
-                  {saveStatus.state === 'saving' ? '저장 중…'
-                    : saveStatus.state === 'blocked' ? '더 새 버전의 저장이 있어 저장하지 않는다'
-                    : saveStatus.state === 'failed' ? `저장하지 못했다${saveStatus.at ? ` · 마지막 저장 ${savedAtText(saveStatus.at)}` : ''}`
-                    : saveStatus.at ? `마지막 저장 ${savedAtText(saveStatus.at)} · ${playedText(clock.current.played)} 버팀` : '아직 저장하지 않았다'}
+                  {saveStatus.state === 'saving' ? L('저장 중…', 'Saving…')
+                    : saveStatus.state === 'blocked' ? L('더 새 버전의 저장이 있어 저장하지 않는다', 'A save from a newer version exists, not saving')
+                    : saveStatus.state === 'failed' ? L(`저장하지 못했다${saveStatus.at ? ` · 마지막 저장 ${savedAtText(saveStatus.at)}` : ''}`, `Save failed${saveStatus.at ? ` · Last saved ${savedAtText(saveStatus.at)}` : ''}`)
+                    : saveStatus.at ? L(`마지막 저장 ${savedAtText(saveStatus.at)} · ${playedText(clock.current.played)} 버팀`, `Last saved ${savedAtText(saveStatus.at)} · Survived ${playedText(clock.current.played)}`) : L('아직 저장하지 않았다', 'Not saved yet')}
                 </p>
                 <button type="button" className="dz-secondary" onClick={() => requestSave(true)} disabled={saveStatus.state === 'saving' || saveStatus.state === 'blocked' || !store.current}>
-                  <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />지금 저장
+                  <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />{L('지금 저장', 'Save now')}
                 </button>
                 {coarse && <FullscreenButton />}
               </div>
@@ -4620,8 +4633,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <QualityPicker value={qualityChoice} level={qualityLabel} onPick={pickQuality} />
                 <TextSizePicker value={textSize} onPick={pickTextSize} />
                 <GuidePicker on={guideOn} onPick={pickGuide} />
-                <LevelPicker title="배경 소리" value={ambience} onPick={pickAmbience} />
-                <LevelPicker title="화면 흔들림" value={shake} onPick={pickShake} />
+                <LevelPicker title={L('배경 소리', 'Ambient sound')} value={ambience} onPick={pickAmbience} />
+                <LevelPicker title={L('화면 흔들림', 'Screen shake')} value={shake} onPick={pickShake} />
               </div>
             </PauseDialog>
           )}
@@ -4649,14 +4662,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       )}
       {help && <HelpDialog coarse={coarse} pad={padOn} onClose={() => setHelp(false)} />}
       {confirm === 'new' && (
-        <ConfirmDialog title="새 탐험을 시작할까요?" confirmLabel="지우고 새로 시작" onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
-          body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`}>
+        <ConfirmDialog title={L('새 탐험을 시작할까요?', 'Start a new run?')} confirmLabel={L('지우고 새로 시작', 'Erase and start new')} onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
+          body={L(`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`, `Your saved run${screen === 'menu' && saveInfo.status === 'ok' ? ` (${zoneLabel(summarize(saveInfo.data).zone)}, ${clockText(saveInfo.data.time.clock)})` : ''} will be erased. This cannot be undone.`)}>
           <DifficultyRow value={newLevel} onPick={pickNewLevel} />
         </ConfirmDialog>
       )}
       {confirm === 'clear' && (
-        <ConfirmDialog title="저장을 지울까요?" confirmLabel="저장 지우기" onConfirm={() => void confirmClear()} onCancel={() => setConfirm(null)}
-          body="이 브라우저에 저장된 탐험이 지워집니다. 되돌릴 수 없습니다." />
+        <ConfirmDialog title={L('저장을 지울까요?', 'Clear the save?')} confirmLabel={L('저장 지우기', 'Clear save')} onConfirm={() => void confirmClear()} onCancel={() => setConfirm(null)}
+          body={L('이 브라우저에 저장된 탐험이 지워집니다. 되돌릴 수 없습니다.', 'The run saved in this browser will be erased. This cannot be undone.')} />
       )}
     </main>
   );
@@ -4669,13 +4682,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 function QualityPicker({ value, level, onPick }: { value: QualityChoice; level: string | null; onPick: (c: QualityChoice) => void }) {
   return (
     <fieldset className="dz-quality">
-      <legend>화면 품질{value === 'auto' && level ? <small> · 지금 {level}</small> : null}</legend>
-      <div className="dz-quality-row" role="radiogroup" aria-label="화면 품질">
+      <legend>{L('화면 품질', 'Graphics quality')}{value === 'auto' && level ? <small>{L(` · 지금 ${level}`, ` · Now ${level}`)}</small> : null}</legend>
+      <div className="dz-quality-row" role="radiogroup" aria-label={L('화면 품질', 'Graphics quality')}>
         {QUALITY_CHOICES.map(c => (
           <button key={c} type="button" role="radio" aria-checked={value === c} className="dz-quality-opt" onClick={() => onPick(c)}>{CHOICE_LABEL[c]}</button>
         ))}
       </div>
-      <p>자동은 휴대폰이면 보통, 컴퓨터면 높음으로 시작하고, 화면이 오래 끊기면 한 단계 낮춥니다. 낮음은 풀과 작은 그림자를 줄여 발열과 배터리를 아낍니다.</p>
+      <p>{L('자동은 휴대폰이면 보통, 컴퓨터면 높음으로 시작하고, 화면이 오래 끊기면 한 단계 낮춥니다. 낮음은 풀과 작은 그림자를 줄여 발열과 배터리를 아낍니다.', 'Auto starts at Medium on phones and High on computers, and drops one step if the screen stutters for long. Low cuts grass and small shadows to save heat and battery.')}</p>
     </fieldset>
   );
 }
@@ -4684,8 +4697,8 @@ function QualityPicker({ value, level, onPick }: { value: QualityChoice; level: 
 function TextSizePicker({ value, onPick }: { value: TextSize; onPick: (t: TextSize) => void }) {
   return (
     <fieldset className="dz-quality">
-      <legend>글자 크기</legend>
-      <div className="dz-quality-row" data-n="2" role="radiogroup" aria-label="글자 크기">
+      <legend>{L('글자 크기', 'Text size')}</legend>
+      <div className="dz-quality-row" data-n="2" role="radiogroup" aria-label={L('글자 크기', 'Text size')}>
         {TEXT_SIZES.map(t => (
           <button key={t} type="button" role="radio" aria-checked={value === t} className="dz-quality-opt" onClick={() => onPick(t)}>{TEXT_SIZE_LABEL[t]}</button>
         ))}
@@ -4716,10 +4729,10 @@ function perfText(p: ReturnType<DeadZoneScene['perfStats']>): { main: string; mo
   const f = p.frame;
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   const q = p.quality;
-  const main = `${f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms` : 'FPS 재는 중'} · 그리기 ${p.calls} · 삼각형 ${k(p.triangles)} · 품질 ${q.label}`;
+  const main = L(`${f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms` : 'FPS 재는 중'} · 그리기 ${p.calls} · 삼각형 ${k(p.triangles)} · 품질 ${q.label}`, `${f ? `FPS ${f.fps.toFixed(1)} · ${f.avg.toFixed(1)}ms` : 'Measuring FPS'} · Draws ${p.calls} · Tris ${k(p.triangles)} · Quality ${q.label}`);
   const more = [
-    `${f ? `느린 5% ${f.p95.toFixed(1)}ms · ` : ''}픽셀 배율 ${p.pixelRatio} · 칸 ${p.chunks.shown}/${p.chunks.total}${q.choice === 'auto' ? ` · 자동${q.autoSteps ? ` ${q.autoSteps}단계 내림` : ''}` : ''}`,
-    `덮개 ${k(p.cover.shown)} · 길가 칸 ${p.roadside.shown} · 가로등 ${p.lamps.lit}/${p.lamps.lamps} · 작물 ${k(p.crops.shown)} · 랜드마크 ${p.landmarks.shown}`,
+    L(`${f ? `느린 5% ${f.p95.toFixed(1)}ms · ` : ''}픽셀 배율 ${p.pixelRatio} · 칸 ${p.chunks.shown}/${p.chunks.total}${q.choice === 'auto' ? ` · 자동${q.autoSteps ? ` ${q.autoSteps}단계 내림` : ''}` : ''}`, `${f ? `Slow 5% ${f.p95.toFixed(1)}ms · ` : ''}Pixel ratio ${p.pixelRatio} · Chunks ${p.chunks.shown}/${p.chunks.total}${q.choice === 'auto' ? ` · Auto${q.autoSteps ? ` down ${q.autoSteps}` : ''}` : ''}`),
+    L(`덮개 ${k(p.cover.shown)} · 길가 칸 ${p.roadside.shown} · 가로등 ${p.lamps.lit}/${p.lamps.lamps} · 작물 ${k(p.crops.shown)} · 랜드마크 ${p.landmarks.shown}`, `Cover ${k(p.cover.shown)} · Roadside ${p.roadside.shown} · Lamps ${p.lamps.lit}/${p.lamps.lamps} · Crops ${k(p.crops.shown)} · Landmarks ${p.landmarks.shown}`),
   ];
   return { main, more: `\n${more.join('\n')}` };
 }
@@ -4731,8 +4744,8 @@ const PHASE_ICON: Record<DayPhase, typeof SunIcon> = { day: SunIcon, evening: Su
 function ClockChip({ sky }: { sky: Sky }) {
   const Icon = PHASE_ICON[sky.phase], Air = WEATHER_ICON[sky.weather];
   return (
-    <p className="dz-clock" data-phase={sky.phase} role="status" aria-label={`${sky.day}일차 ${sky.time}, ${PHASE_LABEL[sky.phase]}, ${WEATHER_LABEL[sky.weather]}${sky.raid ? `, ${sky.raid}` : ''}`}>
-      <span><Icon size={14} weight="fill" aria-hidden="true" />{sky.day}일차 <b>{sky.time}</b>{Air && <Air className="dz-sky" size={15} weight="fill" aria-hidden="true" />}</span>
+    <p className="dz-clock" data-phase={sky.phase} role="status" aria-label={L(`${sky.day}일차 ${sky.time}, ${PHASE_LABEL[sky.phase]}, ${WEATHER_LABEL[sky.weather]}${sky.raid ? `, ${sky.raid}` : ''}`, `Day ${sky.day} ${sky.time}, ${PHASE_LABEL[sky.phase]}, ${WEATHER_LABEL[sky.weather]}${sky.raid ? `, ${sky.raid}` : ''}`)}>
+      <span><Icon size={14} weight="fill" aria-hidden="true" />{L(`${sky.day}일차 `, `Day ${sky.day} `)}<b>{sky.time}</b>{Air && <Air className="dz-sky" size={15} weight="fill" aria-hidden="true" />}</span>
       {sky.raid && <em data-tone={sky.raidTone}><WarningCircleIcon size={13} weight="bold" aria-hidden="true" />{sky.raid}</em>}
     </p>
   );
@@ -4746,19 +4759,19 @@ function SaveCard({ info, onClear }: { info: SaveInfo; onClear: () => void }) {
   if (info.status === 'checking') return null;
   if (info.status === 'none') {
     return info.persistent === false
-      ? <p className="dz-savecard" data-tone="warn"><WarningCircleIcon size={22} weight="bold" aria-hidden="true" /><span><b>이 브라우저는 저장을 막고 있어요</b>탭을 닫으면 진행이 사라집니다. 시크릿 모드라면 일반 창에서 열어 주세요.</span></p>
+      ? <p className="dz-savecard" data-tone="warn"><WarningCircleIcon size={22} weight="bold" aria-hidden="true" /><span><b>{L('이 브라우저는 저장을 막고 있어요', 'This browser is blocking saves')}</b>{L('탭을 닫으면 진행이 사라집니다. 시크릿 모드라면 일반 창에서 열어 주세요.', 'Progress is lost when you close the tab. In private mode, open the game in a normal window.')}</span></p>
       : null;
   }
-  const clear = <button type="button" className="dz-link" onClick={onClear}>저장 지우기</button>;
+  const clear = <button type="button" className="dz-link" onClick={onClear}>{L('저장 지우기', 'Clear save')}</button>;
   if (info.status === 'ok') {
     const s = summarize(info.data);
     return (
       <div className="dz-savecard">
         <FloppyDiskIcon size={22} weight="bold" aria-hidden="true" />
         <p>
-          <b>저장된 탐험 · {s.zone}</b>
-          {s.clock !== undefined ? `${clockText(s.clock)} · ` : `${playedText(s.played)} 버팀 · `}체력 {s.health} · 가방 {s.items}칸 · {LEVELS[s.level].label}
-          <small>{savedAtText(s.savedAt)} 저장{info.recovered ? ' · 손상된 저장 대신 바로 전 저장을 불러옴' : ''}</small>
+          <b>{L(`저장된 탐험 · ${s.zone}`, `Saved run · ${zoneLabel(s.zone)}`)}</b>
+          {s.clock !== undefined ? `${clockText(s.clock)} · ` : L(`${playedText(s.played)} 버팀 · `, `Survived ${playedText(s.played)} · `)}{L(`체력 ${s.health} · 가방 ${s.items}칸 · ${LEVELS[s.level].label}`, `Health ${s.health} · Bag ${s.items} slots · ${LEVELS[s.level].label}`)}
+          <small>{L(`${savedAtText(s.savedAt)} 저장${info.recovered ? ' · 손상된 저장 대신 바로 전 저장을 불러옴' : ''}`, `Saved ${savedAtText(s.savedAt)}${info.recovered ? ' · Loaded the previous save in place of a damaged one' : ''}`)}</small>
         </p>
         {clear}
       </div>
@@ -4768,8 +4781,8 @@ function SaveCard({ info, onClear }: { info: SaveInfo; onClear: () => void }) {
     <div className="dz-savecard" data-tone="warn">
       <WarningCircleIcon size={22} weight="bold" aria-hidden="true" />
       {info.status === 'future'
-        ? <p><b>더 새 버전의 게임에서 만든 저장입니다</b>페이지를 새로고침해 최신 게임을 받아 주세요. 지금 버전에서는 이 저장을 덮어쓰지 않습니다.</p>
-        : <p><b>저장을 읽을 수 없습니다</b>저장 데이터가 손상되었습니다. 새 탐험을 시작하면 새로 저장합니다.</p>}
+        ? <p><b>{L('더 새 버전의 게임에서 만든 저장입니다', 'This save is from a newer version of the game')}</b>{L('페이지를 새로고침해 최신 게임을 받아 주세요. 지금 버전에서는 이 저장을 덮어쓰지 않습니다.', 'Reload the page to get the latest game. This version will not overwrite the save.')}</p>
+        : <p><b>{L('저장을 읽을 수 없습니다', 'Cannot read the save')}</b>{L('저장 데이터가 손상되었습니다. 새 탐험을 시작하면 새로 저장합니다.', 'The save data is damaged. Starting a new run saves afresh.')}</p>}
       {clear}
     </div>
   );
@@ -4779,8 +4792,8 @@ function SaveCard({ info, onClear }: { info: SaveInfo; onClear: () => void }) {
 function SaveChip({ status }: { status: SaveStatus }) {
   if (status.state === 'idle' && !status.at) return null;
   const bad = status.state === 'failed' || status.state === 'blocked';
-  const label = status.state === 'saving' ? '저장 중…' : status.state === 'failed' ? '저장 실패' : status.state === 'blocked' ? '저장 꺼짐'
-    : status.at ? `저장 ${savedAtText(status.at)}` : '';
+  const label = status.state === 'saving' ? L('저장 중…', 'Saving…') : status.state === 'failed' ? L('저장 실패', 'Save failed') : status.state === 'blocked' ? L('저장 꺼짐', 'Saving off')
+    : status.at ? L(`저장 ${savedAtText(status.at)}`, `Saved ${savedAtText(status.at)}`) : '';
   return (
     <p className="dz-save" data-state={status.state} role="status" aria-live="polite">
       {bad ? <WarningCircleIcon size={14} weight="bold" aria-hidden="true" /> : <FloppyDiskIcon size={14} weight="bold" aria-hidden="true" />}
@@ -4809,31 +4822,31 @@ function BuildBar({ ui, bag, stores, materials, stage, count, cap, coarse, onPic
   // 재료가 모자라 못 짓는데 창고에는 있으면 가지러 가라고 알린다.
   const away = ui.ok || !picked ? [] : missingItems(bag, picked.cost).map(c => ({ item: c.item, n: stores.reduce((n, b) => n + countItem(b, c.item), 0) })).filter(c => c.n > 0);
   return (
-    <section className="dz-buildbar" aria-label="건설">
+    <section className="dz-buildbar" aria-label={L('건설', 'Build')}>
       <header>
-        <p className="dz-build-mats" aria-label="가방의 재료">
+        <p className="dz-build-mats" aria-label={L('가방의 재료', 'Materials in bag')}>
           {[...materials, ...extra].map(m => <span key={m.item}>{ITEMS[m.item].name} <b>{m.n}</b></span>)}
         </p>
         <p className="dz-build-stage">
-          쉘터 {stage}단계 <b>{count}/{cap}</b>{next && <small>다음 단계: {next.need}</small>}
+          {L(`쉘터 ${stage}단계 `, `Shelter stage ${stage} `)}<b>{count}/{cap}</b>{next && <small>{L(`다음 단계: ${next.need}`, `Next stage: ${next.need}`)}</small>}
         </p>
         <p className="dz-build-state" data-ok={ui.ok || undefined} role="status" aria-live="polite">
           {ui.ok ? <CheckIcon size={14} weight="bold" aria-hidden="true" /> : <WarningCircleIcon size={14} weight="bold" aria-hidden="true" />}
-          {ui.kind === 'demolish' ? ui.reason : ui.ok ? `${picked!.name} · 놓을 수 있다` : ui.reason || '놓을 자리를 고르자'}{away.length > 0 && ` · 창고에 ${costText(away)}`}
+          {ui.kind === 'demolish' ? ui.reason : ui.ok ? L(`${picked!.name} · 놓을 수 있다`, `${picked!.name} · Can place`) : ui.reason || L('놓을 자리를 고르자', 'Pick a spot')}{away.length > 0 && L(` · 창고에 ${costText(away)}`, ` · In storage: ${costText(away)}`)}
         </p>
         {!coarse && (
           <p className="dz-build-keys">
-            <kbd>R</kbd>돌리기 <kbd>클릭</kbd>{ui.kind === 'demolish' ? '철거' : '설치'}
-            <button type="button" className="dz-link" onClick={onRotate}><ArrowClockwiseIcon size={14} weight="bold" aria-hidden="true" />돌리기</button>
-            <button type="button" className="dz-link" onClick={onClose}><XIcon size={14} weight="bold" aria-hidden="true" />닫기 <kbd>Esc</kbd></button>
+            <kbd>R</kbd>{L('돌리기 ', 'Rotate ')}<kbd>{L('클릭', 'Click')}</kbd>{ui.kind === 'demolish' ? L('철거', 'Demolish') : L('설치', 'Place')}
+            <button type="button" className="dz-link" onClick={onRotate}><ArrowClockwiseIcon size={14} weight="bold" aria-hidden="true" />{L('돌리기', 'Rotate')}</button>
+            <button type="button" className="dz-link" onClick={onClose}><XIcon size={14} weight="bold" aria-hidden="true" />{L('닫기 ', 'Close ')}<kbd>Esc</kbd></button>
           </p>
         )}
       </header>
       {/* 철거하다 갈래를 누르면 다시 짓기로 돌아간다: 놓는 줄 알고 누른 단추가 철거하지 않게. */}
       {coarse && (
-        <div className="dz-build-groups" role="group" aria-label="갈래">
+        <div className="dz-build-groups" role="group" aria-label={L('갈래', 'Groups')}>
           {BUILD_GROUPS.map(g => <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => { setGroup(g.id); if (ui.kind === 'demolish') onPick(g.kinds[0]); }}>{g.label}</button>)}
-          <button type="button" data-k="demolish" aria-pressed={ui.kind === 'demolish'} onClick={() => onPick('demolish')}><TrashIcon size={16} weight="bold" aria-hidden="true" />철거</button>
+          <button type="button" data-k="demolish" aria-pressed={ui.kind === 'demolish'} onClick={() => onPick('demolish')}><TrashIcon size={16} weight="bold" aria-hidden="true" />{L('철거', 'Demolish')}</button>
         </div>
       )}
       <ul>
@@ -4843,19 +4856,19 @@ function BuildBar({ ui, bag, stores, materials, stage, count, cap, coarse, onPic
           return (
             <li key={k}>
               <button type="button" aria-pressed={ui.kind === k} data-k={k === 'demolish' ? k : undefined} data-short={short || undefined} onClick={() => onPick(k)}
-                aria-label={info ? `${info.name}, ${kit ? `${have(kit)}개 가지고 있다` : costText(info.cost)}, 내구도 ${info.maxHp}${short ? ', 재료 모자람' : ''}` : '철거'}>
+                aria-label={info ? L(`${info.name}, ${kit ? `${have(kit)}개 가지고 있다` : costText(info.cost)}, 내구도 ${info.maxHp}${short ? ', 재료 모자람' : ''}`, `${info.name}, ${kit ? `have ${have(kit)}` : costText(info.cost)}, durability ${info.maxHp}${short ? ', not enough materials' : ''}`) : L('철거', 'Demolish')}>
                 {!coarse && <kbd>{keyOf(k)}</kbd>}
                 <Icon size={coarse ? 22 : 24} weight="duotone" aria-hidden="true" />
-                <span>{info ? info.name : '철거'}</span>
-                {kit ? <small><i data-short={short || undefined}>{have(kit)}개 있음</i></small> : info ? (
+                <span>{info ? info.name : L('철거', 'Demolish')}</span>
+                {kit ? <small><i data-short={short || undefined}>{L(`${have(kit)}개 있음`, `Have ${have(kit)}`)}</i></small> : info ? (
                   <small>{info.cost.map(c => <i key={c.item} data-short={have(c.item) < c.n || undefined}>{ITEMS[c.item].name} {c.n}</i>)}</small>
-                ) : <small><i>반 돌려받기</i></small>}
+                ) : <small><i>{L('반 돌려받기', 'Half refund')}</i></small>}
               </button>
             </li>
           );
         })}
       </ul>
-      {picked && <p className="dz-build-desc">{picked.desc} <small>내구도 {picked.maxHp}</small></p>}
+      {picked && <p className="dz-build-desc">{picked.desc} <small>{L(`내구도 ${picked.maxHp}`, `Durability ${picked.maxHp}`)}</small></p>}
     </section>
   );
 }
@@ -4866,7 +4879,7 @@ function BuildBar({ ui, bag, stores, materials, stage, count, cap, coarse, onPic
  */
 function QuickBar({ slots, flash, coarse, kbd, onPick }: { slots: QuickUi[]; flash: { i: number; key: number } | null; coarse: boolean; kbd: (k: string) => string; onPick: (i: number) => void }) {
   return (
-    <ol className="dz-quick" aria-label="퀵슬롯">
+    <ol className="dz-quick" aria-label={L('퀵슬롯', 'Quick slots')}>
       {slots.map((q, i) => {
         // 휴대폰의 빈 칸은 옅은 자리만 남긴다(34단계). 빼면 옆 칸이 손가락 밑에서 밀려 다른 것을 누른다.
         if (coarse && !q.item) return <li key={i} className="dz-qgap" aria-hidden="true" />;
@@ -4874,7 +4887,7 @@ function QuickBar({ slots, flash, coarse, kbd, onPick }: { slots: QuickUi[]; fla
         return (
           <li key={i}>
             <button type="button" className="dz-qslot" data-held={q.held || undefined} data-empty={q.item ? undefined : ''} key={flash?.i === i ? flash.key : undefined} data-flash={flash?.i === i || undefined}
-              aria-label={q.item ? `퀵슬롯 ${i + 1}: ${name}${q.n > 1 ? ` ${q.n}개` : ''}${q.held ? (itemInfo(q.item).torch ? ', 켜짐' : ', 들고 있음') : ''}` : `퀵슬롯 ${i + 1}: 비었음`}
+              aria-label={q.item ? L(`퀵슬롯 ${i + 1}: ${name}${q.n > 1 ? ` ${q.n}개` : ''}${q.held ? (itemInfo(q.item).torch ? ', 켜짐' : ', 들고 있음') : ''}`, `Quick slot ${i + 1}: ${name}${q.n > 1 ? ` ×${q.n}` : ''}${q.held ? (itemInfo(q.item).torch ? ', on' : ', held') : ''}`) : L(`퀵슬롯 ${i + 1}: 비었음`, `Quick slot ${i + 1}: empty`)}
               {...tapHandlers(() => onPick(i))}>
               {!coarse && <kbd>{kbd(String(i + 1))}</kbd>}
               {q.item ? <ItemIcon item={q.item} size={coarse ? 26 : 28} /> : <span className="dz-qplus" aria-hidden="true">+</span>}
@@ -4891,7 +4904,7 @@ function QuickBar({ slots, flash, coarse, kbd, onPick }: { slots: QuickUi[]; fla
 /** 던지기 칸(39단계): 던질 것이 있을 때만. 누르면 겨누고, 다시 누르면 다음 것, 한 바퀴 돌면 거둔다(PC는 G). */
 function ThrowSlot({ item, n, held, coarse, kbd, onPress }: { item: ThrowId; n: number; held: boolean; coarse: boolean; kbd: (k: string) => string; onPress: () => void }) {
   return (
-    <button type="button" className="dz-qslot dz-throw" data-held={held || undefined} aria-pressed={held} aria-label={`던지기: ${ITEMS[item].name} ${n}개`} {...tapHandlers(onPress)}>
+    <button type="button" className="dz-qslot dz-throw" data-held={held || undefined} aria-pressed={held} aria-label={L(`던지기: ${ITEMS[item].name} ${n}개`, `Throw: ${ITEMS[item].name} ×${n}`)} {...tapHandlers(onPress)}>
       {!coarse && <kbd>{kbd('G')}</kbd>}
       <ItemIcon item={item} size={coarse ? 26 : 28} />
       <b>{n}</b>
@@ -4902,7 +4915,7 @@ function ThrowSlot({ item, n, held, coarse, kbd, onPress }: { item: ThrowId; n: 
 /** 치료 칸(31단계): 퀵슬롯 옆. 지금 쓰면 알맞은 약과 그 수. 누르면 쓴다(PC는 H). */
 function HealSlot({ item, n, ready, busy, coarse, kbd, onPress }: { item: ItemId; n: number; ready: boolean; busy: boolean; coarse: boolean; kbd: (k: string) => string; onPress: () => void }) {
   return (
-    <button type="button" className="dz-qslot dz-heal" data-ready={ready || undefined} data-busy={busy || undefined} aria-label={`치료: ${ITEMS[item].name}${n > 1 ? ` ${n}개` : ''}${ready ? '' : ', 지금은 쓸 일이 없음'}`} {...tapHandlers(onPress)}>
+    <button type="button" className="dz-qslot dz-heal" data-ready={ready || undefined} data-busy={busy || undefined} aria-label={L(`치료: ${ITEMS[item].name}${n > 1 ? ` ${n}개` : ''}${ready ? '' : ', 지금은 쓸 일이 없음'}`, `Heal: ${ITEMS[item].name}${n > 1 ? ` ×${n}` : ''}${ready ? '' : ', not needed now'}`)} {...tapHandlers(onPress)}>
       {!coarse && <kbd>{kbd('H')}</kbd>}
       <ItemIcon item={item} size={coarse ? 26 : 28} />
       {n > 1 && <b>{n}</b>}
@@ -4913,15 +4926,15 @@ function HealSlot({ item, n, ready, busy, coarse, kbd, onPress }: { item: ItemId
 /** 든 총(8단계, PC): 이름, 탄창/최대, 예비 탄, 재장전 막대. 탄이 적으면 앰버, 비면 붉게 "R 재장전". */
 function AmmoPanel({ gun, bar }: { gun: GunUi; bar: React.RefObject<HTMLSpanElement | null> }) {
   return (
-    <div className="dz-ammo" data-state={gun.state} data-reloading={gun.reloading || undefined} role="status" aria-label={`${gun.name} 탄창 ${gun.mag}/${gun.max}, 예비 ${gun.reserve}${gun.reloading ? ', 재장전 중' : ''}`}>
+    <div className="dz-ammo" data-state={gun.state} data-reloading={gun.reloading || undefined} role="status" aria-label={L(`${gun.name} 탄창 ${gun.mag}/${gun.max}, 예비 ${gun.reserve}${gun.reloading ? ', 재장전 중' : ''}`, `${gun.name} magazine ${gun.mag}/${gun.max}, reserve ${gun.reserve}${gun.reloading ? ', reloading' : ''}`)}>
       <WeaponGlyph item={gun.id as ItemId} size={30} />
       <p>
-        <small>{gun.name}{gun.auto ? ' · 연사' : ''}</small>
-        <span><b>{gun.mag}</b>/{gun.max}<em>예비 {gun.reserve}</em></span>
+        <small>{gun.name}{gun.auto ? L(' · 연사', ' · Auto') : ''}</small>
+        <span><b>{gun.mag}</b>/{gun.max}<em>{L(`예비 ${gun.reserve}`, `Reserve ${gun.reserve}`)}</em></span>
       </p>
-      {gun.reloading ? <small className="dz-ammo-note">재장전 중</small>
-        : gun.state === 'empty' ? <small className="dz-ammo-note"><kbd>R</kbd>{gun.reserve ? '재장전' : '탄 없음'}</small>
-        : gun.state === 'low' && gun.reserve ? <small className="dz-ammo-note"><kbd>R</kbd>재장전</small> : null}
+      {gun.reloading ? <small className="dz-ammo-note">{L('재장전 중', 'Reloading')}</small>
+        : gun.state === 'empty' ? <small className="dz-ammo-note"><kbd>R</kbd>{gun.reserve ? L('재장전', 'Reload') : L('탄 없음', 'No ammo')}</small>
+        : gun.state === 'low' && gun.reserve ? <small className="dz-ammo-note"><kbd>R</kbd>{L('재장전', 'Reload')}</small> : null}
       <i aria-hidden="true"><span ref={bar} /></i>
     </div>
   );
@@ -4934,8 +4947,8 @@ function MeleePanel({ eq }: { eq: Equipment }) {
     <div className="dz-ammo dz-melee" data-state={k <= 0.25 ? 'low' : 'ok'}>
       {eq.weapon ? <WeaponGlyph item={eq.weapon} size={30} /> : <HandFistIcon size={26} weight="fill" aria-hidden="true" />}
       <p>
-        <small>{eq.weapon ? itemInfo(eq.weapon).name : '맨주먹'}</small>
-        {max > 0 && <span>내구도 {Math.ceil(left)}/{max}</span>}
+        <small>{eq.weapon ? itemInfo(eq.weapon).name : L('맨주먹', 'Bare hands')}</small>
+        {max > 0 && <span>{L(`내구도 ${Math.ceil(left)}/${max}`, `Durability ${Math.ceil(left)}/${max}`)}</span>}
       </p>
     </div>
   );
@@ -5009,10 +5022,10 @@ function TouchControls({ stick, stickRunning, onStickRun, active, winded, runnin
       <TouchStick stick={stick} running={stickRunning} onRun={onStickRun} active={active} winded={winded} />
       {build ? (
         <div className="dz-pad">
-            <button type="button" className="dz-run" {...tapHandlers(build.onRotate)}><ArrowClockwiseIcon size={22} weight="bold" aria-hidden="true" />돌리기</button>
-            <button type="button" className="dz-reload" data-at="close" {...tapHandlers(build.onClose)}><XIcon size={20} weight="bold" aria-hidden="true" />닫기</button>
+            <button type="button" className="dz-run" {...tapHandlers(build.onRotate)}><ArrowClockwiseIcon size={22} weight="bold" aria-hidden="true" />{L('돌리기', 'Rotate')}</button>
+            <button type="button" className="dz-reload" data-at="close" {...tapHandlers(build.onClose)}><XIcon size={20} weight="bold" aria-hidden="true" />{L('닫기', 'Close')}</button>
             <button type="button" className="dz-attack dz-place" data-tired={!build.ok || undefined} {...tapHandlers(build.onPlace)}>
-              {build.demolish ? <TrashIcon size={30} weight="bold" aria-hidden="true" /> : <HammerIcon size={30} weight="bold" aria-hidden="true" />}{build.demolish ? '철거' : '설치'}
+              {build.demolish ? <TrashIcon size={30} weight="bold" aria-hidden="true" /> : <HammerIcon size={30} weight="bold" aria-hidden="true" />}{build.demolish ? L('철거', 'Demolish') : L('설치', 'Place')}
             </button>
         </div>
       ) : (
@@ -5020,7 +5033,7 @@ function TouchControls({ stick, stickRunning, onStickRun, active, winded, runnin
         {near && <NearList rows={near} onTake={onTake} />}
         {(interact || alt) && (
           <div className="dz-acts">
-            {alt && <button type="button" className="dz-act dz-alt" {...tapHandlers(alt.onPress)}>{alt.label === '차량' ? <CarIcon size={22} weight="bold" aria-hidden="true" /> : <WrenchIcon size={22} weight="bold" aria-hidden="true" />}{alt.label}</button>}
+            {alt && <button type="button" className="dz-act dz-alt" {...tapHandlers(alt.onPress)}>{alt.label === L('차량', 'Vehicle') ? <CarIcon size={22} weight="bold" aria-hidden="true" /> : <WrenchIcon size={22} weight="bold" aria-hidden="true" />}{alt.label}</button>}
             {interact && (
               <button type="button" className="dz-act" {...tapHandlers(interact.onPress)} onPointerUp={interact.onRelease} onPointerCancel={interact.onRelease} onContextMenu={e => e.preventDefault()}>
                 <Icon size={26} weight="bold" aria-hidden="true" />{interact.label}
@@ -5031,27 +5044,27 @@ function TouchControls({ stick, stickRunning, onStickRun, active, winded, runnin
         <div className="dz-pad">
             {gun && (
               <button type="button" className="dz-reload" data-at="sight" aria-pressed={sighting} {...tapHandlers(onSight)}>
-                <CrosshairSimpleIcon size={20} weight="bold" aria-hidden="true" />조준
+                <CrosshairSimpleIcon size={20} weight="bold" aria-hidden="true" />{L('조준', 'Aim')}
               </button>
             )}
             {gun && (
-              <button type="button" className="dz-reload" data-state={gun.state} data-reloading={gun.reloading || undefined} {...tapHandlers(onReload)} aria-label={gun.reloading ? '재장전 중' : '재장전'}>
-                <ArrowCounterClockwiseIcon size={20} weight="bold" aria-hidden="true" />{gun.reloading ? '장전 중' : '재장전'}
+              <button type="button" className="dz-reload" data-state={gun.state} data-reloading={gun.reloading || undefined} {...tapHandlers(onReload)} aria-label={gun.reloading ? L('재장전 중', 'Reloading') : L('재장전', 'Reload')}>
+                <ArrowCounterClockwiseIcon size={20} weight="bold" aria-hidden="true" />{gun.reloading ? L('장전 중', 'Reloading') : L('재장전', 'Reload')}
                 <i aria-hidden="true"><span ref={reloadBar} /></i>
               </button>
             )}
             <button type="button" className="dz-run" aria-pressed={running} data-tired={winded || undefined} {...tapHandlers(() => onRun(!running))}>
-              <PersonSimpleRunIcon size={22} weight="bold" aria-hidden="true" />달리기
+              <PersonSimpleRunIcon size={22} weight="bold" aria-hidden="true" />{L('달리기', 'Run')}
             </button>
           {/* 근접: 누르는 순간 휘두른다(손을 뗄 때까지 기다리지 않게). 키보드로 눌러도 된다. */}
           {/* 숨이 모자라면 흐려지지만 누를 수는 있다(누르면 숨소리와 막대 흔들림으로 왜 안 되는지 알린다). */}
           {/* 총(8단계): 버튼을 끌면 그쪽을 겨눈다(화면에 조준 표시). 권총·산탄총은 손을 뗄 때, 소총은 누르는 동안 쏜다. */}
           {/* 끌지 않고 톡 누르면 사거리 안의 보이는 가장 가까운 좀비를 겨눈다. */}
           <button type="button" className="dz-attack" data-gun={toss ? 'ok' : gun ? gun.state : undefined} data-toss={toss ? '' : undefined} data-tired={(!toss && tired) || undefined} data-aiming={aimKnob ? '' : undefined}
-            aria-label={toss ? `${ITEMS[toss].name} 던지기` : gun ? `${gun.name} 쏘기, 탄창 ${gun.mag}/${gun.max}` : tired ? '공격(숨이 참)' : undefined}
+            aria-label={toss ? L(`${ITEMS[toss].name} 던지기`, `Throw ${ITEMS[toss].name}`) : gun ? L(`${gun.name} 쏘기, 탄창 ${gun.mag}/${gun.max}`, `Fire ${gun.name}, magazine ${gun.mag}/${gun.max}`) : tired ? L('공격(숨이 참)', 'Attack (winded)') : undefined}
             onPointerDown={fireDown} onPointerMove={fireMove} onPointerUp={e => fireUp(e)} onPointerCancel={e => fireUp(e, true)}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onAttack(); } }}>
-            {toss ? <ItemIcon item={toss} size={28} /> : <WeaponGlyph item={weapon as ItemId | 'fists'} size={34} />}{toss ? '던지기' : gun ? <span className="dz-fire-ammo"><b>{gun.mag}</b>/{gun.reserve}</span> : '공격'}
+            {toss ? <ItemIcon item={toss} size={28} /> : <WeaponGlyph item={weapon as ItemId | 'fists'} size={34} />}{toss ? L('던지기', 'Throw') : gun ? <span className="dz-fire-ammo"><b>{gun.mag}</b>/{gun.reserve}</span> : L('공격', 'Attack')}
             {aimKnob && <i className="dz-aim-knob" style={{ transform: `translate(${aimKnob.x}px, ${aimKnob.y}px)` }} aria-hidden="true" />}
           </button>
         </div>

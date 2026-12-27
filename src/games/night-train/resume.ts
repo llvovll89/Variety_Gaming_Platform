@@ -1,4 +1,5 @@
 import { safeGetItem } from '../../shared/storage';
+import { L } from '../../shared/lang';
 
 export const RUN_KEY = 'arcade:night-train:run';
 
@@ -8,5 +9,5 @@ export async function resumeLabel(): Promise<string | null> {
   if (!raw) return null;
   const { loadRun, currentFloor, BOSS_FLOOR } = await import('./engine');
   const run = loadRun(raw);
-  return run ? Math.min(currentFloor(run), BOSS_FLOOR + 1) + '번째 역 · 체력 ' + run.hp + '/' + run.maxHp : null;
+  return run ? L(Math.min(currentFloor(run), BOSS_FLOOR + 1) + '번째 역 · 체력 ' + run.hp + '/' + run.maxHp, 'Station ' + Math.min(currentFloor(run), BOSS_FLOOR + 1) + ' · HP ' + run.hp + '/' + run.maxHp) : null;
 }

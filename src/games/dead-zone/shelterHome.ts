@@ -1,4 +1,5 @@
 import { EAST, F, HOUSE_DOOR_INSET, memo, NORTH, origin, SOUTH, WEST, type BuildingDef, type DoorDef } from './interiorKit';
+import { L } from './lang';
 
 /**
  * 쉘터 집의 실내(24단계). 바깥 그림(art/buildings.ts의 house)과 같은 11×8이고, 문과 창 자리도 그림과 같다.
@@ -13,22 +14,22 @@ import { EAST, F, HOUSE_DOOR_INSET, memo, NORTH, origin, SOUTH, WEST, type Build
 const AT = { x: -30, z: 31 } as const;
 
 const window_ = (id: string, name: string, x: number, z: number, axis: 'x' | 'z'): DoorDef => ({ id, name, x, z, axis, w: 1.05, kind: 'normal', start: 'closed', hp: 260 });
-const WINDOWS = [window_('shelter-win-south', '남쪽 창', -4.125, 4, 'x'), window_('shelter-win-east', '동쪽 창', 5.5, 2.667, 'z')];
+const WINDOWS = [window_('shelter-win-south', L('남쪽 창', 'South window'), -4.125, 4, 'x'), window_('shelter-win-east', L('동쪽 창', 'East window'), 5.5, 2.667, 'z')];
 
 export const SHELTER_DEF: BuildingDef = {
-  id: 'shelter', name: '쉘터', ...origin(26), w: 11, d: 8,
+  id: 'shelter', name: L('쉘터', 'Shelter'), ...origin(26), w: 11, d: 8,
   door: { x: -28.625, z: 35.02, stand: { x: -28.625, z: 36.1 } }, entry: { x: 1.375, z: 3.15 },
   mood: { lamp: '#ffcf8a', window: '#dfe6d8', dark: 0.35 }, echo: 1, leak: 0.55,
   art: { exterior: { y: 0.45, w: 1.0, h: 2.1, inset: HOUSE_DOOR_INSET }, papers: 3, debris: 1, litter: ['can'] },
   home: {
     at: AT, windows: WINDOWS,
-    bed: { x: 4.5, z: -2.75, w: 1.6, d: 2.2, name: '침대', side: { x: 3.2, z: -2.6 } },
+    bed: { x: 4.5, z: -2.75, w: 1.6, d: 2.2, name: L('침대', 'Bed'), side: { x: 3.2, z: -2.6 } },
   },
   rooms: [
-    { id: 'living', name: '거실', rects: [[-5.5, -0.4, 5.5, 4]], floor: 'wood', paint: '#a89f8a', lamps: [{ x: -2.6, z: 1.8, kind: 'bulb' }, { x: 2.8, z: 1.8, kind: 'bulb' }] },
-    { id: 'store', name: '창고방', rects: [[-5.5, -4, -1.6, -0.4]], floor: 'concrete', paint: '#8f8c80', lamps: [{ x: -3.5, z: -2.2, kind: 'bulb', broken: true }] },
-    { id: 'kitchen', name: '주방', rects: [[-1.6, -4, 1.2, -0.4]], floor: 'tile', paint: '#b3ab95' },
-    { id: 'bed', name: '침실', rects: [[1.2, -4, 5.5, -0.4]], floor: 'wood', paint: '#94a09a', lamps: [{ x: 3.1, z: -2.1, kind: 'bulb' }] },
+    { id: 'living', name: L('거실', 'Living room'), rects: [[-5.5, -0.4, 5.5, 4]], floor: 'wood', paint: '#a89f8a', lamps: [{ x: -2.6, z: 1.8, kind: 'bulb' }, { x: 2.8, z: 1.8, kind: 'bulb' }] },
+    { id: 'store', name: L('창고방', 'Storeroom'), rects: [[-5.5, -4, -1.6, -0.4]], floor: 'concrete', paint: '#8f8c80', lamps: [{ x: -3.5, z: -2.2, kind: 'bulb', broken: true }] },
+    { id: 'kitchen', name: L('주방', 'Kitchen'), rects: [[-1.6, -4, 1.2, -0.4]], floor: 'tile', paint: '#b3ab95' },
+    { id: 'bed', name: L('침실', 'Bedroom'), rects: [[1.2, -4, 5.5, -0.4]], floor: 'wood', paint: '#94a09a', lamps: [{ x: 3.1, z: -2.1, kind: 'bulb' }] },
   ],
   walls: [
     { x0: -5.5, z0: -4, x1: 5.5, z1: -4, open: [{ at: -3.5, w: 1.0, window: 'boarded' }, { at: -0.2, w: 0.9, window: 'boarded' }, { at: 2.6, w: 1.0, window: 'boarded' }] },
@@ -40,9 +41,9 @@ export const SHELTER_DEF: BuildingDef = {
     { x0: 1.2, z0: -4, x1: 1.2, z1: -0.4 },
   ],
   doors: [
-    { id: 'shelter-front', name: '쉘터 현관문', x: 1.375, z: 4, axis: 'x', w: 1.1, kind: 'normal', start: 'closed', entrance: true, metal: true, hp: 420 },
-    { id: 'shelter-store', name: '창고방 문', x: -3.4, z: -0.4, axis: 'x', w: 1.0, kind: 'normal', start: 'open', hp: 60 },
-    { id: 'shelter-bed', name: '침실 문', x: 3.0, z: -0.4, axis: 'x', w: 1.0, kind: 'normal', start: 'open', hp: 120 },
+    { id: 'shelter-front', name: L('쉘터 현관문', 'Shelter front door'), x: 1.375, z: 4, axis: 'x', w: 1.1, kind: 'normal', start: 'closed', entrance: true, metal: true, hp: 420 },
+    { id: 'shelter-store', name: L('창고방 문', 'Storeroom door'), x: -3.4, z: -0.4, axis: 'x', w: 1.0, kind: 'normal', start: 'open', hp: 60 },
+    { id: 'shelter-bed', name: L('침실 문', 'Bedroom door'), x: 3.0, z: -0.4, axis: 'x', w: 1.0, kind: 'normal', start: 'open', hp: 120 },
   ],
   furniture: [
     F('sofa', -4.95, 1.5, 0.9, 2.0, EAST), F('coffeeTable', -3.8, 1.5, 0.6, 1.1, EAST), F('rug', -3.7, 1.5, 2.2, 1.7, SOUTH, { solid: false, v: 1 }),
@@ -53,7 +54,7 @@ export const SHELTER_DEF: BuildingDef = {
     F('boxes', -5.0, -3.4, 0.8, 1.0), F('boxes', -2.2, -3.5, 1.0, 0.8, SOUTH, { v: 1 }), F('drums', -4.95, -1.2, 0.8, 0.8),
   ],
   loot: [
-    memo('shelter-memo', '식탁 위 쪽지', 3.3, 1.2, { title: '식탁 위 쪽지', body: '밤에 무리가 오면 현관문, 남쪽 창, 동쪽 창부터 뜯는다. 나머지 창은 두 겹으로 막았다.\n집 안에 있다고 안전하지 않다. 목재와 고철을 늘 가지고 있을 것. 뚫린 곳은 안에서 막으면 된다.' }),
+    memo('shelter-memo', L('식탁 위 쪽지', 'Note on the table'), 3.3, 1.2, { title: L('식탁 위 쪽지', 'Note on the table'), body: L('밤에 무리가 오면 현관문, 남쪽 창, 동쪽 창부터 뜯는다. 나머지 창은 두 겹으로 막았다.\n집 안에 있다고 안전하지 않다. 목재와 고철을 늘 가지고 있을 것. 뚫린 곳은 안에서 막으면 된다.', 'When the horde comes at night, it tears at the front door, the south window and the east window first. The other windows are boarded twice over.\nBeing indoors does not make you safe. Always carry wood and scrap. Breaches can be patched from inside.') }),
   ],
   zombies: [],
 };
@@ -69,6 +70,6 @@ export function windowStand(def: BuildingDef, d: DoorDef) {
  * 침대 둘레(BED_CLEAR)처럼 쉘터 건설 판정에 뒤질 곳과 함께 넘긴다.
  */
 export const SHELTER_CLEAR = [
-  { ...SHELTER_DEF.door.stand, w: 1.2, d: 1.0, name: '쉘터 현관' },
-  ...WINDOWS.map(d => ({ ...windowStand(SHELTER_DEF, d), w: 1.0, d: 1.0, name: `쉘터 ${d.name}` })),
+  { ...SHELTER_DEF.door.stand, w: 1.2, d: 1.0, name: L('쉘터 현관', 'Shelter entrance') },
+  ...WINDOWS.map(d => ({ ...windowStand(SHELTER_DEF, d), w: 1.0, d: 1.0, name: L(`쉘터 ${d.name}`, `Shelter ${d.name.toLowerCase()}`) })),
 ];

@@ -1,8 +1,15 @@
 import type { GameDefinition, GameGenre } from "./types";
+import { LANG } from "../shared/lang";
 import { gameStorageKey, safeGetItem, safeSetItem } from "../shared/storage";
 
 export const HUB_RECENT_KEY = gameStorageKey("hub", "recentGames");
-export const HUB_GENRES: readonly ("전체" | GameGenre)[] = ["전체", "전략", "액션", "캐주얼", "키즈"];
+export const HUB_GENRES: readonly ("전체" | GameGenre)[] = ["전체", "전략", "액션", "캐주얼", "키즈"]; // ko-only
+
+const GENRE_EN: Record<"전체" | GameGenre, string> = { 전체: "All", 전략: "Strategy", 액션: "Action", 캐주얼: "Casual", 키즈: "Kids" }; // ko-only
+/** 화면에 적는 장르 이름. 장르 값은 고르기·비교에 쓰는 정체라 한국어로 두고, 보여 줄 때만 옮긴다. */
+export function genreLabel(genre: "전체" | GameGenre): string { // ko-only
+  return LANG === "en" ? GENRE_EN[genre] : genre;
+}
 
 export function availableGames(games: readonly GameDefinition[]) {
   return games.filter(game => !game.disabled && game.releaseStatus !== "coming-soon");
@@ -12,11 +19,11 @@ export function comingSoonGames(games: readonly GameDefinition[]) {
   return games.filter(game => game.disabled || game.releaseStatus === "coming-soon");
 }
 
-export function filterHubGames(games: readonly GameDefinition[], query: string, genre: "전체" | GameGenre) {
+export function filterHubGames(games: readonly GameDefinition[], query: string, genre: "전체" | GameGenre) { // ko-only
   const normalized = query.trim().toLocaleLowerCase("ko");
   return availableGames(games).filter(game => {
-    const matchesGenre = genre === "전체" || game.genres.includes(genre);
-    const searchable = [game.title, game.description, ...game.genres, ...game.tags].join(" ").toLocaleLowerCase("ko");
+    const matchesGenre = genre === "전체" || game.genres.includes(genre); // ko-only
+    const searchable = [game.title, game.description, ...game.genres, ...game.genres.map(genreLabel), ...game.tags].join(" ").toLocaleLowerCase("ko");
     return matchesGenre && (!normalized || searchable.includes(normalized));
   });
 }

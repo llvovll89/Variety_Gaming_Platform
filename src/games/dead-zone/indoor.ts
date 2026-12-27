@@ -5,6 +5,7 @@ import { canLay } from './ground';
 import { Horde, MAX_TOTAL, SHELTER_CENTER, type HordeEvent, type SavedZombie, type StructureHost } from './horde';
 import { BUILDINGS, building, DOOR_PREFIX, doorSolid, roomAt, staticSolids, tallSolids, type BuildingDef, type BuildingId, type DoorDef, type DoorState } from './interiors';
 import { hashId } from './loot';
+import { L } from './lang';
 import { NavGrid } from './nav';
 import { missingItems, takeItems, type RepairPlan } from './shelter';
 import { windowStand } from './shelterHome';
@@ -269,7 +270,7 @@ export class Interior implements StructureHost {
     if (!d) return { ok: false, reason: '' };
     if (d.state === 'open') {
       const s = doorSolid(this.def, d.def);
-      if (bodies.some(b => bodyInDoor(s, b.x, b.z, b.r))) return { ok: false, reason: '문틀에 무언가 걸려 있다' };
+      if (bodies.some(b => bodyInDoor(s, b.x, b.z, b.r))) return { ok: false, reason: L('문틀에 무언가 걸려 있다', 'Something is in the doorway') };
       d.state = 'closed';
     } else if (d.state === 'closed') d.state = 'open';
     else return { ok: false, reason: '' };
@@ -466,9 +467,9 @@ export class Interior implements StructureHost {
   /** 고친다: 재료를 빼고 내구도를 올린다. 부서진 것은 새로 막아 가득 찬다. 문틀에 몸이 걸려 있으면 하지 않는다. */
   mend(id: string, bag: Bag, bodies: readonly { x: number; z: number; r: number }[]): { ok: true; rebuilt: boolean; amount: number } | { ok: false; reason: string } {
     const d = this.gaps.find(g => g.door.def.id === id)?.door, plan = d && this.mendPlan(d);
-    if (!d || !plan || plan.kind === 'full') return { ok: false, reason: '고칠 데가 없다' };
-    if (plan.kind === 'rebuild' && d.def.entrance && bodies.some(b => bodyInDoor(doorSolid(this.def, d.def), b.x, b.z, b.r))) return { ok: false, reason: '문틀에 무언가 걸려 있다' };
-    if (missingItems(bag, plan.cost).length || !takeItems(bag, plan.cost)) return { ok: false, reason: '재료가 모자란다' };
+    if (!d || !plan || plan.kind === 'full') return { ok: false, reason: L('고칠 데가 없다', 'Nothing to repair') };
+    if (plan.kind === 'rebuild' && d.def.entrance && bodies.some(b => bodyInDoor(doorSolid(this.def, d.def), b.x, b.z, b.r))) return { ok: false, reason: L('문틀에 무언가 걸려 있다', 'Something is in the doorway') };
+    if (missingItems(bag, plan.cost).length || !takeItems(bag, plan.cost)) return { ok: false, reason: L('재료가 모자란다', 'Not enough materials') };
     d.hp = Math.min(d.def.hp, d.hp + plan.amount);
     if (plan.kind === 'rebuild') { d.state = 'closed'; this.rebuild(); } else this.version++;
     return { ok: true, rebuilt: plan.kind === 'rebuild', amount: plan.amount };

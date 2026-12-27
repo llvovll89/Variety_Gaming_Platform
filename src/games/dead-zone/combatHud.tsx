@@ -4,6 +4,7 @@ import { BackpackIcon, BowlFoodIcon, BedIcon, BroadcastIcon, CarIcon, DropIcon, 
 import { COMPASS_SPAN, headingOf, markAt, ticksOf } from './compass';
 import { canvasScale, sizeOf } from './elementSize';
 import { ItemIcon } from './itemIcon';
+import { L } from './lang';
 import { itemInfo, type ItemId } from './items';
 import { nearMax, rowName, type NearRow } from './nearby';
 import { FATIGUE_LABEL, fatigueLevel, needLevel } from './survival';
@@ -83,7 +84,7 @@ export function KillFeed({ kills, onEnd }: { kills: readonly Kill[]; onEnd: (id:
     <ol className="dz-kills" aria-live="polite">
       {kills.map(k => (
         <li key={k.id} onAnimationEnd={() => onEnd(k.id)}>
-          <span className="dz-sr">{k.by === 'car' ? '차' : k.by === 'spike' ? '가시' : k.by === 'shock' ? '전기 울타리' : k.by === 'turret' ? '자동 포탑' : k.by === 'fists' ? '맨주먹' : itemInfo(k.by).name}, 쓰러뜨림: </span>
+          <span className="dz-sr">{k.by === 'car' ? L('차', 'Car') : k.by === 'spike' ? L('가시', 'Spikes') : k.by === 'shock' ? L('전기 울타리', 'Electric fence') : k.by === 'turret' ? L('자동 포탑', 'Auto turret') : k.by === 'fists' ? L('맨주먹', 'Fists') : itemInfo(k.by).name}{L(', 쓰러뜨림: ', ', killed: ')}</span>
           {k.by === 'car' ? <CarIcon size={20} weight="fill" aria-hidden="true" /> : k.by === 'spike' ? <ShieldIcon size={18} weight="fill" aria-hidden="true" /> : k.by === 'shock' ? <LightningIcon size={18} weight="fill" aria-hidden="true" /> : k.by === 'turret' ? <CrosshairIcon size={20} weight="bold" aria-hidden="true" /> : k.by !== 'fists' && itemInfo(k.by).throw ? <ItemIcon item={k.by} size={18} /> : <WeaponIcon item={k.by} size={24} />}
           <b>{k.name}</b><SkullIcon size={14} weight="fill" aria-hidden="true" />
         </li>
@@ -113,8 +114,8 @@ export function BossBar({ ref }: { ref: Ref<BossBarHandle> }) {
     },
   }), []);
   return (
-    <div className="dz-bossbar" ref={box} hidden role="meter" aria-label="우두머리 체력" aria-valuemin={0} aria-valuemax={100} aria-valuenow={100}>
-      <p><SkullIcon size={15} weight="fill" aria-hidden="true" /><b ref={name} /><em>빈틈</em></p>
+    <div className="dz-bossbar" ref={box} hidden role="meter" aria-label={L('우두머리 체력', 'Boss health')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100}>
+      <p><SkullIcon size={15} weight="fill" aria-hidden="true" /><b ref={name} /><em>{L('빈틈', 'Opening')}</em></p>
       <i><span ref={fill} /></i>
     </div>
   );
@@ -130,9 +131,9 @@ export function Needs({ s }: { s: BodyState }) {
   const tired = fatigueLevel(s.fatigue);
   return (
     <p className="dz-needline">
-      <span data-level={needLevel(s.hunger)}><BowlFoodIcon weight="fill" aria-hidden="true" /><span className="dz-sr">허기 </span>{s.hunger}</span>
-      <span data-level={needLevel(s.thirst)}><DropIcon weight="fill" aria-hidden="true" /><span className="dz-sr">갈증 </span>{s.thirst}</span>
-      <span data-level={tired}><BedIcon weight="fill" aria-hidden="true" /><span className="dz-sr">피로 {s.fatigue} </span>{FATIGUE_LABEL[tired]}</span>
+      <span data-level={needLevel(s.hunger)}><BowlFoodIcon weight="fill" aria-hidden="true" /><span className="dz-sr">{L('허기 ', 'Hunger ')}</span>{s.hunger}</span>
+      <span data-level={needLevel(s.thirst)}><DropIcon weight="fill" aria-hidden="true" /><span className="dz-sr">{L('갈증 ', 'Thirst ')}</span>{s.thirst}</span>
+      <span data-level={tired}><BedIcon weight="fill" aria-hidden="true" /><span className="dz-sr">{L(`피로 ${s.fatigue} `, `Fatigue ${s.fatigue} `)}</span>{FATIGUE_LABEL[tired]}</span>
       {s.torch && <span data-level={s.torchLow ? 2 : 0}><FlashlightIcon weight="fill" aria-hidden="true" />{s.torch}</span>}
     </p>
   );
@@ -154,16 +155,16 @@ export function StatusBar({ s, note, denied }: { s: BodyState; note: string; den
           ))}
         </span>
         <span className="dz-bars">
-          <i key={denied} className="dz-sta" data-winded={s.winded || undefined} data-denied={denied > 0 || undefined} role="meter" aria-label="스태미나" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.stamina}>
+          <i key={denied} className="dz-sta" data-winded={s.winded || undefined} data-denied={denied > 0 || undefined} role="meter" aria-label={L('스태미나', 'Stamina')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.stamina}>
             <i style={{ transform: `scaleX(${s.stamina / 100})` }} />
             {s.cap < 100 && <s style={{ left: `${s.cap}%` }} />}
           </i>
-          <i className="dz-hp" data-low={low || undefined} data-mid={(!low && s.health <= 60) || undefined} role="meter" aria-label="체력" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.health}>
+          <i className="dz-hp" data-low={low || undefined} data-mid={(!low && s.health <= 60) || undefined} role="meter" aria-label={L('체력', 'Health')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.health}>
             <i className="dz-hp-lag" style={{ transform: `scaleX(${s.health / 100})` }} />
             {s.healTo > s.health && <i className="dz-hp-gain" style={{ transform: `scaleX(${s.healTo / 100})` }} />}
             <i style={{ transform: `scaleX(${s.health / 100})` }} />
             {s.boost > 0 && <i className="dz-boost" data-strong={boostLevel(s.boost) === 2 || undefined} style={{ transform: `scaleX(${s.boost / 100})` }} />}
-            <b><HeartIcon size={12} weight="fill" aria-hidden="true" />{s.health}{s.boost > 0 && <span className="dz-sr"> 활력 {s.boost}</span>}</b>
+            <b><HeartIcon size={12} weight="fill" aria-hidden="true" />{s.health}{s.boost > 0 && <span className="dz-sr">{L(` 활력 ${s.boost}`, ` vigor ${s.boost}`)}</span>}</b>
           </i>
         </span>
       </div>
@@ -176,15 +177,15 @@ export function StatusBar({ s, note, denied }: { s: BodyState; note: string; den
 export function NearList({ rows, onTake }: { rows: readonly NearRow[]; onTake: (id: string) => void }) {
   const max = nearMax(window.innerHeight), more = rows.length - max;
   return (
-    <ul className="dz-nearlist" aria-label="주변에 놓인 것">
+    <ul className="dz-nearlist" aria-label={L('주변에 놓인 것', 'Items nearby')}>
       {rows.slice(0, max).map(r => (
         <li key={r.id}>
-          <button type="button" data-rarity={itemInfo(r.item).rarity} data-full={r.fits ? undefined : ''} aria-label={`${rowName(r)}${r.n > 1 ? ` ${r.n}개` : ''} 줍기`} {...tapHandlers(() => onTake(r.id))}>
+          <button type="button" data-rarity={itemInfo(r.item).rarity} data-full={r.fits ? undefined : ''} aria-label={L(`${rowName(r)}${r.n > 1 ? ` ${r.n}개` : ''} 줍기`, `Pick up ${rowName(r)}${r.n > 1 ? ` ×${r.n}` : ''}`)} {...tapHandlers(() => onTake(r.id))}>
             <ItemIcon item={r.item} size={22} /><span>{rowName(r)}</span>{r.n > 1 && <b>{r.n}</b>}
           </button>
         </li>
       ))}
-      {more > 0 && <li className="dz-nearlist-more">가방을 열면 {more}개 더</li>}
+      {more > 0 && <li className="dz-nearlist-more">{L(`가방을 열면 ${more}개 더`, `${more} more in the bag view`)}</li>}
     </ul>
   );
 }

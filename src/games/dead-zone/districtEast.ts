@@ -1,6 +1,7 @@
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip } from './world';
+import { L } from './lang';
 
 /**
  * 동부 산업 지대(14단계 두 번째 구역, x 57~150, z 9~72)와 동쪽 국도의 길가 이야기 둘. 순수 데이터다.
@@ -81,29 +82,29 @@ export const STORY_SOLIDS: Solid[] = [
 ];
 
 export const EAST_LOOTABLES: Lootable[] = [
-  { id: 'e-depot-dock', kind: 'deckbox', name: '하역장에 남은 자재 상자', x: 86.2, z: 21.5, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'indDepot' },
-  { id: 'e-depot-door', kind: 'shedDoor', name: '물류 창고 쪽문', x: 84.25, z: 30.2, w: 0.5, d: 1.2, face: EAST, table: 'tools' },
-  { id: 'e-forklift-box', kind: 'toolbox', name: '지게차 옆 공구함', x: 79.6, z: 38.2, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
-  { id: 'e-container-doors', kind: 'vanDoors', name: '열린 컨테이너', x: 136.3, z: 31.5, w: 0.5, d: 2.2, face: EAST, table: 'indYard', paint: 2 },
-  { id: 'e-silo-locker', kind: 'footlocker', name: '사일로 밑 사물함', x: 68.2, z: 60.6, w: 0.9, d: 0.5, face: SOUTH, solid: true, table: 'indDepot' },
-  { id: 'e-scrap-heap', kind: 'scrapheap', name: '철로 옆 고철 더미', x: 100.5, z: 58.2, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'indYard' },
+  { id: 'e-depot-dock', kind: 'deckbox', name: L('하역장에 남은 자재 상자', 'Materials crate left at the dock'), x: 86.2, z: 21.5, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'indDepot' },
+  { id: 'e-depot-door', kind: 'shedDoor', name: L('물류 창고 쪽문', 'Warehouse side door'), x: 84.25, z: 30.2, w: 0.5, d: 1.2, face: EAST, table: 'tools' },
+  { id: 'e-forklift-box', kind: 'toolbox', name: L('지게차 옆 공구함', 'Toolbox by the forklift'), x: 79.6, z: 38.2, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
+  { id: 'e-container-doors', kind: 'vanDoors', name: L('열린 컨테이너', 'Open container'), x: 136.3, z: 31.5, w: 0.5, d: 2.2, face: EAST, table: 'indYard', paint: 2 },
+  { id: 'e-silo-locker', kind: 'footlocker', name: L('사일로 밑 사물함', 'Locker under the silo'), x: 68.2, z: 60.6, w: 0.9, d: 0.5, face: SOUTH, solid: true, table: 'indDepot' },
+  { id: 'e-scrap-heap', kind: 'scrapheap', name: L('철로 옆 고철 더미', 'Scrap pile by the tracks'), x: 100.5, z: 58.2, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'indYard' },
   {
-    id: 'e-crane-note', kind: 'notice', name: '크레인 밑 게시판', x: 138.5, z: 23.4, w: 0.7, d: 0.25, face: SOUTH, solid: true,
-    note: { title: '크레인 밑 게시판', body: '야적장 컨테이너는 거의 비었다. 끝줄 하나만 문을 열어 두었다.\n국도로 나가지 마라. 고가가 무너져 한 줄로밖에 못 지나간다. 그 줄에 저것들이 모인다.\n군 시설 철조망 너머는 아직 아무도 못 들어갔다.' },
+    id: 'e-crane-note', kind: 'notice', name: L('크레인 밑 게시판', 'Notice board under the crane'), x: 138.5, z: 23.4, w: 0.7, d: 0.25, face: SOUTH, solid: true,
+    note: { title: L('크레인 밑 게시판', 'Notice board under the crane'), body: L('야적장 컨테이너는 거의 비었다. 끝줄 하나만 문을 열어 두었다.\n국도로 나가지 마라. 고가가 무너져 한 줄로밖에 못 지나간다. 그 줄에 저것들이 모인다.\n군 시설 철조망 너머는 아직 아무도 못 들어갔다.', 'The yard containers are almost empty. Only one in the last row was left open.\nDo not take the highway. The overpass collapsed and only one lane gets through. Those things gather in that lane.\nNobody has made it past the military base\'s wire yet.') },
   },
 ];
 
 /** 정체 구간 승합차 뒷문(국도 위, 구역 밖). */
 export const STORY_LOOTABLES: Lootable[] = [
-  { id: 'e-jam-van', kind: 'vanDoors', name: '정체 구간 승합차 뒷문', x: 86.55, z: 2.3, w: 0.5, d: 2.2, face: WEST, table: 'roadside', paint: 3 },
+  { id: 'e-jam-van', kind: 'vanDoors', name: L('정체 구간 승합차 뒷문', 'Rear doors of a van in the jam'), x: 86.55, z: 2.3, w: 0.5, d: 2.2, face: WEST, table: 'roadside', paint: 3 },
 ];
 
 export const EAST_LABELS: { name: string; x: number; z: number }[] = [
-  { name: '타워 크레인', x: 138.5, z: 13.5 },
-  { name: '사일로', x: 68, z: 49.5 },
-  { name: '물류 창고', x: 74, z: 25 },
-  { name: '무너진 고가', x: 132, z: -15 },
-  { name: '자동차 정비소', x: 124.5, z: 53 },
+  { name: L('타워 크레인', 'Tower crane'), x: 138.5, z: 13.5 },
+  { name: L('사일로', 'Silo'), x: 68, z: 49.5 },
+  { name: L('물류 창고', 'Logistics warehouse'), x: 74, z: 25 },
+  { name: L('무너진 고가', 'Collapsed overpass'), x: 132, z: -15 },
+  { name: L('자동차 정비소', 'Auto shop'), x: 124.5, z: 53 },
 ];
 
 /** 바깥 숲이 흩어 둔 나무·바위를 치우는 자리. 구역 가장자리 몇 m의 나무는 남긴다. */

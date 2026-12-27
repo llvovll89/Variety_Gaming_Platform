@@ -1,4 +1,5 @@
 import { safeGetItem } from '../../shared/storage';
+import { L } from '../../shared/lang';
 
 export const SAVE_KEY = 'ten-seconds-progress-v1';
 
@@ -8,5 +9,5 @@ export async function resumeLabel(): Promise<string | null> {
   if (!raw) return null;
   const { loadProgress, LEVELS } = await import('./engine');
   const progress = loadProgress(raw);
-  return Object.keys(progress.best).length ? '방 ' + (progress.unlocked + 1) + ' · ' + LEVELS[progress.unlocked].name : null;
+  return Object.keys(progress.best).length ? L('방 ' + (progress.unlocked + 1) + ' · ' + LEVELS[progress.unlocked].name, 'Room ' + (progress.unlocked + 1) + ' · ' + LEVELS[progress.unlocked].name) : null;
 }

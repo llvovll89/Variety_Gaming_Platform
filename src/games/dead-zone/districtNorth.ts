@@ -2,6 +2,7 @@ import { RESCUE } from './config';
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip } from './world';
+import { L } from './lang';
 
 /**
  * 북부 주거 외곽(14단계 네 번째 구역, x 6~66, z −150~−57)과 북쪽 국도의 길가 이야기(군 검문소). 순수 데이터다.
@@ -38,7 +39,7 @@ export const NORTH_SOLIDS: Solid[] = [
   // ── 초등학교: 정문 담과 표지, 본관(정문은 남쪽 운동장 쪽), 운동장의 구호 텐트와 놀이터
   { kind: 'wall', x: 38.5, z: -99.3, w: 9, d: 0.5, h: 1.1 },
   { kind: 'wall', x: 55.5, z: -99.3, w: 9, d: 0.5, h: 1.1, variant: 1 },
-  { kind: 'sign', x: 44.1, z: -98.7, w: 0.6, d: 0.6, h: 3, text: '초등학교', variant: 2 },
+  { kind: 'sign', x: 44.1, z: -98.7, w: 0.6, d: 0.6, h: 3, text: L('초등학교', 'Elementary school'), variant: 2 },
   { kind: 'school', x: 47, z: -134, w: 26, d: 10, h: 7.4 },
   { kind: 'tent', x: 38.5, z: -106, w: 5.6, d: 3.4, h: 2.6, variant: 4 },
   { kind: 'tent', x: 38.5, z: -112, w: 5.6, d: 3.4, h: 2.6, variant: 4 },
@@ -77,33 +78,33 @@ export const NORTH_STORY_SOLIDS: Solid[] = [
   { kind: 'sandbag', x: -2.8, z: -75.8, w: 3, d: 1.1 },
   { kind: 'barrier', x: -2.8, z: -80.6, w: 3.2, d: 0.8 },
   { kind: 'sandbag', x: 7.8, z: -76, w: 2.8, d: 1.1 },
-  { kind: 'sign', x: 6.6, z: -74, w: 0.6, d: 0.6, h: 3, text: '검문소', variant: 5 },
+  { kind: 'sign', x: 6.6, z: -74, w: 0.6, d: 0.6, h: 3, text: L('검문소', 'Checkpoint'), variant: 5 },
   { kind: 'truck', x: 8.6, z: -68, w: 2.6, d: 8, variant: 1 },
   { kind: 'bodybags', x: 8.4, z: -82.8, w: 3.4, d: 2.1, h: 0.4 },
 ];
 
 export const NORTH_LOOTABLES: Lootable[] = [
   {
-    id: 'n-evac-board', kind: 'notice', name: '대피 안내판', x: 27.7, z: -97.3, w: 0.7, d: 0.25, face: SOUTH, solid: true,
-    note: { title: '대피 안내판', body: '주민은 초등학교 운동장으로 모이십시오. 버스가 검문소까지 갑니다.\n(아래에 매직으로) 버스는 한 번밖에 안 왔다. 검문소는 비었고, 군인들은 연구소 쪽으로 갔다.\n통신탑 불은 아직 들어온다. 누가 켜 두는 걸까.' },
+    id: 'n-evac-board', kind: 'notice', name: L('대피 안내판', 'Evacuation notice'), x: 27.7, z: -97.3, w: 0.7, d: 0.25, face: SOUTH, solid: true,
+    note: { title: L('대피 안내판', 'Evacuation notice'), body: L('주민은 초등학교 운동장으로 모이십시오. 버스가 검문소까지 갑니다.\n(아래에 매직으로) 버스는 한 번밖에 안 왔다. 검문소는 비었고, 군인들은 연구소 쪽으로 갔다.\n통신탑 불은 아직 들어온다. 누가 켜 두는 걸까.', 'Residents, gather at the elementary school field. Buses run to the checkpoint.\n(in marker below) The bus only came once. The checkpoint is empty, and the soldiers went toward the lab.\nThe radio tower light still comes on. Who keeps it on?') },
   },
-  { id: 'n-bus-bags', kind: 'luggage', name: '학교 버스 옆 여행 가방', x: 28, z: -110.5, w: 0.6, d: 0.9, face: WEST, table: 'travel' },
-  { id: 'n-school-door', kind: 'shedDoor', name: '학교 급식실 쪽문', x: 55, z: -129.35, w: 1.2, d: 0.5, face: SOUTH, table: 'schoolFood' },
-  { id: 'n-tent-locker', kind: 'footlocker', name: '운동장 텐트 약품 궤짝', x: 38.5, z: -103.5, w: 0.9, d: 0.5, face: SOUTH, solid: true, table: 'reliefTent' },
-  { id: 'n-house-fridge', kind: 'fridge', name: '집 밖에 내놓은 냉장고', x: 25.3, z: -73, w: 0.8, d: 0.75, face: EAST, solid: true, table: 'kitchen' },
-  { id: 'n-tower-tools', kind: 'toolbox', name: '통신탑 정비 공구함', x: 57.4, z: -69, w: 0.5, d: 0.8, face: WEST, solid: true, table: 'tools' },
+  { id: 'n-bus-bags', kind: 'luggage', name: L('학교 버스 옆 여행 가방', 'Suitcase by the school bus'), x: 28, z: -110.5, w: 0.6, d: 0.9, face: WEST, table: 'travel' },
+  { id: 'n-school-door', kind: 'shedDoor', name: L('학교 급식실 쪽문', 'School cafeteria side door'), x: 55, z: -129.35, w: 1.2, d: 0.5, face: SOUTH, table: 'schoolFood' },
+  { id: 'n-tent-locker', kind: 'footlocker', name: L('운동장 텐트 약품 궤짝', 'Medicine chest in the field tent'), x: 38.5, z: -103.5, w: 0.9, d: 0.5, face: SOUTH, solid: true, table: 'reliefTent' },
+  { id: 'n-house-fridge', kind: 'fridge', name: L('집 밖에 내놓은 냉장고', 'Fridge left outside a house'), x: 25.3, z: -73, w: 0.8, d: 0.75, face: EAST, solid: true, table: 'kitchen' },
+  { id: 'n-tower-tools', kind: 'toolbox', name: L('통신탑 정비 공구함', 'Radio tower service toolbox'), x: 57.4, z: -69, w: 0.5, d: 0.8, face: WEST, solid: true, table: 'tools' },
 ];
 
 /** 검문소의 보급 상자와 군 트럭 짐칸(국도 길가). */
 export const NORTH_STORY_LOOTABLES: Lootable[] = [
-  { id: 'n-check-crate', kind: 'military', name: '검문소에 남은 상자', x: -6.6, z: -75.4, w: 0.8, d: 1.2, face: EAST, solid: true, table: 'checkpoint' },
-  { id: 'n-check-truck', kind: 'vanDoors', name: '검문소 군 트럭 짐칸', x: 8.6, z: -63.7, w: 2.2, d: 0.6, face: SOUTH, table: 'roadside', paint: 7 },
+  { id: 'n-check-crate', kind: 'military', name: L('검문소에 남은 상자', 'Crate left at the checkpoint'), x: -6.6, z: -75.4, w: 0.8, d: 1.2, face: EAST, solid: true, table: 'checkpoint' },
+  { id: 'n-check-truck', kind: 'vanDoors', name: L('검문소 군 트럭 짐칸', 'Army truck bed at the checkpoint'), x: 8.6, z: -63.7, w: 2.2, d: 0.6, face: SOUTH, table: 'roadside', paint: 7 },
 ];
 
 export const NORTH_LABELS: { name: string; x: number; z: number }[] = [
-  { name: '검문소', x: 0, z: -79 },
-  { name: '초등학교', x: 47, z: -134 },
-  { name: '통신탑', x: 56, z: -63 },
+  { name: L('검문소', 'Checkpoint'), x: 0, z: -79 },
+  { name: L('초등학교', 'Elementary school'), x: 47, z: -134 },
+  { name: L('통신탑', 'Radio tower'), x: 56, z: -63 },
 ];
 
 /** 바깥 숲이 흩어 둔 나무·바위를 치우는 자리(건물·골목·운동장 둘레). 구역 북쪽 끝과 사이사이의 나무는 남긴다. */

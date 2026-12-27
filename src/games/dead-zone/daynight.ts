@@ -1,4 +1,5 @@
 import { DAY } from './config';
+import { L } from './lang';
 
 /**
  * 낮과 밤(7단계): 게임 시계를 읽는 법과 시각마다의 빛. three.js·React를 모르는 순수 로직이라 node로 시험한다.
@@ -29,7 +30,7 @@ export function phaseOf(clock: number): DayPhase {
   return 'night';
 }
 
-export const PHASE_LABEL: Record<DayPhase, string> = { day: '낮', evening: '저녁', night: '밤' };
+export const PHASE_LABEL: Record<DayPhase, string> = { day: L('낮', 'Day'), evening: L('저녁', 'Evening'), night: L('밤', 'Night') };
 
 /** "08:05"처럼(분은 내림). */
 export function timeText(clock: number): string {
@@ -39,7 +40,7 @@ export function timeText(clock: number): string {
 
 /** "2일차 21:40". */
 export function clockText(clock: number): string {
-  return `${dayOf(clock)}일차 ${timeText(clock)}`;
+  return L(`${dayOf(clock)}일차 ${timeText(clock)}`, `Day ${dayOf(clock)} ${timeText(clock)}`);
 }
 
 /**

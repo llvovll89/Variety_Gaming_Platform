@@ -1,5 +1,6 @@
 import { localDateKey } from '../../platform/meta/daily';
 import type { RunState } from './engine';
+import { L } from '../../shared/lang';
 
 /** 추가 웨이브에 들어섰나(평정한 판을 이어 싸우는 중). */
 export const inExtra = (run: Pick<RunState, 'endless' | 'wave' | 'waves'>) => !!run.endless && run.wave > run.waves;
@@ -10,9 +11,9 @@ export const inExtra = (run: Pick<RunState, 'endless' | 'wave' | 'waves'>) => !!
  */
 export function dailyName(daily: { id: string }, today = localDateKey()): string {
   const date = daily.id.split(':')[0];
-  if (date === today) return '오늘의 출진';
+  if (date === today) return L('오늘의 출진', "Today's sortie");
   const [, m, d] = date.split('-').map(Number);
-  return m && d ? `${m}/${d} 출진` : '지난 출진';
+  return m && d ? L(`${m}/${d} 출진`, `${m}/${d} sortie`) : L('지난 출진', 'Past sortie');
 }
 
 /**
@@ -20,9 +21,9 @@ export function dailyName(daily: { id: string }, today = localDateKey()): string
  * 위험 조건을 켠 판은 난이도 뒤에 「위험 n」을 붙인다.
  */
 export const runSummary = (run: Pick<RunState, 'phase' | 'endless' | 'wave' | 'waves' | 'hp' | 'daily' | 'chapter' | 'risks'>, name: string) => {
-  const difficultyName = run.risks?.length ? `${name} · 위험 ${run.risks.length}` : name;
-  return (run.daily ? `${dailyName(run.daily)} · ` : '') + (run.chapter && run.chapter !== 1 ? `${run.chapter}장 · ` : '') + (run.phase === 'won' ? `${difficultyName} · 평정 · 추가 웨이브를 이어 할 수 있어요`
-    : `${difficultyName} · ${inExtra(run) ? `추가 ${run.wave - run.waves}` : `${run.wave}/${run.waves}`} 웨이브 · 성 HP ${run.hp}`);
+  const difficultyName = run.risks?.length ? L(`${name} · 위험 ${run.risks.length}`, `${name} · Risk ${run.risks.length}`) : name;
+  return (run.daily ? `${dailyName(run.daily)} · ` : '') + (run.chapter && run.chapter !== 1 ? L(`${run.chapter}장 · `, `Chapter ${run.chapter} · `) : '') + (run.phase === 'won' ? L(`${difficultyName} · 평정 · 추가 웨이브를 이어 할 수 있어요`, `${difficultyName} · Pacified · You can go on to extra waves`)
+    : L(`${difficultyName} · ${inExtra(run) ? `추가 ${run.wave - run.waves}` : `${run.wave}/${run.waves}`} 웨이브 · 성 HP ${run.hp}`, `${difficultyName} · ${inExtra(run) ? `Extra wave ${run.wave - run.waves}` : `Wave ${run.wave}/${run.waves}`} · Castle HP ${run.hp}`));
 };
 
 /** 하던 판을 두는 저장 열쇠. 허브 레지스트리가 같은 열쇠를 보고 「이어하기」를 띄운다. */

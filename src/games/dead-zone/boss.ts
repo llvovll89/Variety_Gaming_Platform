@@ -1,5 +1,6 @@
 import { closestOnHull, crossesSolid, resolveSolids, turnToward, type SolidGrid } from './engine';
 import type { Stack } from './items';
+import { L } from './lang';
 import type { RegionId } from './regions';
 import { updateZombie, ZOMBIE_TYPES, type Zombie, type ZombieEnv, type ZombieEvent, type ZombieKind } from './zombies';
 
@@ -41,24 +42,24 @@ export interface BossDef {
 
 export const BOSSES: readonly BossDef[] = [
   {
-    id: 'warden', region: 'police', name: '진압대장', health: 1100, x: 10, z: 78, moves: ['charge'], calls: [], minions: [], every: 4.2,
+    id: 'warden', region: 'police', name: L('진압대장', 'Riot Captain'), health: 1100, x: 10, z: 78, moves: ['charge'], calls: [], minions: [], every: 4.2,
     reward: [{ item: 'smg', n: 1 }, { item: 'ammo9', n: 30 }, { item: 'extMag', n: 1 }, { item: 'medkit', n: 1 }],
-    tip: '돌진하면 옆으로 비킨다. 벽에 부딪히면 빈틈이 크다',
+    tip: L('돌진하면 옆으로 비킨다. 벽에 부딪히면 빈틈이 크다', 'Sidestep the charge. It is wide open after it hits a wall'),
   },
   {
-    id: 'matron', region: 'hospital', name: '수간호사', health: 1200, x: -24, z: -74, moves: ['slam', 'call'], calls: [0.7, 0.35], minions: ['walker', 'runner'], every: 3.6,
+    id: 'matron', region: 'hospital', name: L('수간호사', 'Head Nurse'), health: 1200, x: -24, z: -74, moves: ['slam', 'call'], calls: [0.7, 0.35], minions: ['walker', 'runner'], every: 3.6,
     reward: [{ item: 'medkit', n: 1 }, { item: 'medkit', n: 1 }, { item: 'adrenaline', n: 2 }, { item: 'suppressor', n: 1 }],
-    tip: '둘레를 내려찍고 무리를 부른다. 거리를 두고 싸운다',
+    tip: L('둘레를 내려찍고 무리를 부른다. 거리를 두고 싸운다', 'Slams the ground around it and calls a horde. Fight from a distance'),
   },
   {
-    id: 'colossus', region: 'military', name: '거한 병장', health: 1700, x: 135, z: 118, moves: ['charge', 'slam'], calls: [], minions: [], every: 3.4,
+    id: 'colossus', region: 'military', name: L('거한 병장', 'Giant Sergeant'), health: 1700, x: 135, z: 118, moves: ['charge', 'slam'], calls: [], minions: [], every: 3.4,
     reward: [{ item: 'marksman', n: 1 }, { item: 'ammo762', n: 20 }, { item: 'combatVest', n: 1 }, { item: 'scope4', n: 1 }],
-    tip: '멀면 돌진하고 가까우면 내려찍는다',
+    tip: L('멀면 돌진하고 가까우면 내려찍는다', 'Charges from afar and slams up close'),
   },
   {
-    id: 'subject', region: 'lab', name: '실험체 0호', health: 2100, x: 87, z: -72, moves: ['charge', 'slam', 'call'], calls: [0.75, 0.5, 0.25], minions: ['runner', 'walker', 'runner'], every: 3,
+    id: 'subject', region: 'lab', name: L('실험체 0호', 'Subject Zero'), health: 2100, x: 87, z: -72, moves: ['charge', 'slam', 'call'], calls: [0.75, 0.5, 0.25], minions: ['runner', 'walker', 'runner'], every: 3,
     reward: [{ item: 'rifle', n: 1 }, { item: 'ammo556', n: 30 }, { item: 'combatHelmet', n: 1 }, { item: 'militaryPack', n: 1 }],
-    tip: '돌진·내려찍기·부르기를 모두 쓴다. 탄과 약을 넉넉히',
+    tip: L('돌진·내려찍기·부르기를 모두 쓴다. 탄과 약을 넉넉히', 'Uses charge, slam and call. Bring plenty of ammo and meds'),
   },
 ];
 

@@ -11,35 +11,36 @@ import { treatMoveMul } from './healing';
 import { canUse, effectText, gunOf, partItem, type Equipment } from './inventory';
 import { ItemIcon } from './itemIcon';
 import { CATEGORY_LABEL, itemInfo, type EquipSlot, type ItemId } from './items';
+import { L } from './lang';
 import { bagRows, rowName, type NearRow } from './nearby';
 import { WearBar, wearText } from './panels';
 import { canQuick, QUICK_SLOTS, type QuickSlots } from './quickslots';
 import { BUILD_MATERIALS, FACILITY_ORDER, STRUCTURES } from './shelter';
 
-const RARITY_LABEL = { common: '흔함', uncommon: '드묾', rare: '귀함' } as const;
+const RARITY_LABEL = { common: L('흔함', 'Common'), uncommon: L('드묾', 'Uncommon'), rare: L('귀함', 'Rare') } as const;
 
 /** 시설을 지을 때만 드는 재료(18단계): 경첩·천이 어느 시설에 드는지. */
 const facilityUse = (item: ItemId) => FACILITY_ORDER.filter(k => STRUCTURES[k].cost.some(c => c.item === item)).map(k => STRUCTURES[k].name).join('·');
 
 /** 바로 쓰지 않는 재료·도구가 어디에 쓰이는지. */
 function materialHint(item: ItemId): string {
-  if (itemInfo(item).kit) return '쉘터 마당에서 건설 모드를 열어 세운다.';
+  if (itemInfo(item).kit) return L('쉘터 마당에서 건설 모드를 열어 세운다.', 'Open build mode in the shelter yard to place it.');
   const build = BUILD_MATERIALS.includes(item), craft = CRAFT_MATERIALS.has(item);
-  if (build) return `쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.${craft ? ' 작업대에서도 쓴다.' : ''}`;
+  if (build) return L(`쉘터를 짓고 고치는 재료다. 쉘터 마당에서 건설 모드를 열어 쓴다.${craft ? ' 작업대에서도 쓴다.' : ''}`, `Material for building and repairing the shelter. Open build mode in the shelter yard to use it.${craft ? ' Also used at the workbench.' : ''}`);
   const facility = facilityUse(item);
-  if (item === 'seeds') return '쉘터 마당에 지은 텃밭에 심는다.';
-  if (craft) return `쉘터 작업대에서 쓰는 재료다.${facility ? ` ${facility}를 지을 때도 든다.` : ''}`;
-  if (facility) return `쉘터에 ${facility}를 지을 때 쓴다.`;
-  if (item === 'hose') return '버려진 차 옆에서 연료를 뺄 때 쓴다. 차에 보조 연료통을 달 때도 든다.';
-  if (item === 'tire' || item === 'bumper') return '차량 메뉴의 개조에서 차 앞에 단다.';
-  return itemInfo(item).category === 'material' ? '차에 쓰는 물건이다.' : '쓸 수 없다 · 나중에 만들기에 쓰는 재료다.';
+  if (item === 'seeds') return L('쉘터 마당에 지은 텃밭에 심는다.', 'Plant it in a garden built in the shelter yard.');
+  if (craft) return L(`쉘터 작업대에서 쓰는 재료다.${facility ? ` ${facility}를 지을 때도 든다.` : ''}`, `Material for the shelter workbench.${facility ? ` Also needed to build ${facility}.` : ''}`);
+  if (facility) return L(`쉘터에 ${facility}를 지을 때 쓴다.`, `Used to build ${facility} at the shelter.`);
+  if (item === 'hose') return L('버려진 차 옆에서 연료를 뺄 때 쓴다. 차에 보조 연료통을 달 때도 든다.', 'Used to siphon fuel beside an abandoned car. Also needed to fit a spare fuel tank to a car.');
+  if (item === 'tire' || item === 'bumper') return L('차량 메뉴의 개조에서 차 앞에 단다.', 'Fit it to the front of a car under Mods in the vehicle menu.');
+  return itemInfo(item).category === 'material' ? L('차에 쓰는 물건이다.', 'Used on a car.') : L('쓸 수 없다 · 나중에 만들기에 쓰는 재료다.', 'Cannot use · A material for crafting later.');
 }
 
 /** 받침에 따라 '은'·'는'을 붙인다(을/를과 같은 규칙). */
-const topic = (word: string) => `${word}${objectParticle(word) === '을' ? '은' : '는'}`;
+const topic = (word: string) => `${word}${objectParticle(word) === '을' ? '은' : '는'}`; // ko-only
 
 /** 장비 칸 이름. */
-const SLOT_LABEL: Record<EquipSlot, string> = { weapon: '무기', head: '투구', armor: '방어구', pack: '배낭' };
+const SLOT_LABEL: Record<EquipSlot, string> = { weapon: L('무기', 'Weapon'), head: L('투구', 'Helmet'), armor: L('방어구', 'Armor'), pack: L('배낭', 'Backpack') };
 
 /** 고른 것: 가방 칸, 또는 장비 칸. */
 type Pick = { kind: 'bag'; slot: number } | { kind: 'equip'; which: EquipSlot };
@@ -99,7 +100,7 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
   const check = item && pick?.kind === 'bag' ? canUse(player, item) : null;
   const held = gunOf(equipment);
   /** 고른 부착물을 지금 든 총에 달 수 없는 까닭(달 수 있으면 빈 글). */
-  const partBlock = !info?.part ? '' : !held ? '총을 들고 있어야 달 수 있다.' : !fitsGun(held, info.part) ? `${held.name}에는 달 수 없다.` : equipment.wear[PARTS[info.part].slot] === info.part ? '이미 같은 것이 달려 있다.' : '';
+  const partBlock = !info?.part ? '' : !held ? L('총을 들고 있어야 달 수 있다.', 'Hold a gun to attach it.') : !fitsGun(held, info.part) ? L(`${held.name}에는 달 수 없다.`, `Does not fit the ${held.name}.`) : equipment.wear[PARTS[info.part].slot] === info.part ? L('이미 같은 것이 달려 있다.', 'The same one is already attached.') : '';
   const choose = (next: Pick, keep = false) => { setPick(next); if (!keep) setNotice(''); };
   const run = (msg: string | null) => { if (msg) setNotice(msg); };
   /** 그 물건에 맞는 일을 바로 한다: 장비는 장착, 부착물은 달기, 먹을 것·약은 사용. 재료는 고르기만 한다. */
@@ -141,7 +142,7 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
         // 장비 칸에 놓기는 장착과 달기만 한다. 먹을 것·약·손전등을 잘못 놓아 쓰게 되지 않게.
         const i = bag[d.slot] ? itemInfo(bag[d.slot]!.item) : null;
         if (i?.equip || i?.part) act(d.slot);
-        else if (i) setNotice(`${topic(i.name)} 장비가 아니다`);
+        else if (i) setNotice(L(`${topic(i.name)} 장비가 아니다`, `${i.name} is not gear`));
       }
     },
   });
@@ -153,7 +154,7 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
         onContextMenu={e => { e.preventDefault(); if (id && !coarse) run(actions.onUnequip(which)); }}>
         <small>{SLOT_LABEL[which]}</small>
         {id ? <ItemIcon item={id} size={which === 'weapon' ? 54 : 30} /> : <Icon size={24} weight="duotone" aria-hidden="true" />}
-        <span>{id ? itemInfo(id).name : which === 'weapon' ? '맨주먹' : '없음'}</span>
+        <span>{id ? itemInfo(id).name : which === 'weapon' ? L('맨주먹', 'Bare fists') : L('없음', 'None')}</span>
         {gun && <em>{equipment.wear.mag ?? 0}/{gun.mag}</em>}
         {id && which === 'weapon' && <WearBar item={id} w={equipment.wear} />}
       </button>
@@ -170,8 +171,8 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
     const name = SLOT_NAME[which];
     return (
       <button key={which} type="button" className="dz-part" data-on={on ? '' : undefined} data-ready={!on && from >= 0 ? '' : undefined} disabled={!fits} title={on ? PARTS[on].name : name}
-        aria-label={on ? `${name}: ${PARTS[on].name}, 떼기` : !fits ? `${name}: 이 총에는 달 수 없다` : from >= 0 ? `${name}: 비었다, ${itemInfo(bag[from]!.item).name} 달기` : `${name}: 비었다`}
-        onClick={() => run(on ? actions.onDetach(which) : from >= 0 ? actions.onAttach(from) : `가방에 ${held!.name}에 맞는 ${name} 부착물이 없다`)}>
+        aria-label={on ? L(`${name}: ${PARTS[on].name}, 떼기`, `${name}: ${PARTS[on].name}, detach`) : !fits ? L(`${name}: 이 총에는 달 수 없다`, `${name}: does not fit this gun`) : from >= 0 ? L(`${name}: 비었다, ${itemInfo(bag[from]!.item).name} 달기`, `${name}: empty, attach ${itemInfo(bag[from]!.item).name}`) : L(`${name}: 비었다`, `${name}: empty`)}
+        onClick={() => run(on ? actions.onDetach(which) : from >= 0 ? actions.onAttach(from) : L(`가방에 ${held!.name}에 맞는 ${name} 부착물이 없다`, `No ${name} attachment for the ${held!.name} in the bag`))}>
         {on ? <ItemIcon item={partItem(on)} size={30} /> : <i aria-hidden="true" />}<small>{name}</small>
       </button>
     );
@@ -182,36 +183,36 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
       <section className="dz-inv dz-inv-main">
         <div className="dz-inv-cols">
           <div className="dz-inv-col" {...drop('near')}>
-            <h3>주변 <small>{near.length || ''}</small></h3>
-            <ul className="dz-rows" aria-label="주변에 놓인 것">
+            <h3>{L('주변 ', 'Nearby ')}<small>{near.length || ''}</small></h3>
+            <ul className="dz-rows" aria-label={L('주변에 놓인 것', 'Items nearby')}>
               {near.map(r => (
                 <li key={r.id}>
-                  <button type="button" className="dz-row" data-rarity={itemInfo(r.item).rarity} data-full={r.fits ? undefined : ''} aria-label={`${rowName(r)}${r.n > 1 ? ` ${r.n}개` : ''} 줍기`} onClick={e => clickTake(r.id, e)} onContextMenu={e => { e.preventDefault(); if (!coarse) take(r.id); }} {...drag({ from: 'near', id: r.id })}>
+                  <button type="button" className="dz-row" data-rarity={itemInfo(r.item).rarity} data-full={r.fits ? undefined : ''} aria-label={L(`${rowName(r)}${r.n > 1 ? ` ${r.n}개` : ''} 줍기`, `Pick up ${rowName(r)}${r.n > 1 ? ` ×${r.n}` : ''}`)} onClick={e => clickTake(r.id, e)} onContextMenu={e => { e.preventDefault(); if (!coarse) take(r.id); }} {...drag({ from: 'near', id: r.id })}>
                     <ItemIcon item={r.item} size={24} /><span>{rowName(r)}</span>{r.n > 1 && <b>{r.n}</b>}
                   </button>
                 </li>
               ))}
-              {!near.length && <li className="dz-rows-none">발밑에 아무것도 없다</li>}
+              {!near.length && <li className="dz-rows-none">{L('발밑에 아무것도 없다', 'Nothing at your feet')}</li>}
             </ul>
-            {near.length > 1 && <button type="button" className="dz-secondary dz-takeall" onClick={() => setNotice(actions.onTakeAll())}><HandArrowDownIcon size={16} weight="bold" aria-hidden="true" />모두 줍기</button>}
+            {near.length > 1 && <button type="button" className="dz-secondary dz-takeall" onClick={() => setNotice(actions.onTakeAll())}><HandArrowDownIcon size={16} weight="bold" aria-hidden="true" />{L('모두 줍기', 'Pick up all')}</button>}
           </div>
           <div className="dz-inv-col" {...drop('bag')}>
-            <h3 id={titleId}>가방 <small data-full={used >= bag.length || undefined}>{used} / {bag.length}칸</small></h3>
+            <h3 id={titleId}>{L('가방 ', 'Bag ')}<small data-full={used >= bag.length || undefined}>{used} / {bag.length}{L('칸', ' slots')}</small></h3>
             <i className="dz-inv-load" aria-hidden="true"><i style={{ transform: `scaleX(${used / bag.length})` }} data-full={used >= bag.length || undefined} /></i>
-            <ul className="dz-rows" aria-label="가방에 든 것">
+            <ul className="dz-rows" aria-label={L('가방에 든 것', 'Items in the bag')}>
               {rows.map(({ slot, stack: s }) => {
                 const si = itemInfo(s.item), q = quick.indexOf(s.item);
                 return (
                   <li key={slot}>
                     <button type="button" className="dz-row" data-rarity={si.rarity} data-usable={si.use && canUse(player, s.item).ok ? '' : undefined} aria-pressed={pick?.kind === 'bag' && pick.slot === slot} {...drag({ from: 'bag', slot })}
                       onClick={() => choose({ kind: 'bag', slot })} onDoubleClick={() => act(slot)} onContextMenu={e => { e.preventDefault(); if (!coarse) act(slot); }}>
-                      <ItemIcon item={s.item} size={24} /><span>{si.name}{q >= 0 && <em className="dz-qtag" aria-label={`퀵슬롯 ${q + 1}`}>{q + 1}</em>}</span>{s.n > 1 && <b>{s.n}</b>}
+                      <ItemIcon item={s.item} size={24} /><span>{si.name}{q >= 0 && <em className="dz-qtag" aria-label={L(`퀵슬롯 ${q + 1}`, `Quick slot ${q + 1}`)}>{q + 1}</em>}</span>{s.n > 1 && <b>{s.n}</b>}
                       <WearBar item={s.item} w={s} />
                     </button>
                   </li>
                 );
               })}
-              {!used && <li className="dz-rows-none">비어 있다</li>}
+              {!used && <li className="dz-rows-none">{L('비어 있다', 'Empty')}</li>}
             </ul>
           </div>
         </div>
@@ -220,13 +221,13 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
       <div className="dz-detail" aria-live="polite">
         {info && item && pick && (
           <>
-            <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {RARITY_LABEL[info.rarity]}{pick.kind === 'bag' && stack ? ` · ${stack.n}개 (한 칸에 ${info.stack}개)` : ' · 장착 중'}</small></p>
+            <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {RARITY_LABEL[info.rarity]}{pick.kind === 'bag' && stack ? L(` · ${stack.n}개 (한 칸에 ${info.stack}개)`, ` · ×${stack.n} (${info.stack} per slot)`) : L(' · 장착 중', ' · Equipped')}</small></p>
             <p className="dz-detail-desc">{info.desc}</p>
             {effectText(item) && <p className="dz-effect">{effectText(item)}</p>}
             {wearText(item, pick.kind === 'bag' ? stack ?? {} : equipment.wear) && <p className="dz-effect">{wearText(item, pick.kind === 'bag' ? stack ?? {} : equipment.wear)}</p>}
             {canQuick(item) && (
-              <div className="dz-quickpick" role="group" aria-label="퀵슬롯에 올리기">
-                <span>퀵슬롯</span>
+              <div className="dz-quickpick" role="group" aria-label={L('퀵슬롯에 올리기', 'Assign to quick slot')}>
+                <span>{L('퀵슬롯', 'Quick slot')}</span>
                 {Array.from({ length: QUICK_SLOTS }, (_, k) => (
                   <button key={k} type="button" aria-pressed={quick[k] === item} onClick={() => run(actions.onQuick(k, item))}>
                     {k + 1}{quick[k] && quick[k] !== item ? <small>{itemInfo(quick[k]!).name}</small> : null}
@@ -235,14 +236,14 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
               </div>
             )}
             <p className="dz-usable" id={statusId} data-ok={(check?.ok || pick.kind === 'equip' || info.equip || info.torch || info.throw || (info.part && !partBlock)) ? '' : undefined}>
-              {pick.kind === 'equip' ? '장착 중이다. 해제하면 가방으로 돌아간다.'
-                : info.use ? (check?.ok ? `지금 쓸 수 있다. ${treatMoveMul(item) < 1 ? '느리게 걸으면서' : '걸으면서'} 쓸 수 있고, 달리거나 맞으면 그만둔다.` : `쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`)
-                : info.throw ? (coarse ? '던지기 칸을 누르고 버튼을 끌어 던진다.' : 'G를 눌러 겨누고 클릭으로 던진다.')
-                : info.torch ? `${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`
-                : item === BATTERY_ITEM ? '손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.'
-                : info.equip ? `장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`
-                : info.part ? partBlock || `지금 든 ${gunOf(equipment)!.name}에 달 수 있다.`
-                : info.later ? `아직 쓸 데가 없다${info.keep ? ' · 버릴 수는 없다' : ' · 쉘터 창고에 모아 둘 수 있다'}.` : info.keep ? '쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.' : materialHint(item)}
+              {pick.kind === 'equip' ? L('장착 중이다. 해제하면 가방으로 돌아간다.', 'Equipped. Unequip to return it to the bag.')
+                : info.use ? (check?.ok ? L(`지금 쓸 수 있다. ${treatMoveMul(item) < 1 ? '느리게 걸으면서' : '걸으면서'} 쓸 수 있고, 달리거나 맞으면 그만둔다.`, `Usable now. Works while ${treatMoveMul(item) < 1 ? 'walking slowly' : 'walking'}; running or getting hit cancels it.`) : L(`쓸 수 없다 · ${check && !check.ok ? check.reason : ''}`, `Cannot use · ${check && !check.ok ? check.reason : ''}`))
+                : info.throw ? (coarse ? L('던지기 칸을 누르고 버튼을 끌어 던진다.', 'Tap the throw slot, then drag the button to throw.') : L('G를 눌러 겨누고 클릭으로 던진다.', 'Press G to aim, click to throw.'))
+                : info.torch ? L(`${torch.on ? '켜져 있다' : '꺼져 있다'} · 넣은 건전지 ${torchPercent(torch)}%. 다 닳으면 가방의 건전지를 저절로 넣는다.`, `${torch.on ? 'On' : 'Off'} · Battery ${torchPercent(torch)}%. When it runs out, a battery from the bag goes in automatically.`)
+                : item === BATTERY_ITEM ? L('손전등에 저절로 들어간다. 따로 쓰지 않아도 된다.', 'Goes into the flashlight automatically. No need to use it.')
+                : info.equip ? L(`장착할 수 있다${equipment[info.equip.slot] ? ` · 지금 장착한 ${topic(itemInfo(equipment[info.equip.slot]!).name)} 가방으로 돌아간다` : ''}.`, `Can be equipped${equipment[info.equip.slot] ? ` · The equipped ${itemInfo(equipment[info.equip.slot]!).name} returns to the bag` : ''}.`)
+                : info.part ? partBlock || L(`지금 든 ${gunOf(equipment)!.name}에 달 수 있다.`, `Fits the ${gunOf(equipment)!.name} in hand.`)
+                : info.later ? L(`아직 쓸 데가 없다${info.keep ? ' · 버릴 수는 없다' : ' · 쉘터 창고에 모아 둘 수 있다'}.`, `No use for it yet${info.keep ? ' · Cannot be dropped' : ' · Can be kept in shelter storage'}.`) : info.keep ? L('쓸 수 없다 · 버릴 수도 없다. 잘 챙겨 두자.', 'Cannot use · Cannot drop. Keep it safe.') : materialHint(item)}
             </p>
           </>
         )}
@@ -250,34 +251,34 @@ export function BagDialog({ ref, bag, near, equipment, player, quick, torch, coa
       </div>
       {info && pick && <div className="dz-item-actions">
         {/* 먹을 것·약·손전등에는 사용 버튼을 두고, 못 쓰면 끈다(왜 안 되는지는 위 문장이 말한다). */}
-        {pick.kind === 'bag' && info && (info.use || info.torch) && <button type="button" className="dz-primary" disabled={!check?.ok && !info.torch} aria-describedby={statusId} onClick={() => run(actions.onUse(pick.slot))}>{info.torch ? (torch.on ? '끄기' : '켜기') : '사용'}</button>}
+        {pick.kind === 'bag' && info && (info.use || info.torch) && <button type="button" className="dz-primary" disabled={!check?.ok && !info.torch} aria-describedby={statusId} onClick={() => run(actions.onUse(pick.slot))}>{info.torch ? (torch.on ? L('끄기', 'Turn off') : L('켜기', 'Turn on')) : L('사용', 'Use')}</button>}
         {pick.kind === 'bag' && info?.equip && <button type="button" className="dz-primary" onClick={() => {
           // 장착하면 그 장비 칸을 고른 채로 둔다(가방 칸은 비거나 벗은 것이 들어온다).
           const which = info.equip!.slot;
           run(actions.onEquip(pick.slot));
           choose({ kind: 'equip', which }, true);
-        }}>장착</button>}
+        }}>{L('장착', 'Equip')}</button>}
         {pick.kind === 'bag' && info?.part && <button type="button" className="dz-primary" disabled={!!partBlock} aria-describedby={statusId} onClick={() => {
           run(actions.onAttach(pick.slot));
           choose({ kind: 'equip', which: 'weapon' }, true);
-        }}>달기</button>}
-        {pick.kind === 'equip' && item && <button type="button" className="dz-primary" onClick={() => run(actions.onUnequip(pick.which))}>장착 해제</button>}
-        {pick.kind === 'bag' && stack && info && !info.keep && <button type="button" className="dz-secondary" onClick={() => run(actions.onDrop(pick.slot, 1))}>{stack.n > 1 ? '1개 버리기' : '버리기'}</button>}
-        {pick.kind === 'bag' && stack && info && !info.keep && stack.n > 1 && <button type="button" className="dz-secondary" onClick={() => run(actions.onDrop(pick.slot, stack.n))}>모두 버리기</button>}
+        }}>{L('달기', 'Attach')}</button>}
+        {pick.kind === 'equip' && item && <button type="button" className="dz-primary" onClick={() => run(actions.onUnequip(pick.which))}>{L('장착 해제', 'Unequip')}</button>}
+        {pick.kind === 'bag' && stack && info && !info.keep && <button type="button" className="dz-secondary" onClick={() => run(actions.onDrop(pick.slot, 1))}>{stack.n > 1 ? L('1개 버리기', 'Drop 1') : L('버리기', 'Drop')}</button>}
+        {pick.kind === 'bag' && stack && info && !info.keep && stack.n > 1 && <button type="button" className="dz-secondary" onClick={() => run(actions.onDrop(pick.slot, stack.n))}>{L('모두 버리기', 'Drop all')}</button>}
       </div>}
           </div>
         )}
       </section>
-      <section className="dz-inv dz-inv-gear" aria-label="장비" {...drop('gear')}>
-        <header><h3>장비</h3><button type="button" className="dz-icon" aria-label="가방 닫기" onClick={onClose}><XIcon size={18} weight="bold" aria-hidden="true" /></button></header>
+      <section className="dz-inv dz-inv-gear" aria-label={L('장비', 'Gear')} {...drop('gear')}>
+        <header><h3>{L('장비', 'Gear')}</h3><button type="button" className="dz-icon" aria-label={L('가방 닫기', 'Close bag')} onClick={onClose}><XIcon size={18} weight="bold" aria-hidden="true" /></button></header>
         {gear('weapon')}
-        {held && <div className="dz-parts" role="group" aria-label={`${held.name}의 부착물`}>{PART_SLOTS.map(partSlot)}</div>}
+        {held && <div className="dz-parts" role="group" aria-label={L(`${held.name}의 부착물`, `${held.name} attachments`)}>{PART_SLOTS.map(partSlot)}</div>}
         <div className="dz-gearrow">{gear('head')}{gear('armor')}{gear('pack')}</div>
         {/* 넓은 화면은 아래 가운데에 몸 상태가 그대로 보인다. */}
-        {coarse && <p className="dz-bag-vitals" aria-label="지금 몸 상태">
-          {vital('체력', player.health, 30)}{vital('허기', player.hunger, 25)}{vital('갈증', player.thirst, 25)}{vital('스태미나', player.stamina, 20)}
+        {coarse && <p className="dz-bag-vitals" aria-label={L('지금 몸 상태', 'Current condition')}>
+          {vital(L('체력', 'Health'), player.health, 30)}{vital(L('허기', 'Hunger'), player.hunger, 25)}{vital(L('갈증', 'Thirst'), player.thirst, 25)}{vital(L('스태미나', 'Stamina'), player.stamina, 20)}
         </p>}
-        {!coarse && <p className="dz-inv-keys">오른쪽 클릭: 장착·사용 · 끌어 놓기: 옮기기·버리기</p>}
+        {!coarse && <p className="dz-inv-keys">{L('오른쪽 클릭: 장착·사용 · 끌어 놓기: 옮기기·버리기', 'Right click: equip·use · Drag: move·drop')}</p>}
       </section>
     </GameDialog>
   );

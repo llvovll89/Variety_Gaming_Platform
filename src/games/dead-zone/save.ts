@@ -6,6 +6,7 @@ import { Horde } from './horde';
 import { fitsGun, fitted, GUNS, PART_SLOTS } from './guns';
 import { applyEquipment, bagSize, capOf, maxDurability, minCapOf, type Equipment } from './inventory';
 import { ITEMS, itemInfo, wearOf, type EquipSlot, type ItemId, type Wear } from './items';
+import { L } from './lang';
 import { Indoors } from './indoor';
 import { refillGround, scatterGround } from './ground';
 import { ALL_LOOTABLES, buildingAt, BUILDING_IDS, isBuildingId, type BuildingId, type DoorState } from './interiors';
@@ -59,13 +60,13 @@ export const SAVE_VERSION = 15;
 // zod는 앞 검사가 실패해도 뒤의 refine을 부를 수 있다. 그래서 refine 안에서는 값이 맞는 모양인지
 // 스스로 다시 확인한다(모르는 아이템 ID로 표를 읽다 예외가 나지 않게).
 const isItem = (id: unknown): id is ItemId => typeof id === 'string' && Object.hasOwn(ITEMS, id);
-const finite = z.number().refine(Number.isFinite, '숫자가 아니다');
+const finite = z.number().refine(Number.isFinite, '숫자가 아니다'); // ko-only
 /** 바깥 맵의 끝(10단계: ±150m 월드 + 테두리 숲 10m). */
 const EDGE = WORLD_HALF + 10;
-const coord = finite.refine(v => Math.abs(v) <= EDGE, '맵 밖');
+const coord = finite.refine(v => Math.abs(v) <= EDGE, '맵 밖'); // ko-only
 /** 바깥 맵 또는 어느 건물 실내(9단계)의 자리. 두 축을 함께 본다. */
 const inWorld = (p: { x: number; z: number }) => (Math.abs(p.x) <= EDGE && Math.abs(p.z) <= EDGE) || !!buildingAt(p.x, p.z);
-const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId);
+const itemId = z.string().refine(isItem, '알 수 없는 아이템').transform(id => id as ItemId); // ko-only
 /**
  * 무기 한 자루의 상태(8단계). 내구도는 그 무기의 새것 값까지, 탄창의 탄은 그 총의 탄창 크기까지.
  * 고쳐 쓴 무기(17단계)는 줄어든 최대 내구도(cap)까지다. 무기가 아닌 것에 적혀 있으면 잘못된 것이다.
@@ -85,11 +86,11 @@ function wearFits(item: unknown, w: Wear): boolean {
   return ITEMS[item].stack === 1;
 }
 /** 상자·땅의 묶음: 버린 것을 합치면 한 칸의 최대치를 넘을 수 있어 넉넉히 둔다. */
-const pile = z.object({ item: itemId, n: z.number().int().min(1).max(999), ...wearFields }).refine(s => wearFits(s.item, s), '무기 상태가 맞지 않는다');
+const pile = z.object({ item: itemId, n: z.number().int().min(1).max(999), ...wearFields }).refine(s => wearFits(s.item, s), '무기 상태가 맞지 않는다'); // ko-only
 /** 가방 한 칸: 그 아이템이 한 칸에 쌓이는 수까지만. */
-const slot = pile.refine(s => isItem(s.item) && s.n <= ITEMS[s.item].stack, '한 칸에 너무 많다').nullable();
+const slot = pile.refine(s => isItem(s.item) && s.n <= ITEMS[s.item].stack, '한 칸에 너무 많다').nullable(); // ko-only
 const status = z.enum(['closed', 'open', 'empty']);
-const equipOf = (which: EquipSlot) => itemId.refine(id => isItem(id) && itemInfo(id).equip?.slot === which, '그 칸에 낄 수 없다').nullable();
+const equipOf = (which: EquipSlot) => itemId.refine(id => isItem(id) && itemInfo(id).equip?.slot === which, '그 칸에 낄 수 없다').nullable(); // ko-only
 
 const zombieFields = {
   id: z.number().int().min(1).max(1e9),
@@ -107,7 +108,7 @@ const fitsHealth = (zz: { kind: string; health: number }) => Object.hasOwn(ZOMBI
 /**
  * 건물 하나(9단계). 좀비·좀비의 집 자리는 그 건물 실내여야 한다(다른 건물이나 바깥 좌표면 잘못된 것).
  */
-const buildingId = z.string().refine(isBuildingId, '알 수 없는 건물').transform(id => id as BuildingId);
+const buildingId = z.string().refine(isBuildingId, '알 수 없는 건물').transform(id => id as BuildingId); // ko-only
 const doorState = z.enum(['open', 'closed', 'locked', 'broken'] satisfies [DoorState, ...DoorState[]]);
 const indoorZombie = z.object({ ...zombieFields, x: finite, z: finite, home: z.object({ x: finite, z: finite, r: z.number().min(0).max(30) }) });
 const buildingState = z.object({
@@ -117,12 +118,12 @@ const buildingState = z.object({
   nextId: z.number().int().min(1).max(1e9),
   doors: z.array(z.object({ id: z.string().max(40), state: doorState, hp: z.number().min(0).max(10000) })).max(8),
   zombies: z.array(indoorZombie).max(INDOOR.maxZombies),
-}).refine(b => b.zombies.every(zz => buildingAt(zz.x, zz.z)?.id === b.id && buildingAt(zz.home.x, zz.home.z)?.id === b.id && fitsHealth(zz)), '건물 좀비가 그 건물 밖에 있다');
+}).refine(b => b.zombies.every(zz => buildingAt(zz.x, zz.z)?.id === b.id && buildingAt(zz.home.x, zz.home.z)?.id === b.id && fitsHealth(zz)), '건물 좀비가 그 건물 밖에 있다'); // ko-only
 const indoorSchema = z.object({
   inside: z.object({ id: buildingId, x: finite, z: finite, facing: finite }).nullable()
-    .refine(i => !i || buildingAt(i.x, i.z)?.id === i.id, '건물 안 자리가 맞지 않는다'),
+    .refine(i => !i || buildingAt(i.x, i.z)?.id === i.id, '건물 안 자리가 맞지 않는다'), // ko-only
   buildings: z.array(buildingState).max(BUILDING_IDS.length)
-    .refine(list => new Set(list.map(b => b.id)).size === list.length, '건물이 겹친다'),
+    .refine(list => new Set(list.map(b => b.id)).size === list.length, '건물이 겹친다'), // ko-only
 });
 
 /**
@@ -139,14 +140,14 @@ const structure = z.object({
   items: z.array(slot).max(40).nullable(),
   // 시설의 상태(18단계): 적은 시각과 그때의 양. 시설마다의 한도는 Shelter.importState가 자른다.
   fac: z.object({ at: z.number().min(0), n: z.number().min(0).max(1000), left: z.number().min(0).max(1000).optional(), on: z.boolean().optional() }).optional(),
-}).refine(s => Object.hasOwn(STRUCTURES, s.kind) && s.hp <= STRUCTURES[s.kind].maxHp, '내구도가 최대치를 넘는다')
-  .refine(s => Object.hasOwn(STRUCTURES, s.kind) && (STRUCTURES[s.kind].slots ? s.items?.length === STRUCTURES[s.kind].slots : s.items === null), '창고 칸이 맞지 않는다');
+}).refine(s => Object.hasOwn(STRUCTURES, s.kind) && s.hp <= STRUCTURES[s.kind].maxHp, '내구도가 최대치를 넘는다') // ko-only
+  .refine(s => Object.hasOwn(STRUCTURES, s.kind) && (STRUCTURES[s.kind].slots ? s.items?.length === STRUCTURES[s.kind].slots : s.items === null), '창고 칸이 맞지 않는다'); // ko-only
 
 /**
  * 차(11단계). 차 ID는 월드에 세워 둔 차(VEHICLE_SPAWNS)여야 하고 차종도 같아야 한다. 연료·내구도는 그 차종의 최대치까지,
  * 트렁크 칸 수는 차종과 같아야 한다. 주유기도 ID와 최대치를 본다. 타고 있는 차는 목록에 있어야 한다.
  */
-const vehicleId = z.string().refine(id => VEHICLE_IDS.includes(id), '알 수 없는 차');
+const vehicleId = z.string().refine(id => VEHICLE_IDS.includes(id), '알 수 없는 차'); // ko-only
 const savedVehicle = z.object({
   id: vehicleId,
   type: z.enum(VEHICLE_KINDS),
@@ -164,14 +165,14 @@ const savedVehicle = z.object({
 }).refine(v => {
   const spawn = VEHICLE_SPAWNS.find(sp => sp.id === v.id), spec = Object.hasOwn(VEHICLE_TYPES, v.type) ? specOf(v) : null;
   return !!spawn && !!spec && spawn.type === v.type && v.fuel <= spec.maxFuel && v.dur <= spec.maxDur && v.trunk.length <= spec.trunk;
-}, '차 상태가 차종과 맞지 않는다');
+}, '차 상태가 차종과 맞지 않는다'); // ko-only
 const vehiclesSchema = z.object({
-  list: z.array(savedVehicle).max(VEHICLE_IDS.length).refine(list => new Set(list.map(v => v.id)).size === list.length, '차가 겹친다'),
-  pumps: z.array(z.object({ id: z.string().refine(id => PUMP_IDS.includes(id), '알 수 없는 주유기'), fuel: z.number().min(0).max(1000) }))
+  list: z.array(savedVehicle).max(VEHICLE_IDS.length).refine(list => new Set(list.map(v => v.id)).size === list.length, '차가 겹친다'), // ko-only
+  pumps: z.array(z.object({ id: z.string().refine(id => PUMP_IDS.includes(id), '알 수 없는 주유기'), fuel: z.number().min(0).max(1000) })) // ko-only
     .max(PUMP_IDS.length)
-    .refine(list => new Set(list.map(p => p.id)).size === list.length && list.every(p => p.fuel <= (PUMP_SPAWNS.find(sp => sp.id === p.id)?.max ?? 0)), '주유기가 맞지 않는다'),
+    .refine(list => new Set(list.map(p => p.id)).size === list.length && list.every(p => p.fuel <= (PUMP_SPAWNS.find(sp => sp.id === p.id)?.max ?? 0)), '주유기가 맞지 않는다'), // ko-only
   driving: vehicleId.nullable(),
-}).refine(v => !v.driving || v.list.some(x => x.id === v.driving), '타고 있는 차가 목록에 없다');
+}).refine(v => !v.driving || v.list.some(x => x.id === v.driving), '타고 있는 차가 목록에 없다'); // ko-only
 
 /** 게임 시계(분). 1억 분이면 약 19만 일이라 넉넉하다. */
 const clockValue = z.number().min(0).max(1e8);
@@ -215,12 +216,12 @@ export const saveSchema = z.object({
   /** 가방 칸 수는 멘 배낭이 정한다(20단계, 아래 refine). */
   bag: z.array(slot).max(40),
   equipment: z.object({ weapon: equipOf('weapon'), head: equipOf('head').optional(), armor: equipOf('armor'), pack: equipOf('pack').optional(), wear: z.object(wearFields) })
-    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined && PART_SLOTS.every(k => e.wear[k] === undefined)), '든 무기의 상태가 맞지 않는다'),
+    .refine(e => (e.weapon ? wearFits(e.weapon, e.wear) : e.wear.dur === undefined && e.wear.mag === undefined && e.wear.cap === undefined && PART_SLOTS.every(k => e.wear[k] === undefined)), '든 무기의 상태가 맞지 않는다'), // ko-only
   /** 퀵슬롯 세 칸(8단계): 아이템 종류. 비었으면 null. */
   quick: z.array(itemId.nullable()).length(QUICK_SLOTS),
   world: z.object({
     containers: z.array(z.object({ id: z.string().max(64), status, items: z.array(pile).max(40).nullable(), unlocked: z.boolean(), week: z.number().int().min(0).max(1e6).optional(), refill: z.number().int().min(0).max(1e6).optional() })).max(400),
-    drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: finite, z: finite, own: z.boolean(), status, items: z.array(pile).max(40) }).refine(inWorld, '맵 밖')).max(INTERACT.maxDrops),
+    drops: z.array(z.object({ id: z.string().regex(/^drop-\d+$/), name: z.string().max(40), x: finite, z: finite, own: z.boolean(), status, items: z.array(pile).max(40) }).refine(inWorld, '맵 밖')).max(INTERACT.maxDrops), // ko-only
     dropCount: z.number().int().min(0).max(1e9),
     explored: z.string().regex(/^[0-9a-f]*$/).max(4096),
     /** 주운 바닥 아이템의 ID(27단계). 없던 세이브는 모두 놓인 채로 시작한다. */
@@ -229,8 +230,8 @@ export const saveSchema = z.object({
     stock: z.record(z.string().max(64), z.tuple([z.number().int().min(0).max(1e6), z.number().int().min(0).max(1e6)])).optional(),
     zones: z.array(z.string().max(40)).max(32),
     /** 들른 지역(10단계). */
-    regions: z.array(z.string().refine(isRegionId, '알 수 없는 지역').transform(id => id as RegionId)).max(REGIONS.length)
-      .refine(list => new Set(list).size === list.length, '지역이 겹친다'),
+    regions: z.array(z.string().refine(isRegionId, '알 수 없는 지역').transform(id => id as RegionId)).max(REGIONS.length) // ko-only
+      .refine(list => new Set(list).size === list.length, '지역이 겹친다'), // ko-only
     /**
      * 들른 구역(14단계). 버전을 올리지 않은 선택 필드다: 없으면 빈 목록, 모르는 구역(나중 버전의 것)과 겹친 것은 버린다.
      * 들른 구역이 없으면 적지 않아 세이브가 13단계와 같다.
@@ -262,15 +263,15 @@ export const saveSchema = z.object({
   vehicles: vehiclesSchema,
   /** 연료를 빼냈거나 비어 있던 버려진 차(19단계). 없으면 적지 않는다. 월드에 없는 것은 되살릴 때 버린다. */
   wrecks: z.array(z.string().max(40)).max(200).optional(),
-}).refine(s => s.horde.zombies.every(fitsHealth), '좀비 체력이 최대치를 넘는다')
-  .refine(s => s.equipment.pack && !isItem(s.equipment.pack) ? false : s.bag.length === bagSize(s.equipment.pack ?? null), '가방 칸 수가 배낭과 맞지 않는다')
-  .refine(s => !s.vehicles.driving || (!s.indoor.inside && !s.sleep), '차에 탄 채로 건물 안이거나 자고 있다')
+}).refine(s => s.horde.zombies.every(fitsHealth), '좀비 체력이 최대치를 넘는다') // ko-only
+  .refine(s => s.equipment.pack && !isItem(s.equipment.pack) ? false : s.bag.length === bagSize(s.equipment.pack ?? null), '가방 칸 수가 배낭과 맞지 않는다') // ko-only
+  .refine(s => !s.vehicles.driving || (!s.indoor.inside && !s.sleep), '차에 탄 채로 건물 안이거나 자고 있다') // ko-only
   .refine(s => {
     const ids = [...s.horde.zombies.map(zz => zz.id), ...s.indoor.buildings.flatMap(b => b.zombies.map(zz => zz.id))];
     return new Set(ids).size === ids.length;
-  }, '좀비 ID가 겹친다')
-  .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다')
-  .refine(s => new Set(s.shelter.structures.map(st => st.id)).size === s.shelter.structures.length, '구조물 ID가 겹친다');
+  }, '좀비 ID가 겹친다') // ko-only
+  .refine(s => new Set(s.world.drops.map(d => d.id)).size === s.world.drops.length, '땅의 것 ID가 겹친다') // ko-only
+  .refine(s => new Set(s.shelter.structures.map(st => st.id)).size === s.shelter.structures.length, '구조물 ID가 겹친다'); // ko-only
 
 export type SaveData = z.infer<typeof saveSchema>;
 
@@ -632,12 +633,12 @@ export function summarize(data: SaveData): SaveSummary {
 /** "12분 30초 버팀"처럼. */
 export function playedText(seconds: number) {
   const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
-  return m ? `${m}분 ${String(s).padStart(2, '0')}초` : `${s}초`;
+  return m ? L(`${m}분 ${String(s).padStart(2, '0')}초`, `${m}m ${String(s).padStart(2, '0')}s`) : L(`${s}초`, `${s}s`);
 }
 
 /** 저장 시각: 오늘이면 "14:32", 아니면 "12월 14일 14:32". */
 export function savedAtText(ms: number, now = Date.now()) {
   const d = new Date(ms), today = new Date(now);
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  return d.toDateString() === today.toDateString() ? hm : `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}`;
+  return d.toDateString() === today.toDateString() ? hm : L(`${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}`, `${d.toLocaleDateString('en', { month: 'short', day: 'numeric' })} ${hm}`);
 }

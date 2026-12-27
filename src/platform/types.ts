@@ -52,10 +52,10 @@ export interface GameDefinition {
   Component: ComponentType<GameProps>;
 }
 
-export type GameGenre = "전략" | "액션" | "캐주얼" | "키즈";
+export type GameGenre = "전략" | "액션" | "캐주얼" | "키즈"; // ko-only
 export type Audience = "kids" | "general";
 
 /** Kids games show stickers and gentle wording; the rest show achievements and numbers. */
 export function audienceOf(game: Pick<GameDefinition, "audience" | "genres">): Audience {
-  return game.audience ?? (game.genres.includes("키즈") ? "kids" : "general");
+  return game.audience ?? (game.genres.includes("키즈") ? "kids" : "general"); // ko-only
 }

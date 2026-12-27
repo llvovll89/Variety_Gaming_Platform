@@ -1,6 +1,7 @@
 import type { Lootable } from './loot';
 import { SOUTH } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip } from './world';
+import { L } from './lang';
 
 /**
  * 추락한 헬기(14단계 길가 이야기, 남쪽 국도 서편 숲). 순수 데이터다. 구역 안이 아니라 '바깥 숲' 이름 그대로다.
@@ -28,10 +29,10 @@ export const HELI_SOLIDS: Solid[] = [
 ];
 
 export const HELI_LOOTABLES: Lootable[] = [
-  { id: 's-heli-medbag', kind: 'duffel', name: '헬기 의무병 가방', x: -28.6, z: 106.2, w: 0.9, d: 0.6, face: SOUTH, table: 'heliMedic' },
+  { id: 's-heli-medbag', kind: 'duffel', name: L('헬기 의무병 가방', 'Helicopter medic bag'), x: -28.6, z: 106.2, w: 0.9, d: 0.6, face: SOUTH, table: 'heliMedic' },
 ];
 
-export const HELI_LABELS: { name: string; x: number; z: number }[] = [{ name: '추락한 헬기', x: -28, z: 98 }];
+export const HELI_LABELS: { name: string; x: number; z: number }[] = [{ name: L('추락한 헬기', 'Crashed helicopter'), x: -28, z: 98 }];
 
 /** 바닥 장식: 미끄러진 자국을 따라 부품·돌·가지, 기체 둘레의 재와 기름, 흩어진 종이·방수포. */
 export function heliDecals(rand: () => number, free: (x: number, z: number) => boolean): Decal[] {

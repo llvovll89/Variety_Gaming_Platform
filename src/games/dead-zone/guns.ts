@@ -1,5 +1,6 @@
 import type { Player } from './engine';
 import type { ItemId } from './items';
+import { L } from './lang';
 import type { NoiseKind } from './noise';
 import { swingMul } from './survival';
 
@@ -65,11 +66,11 @@ export type PartId = OpticId | 'suppressor' | 'extMag' | 'foregrip';
 
 /** 부착물마다의 자리와 이름. 아이템 표(items.ts)의 part가 이것을 가리킨다. */
 export const PARTS: Record<PartId, { slot: PartSlot; name: string }> = {
-  reflex: { slot: 'optic', name: '도트 사이트' }, scope4: { slot: 'optic', name: '4배율 스코프' },
-  suppressor: { slot: 'muzzle', name: '소음기' }, extMag: { slot: 'magazine', name: '대용량 탄창' }, foregrip: { slot: 'grip', name: '수직 손잡이' },
+  reflex: { slot: 'optic', name: L('도트 사이트', 'Red dot sight') }, scope4: { slot: 'optic', name: L('4배율 스코프', '4x scope') },
+  suppressor: { slot: 'muzzle', name: L('소음기', 'Suppressor') }, extMag: { slot: 'magazine', name: L('대용량 탄창', 'Extended mag') }, foregrip: { slot: 'grip', name: L('수직 손잡이', 'Foregrip') },
 };
 export const PART_SLOTS: readonly PartSlot[] = ['optic', 'muzzle', 'magazine', 'grip'];
-export const SLOT_NAME: Record<PartSlot, string> = { optic: '조준경', muzzle: '총구', magazine: '탄창', grip: '손잡이' };
+export const SLOT_NAME: Record<PartSlot, string> = { optic: L('조준경', 'Sight'), muzzle: L('총구', 'Muzzle'), magazine: L('탄창', 'Magazine'), grip: L('손잡이', 'Grip') };
 
 /** 부착물의 효과(30단계). 소음기는 사거리가 조금 줄고, 대용량 탄창은 갈아 끼우는 데 조금 더 걸린다. 손잡이는 퍼짐과 반동을 줄인다. */
 export const PART_EFFECT = { suppressor: { range: 0.92 }, extMag: { reload: 1.12 }, foregrip: { spread: 0.72, recoil: 0.6 } } as const;
@@ -110,9 +111,9 @@ export interface Optic {
 
 /** iron은 조준경 없이 가늠쇠로 겨눌 때. */
 export const OPTICS: Record<OpticId | 'iron', Optic> = {
-  iron: { name: '가늠쇠', ahead: 3, zoom: 1, spread: 0.7, range: 1 },
-  reflex: { name: '도트 사이트', ahead: 7, zoom: 0.96, spread: 0.45, range: 1.1 },
-  scope4: { name: '4배율 스코프', ahead: 14, zoom: 0.9, spread: 0.2, range: 1.25 },
+  iron: { name: L('가늠쇠', 'Iron sights'), ahead: 3, zoom: 1, spread: 0.7, range: 1 },
+  reflex: { name: L('도트 사이트', 'Red dot sight'), ahead: 7, zoom: 0.96, spread: 0.45, range: 1.1 },
+  scope4: { name: L('4배율 스코프', '4x scope'), ahead: 14, zoom: 0.9, spread: 0.2, range: 1.25 },
 };
 
 /** 조준하는 동안의 총 수치(조준하지 않으면 그대로). */
@@ -128,32 +129,32 @@ export type GunId = 'pistol' | 'shotgun' | 'rifle' | 'smg' | 'hunter' | 'marksma
 export const GUNS = {
   // 중거리·중간 피해·빠름. 감염자 3발, 러너 2발.
   pistol: {
-    id: 'pistol', name: '권총', ammo: 'ammo9', damage: 36, pellets: 1, spread: 0.035, range: 14, falloff: 0.2,
+    id: 'pistol', name: L('권총', 'Pistol'), ammo: 'ammo9', damage: 36, pellets: 1, spread: 0.035, range: 14, falloff: 0.2,
     fireDelay: 0.24, auto: false, mag: 12, reload: 1.4, pierce: 1, knockback: 1.6, stagger: 0.8, noise: 'pistol', durability: 360, recoil: 0.45, optics: ['reflex'], parts: ['suppressor', 'extMag'], bigMag: 18,
   },
   // 근거리·아주 강함·느림. 8알 × 18, 가까이서는 한 방. 멀면 흩어지고 약해진다.
   shotgun: {
-    id: 'shotgun', name: '산탄총', ammo: 'shells', damage: 18, pellets: 8, spread: 0.18, range: 8.5, falloff: 0.6,
+    id: 'shotgun', name: L('산탄총', 'Shotgun'), ammo: 'shells', damage: 18, pellets: 8, spread: 0.18, range: 8.5, falloff: 0.6,
     fireDelay: 0.9, auto: false, mag: 5, reload: 0.4, reloadEach: 0.42, pierce: 1, knockback: 1.1, stagger: 0.5, noise: 'shotgun', durability: 160, recoil: 1, optics: ['reflex'], parts: [],
   },
   // 원거리·중상 피해·이어 쏘기. 두 마리를 꿰뚫는다.
   rifle: {
-    id: 'rifle', name: '소총', ammo: 'ammo556', damage: 44, pellets: 1, spread: 0.025, range: 24, falloff: 0.15,
+    id: 'rifle', name: L('소총', 'Rifle'), ammo: 'ammo556', damage: 44, pellets: 1, spread: 0.025, range: 24, falloff: 0.15,
     fireDelay: 0.15, auto: true, mag: 24, reload: 2.1, pierce: 2, knockback: 1.8, stagger: 0.9, noise: 'rifle', durability: 600, recoil: 0.6, optics: ['reflex', 'scope4'], parts: ['suppressor', 'extMag', 'foregrip'], bigMag: 36,
   },
   // 21단계. 근거리·약함·아주 빠름. 권총탄을 빨리 먹는다.
   smg: {
-    id: 'smg', name: '기관단총', ammo: 'ammo9', damage: 24, pellets: 1, spread: 0.07, range: 13, falloff: 0.35,
+    id: 'smg', name: L('기관단총', 'SMG'), ammo: 'ammo9', damage: 24, pellets: 1, spread: 0.07, range: 13, falloff: 0.35,
     fireDelay: 0.085, auto: true, mag: 30, reload: 1.8, pierce: 1, knockback: 0.9, stagger: 0.45, noise: 'pistol', durability: 750, recoil: 0.35, optics: ['reflex'], parts: ['suppressor', 'extMag', 'foregrip'], bigMag: 45,
   },
   // 아주 멀리·한 발씩. 평소 감염자는 한 방, 세 마리를 꿰뚫는다. 겨누지 않으면 잘 빗나간다. 산탄총만큼 크게 들린다.
   hunter: {
-    id: 'hunter', name: '사냥총', ammo: 'ammo762', damage: 135, pellets: 1, spread: 0.05, range: 34, falloff: 0.1,
+    id: 'hunter', name: L('사냥총', 'Hunting rifle'), ammo: 'ammo762', damage: 135, pellets: 1, spread: 0.05, range: 34, falloff: 0.1,
     fireDelay: 1.15, auto: false, mag: 5, reload: 0.5, reloadEach: 0.45, pierce: 3, knockback: 3, stagger: 1.4, noise: 'shotgun', durability: 220, recoil: 1, optics: ['reflex', 'scope4'], parts: [],
   },
   // 멀리·반자동.
   marksman: {
-    id: 'marksman', name: '지정사수 소총', ammo: 'ammo762', damage: 80, pellets: 1, spread: 0.035, range: 30, falloff: 0.1,
+    id: 'marksman', name: L('지정사수 소총', 'Marksman rifle'), ammo: 'ammo762', damage: 80, pellets: 1, spread: 0.035, range: 30, falloff: 0.1,
     fireDelay: 0.38, auto: false, mag: 10, reload: 2.3, pierce: 2, knockback: 2.2, stagger: 1.1, noise: 'rifle', durability: 380, recoil: 0.75, optics: ['reflex', 'scope4'], parts: ['suppressor', 'extMag', 'foregrip'], bigMag: 15,
   },
 } as const satisfies Record<GunId, GunSpec>;
@@ -221,9 +222,9 @@ export function releaseTrigger(f: Firearm) {
 
 /** 재장전을 시작할 수 있는가: 탄창이 덜 찼고 가방에 탄이 있어야 한다. 못 하면 이유. */
 export function canReload(f: Firearm, g: GunSpec, mag: number, reserve: number): { ok: true } | { ok: false; reason: string } {
-  if (f.reload) return { ok: false, reason: '장전하는 중이다' };
-  if (mag >= g.mag) return { ok: false, reason: '탄창이 가득하다' };
-  if (reserve <= 0) return { ok: false, reason: `${g.name} 탄이 없다` };
+  if (f.reload) return { ok: false, reason: L('장전하는 중이다', 'Already reloading') };
+  if (mag >= g.mag) return { ok: false, reason: L('탄창이 가득하다', 'Magazine is full') };
+  if (reserve <= 0) return { ok: false, reason: L(`${g.name} 탄이 없다`, `No ammo for ${g.name}`) };
   return { ok: true };
 }
 

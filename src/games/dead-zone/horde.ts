@@ -48,85 +48,85 @@ export interface SpawnPoint {
  * 에는 없다. 모든 지점은 걸을 수 있는 땅이어야 한다(테스트가 확인한다).
  */
 export const SPAWN_POINTS: SpawnPoint[] = [
-  { id: 'store-lot-w', area: '편의점 주차장', x: 21, z: -27, r: 5, runner: 0.35, cap: 3 },
-  { id: 'store-lot-e', area: '편의점 주차장', x: 33, z: -25, r: 5, runner: 0.35, cap: 2 },
-  { id: 'store-back', area: '편의점 뒤', x: 22, z: -44, r: 5, runner: 0.3, cap: 2 },
-  { id: 'bus-w', area: '버스 정류장', x: -5.5, z: -24, r: 3.5, runner: 0.3, cap: 2 },
-  { id: 'bus-e', area: '버스 정류장', x: 3, z: -30, r: 4, runner: 0.3, cap: 2 },
-  { id: 'site-n', area: '공사장', x: 36, z: -4.5, r: 4, runner: 0.25, cap: 2 },
-  { id: 'site-s', area: '공사장', x: 29, z: 5.5, r: 3.5, runner: 0.25, cap: 2 },
-  { id: 'crash', area: '교차로', x: 4, z: 4.5, r: 4, runner: 0.2, cap: 2 },
-  { id: 'nw-yard', area: '북서 주택가', x: -28.5, z: -18, r: 3.5, runner: 0.15, cap: 2 },
-  { id: 'nw-lane', area: '북서 주택가', x: -14, z: -27, r: 5, runner: 0.15, cap: 2 },
-  { id: 'tower', area: '물탱크 탑 아래', x: -28, z: -37, r: 4, runner: 0.3, cap: 2 },
-  { id: 'se-yard', area: '남동 주택가', x: 26.5, z: 28, r: 4, runner: 0.15, cap: 2 },
-  { id: 'se-back', area: '남동 주택가', x: 42, z: 25, r: 4, runner: 0.15, cap: 1 },
-  { id: 'park', area: '남쪽 공원', x: 15, z: 41, r: 4, runner: 0.15, cap: 1 },
-  { id: 'west-road', area: '서쪽 큰길', x: -42, z: 2, r: 5, runner: 0.2, cap: 2 },
-  { id: 'north-road', area: '북쪽 큰길', x: -2, z: -43, r: 4, runner: 0.25, cap: 1 },
+  { id: 'store-lot-w', area: '편의점 주차장', x: 21, z: -27, r: 5, runner: 0.35, cap: 3 }, // ko-only
+  { id: 'store-lot-e', area: '편의점 주차장', x: 33, z: -25, r: 5, runner: 0.35, cap: 2 }, // ko-only
+  { id: 'store-back', area: '편의점 뒤', x: 22, z: -44, r: 5, runner: 0.3, cap: 2 }, // ko-only
+  { id: 'bus-w', area: '버스 정류장', x: -5.5, z: -24, r: 3.5, runner: 0.3, cap: 2 }, // ko-only
+  { id: 'bus-e', area: '버스 정류장', x: 3, z: -30, r: 4, runner: 0.3, cap: 2 }, // ko-only
+  { id: 'site-n', area: '공사장', x: 36, z: -4.5, r: 4, runner: 0.25, cap: 2 }, // ko-only
+  { id: 'site-s', area: '공사장', x: 29, z: 5.5, r: 3.5, runner: 0.25, cap: 2 }, // ko-only
+  { id: 'crash', area: '교차로', x: 4, z: 4.5, r: 4, runner: 0.2, cap: 2 }, // ko-only
+  { id: 'nw-yard', area: '북서 주택가', x: -28.5, z: -18, r: 3.5, runner: 0.15, cap: 2 }, // ko-only
+  { id: 'nw-lane', area: '북서 주택가', x: -14, z: -27, r: 5, runner: 0.15, cap: 2 }, // ko-only
+  { id: 'tower', area: '물탱크 탑 아래', x: -28, z: -37, r: 4, runner: 0.3, cap: 2 }, // ko-only
+  { id: 'se-yard', area: '남동 주택가', x: 26.5, z: 28, r: 4, runner: 0.15, cap: 2 }, // ko-only
+  { id: 'se-back', area: '남동 주택가', x: 42, z: 25, r: 4, runner: 0.15, cap: 1 }, // ko-only
+  { id: 'park', area: '남쪽 공원', x: 15, z: 41, r: 4, runner: 0.15, cap: 1 }, // ko-only
+  { id: 'west-road', area: '서쪽 큰길', x: -42, z: 2, r: 5, runner: 0.2, cap: 2 }, // ko-only
+  { id: 'north-road', area: '북쪽 큰길', x: -2, z: -43, r: 4, runner: 0.25, cap: 1 }, // ko-only
   // ── 10단계: 동네 밖. 지역마다 위험도에 맞춰 러너·방호복 비율과 수를 둔다(수만 늘리지 않고 종류로 어렵게).
   // 플레이어에게서 HORDE.spawnMaxDist 안의 지점에서만 나오므로, 멀리 있는 지역은 다가갈 때 채워진다.
-  { id: 'gas-lot', area: '주유소', region: 'gas', x: 73, z: -6, r: 5, runner: 0.15, cap: 2 },
-  { id: 'gas-yard', area: '주유소', region: 'gas', x: 96.5, z: -31, r: 3, runner: 0.2, cap: 1 },
-  { id: 'camp-clearing', area: '캠핑장', region: 'camp', x: -112, z: -101, r: 6, runner: 0.25, cap: 2 },
-  { id: 'camp-trail', area: '캠핑장', region: 'camp', x: -60, z: -66, r: 4, runner: 0.2, cap: 1 },
-  { id: 'camp-hideout', area: '캠핑장', region: 'camp', x: -138, z: -126, r: 2.5, runner: 0.3, cap: 1 },
-  { id: 'mart-lot', area: '대형 마트', region: 'market', x: -106, z: -10, r: 6, runner: 0.3, cap: 3 },
-  { id: 'mart-dock', area: '대형 마트', region: 'market', x: -99, z: -43, r: 4, runner: 0.3, cap: 2 },
-  { id: 'police-lot', area: '경찰서', region: 'police', x: 18, z: 102, r: 5, runner: 0.35, armored: 0.12, cap: 3 },
-  { id: 'police-impound', area: '경찰서', region: 'police', x: 41, z: 83.6, r: 3, runner: 0.3, cap: 2 },
-  { id: 'hosp-lot', area: '병원', region: 'hospital', x: -22, z: -89, r: 6, runner: 0.45, cap: 3 },
-  { id: 'hosp-tent', area: '병원', region: 'hospital', x: -48.5, z: -92.5, r: 3, runner: 0.4, cap: 2 },
-  { id: 'mil-yard', area: '군사시설', region: 'military', x: 116, z: 128, r: 7, runner: 0.35, armored: 0.3, cap: 3 },
-  { id: 'mil-gate', area: '군사시설', region: 'military', x: 86, z: 128, r: 4, runner: 0.3, armored: 0.2, cap: 2 },
-  { id: 'lab-lot', area: '연구시설', region: 'lab', x: 117, z: -94, r: 5, runner: 0.45, armored: 0.25, cap: 3 },
-  { id: 'lab-gate', area: '연구시설', region: 'lab', x: 96, z: -94, r: 4, runner: 0.4, armored: 0.15, cap: 2 },
+  { id: 'gas-lot', area: '주유소', region: 'gas', x: 73, z: -6, r: 5, runner: 0.15, cap: 2 }, // ko-only
+  { id: 'gas-yard', area: '주유소', region: 'gas', x: 96.5, z: -31, r: 3, runner: 0.2, cap: 1 }, // ko-only
+  { id: 'camp-clearing', area: '캠핑장', region: 'camp', x: -112, z: -101, r: 6, runner: 0.25, cap: 2 }, // ko-only
+  { id: 'camp-trail', area: '캠핑장', region: 'camp', x: -60, z: -66, r: 4, runner: 0.2, cap: 1 }, // ko-only
+  { id: 'camp-hideout', area: '캠핑장', region: 'camp', x: -138, z: -126, r: 2.5, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'mart-lot', area: '대형 마트', region: 'market', x: -106, z: -10, r: 6, runner: 0.3, cap: 3 }, // ko-only
+  { id: 'mart-dock', area: '대형 마트', region: 'market', x: -99, z: -43, r: 4, runner: 0.3, cap: 2 }, // ko-only
+  { id: 'police-lot', area: '경찰서', region: 'police', x: 18, z: 102, r: 5, runner: 0.35, armored: 0.12, cap: 3 }, // ko-only
+  { id: 'police-impound', area: '경찰서', region: 'police', x: 41, z: 83.6, r: 3, runner: 0.3, cap: 2 }, // ko-only
+  { id: 'hosp-lot', area: '병원', region: 'hospital', x: -22, z: -89, r: 6, runner: 0.45, cap: 3 }, // ko-only
+  { id: 'hosp-tent', area: '병원', region: 'hospital', x: -48.5, z: -92.5, r: 3, runner: 0.4, cap: 2 }, // ko-only
+  { id: 'mil-yard', area: '군사시설', region: 'military', x: 116, z: 128, r: 7, runner: 0.35, armored: 0.3, cap: 3 }, // ko-only
+  { id: 'mil-gate', area: '군사시설', region: 'military', x: 86, z: 128, r: 4, runner: 0.3, armored: 0.2, cap: 2 }, // ko-only
+  { id: 'lab-lot', area: '연구시설', region: 'lab', x: 117, z: -94, r: 5, runner: 0.45, armored: 0.25, cap: 3 }, // ko-only
+  { id: 'lab-gate', area: '연구시설', region: 'lab', x: 96, z: -94, r: 4, runner: 0.4, armored: 0.15, cap: 2 }, // ko-only
   // 지역 가장자리(10단계): 지역 건물 정문에서 30~45m. 지역 안에 서 있어도(출현 최소 거리 28m 밖) 채울 곳이 있게.
   // 위험한 지역일수록 지점이 많다. 모두 걸을 수 있고 쉘터까지 이어진다(시험).
-  { id: 'camp-edge-w', area: '캠핑장', region: 'camp', x: -140, z: -92, r: 3, runner: 0.3, cap: 1 },
-  { id: 'camp-edge-s', area: '캠핑장', region: 'camp', x: -92, z: -140, r: 3, runner: 0.3, cap: 1 },
-  { id: 'camp-edge-sw', area: '캠핑장', region: 'camp', x: -142, z: -145.5, r: 2.5, runner: 0.3, cap: 1 },
-  { id: 'mart-edge-w', area: '대형 마트', region: 'market', x: -136, z: -41, r: 3, runner: 0.25, cap: 1 },
-  { id: 'mart-edge-e', area: '대형 마트', region: 'market', x: -80, z: -40, r: 3, runner: 0.25, cap: 1 },
-  { id: 'mart-edge-road', area: '대형 마트', region: 'market', x: -80, z: -8, r: 3, runner: 0.25, cap: 1 },
-  { id: 'police-edge-e', area: '경찰서', region: 'police', x: 47, z: 70.5, r: 3, runner: 0.3, cap: 1 },
-  { id: 'police-edge-w', area: '경찰서', region: 'police', x: 7.5, z: 67.5, r: 3, runner: 0.3, cap: 1 },
-  { id: 'hosp-edge-w', area: '병원', region: 'hospital', x: -60, z: -124, r: 3, runner: 0.4, cap: 2 },
-  { id: 'hosp-edge-e', area: '병원', region: 'hospital', x: -10, z: -124, r: 3, runner: 0.4, cap: 2 },
-  { id: 'mil-edge-nw', area: '군사시설', region: 'military', x: 78, z: 88, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
-  { id: 'mil-edge-ne', area: '군사시설', region: 'military', x: 140, z: 88, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
-  { id: 'mil-edge-se', area: '군사시설', region: 'military', x: 142, z: 142, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
-  { id: 'mil-edge-sw', area: '군사시설', region: 'military', x: 74, z: 144, r: 3, runner: 0.35, armored: 0.15, cap: 2 },
-  { id: 'lab-edge-sw', area: '연구시설', region: 'lab', x: 76, z: -136, r: 3, runner: 0.45, armored: 0.12, cap: 3 },
-  { id: 'lab-edge-se', area: '연구시설', region: 'lab', x: 140, z: -136, r: 3, runner: 0.45, armored: 0.12, cap: 3 },
-  { id: 'lab-edge-ne', area: '연구시설', region: 'lab', x: 142, z: -78, r: 3, runner: 0.45, armored: 0.12, cap: 3 },
-  { id: 'farm', area: '농가', x: -95, z: 86, r: 5, runner: 0.1, cap: 1 },
-  { id: 'road-east', area: '동쪽 국도', x: 122, z: 2, r: 5, runner: 0.2, cap: 1 },
-  { id: 'road-west', area: '서쪽 국도', x: -124, z: -2, r: 5, runner: 0.2, cap: 1 },
-  { id: 'road-north', area: '북쪽 국도', x: 2, z: -122, r: 5, runner: 0.2, cap: 1 },
-  { id: 'road-south', area: '남쪽 국도', x: -2, z: 122, r: 5, runner: 0.2, cap: 1 },
-  { id: 'lab-road', area: '연구소 가는 길', x: 58, z: -90, r: 4, runner: 0.25, cap: 1 },
-  { id: 'mil-road', area: '군 진입로', x: 50, z: 128, r: 4, runner: 0.25, cap: 1 },
+  { id: 'camp-edge-w', area: '캠핑장', region: 'camp', x: -140, z: -92, r: 3, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'camp-edge-s', area: '캠핑장', region: 'camp', x: -92, z: -140, r: 3, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'camp-edge-sw', area: '캠핑장', region: 'camp', x: -142, z: -145.5, r: 2.5, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'mart-edge-w', area: '대형 마트', region: 'market', x: -136, z: -41, r: 3, runner: 0.25, cap: 1 }, // ko-only
+  { id: 'mart-edge-e', area: '대형 마트', region: 'market', x: -80, z: -40, r: 3, runner: 0.25, cap: 1 }, // ko-only
+  { id: 'mart-edge-road', area: '대형 마트', region: 'market', x: -80, z: -8, r: 3, runner: 0.25, cap: 1 }, // ko-only
+  { id: 'police-edge-e', area: '경찰서', region: 'police', x: 47, z: 70.5, r: 3, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'police-edge-w', area: '경찰서', region: 'police', x: 7.5, z: 67.5, r: 3, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'hosp-edge-w', area: '병원', region: 'hospital', x: -60, z: -124, r: 3, runner: 0.4, cap: 2 }, // ko-only
+  { id: 'hosp-edge-e', area: '병원', region: 'hospital', x: -10, z: -124, r: 3, runner: 0.4, cap: 2 }, // ko-only
+  { id: 'mil-edge-nw', area: '군사시설', region: 'military', x: 78, z: 88, r: 3, runner: 0.35, armored: 0.15, cap: 2 }, // ko-only
+  { id: 'mil-edge-ne', area: '군사시설', region: 'military', x: 140, z: 88, r: 3, runner: 0.35, armored: 0.15, cap: 2 }, // ko-only
+  { id: 'mil-edge-se', area: '군사시설', region: 'military', x: 142, z: 142, r: 3, runner: 0.35, armored: 0.15, cap: 2 }, // ko-only
+  { id: 'mil-edge-sw', area: '군사시설', region: 'military', x: 74, z: 144, r: 3, runner: 0.35, armored: 0.15, cap: 2 }, // ko-only
+  { id: 'lab-edge-sw', area: '연구시설', region: 'lab', x: 76, z: -136, r: 3, runner: 0.45, armored: 0.12, cap: 3 }, // ko-only
+  { id: 'lab-edge-se', area: '연구시설', region: 'lab', x: 140, z: -136, r: 3, runner: 0.45, armored: 0.12, cap: 3 }, // ko-only
+  { id: 'lab-edge-ne', area: '연구시설', region: 'lab', x: 142, z: -78, r: 3, runner: 0.45, armored: 0.12, cap: 3 }, // ko-only
+  { id: 'farm', area: '농가', x: -95, z: 86, r: 5, runner: 0.1, cap: 1 }, // ko-only
+  { id: 'road-east', area: '동쪽 국도', x: 122, z: 2, r: 5, runner: 0.2, cap: 1 }, // ko-only
+  { id: 'road-west', area: '서쪽 국도', x: -124, z: -2, r: 5, runner: 0.2, cap: 1 }, // ko-only
+  { id: 'road-north', area: '북쪽 국도', x: 2, z: -122, r: 5, runner: 0.2, cap: 1 }, // ko-only
+  { id: 'road-south', area: '남쪽 국도', x: -2, z: 122, r: 5, runner: 0.2, cap: 1 }, // ko-only
+  { id: 'lab-road', area: '연구소 가는 길', x: 58, z: -90, r: 4, runner: 0.25, cap: 1 }, // ko-only
+  { id: 'mil-road', area: '군 진입로', x: 50, z: 128, r: 4, runner: 0.25, cap: 1 }, // ko-only
   // ── 14단계 구역: 남서 농경지. 탁 트인 들판이라 러너가 많다. 그 구역에 들어섰을 때만 나온다.
-  { id: 'sw-field', area: '남서 농경지', district: 'farmland', x: -74.5, z: 62, r: 6, runner: 0.35, cap: 2 },
-  { id: 'sw-orchard', area: '남서 농경지', district: 'farmland', x: -70.5, z: 110.5, r: 5, runner: 0.35, cap: 2 },
-  { id: 'sw-windmill', area: '남서 농경지', district: 'farmland', x: -92, z: 122, r: 4, runner: 0.3, cap: 1 },
-  { id: 'sw-lane-w', area: '남서 농경지', district: 'farmland', x: -124, z: 124, r: 4, runner: 0.3, cap: 2 },
+  { id: 'sw-field', area: '남서 농경지', district: 'farmland', x: -74.5, z: 62, r: 6, runner: 0.35, cap: 2 }, // ko-only
+  { id: 'sw-orchard', area: '남서 농경지', district: 'farmland', x: -70.5, z: 110.5, r: 5, runner: 0.35, cap: 2 }, // ko-only
+  { id: 'sw-windmill', area: '남서 농경지', district: 'farmland', x: -92, z: 122, r: 4, runner: 0.3, cap: 1 }, // ko-only
+  { id: 'sw-lane-w', area: '남서 농경지', district: 'farmland', x: -124, z: 124, r: 4, runner: 0.3, cap: 2 }, // ko-only
   // 14단계 동부 산업 지대: 넓은 야적장·창고 앞에 상한이 높은 무리(설계 ③-4). 러너는 보통.
-  { id: 'e-yard', area: '동부 산업 지대', district: 'industrial', x: 121, z: 28.25, r: 5, runner: 0.2, cap: 3 },
-  { id: 'e-depot', area: '동부 산업 지대', district: 'industrial', x: 74, z: 40.5, r: 5, runner: 0.15, cap: 3 },
-  { id: 'e-silo', area: '동부 산업 지대', district: 'industrial', x: 82, z: 57, r: 4, runner: 0.15, cap: 2 },
-  { id: 'e-rail', area: '동부 산업 지대', district: 'industrial', x: 137, z: 59, r: 5, runner: 0.2, cap: 2 },
+  { id: 'e-yard', area: '동부 산업 지대', district: 'industrial', x: 121, z: 28.25, r: 5, runner: 0.2, cap: 3 }, // ko-only
+  { id: 'e-depot', area: '동부 산업 지대', district: 'industrial', x: 74, z: 40.5, r: 5, runner: 0.15, cap: 3 }, // ko-only
+  { id: 'e-silo', area: '동부 산업 지대', district: 'industrial', x: 82, z: 57, r: 4, runner: 0.15, cap: 2 }, // ko-only
+  { id: 'e-rail', area: '동부 산업 지대', district: 'industrial', x: 137, z: 59, r: 5, runner: 0.2, cap: 2 }, // ko-only
   // 14단계 서부 숲 외곽: 빽빽한 숲이라 러너는 적고, 무너진 구호소에 무리가 남았다.
-  { id: 'w-camp', area: '서부 숲 외곽', district: 'woodland', x: -81, z: 23, r: 5, runner: 0.15, cap: 3 },
-  { id: 'w-cemetery', area: '서부 숲 외곽', district: 'woodland', x: -111, z: 42, r: 4, runner: 0.1, cap: 2 },
-  { id: 'w-village', area: '서부 숲 외곽', district: 'woodland', x: -76, z: 36, r: 4, runner: 0.1, cap: 2 },
-  { id: 'w-forest', area: '서부 숲 외곽', district: 'woodland', x: -134, z: 30, r: 5, runner: 0.1, cap: 2 },
+  { id: 'w-camp', area: '서부 숲 외곽', district: 'woodland', x: -81, z: 23, r: 5, runner: 0.15, cap: 3 }, // ko-only
+  { id: 'w-cemetery', area: '서부 숲 외곽', district: 'woodland', x: -111, z: 42, r: 4, runner: 0.1, cap: 2 }, // ko-only
+  { id: 'w-village', area: '서부 숲 외곽', district: 'woodland', x: -76, z: 36, r: 4, runner: 0.1, cap: 2 }, // ko-only
+  { id: 'w-forest', area: '서부 숲 외곽', district: 'woodland', x: -134, z: 30, r: 5, runner: 0.1, cap: 2 }, // ko-only
   // 14단계 북부 주거 외곽: 주민과 피난민. 거의 감염자이고 수가 많다.
-  { id: 'n-yard', area: '북부 주거 외곽', district: 'suburb', x: 47, z: -116, r: 5, runner: 0.1, cap: 3 },
-  { id: 'n-alley', area: '북부 주거 외곽', district: 'suburb', x: 24, z: -130, r: 4, runner: 0.1, cap: 3 },
-  { id: 'n-homes', area: '북부 주거 외곽', district: 'suburb', x: 27, z: -68.5, r: 4, runner: 0.15, cap: 2 },
-  { id: 'n-tower', area: '북부 주거 외곽', district: 'suburb', x: 45, z: -75, r: 4, runner: 0.15, cap: 2 },
+  { id: 'n-yard', area: '북부 주거 외곽', district: 'suburb', x: 47, z: -116, r: 5, runner: 0.1, cap: 3 }, // ko-only
+  { id: 'n-alley', area: '북부 주거 외곽', district: 'suburb', x: 24, z: -130, r: 4, runner: 0.1, cap: 3 }, // ko-only
+  { id: 'n-homes', area: '북부 주거 외곽', district: 'suburb', x: 27, z: -68.5, r: 4, runner: 0.15, cap: 2 }, // ko-only
+  { id: 'n-tower', area: '북부 주거 외곽', district: 'suburb', x: 45, z: -75, r: 4, runner: 0.15, cap: 2 }, // ko-only
 ];
 
 /** 13단계까지의 지점(구역 지점 제외). 습격·물러가기가 쓴다. */

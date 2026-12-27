@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { seeded } from '../world';
+import { L } from '../lang';
 
 /**
  * 캔버스로 그리는 질감. 이미지 파일 없이 처음 한 번 만들어 쓴다.
@@ -499,7 +500,7 @@ export const pharmacySign = () => canvasTexture(512, 163, (g, s, rand) => {
   g.fillStyle = '#2f4f3b';
   g.font = `800 ${s * 0.36}px Pretendard, "Noto Sans KR", sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('동네 약국', s * 0.6, s / 2 + 8);
+  g.fillText(L('동네 약국', 'DRUGS'), s * 0.6, s / 2 + 8);
   for (let i = 0; i < 360; i++) { g.fillStyle = `rgba(217,216,207,${0.3 + rand() * 0.5})`; g.fillRect(rand() * s, rand() * s, 2 + rand() * 10, 2 + rand() * 4); }
   for (let i = 0; i < 6; i++) {
     const x = rand() * s, grad = g.createLinearGradient(0, s * 0.55, 0, s);

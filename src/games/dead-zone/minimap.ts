@@ -9,6 +9,7 @@ import { EXTRA_LABELS } from './regionWorld';
 import { DISTRICT_LABELS } from './districtWorld';
 import { placeLabels, type MapLabel } from './mapLabels';
 import type { World } from './world';
+import { L } from './lang';
 
 /**
  * 미니맵과 전체 지도(캔버스 2D). 화면과 같은 방향으로 돌려 그린다: 지도 위쪽 = 화면 위쪽(북서쪽).
@@ -85,18 +86,22 @@ const BOSS_COLOR = '#b8322a';
 /** 보급 상자의 표시 색(29단계). 낙하산 천과 연기의 주황. */
 export const SUPPLY_COLOR = '#e07f45';
 
+/** 그리는 함수 안에서는 L이 화살표 길이의 이름이라, 거기서 쓰는 문구는 여기서 만들어 둔다. */
+const SHELTER_LABEL = L('쉘터', 'Shelter');
+const SAFE_LABEL = L('안전', 'Safe');
+
 /** 지도에 쓰는 지명과 자리(구역 가운데, 겹치는 큰 구역은 빼고). */
 export const MAP_LABELS: { name: string; x: number; z: number }[] = [
-  { name: '쉘터', x: -27, z: 27 },
-  { name: '교차로', x: 0, z: 0 },
-  { name: '북서 주택가', x: -26, z: -20 },
-  { name: '물탱크 탑', x: -34, z: -38 },
-  { name: '편의점', x: 26, z: -30 },
-  { name: '남동 주택가', x: 26, z: 26 },
+  { name: SHELTER_LABEL, x: -27, z: 27 },
+  { name: L('교차로', 'Crossroads'), x: 0, z: 0 },
+  { name: L('북서 주택가', 'Northwest houses'), x: -26, z: -20 },
+  { name: L('물탱크 탑', 'Water tower'), x: -34, z: -38 },
+  { name: L('편의점', 'Convenience store'), x: 26, z: -30 },
+  { name: L('남동 주택가', 'Southeast houses'), x: 26, z: 26 },
   // 9단계: 들어갈 수 있는 건물(출입문 쪽에 이름을 쓴다).
-  { name: '약국', x: 33, z: 17 },
-  { name: '자재 창고', x: 44, z: -25 },
-  { name: '사무실', x: 12, z: -41 },
+  { name: L('약국', 'Pharmacy'), x: 33, z: 17 },
+  { name: L('자재 창고', 'Supply warehouse'), x: 44, z: -25 },
+  { name: L('사무실', 'Office'), x: 12, z: -41 },
 ];
 
 const BUILDINGS = new Set(['house', 'store', 'shed', 'tower', 'shop', 'warehouse', 'office', 'garage', 'lodge', 'market', 'police', 'hospital', 'barracks', 'lab', 'autoshop', 'booth', 'container', 'tank', 'generator',
@@ -256,7 +261,7 @@ export class MapPainter {
         ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(14,15,13,.85)'; ctx.strokeText(name, x, y);
         ctx.fillStyle = color; ctx.fillText(name, x, y);
       };
-      for (const b of extras.safe ?? []) { const q = toScreen(b.x, b.z); text('안전', q.x, q.y + 13 * dpr, SAFE_COLOR); }
+      for (const b of extras.safe ?? []) { const q = toScreen(b.x, b.z); text(SAFE_LABEL, q.x, q.y + 13 * dpr, SAFE_COLOR); }
       // 지역(10단계): 안개와 상관없이 이름과 위험도(작은 막대 다섯)를 쓴다. 가 본 지역은 밝게, 아직이면 흐리게.
       // 14단계 구역도 같은 모양이고, 글씨가 조금 작고 옅다(지역보다 넓은 땅의 이름).
       const named = [
@@ -266,7 +271,7 @@ export class MapPainter {
       // 큰 창에서는 글씨도 조금 키운다.
       const k1 = dpr * Math.max(1, Math.min(1.3, size / 520));
       // 41단계: 이름끼리 겹치거나 지도 끝에서 잘리지 않게 자리를 잡는다. 지역이 먼저다. 전체 보기에서는 작은 곳 이름은 쉘터만 쓴다.
-      const small = [...MAP_LABELS, ...EXTRA_LABELS, ...DISTRICT_LABELS].filter(lb => this.exp.isExplored(lb.x, lb.z) && (radius < 100 || lb.name === '쉘터'));
+      const small = [...MAP_LABELS, ...EXTRA_LABELS, ...DISTRICT_LABELS].filter(lb => this.exp.isExplored(lb.x, lb.z) && (radius < 100 || lb.name === SHELTER_LABEL));
       const measure = (name: string, font: string, at: { x: number; z: number }, down: number, must: boolean): MapLabel => {
         ctx.font = font;
         return { ...toScreen(at.x, at.z), w: ctx.measureText(name).width + 4 * dpr, up: 7 * k1, down: down * k1, must };

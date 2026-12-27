@@ -6,6 +6,7 @@ import type { DistrictId } from './districts';
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip, World } from './world';
+import { L } from './lang';
 
 export type { Track } from './districtEast';
 
@@ -75,20 +76,20 @@ const FARM_SOLIDS: Solid[] = [
 ];
 
 const FARM_LOOTABLES: Lootable[] = [
-  { id: 'sw-hay-cache', kind: 'duffel', name: '건초 사이에 숨긴 가방', x: -74.8, z: 77, w: 0.8, d: 0.5, face: SOUTH, table: 'farm' },
-  { id: 'sw-orchard-box', kind: 'deckbox', name: '과수원 수확 상자', x: -60.6, z: 110.5, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'farmField' },
-  { id: 'sw-windmill-tools', kind: 'toolbox', name: '풍차 밑 공구함', x: -84, z: 124, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
-  { id: 'sw-tower-pump', kind: 'toolbox', name: '급수탑 펌프 공구함', x: -118, z: 112.4, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
-  { id: 'sw-lane-bag', kind: 'duffel', name: '샛길 끝에 버린 가방', x: -128, z: 130.4, w: 0.8, d: 0.5, face: SOUTH, table: 'travel' },
+  { id: 'sw-hay-cache', kind: 'duffel', name: L('건초 사이에 숨긴 가방', 'Bag hidden in the hay'), x: -74.8, z: 77, w: 0.8, d: 0.5, face: SOUTH, table: 'farm' },
+  { id: 'sw-orchard-box', kind: 'deckbox', name: L('과수원 수확 상자', 'Orchard harvest crate'), x: -60.6, z: 110.5, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'farmField' },
+  { id: 'sw-windmill-tools', kind: 'toolbox', name: L('풍차 밑 공구함', 'Toolbox under the windmill'), x: -84, z: 124, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
+  { id: 'sw-tower-pump', kind: 'toolbox', name: L('급수탑 펌프 공구함', 'Water tower pump toolbox'), x: -118, z: 112.4, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
+  { id: 'sw-lane-bag', kind: 'duffel', name: L('샛길 끝에 버린 가방', 'Bag dumped at the end of the lane'), x: -128, z: 130.4, w: 0.8, d: 0.5, face: SOUTH, table: 'travel' },
   {
-    id: 'sw-windmill-note', kind: 'notice', name: '풍차에 붙은 쪽지', x: -81, z: 123.8, w: 0.7, d: 0.25, face: SOUTH, solid: true,
-    note: { title: '풍차에 붙은 쪽지', body: '물은 급수탑에서 받아 갔다. 펌프 공구함은 잠그지 않았다.\n해가 지면 들판에 서 있지 마라. 저것들은 멀리서도 본다.\n— 서쪽 길로 떠난 사람들' },
+    id: 'sw-windmill-note', kind: 'notice', name: L('풍차에 붙은 쪽지', 'Note on the windmill'), x: -81, z: 123.8, w: 0.7, d: 0.25, face: SOUTH, solid: true,
+    note: { title: L('풍차에 붙은 쪽지', 'Note on the windmill'), body: L('물은 급수탑에서 받아 갔다. 펌프 공구함은 잠그지 않았다.\n해가 지면 들판에 서 있지 마라. 저것들은 멀리서도 본다.\n— 서쪽 길로 떠난 사람들', 'We took water from the water tower. The pump toolbox is unlocked.\nDo not stand in the fields after sunset. Those things see from far away.\n— The people who left by the west road') },
   },
 ];
 
 const FARM_LABELS: { name: string; x: number; z: number }[] = [
-  { name: '풍차', x: -84, z: 115.5 },
-  { name: '과수원', x: -70, z: 100 },
+  { name: L('풍차', 'Windmill'), x: -84, z: 115.5 },
+  { name: L('과수원', 'Orchard'), x: -70, z: 100 },
 ];
 
 /** 바깥 숲(regionNature)이 흩어 둔 나무·바위를 치우는 자리(구역 물체·길 + 여유). */
@@ -125,11 +126,11 @@ export const DISTRICT_LABELS: { name: string; x: number; z: number }[] = [...FAR
 /** 랜드마크: 멀리서 길잡이가 되는 높은 것. 그 구역에 들어가 본 뒤부터 화면 밖이면 가장자리에 방향과 거리를 띄운다. */
 export interface Landmark { id: string; name: string; district: DistrictId; x: number; z: number }
 export const LANDMARKS: readonly Landmark[] = [
-  { id: 'windmill', name: '풍차', district: 'farmland', x: -84, z: 121 },
-  { id: 'crane', name: '타워 크레인', district: 'industrial', x: 138.5, z: 20 },
-  { id: 'silo', name: '사일로', district: 'industrial', x: 68.2, z: 56.5 },
-  { id: 'steeple', name: '교회 첨탑', district: 'woodland', x: -100.5, z: 24 },
-  { id: 'radiotower', name: '통신탑', district: 'suburb', x: 55.5, z: -73 },
+  { id: 'windmill', name: L('풍차', 'Windmill'), district: 'farmland', x: -84, z: 121 },
+  { id: 'crane', name: L('타워 크레인', 'Tower crane'), district: 'industrial', x: 138.5, z: 20 },
+  { id: 'silo', name: L('사일로', 'Silo'), district: 'industrial', x: 68.2, z: 56.5 },
+  { id: 'steeple', name: L('교회 첨탑', 'Church steeple'), district: 'woodland', x: -100.5, z: 24 },
+  { id: 'radiotower', name: L('통신탑', 'Radio tower'), district: 'suburb', x: 55.5, z: -73 },
 ];
 
 const inBox = (x: number, z: number, b: { x: number; z: number; w: number; d: number }, pad = 0) =>

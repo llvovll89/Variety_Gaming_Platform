@@ -1,23 +1,24 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
   reportsRuns: true,
-  "scoreUnit": "점",
+  "scoreUnit": L("점", " pts"),
   "achievements": [
-    { "id": "first", "title": "첫 승차", "description": "첫 여행 마치기", "tier": 1, "rule": { "kind": "runs", "atLeast": 1 } },
-    { "id": "station7", "title": "중간역", "description": "일곱 번째 역 도착", "tier": 1, "rule": { "kind": "progress", "key": "station", "atLeast": 7 } },
-    { "id": "win1", "title": "종착역", "description": "열차 여행 완주", "tier": 2, "rule": { "kind": "wins", "atLeast": 1 } },
-    { "id": "runs10", "title": "단골 승객", "description": "여행 열 번 마치기", "tier": 2, "rule": { "kind": "runs", "atLeast": 10 } },
+    { "id": "first", "title": L("첫 승차", "First boarding"), "description": L("첫 여행 마치기", "Finish your first trip"), "tier": 1, "rule": { "kind": "runs", "atLeast": 1 } },
+    { "id": "station7", "title": L("중간역", "Midway station"), "description": L("일곱 번째 역 도착", "Reach the seventh station"), "tier": 1, "rule": { "kind": "progress", "key": "station", "atLeast": 7 } },
+    { "id": "win1", "title": L("종착역", "Last stop"), "description": L("열차 여행 완주", "Complete the train journey"), "tier": 2, "rule": { "kind": "wins", "atLeast": 1 } },
+    { "id": "runs10", "title": L("단골 승객", "Regular passenger"), "description": L("여행 열 번 마치기", "Finish ten trips"), "tier": 2, "rule": { "kind": "runs", "atLeast": 10 } },
     // tierWon = 일반석에서 완주한 가장 높은 운행 등급 + 1 (2 = 심야 급행).
-    { "id": "express", "title": "심야 급행", "description": "심야 급행 등급으로 완주", "tier": 2, "rule": { "kind": "progress", "key": "tierWon", "atLeast": 2 } },
-    { "id": "win5", "title": "기관사", "description": "다섯 번 완주", "tier": 3, "rule": { "kind": "wins", "atLeast": 5 } },
-    { "id": "newmoon", "title": "그믐 운행", "description": "가장 높은 등급으로 완주", "tier": 3, "rule": { "kind": "progress", "key": "tierWon", "atLeast": 4 } },
-    { "id": "daily5", "title": "매일 승차", "description": "오늘의 도전 5번 완료", "tier": 3, "rule": { "kind": "daily", "atLeast": 5 } }
+    { "id": "express", "title": L("심야 급행", "Midnight Express"), "description": L("심야 급행 등급으로 완주", "Complete a journey on the Midnight Express tier"), "tier": 2, "rule": { "kind": "progress", "key": "tierWon", "atLeast": 2 } },
+    { "id": "win5", "title": L("기관사", "Train driver"), "description": L("다섯 번 완주", "Complete five journeys"), "tier": 3, "rule": { "kind": "wins", "atLeast": 5 } },
+    { "id": "newmoon", "title": L("그믐 운행", "Dark Moon run"), "description": L("가장 높은 등급으로 완주", "Complete a journey on the highest tier"), "tier": 3, "rule": { "kind": "progress", "key": "tierWon", "atLeast": 4 } },
+    { "id": "daily5", "title": L("매일 승차", "Daily ride"), "description": L("오늘의 도전 5번 완료", "Complete today's challenge 5 times"), "tier": 3, "rule": { "kind": "daily", "atLeast": 5 } }
   ],
   "daily": [
     // 오늘의 노선: 그날 seed로 만든 같은 노선도를 모두가 탄다.
-    { "id": "route", "label": "오늘의 노선에서 {n}번째 역까지 가기", "stat": "station", "range": [5, 11], "step": 1, "mode": "daily", "seeded": true }
+    { "id": "route", "label": L("오늘의 노선에서 {n}번째 역까지 가기", "Reach station {n} on today's route"), "stat": "station", "range": [5, 11], "step": 1, "mode": "daily", "seeded": true }
   ],
   legacy: {
     // v2: 옛 최고 점수는 모든 좌석이 섞인 값이라 일반석 칸('default|-') 대신 'legacy|-'에 넣는다.

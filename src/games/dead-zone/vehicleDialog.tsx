@@ -5,6 +5,7 @@ import type { CarMod, ModOption } from './carMods';
 import { SIPHON, VEHICLE } from './config';
 import type { Bag } from './explore';
 import { ITEMS, type ItemId } from './items';
+import { L } from './lang';
 import { TransferPanel } from './panels';
 import { BATTERY_ICON, type VehicleTab } from './vehicleUi';
 import { BATTERY_LABEL, batteryState, conditionOf, drainable, durPct, pourPlan, specOf, type Pump, type RepairKind, type RepairOption, type Vehicle } from './vehicles';
@@ -54,12 +55,12 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods
   const s = specOf(v), cond = conditionOf(v), bat = batteryState(v), BatIcon = BATTERY_ICON[bat];
   const [notice, setNotice] = useState('');
   const run = (msg: string | null) => { if (msg) setNotice(msg); };
-  const close = <button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button>;
+  const close = <button type="button" className="dz-secondary dz-close" onClick={onClose}>{L('닫기', 'Close')}</button>;
   const tabs: { id: VehicleTab; label: string; Icon: typeof PackageIcon }[] = [
-    { id: 'trunk', label: `트렁크 ${v.trunk.filter(Boolean).length}/${s.trunk}`, Icon: PackageIcon },
-    { id: 'status', label: '상태·수리', Icon: WrenchIcon },
-    { id: 'mods', label: `개조 ${v.mods.length}/${mods.length}`, Icon: CarProfileIcon },
-    { id: 'fuel', label: '주유', Icon: GasPumpIcon },
+    { id: 'trunk', label: L(`트렁크 ${v.trunk.filter(Boolean).length}/${s.trunk}`, `Trunk ${v.trunk.filter(Boolean).length}/${s.trunk}`), Icon: PackageIcon },
+    { id: 'status', label: L('상태·수리', 'Status·Repair'), Icon: WrenchIcon },
+    { id: 'mods', label: L(`개조 ${v.mods.length}/${mods.length}`, `Mods ${v.mods.length}/${mods.length}`), Icon: CarProfileIcon },
+    { id: 'fuel', label: L('주유', 'Refuel'), Icon: GasPumpIcon },
   ];
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-storage dz-car kit-wide">
@@ -68,35 +69,35 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods
         <span>{cond.label}</span>
       </header>
       <div className="dz-car-status">
-        <Gauge label="연료" value={v.fuel} max={s.maxFuel} text={`${v.fuel.toFixed(1)} / ${s.maxFuel}L`} tone={fuelTone(v)} />
-        <Gauge label="내구도" value={v.dur} max={s.maxDur} text={`${durPct(v)}%`} tone={durTone(v)} />
+        <Gauge label={L('연료', 'Fuel')} value={v.fuel} max={s.maxFuel} text={`${v.fuel.toFixed(1)} / ${s.maxFuel}L`} tone={fuelTone(v)} />
+        <Gauge label={L('내구도', 'Durability')} value={v.dur} max={s.maxDur} text={`${durPct(v)}%`} tone={durTone(v)} />
         <p className="dz-car-chips">
-          <span data-tone={bat === 'ok' ? 'ok' : bat === 'weak' ? 'warn' : 'danger'}><BatIcon size={15} weight="bold" aria-hidden="true" />배터리 {BATTERY_LABEL[bat]} {Math.round(v.battery)}%</span>
-          <span data-tone={v.parts ? 'danger' : 'ok'}><EngineIcon size={15} weight="bold" aria-hidden="true" />엔진 {v.parts ? `고장(부품 ${v.parts})` : '정상'}</span>
-          {garage && <span data-tone="ok">차고 안</span>}
-          {v.glass && <span data-tone="warn">창 깨짐</span>}
+          <span data-tone={bat === 'ok' ? 'ok' : bat === 'weak' ? 'warn' : 'danger'}><BatIcon size={15} weight="bold" aria-hidden="true" />{L('배터리 ', 'Battery ')}{BATTERY_LABEL[bat]} {Math.round(v.battery)}%</span>
+          <span data-tone={v.parts ? 'danger' : 'ok'}><EngineIcon size={15} weight="bold" aria-hidden="true" />{L('엔진 ', 'Engine ')}{v.parts ? L(`고장(부품 ${v.parts})`, `broken (parts ${v.parts})`) : L('정상', 'OK')}</span>
+          {garage && <span data-tone="ok">{L('차고 안', 'In garage')}</span>}
+          {v.glass && <span data-tone="warn">{L('창 깨짐', 'Window broken')}</span>}
         </p>
       </div>
-      <div className="dz-car-tabs" role="tablist" aria-label="차">
+      <div className="dz-car-tabs" role="tablist" aria-label={L('차', 'Car')}>
         {tabs.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => { onTab(t.id); setNotice(''); }}>
             <t.Icon size={16} weight="bold" aria-hidden="true" />{t.label}
           </button>
         ))}
       </div>
-      {tab === 'trunk' && <TransferPanel bag={bag} store={v.trunk} storeLabel="트렁크" keep={keep} onMove={onMove} onUnload={onUnload} onTidy={onTidy} extra={close} />}
+      {tab === 'trunk' && <TransferPanel bag={bag} store={v.trunk} storeLabel={L('트렁크', 'Trunk')} keep={keep} onMove={onMove} onUnload={onUnload} onTidy={onTidy} extra={close} />}
       {tab === 'status' && (
         <>
           <ul className="dz-car-repairs">
             {repairs.map(o => (
               <li key={o.kind} data-ok={o.ok || undefined}>
-                <p><b>{o.label}</b><small>{o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · {o.time}초{garage ? '' : ' · 렌치'}</small></p>
+                <p><b>{o.label}</b><small>{o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · {o.time}{L('초', 's')}{garage ? '' : L(' · 렌치', ' · Wrench')}</small></p>
                 <p className="dz-car-result">{o.ok ? o.result : o.reason}</p>
-                <button type="button" className={o.ok ? 'dz-primary' : 'dz-secondary'} disabled={!o.ok} onClick={() => run(onRepair(o.kind))}>고치기</button>
+                <button type="button" className={o.ok ? 'dz-primary' : 'dz-secondary'} disabled={!o.ok} onClick={() => run(onRepair(o.kind))}>{L('고치기', 'Repair')}</button>
               </li>
             ))}
           </ul>
-          <p className="dz-car-note">성능: {cond.label} · 최고 속력·가속 {Math.round(cond.perf * 100)}%{cond.perf === 0 ? ' · 움직이지 않는다' : ''}</p>
+          <p className="dz-car-note">{L('성능: ', 'Performance: ')}{cond.label}{L(' · 최고 속력·가속 ', ' · Top speed·accel ')}{Math.round(cond.perf * 100)}%{cond.perf === 0 ? L(' · 움직이지 않는다', ' · Will not move') : ''}</p>
           {notice && <p className="dz-notice" role="status">{notice}</p>}
           <div className="dz-item-actions">{close}</div>
         </>
@@ -106,13 +107,13 @@ export default function VehicleDialog({ v, place, bag, tab, onTab, repairs, mods
           <ul className="dz-car-repairs">
             {mods.map(o => (
               <li key={o.mod} data-ok={o.ok || o.done || undefined} data-done={o.done || undefined}>
-                <p><b>{o.name}</b><small>{o.done ? '달려 있다' : `${o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · ${o.time}초${garage ? '' : ' · 렌치'}`}</small></p>
+                <p><b>{o.name}</b><small>{o.done ? L('달려 있다', 'Fitted') : L(`${o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · ${o.time}초${garage ? '' : ' · 렌치'}`, `${o.cost.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')} · ${o.time}s${garage ? '' : ' · Wrench'}`)}</small></p>
                 <p className="dz-car-result">{o.result}{!o.ok && !o.done && <em>{o.reason}</em>}</p>
-                {!o.done && <button type="button" className={o.ok ? 'dz-primary' : 'dz-secondary'} disabled={!o.ok} onClick={() => run(onMod(o.mod))}>달기</button>}
+                {!o.done && <button type="button" className={o.ok ? 'dz-primary' : 'dz-secondary'} disabled={!o.ok} onClick={() => run(onMod(o.mod))}>{L('달기', 'Fit')}</button>}
               </li>
             ))}
           </ul>
-          <p className="dz-car-note">타이어·범퍼 철판·호스는 동부 정비소에서 나온다. 한 번 단 것은 떼지 못한다.</p>
+          <p className="dz-car-note">{L('타이어·범퍼 철판·호스는 동부 정비소에서 나온다. 한 번 단 것은 떼지 못한다.', 'Tires, bumper plates and hoses come from the repair shop in the east. Once fitted, a mod cannot be removed.')}</p>
           {notice && <p className="dz-notice" role="status">{notice}</p>}
           <div className="dz-item-actions">{close}</div>
         </>
@@ -141,42 +142,42 @@ function FuelPanel({ v, bag, pump, onDrain, onPour, onPump, onFill, notice, clos
     <>
       <div className="dz-car-fuel">
         <section>
-          <h3>연료통 <small>가방에 {cans}통 · 빈 통 {empty}</small></h3>
+          <h3>{L('연료통 ', 'Fuel cans ')}<small>{L('가방에 ', 'In bag: ')}{cans}{L('통 · 빈 통 ', ' · Empty: ')}{empty}</small></h3>
           {cans ? (
             <>
-              <div className="dz-qty" role="group" aria-label="부을 통 수">
-                <button type="button" aria-label="한 통 덜" disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button>
-                <output>{n}<small>/{cans}통</small></output>
-                <button type="button" aria-label="한 통 더" disabled={n >= cans} onClick={() => setCount(n + 1)}>+</button>
+              <div className="dz-qty" role="group" aria-label={L('부을 통 수', 'Cans to pour')}>
+                <button type="button" aria-label={L('한 통 덜', 'One can less')} disabled={n <= 1} onClick={() => setCount(n - 1)}>−</button>
+                <output>{n}<small>/{cans}{L('통', ' cans')}</small></output>
+                <button type="button" aria-label={L('한 통 더', 'One can more')} disabled={n >= cans} onClick={() => setCount(n + 1)}>+</button>
               </div>
-              <p className="dz-car-result">{room <= 0.05 ? '연료통이 가득 찼다' : `+${plan.liters.toFixed(1)}L · ${plan.cans}통 · ${(plan.cans * 10 * VEHICLE.pourPerL).toFixed(1)}초${plan.spilled > 0 ? ` · ${plan.spilled.toFixed(1)}L는 넘쳐 흘린다` : ''}`}</p>
-              <button type="button" className="dz-primary" disabled={room <= 0.05} onClick={() => onPour(n)}>붓기</button>
+              <p className="dz-car-result">{room <= 0.05 ? L('연료통이 가득 찼다', 'The tank is full') : L(`+${plan.liters.toFixed(1)}L · ${plan.cans}통 · ${(plan.cans * 10 * VEHICLE.pourPerL).toFixed(1)}초${plan.spilled > 0 ? ` · ${plan.spilled.toFixed(1)}L는 넘쳐 흘린다` : ''}`, `+${plan.liters.toFixed(1)}L · ${plan.cans} ${plan.cans === 1 ? 'can' : 'cans'} · ${(plan.cans * 10 * VEHICLE.pourPerL).toFixed(1)}s${plan.spilled > 0 ? ` · ${plan.spilled.toFixed(1)}L will spill over` : ''}`)}</p>
+              <button type="button" className="dz-primary" disabled={room <= 0.05} onClick={() => onPour(n)}>{L('붓기', 'Pour')}</button>
             </>
-          ) : <p className="dz-car-result">가방에 연료통이 없다 · 주유소 창고·국도 갓길에서 찾거나, 빈 통을 주유기에서 채운다</p>}
+          ) : <p className="dz-car-result">{L('가방에 연료통이 없다 · 주유소 창고·국도 갓길에서 찾거나, 빈 통을 주유기에서 채운다', 'No fuel cans in the bag · Find them in the gas station storeroom or on the highway shoulder, or fill empty cans at a pump')}</p>}
           {drain > 0 && (
             <p className="dz-car-actions">
-              <button type="button" className="dz-secondary" onClick={() => onDrain(drain)}>호스로 {drain}통 빼기 <small>{drain * SIPHON.time}초</small></button>
+              <button type="button" className="dz-secondary" onClick={() => onDrain(drain)}>{L('호스로 ', 'Siphon ')}{drain}{L('통 빼기 ', drain === 1 ? ' can ' : ' cans ')}<small>{drain * SIPHON.time}{L('초', 's')}</small></button>
             </p>
           )}
         </section>
         <section>
-          <h3>주유기 {pump && <small>남은 휘발유 {pump.fuel.toFixed(0)} / {pump.max}L</small>}</h3>
-          {!pump ? <p className="dz-car-result">주유기 옆이 아니다 · 주유소 주유기 곁에 차를 세우자</p>
-            : pump.fuel <= 0.05 ? <p className="dz-car-result">주유기가 말랐다</p> : (
+          <h3>{L('주유기 ', 'Pump ')}{pump && <small>{L('남은 휘발유 ', 'Gasoline left ')}{pump.fuel.toFixed(0)} / {pump.max}L</small>}</h3>
+          {!pump ? <p className="dz-car-result">{L('주유기 옆이 아니다 · 주유소 주유기 곁에 차를 세우자', 'Not beside a pump · Park the car next to a gas station pump')}</p>
+            : pump.fuel <= 0.05 ? <p className="dz-car-result">{L('주유기가 말랐다', 'The pump is dry')}</p> : (
               <>
                 <p className="dz-car-actions">
                   {liters.map(l => <button key={l} type="button" className="dz-secondary" onClick={() => onPump(l)}>{l}L</button>)}
-                  {most > 0.05 && <button type="button" className="dz-primary" onClick={() => onPump(most)}>가득 {most.toFixed(1)}L</button>}
+                  {most > 0.05 && <button type="button" className="dz-primary" onClick={() => onPump(most)}>{L('가득 ', 'Full ')}{most.toFixed(1)}L</button>}
                 </p>
-                {room <= 0.05 && <p className="dz-car-result">차 연료통이 가득 찼다</p>}
+                {room <= 0.05 && <p className="dz-car-result">{L('차 연료통이 가득 찼다', 'The car tank is full')}</p>}
                 <p className="dz-car-actions">
-                  <button type="button" className="dz-secondary" disabled={!fillable} onClick={() => onFill(fillable)}>빈 연료통 {fillable}통 채우기</button>
+                  <button type="button" className="dz-secondary" disabled={!fillable} onClick={() => onFill(fillable)}>{L('빈 연료통 ', 'Fill ')}{fillable}{L('통 채우기', fillable === 1 ? ' empty can' : ' empty cans')}</button>
                 </p>
               </>
             )}
         </section>
       </div>
-      <p className="dz-car-note">붓는 동안 움직이거나 맞으면 그만둔다. 연료는 다 부은 통만큼 들어간다.</p>
+      <p className="dz-car-note">{L('붓는 동안 움직이거나 맞으면 그만둔다. 연료는 다 부은 통만큼 들어간다.', 'Moving or getting hit while pouring cancels it. Only fully poured cans count.')}</p>
       {notice && <p className="dz-notice" role="status">{notice}</p>}
       <div className="dz-item-actions">{close}</div>
     </>

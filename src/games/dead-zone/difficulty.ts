@@ -1,3 +1,4 @@
+import { L } from './lang';
 import type { ZombieKind } from './zombies';
 
 /**
@@ -19,9 +20,9 @@ export interface LevelRules {
 }
 
 export const LEVELS: Record<Level, LevelRules> = {
-  easy: { label: '쉬움', note: '덜 아프고 천천히 배고프다. 습격 무리가 적고 우두머리가 빨리 쓰러진다', hurt: 0.6, needs: 0.7, crowd: 0.7, boss: 1.4 },
-  normal: { label: '보통', note: '피해와 허기, 무리의 수가 기본값이다', hurt: 1, needs: 1, crowd: 1, boss: 1 },
-  hard: { label: '어려움', note: '더 아프고 빨리 배고프다. 습격 무리가 많고 우두머리가 오래 버틴다', hurt: 1.4, needs: 1.25, crowd: 1.35, boss: 0.8 },
+  easy: { label: L('쉬움', 'Easy'), note: L('덜 아프고 천천히 배고프다. 습격 무리가 적고 우두머리가 빨리 쓰러진다', 'Hits hurt less and hunger comes slowly. Raid hordes are smaller and bosses fall faster'), hurt: 0.6, needs: 0.7, crowd: 0.7, boss: 1.4 },
+  normal: { label: L('보통', 'Normal'), note: L('피해와 허기, 무리의 수가 기본값이다', 'Damage, hunger and horde size are at their defaults'), hurt: 1, needs: 1, crowd: 1, boss: 1 },
+  hard: { label: L('어려움', 'Hard'), note: L('더 아프고 빨리 배고프다. 습격 무리가 많고 우두머리가 오래 버틴다', 'Hits hurt more and hunger comes fast. Raid hordes are bigger and bosses last longer'), hurt: 1.4, needs: 1.25, crowd: 1.35, boss: 0.8 },
 };
 export const LEVEL_ORDER: readonly Level[] = ['easy', 'normal', 'hard'];
 

@@ -4,9 +4,11 @@
  * 방위는 북쪽(-z)이 0°, 동쪽(+x)이 90°다. 카메라는 돌지 않으므로 띠의 가운데는 플레이어가 바라보는(겨누는) 쪽이다.
  */
 
+import { L } from './lang';
+
 /** 띠에 한 번에 보이는 넓이(도). */
 export const COMPASS_SPAN = 150;
-const NAMES = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+const NAMES = [L('북', 'N'), L('북동', 'NE'), L('동', 'E'), L('남동', 'SE'), L('남', 'S'), L('남서', 'SW'), L('서', 'W'), L('북서', 'NW')];
 
 /** 방위의 이름(북·북동…). */
 export const dirName = (bearing: number) => NAMES[Math.round((((bearing % 360) + 360) % 360) / 45) % 8];

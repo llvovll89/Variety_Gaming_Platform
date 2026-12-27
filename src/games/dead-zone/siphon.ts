@@ -1,5 +1,6 @@
 import { SIPHON } from './config';
 import { countItem, type Bag } from './explore';
+import { L } from './lang';
 import { hashId } from './loot';
 import { seeded, type Solid } from './world';
 
@@ -12,7 +13,7 @@ import { seeded, type Solid } from './world';
 
 export interface Wreck { id: string; name: string; x: number; z: number; w: number; d: number; fuel: boolean }
 
-const NAMES: Partial<Record<Solid['kind'], string>> = { car: '버려진 차', van: '버려진 승합차' };
+const NAMES: Partial<Record<Solid['kind'], string>> = { car: L('버려진 차', 'Abandoned car'), van: L('버려진 승합차', 'Abandoned van') };
 
 export class Wrecks {
   readonly list: readonly Wreck[];
@@ -55,6 +56,6 @@ export function fillOne(bag: Bag): boolean {
 
 /** 지금 뺄 수 없는 까닭. 호스는 닳지 않는다. 뺄 수 있으면 null. */
 export function siphonBlock(bag: Bag): string | null {
-  if (!countItem(bag, 'hose')) return '호스가 있어야 연료를 뺀다 · 동부 정비소를 찾아보자';
-  return countItem(bag, 'emptyCan') ? null : '담을 빈 연료통이 있어야 한다';
+  if (!countItem(bag, 'hose')) return L('호스가 있어야 연료를 뺀다 · 동부 정비소를 찾아보자', 'Need a hose to siphon fuel · try the auto shop in the east');
+  return countItem(bag, 'emptyCan') ? null : L('담을 빈 연료통이 있어야 한다', 'Need an empty fuel can to fill');
 }

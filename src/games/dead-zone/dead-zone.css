@@ -136,6 +136,11 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
   color: var(--dz-muted); font-size: var(--dz-fs-sm); text-decoration: underline; text-underline-offset: 3px;
 }
 .dz-link:hover { color: var(--dz-ink); }
+/* 언어 고르기(lang.ts): 처음 화면 맨 아래의 작은 단추 둘. */
+.dz-lang { display: flex; gap: 6px; margin-top: 12px; }
+.dz-lang button { min-height: 36px; padding: 0 12px; border: 1px solid var(--dz-line); border-radius: 2px; background: transparent; color: var(--dz-muted); font: inherit; font-size: var(--dz-fs-sm); font-weight: 700; cursor: pointer; }
+.dz-lang button[aria-pressed='true'] { border-color: var(--dz-accent); color: var(--dz-ink); }
+.dz-app[data-hud='touch'] .dz-lang button { min-height: 44px; }
 .dz-menu-note { margin: 12px 0 0; color: #f0d39a; font-size: var(--dz-fs-sm); }
 .dz-primary:disabled { opacity: .55; cursor: progress; }
 /* 월드 그림을 짓는 동안: 3D 화면은 다 지은 뒤 서서히 드러나고, 버튼 아래 가는 막대가 찬다. */

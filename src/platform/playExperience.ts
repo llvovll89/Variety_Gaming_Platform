@@ -1,10 +1,11 @@
 import type { GameDefinition } from './types';
+import { L } from '../shared/lang';
 
 export type TimeChoice = 'short' | 'medium' | 'long';
 export const TIME_CHOICES: { id: TimeChoice; label: string; description: string }[] = [
-  { id: 'short', label: '1분 한 판', description: '짧고 가볍게' },
-  { id: 'medium', label: '5분 쉬어가기', description: '퍼즐과 짧은 도전' },
-  { id: 'long', label: '느긋하게 몰입', description: '전략과 성장' },
+  { id: 'short', label: L('1분 한 판', '1-minute round'), description: L('짧고 가볍게', 'Short and light') },
+  { id: 'medium', label: L('5분 쉬어가기', '5-minute break'), description: L('퍼즐과 짧은 도전', 'Puzzles and short challenges') },
+  { id: 'long', label: L('느긋하게 몰입', 'Settle in'), description: L('전략과 성장', 'Strategy and growth') },
 ];
 
 export function gamesForTime(games: readonly GameDefinition[], choice: TimeChoice) {
@@ -21,10 +22,10 @@ export function recommendNext(games: readonly GameDefinition[], currentId: strin
   return candidates.sort((a, b) => kind === 'similar' ? affinity(b) - affinity(a) : affinity(a) - affinity(b))[0];
 }
 
-export function scoreMessage(score: number, previousBest: number, unit = '점') {
+export function scoreMessage(score: number, previousBest: number, unit = L('점', ' pts')) {
   if (!Number.isFinite(score) || !Number.isFinite(previousBest) || score < 0 || previousBest < 0) return '';
-  if (previousBest === 0) return score > 0 ? '첫 기록을 남겼어요! 다음 한 판도 도전해 보세요.' : '첫 기록에 도전해 보세요!';
-  if (score > previousBest) return '새 최고 기록! 이전보다 ' + (score - previousBest).toLocaleString('ko-KR') + unit + ' 더 해냈어요.';
-  if (score === previousBest) return '최고 기록과 같아요! 다음 한 판에서 넘어 볼까요?';
-  return '내 최고 기록까지 ' + (previousBest - score).toLocaleString('ko-KR') + unit + ' 남았어요!';
+  if (previousBest === 0) return score > 0 ? L('첫 기록을 남겼어요! 다음 한 판도 도전해 보세요.', 'First record set! Try another round.') : L('첫 기록에 도전해 보세요!', 'Go for your first record!');
+  if (score > previousBest) return L('새 최고 기록! 이전보다 ' + (score - previousBest).toLocaleString('ko-KR') + unit + ' 더 해냈어요.', 'New best! ' + (score - previousBest).toLocaleString('ko-KR') + unit + ' more than before.');
+  if (score === previousBest) return L('최고 기록과 같아요! 다음 한 판에서 넘어 볼까요?', 'Tied your best! Beat it next round?');
+  return L('내 최고 기록까지 ' + (previousBest - score).toLocaleString('ko-KR') + unit + ' 남았어요!', (previousBest - score).toLocaleString('ko-KR') + unit + ' short of your best!');
 }

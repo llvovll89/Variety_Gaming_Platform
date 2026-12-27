@@ -3,6 +3,7 @@ import { VEHICLE } from './config';
 import { pushOut, SolidGrid, type Body, type Hull } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
 import type { ItemId, Stack } from './items';
+import { L } from './lang';
 import { hashId, rollTable, type TableId } from './loot';
 import { missingItems, takeItems } from './shelter';
 import { seeded, type Solid } from './world';
@@ -59,7 +60,7 @@ export interface VehicleSpec {
  */
 export const VEHICLE_TYPES: Record<VehicleType, VehicleSpec> = {
   sedan: {
-    name: '세단', length: 4.4, width: 1.84, height: 1.42, wheelbase: 2.7, circles: [-1.3, -0.65, 0, 0.65, 1.3], radius: 0.92,
+    name: L('세단', 'Sedan'), length: 4.4, width: 1.84, height: 1.42, wheelbase: 2.7, circles: [-1.3, -0.65, 0, 0.65, 1.3], radius: 0.92,
     maxFuel: 45, trunk: 12, maxDur: 100, accel: 6.2, top: 15, reverseTop: 5, brake: 13, steerLow: 0.6, steerHigh: 0.16,
     fuelPerM: 0.025, idlePerS: 0.008, armor: 1, ram: 1, mass: 1, claw: 1,
   },
@@ -69,7 +70,7 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleSpec> = {
     fuelPerM: 0.032, idlePerS: 0.01, armor: 0.8, ram: 1.2, mass: 1.35, claw: 1,
   },
   pickup: {
-    name: '픽업트럭', length: 5.4, width: 2, height: 1.82, wheelbase: 3.2, circles: [-1.7, -1.02, -0.34, 0.34, 1.02, 1.7], radius: 1,
+    name: L('픽업트럭', 'Pickup truck'), length: 5.4, width: 2, height: 1.82, wheelbase: 3.2, circles: [-1.7, -1.02, -0.34, 0.34, 1.02, 1.7], radius: 1,
     maxFuel: 70, trunk: 24, maxDur: 130, accel: 5, top: 12.5, reverseTop: 4.3, brake: 10.5, steerLow: 0.52, steerHigh: 0.14,
     fuelPerM: 0.036, idlePerS: 0.011, armor: 0.85, ram: 1.3, mass: 1.5, claw: 1,
   },
@@ -148,17 +149,17 @@ const N = 0, E = Math.PI / 2, W = -Math.PI / 2;
  * 배터리가 나갔거나, 엔진이 고장 났거나, 잠겼거나, 크게 부서졌다. 주택가 세단은 첫 차다(가까이 있지만 부품과 기름이 모자라다).
  */
 export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
-  { id: 'town-sedan', type: 'sedan', place: '쉘터 앞 길가', x: -16, z: 6.2, heading: W, fuel: 3, dur: 58, battery: 72, parts: 2, paint: 1, table: 'car' },
-  { id: 'store-sedan', type: 'sedan', place: '편의점 주차장', x: 24, z: -16.4, heading: E, fuel: 0, dur: 74, battery: 8, paint: 0, table: 'store' },
-  { id: 'road-sedan', type: 'sedan', place: '서쪽 국도 갓길', x: -96, z: 6.8, heading: W, fuel: 7, dur: 61, battery: 42, paint: 3, table: 'roadside' },
-  { id: 'hospital-sedan', type: 'sedan', place: '병원 주차장', x: -10, z: -92, heading: N, fuel: 14, dur: 24, battery: 30, glass: true, paint: 2, table: 'hospitalSupply' },
-  { id: 'gas-suv', type: 'suv', place: '주유소 앞마당', x: 70, z: -15.5, heading: E, fuel: 0, dur: 46, battery: 55, paint: 9, table: 'roadside' },
-  { id: 'police-suv', type: 'suv', place: '경찰서 주차장', x: 27, z: 99.6, heading: W, fuel: 34, dur: 124, battery: 80, lock: 'patrolKey', paint: 5, table: 'police', guaranteed: [{ item: 'shells', n: 4 }] },
-  { id: 'lab-suv', type: 'suv', place: '연구시설 앞마당', x: 114, z: -90, heading: W, fuel: 22, dur: 12, battery: 60, glass: true, paint: 4, table: 'labOffice' },
-  { id: 'mart-suv', type: 'suv', place: '대형 마트 주차장', x: -110, z: -8, heading: E, fuel: 0, dur: 79, battery: 48, paint: 8, table: 'marketStock' },
-  { id: 'military-pickup', type: 'pickup', place: '군사시설 연병장', x: 112, z: 133, heading: E, fuel: 52, dur: 120, battery: 12, lock: 'truckKey', paint: 7, table: 'militarySupply' },
-  { id: 'camp-pickup', type: 'pickup', place: '캠핑장 공터', x: -97, z: -96, heading: N, fuel: 9, dur: 66, battery: 64, paint: 3, table: 'campsite' },
-  { id: 'farm-pickup', type: 'pickup', place: '농가 마당', x: -102, z: 80, heading: E, fuel: 4, dur: 52, battery: 70, parts: 1, paint: 9, table: 'farm' },
+  { id: 'town-sedan', type: 'sedan', place: L('쉘터 앞 길가', 'Roadside by the shelter'), x: -16, z: 6.2, heading: W, fuel: 3, dur: 58, battery: 72, parts: 2, paint: 1, table: 'car' },
+  { id: 'store-sedan', type: 'sedan', place: L('편의점 주차장', 'Convenience store parking lot'), x: 24, z: -16.4, heading: E, fuel: 0, dur: 74, battery: 8, paint: 0, table: 'store' },
+  { id: 'road-sedan', type: 'sedan', place: L('서쪽 국도 갓길', 'West highway shoulder'), x: -96, z: 6.8, heading: W, fuel: 7, dur: 61, battery: 42, paint: 3, table: 'roadside' },
+  { id: 'hospital-sedan', type: 'sedan', place: L('병원 주차장', 'Hospital parking lot'), x: -10, z: -92, heading: N, fuel: 14, dur: 24, battery: 30, glass: true, paint: 2, table: 'hospitalSupply' },
+  { id: 'gas-suv', type: 'suv', place: L('주유소 앞마당', 'Gas station forecourt'), x: 70, z: -15.5, heading: E, fuel: 0, dur: 46, battery: 55, paint: 9, table: 'roadside' },
+  { id: 'police-suv', type: 'suv', place: L('경찰서 주차장', 'Police station parking lot'), x: 27, z: 99.6, heading: W, fuel: 34, dur: 124, battery: 80, lock: 'patrolKey', paint: 5, table: 'police', guaranteed: [{ item: 'shells', n: 4 }] },
+  { id: 'lab-suv', type: 'suv', place: L('연구시설 앞마당', 'Research lab front yard'), x: 114, z: -90, heading: W, fuel: 22, dur: 12, battery: 60, glass: true, paint: 4, table: 'labOffice' },
+  { id: 'mart-suv', type: 'suv', place: L('대형 마트 주차장', 'Supermarket parking lot'), x: -110, z: -8, heading: E, fuel: 0, dur: 79, battery: 48, paint: 8, table: 'marketStock' },
+  { id: 'military-pickup', type: 'pickup', place: L('군사시설 연병장', 'Military base parade ground'), x: 112, z: 133, heading: E, fuel: 52, dur: 120, battery: 12, lock: 'truckKey', paint: 7, table: 'militarySupply' },
+  { id: 'camp-pickup', type: 'pickup', place: L('캠핑장 공터', 'Campground clearing'), x: -97, z: -96, heading: N, fuel: 9, dur: 66, battery: 64, paint: 3, table: 'campsite' },
+  { id: 'farm-pickup', type: 'pickup', place: L('농가 마당', 'Farmhouse yard'), x: -102, z: 80, heading: E, fuel: 4, dur: 52, battery: 70, parts: 1, paint: 9, table: 'farm' },
 ];
 
 export const VEHICLE_IDS: readonly string[] = VEHICLE_SPAWNS.map(s => s.id);
@@ -199,11 +200,11 @@ function makeVehicle(sp: VehicleSpawn, trunk: Bag): Vehicle {
 
 /** 내구도 단계(기획 11단계): 80% 이상 양호, 50~79 경미한 손상, 20~49 손상, 1~19 심각한 손상, 0 운행 불가. perf는 가속·최고 속력 배율. */
 export const CONDITIONS = [
-  { min: 80, label: '양호', perf: 1 },
-  { min: 50, label: '경미한 손상', perf: 0.94 },
-  { min: 20, label: '손상', perf: 0.82 },
-  { min: 0.0001, label: '심각한 손상', perf: 0.62 },
-  { min: -Infinity, label: '운행 불가', perf: 0 },
+  { min: 80, label: L('양호', 'Good'), perf: 1 },
+  { min: 50, label: L('경미한 손상', 'Light damage'), perf: 0.94 },
+  { min: 20, label: L('손상', 'Damaged'), perf: 0.82 },
+  { min: 0.0001, label: L('심각한 손상', 'Heavy damage'), perf: 0.62 },
+  { min: -Infinity, label: L('운행 불가', 'Undrivable'), perf: 0 },
 ] as const;
 
 /** 내구도 백분율(0~100, 올림: 조금이라도 남았으면 1%). */
@@ -226,8 +227,8 @@ export type BatteryState = 'ok' | 'weak' | 'dead';
 export function batteryState(v: Pick<Vehicle, 'battery'>): BatteryState {
   return v.battery < VEHICLE.batteryDead ? 'dead' : v.battery < VEHICLE.batteryWeak ? 'weak' : 'ok';
 }
-export const BATTERY_LABEL: Record<BatteryState, string> = { ok: '정상', weak: '약함', dead: '방전' };
-export const ENGINE_LABEL: Record<EngineState, string> = { off: '꺼짐', cranking: '시동 중', running: '켜짐' };
+export const BATTERY_LABEL: Record<BatteryState, string> = { ok: L('정상', 'OK'), weak: L('약함', 'Weak'), dead: L('방전', 'Dead') };
+export const ENGINE_LABEL: Record<EngineState, string> = { off: L('꺼짐', 'Off'), cranking: L('시동 중', 'Starting'), running: L('켜짐', 'On') };
 
 /** 연료가 경고할 만큼 적은가(0은 아니고). */
 export function lowFuel(v: Vehicle): boolean { return v.fuel > 0 && v.fuel <= specOf(v).maxFuel * VEHICLE.lowFuel; }
@@ -293,11 +294,11 @@ export type StartResult = { ok: true; time: number } | { ok: false; reason: stri
  * 헛도는 소리를 낼지). 걸리면 배터리를 조금 쓰고 crank초 뒤에 엔진이 돈다(배터리가 약하면 오래 걸린다).
  */
 export function startEngine(v: Vehicle): StartResult {
-  if (v.engine !== 'off') return { ok: false, reason: v.engine === 'running' ? '이미 시동이 걸려 있다' : '시동을 거는 중이다', click: false };
-  if (wrecked(v)) return { ok: false, reason: '차가 너무 부서져 시동이 걸리지 않는다 · 차체를 고쳐야 한다', click: false };
-  if (v.parts > 0) return { ok: false, reason: `엔진이 고장 났다 · 부품 ${v.parts}개와 렌치로 고쳐야 한다`, click: true };
-  if (batteryState(v) === 'dead') return { ok: false, reason: '배터리가 방전됐다 · 자동차 배터리를 갈아야 한다', click: true };
-  if (v.fuel <= 0) return { ok: false, reason: '연료가 없다 · 연료통이나 주유기로 채워야 한다', click: true };
+  if (v.engine !== 'off') return { ok: false, reason: v.engine === 'running' ? L('이미 시동이 걸려 있다', 'The engine is already running') : L('시동을 거는 중이다', 'The engine is starting'), click: false };
+  if (wrecked(v)) return { ok: false, reason: L('차가 너무 부서져 시동이 걸리지 않는다 · 차체를 고쳐야 한다', 'Too wrecked to start · Repair the body'), click: false };
+  if (v.parts > 0) return { ok: false, reason: L(`엔진이 고장 났다 · 부품 ${v.parts}개와 렌치로 고쳐야 한다`, `The engine is broken · Repair it with ${v.parts} parts and a wrench`), click: true };
+  if (batteryState(v) === 'dead') return { ok: false, reason: L('배터리가 방전됐다 · 자동차 배터리를 갈아야 한다', 'The battery is dead · Replace the car battery'), click: true };
+  if (v.fuel <= 0) return { ok: false, reason: L('연료가 없다 · 연료통이나 주유기로 채워야 한다', 'No fuel · Fill up from a fuel can or a pump'), click: true };
   const weak = batteryState(v) === 'weak';
   v.battery = Math.max(0, v.battery - VEHICLE.startCost);
   v.engine = 'cranking';
@@ -656,22 +657,22 @@ export function repairOptions(v: Vehicle, bag: Bag, wrench: boolean, garage = fa
   const s = specOf(v), opts: RepairOption[] = [];
   const check = (cost: Stack[], need: boolean, nothing: string): { ok: boolean; reason: string } => {
     if (!need) return { ok: false, reason: nothing };
-    if (v.engine !== 'off') return { ok: false, reason: '시동을 끄고 고쳐야 한다' };
-    if (!wrench && !garage) return { ok: false, reason: '렌치가 있어야 한다' };
+    if (v.engine !== 'off') return { ok: false, reason: L('시동을 끄고 고쳐야 한다', 'Turn off the engine to repair') };
+    if (!wrench && !garage) return { ok: false, reason: L('렌치가 있어야 한다', 'Needs a wrench') };
     const miss = missingItems(bag, cost);
-    return miss.length ? { ok: false, reason: `재료가 모자라다 · ${miss.map(m => `${itemName(m.item)} ${m.n}개`).join(', ')} 더` } : { ok: true, reason: '' };
+    return miss.length ? { ok: false, reason: L(`재료가 모자라다 · ${miss.map(m => `${itemName(m.item)} ${m.n}개`).join(', ')} 더`, `Not enough materials · Need ${miss.map(m => `${m.n} more ${itemName(m.item)}`).join(', ')}`) } : { ok: true, reason: '' };
   };
   const gain = Math.min(s.maxDur - v.dur, Math.round(s.maxDur * BODY_GAIN));
   const after = { ...v, dur: v.dur + gain } as Vehicle;
   const bodyCost = garage ? BODY_COST.filter(c => c.item !== 'parts') : [...BODY_COST];
-  opts.push({ kind: 'body', label: '차체 수리', cost: bodyCost, time: VEHICLE.repairTime, ...check(bodyCost, v.dur < s.maxDur, '차체는 멀쩡하다'), result: `내구도 ${durPct(v)}% → ${durPct(after)}% · ${conditionOf(after).label}` });
+  opts.push({ kind: 'body', label: L('차체 수리', 'Body repair'), cost: bodyCost, time: VEHICLE.repairTime, ...check(bodyCost, v.dur < s.maxDur, L('차체는 멀쩡하다', 'The body is fine')), result: L(`내구도 ${durPct(v)}% → ${durPct(after)}% · ${conditionOf(after).label}`, `Durability ${durPct(v)}% → ${durPct(after)}% · ${conditionOf(after).label}`) });
   if (v.parts > 0) {
     const cost: Stack[] = [{ item: 'parts', n: v.parts }, { item: 'tape', n: 1 }];
-    opts.push({ kind: 'engine', label: '엔진 수리', cost, time: VEHICLE.engineTime, ...check(cost, true, ''), result: '엔진이 다시 돈다' });
+    opts.push({ kind: 'engine', label: L('엔진 수리', 'Engine repair'), cost, time: VEHICLE.engineTime, ...check(cost, true, ''), result: L('엔진이 다시 돈다', 'The engine runs again') });
   }
   if (batteryState(v) !== 'ok') {
     const cost: Stack[] = [{ item: 'carBattery', n: 1 }];
-    opts.push({ kind: 'battery', label: '배터리 교체', cost, time: VEHICLE.batteryTime, ...check(cost, true, ''), result: `배터리 ${Math.round(v.battery)}% → 100%` });
+    opts.push({ kind: 'battery', label: L('배터리 교체', 'Battery replacement'), cost, time: VEHICLE.batteryTime, ...check(cost, true, ''), result: L(`배터리 ${Math.round(v.battery)}% → 100%`, `Battery ${Math.round(v.battery)}% → 100%`) });
   }
   return opts;
 }
@@ -758,7 +759,7 @@ export function mapCars(list: readonly Vehicle[], driving: Vehicle | null, seen:
 
 
 // 아이템 이름(items.ts를 값으로 가져오면 표 전체가 따라오므로, 쓰는 것만 짧게 둔다).
-const NAMES: Partial<Record<ItemId, string>> = { scrap: '고철', parts: '부품', tape: '덕트 테이프', carBattery: '자동차 배터리' };
+const NAMES: Partial<Record<ItemId, string>> = { scrap: L('고철', 'Scrap'), parts: L('부품', 'Parts'), tape: L('덕트 테이프', 'Duct tape'), carBattery: L('자동차 배터리', 'Car battery') };
 function itemName(id: ItemId): string { return NAMES[id] ?? id; }
 
 // ── 세이브

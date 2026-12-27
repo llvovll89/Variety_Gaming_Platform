@@ -1,16 +1,17 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
   reportsRuns: true,
   // Runs started from a later world are their own mode; only full journeys count as records.
   bestMode: "full",
-  "scoreUnit": "점",
+  "scoreUnit": L("점", " pts"),
   "achievements": [
     {
       "id": "first",
-      "title": "첫 비행",
-      "description": "한 판 날아 보기",
+      "title": L("첫 비행", "First flight"),
+      "description": L("한 판 날아 보기", "Fly one round"),
       "tier": 1,
       "rule": {
         "kind": "runs",
@@ -19,8 +20,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "world2",
-      "title": "두 번째 세계",
-      "description": "두 번째 세계에 도착",
+      "title": L("두 번째 세계", "Second world"),
+      "description": L("두 번째 세계에 도착", "Reach the second world"),
       "tier": 1,
       "rule": {
         "kind": "progress",
@@ -30,8 +31,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "best500",
-      "title": "500점",
-      "description": "한 판에 500점",
+      "title": L("500점", "500 points"),
+      "description": L("한 판에 500점", "500 points in one round"),
       "tier": 1,
       "rule": {
         "kind": "best",
@@ -41,8 +42,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "world4",
-      "title": "네 번째 세계",
-      "description": "네 번째 세계에 도착",
+      "title": L("네 번째 세계", "Fourth world"),
+      "description": L("네 번째 세계에 도착", "Reach the fourth world"),
       "tier": 2,
       "rule": {
         "kind": "progress",
@@ -52,8 +53,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "world6",
-      "title": "마지막 세계",
-      "description": "여섯 번째 세계에 도착",
+      "title": L("마지막 세계", "Final world"),
+      "description": L("여섯 번째 세계에 도착", "Reach the sixth world"),
       "tier": 2,
       "rule": {
         "kind": "progress",
@@ -63,8 +64,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "clear",
-      "title": "끝까지 비행",
-      "description": "여섯 세계를 모두 통과",
+      "title": L("끝까지 비행", "Flight to the end"),
+      "description": L("여섯 세계를 모두 통과", "Pass through all six worlds"),
       "tier": 3,
       "rule": {
         "kind": "manual"
@@ -74,7 +75,7 @@ export const meta: GameMeta = {
   "daily": [
     {
       "id": "score",
-      "label": "한 판에 {n}점 넘기",
+      "label": L("한 판에 {n}점 넘기", "Reach {n} points in one round"),
       "stat": "score",
       "mode": "full",
       "range": [

@@ -1,4 +1,5 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
@@ -6,8 +7,8 @@ export const meta: GameMeta = {
   "achievements": [
     {
       "id": "first",
-      "title": "첫 꿈틀",
-      "description": "한 판 해 보기",
+      "title": L("첫 꿈틀", "First wiggle"),
+      "description": L("한 판 해 보기", "Play one round"),
       "tier": 1,
       "rule": {
         "kind": "runs",
@@ -16,8 +17,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "len100",
-      "title": "길이 100",
-      "description": "길이 100 만들기",
+      "title": L("길이 100", "Length 100"),
+      "description": L("길이 100 만들기", "Grow to length 100"),
       "tier": 1,
       "rule": {
         "kind": "best",
@@ -26,8 +27,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "kills5",
-      "title": "사냥꾼",
-      "description": "한 판에 5마리 잡기",
+      "title": L("사냥꾼", "Hunter"),
+      "description": L("한 판에 5마리 잡기", "Catch 5 in one round"),
       "tier": 2,
       "rule": {
         "kind": "peak",
@@ -37,8 +38,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "len300",
-      "title": "길이 300",
-      "description": "길이 300 만들기",
+      "title": L("길이 300", "Length 300"),
+      "description": L("길이 300 만들기", "Grow to length 300"),
       "tier": 2,
       "rule": {
         "kind": "best",
@@ -47,8 +48,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "kills100",
-      "title": "백 번의 사냥",
-      "description": "모두 합쳐 100마리",
+      "title": L("백 번의 사냥", "A hundred hunts"),
+      "description": L("모두 합쳐 100마리", "Catch 100 in total"),
       "tier": 2,
       "rule": {
         "kind": "total",
@@ -58,8 +59,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "len800",
-      "title": "거대한 슬리더",
-      "description": "길이 800 만들기",
+      "title": L("거대한 슬리더", "Giant slither"),
+      "description": L("길이 800 만들기", "Grow to length 800"),
       "tier": 3,
       "rule": {
         "kind": "best",
@@ -68,8 +69,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "timed200",
-      "title": "3분의 성장",
-      "description": "3분 점수전에서 길이 200",
+      "title": L("3분의 성장", "Three-minute growth"),
+      "description": L("3분 점수전에서 길이 200", "Length 200 in the 3-minute score match"),
       "tier": 2,
       "rule": {
         "kind": "best",
@@ -79,8 +80,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "survive300",
-      "title": "끈질긴 생존",
-      "description": "한 판에 5분 버티기",
+      "title": L("끈질긴 생존", "Tough survivor"),
+      "description": L("한 판에 5분 버티기", "Survive 5 minutes in one round"),
       "tier": 2,
       "rule": {
         "kind": "peak",
@@ -92,7 +93,7 @@ export const meta: GameMeta = {
   "daily": [
     {
       "id": "length",
-      "label": "길이 {n} 만들기",
+      "label": L("길이 {n} 만들기", "Grow to length {n}"),
       "stat": "score",
       "range": [
         100,
@@ -102,7 +103,7 @@ export const meta: GameMeta = {
     },
     {
       "id": "kills",
-      "label": "한 판에 {n}마리 잡기",
+      "label": L("한 판에 {n}마리 잡기", "Catch {n} in one round"),
       "stat": "kills",
       "range": [
         2,
@@ -112,7 +113,7 @@ export const meta: GameMeta = {
     },
     {
       "id": "timed",
-      "label": "3분 점수전에서 길이 {n}",
+      "label": L("3분 점수전에서 길이 {n}", "Length {n} in the 3-minute score match"),
       "stat": "score",
       "range": [
         100,

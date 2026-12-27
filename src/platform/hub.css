@@ -88,6 +88,8 @@
 .hub-foot{display:flex;align-items:center;gap:28px;padding:27px 0 30px;margin-top:45px;border-top:1px solid var(--line)}
 .hub-foot .hub-logo{font-size:14px}
 .hub-foot p{font-size:11px;color:var(--muted)}
+/* 언어 고르기(src/shared/lang.ts): 바꾸면 페이지를 다시 불러온다. */
+.hub-lang{display:flex;gap:6px;margin-left:auto}.hub-foot .hub-lang button{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:none;font-size:12px;font-weight:700;color:var(--muted)}.hub-foot .hub-lang button[aria-pressed='true']{border-color:var(--accent);color:var(--text)}.hub-foot .hub-lang+button{margin-left:0}
 .hub-foot>button{display:flex;align-items:center;gap:7px;margin-left:auto;background:none;min-height:44px;padding:0;font-size:12px;color:var(--muted)}
 @media(hover:hover){.hub-find:hover,.hub-foot>button:hover{color:var(--accent)}.hub-theme:hover,.hub-feature-choice:hover,.hub-rail-controls button:hover{background:var(--surface-hover)}.hub-play:hover{opacity:.88}.hub-game:hover .hub-image img{transform:scale(1.025)}.hub-game:hover .hub-game-launch,.hub-game:hover .hub-game-launch svg{color:var(--accent)}.hub-recent:hover strong{color:var(--accent)}}
 @media(max-width:1279px){.hub-top,.hub-main,.hub-foot{width:calc(100% - 48px)}.hub-feature-info{padding:27px}.hub-feature-art .hub-image{min-height:350px}.hub-feature-info h1{font-size:34px}.hub-feature-description{font-size:14px}.hub-game-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hub-recent-row{grid-template-columns:repeat(2,minmax(0,1fr))}.hub-soon-grid{gap:18px}.hub-soon{grid-template-columns:90px minmax(0,1fr)}.hub-soon p{font-size:10px}}

@@ -1,3 +1,5 @@
+import { L } from './lang';
+
 /**
  * 구역(14단계): 지역(regions.ts) 사이의 빈 땅을 성격 있는 곳으로 만든 넓은 구역. three.js를 모르는 순수 데이터다.
  *
@@ -29,26 +31,26 @@ export interface District {
 
 export const DISTRICTS: readonly District[] = [
   {
-    id: 'farmland', name: '남서 농경지', risk: 2, riskLabel: '중간', reward: '식량·목재',
-    intro: '버려진 밭과 과수원. 탁 트여 멀리서도 보이고, 숨을 곳이 적다.',
+    id: 'farmland', name: L('남서 농경지', 'Southwest farmland'), risk: 2, riskLabel: L('중간', 'Medium'), reward: L('식량·목재', 'Food·Wood'),
+    intro: L('버려진 밭과 과수원. 탁 트여 멀리서도 보이고, 숨을 곳이 적다.', 'Abandoned fields and orchards. Wide open: you are seen from afar, with few places to hide.'),
     // x −150~−57, z 57~150: 설계의 범위(−150~−50, 50~150)에서 동네 둘레 숲(±57m)을 뺐다.
     x: -103.5, z: 103.5, w: 93, d: 93, label: { x: -126, z: 128 }, extraAlive: 1,
   },
   {
-    id: 'industrial', name: '동부 산업 지대', risk: 3, riskLabel: '중간~높음', reward: '목재·고철·부품',
-    intro: '녹슨 컨테이너와 창고가 늘어선 물류 단지. 넓게 트여 무리가 크게 몰린다.',
+    id: 'industrial', name: L('동부 산업 지대', 'East industrial zone'), risk: 3, riskLabel: L('중간~높음', 'Medium–High'), reward: L('목재·고철·부품', 'Wood·Scrap·Parts'),
+    intro: L('녹슨 컨테이너와 창고가 늘어선 물류 단지. 넓게 트여 무리가 크게 몰린다.', 'A logistics park lined with rusty containers and warehouses. Wide open, so big hordes gather.'),
     // x 57~150, z 9~72: 동쪽 국도(보도 끝 z 7.5) 남쪽부터 군사시설(z 74) 앞까지. 설계 범위(55~150, −5~70)에서 국도·주유소를 뺐다.
     x: 103.5, z: 40.5, w: 93, d: 63, label: { x: 100, z: 40 }, extraAlive: 2,
   },
   {
-    id: 'woodland', name: '서부 숲 외곽', risk: 2, riskLabel: '중간', reward: '식량·식수·의약품',
-    intro: '숲 가장자리의 교회와 무너진 구호소. 나무가 빽빽해 가까이 올 때까지 보이지 않는다.',
+    id: 'woodland', name: L('서부 숲 외곽', 'West woodland outskirts'), risk: 2, riskLabel: L('중간', 'Medium'), reward: L('식량·식수·의약품', 'Food·Water·Medicine'),
+    intro: L('숲 가장자리의 교회와 무너진 구호소. 나무가 빽빽해 가까이 올 때까지 보이지 않는다.', 'A church at the forest edge and a fallen aid camp. The trees are thick: you see nothing until it is close.'),
     // x −150~−57, z 9~57: 서쪽 국도(z ±4.5) 남쪽부터 농경지(z 57) 앞까지. 설계 범위(−150~−55, −5~50)에서 국도와 동네 둘레 숲을 뺐다.
     x: -103.5, z: 33, w: 93, d: 48, label: { x: -138, z: 40 }, extraAlive: 1,
   },
   {
-    id: 'suburb', name: '북부 주거 외곽', risk: 3, riskLabel: '중간~높음', reward: '식량·생활용품',
-    intro: '불탄 집과 비어 버린 대피소. 걸음은 느리지만 수가 많다.',
+    id: 'suburb', name: L('북부 주거 외곽', 'North residential outskirts'), risk: 3, riskLabel: L('중간~높음', 'Medium–High'), reward: L('식량·생활용품', 'Food·Household goods'),
+    intro: L('불탄 집과 비어 버린 대피소. 걸음은 느리지만 수가 많다.', 'Burned houses and an emptied evacuation shelter. They are slow, but there are many.'),
     // x 6~66, z −150~−57: 병원(x −6까지)과 연구시설(x 66부터) 사이. 설계 범위(−5~65, −150~−55)에서 북쪽 국도와 동네 둘레 숲을 뺐다.
     x: 36, z: -103.5, w: 60, d: 93, label: { x: 36, z: -108 }, extraAlive: 2,
   },

@@ -1,6 +1,7 @@
 import { WEATHER } from './config';
 import { type Light, MINUTES_PER_DAY, mixColor } from './daynight';
 import { weekRand } from './restock';
+import { L } from './lang';
 
 /**
  * 날씨(33단계). three.js·React를 모르는 순수 로직이다. 하루를 네 시간짜리 토막으로 나누고, 토막마다 판 시드로 날씨를 정한다. 시각만
@@ -13,14 +14,14 @@ export interface Weather { kind: WeatherKind; rain: number; fog: number }
 
 const LEVEL: Record<WeatherKind, { rain: number; fog: number }> = { clear: { rain: 0, fog: 0 }, rain: { rain: 0.55, fog: 0 }, storm: { rain: 1, fog: 0 }, fog: { rain: 0, fog: 1 } };
 
-export const WEATHER_LABEL: Record<WeatherKind, string> = { clear: '맑음', rain: '비', storm: '폭풍우', fog: '안개' };
+export const WEATHER_LABEL: Record<WeatherKind, string> = { clear: L('맑음', 'Clear'), rain: L('비', 'Rain'), storm: L('폭풍우', 'Storm'), fog: L('안개', 'Fog') };
 
 /** 날씨가 바뀔 때의 알림: 무엇이 달라지는지 함께 알린다. */
 export const WEATHER_NEWS: Record<WeatherKind, string> = {
-  clear: '하늘이 갠다',
-  rain: '비가 온다 · 빗소리에 발소리가 묻힌다',
-  storm: '폭풍우가 친다 · 소리가 멀리 가지 않는다',
-  fog: '안개가 짙다 · 나도 좀비도 멀리 보지 못한다',
+  clear: L('하늘이 갠다', 'The sky clears'),
+  rain: L('비가 온다 · 빗소리에 발소리가 묻힌다', 'Rain · it drowns out footsteps'),
+  storm: L('폭풍우가 친다 · 소리가 멀리 가지 않는다', 'Storm · sound doesn\'t carry far'),
+  fog: L('안개가 짙다 · 나도 좀비도 멀리 보지 못한다', 'Thick fog · neither you nor zombies see far'),
 };
 
 /** k번째 토막(1일차 0시부터)의 날씨. 첫날은 오전에 개어 있고 오후에 한 번 비가 온다. */

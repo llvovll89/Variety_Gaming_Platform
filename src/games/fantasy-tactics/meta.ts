@@ -1,4 +1,5 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
@@ -7,8 +8,8 @@ export const meta: GameMeta = {
   "achievements": [
     {
       "id": "first",
-      "title": "원정 시작",
-      "description": "첫 전투 치르기",
+      "title": L("원정 시작", "Expedition begins"),
+      "description": L("첫 전투 치르기", "Fight your first battle"),
       "tier": 1,
       "rule": {
         "kind": "runs",
@@ -17,8 +18,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "ch1",
-      "title": "첫 번째 장",
-      "description": "1장 완료",
+      "title": L("첫 번째 장", "Chapter one"),
+      "description": L("1장 완료", "Finish chapter 1"),
       "tier": 1,
       "rule": {
         "kind": "progress",
@@ -28,8 +29,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "ch3",
-      "title": "1부 완결",
-      "description": "3장 완료",
+      "title": L("1부 완결", "End of part one"),
+      "description": L("3장 완료", "Finish chapter 3"),
       "tier": 2,
       "rule": {
         "kind": "progress",
@@ -39,8 +40,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "ch5",
-      "title": "바다 건너",
-      "description": "5장 완료",
+      "title": L("바다 건너", "Across the sea"),
+      "description": L("5장 완료", "Finish chapter 5"),
       "tier": 2,
       "rule": {
         "kind": "progress",
@@ -50,8 +51,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "ch6",
-      "title": "별빛 원정 완결",
-      "description": "6장 완료",
+      "title": L("별빛 원정 완결", "Starlight Expedition complete"),
+      "description": L("6장 완료", "Finish chapter 6"),
       "tier": 3,
       "rule": {
         "kind": "progress",
@@ -61,8 +62,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "wins20",
-      "title": "백전노장",
-      "description": "전투 20번 승리",
+      "title": L("백전노장", "Seasoned veteran"),
+      "description": L("전투 20번 승리", "Win 20 battles"),
       "tier": 3,
       "rule": {
         "kind": "wins",
@@ -75,9 +76,9 @@ export const meta: GameMeta = {
    * 정했다(승리한 전투가 7~12차례). 8은 빠듯하고 12는 여유 있는 쪽이다.
    */
   daily: [
-    { id: 'swift', label: '전투를 {n}차례 안에 승리', stat: 'rounds', range: [8, 12], step: 1, compare: 'atMost', mode: 'stage', outcome: 'win' },
-    { id: 'intact', label: '동료 {n}명 모두 살아남아 승리', stat: 'survivors', range: [4, 4], step: 1, mode: 'stage', outcome: 'win' },
-    { id: 'chest', label: '한 전투에서 보물상자 {n}개 열기', stat: 'chests', range: [1, 3], step: 1, mode: 'stage' },
+    { id: 'swift', label: L('전투를 {n}차례 안에 승리', 'Win a battle within {n} rounds'), stat: 'rounds', range: [8, 12], step: 1, compare: 'atMost', mode: 'stage', outcome: 'win' },
+    { id: 'intact', label: L('동료 {n}명 모두 살아남아 승리', 'Win with all {n} allies alive'), stat: 'survivors', range: [4, 4], step: 1, mode: 'stage', outcome: 'win' },
+    { id: 'chest', label: L('한 전투에서 보물상자 {n}개 열기', 'Open {n} treasure chest(s) in one battle'), stat: 'chests', range: [1, 3], step: 1, mode: 'stage' },
   ],
   legacy: {
     version: 1,

@@ -1,4 +1,5 @@
 import { safeGetItem } from '../../shared/storage';
+import { L } from '../../shared/lang';
 
 export const SAVE_KEY = 'arcade:three-kingdoms:save';
 
@@ -7,5 +8,5 @@ export async function resumeLabel(): Promise<string | null> {
   if (!safeGetItem(SAVE_KEY)) return null;
   const { loadGame } = await import('./game/save');
   const saved = loadGame();
-  return saved ? saved.factions[saved.playerFactionId].name + ' · ' + saved.turn + '번째 턴' : null;
+  return saved ? L(saved.factions[saved.playerFactionId].name + ' · ' + saved.turn + '번째 턴', saved.factions[saved.playerFactionId].name + ' · Turn ' + saved.turn) : null;
 }

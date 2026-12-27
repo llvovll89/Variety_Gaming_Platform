@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { L } from '../lang';
 
 export interface DifficultyOption<T extends string> { id: T; label: string; note?: ReactNode }
 
@@ -6,7 +7,7 @@ export interface DifficultyOption<T extends string> { id: T; label: string; note
  * One-of-N choice with aria-pressed buttons. Pass autoFocusSelected after a change that remounts
  * the menu (e.g. per-difficulty record sessions), so keyboard focus stays on the chosen level.
  */
-export function DifficultyPicker<T extends string>({ options, value, onChange, legend = '난이도', autoFocusSelected = false, className }: {
+export function DifficultyPicker<T extends string>({ options, value, onChange, legend = L('난이도', 'Difficulty'), autoFocusSelected = false, className }: {
   options: readonly DifficultyOption<T>[];
   value: T;
   onChange: (id: T) => void;

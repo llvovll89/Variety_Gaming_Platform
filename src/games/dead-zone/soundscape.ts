@@ -1,4 +1,5 @@
 import type { DeadZoneSound } from './sound';
+import { L } from './lang';
 
 /**
  * 배경 소리와 긴장 음악의 규칙(33단계). 무엇을 얼마나 낼지만 정하는 순수 로직이다. 실제 소리는 ambience.ts(이어지는 층)와
@@ -8,7 +9,7 @@ import type { DeadZoneSound } from './sound';
 /** 배경 소리의 크기(플랫폼 설정의 이 게임 extra.ambience). 효과음은 바뀌지 않는다. */
 export type AmbienceLevel = 'off' | 'low' | 'normal';
 export const AMBIENCE_LEVELS: readonly AmbienceLevel[] = ['off', 'low', 'normal'];
-export const AMBIENCE_LABEL: Record<AmbienceLevel, string> = { off: '끔', low: '작게', normal: '보통' };
+export const AMBIENCE_LABEL: Record<AmbienceLevel, string> = { off: L('끔', 'Off'), low: L('작게', 'Low'), normal: L('보통', 'Normal') };
 export const AMBIENCE_GAIN: Record<AmbienceLevel, number> = { off: 0, low: 0.45, normal: 1 };
 /** 저장된 값(모르는 값이면 보통). */
 export function parseAmbience(v: unknown): AmbienceLevel {

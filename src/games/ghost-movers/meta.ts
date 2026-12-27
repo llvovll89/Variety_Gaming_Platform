@@ -1,15 +1,16 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
   reportsRuns: true,
   "scoreOrder": "low",
-  "scoreUnit": "걸음",
+  "scoreUnit": L("걸음", " steps"),
   "achievements": [
     {
       "id": "first",
-      "title": "첫 의뢰",
-      "description": "의뢰 하나 완료",
+      "title": L("첫 의뢰", "First job"),
+      "description": L("의뢰 하나 완료", "Finish one job"),
       "tier": 1,
       "rule": {
         "kind": "progress",
@@ -19,8 +20,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "chapter1",
-      "title": "1장 완료",
-      "description": "의뢰 8개 완료",
+      "title": L("1장 완료", "Chapter 1 done"),
+      "description": L("의뢰 8개 완료", "Finish 8 jobs"),
       "tier": 1,
       "rule": {
         "kind": "progress",
@@ -30,8 +31,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "stars24",
-      "title": "별 24개",
-      "description": "별 24개 모으기",
+      "title": L("별 24개", "24 stars"),
+      "description": L("별 24개 모으기", "Collect 24 stars"),
       "tier": 2,
       "rule": {
         "kind": "progress",
@@ -41,8 +42,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "chapter2",
-      "title": "2장 완료",
-      "description": "의뢰 16개 완료",
+      "title": L("2장 완료", "Chapter 2 done"),
+      "description": L("의뢰 16개 완료", "Finish 16 jobs"),
       "tier": 2,
       "rule": {
         "kind": "progress",
@@ -52,8 +53,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "all",
-      "title": "모든 현장",
-      "description": "의뢰 24개 완료",
+      "title": L("모든 현장", "Every site"),
+      "description": L("의뢰 24개 완료", "Finish 24 jobs"),
       "tier": 3,
       "rule": {
         "kind": "progress",
@@ -63,8 +64,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "stars72",
-      "title": "완벽한 이사",
-      "description": "별 72개 모두 모으기",
+      "title": L("완벽한 이사", "Perfect move"),
+      "description": L("별 72개 모두 모으기", "Collect all 72 stars"),
       "tier": 3,
       "rule": {
         "kind": "progress",
@@ -75,7 +76,7 @@ export const meta: GameMeta = {
   ],
   // Today's job: one the player has already cleared (chosen with the day's seed), within par.
   daily: [
-    { id: 'par', label: '오늘의 의뢰를 기준 행동 안에 끝내기 (별 {n}개)', stat: 'stars', range: [3, 3], step: 1, mode: 'daily', seeded: true },
+    { id: 'par', label: L('오늘의 의뢰를 기준 행동 안에 끝내기 (별 {n}개)', "Finish today's job within par moves ({n} stars)"), stat: 'stars', range: [3, 3], step: 1, mode: 'daily', seeded: true },
   ],
   legacy: {
     version: 1,

@@ -131,7 +131,7 @@ export function remapExplored(hex: string, oldHalf: number, newHalf: number): st
   const cols = (half: number) => Math.ceil((2 * (half + 10)) / MAP.cell);
   const oldCols = cols(oldHalf), newCols = cols(newHalf);
   const shift = (newHalf - oldHalf) / MAP.cell;
-  if (!Number.isInteger(shift) || shift < 0) throw new Error('격자가 맞지 않는다');
+  if (!Number.isInteger(shift) || shift < 0) throw new Error('격자가 맞지 않는다'); // ko-only
   const from = new Uint8Array(oldCols * oldCols), to = new Uint8Array(newCols * newCols);
   unpackBits(hex, from);
   for (let r = 0; r < oldCols; r++) for (let c = 0; c < oldCols; c++) if (from[r * oldCols + c]) to[(r + shift) * newCols + c + shift] = 1;

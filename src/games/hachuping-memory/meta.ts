@@ -1,42 +1,43 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
   reportsRuns: true,
-  "scoreUnit": "점",
+  "scoreUnit": L("점", " pts"),
   "achievements": [
     {
       "id": "first",
-      "title": "첫 기억",
-      "description": "한 판을 끝까지 해요",
+      "title": L("첫 기억", "First memory"),
+      "description": L("한 판을 끝까지 해요", "Finish one round"),
       "tier": 1,
       "rule": {
         "kind": "runs",
         "atLeast": 1
       },
       "kids": {
-        "title": "병아리 스티커",
+        "title": L("병아리 스티커", "Chick sticker"),
         "sticker": "🐣"
       }
     },
     {
       "id": "best5",
-      "title": "기억 다섯 개",
-      "description": "5점 넘기",
+      "title": L("기억 다섯 개", "Five memories"),
+      "description": L("5점 넘기", "Reach 5 points"),
       "tier": 1,
       "rule": {
         "kind": "best",
         "atLeast": 5
       },
       "kids": {
-        "title": "토끼 스티커",
+        "title": L("토끼 스티커", "Bunny sticker"),
         "sticker": "🐰"
       }
     },
     {
       "id": "stage2",
-      "title": "두 번째 단계",
-      "description": "2단계까지 가기",
+      "title": L("두 번째 단계", "Second stage"),
+      "description": L("2단계까지 가기", "Reach stage 2"),
       "tier": 2,
       "rule": {
         "kind": "peak",
@@ -44,28 +45,28 @@ export const meta: GameMeta = {
         "atLeast": 2
       },
       "kids": {
-        "title": "여우 스티커",
+        "title": L("여우 스티커", "Fox sticker"),
         "sticker": "🦊"
       }
     },
     {
       "id": "best15",
-      "title": "기억 열다섯 개",
-      "description": "15점 넘기",
+      "title": L("기억 열다섯 개", "Fifteen memories"),
+      "description": L("15점 넘기", "Reach 15 points"),
       "tier": 2,
       "rule": {
         "kind": "best",
         "atLeast": 15
       },
       "kids": {
-        "title": "사자 스티커",
+        "title": L("사자 스티커", "Lion sticker"),
         "sticker": "🦁"
       }
     },
     {
       "id": "stage4",
-      "title": "네 번째 단계",
-      "description": "4단계까지 가기",
+      "title": L("네 번째 단계", "Fourth stage"),
+      "description": L("4단계까지 가기", "Reach stage 4"),
       "tier": 3,
       "rule": {
         "kind": "peak",
@@ -73,21 +74,21 @@ export const meta: GameMeta = {
         "atLeast": 4
       },
       "kids": {
-        "title": "유니콘 스티커",
+        "title": L("유니콘 스티커", "Unicorn sticker"),
         "sticker": "🦄"
       }
     },
     {
       "id": "daily5",
-      "title": "매일 기억",
-      "description": "오늘의 도전 5번 완료",
+      "title": L("매일 기억", "Daily memory"),
+      "description": L("오늘의 도전 5번 완료", "Complete today's challenge 5 times"),
       "tier": 3,
       "rule": {
         "kind": "daily",
         "atLeast": 5
       },
       "kids": {
-        "title": "트로피 스티커",
+        "title": L("트로피 스티커", "Trophy sticker"),
         "sticker": "🏆"
       }
     }
@@ -95,7 +96,7 @@ export const meta: GameMeta = {
   "daily": [
     {
       "id": "score",
-      "label": "{n}점 넘기",
+      "label": L("{n}점 넘기", "Reach {n} points"),
       "stat": "score",
       "range": [
         4,

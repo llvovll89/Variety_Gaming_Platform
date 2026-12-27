@@ -1,3 +1,4 @@
+import { L } from "../lang";
 
 export interface Character {
   id: string;
@@ -6,7 +7,7 @@ export interface Character {
 }
 
 export const CHARACTERS: Character[] = [
-  { id: "game-default", name: "게임 기본 캐릭터", image: "/art/star-avatar.svg" },
+  { id: "game-default", name: L("게임 기본 캐릭터", "Default game character"), image: "/art/star-avatar.svg" },
 ];
 
 export const GAME_CHARACTER_IMAGES: Record<string, string> = {

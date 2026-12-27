@@ -7,11 +7,12 @@ import type { Bag } from './explore';
 import { fitted, GUNS } from './guns';
 import { capOf, durabilityOf, maxDurability, partsOf } from './inventory';
 import { CATEGORY_LABEL, itemInfo, type ItemId, type Wear } from './items';
+import { L } from './lang';
 import type { Note } from './loot';
 import { isTidy, unloadSlots } from './stash';
 import { LEVELS, type Level } from './difficulty';
 import { playedText, savedAtText } from './save';
-import { EXPLORE_ZONES } from './zones';
+import { EXPLORE_ZONES, zoneLabel } from './zones';
 import { REGIONS, type RegionId } from './regions';
 import { PLACES, type BuildingId } from './interiors';
 import { RISK_COLOR } from './minimap';
@@ -26,8 +27,8 @@ export function wearText(item: ItemId, w: Wear): string {
   const max = maxDurability(item), gun = itemInfo(item).equip?.gun;
   const parts: string[] = [];
   // 고쳐 쓴 무기(17단계)는 줄어든 최대치와 새것의 값을 함께 적는다.
-  if (max) parts.push(`내구도 ${durabilityOf(item, w)}/${capOf(item, w)}${capOf(item, w) < max ? ` (새것 ${max})` : ''}`);
-  if (gun) parts.push(`탄창 ${w.mag ?? 0}/${fitted(GUNS[gun], w).mag}`);
+  if (max) parts.push(L(`내구도 ${durabilityOf(item, w)}/${capOf(item, w)}${capOf(item, w) < max ? ` (새것 ${max})` : ''}`, `Durability ${durabilityOf(item, w)}/${capOf(item, w)}${capOf(item, w) < max ? ` (new ${max})` : ''}`));
+  if (gun) parts.push(L(`탄창 ${w.mag ?? 0}/${fitted(GUNS[gun], w).mag}`, `Magazine ${w.mag ?? 0}/${fitted(GUNS[gun], w).mag}`));
   if (gun) parts.push(...partsOf(w).map(id => itemInfo(id).name));
   return parts.join(' · ');
 }
@@ -82,7 +83,7 @@ export function TransferPanel({ bag, store, storeLabel, keep, onMove, onUnload, 
     <ul className="dz-slots" data-side={side} aria-label={label}>
       {list.map((s, i) => {
         const on = pick?.side === side && pick.slot === i;
-        if (!s) return <li key={i}><button type="button" className="dz-slot" data-empty="" aria-pressed={on} aria-label="빈 칸" onClick={() => choose(side, i)} /></li>;
+        if (!s) return <li key={i}><button type="button" className="dz-slot" data-empty="" aria-pressed={on} aria-label={L('빈 칸', 'Empty slot')} onClick={() => choose(side, i)} /></li>;
         const si = itemInfo(s.item);
         return (
           <li key={i}>
@@ -100,23 +101,23 @@ export function TransferPanel({ bag, store, storeLabel, keep, onMove, onUnload, 
     </ul>
   );
   const toStore = pick?.side === 'bag';
-  const verb = toStore ? '넣기' : '꺼내기';
+  const verb = toStore ? L('넣기', 'Store') : L('꺼내기', 'Take');
   return (
     <>
       <div className="dz-storage-body">
         <section>
           <header>
-            <h3>가방 <small>{used} / {bag.length}칸</small></h3>
-            <button type="button" className="dz-bulk" disabled={!load} title={`재료와, ${storeLabel}에 이미 있는 것을 한 번에 넣는다. 약과 쓰는 총의 탄, 연료통, 퀵슬롯에 올린 것은 남긴다.`} onClick={() => bulk(onUnload)}>
-              <StackIcon size={16} weight="bold" aria-hidden="true" />짐 풀기{load > 0 && <small>{load}개</small>}
+            <h3>{L('가방', 'Bag')} <small>{L(`${used} / ${bag.length}칸`, `${used} / ${bag.length} slots`)}</small></h3>
+            <button type="button" className="dz-bulk" disabled={!load} title={L(`재료와, ${storeLabel}에 이미 있는 것을 한 번에 넣는다. 약과 쓰는 총의 탄, 연료통, 퀵슬롯에 올린 것은 남긴다.`, `Stores materials and anything already in the ${storeLabel.toLowerCase()} at once. Keeps medicine, ammo for your guns, fuel cans and quick slot items.`)} onClick={() => bulk(onUnload)}>
+              <StackIcon size={16} weight="bold" aria-hidden="true" />{L('짐 풀기', 'Unload')}{load > 0 && <small>{L(`${load}개`, `×${load}`)}</small>}
             </button>
           </header>
-          {grid('bag', bag, '가방')}
+          {grid('bag', bag, L('가방', 'Bag'))}
         </section>
         <section>
           <header>
-            <h3>{storeLabel} <small>{stored} / {store.length}칸 · {total}개</small></h3>
-            <button type="button" className="dz-bulk" disabled={isTidy(store)} onClick={() => bulk(onTidy)}><BroomIcon size={16} weight="bold" aria-hidden="true" />정리</button>
+            <h3>{storeLabel} <small>{L(`${stored} / ${store.length}칸 · ${total}개`, `${stored} / ${store.length} slots · ${total} items`)}</small></h3>
+            <button type="button" className="dz-bulk" disabled={isTidy(store)} onClick={() => bulk(onTidy)}><BroomIcon size={16} weight="bold" aria-hidden="true" />{L('정리', 'Tidy')}</button>
           </header>
           {grid('store', store, storeLabel)}
         </section>
@@ -124,28 +125,28 @@ export function TransferPanel({ bag, store, storeLabel, keep, onMove, onUnload, 
       <div className="dz-detail" aria-live="polite">
         {info && stack ? (
           <>
-            <p className="dz-detail-name">{info.name} <small>{CATEGORY_LABEL[info.category]} · {stack.n}개 · {toStore ? '가방' : storeLabel}에 있다</small></p>
+            <p className="dz-detail-name">{info.name} <small>{L(`${CATEGORY_LABEL[info.category]} · ${stack.n}개 · ${toStore ? '가방' : storeLabel}에 있다`, `${CATEGORY_LABEL[info.category]} · ×${stack.n} · In the ${(toStore ? 'Bag' : storeLabel).toLowerCase()}`)}</small></p>
             <p className="dz-detail-desc">{info.desc}</p>
             {wearText(stack.item, stack) && <p className="dz-effect">{wearText(stack.item, stack)}</p>}
           </>
-        ) : <p>{stored || used ? '옮길 것을 고른다. 두 번 누르면 통째로 옮긴다.' : `가방도 ${storeLabel}도 비었다.`}</p>}
+        ) : <p>{stored || used ? L('옮길 것을 고른다. 두 번 누르면 통째로 옮긴다.', 'Choose what to move. Press twice to move the whole stack.') : L(`가방도 ${storeLabel}도 비었다.`, `The bag and the ${storeLabel.toLowerCase()} are both empty.`)}</p>}
       </div>
       <div className="dz-item-actions">
         {notice && <p className="dz-notice" role="status">{notice}</p>}
         {stack && (
           <>
             {stack.n > 1 && (
-              <div className="dz-qty" role="group" aria-label="옮길 개수">
-                <button type="button" aria-label="하나 덜" disabled={n <= 1} onClick={() => setQty(Math.max(1, n - 1))}>−</button>
+              <div className="dz-qty" role="group" aria-label={L('옮길 개수', 'Amount to move')}>
+                <button type="button" aria-label={L('하나 덜', 'One fewer')} disabled={n <= 1} onClick={() => setQty(Math.max(1, n - 1))}>−</button>
                 <output aria-live="polite">{n}<small>/{stack.n}</small></output>
-                <button type="button" aria-label="하나 더" disabled={n >= stack.n} onClick={() => setQty(Math.min(stack.n, n + 1))}>+</button>
+                <button type="button" aria-label={L('하나 더', 'One more')} disabled={n >= stack.n} onClick={() => setQty(Math.min(stack.n, n + 1))}>+</button>
               </div>
             )}
             <button type="button" className="dz-primary" onClick={() => move(n)}>
               {toStore ? <ArrowFatLinesDownIcon size={16} weight="bold" aria-hidden="true" /> : <ArrowFatLinesUpIcon size={16} weight="bold" aria-hidden="true" />}
-              {n}개 {verb}
+              {L(`${n}개 ${verb}`, `${verb} ${n}`)}
             </button>
-            {stack.n > 1 && n < stack.n && <button type="button" className="dz-secondary" onClick={() => move(stack.n)}>모두 {verb}</button>}
+            {stack.n > 1 && n < stack.n && <button type="button" className="dz-secondary" onClick={() => move(stack.n)}>{L(`모두 ${verb}`, `${verb} all`)}</button>}
           </>
         )}
         {extra}
@@ -166,9 +167,9 @@ export function StorageDialog({ name, bag, store, hp, maxHp, keep, onMove, onUnl
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-storage kit-wide">
       <header className="dz-dialog-head">
         <h2 id={titleId}><WarehouseIcon size={20} weight="bold" aria-hidden="true" />{name}</h2>
-        <span>내구도 {Math.ceil(hp)} / {maxHp}</span>
+        <span>{L('내구도', 'Durability')} {Math.ceil(hp)} / {maxHp}</span>
       </header>
-      <TransferPanel bag={bag} store={store} storeLabel="창고" keep={keep} onMove={onMove} onUnload={onUnload} onTidy={onTidy} extra={<button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button>} />
+      <TransferPanel bag={bag} store={store} storeLabel={L('창고', 'Storage')} keep={keep} onMove={onMove} onUnload={onUnload} onTidy={onTidy} extra={<button type="button" className="dz-secondary dz-close" onClick={onClose}>{L('닫기', 'Close')}</button>} />
     </GameDialog>
   );
 }
@@ -208,54 +209,54 @@ export function MapDialog({ draw, visited, regions, entered, safe, bosses, searc
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-map kit-wide">
       <header className="dz-dialog-head">
-        <h2 id={titleId}>지도</h2>
-        <span>뒤진 곳 {searched} / {total}</span>
+        <h2 id={titleId}>{L('지도', 'Map')}</h2>
+        <span>{L('뒤진 곳', 'Searched')} {searched} / {total}</span>
       </header>
       <div className="dz-map-body">
         <canvas ref={canvas} className="dz-map-canvas" role="img" data-pick={onMark ? '' : undefined}
-          onClick={onMark ? e => { const r = e.currentTarget.getBoundingClientRect(); onMark((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); } : undefined} aria-label="지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳, 푸른 회색 네모는 찾은 차(밝은 테는 타고 있는 차), 주황 낙하산은 보급 상자. 지역 이름 아래 막대는 위험도." />
+          onClick={onMark ? e => { const r = e.currentTarget.getBoundingClientRect(); onMark((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); } : undefined} aria-label={L('지금까지 밝힌 지도. 호박색 점은 아직 뒤질 것이 남은 곳, 회색 테는 비운 곳, 푸른 회색 네모는 찾은 차(밝은 테는 타고 있는 차), 주황 낙하산은 보급 상자. 지역 이름 아래 막대는 위험도.', 'The map revealed so far. Amber dots are places still to search, gray rings are emptied places, blue-gray squares are cars you found (a bright ring is the car you are in), orange parachutes are supply crates. The bars under a region name show its danger.')} />
         <div className="dz-map-side">
           {zoom && (
-            <div className="dz-map-zoom" role="group" aria-label="지도 보기">
-              <button type="button" aria-pressed={zoom === 'near'} onClick={() => onZoom('near')}>둘레</button>
-              <button type="button" aria-pressed={zoom === 'all'} onClick={() => onZoom('all')}>전체</button>
+            <div className="dz-map-zoom" role="group" aria-label={L('지도 보기', 'Map view')}>
+              <button type="button" aria-pressed={zoom === 'near'} onClick={() => onZoom('near')}>{L('둘레', 'Nearby')}</button>
+              <button type="button" aria-pressed={zoom === 'all'} onClick={() => onZoom('all')}>{L('전체', 'All')}</button>
             </div>
           )}
           {onMark && (marked
-            ? <button type="button" className="dz-secondary dz-map-clear" onClick={onClearMark}><MapPinIcon size={16} weight="fill" aria-hidden="true" />목적지 지우기</button>
-            : <p className="dz-map-tip"><MapPinIcon size={16} weight="fill" aria-hidden="true" />지도를 눌러 목적지를 찍는다</p>)}
-          <p className="dz-legend"><span><i data-k="loot" />뒤질 곳</span> <span><i data-k="empty" />비운 곳</span> <span><i data-k="car" />찾은 차</span> <span><i data-k="supply" />보급 상자</span> <span><i data-k="boss" />우두머리</span> <span><i data-k="rescue" />구조</span> <span><i data-k="me" />나</span></p>
-          <h3>지역 <small>{regions.length} / {REGIONS.length}</small></h3>
+            ? <button type="button" className="dz-secondary dz-map-clear" onClick={onClearMark}><MapPinIcon size={16} weight="fill" aria-hidden="true" />{L('목적지 지우기', 'Clear destination')}</button>
+            : <p className="dz-map-tip"><MapPinIcon size={16} weight="fill" aria-hidden="true" />{L('지도를 눌러 목적지를 찍는다', 'Pick a spot on the map as your destination')}</p>)}
+          <p className="dz-legend"><span><i data-k="loot" />{L('뒤질 곳', 'To search')}</span> <span><i data-k="empty" />{L('비운 곳', 'Emptied')}</span> <span><i data-k="car" />{L('찾은 차', 'Found car')}</span> <span><i data-k="supply" />{L('보급 상자', 'Supply crate')}</span> <span><i data-k="boss" />{L('우두머리', 'Boss')}</span> <span><i data-k="rescue" />{L('구조', 'Rescue')}</span> <span><i data-k="me" />{L('나', 'You')}</span></p>
+          <h3>{L('지역', 'Regions')} <small>{regions.length} / {REGIONS.length}</small></h3>
           <ul className="dz-regions">
             {REGIONS.map(r => (
               <li key={r.id} data-seen={regions.includes(r.id) ? '' : undefined}>
-                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(r.building) && <em className="dz-safe">안전</em>}{bosses.includes(r.id) && <em className="dz-boss-tag">우두머리</em>}</span>
+                <span className="dz-region-name">{regions.includes(r.id) && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{r.name}{regions.includes(r.id) && <span className="dz-sr">{L(' (들른 곳)', ' (visited)')}</span>}{safe.includes(r.building) && <em className="dz-safe">{L('안전', 'Safe')}</em>}{bosses.includes(r.id) && <em className="dz-boss-tag">{L('우두머리', 'Boss')}</em>}</span>
                 <RiskBars info={r} />
                 <small className="dz-place-reward">{r.reward}</small>
               </li>
             ))}
           </ul>
-          <h3>장소 <small>{PLACES.filter(b => entered.includes(b.id)).length} / {PLACES.length}</small></h3>
+          <h3>{L('장소', 'Places')} <small>{PLACES.filter(b => entered.includes(b.id)).length} / {PLACES.length}</small></h3>
           <ul className="dz-regions">
             {PLACES.map(b => {
               const seen = entered.includes(b.id);
               return (
                 <li key={b.id} data-seen={seen ? '' : undefined}>
-                  <span className="dz-region-name">{seen && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{b.name}{seen && <span className="dz-sr"> (들른 곳)</span>}{safe.includes(b.id) && <em className="dz-safe">안전</em>}</span>
+                  <span className="dz-region-name">{seen && <CheckIcon size={12} weight="bold" aria-hidden="true" />}{b.name}{seen && <span className="dz-sr">{L(' (들른 곳)', ' (visited)')}</span>}{safe.includes(b.id) && <em className="dz-safe">{L('안전', 'Safe')}</em>}</span>
                   <RiskBars info={b.place} />
                   <small className="dz-place-reward">{b.place.reward}</small>
                 </li>
               );
             })}
           </ul>
-          <h3>둘러본 구역 <small>{visited.length} / {EXPLORE_ZONES.length}</small></h3>
+          <h3>{L('둘러본 구역', 'Areas explored')} <small>{visited.length} / {EXPLORE_ZONES.length}</small></h3>
           <ul className="dz-zones">
-            {EXPLORE_ZONES.filter(z => visited.includes(z)).map(z => <li key={z}><CheckIcon size={13} weight="bold" aria-hidden="true" />{z}</li>)}
+            {EXPLORE_ZONES.filter(z => visited.includes(z)).map(z => <li key={z}><CheckIcon size={13} weight="bold" aria-hidden="true" />{zoneLabel(z)}</li>)}
           </ul>
-          {visited.length < EXPLORE_ZONES.length && <p className="dz-zones-left">아직 못 가 본 구역 {EXPLORE_ZONES.length - visited.length}곳</p>}
+          {visited.length < EXPLORE_ZONES.length && <p className="dz-zones-left">{L(`아직 못 가 본 구역 ${EXPLORE_ZONES.length - visited.length}곳`, `${EXPLORE_ZONES.length - visited.length} areas not yet visited`)}</p>}
         </div>
       </div>
-      <div className="dz-dialog-actions"><button type="button" className="dz-secondary" onClick={onClose} data-kit-autofocus="">닫기{!coarse && <kbd>M</kbd>}</button></div>
+      <div className="dz-dialog-actions"><button type="button" className="dz-secondary" onClick={onClose} data-kit-autofocus="">{L('닫기', 'Close')}{!coarse && <kbd>M</kbd>}</button></div>
     </GameDialog>
   );
 }
@@ -263,7 +264,7 @@ export function MapDialog({ draw, visited, regions, entered, safe, bosses, searc
 /** 위험도 막대 다섯 칸(지역·장소 목록). */
 function RiskBars({ info }: { info: { risk: number; riskLabel: string } }) {
   return (
-    <span className="dz-risk" role="img" aria-label={`위험 ${info.riskLabel}`} style={{ '--risk': RISK_COLOR[info.risk - 1] } as CSSProperties}>
+    <span className="dz-risk" role="img" aria-label={L(`위험 ${info.riskLabel}`, `Danger ${info.riskLabel}`)} style={{ '--risk': RISK_COLOR[info.risk - 1] } as CSSProperties}>
       {[1, 2, 3, 4, 5].map(i => <i key={i} data-on={i <= info.risk ? '' : undefined} />)}
     </span>
   );
@@ -276,7 +277,7 @@ export function NoteDialog({ note, onClose }: { note: Note; onClose: () => void 
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-note">
       <h2 id={titleId}>{note.title}</h2>
       <p className="dz-note-body">{note.body}</p>
-      <div className="dz-dialog-actions"><button type="button" className="dz-primary" onClick={onClose} data-kit-autofocus="">다 읽었다</button></div>
+      <div className="dz-dialog-actions"><button type="button" className="dz-primary" onClick={onClose} data-kit-autofocus="">{L('다 읽었다', 'Done reading')}</button></div>
     </GameDialog>
   );
 }
@@ -297,24 +298,24 @@ export function DeathDialog({ cause, seconds, kills, searched, day, lastSave, on
   const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
   return (
     <GameDialog labelledBy={titleId} onClose={onQuit} dismissible={false} className="dz-dialog dz-death">
-      <h2 id={titleId}>쓰러졌다</h2>
+      <h2 id={titleId}>{L('쓰러졌다', 'You went down')}</h2>
       <p className="dz-death-cause">
-        {causeText(cause)}. {lastSave ? `마지막 저장(${savedAtText(lastSave)})에서 다시 하면 그 뒤에 얻은 것은 잃는다.` : '다시 시작하면 가방과 지도는 처음부터다.'}
+        {causeText(cause)}. {lastSave ? L(`마지막 저장(${savedAtText(lastSave)})에서 다시 하면 그 뒤에 얻은 것은 잃는다.`, `Reloading the last save (${savedAtText(lastSave)}) loses everything gained since.`) : L('다시 시작하면 가방과 지도는 처음부터다.', 'Starting over resets your bag and map.')}
       </p>
       <dl className="dz-death-stats">
-        <div><dt>버틴 날</dt><dd>{day}일차</dd></div>
-        <div><dt>버틴 시간</dt><dd>{m}분 {String(s).padStart(2, '0')}초</dd></div>
-        <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
-        <div><dt>뒤진 곳</dt><dd>{searched}</dd></div>
+        <div><dt>{L('버틴 날', 'Days survived')}</dt><dd>{L(`${day}일차`, `Day ${day}`)}</dd></div>
+        <div><dt>{L('버틴 시간', 'Time survived')}</dt><dd>{L(`${m}분 ${String(s).padStart(2, '0')}초`, `${m}m ${String(s).padStart(2, '0')}s`)}</dd></div>
+        <div><dt>{L('쓰러뜨린 좀비', 'Zombies killed')}</dt><dd>{kills}</dd></div>
+        <div><dt>{L('뒤진 곳', 'Places searched')}</dt><dd>{searched}</dd></div>
       </dl>
       <div className="dz-dialog-actions">
-        <button type="button" className="dz-secondary" onClick={onQuit}>처음 화면으로</button>
+        <button type="button" className="dz-secondary" onClick={onQuit}>{L('처음 화면으로', 'Title screen')}</button>
         {lastSave ? (
           <>
-            <button type="button" className="dz-secondary" onClick={onRestart}>새 탐험</button>
-            <button type="button" className="dz-primary" onClick={onLoad} data-kit-autofocus="">마지막 저장에서 다시</button>
+            <button type="button" className="dz-secondary" onClick={onRestart}>{L('새 탐험', 'New run')}</button>
+            <button type="button" className="dz-primary" onClick={onLoad} data-kit-autofocus="">{L('마지막 저장에서 다시', 'Reload last save')}</button>
           </>
-        ) : <button type="button" className="dz-primary" onClick={onRestart} data-kit-autofocus="">쉘터에서 다시 시작</button>}
+        ) : <button type="button" className="dz-primary" onClick={onRestart} data-kit-autofocus="">{L('쉘터에서 다시 시작', 'Restart at the shelter')}</button>}
       </div>
     </GameDialog>
   );
@@ -330,20 +331,20 @@ export function RescueDialog({ seconds, kills, searched, day, regions, level, ti
   const titleId = useId();
   return (
     <GameDialog labelledBy={titleId} onClose={onQuit} dismissible={false} className="dz-dialog dz-death dz-rescued">
-      <h2 id={titleId}>구조됐다</h2>
-      <p className="dz-death-cause">헬기가 통신탑 위로 떠올랐다. {day}일 동안 버틴 땅이 발아래로 멀어진다.{times > 1 ? ` ${times}번째 탈출이다.` : ''}</p>
+      <h2 id={titleId}>{L('구조됐다', 'Rescued')}</h2>
+      <p className="dz-death-cause">{L(`헬기가 통신탑 위로 떠올랐다. ${day}일 동안 버틴 땅이 발아래로 멀어진다.${times > 1 ? ` ${times}번째 탈출이다.` : ''}`, `The helicopter rises over the radio tower. The land you held for ${day} ${day === 1 ? 'day' : 'days'} falls away below.${times > 1 ? ` Escape number ${times}.` : ''}`)}</p>
       <dl className="dz-death-stats">
-        <div><dt>버틴 날</dt><dd>{day}일</dd></div>
-        <div><dt>버틴 시간</dt><dd>{playedText(seconds)}</dd></div>
-        <div><dt>쓰러뜨린 좀비</dt><dd>{kills}</dd></div>
-        <div><dt>뒤진 곳</dt><dd>{searched}</dd></div>
-        <div><dt>가 본 지역</dt><dd>{regions} / {REGIONS.length}</dd></div>
-        <div><dt>난이도</dt><dd>{LEVELS[level].label}</dd></div>
+        <div><dt>{L('버틴 날', 'Days survived')}</dt><dd>{L(`${day}일`, `${day}`)}</dd></div>
+        <div><dt>{L('버틴 시간', 'Time survived')}</dt><dd>{playedText(seconds)}</dd></div>
+        <div><dt>{L('쓰러뜨린 좀비', 'Zombies killed')}</dt><dd>{kills}</dd></div>
+        <div><dt>{L('뒤진 곳', 'Places searched')}</dt><dd>{searched}</dd></div>
+        <div><dt>{L('가 본 지역', 'Regions visited')}</dt><dd>{regions} / {REGIONS.length}</dd></div>
+        <div><dt>{L('난이도', 'Difficulty')}</dt><dd>{LEVELS[level].label}</dd></div>
       </dl>
       <div className="dz-dialog-actions">
-        <button type="button" className="dz-secondary" onClick={onQuit}>처음 화면으로</button>
-        <button type="button" className="dz-secondary" onClick={onRestart}>새 탐험</button>
-        <button type="button" className="dz-primary" onClick={onStay} data-kit-autofocus="">남아서 더 살기</button>
+        <button type="button" className="dz-secondary" onClick={onQuit}>{L('처음 화면으로', 'Title screen')}</button>
+        <button type="button" className="dz-secondary" onClick={onRestart}>{L('새 탐험', 'New run')}</button>
+        <button type="button" className="dz-primary" onClick={onStay} data-kit-autofocus="">{L('남아서 더 살기', 'Stay and keep surviving')}</button>
       </div>
     </GameDialog>
   );
@@ -362,7 +363,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, 
       <p>{body}</p>
       {children}
       <div className="dz-dialog-actions">
-        <button type="button" className="dz-secondary" onClick={onCancel} data-kit-autofocus="">취소</button>
+        <button type="button" className="dz-secondary" onClick={onCancel} data-kit-autofocus="">{L('취소', 'Cancel')}</button>
         <button type="button" className="dz-danger" onClick={onConfirm}>{confirmLabel}</button>
       </div>
     </GameDialog>
@@ -386,21 +387,21 @@ export function SleepDialog({ now, fatigue, level, options, recover, raid, onPic
   const titleId = useId();
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} className="dz-dialog dz-sleepdlg">
-      <h2 id={titleId}><BedIcon size={20} weight="duotone" aria-hidden="true" />간이침대</h2>
-      <p>지금 {now} · 피로 {fatigue}({level}). 자는 동안 시간이 빨리 흐르고, 허기·갈증은 천천히 준다.</p>
-      {raid && <p className="dz-sleep-warn">오늘 밤 습격 징후가 있다. 경고가 들리면 잠에서 깬다.</p>}
+      <h2 id={titleId}><BedIcon size={20} weight="duotone" aria-hidden="true" />{L('간이침대', 'Cot')}</h2>
+      <p>{L(`지금 ${now} · 피로 ${fatigue}(${level}). 자는 동안 시간이 빨리 흐르고, 허기·갈증은 천천히 준다.`, `Now ${now} · Fatigue ${fatigue} (${level}). Time passes fast while you sleep, and hunger and thirst drop slowly.`)}</p>
+      {raid && <p className="dz-sleep-warn">{L('오늘 밤 습격 징후가 있다. 경고가 들리면 잠에서 깬다.', 'There are signs of a raid tonight. You wake when the warning sounds.')}</p>}
       <ul className="dz-sleep-options">
         {options.map((o, i) => (
           <li key={o.id}>
             <button type="button" className={i === 0 ? 'dz-primary' : 'dz-secondary'} onClick={() => onPick(o.until)} data-kit-autofocus={i === 0 ? '' : undefined}>
               <b>{o.label}</b>
-              <small>{o.wake}에 깸 · 피로 −{Math.min(fatigue, Math.round(o.hours * recover))}</small>
+              <small>{L(`${o.wake}에 깸 · 피로 −${Math.min(fatigue, Math.round(o.hours * recover))}`, `Wake at ${o.wake} · Fatigue −${Math.min(fatigue, Math.round(o.hours * recover))}`)}</small>
             </button>
           </li>
         ))}
       </ul>
       <div className="dz-dialog-actions">
-        <button type="button" className="dz-secondary" onClick={onClose}>그만두기</button>
+        <button type="button" className="dz-secondary" onClick={onClose}>{L('그만두기', 'Never mind')}</button>
       </div>
     </GameDialog>
   );

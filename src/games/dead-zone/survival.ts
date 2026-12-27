@@ -1,6 +1,7 @@
 import { LEVELS } from './difficulty';
 import { FATIGUE, PLAYER, SLEEP, SURVIVAL } from './config';
 import type { Player } from './engine';
+import { L } from './lang';
 
 /**
  * 생존 수치(기획 5장, 4단계): 허기와 갈증. 7단계에서 피로와 잠을 더했다. 체력·스태미나와 함께 Player에 있고,
@@ -26,11 +27,11 @@ export function needLevel(value: number): NeedLevel {
 
 /** 단계마다 화면에 쓰는 말(0단계는 비어 있다). */
 export const NEED_TEXT: Record<Need, readonly string[]> = {
-  hunger: ['', '배가 고프다', '몹시 배고프다', '굶주려 힘이 빠진다', '굶주림 · 체력이 줄고 숨이 늦게 돌아온다'],
-  thirst: ['', '목이 마르다', '몹시 목마르다', '입술이 갈라진다', '탈수 · 체력이 줄고 스태미나가 절반까지만 찬다'],
+  hunger: ['', L('배가 고프다', 'Hungry'), L('몹시 배고프다', 'Very hungry'), L('굶주려 힘이 빠진다', 'Starving and losing strength'), L('굶주림 · 체력이 줄고 숨이 늦게 돌아온다', 'Starvation · health drains and stamina recovers slowly')],
+  thirst: ['', L('목이 마르다', 'Thirsty'), L('몹시 목마르다', 'Very thirsty'), L('입술이 갈라진다', 'Lips are cracking'), L('탈수 · 체력이 줄고 스태미나가 절반까지만 찬다', 'Dehydration · health drains and stamina fills only halfway')],
 };
 
-export const NEED_LABEL: Record<Need, string> = { hunger: '허기', thirst: '갈증' };
+export const NEED_LABEL: Record<Need, string> = { hunger: L('허기', 'Hunger'), thirst: L('갈증', 'Thirst') };
 
 export interface NeedEvent { need: Need; level: NeedLevel; from: NeedLevel }
 
@@ -42,13 +43,13 @@ export function fatigueLevel(value: number): FatigueLevel {
   return value >= c ? 3 : value >= b ? 2 : value >= a ? 1 : 0;
 }
 
-export const FATIGUE_LABEL: readonly string[] = ['상쾌함', '피곤함', '매우 피곤함', '탈진'];
+export const FATIGUE_LABEL: readonly string[] = [L('상쾌함', 'Rested'), L('피곤함', 'Tired'), L('매우 피곤함', 'Very tired'), L('탈진', 'Exhausted')];
 /** 단계가 나빠질 때 알리는 말(벌을 함께 알린다). */
 export const FATIGUE_TEXT: readonly string[] = [
   '',
-  `피곤하다 · 스태미나가 ${FATIGUE.staminaCap[1]}까지만 찬다`,
-  `몹시 피곤하다 · 스태미나 ${FATIGUE.staminaCap[2]}까지, 뒤지기·수리가 느려진다`,
-  `탈진 · 스태미나 ${FATIGUE.staminaCap[3]}까지, 휘두르기도 무겁다. 쉘터 침대에서 자자`,
+  L(`피곤하다 · 스태미나가 ${FATIGUE.staminaCap[1]}까지만 찬다`, `Tired · stamina fills only to ${FATIGUE.staminaCap[1]}`),
+  L(`몹시 피곤하다 · 스태미나 ${FATIGUE.staminaCap[2]}까지, 뒤지기·수리가 느려진다`, `Very tired · stamina up to ${FATIGUE.staminaCap[2]}, searching and repairs slow down`),
+  L(`탈진 · 스태미나 ${FATIGUE.staminaCap[3]}까지, 휘두르기도 무겁다. 쉘터 침대에서 자자`, `Exhausted · stamina up to ${FATIGUE.staminaCap[3]}, swings are heavy too. Sleep in the shelter bed`),
 ];
 
 export interface FatigueEvent { level: FatigueLevel; from: FatigueLevel }

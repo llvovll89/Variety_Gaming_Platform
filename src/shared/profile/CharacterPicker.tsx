@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/icons/Plus";
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from "./characters";
 import { CUSTOM_CHARACTER_ID } from "./useProfile";
+import { L } from "../lang";
 
 interface CharacterPickerProps {
   defaultImage?: string;
@@ -62,18 +63,18 @@ export default function CharacterPicker({
           onClick={() => onSelect(CUSTOM_CHARACTER_ID)}
           className={tileClass(selectedId === CUSTOM_CHARACTER_ID)}
         >
-          <img src={customImage} alt="내 캐릭터" className="h-14 w-14 rounded-full object-cover object-top" />
+          <img src={customImage} alt={L("내 캐릭터", "My character")} className="h-14 w-14 rounded-full object-cover object-top" />
         </button>
       )}
 
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
-        title="내 사진으로 캐릭터 만들기"
+        title={L("내 사진으로 캐릭터 만들기", "Make a character from my photo")}
         className={`flex h-17 w-17 flex-col items-center justify-center gap-0.5 rounded-2xl p-1.5 transition active:scale-95 ${uploadTileClass}`}
       >
         <PlusIcon size={18} weight="bold" />
-        <span className="text-[11px] leading-none">내 사진</span>
+        <span className="text-[11px] leading-none">{L("내 사진", "My photo")}</span>
       </button>
       <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
     </div>

@@ -1,5 +1,6 @@
 import { safeGetItem } from '../../shared/storage';
 import { toParticle } from '../../shared/korean';
+import { L } from '../../shared/lang';
 
 export const SAVE_KEY = 'three-kingdoms-local-v2';
 
@@ -12,5 +13,5 @@ export async function resumeLabel(): Promise<string | null> {
   const parsed = demoSchema.safeParse(JSON.parse(raw));
   if (!parsed.success || !parsed.data.lordName) return null;
   const castle = parsed.data.castleName.trim();
-  return castle ? `${castle}${toParticle(castle)} 돌아가기` : '저장된 영지로 돌아가기';
+  return castle ? L(`${castle}${toParticle(castle)} 돌아가기`, `Return to ${castle}`) : L('저장된 영지로 돌아가기', 'Return to your saved domain');
 }
