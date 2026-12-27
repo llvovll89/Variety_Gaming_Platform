@@ -69,6 +69,8 @@
 .hub-game-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 22px}
 .hub-game{display:flex;flex-direction:column;align-items:stretch;text-align:left;background:none;padding:0;min-width:0;border-radius:6px}
 .hub-game-caption{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:14px 0 4px}
+/* 영어 허브에서 게임 안은 아직 한국어인 게임의 표시. */
+.hub-play-facts .hub-ko-only{color:var(--text);border:1px solid var(--line);border-radius:4px;padding:0 6px}
 .hub-game-genre{font-size:11px;line-height:1.4;color:var(--muted)}
 .hub-game-caption>strong{font-weight:650;line-height:1.4;font-size:17px;letter-spacing:-.45px}
 .hub-game-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--muted);font-size:12px;line-height:1.65}

@@ -21,7 +21,7 @@ interface HubProps {
 }
 function PlayFacts({ game }: { game: GameDefinition }) {
   const info = game.play;
-  return <span className="hub-play-facts"><span>{info.duration}</span><span>{info.controls}</span><span>{info.experience}</span><span>{info.save}</span></span>;
+  return <span className="hub-play-facts"><span>{info.duration}</span><span>{info.controls}</span><span>{info.experience}</span><span>{info.save}</span>{LANG === "en" && !game.english && <span className="hub-ko-only">Game in Korean</span>}</span>;
 }
 
 /** This player's best and achievements on a game card, once they have played it. */
