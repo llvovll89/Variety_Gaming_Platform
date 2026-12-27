@@ -12,7 +12,7 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { objectParticle, subjectParticle } from '../../shared/korean';
 import { BUILD, CAMERA, COMBAT, DAY, FACILITY, FATIGUE, HERD, INDOOR, INTERACT, MAP, MAX_STEP, NOISE, PLAYER, RESCUE, SAVE, SIPHON, SLEEP, VEHICLE, SUPPLY, WEATHER } from './config';
 import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, phaseOf, timeText, type DayPhase } from './daynight';
-import { sizeOf } from './elementSize';
+import { canvasScale, setHudZoom, sizeOf } from './elementSize';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
 import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type Firearm, type GunSpec, type OpticId } from './guns';
@@ -45,7 +45,7 @@ import { assignQuick, autoQuick, clearQuick, isQuickWeapon, newQuickSlots, prune
 import type { RescueView } from './art/rescueArt';
 import { bossNames, HELI_SOLID, Rescue, waveSpots, type RescueEvent } from './rescue';
 import { NightRaids, raidKinds, raidMixText, raidStatusText, type RaidEvent } from './raid';
-import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize } from './textSize';
+import { parseTextSize, TEXT_SIZE_LABEL, TEXT_SIZES, type TextSize, hudScale } from './textSize';
 import { hasMedicine, healedTo, pickMedicine, tickBoost, treatMoveMul } from './healing';
 import { footfall, GUN_KILL, hitFeel, hurtSide, QUIET_RATE, ramShake, SHAKE_GAIN, shakeLevel, SHOT_FEEL } from './feel';
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
@@ -392,6 +392,18 @@ function freshRun(world: World, grid: SolidGrid, nav: NavGrid): RestoredRun {
   return { seed, player: p, exp, horde, eq, quick: newQuickSlots(eq), torch: newTorch(), shelter, played: 0, zones: [], regions: [], districts: [], clock: DAY.start, sleepUntil: null, raids: new NightRaids(seed), indoors, vehicles, pumps: newPumps(), driving: null, wrecks: new Wrecks(world.solids, seed), supply, rescue: new Rescue() };
 }
 
+/**
+ * 긴 일을 나눠 할 때 한 번 쉰다: 그사이 브라우저가 화면을 그리고 입력을 받는다. setTimeout은 겹쳐 부르면 4ms씩 늦고 가려진 탭에서는
+ * 1초에 한 번만 돌아서 MessageChannel을 쓴다.
+ */
+function breathe(): Promise<void> {
+  return new Promise(done => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => { ch.port1.close(); done(); };
+    ch.port2.postMessage(0);
+  });
+}
+
 export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const world = useMemo(() => buildWorld(), []);
   const grid = useMemo(() => new SolidGrid(world.solids), [world]);
@@ -578,6 +590,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const onScreen = useRef(screen);
   onScreen.current = screen;
   const [renderError, setRenderError] = useState('');
+  /**
+   * 월드 그림을 짓는 진행(0~1, 1이면 다 지었다). 다 짓기 전에는 판에 들어가지 않는다: 허브의 "이어하기"로 왔으면 기다렸다가 들어간다(resumeWhenBuilt).
+   */
+  const [built, setBuilt] = useState(0);
+  const resumeWhenBuilt = useRef<(() => void) | null>(null);
   const [hud, setHud] = useState<Hud>(() => hudOf(player.current, run.current.eq, zoneAt(world.spawn.x, world.spawn.z), run.current.torch, run.current.exp.bag, null));
   const [level, setLevel] = useState<Level>('normal');
   const [touchRunOn, setTouchRunOn] = useState(false);
@@ -682,6 +699,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
   // 조이스틱을 잡은 채 다른 손가락으로 누른 단추도 듣게 한다(34단계).
   useEffect(() => (coarse ? listenSecondTaps(document) : undefined), [coarse]);
+  /** 넓은 화면의 HUD 배율(textSize.ts hudScale). 터치 화면은 화면이 작아 키우지 않는다. 크기는 CSS가 --dz-ui를 zoom으로 쓴다. */
+  const [uiScale, setUiScale] = useState(() => (coarse || typeof window === 'undefined' ? 1 : hudScale(window.innerWidth, window.innerHeight)));
+  useEffect(() => {
+    if (coarse) return;
+    const fit = () => setUiScale(hudScale(window.innerWidth, window.innerHeight));
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [coarse]);
+  useEffect(() => { setHudZoom(uiScale); return () => setHudZoom(1); }, [uiScale]);
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
   // 일시정지는 열린 가방을 닫고 멈춘다(가방은 게임을 멈추지 않아 창을 떠나도 자동 일시정지가 걸린다. 두 대화창이 겹치지 않게).
@@ -804,7 +830,10 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       if (cancelled) return;
       setSaveInfo({ ...r, persistent: st.persistent });
       setSaveStatus(st.status);
-      if (launchIntent === 'resume' && r.status === 'ok') continueRef.current(r.data, r);
+      if (launchIntent === 'resume' && r.status === 'ok') {
+        const go = () => continueRef.current(r.data, r);
+        if (sceneRef.current) go(); else resumeWhenBuilt.current = go;
+      }
     });
     return () => { cancelled = true; off(); };
   }, [launchIntent]);
@@ -1863,11 +1892,23 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     el.className = 'dz-canvas';
     el.setAttribute('aria-label', '폐허가 된 주택가를 내려다보는 3D 화면');
     host.appendChild(el);
-    let scene: DeadZoneScene;
-    try { scene = new DeadZoneScene(el, world, ALL_LOOTABLES, { quality: parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality) }); }
-    catch { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); return; }
+    const failed = () => { el.remove(); setRenderError('3D 화면을 시작할 수 없어요. 브라우저 설정에서 하드웨어 가속을 켠 뒤 다시 열어 주세요.'); };
+    let made: DeadZoneScene;
+    try { made = new DeadZoneScene(el, world, ALL_LOOTABLES, { quality: parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality) }); }
+    catch { failed(); return; }
+    /**
+     * 월드 그림은 조금씩 나눠 짓는다(scene.build). 그사이 처음 화면과 진행 막대가 그려지고 버튼이 눌린다. 다 지으면 begin이
+     * 프레임 고리를 돌리기 시작한다. 짓는 도중 화면을 떠나면 짓던 것을 버린다.
+     */
+    let left = false, stop: (() => void) | null = null;
+    setBuilt(0);
+    // 아래는 다 지은 장면으로 프레임 고리를 돌린다(들여쓰기는 나눠 짓기 전 그대로 두었다).
+    const begin = (scene: DeadZoneScene): (() => void) => {
     sceneRef.current = scene;
     scene.shakeScale = SHAKE_GAIN[shakeRef.current];
+    // 짓는 동안 바꾼 화면 품질을 넣는다(같으면 그대로 둔다).
+    const picked = parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality);
+    if (scene.quality.choice !== picked) scene.setQualityChoice(picked);
     // 28단계: 가방·퀵슬롯에 쓸 아이템 그림을 처음 화면이 뜬 뒤에 한 번 그린다. 못 그려도 기호로 보인다.
     const thumbs = window.setTimeout(() => { try { drawThumbs(scene.renderer); } catch { /* 기호로 보인다 */ } }, 400);
     run.current.painter ??= new MapPainter(world, OUTDOOR_LOOTABLES, run.current.exp);
@@ -3557,7 +3598,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 미니맵: 매 프레임 돌려 붙이기만 한다(바닥 그림과 안개는 미리 그려 둔다).
       const c = mini.current;
       if (c && painter && onScreen.current === 'play') {
-        const size = sizeOf(c).w, dpr = Math.min(window.devicePixelRatio || 1, 2), px = Math.round(size * dpr);
+        const size = sizeOf(c).w, dpr = canvasScale(), px = Math.round(size * dpr);
         if (px > 0) {
           if (c.width !== px) { c.width = px; c.height = px; }
           const ctx = c.getContext('2d');
@@ -3690,6 +3731,29 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); window.clearTimeout(thumbs); engineLoop.stop(); genLoop.stop(); air.stop(); sceneRef.current = null; scene.dispose(); el.remove(); };
+    };
+    void (async () => {
+      let shown = 0;
+      try {
+        for (const p of made.build()) {
+          const pct = Math.floor(p * 100);
+          if (pct !== shown) { shown = pct; setBuilt(pct / 100); }
+          await breathe();
+          if (left) return;
+        }
+      } catch { if (!left) { left = true; made.dispose(); failed(); } return; }
+      // 프레임 고리를 꾸리다 실패해도 준비 중에 멈춰 있지 않게 오류 화면으로 보낸다.
+      try { stop = begin(made); } catch { left = true; sceneRef.current = null; made.dispose(); failed(); return; }
+      setBuilt(1);
+      const go = resumeWhenBuilt.current;
+      resumeWhenBuilt.current = null;
+      go?.();
+    })();
+    return () => {
+      if (left) return;
+      left = true;
+      if (stop) stop(); else { made.dispose(); el.remove(); }
+    };
   }, [world, grid, nav, coarse]);
 
   function resetTouch() {
@@ -4109,7 +4173,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 던지기 칸에 보일 것(39단계): 겨누는 것, 마지막에 고른 것, 가방의 첫째. */
   const throwUi = tossUi ?? THROW_ORDER.filter(id => countItem(bag, id) > 0).sort((a, b) => Number(b === toss.current.last) - Number(a === toss.current.last))[0] ?? null;
   return (
-    <main className="dz-app" data-screen={screen} data-hud={coarse ? 'touch' : 'wide'} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize}
+    <main className="dz-app" data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize} style={{ '--dz-ui': uiScale } as CSSProperties}
       onDragStart={() => keys.current.clear()} onDragEnd={() => keys.current.clear()}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }}
         onDragOver={e => { if (isDragged(e)) e.preventDefault(); }} onDrop={onWorldDrop} />
@@ -4136,18 +4200,19 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           <div className="dz-actions">
             {saveInfo.status === 'ok' ? (
               <>
-                <button type="button" className="dz-primary" onClick={() => continueFrom(saveInfo.data, saveInfo)} disabled={!!renderError} data-kit-autofocus="">이어하기</button>
-                <button type="button" className="dz-secondary" onClick={askNew} disabled={!!renderError}>새 탐험</button>
+                <button type="button" className="dz-primary" onClick={() => continueFrom(saveInfo.data, saveInfo)} disabled={!!renderError || built < 1} data-kit-autofocus="">{built < 1 && !renderError ? `월드 준비 중 ${Math.round(built * 100)}%` : '이어하기'}</button>
+                <button type="button" className="dz-secondary" onClick={askNew} disabled={!!renderError || built < 1}>새 탐험</button>
               </>
             ) : (
-              <button type="button" className="dz-primary" onClick={askNew} disabled={!!renderError || saveInfo.status === 'checking'} data-kit-autofocus="">
-                {saveInfo.status === 'checking' ? '저장 확인 중…' : '탐험 시작'}
+              <button type="button" className="dz-primary" onClick={askNew} disabled={!!renderError || built < 1 || saveInfo.status === 'checking'} data-kit-autofocus="">
+                {built < 1 && !renderError ? `월드 준비 중 ${Math.round(built * 100)}%` : saveInfo.status === 'checking' ? '저장 확인 중…' : '탐험 시작'}
               </button>
             )}
             <button type="button" className="dz-secondary" onClick={() => setHelp(true)}>게임 방법</button>
             {coarse && <FullscreenButton />}
             <button type="button" className="dz-secondary" onClick={onExit}><ArrowLeftIcon size={16} aria-hidden="true" />게임 허브</button>
           </div>
+          {built < 1 && !renderError && <div className="dz-loadbar" role="progressbar" aria-label="월드 준비" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(built * 100)}><i style={{ transform: `scaleX(${built})` }} /></div>}
           {menuNote && <p className="dz-menu-note" role="status">{menuNote}</p>}
           <FirstKeys coarse={coarse} />
           <p className="dz-build">개발 중인 시험판 · 진행은 이 브라우저에 자동으로 저장돼요.</p>

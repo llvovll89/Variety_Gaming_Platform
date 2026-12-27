@@ -29,6 +29,9 @@ export function pickSet(s: { inside: boolean; dim: boolean; near: boolean; spot:
   return s.dim || s.near || s.spot ? 'night' : 'day';
 }
 
+/** 처음 월드를 지을 때 구성 하나의 셰이더를 몇 번에 나눠 짓는가(warmParts). */
+export const WARM_BATCHES = 8;
+
 /** 화면에 보이는 땅은 아무리 멀어도 이만큼(m)까지만 친다(그 너머는 안개). */
 const VIEW_MAX = 80;
 
@@ -161,6 +164,9 @@ export class LightRig {
   }
 
   /** 새 재질이 생겼다: 모든 구성의 셰이더를 다시 지어 두어야 한다(지금 쓰는 구성부터). */
+  /** 아직 짓지 않은 구성의 수(진행 표시용). */
+  get pending() { return this.cold.length; }
+
   chill() { this.cold = [this.set, ...(Object.keys(LIGHT_SETS) as LightSet[]).filter(s => s !== this.set && (s !== 'street' || this.street))]; }
 
   /**
@@ -176,6 +182,31 @@ export class LightRig {
     renderer.compile(this.scene, camera);
     this.use(now);
     return this.cold.length > 0;
+  }
+
+  /**
+   * warm과 같은 일을 장면의 덩어리(parts)를 몇 묶음으로 나눠 한다(처음 월드를 지을 때). 묶음 하나를 지을 때마다 돌려주며, 그사이에도 조명은
+   * 짓는 구성 그대로다. 그래서 다 끝날 때까지 그리면 안 된다. 지을 구성이 없으면 바로 끝난다.
+   */
+  *warmParts(renderer: T.WebGLRenderer, camera: T.Camera, parts: readonly T.Object3D[]): Generator<void, void> {
+    const next = this.cold.shift();
+    if (!next) return;
+    const now = this.set;
+    this.use(next);
+    this.built.add(next);
+    // compile은 부를 때마다 장면 전체에서 조명을 다시 모은다. 덩어리 하나에 한 번씩 부르면 그 값이 짓는 일보다 커지므로 WARM_BATCHES묶음으로 부른다.
+    // 묶음은 장면에 넣지 않는 임시 뿌리다(children만 빌려 쓴다. 덩어리의 parent는 그대로다).
+    const root = new T.Group(), per = Math.max(1, Math.ceil(parts.length / WARM_BATCHES));
+    // compile은 조명을 장면과 root 양쪽에서 모은다. root를 숨겨 두면 조명은 장면에서만 한 번 모이고(숨긴 것은 건너뛴다),
+    // 재질은 숨김과 상관없이 다 짓는다. 안 그러면 조명이 든 묶음은 조명 수가 두 배인 셰이더로 지어져 첫 프레임에 다시 짓는다.
+    root.visible = false;
+    for (let i = 0; i < parts.length; i += per) {
+      root.children = parts.slice(i, i + per);
+      renderer.compile(root, camera, this.scene);
+      yield;
+    }
+    root.children = [];
+    this.use(now);
   }
 
   /**

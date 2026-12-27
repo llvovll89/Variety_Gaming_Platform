@@ -134,6 +134,12 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-link:hover { color: var(--dz-ink); }
 .dz-menu-note { margin: 12px 0 0; color: #f0d39a; font-size: var(--dz-fs-sm); }
 .dz-primary:disabled { opacity: .55; cursor: progress; }
+/* 월드 그림을 짓는 동안: 3D 화면은 다 지은 뒤 서서히 드러나고, 버튼 아래 가는 막대가 찬다. */
+.dz-canvas { transition: opacity .5s ease; }
+.dz-app[data-building-world] .dz-canvas { opacity: 0; }
+.dz-loadbar { height: 3px; margin-top: 12px; max-width: 280px; background: rgba(228, 225, 214, .16); overflow: hidden; }
+.dz-loadbar i { display: block; height: 100%; background: var(--dz-accent); transform-origin: left; transition: transform .12s linear; }
+@media (prefers-reduced-motion: reduce) { .dz-canvas, .dz-loadbar i { transition: none; } }
 
 /* ── 플레이 HUD: 왼쪽 위 생존 상태, 오른쪽 위 위치와 일시정지. 화면 가운데는 비운다. */
 .dz-hud {
@@ -336,6 +342,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 지도(10단계): 둘레·전체 보기와 지역 목록(이름, 위험도 막대 다섯, 가 본 곳은 밝게). */
 .dz-map-zoom { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid rgba(228, 225, 214, .16); border-radius: 2px; }
 .dz-map-zoom button { min-height: 40px; border: 0; background: transparent; color: #a19e92; font: inherit; font-size: var(--dz-fs-sm); font-weight: 700; cursor: pointer; }
+@media (pointer: coarse) { .dz-map-zoom button { min-height: 44px; } }
 .dz-map-zoom button[aria-pressed='true'] { background: rgba(217, 164, 65, .16); color: #f1ede0; }
 .dz-map-zoom button:focus-visible { outline: 2px solid #d9a441; outline-offset: -2px; }
 .dz-regions { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: var(--dz-fs-sm); color: #b3afa1; }
