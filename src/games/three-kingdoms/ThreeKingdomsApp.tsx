@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRecords } from "../../platform/meta/api";
 import { usePlayReport } from "../../shared/kit/usePlayReport";
 import { usePlayClock } from "../../shared/kit/usePlayClock";
+import { shouldShowHelp } from "../../shared/kit/HelpDialog";
+import { settingsStore } from "../../shared/kit/settings";
 import type { RunRewards, UnlockedAchievement } from "../../platform/meta/types";
 import { FirstTurns } from "./components/FirstTurns";
 import type { GameProps } from "../../platform/types";
@@ -25,6 +27,7 @@ import { OverviewSheet } from "./components/OverviewSheet";
 import { ResultScreen } from "./components/ResultScreen";
 import { emptySnapshot } from "./game/uiStore";
 import { clearSave, loadGame } from "./game/save";
+import { GAME_ID } from "./game/constants";
 import type { GameEngine } from "./game/engine";
 import type { FactionId, GameState } from "./game/types";
 import { cue } from "./game/sound";
@@ -41,7 +44,8 @@ export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
   // A restored save is handed to the engine once it exists, since the engine builds a fresh
   // scenario in its constructor and only then can adopt someone else's board.
   const resumeRef = useRef<GameState | null>(initialSave);
-  // The first three turns of a new campaign get a short guide; a resumed one does not.
+  // The first three turns of the player's first new campaign get a short guide (this game's first-run help);
+  // a resumed one does not, and 조작 안내 has the same steps afterwards.
   const [tutorial, setTutorial] = useState<{ startTurn: number } | null>(null);
   const records = useRecords();
   const [rewards, setRewards] = useState<RunRewards | null>(null);
@@ -63,7 +67,7 @@ export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
 
   const startNew = useCallback((id: FactionId) => {
     resumeRef.current = null;
-    setTutorial({ startTurn: 0 });
+    setTutorial(shouldShowHelp(GAME_ID) ? { startTurn: 0 } : null);
     setFactionId(id);
   }, []);
 
@@ -89,6 +93,11 @@ export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
   useEffect(() => {
     if (tutorial?.startTurn === 0 && engine && snapshot.turn > 0) setTutorial({ startTurn: snapshot.turn });
   }, [tutorial, engine, snapshot.turn]);
+  // Played through without closing it: the guide has done its job and does not come back.
+  useEffect(() => {
+    if (tutorial && tutorial.startTurn > 0 && snapshot.turn >= tutorial.startTurn + 3) settingsStore.markHelpSeen(GAME_ID);
+  }, [tutorial, snapshot.turn]);
+  const closeTutorial = () => { settingsStore.markHelpSeen(GAME_ID); setTutorial(null); };
   // How far the campaign has come, every turn: cities held is progress (it only ever counts the peak).
   useEffect(() => {
     // Also on the deciding turn, so the cities taken in it still count.
@@ -136,8 +145,8 @@ export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
         onExit={leave}
       />
       {tutorial && tutorial.startTurn > 0 && state && snapshot.turn < tutorial.startTurn + 3 && snapshot.result === "playing" &&
-        <FirstTurns hidden={help} state={state} factionId={factionId} startTurn={tutorial.startTurn} turn={snapshot.turn} onClose={() => setTutorial(null)} />}
-      {help && <div className="tk-help-panel"><div><b>一 · 도시 관리</b><p>내 도시 선택 → 내정·군사·건설 분류 → 담당 무장 선택 → 명령. 명령은 다음 순에 실행됩니다.</p></div><div><b>二 · 전장 지휘</b><p>군사 → 부대 편성·출진. 부대를 선택한 뒤 파란 칸으로 이동하고 붉은 적을 눌러 공격합니다.</p></div><div><b>三 · 시간 진행</b><p>명령을 마치면 10일 진행. 진행 중 가속 버튼으로 연출을 건너뛸 수 있습니다.</p></div><button onClick={()=>setHelp(false)}>닫기</button></div>}
+        <FirstTurns hidden={help} state={state} factionId={factionId} startTurn={tutorial.startTurn} turn={snapshot.turn} onClose={closeTutorial} />}
+      {help && <div className="tk-help-panel"><div><b>一 · 도시 관리</b><p>목표는 12개 도시를 모두 차지하는 천하통일입니다. 내 도시 선택 → 내정·군사·건설 분류 → 담당 무장 선택 → 명령. 명령은 다음 순에 실행됩니다.</p></div><div><b>二 · 전장 지휘</b><p>군사 → 부대 편성·출진. 부대를 선택한 뒤 파란 칸으로 이동하고 붉은 적을 눌러 공격합니다. 지도는 끌어서 옮기고, 휠이나 두 손가락으로 확대합니다.</p></div><div><b>三 · 시간 진행</b><p>명령을 마치면 10일 진행. 진행 중 가속 버튼으로 연출을 건너뛸 수 있습니다.</p></div><button onClick={()=>setHelp(false)}>닫기</button></div>}
       <div className="tk-war-room">
       <aside className="tk-domain-rail" aria-label="군주와 영지">
         {state && leader && <div className="tk-commanding-lord"><OfficerPortrait officer={leader} state={state} size={104}/><small>중원 쟁패</small><h2>{state.factions[factionId].name}<span>군주</span></h2><p>{snapshot.busy ? '전황이 진행되고 있습니다' : '당신의 명령을 기다립니다'}</p></div>}

@@ -3,6 +3,9 @@ import { NextGameActions, ScoreFeedback } from '../../../platform/PlaySession';
 import { useEffect, useRef, useState } from 'react';
 import { AUTOFOCUS, GameDialog, isKitDialogOpen } from '../../../shared/kit/GameDialog';
 import { useAutoPause } from '../../../shared/kit/useAutoPause';
+import { HelpDialog, shouldShowHelp } from '../../../shared/kit/HelpDialog';
+import { SettingsPanel } from '../../../shared/kit/SettingsPanel';
+import { HELP_LOOK, HELP_PAGES } from './helpPages';
 import type { UnlockedAchievement } from '../../../platform/meta/types';
 import { useRecords } from '../../../platform/meta/api';
 import { RewardStrip } from '../../../platform/meta/RewardStrip';
@@ -28,6 +31,7 @@ function readLoadout(): Loadout {
   } catch { /* Use defaults if storage is unavailable. */ }
   return {...DEFAULT_LOADOUT};
 }
+const GAME_ID='hachuping-dodge';
 const clock=(time:number)=>`${Math.floor(time/60).toString().padStart(2,'0')}:${Math.floor(time%60).toString().padStart(2,'0')}`;
 const upgradeIcons={damage:SwordIcon,haste:LightningIcon,vitality:HeartIcon,speed:WindIcon,multishot:StackIcon,magnet:MagnetIcon};
 export default function SurvivorApp({onExit}:GameProps) {
@@ -49,6 +53,7 @@ export default function SurvivorApp({onExit}:GameProps) {
   const [previousBest, setPreviousBest] = useState(best);
   const bestRef=useRef(best);
   const [rewards,setRewards]=useState<RunRewards|null>(null);
+  const [help,setHelp]=useState(()=>shouldShowHelp(GAME_ID)),helpRef=useRef(help);helpRef.current=help;
   const publish=()=>setUi(structuredClone(world.current));
   const resetInput=()=>{keys.current.clear();pointer.current=null;};
   const start=()=>{rangerSound.unlock();setRewards(null);setOpened([]);earnedOnTheWay.current=[];setPreviousBest(bestRef.current);world.current=createWorld('playing',world.current.difficulty,world.current.loadout);resetInput();publish();};
@@ -59,7 +64,8 @@ export default function SurvivorApp({onExit}:GameProps) {
     world.current=createWorld('menu',world.current.difficulty,world.current.loadout);resetInput();publish();};
   const selectLoadout=(change:Partial<Loadout>)=>{if((change.hero&&!heroOpen(change.hero,unlocksRef.current,kept))||(change.weapon&&!weaponOpen(change.weapon,unlocksRef.current,kept)))return;world.current.loadout={...world.current.loadout,...change};try{localStorage.setItem('rune-ranger-loadout',JSON.stringify(world.current.loadout));}catch{/* Storage can be disabled. */}publish();};
   const selectDifficulty=(difficulty:Difficulty)=>{world.current.difficulty=difficulty;saveDifficulty(difficulty);bestRef.current=readBest(difficulty);setBest(bestRef.current);publish();};
-  const pause=()=>{ const w=world.current; if(w.status==='playing')w.status='paused';else if(w.status==='paused')w.status='playing';resetInput();publish();};
+  // The help opened from the pause screen keeps the run paused, whatever key is pressed.
+  const pause=()=>{ if(helpRef.current)return;const w=world.current; if(w.status==='playing')w.status='paused';else if(w.status==='paused')w.status='playing';resetInput();publish();};
   // Escape / P pause the same way as every kit game (no modifiers, not while typing); leaving the window is handled below.
   useAutoPause({active:ui.status==='playing',onPause:()=>{if(world.current.status==='playing')pause();},blur:false,visibility:false});
   useEffect(()=>{
@@ -114,7 +120,7 @@ export default function SurvivorApp({onExit}:GameProps) {
   const menu=ui.status==='menu';
   const job=ui.job, career=job.path?PATHS[job.path]:null, options=promotionOptions(ui.loadout.hero,job);
   const currentJob=job.history.at(-1)?.name??HEROES[ui.loadout.hero];
-  const modal=ui.status!=='playing'&&!menu;
+  const modal=ui.status!=='playing'&&!menu&&!help;
   return <div className="survivor">
     <canvas ref={canvas} className="survivor-field" aria-label="룬 레인저 전장. WASD 또는 방향키로 이동하고 자동으로 사격합니다."
       onPointerDown={e=>{if(world.current.status!=='playing')return;e.currentTarget.setPointerCapture(e.pointerId);const r=e.currentTarget.getBoundingClientRect();pointer.current={x:e.clientX-r.left,y:e.clientY-r.top};}}
@@ -131,10 +137,11 @@ export default function SurvivorApp({onExit}:GameProps) {
     {modal&&<GameDialog key={ui.status} className={`survivor-dialog ${ui.status==='upgrade'||ui.status==='promotion'?'survivor-upgrade-dialog':''}`} labelledBy="ranger-dialog-title" dismissible={ui.status==='paused'} onClose={pause}>
       {ui.status==='promotion'?<><span className="survivor-kicker">LV {ui.level} · 전직 선택</span><h2 id="ranger-dialog-title">{job.history.length+1}차 전직 · 새로운 힘</h2><p>{job.history.length===0?'캐릭터의 직업 계열을 선택하세요. 이후 전직은 선택한 계열을 이어갑니다.':'강습은 직업 스킬 위력, 수호는 체력과 방어를 강화합니다.'}<br/>선택 중에는 전투가 멈추며, 기존 강화는 유지됩니다.</p><div className="survivor-upgrades survivor-career-options">{options.map((option,i)=><button {...(i===0?AUTOFOCUS:{})} key={option.id} onClick={()=>{choosePromotion(world.current,option.id);resetInput();publish();}}><span className="survivor-upgrade-symbol">{option.tier}차</span><Portrait loadout={ui.loadout} appearance={option}/><strong>{option.name}</strong><p><b>{PATHS[option.path].skill} {option.tier}단계</b><br/>{PATHS[option.path].description}<br/>{skillDescription(option.path,option.tier,job.power+(option.tier>1&&option.focus==='power'?.35:0))}</p><small>{promotionTrait(option)}</small><span className="survivor-upgrade-select">전직하기 <kbd>{i+1}</kbd></span></button>)}</div><small>전직 보너스와 별개로 이번 레벨의 일반 강화도 선택합니다.</small></>:
       ui.status==='upgrade'?<><span className="survivor-kicker">레벨 {ui.level}</span><h2 id="ranger-dialog-title">룬을 새겨 힘을 얻으세요</h2><p>능력 하나를 선택하세요. 선택하는 동안 전투가 멈춥니다.</p><div className="survivor-upgrades">{ui.choices.map((key,i)=>{const Icon=upgradeIcons[key];return <button {...(i===0?AUTOFOCUS:{})} key={key} onClick={()=>{chooseUpgrade(world.current,key);resetInput();publish();}}><span className="survivor-upgrade-symbol"><Icon size={26} weight="duotone"/></span><small>{ui.upgrades[key]>0?`강화 ${ui.upgrades[key]+1}단계`:'새로운 능력'}</small><strong>{UPGRADES[key].name}</strong><p>{UPGRADES[key].description}</p><span className="survivor-upgrade-select">선택하기 <kbd>{i+1}</kbd></span></button>;})}</div><small>모든 레벨업은 체력 10을 회복합니다.</small></>:
-      ui.status==='paused'?<><span className="survivor-kicker">원정 일시정지</span><h2 id="ranger-dialog-title">잠시 쉬어가기</h2><p>{DIFFICULTIES[ui.difficulty].name} · LV {ui.level} · {ui.kills} 처치 · {clock(ui.time)}</p><button {...AUTOFOCUS} className="survivor-primary" onClick={pause}>계속하기</button><button onClick={mainMenu}>원정 종료 · 메뉴로</button></>:
+      ui.status==='paused'?<><span className="survivor-kicker">원정 일시정지</span><h2 id="ranger-dialog-title">잠시 쉬어가기</h2><p>{DIFFICULTIES[ui.difficulty].name} · LV {ui.level} · {ui.kills} 처치 · {clock(ui.time)}</p><button {...AUTOFOCUS} className="survivor-primary" onClick={pause}>계속하기</button><button onClick={()=>{mainMenu();start();}}>처음부터</button><button onClick={()=>setHelp(true)}>게임 방법</button><button onClick={mainMenu}>원정 종료 · 메뉴로</button><div className="kit-section text-left"><SettingsPanel compact gameId={GAME_ID}/></div></>:
       ui.status==='clear'?<><span className="survivor-kicker">지역 탈환</span><h2 id="ranger-dialog-title">{stage.name} 탈환!</h2><p>능력치는 유지되고 체력이 모두 회복됩니다.<br/>다음 목적지: {STAGES[ui.stage+1].name}</p><button {...AUTOFOCUS} className="survivor-primary" onClick={()=>{nextStage(world.current);resetInput();publish();}}>다음 지역으로</button></>:
       <><span className="survivor-kicker">{ui.status==='victory'?'원정 완료':'원정 종료'}</span><h2 id="ranger-dialog-title">{ui.status==='victory'?'왕좌를 되찾았습니다.':'다음 원정을 기약하며.'}</h2><p>{DIFFICULTIES[ui.difficulty].name} · {ui.status==='victory'?`${STAGES.length}개 지역의 보스를 모두 쓰러뜨렸습니다.`:`${stage.name}에서 원정이 끝났습니다.`}</p><div className="survivor-results"><div><strong>{ui.kills}</strong><span>몬스터 처치</span></div><div><strong>{ui.level}</strong><span>도달 레벨</span></div><div><strong>{clock(ui.time)}</strong><span>생존 시간</span></div></div><p>이 난이도 최고 기록 {best}처치</p><ScoreFeedback score={ui.kills} previousBest={previousBest} unit="처치"/><RewardStrip rewards={rewards} audience="general"/>{opened.length>0&&<p className="survivor-opened">새로 열렸어요 · <b>{opened.join(', ')}</b><br/><small>원정 준비에서 고를 수 있어요.</small></p>}<button {...AUTOFOCUS} className="survivor-primary" onClick={start}>새 원정 시작</button><button onClick={mainMenu}>게임 메뉴</button><NextGameActions/></>}
     </GameDialog>}
+    {help&&<HelpDialog firstRunKey={GAME_ID} onClose={()=>setHelp(false)} pages={HELP_PAGES} className={HELP_LOOK} buttons={{primary:'survivor-primary'}}/>}
     <span className="sr-only">전장 크기 {WIDTH} × {HEIGHT}</span>
   </div>;
 }
