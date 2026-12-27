@@ -4,6 +4,8 @@ import type { RunRewards } from '../../platform/meta/types';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { keyOf } from '../../shared/kit/keys';
+import { shouldShowHelp } from '../../shared/kit/HelpDialog';
+import { settingsStore } from '../../shared/kit/settings';
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import type { GameProps } from '../../platform/types';
 import { NextGameActions, ScoreFeedback } from '../../platform/PlaySession';
@@ -134,7 +136,9 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
   const [previousBest, setPreviousBest] = useState(records.bestScore);
   const [mode, setMode] = useState<Mode>('normal');
   const [tier, setTier] = useState(0);
-  const [panel, setPanel] = useState<Panel>(null);
+  // 첫 방문에는 게임 방법(차장 수첩)이 한 번 열린다. 닫으면 기억해 두고, 그 뒤로는 책 단추·메뉴에서만 연다.
+  const [panel, setPanel] = useState<Panel>(() => (shouldShowHelp('night-train') ? 'help' : null));
+  const closeHelp = () => { settingsStore.markHelpSeen('night-train'); setPanel(null); };
   const [saveError, setSaveError] = useState(false);
   // 확인을 기다리는 새 여행(저장된 여행을 덮어씀). 없으면 null.
   const [confirmNew, setConfirmNew] = useState<null | { mode: Mode; tier?: number; daily?: { id: string; seed: number } | null }>(null);
@@ -462,7 +466,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
         </Modal>
       )}
 
-      {panel === 'help' && <Modal label="게임 방법" onClose={() => setPanel(null)} wide><p className="nt-modal-kicker">차장 수첩</p><h2>게임 방법</h2><HelpContent /></Modal>}
+      {panel === 'help' && <Modal label="게임 방법" onClose={closeHelp} wide><p className="nt-modal-kicker">차장 수첩</p><h2>게임 방법</h2><HelpContent /></Modal>}
       {panel === 'deck' && run && <DeckModal deck={run.deck} kicker={`내 덱 · ${run.deck.length}장`} title="지금 들고 있는 카드" onClose={() => setPanel(null)} />}
       {panel === 'map' && run && (
         <Modal label="노선도" onClose={() => setPanel(null)} wide>
