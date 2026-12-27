@@ -889,8 +889,11 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .nt-app *, .nt-modal * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
-  .nt-fx { opacity: 1; transform: translate(-50%, -24px); }
+  /* 턴 안내와 피해·방어·회복 숫자는 놓치면 안 되는 정보다: 움직이지 않고 원래 길이만큼 보였다 사라진다. */
+  .nt-app .nt-fx { transform: translate(calc(-50% + var(--fx-shift, 0px)), -24px); animation-name: nt-still !important; animation-duration: 1.25s !important; }
+  .nt-app .nt-ribbon:not(.is-win, .is-lose) { animation-name: nt-still !important; animation-duration: 1.15s !important; }
 }
+@keyframes nt-still { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 
 /* 승차권의 운행 등급(완주로 열림)과 오늘의 노선 */
 .nt-tiers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
