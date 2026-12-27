@@ -264,8 +264,8 @@ export class GameEngine {
       }
       const shown = overBudget ? null : present(event, now);
       if (!shown) continue;
-      // Rival armies marching far from the player's lands move without a sound.
-      if (event.kind !== 'move' || this.worthWatching(event.to, event)) cueEvent(event);
+      // Rivals marching or fighting each other far from the player's lands make no sound: the camera does not go there either.
+      if (this.worthHearing(event, shown.focus)) cueEvent(event);
       if (shown.fx.length > 0) this.fx.push(...shown.fx);
       if (shown.focus && this.worthWatching(shown.focus, event)) this.focus(shown.focus);
       if (shown.blocking) {
@@ -277,6 +277,15 @@ export class GameEngine {
   }
 
   /** Is this somewhere the player would want the camera to go? */
+  private worthHearing(event: GameEvent, focus: HexCoord | null): boolean {
+    const mine = this.state.playerFactionId;
+    const isMine = (unitId: number) => this.state.units[unitId]?.faction === mine;
+    if (event.kind === 'battle' && (isMine(event.attackerId) || isMine(event.defenderId))) return true;
+    if ((event.kind === 'tactic' || event.kind === 'siege') && isMine(event.unitId)) return true;
+    const where = event.kind === 'move' ? event.to : focus ?? ('at' in event ? event.at : undefined);
+    return !where || this.worthWatching(where, event);
+  }
+
   private worthWatching(hex: HexCoord, event: GameEvent): boolean {
     const mine = this.state.playerFactionId;
     if (event.kind === "capture") return true;
