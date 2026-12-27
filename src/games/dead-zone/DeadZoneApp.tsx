@@ -1906,6 +1906,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     const begin = (scene: DeadZoneScene): (() => void) => {
     sceneRef.current = scene;
     scene.shakeScale = SHAKE_GAIN[shakeRef.current];
+    // 짓는 동안 바꾼 화면 품질을 넣는다(같으면 그대로 둔다).
+    const picked = parseQualityChoice(settingsStore.get().games[GAME_ID]?.extra?.quality);
+    if (scene.quality.choice !== picked) scene.setQualityChoice(picked);
     // 28단계: 가방·퀵슬롯에 쓸 아이템 그림을 처음 화면이 뜬 뒤에 한 번 그린다. 못 그려도 기호로 보인다.
     const thumbs = window.setTimeout(() => { try { drawThumbs(scene.renderer); } catch { /* 기호로 보인다 */ } }, 400);
     run.current.painter ??= new MapPainter(world, OUTDOOR_LOOTABLES, run.current.exp);
@@ -3739,7 +3742,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           if (left) return;
         }
       } catch { if (!left) { left = true; made.dispose(); failed(); } return; }
-      stop = begin(made);
+      // 프레임 고리를 꾸리다 실패해도 준비 중에 멈춰 있지 않게 오류 화면으로 보낸다.
+      try { stop = begin(made); } catch { left = true; sceneRef.current = null; made.dispose(); failed(); return; }
       setBuilt(1);
       const go = resumeWhenBuilt.current;
       resumeWhenBuilt.current = null;

@@ -197,6 +197,9 @@ export class LightRig {
     // compile은 부를 때마다 장면 전체에서 조명을 다시 모은다. 덩어리 하나에 한 번씩 부르면 그 값이 짓는 일보다 커지므로 WARM_BATCHES묶음으로 부른다.
     // 묶음은 장면에 넣지 않는 임시 뿌리다(children만 빌려 쓴다. 덩어리의 parent는 그대로다).
     const root = new T.Group(), per = Math.max(1, Math.ceil(parts.length / WARM_BATCHES));
+    // compile은 조명을 장면과 root 양쪽에서 모은다. root를 숨겨 두면 조명은 장면에서만 한 번 모이고(숨긴 것은 건너뛴다),
+    // 재질은 숨김과 상관없이 다 짓는다. 안 그러면 조명이 든 묶음은 조명 수가 두 배인 셰이더로 지어져 첫 프레임에 다시 짓는다.
+    root.visible = false;
     for (let i = 0; i < parts.length; i += per) {
       root.children = parts.slice(i, i + per);
       renderer.compile(root, camera, this.scene);

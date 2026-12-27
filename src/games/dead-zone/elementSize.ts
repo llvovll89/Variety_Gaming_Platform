@@ -23,10 +23,10 @@ export function sizeOf(el: Element): { readonly w: number; readonly h: number } 
 
 /**
  * HUD 캔버스(미니맵·나침반)를 그릴 화소 배율. 큰 창에서는 HUD를 CSS zoom으로 키우는데(textSize.ts hudScale), clientWidth는 키우기 전
- * 크기라 그대로 그리면 키운 만큼 흐려진다. 기기 배율에 HUD 배율을 곱해 그린다.
+ * 크기라 그대로 그리면 키운 만큼 흐려진다. 기기 배율(전처럼 2까지)에 HUD 배율을 곱해 그린다.
  */
 let hudZoom = 1;
 export function setHudZoom(zoom: number) { hudZoom = zoom; }
 export function canvasScale(): number {
-  return Math.min((window.devicePixelRatio || 1) * hudZoom, 3);
+  return Math.min(Math.min(window.devicePixelRatio || 1, 2) * hudZoom, 3);
 }
