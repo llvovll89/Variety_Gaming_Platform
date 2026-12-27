@@ -40,10 +40,10 @@
 /* 깎인 만큼이 잠깐 붉게 남았다가 줄어든다. */
 .dz-hp > .dz-hp-lag { background: #c2543d; transition: transform .5s ease-out .25s; }
 .dz-hp[data-low] > i:not(.dz-hp-lag, .dz-hp-gain, .dz-boost) { background: #e0644a; }
-/* 31단계: 다 쓰면 여기까지 찬다(깜빡임), 활력은 막대 아래쪽 호박색 줄. */
+/* 31단계: 다 쓰면 여기까지 찬다(깜빡임), 활력은 막대 아래쪽 흰 줄(체력 색 셋과 다 구별된다). */
 .dz-hp > .dz-hp-gain { background: #d5ecc4; animation: dz-gain 1s ease-in-out infinite alternate; }
-.dz-hp > .dz-boost { top: auto; height: 5px; background: #d9903a; box-shadow: 0 -1px 0 rgba(14, 15, 13, .7); transition: transform .2s linear; }
-.dz-hp > .dz-boost[data-strong] { background: #f2b04a; }
+.dz-hp > .dz-boost { top: auto; height: 5px; background: #f4ecd2; box-shadow: 0 -1px 0 rgba(14, 15, 13, .7); transition: transform .2s linear; }
+.dz-hp > .dz-boost[data-strong] { background: #fff; }
 @keyframes dz-gain { from { opacity: .45; } to { opacity: .85; } }
 /* 치료 칸: 퀵슬롯 옆. 지금 쓸 만한 약과 수. 쓸 만한 것이 없으면 흐리다. */
 .dz-app .dz-heal { flex-shrink: 0; color: #cfe0c2; }

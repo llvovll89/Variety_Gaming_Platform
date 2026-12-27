@@ -703,12 +703,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const coarseRef = useRef(coarse);
   useEffect(() => { coarseRef.current = coarse; }, [coarse]);
   useEffect(() => {
+    // 손을 뗀 뒤(그 누름의 click이 끝난 뒤)에 바꾼다: 누르는 도중에 바꾸면 누르던 단추가 사라져 눌림이 버려지거나 다른 단추에 떨어진다.
+    let later = 0;
     const used = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') setCoarse(true);
-      else if (e.pointerType === 'mouse') setCoarse(false);
+      if (e.pointerType !== 'touch' && e.pointerType !== 'mouse') return;
+      const touch = e.pointerType === 'touch';
+      window.clearTimeout(later);
+      later = window.setTimeout(() => setCoarse(touch), 80);
     };
-    window.addEventListener('pointerdown', used, true);
-    return () => window.removeEventListener('pointerdown', used, true);
+    window.addEventListener('pointerup', used, true);
+    window.addEventListener('pointercancel', used, true);
+    return () => { window.clearTimeout(later); window.removeEventListener('pointerup', used, true); window.removeEventListener('pointercancel', used, true); };
   }, []);
 
   // 조이스틱을 잡은 채 다른 손가락으로 누른 단추도 듣게 한다(34단계).
@@ -743,6 +748,18 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 11단계: 휴대폰 운전 페달도 놓는다(멈춘 사이 손을 뗀 것이 단추에 닿지 않았을 수 있다).
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
   }, [playing, bagOpen]);
+
+  // 입력 방식이 바뀌면 앞의 방식에서 눌려 있던 것을 놓는다: 사라진 터치 단추는 뗌을 알리지 못하고(달리기 켜 둠·조준·페달),
+  // 멈춰 있던 마우스 커서는 터치 조준을 가로챈다.
+  useEffect(() => {
+    if (coarse) pointer.current = null;
+    else { setTouchRun(false); stickRun.current = false; setStickRunOn(false); stick.current = { x: 0, y: 0 }; }
+    dropPress();
+    triggerHeld.current = false;
+    touchAim.current = null;
+    releaseAim.current = null;
+    driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
+  }, [coarse]);
 
   /** 조준을 푼다. keepHold면 켜 둔 것만 끈다(무기를 바꿈·부서짐·탑승·건설: 누르고 있는 오른쪽 단추는 그대로 이어진다). */
   function aimOff(keepHold = false) {
