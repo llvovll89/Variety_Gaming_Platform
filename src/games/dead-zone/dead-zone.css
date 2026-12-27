@@ -134,6 +134,12 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-link:hover { color: var(--dz-ink); }
 .dz-menu-note { margin: 12px 0 0; color: #f0d39a; font-size: var(--dz-fs-sm); }
 .dz-primary:disabled { opacity: .55; cursor: progress; }
+/* 월드 그림을 짓는 동안: 3D 화면은 다 지은 뒤 서서히 드러나고, 버튼 아래 가는 막대가 찬다. */
+.dz-canvas { transition: opacity .5s ease; }
+.dz-app[data-building-world] .dz-canvas { opacity: 0; }
+.dz-loadbar { height: 3px; margin-top: 12px; max-width: 280px; background: rgba(228, 225, 214, .16); overflow: hidden; }
+.dz-loadbar i { display: block; height: 100%; background: var(--dz-accent); transform-origin: left; transition: transform .12s linear; }
+@media (prefers-reduced-motion: reduce) { .dz-canvas, .dz-loadbar i { transition: none; } }
 
 /* ── 플레이 HUD: 왼쪽 위 생존 상태, 오른쪽 위 위치와 일시정지. 화면 가운데는 비운다. */
 .dz-hud {

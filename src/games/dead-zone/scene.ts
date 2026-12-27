@@ -16,7 +16,7 @@ import { booth, canopyPost, chainFence, clearRegionArt, container, dish, generat
 import { overcast, zombieLift, type Light } from './daynight';
 import { eyeGlow, murk } from './flashlight';
 import { TorchLight } from './art/torch';
-import { LightRig, pickSet, viewRadius } from './art/lights';
+import { LightRig, pickSet, viewRadius, WARM_BATCHES } from './art/lights';
 import { buildingTextures, house, office, shed, shelterPanes, shop, store, tower, warehouse, type BuildingTextures } from './art/buildings';
 import { ExteriorDoors } from './art/interior';
 import type { InteriorView } from './art/interiorView';
@@ -95,6 +95,9 @@ const INDOOR_SUN = [-0.279, 0.836, 0.474] as const;
  * 나무·잡초·쓰레기·바닥 자국은 종류마다 InstancedMesh 하나로 그린다. 그림자는 해(밤에는 달)가 드리우고(품질 높음은 손전등도),
  * 그림자 범위는 플레이어 둘레만 잡아 해와 함께 옮긴다. 작은 소품과 바닥 자국은 그림자를 드리우지 않는다.
  */
+/** 월드를 지을 때 한 번에 쓰는 시간(ms). 이보다 길면 화면이 끊겨 보이고, 짧으면 쉬는 횟수만 늘어 전체가 느려진다. */
+const BUILD_SLICE = 24;
+
 export class DeadZoneScene {
   readonly renderer: T.WebGLRenderer;
   readonly scene = new T.Scene();
@@ -117,21 +120,21 @@ export class DeadZoneScene {
   private readonly workLamp = new T.PointLight('#ffe0a8', 0, 17, 1.1);
   private powered = false;
   private lampLevel = -1;
-  private readonly survivor: Survivor;
-  private readonly reticle: T.Group;
+  private survivor!: Survivor;
+  private reticle!: T.Group;
   private readonly focus = new T.Vector3();
   private readonly ray = new T.Raycaster();
   private readonly ground = new T.Plane(new T.Vector3(0, 1, 0), 0);
   private readonly hit = new T.Vector3();
-  private readonly surface: (x: number, z: number) => number;
+  private surface!: (x: number, z: number) => number;
   private width = 0;
   private height = 0;
   private placed = false;
-  private readonly loot: LootLayer;
-  private readonly lying: GroundLayer;
-  private readonly zombies: ZombieLayer;
-  private readonly fx: FxLayer;
-  private readonly structures: StructureLayer;
+  private loot!: LootLayer;
+  private lying!: GroundLayer;
+  private zombies!: ZombieLayer;
+  private fx!: FxLayer;
+  private structures!: StructureLayer;
   /**
    * 차(11단계): 차 그림, 그릴 차 목록, 타고 있는 차(카메라가 차를 따라가고 생존자는 감춘다), 빠르기에 따른
    * 카메라 거리 배율(빠를수록 조금 물러서 앞을 더 보인다).
@@ -158,14 +161,14 @@ export class DeadZoneScene {
    * 칸(chunks)마다 묶어 초점에서 먼 칸을 감춘다. 안개 배율은 지역(캠핑장 숲·연구시설)에 들어서면 천천히 바뀐다.
    */
   private readonly outdoor = new T.Group();
-  private readonly chunks: Chunks;
+  private chunks!: Chunks;
   private fogScale = 1;
   private fogTarget = 1;
   /**
    * 건물 안(9단계): 건물마다 처음 들어갈 때 지어 두는 실내 그림, 지금 보이는 것, 바깥 출입문 문짝들, 실내등을 맡는
    * 점광원 셋(늘 장면에 두고 세기만 바꾼다), 실내 카메라의 내려다보는 각도(부드럽게 바뀐다).
    */
-  private readonly tx: BuildingTextures;
+  private tx!: BuildingTextures;
   private readonly views = new Map<BuildingId, InteriorView>();
   private view: InteriorView | null = null;
   /** 들어가 있는 건물(실내 그림이 아직 오지 않았어도 카메라·빛은 실내로 맞춘다). */
@@ -177,7 +180,7 @@ export class DeadZoneScene {
   private interiorArt: InteriorArt | null = null;
   private interiorLoad: Promise<void> | null = null;
   private disposed = false;
-  private readonly entrances: ExteriorDoors;
+  private entrances!: ExteriorDoors;
   private readonly roomLights: T.PointLight[] = [];
   private pitch: number = CAMERA.pitch;
   private daylight: Light | null = null;
@@ -195,33 +198,36 @@ export class DeadZoneScene {
   readonly meter = new FrameMeter(120);
   private lastFrameAt = 0;
   /** 13단계 월드 꾸밈: 바닥 덮개, 길가 꾸밈, 가로등 가짜 불빛. 그림자를 드리우는 작은 장식(품질 low에서 끈다). */
-  private readonly cover: CoverLayer;
-  private readonly roadside: RoadsideLayer;
-  private readonly streetLights: StreetLights;
+  private cover!: CoverLayer;
+  private roadside!: RoadsideLayer;
+  private streetLights!: StreetLights;
   /** 14단계 구역: 밭과 랜드마크. */
-  private readonly fields: FieldLayer;
-  private readonly landmarks: LandmarkLayer;
-  private readonly decorCasters: T.Object3D[];
+  private fields!: FieldLayer;
+  private landmarks!: LandmarkLayer;
+  private decorCasters!: T.Object3D[];
   private lampNow = 0;
   /** 지난 프레임에 화면에 보인 땅까지의 거리(m). */
   private seen = 40;
   private readonly tint = new T.Color();
   /** 쉘터 창 틈으로 새는 빛. */
+  /** build가 읽을 월드 데이터. */
+  private readonly world: World;
+  private readonly lootables: readonly Lootable[];
   private readonly homeGlow = new T.MeshStandardMaterial({ color: '#0d0b08', emissive: '#ffb765', emissiveIntensity: 0, roughness: 1 });
 
   /** 29단계: 보급품 투하의 그림. */
-  private readonly supply: SupplyLayer;
-  private readonly rescue: RescueLayer;
+  private supply!: SupplyLayer;
+  private rescue!: RescueLayer;
   /** 39단계: 던지는 것·불·폭발. */
-  private readonly thrown: ThrowLayer;
+  private thrown!: ThrowLayer;
   /** 구조 헬기에 탔다(37단계): 생존자를 그리지 않는다. */
   private aboard = false;
-  private readonly telegraph: TelegraphLayer;
+  private telegraph!: TelegraphLayer;
   /** 33단계: 비. bolt는 번개 뒤 남은 밝기(0~1). */
-  private readonly rain: RainLayer;
+  private rain!: RainLayer;
   private rainNow = 0;
   /** 44단계: 땅에 깔린 물안개. */
-  private readonly mist: MistLayer;
+  private mist!: MistLayer;
   /** 해(밤에는 달)를 보는 방향과, 그림자 지도의 칸에 맞춰 초점을 옮길 때 쓰는 축. */
   private readonly sunDir = new T.Vector3(...INDOOR_SUN);
   private readonly sunSide = new T.Vector3();
@@ -271,8 +277,28 @@ export class DeadZoneScene {
     const pad = () => (this.profile.shadowEvery > 1 ? 3 : 0.5);
     trimShadow(this.sun.shadow, this.view3d, this.sunDir, pad);
     for (const s of this.rig.spotShadows) trimShadow(s, this.view3d, null, pad);
+    this.world = world;
+    this.lootables = lootables;
+  }
+
+  /**
+   * 월드 그림을 짓는다. 한 번에 다 지으면 화면이 몇 초 통째로 멈추므로(휴대폰은 10초 넘게), 조금 짓고(BUILD_SLICE) 돌려주기를
+   * 되풀이한다. 돌려주는 값은 진행(0~1)이고, 부른 쪽이 그사이 화면을 그리고 입력을 받는다. 끝까지 돌리기 전에는 render를 부르지 않는다.
+   * 짓는 차례는 차 그림 부르기만 앞으로 옮겼다(뒤의 것이 앞의 것을 쓴다).
+   */
+  *build(): Generator<number, void> {
+    const { world, lootables } = this;
+    let mark = performance.now();
+    /** 이번 몫의 시간을 다 썼으면 진행 p를 돌려주고 쉰다. */
+    const rest = function* (p: number): Generator<number, void> {
+      if (performance.now() - mark < BUILD_SLICE) return;
+      yield p;
+      mark = performance.now();
+    };
 
     this.surface = surfaceAt(world.strips);
+    // 차 그림은 따로 묶여 있어 뒤에서 받는다. 먼저 불러 두면 아래에서 셰이더를 지을 때 함께 지어, 온 뒤에 다시 짓지 않는다.
+    this.loadCars(0);
     this.addLamps(world);
     // 움직이지 않는 뿌리는 자리를 다시 셈하지 않는다: 뿌리가 바뀌었다고 알리면 그 아래 수천 개가 매 프레임 다시 셈된다.
     this.scene.matrixAutoUpdate = this.outdoor.matrixAutoUpdate = false;
@@ -280,8 +306,10 @@ export class DeadZoneScene {
     this.chunks = new Chunks(this.outdoor);
     // 땅은 동네(둘레 30m 여유까지)만 1m 격자, 바깥은 2m.
     buildGround(this.chunks, world, TOWN_HALF + 30);
+    yield* rest(0.05);
     buildPavement(this.outdoor, world.strips);
     buildRoadLines(this.outdoor, world.strips, world.solids);
+    yield* rest(0.08);
 
     const tx = buildingTextures();
     this.tx = tx;
@@ -297,7 +325,9 @@ export class DeadZoneScene {
     const sidewalks = new T.Group();
     buildSidewalks(sidewalks, world.strips);
     this.outdoor.add(mergeStatic(sidewalks, { tint: true, worn: 'outdoor' }));
+    let done = 0;
     for (const s of world.solids) {
+      yield* rest(0.1 + 0.15 * (done++ / world.solids.length));
       // 풍차·통신탑(14단계 랜드마크)은 칸 감추기에서 빼고 LandmarkLayer가 따로 짓는다.
       if (s.kind === 'tree' || s.kind === 'pine' || s.kind === 'rock' || s.kind === 'loot' || s.kind === 'windmill' || s.kind === 'radiotower') continue;
       const g = new T.Group();
@@ -313,28 +343,40 @@ export class DeadZoneScene {
       } else rawAt(s).add(g);
     }
     // 칸 안에서 색만 다른 재질은 하나로 모은다(14단계: 구역 소품이 늘며 칸마다 재질 수만큼 늘던 그리기 호출을 줄인다).
-    for (const [chunk, g] of raw) { const merged = mergeStatic(g, { tint: true, worn: 'outdoor' }); merged.matrixAutoUpdate = false; chunk.add(merged); }
+    done = 0;
+    for (const [chunk, g] of raw) {
+      const merged = mergeStatic(g, { tint: true, worn: 'outdoor' }); merged.matrixAutoUpdate = false; chunk.add(merged);
+      yield* rest(0.25 + 0.2 * (++done / raw.size));
+    }
     for (const r of world.roofs ?? []) this.addRoof(r, tx);
+    yield* rest(0.46);
     // 나무·바닥 자국도 칸마다 나눠 먼 칸·화면 밖 칸을 건너뛴다.
     const place = (x: number, z: number) => this.chunks.at(x, z);
     buildNature(place, world.solids, TOWN_HALF);
+    yield* rest(0.48);
     buildContact(place, world.solids, this.surface);
     this.decorCasters = buildDecals(place, world.decals, this.surface);
+    yield* rest(0.5);
     // 13단계 월드 꾸밈: 월드 데이터(buildWorld)는 읽기만 하고 따로 시드로 놓는다(dressing.ts). 부딪히지 않는다.
     const avoid = dressingAvoid(world, lootables);
     this.cover = new CoverLayer(this.outdoor, world, coverPlan(world, avoid));
+    yield* rest(0.54);
     this.roadside = new RoadsideLayer(this.outdoor, roadsidePlan(world, avoid), this.surface);
     this.streetLights = new StreetLights(this.outdoor, streetLamps(world), this.surface);
+    yield* rest(0.57);
     // 14단계 구역: 밭(고랑·작물), 철로(동부 산업 지대), 랜드마크(풍차·통신탑). 크레인·사일로는 정적 물체로 칸에 합친다.
     this.fields = new FieldLayer(this.chunks, DISTRICT_FIELDS, this.surface);
     new TrackLayer(this.chunks, DISTRICT_TRACKS, this.surface);
     this.landmarks = new LandmarkLayer(this.outdoor, world.solids, this.surface);
+    yield* rest(0.6);
     this.loot = new LootLayer(this.scene, lootables, tx, this.surface);
+    for (const n of this.loot.build(lootables)) yield* rest(0.6 + 0.08 * (n / lootables.length));
     this.lying = new GroundLayer(this.scene, this.surface);
     // 좀비 그림자 거리는 품질 단계가 정한다(mid·low는 24m 밖 좀비의 그림자를 그리지 않는다. 그림자 카메라 범위 밖이라
     // 어차피 거의 그려지지 않는 것을 건너뛴다. 세로 화면 위쪽 끝의 좀비는 그림자 없이 보이다가 24m 안으로 들어오면 생긴다).
     this.zombies = new ZombieLayer(this.scene, this.surface, { shadowRange: this.profile.zombieShadowRange });
     this.fx = new FxLayer(this.scene);
+    yield* rest(0.7);
     this.structures = new StructureLayer(this.scene, tx, this.surface);
     this.supply = new SupplyLayer(this.scene, this.surface);
     this.rescue = new RescueLayer(this.scene, this.surface);
@@ -342,12 +384,13 @@ export class DeadZoneScene {
     this.telegraph = new TelegraphLayer(this.scene, this.surface);
     this.rain = new RainLayer(this.scene);
     this.mist = new MistLayer(this.scene);
-    this.loadCars(0);
+    yield* rest(0.73);
     this.entrances = new ExteriorDoors(this.chunks, tx);
     // 실내 그림은 따로 묶여 있다(10단계). 처음 화면을 보는 사이에 뒤에서 받아 둔다.
     void this.loadInterior().catch(() => undefined);
     for (let i = 0; i < 3; i++) { const l = new T.PointLight('#ffffff', 0, 8, 1.6); this.roomLights.push(l); this.rig.add(l); }
 
+    yield* rest(0.74);
     this.survivor = makeSurvivor();
     this.scene.add(this.survivor.root);
     this.torch = new TorchLight(this.survivor.body);
@@ -358,8 +401,16 @@ export class DeadZoneScene {
     this.scene.add(this.reticle);
     this.applyQuality(true);
     // 셰이더는 화면이 뜨기 전에 모두 짓는다(처음 가는 구역, 해 질 녘, 건물에 들어갈 때 멈칫하지 않게).
+    // 구성마다, 장면의 덩어리(바깥은 칸)마다 나눠 짓는다. 차 그림이 그사이에 오면 지을 구성이 다시 늘어난다(loadCars).
     this.rig.chill();
-    while (this.rig.warm(this.renderer, this.camera));
+    const sets = Math.max(1, this.rig.pending);
+    for (let i = 0; this.rig.pending > 0; i++) {
+      const parts = this.scene.children.flatMap(c => (c === this.outdoor ? c.children : [c]));
+      let n = 0;
+      for (const _ of this.rig.warmParts(this.renderer, this.camera, parts)) yield Math.min(0.99, 0.76 + 0.24 * ((i + Math.min(1, ++n / WARM_BATCHES)) / sets));
+    }
+    // 차 그림이 온 것까지 방금 다 지었다. loadCars가 걸어 둔 다시 짓기는 필요 없다.
+    this.warmIn = null;
   }
 
   /** 지금 품질: 고른 것(auto 포함), 쓰는 단계, auto가 내린 횟수. */
@@ -1054,15 +1105,16 @@ export class DeadZoneScene {
 
   dispose() {
     this.disposed = true;
-    this.mist.dispose();
+    // 짓다 만 장면(build를 끝까지 돌리기 전에 화면을 떠났다)에는 아직 없는 것이 있다.
+    this.mist?.dispose();
     for (const v of this.views.values()) v.dispose();
-    this.zombies.dispose();
-    this.fx.dispose();
-    this.lying.dispose();
-    this.structures.dispose();
-    this.supply.dispose();
-    this.rescue.dispose(); this.thrown.dispose();
-    this.telegraph.dispose();
+    this.zombies?.dispose();
+    this.fx?.dispose();
+    this.lying?.dispose();
+    this.structures?.dispose();
+    this.supply?.dispose();
+    this.rescue?.dispose(); this.thrown?.dispose();
+    this.telegraph?.dispose();
     this.cars?.dispose();
     const textures = new Set<T.Texture>();
     this.scene.traverse(o => {

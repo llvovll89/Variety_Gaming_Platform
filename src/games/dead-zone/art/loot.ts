@@ -594,7 +594,6 @@ export class LootLayer {
 
   constructor(scene: T.Scene, lootables: readonly Lootable[], tx: BuildingTextures, surface: (x: number, z: number) => number) {
     this.chunks = new Chunks(scene); this.tx = tx; this.surface = surface;
-    for (const l of lootables) this.add(l);
     const glint = new T.OctahedronGeometry(0.14, 0);
     glint.scale(1, 1.5, 1);
     this.glints = new T.InstancedMesh(glint, new T.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.9, fog: false }), lootables.length);
@@ -604,6 +603,12 @@ export class LootLayer {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
     scene.add(this.ring);
+  }
+
+  /** 뒤질 곳을 모두 짓는다. 수백 개라 하나 지을 때마다 돌려줘서 부른 쪽이 나눠 지을 수 있게 한다(돌려주는 값은 지은 수). */
+  *build(lootables: readonly Lootable[]): Generator<number, void> {
+    let n = 0;
+    for (const l of lootables) { this.add(l); yield ++n; }
   }
 
   /** 뒤질 곳 하나를 짓는다. 바닥에 놓인 것(kind 'drop')은 GroundLayer(items.ts)가 그린다. */
