@@ -6,6 +6,8 @@ import HUD from "./components/HUD";
 import StartMenu from "./components/StartMenu";
 import { useUISnapshot } from "../../shared/hooks/useUISnapshot";
 import { AUTOFOCUS, GameDialog } from "../../shared/kit/GameDialog";
+import { HelpDialog, shouldShowHelp } from "../../shared/kit/HelpDialog";
+import { useAutoPause } from "../../shared/kit/useAutoPause";
 import { effectiveAudio, settingsStore, useSettingsValue } from "../../shared/kit/settings";
 import { useBest, useRecords } from "../../platform/meta/api";
 import { GAME_DURATION_SECONDS } from "./game/constants";
@@ -16,9 +18,22 @@ import type { GameProps } from "../../platform/types";
 import type { BalloonEngine } from "./game/engine";
 import "./balloon.css";
 const FALLBACK = emptySnapshot();
+const GAME_ID = "hachuping-balloon";
+// Shown once on the first visit, on the start screen; "놀이 방법" in the pause dialog opens it again.
+const HELP_PAGES = [{
+ title: "풍선을 톡톡 터뜨려요",
+ body: <>
+  <p>풍선이 아래에서 둥실둥실 올라와요.</p>
+  <p>풍선을 눌러서 팡! 터뜨려요.</p>
+  <p>60초 동안 몇 개나 터뜨릴까요?</p>
+  <p>놓쳐도 괜찮아요. 또 올라와요!</p>
+ </>,
+}];
+const HELP_BUTTONS = { primary: "balloon-primary", secondary: "balloon-secondary" };
 export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  const [playing, setPlaying] = useState(false), [playKey, setPlayKey] = useState(0);
  const [engine, setEngine] = useState<BalloonEngine | null>(null);
+ const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
  // The sound choice lives in the arcade settings, so it is kept between visits and follows the hub.
  const muted = useSettingsValue(s => effectiveAudio(s, "hachuping-balloon").muted);
  // The hub's mute-all wins: while it is on this button is locked (same rule as the per-game switch in the settings dialog).
@@ -42,10 +57,9 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  }, [playing, snapshot.status]);
  const start = useCallback(() => { setRewards(null); setEngine(null); setPlaying(true); setPlayKey(k => k + 1); }, []);
  const menu = () => { setRewards(null); setEngine(null); setPlaying(false); };
- useEffect(() => {
-  const key = (e: KeyboardEvent) => { if(e.key === "Escape" && playing) engine?.togglePause(); };
-  window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
- }, [engine, playing]);
+ // Escape or P pauses, the kit's way: the dialog opens after the key press, so the same Escape cannot close it again
+ // (the old listener here paused and resumed in one press). Looking away is already handled by useBalloonEngine.
+ useAutoPause({ active: playing && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
  const paused = playing && snapshot.status === "paused";
  const ended = playing && snapshot.status === "gameover";
  return <div className="balloon-app relative h-full w-full">
@@ -56,12 +70,14 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  {snapshot.score === 0 && !paused && !ended && <p className="balloon-help">떠오르는 풍선을 눌러보세요!</p>}
  </div> : <><StartMenu profile={profile} bestScore={best} onStart={start} /><button className="balloon-back" onClick={onExit}><ArrowLeftIcon size={18} />허브로</button></>}
  {/* 판이 끝났을 때는 Escape로 닫히지 않는다. 다음에 무엇을 할지는 골라야 한다. */}
- {(paused || ended) && <GameDialog className="balloon-dialog" labelledBy="balloon-dialog-title" dismissible={paused} onClose={() => engine?.resume()}>
+ {help && <HelpDialog className="balloon-dialog" buttons={HELP_BUTTONS} firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
+ {(paused || ended) && !help && <GameDialog className="balloon-dialog" labelledBy="balloon-dialog-title" dismissible={paused} onClose={() => engine?.resume()}>
  <h2 id="balloon-dialog-title">{paused ? "잠깐 쉬어가요" : "하늘 가득 팡팡!"}</h2>
  <p>{paused ? "풍선들도 기다리고 있어요." : "60초 동안 터뜨린 풍선"}</p>
  <strong className="balloon-result">{snapshot.score}<small>개</small></strong>
  {ended && <><p>내 최고 기록 {best}개</p><ScoreFeedback score={snapshot.score} previousBest={rewards?.previousBest ?? 0} unit="개"/><RewardStrip rewards={rewards} audience="kids"/></>}
  <button {...AUTOFOCUS} className="balloon-primary" onClick={paused ? () => engine?.resume() : start}>{paused ? "계속 놀기" : "한 번 더 놀기"}</button>
+ {paused && <button className="balloon-secondary" onClick={() => setHelp(true)}>놀이 방법</button>}
  <button className="balloon-secondary" onClick={menu}>처음 화면으로</button>{ended && <NextGameActions/>}
  </GameDialog>}
  </div>;

@@ -1,6 +1,6 @@
 import { NextGameActions } from '../../platform/PlaySession';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Pause, SpeakerHigh, SpeakerSlash, Play } from '@phosphor-icons/react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ArrowLeft, Camera, Pause, Play, Question, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { Fight, LADDER, WEAPONS, type LadderStep, type Move, type Weapon } from './engine';
 import { GameDialog, AUTOFOCUS, isKitDialogOpen } from '../../shared/kit/GameDialog';
@@ -14,6 +14,9 @@ import { KitchenScene, type Portrait } from './scene';
 import { FightAudio } from './audio';
 import { canPlayLocal, isHardwareKey, movementInput } from './controls';
 import { effectiveAudio, settingsStore, useSettingsValue } from '../../shared/kit/settings';
+import { HelpDialog, shouldShowHelp } from '../../shared/kit/HelpDialog';
+import { PauseDialog } from '../../shared/kit/PauseDialog';
+import { useAutoPause } from '../../shared/kit/useAutoPause';
 import './fighter-ui.css';
 
 // Two photographed chefs on a transparent sheet (see public/art/kitchen-fighter/ASSETS.md).
@@ -23,6 +26,19 @@ const attacks: Record<string, [number, Move]> = {
   Digit1: [1, 'jab'], Digit2: [1, 'heavy'], Digit3: [1, 'low'], Digit4: [1, 'skill'], Digit5: [1, 'ultimate'],
   Numpad1: [1, 'jab'], Numpad2: [1, 'heavy'], Numpad3: [1, 'low'], Numpad4: [1, 'skill'], Numpad5: [1, 'ultimate'],
 };
+const GAME_ID = 'kitchen-fighter';
+const helpList: CSSProperties = { margin: '12px 0 0', paddingLeft: 20, listStyle: 'disc', lineHeight: 1.7 };
+// First visit (and the header's help button): the short version of the "기술과 조작법" panel below the arena.
+const HELP_PAGES = [{
+  title: '먼저 두 판을 이기면 승리',
+  body: <ul style={helpList}>
+    <li>한 판은 60초예요. 상대 체력을 먼저 바닥내거나, 시간이 끝났을 때 체력이 더 많으면 그 판을 이겨요.</li>
+    <li>A/D 이동, W 점프, S 앉기, Shift 가드. 뒤로 걸어도 가드가 돼요.</li>
+    <li>J 약공격, K 강공격, L 하단, U 띄우기. 게이지가 100%가 되면 I로 필살기!</li>
+    <li>휴대폰에서는 화면 아래 단추로 움직이고 공격해요.</li>
+    <li>더 많은 기술은 화면 아래 '기술과 조작법'에 있어요.</li>
+  </ul>,
+}];
 const moveLabels: [Move, string, string][] = [['jab', '찰싹', 'J'], ['heavy', '강타', 'K'], ['low', '하단', 'L'], ['skill', '띄우기', 'U'], ['ultimate', '필살기', 'I']];
 
 export default function KitchenFighterApp({ onExit, profile }: GameProps) {
@@ -48,6 +64,8 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const reportedMatch = useRef<Fight | null>(null);
   const [screen, setScreen] = useState<'setup' | 'battle'>('setup');
   const [paused, setPaused] = useState(false); const pauseRef = useRef(false);
+  // Shown once on the first visit, before the first match; the header's help button opens it again.
+  const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
   const muted = useSettingsValue(s => effectiveAudio(s, 'kitchen-fighter').muted);
   // 허브의 전체 음소거가 이긴다: 그동안은 소리 단추를 잠근다(설정 창의 게임별 스위치와 같은 규칙).
   const allMuted = useSettingsValue(s => s.muted); const [error, setError] = useState(''); const [photoWarning, setPhotoWarning] = useState(false);
@@ -92,11 +110,9 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     if (screen !== 'battle') return;
     const down = (event: KeyboardEvent) => {
       if (isKitDialogOpen()) return;
-      if (!(event.code in attacks) && !['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyQ', 'KeyE', 'KeyC', 'KeyO', 'ShiftLeft', 'ShiftRight', 'Space', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Digit0', 'Numpad0', 'Period', 'NumpadDecimal', 'Escape'].includes(event.code)) return;
+      if (!(event.code in attacks) && !['KeyA', 'KeyD', 'KeyW', 'KeyS', 'KeyQ', 'KeyE', 'KeyC', 'KeyO', 'ShiftLeft', 'ShiftRight', 'Space', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Digit0', 'Numpad0', 'Period', 'NumpadDecimal'].includes(event.code)) return;
       event.preventDefault();
       if (event.repeat) return;
-      // After this key press: the pause dialog opening on the same Escape would otherwise close at once.
-      if (event.code === 'Escape') { setTimeout(() => pause(true), 0); return; }
       if (pauseRef.current) return;
       keys.current.add(event.code);
       const soloArrow = fight.current.mode === 'cpu';
@@ -110,11 +126,11 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
       if (attacks[event.code]) perform(...attacks[event.code]);
     };
     const up = (event: KeyboardEvent) => keys.current.delete(event.code);
-    const blur = () => { if (fight.current.phase !== 'matchover') pause(true); };
-    const visibility = () => { if (document.hidden) blur(); };
-    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); document.addEventListener('visibilitychange', visibility);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', visibility); };
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, [screen]);
+  // Escape, P or looking away pauses the match (the kit's rule, the same in every game).
+  useAutoPause({ active: screen === 'battle' && !paused && hud.phase !== 'matchover', onPause: () => { if (fight.current.phase !== 'matchover') pause(true); } });
   useEffect(() => {
     let raf = 0, previous = 0, uiTime = 0;
     const el = canvas.current; if (!el) return;
@@ -199,6 +215,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   return <main className="kf-app">
     <header className="kf-header"><button className="kf-back" onClick={onExit}><ArrowLeft size={19} /> 게임 허브</button><span className="kf-brand">밥상 대격돌 <small>Kitchen Fighter</small></span><div className="kf-header-actions">
       {screen === 'battle' && <button aria-label="일시정지" onClick={() => pause(!paused)}><Pause size={20} /></button>}
+      <button aria-label="게임 방법" onClick={() => { if (screen === 'battle' && hud.phase !== 'matchover') pause(true); setHelp(true); }}><Question size={21} /></button>
       <button aria-label={allMuted ? '허브 설정에서 모든 게임 음소거 중' : muted ? '소리 켜기' : '소리 끄기'} title={allMuted ? '허브 설정에서 모든 게임 음소거 중' : undefined} disabled={allMuted} onClick={() => { settingsStore.setGame('kitchen-fighter', { muted: !muted }); audio.current?.unlock(); }}>{muted ? <SpeakerSlash size={21} /> : <SpeakerHigh size={21} />}</button>
     </div></header>
     {renderError && <p className="kf-error" role="alert">{renderError}</p>}
@@ -211,7 +228,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
           {hud.phase === 'ready' && <div className="kf-round-banner"><small>ROUND {hud.round}</small><strong>준비!</strong></div>}
           {hud.phase === 'roundover' && <div className="kf-round-banner"><strong>{hud.winner === null ? '무승부!' : 'K.O.'}</strong><small>{hud.winner === null ? '다시 한 판!' : `${characters[hud.winner].name} 라운드 승리`}</small></div>}
           {hud.phase === 'matchover' && <GameDialog label="경기 결과" onClose={() => { pause(false); setScreen('setup'); }} className="kf-dialog"><div className="kf-result"><p>{ladder ? `CPU 사다리 ${ladder}단계 · ${LADDER[ladder].name}` : '오늘의 주방 챔피언'}</p><h2>{hud.winner === null ? '무승부' : characters[hud.winner].name}</h2><p>{hud.wins[0]} : {hud.wins[1]} · 밥상은 내가 접수한다!</p><RewardStrip rewards={rewards} audience="general"/>{ladder && hud.winner === 0 && ladder < 5 ? <button {...AUTOFOCUS} className="kf-primary" onClick={() => start((ladder + 1) as LadderStep)}>다음 단계 도전 · {LADDER[(ladder + 1) as LadderStep].name}</button> : <button {...AUTOFOCUS} className="kf-primary" onClick={() => start()}>한 판 더</button>}<button className="kf-secondary" onClick={() => { pause(false); setScreen('setup'); }}>캐릭터 선택</button><NextGameActions/></div></GameDialog>}
-          {paused && hud.phase !== 'matchover' && <GameDialog label="일시정지" onClose={() => { pause(false); audio.current?.unlock(); }} className="kf-dialog"><div className="kf-result"><h2>잠깐, 밥 먹고!</h2><p>경기가 일시정지되었습니다.</p><button {...AUTOFOCUS} className="kf-primary" onClick={() => { pause(false); audio.current?.unlock(); }}><Play weight="fill" /> 계속하기</button><button className="kf-secondary" onClick={() => { pause(false); setScreen('setup'); }}>캐릭터 선택</button></div></GameDialog>}
+          {paused && !help && hud.phase !== 'matchover' && <PauseDialog title="잠깐, 밥 먹고!" summary="경기가 일시정지되었습니다." onResume={() => { pause(false); audio.current?.unlock(); }} onRestart={() => start()} onHelp={() => setHelp(true)} onQuit={() => { pause(false); setScreen('setup'); }} quitLabel="캐릭터 선택" />}
         </>}
       </div>
       <div className="kf-keyguide"><span><kbd>A</kbd><kbd>D</kbd> 이동</span><span><kbd>Q</kbd><kbd>E</kbd> 사이드스텝</span><span><kbd>W</kbd> 점프</span><span><kbd>S</kbd> 앉기</span><span><kbd>Shift</kbd> 가드</span><span><kbd>A A</kbd><kbd>D D</kbd> 대시</span></div>
@@ -230,5 +247,6 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
       </> : <div className="kf-touch-controls" data-idle={paused || hud.phase === 'matchover'}><div className="kf-move-pad" role="group" aria-label="이동">{holdButton('KeyQ', '안쪽', 'Q', 'kf-pad-in')}{holdButton('KeyA', '왼쪽', 'A', 'kf-pad-left')}{holdButton('KeyD', '오른쪽', 'D', 'kf-pad-right')}{holdButton('KeyE', '바깥쪽', 'E', 'kf-pad-out')}</div><div className="kf-action-pad"><div className="kf-stance" role="group" aria-label="자세">{holdButton('KeyW', '점프', 'W')}{holdButton('ShiftLeft', '가드', 'Shift')}{holdButton('KeyS', '앉기', 'S')}</div><div className="kf-attack-buttons" role="group" aria-label="공격">{moveLabels.map(([move, label, letter]) => <button key={move} className={move === 'ultimate' ? 'kf-super' : ''} disabled={paused || hud.phase !== 'fight' || (move === 'ultimate' && hud.gauge[0] < 100)} onClick={e => { if (e.detail === 0) perform(0, move); }} onPointerDown={e => { e.preventDefault(); perform(0, move); }}><kbd>{letter}</kbd>{label}</button>)}</div></div></div>}
       <details className="kf-help"><summary>기술과 조작법 <span>60초, 2선승</span></summary><div className="kf-help-grid"><p><b>1P</b> A/D 이동, W 점프, S 앉기<br />Q/E 톡 치면 사이드스텝, 누르고 있으면 옆걸음<br />Shift 또는 Space 가드. 뒤로 걸어도 자동 가드.<br />J 약공격, K 강공격, L 하단, U 띄우기, I 필살기<br />CPU 대전에서는 방향키 좌우 이동, ↑ 점프, ↓ 앉기.</p><p><b>연결 기술</b> A A / D D 빠르게 입력하면 백대시 / 대시.<br />S → 상대 방향(A/D) → J: 띄우기.<br />공격이 끝나기 직전에 다음 공격을 입력하면 연결됩니다.<br />S + Shift 하단 가드. 게이지 100%에서 I.</p><p><b>{fight.current.mode === 'local' ? '2P' : '모바일'}</b>{fight.current.mode === 'local' ? <><br />←/→ 이동, ↑ 점프, ↓ 앉기, Home/End 옆걸음<br />1/2/3 공격, 4 띄우기, 5 필살기, 0 가드</> : <><br />버튼을 누르고 있으면 이동·가드·앉기.<br />여러 버튼을 함께 눌러도 됩니다.</>}<br />Esc 일시정지</p></div></details>
     </div>
+    {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
   </main>;
 }
