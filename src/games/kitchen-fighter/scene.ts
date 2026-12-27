@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Fight, type Weapon } from './engine';
 import { fighterPose, photoSize, WEAPON_LENGTH, type Point } from './pose';
+import { prefersReducedMotion } from '../../shared/kit/settings';
 export type Portrait = { image: HTMLImageElement | null; zoom: number; x: number; y: number };
 type Rig = {
   root: T.Group; body: T.Group; torso: T.Group; head: T.Group; limbs: T.Mesh[]; joints: T.Mesh[]; hands: T.Mesh[]; feet: T.Mesh[];
@@ -140,7 +141,7 @@ export class KitchenScene {
   render(fight: Fight, portraits: [Portrait, Portrait], now = performance.now()) {
     this.resize();
     const dt = this.previous ? Math.min(.05, (now - this.previous) / 1000) : 0; this.previous = now;
-    this.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduced = prefersReducedMotion();
     const impact = !this.reduced && fight.hitstop > 0;
     const shake = impact && fight.hitstop > .04 ? 2.5 : 0;
     // The camera tracks the midpoint and frames both fighters, keeping the frustum at the canvas aspect.

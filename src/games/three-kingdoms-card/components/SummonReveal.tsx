@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { DemoHero } from "../lib/demoGame";
 import { RARITIES, catalogHero } from "../lib/heroCatalog";
 import { HeroCard, rarityStyle } from "./HeroVisual";
+import { prefersReducedMotion } from "../../../shared/kit/settings";
 
 export default function SummonReveal({ heroes, onClose, onRoster }: { heroes: DemoHero[]; onClose: () => void; onRoster: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -10,7 +11,7 @@ export default function SummonReveal({ heroes, onClose, onRoster }: { heroes: De
   const highest = Math.max(...heroes.map(h => h.stars));
   useEffect(() => {
     dialog.current?.showModal();
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPhase("revealed");
+    if (prefersReducedMotion()) setPhase("revealed");
   }, []);
   useEffect(() => {
     if (phase !== "opening") return;

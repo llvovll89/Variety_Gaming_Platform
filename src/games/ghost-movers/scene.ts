@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FURNITURE, LEVELS, key, type State, type FurnitureKind, type Point } from './engine';
+import { prefersReducedMotion } from '../../shared/kit/settings';
 const mat=(color:string,glow=0)=>new T.MeshStandardMaterial({color,roughness:.62,metalness:.02,emissive:color,emissiveIntensity:glow});
 function mesh(parent:T.Object3D,geometry:T.BufferGeometry,material:T.Material,p:number[]=[0,0,0]) {const m=new T.Mesh(geometry,material);m.position.set(...p as [number,number,number]);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
 function box(parent:T.Object3D,size:number[],p:number[],color:string|T.Material){const radius=Math.min(.065,Math.min(...size)*.23);return mesh(parent,new RoundedBoxGeometry(...size as [number,number,number],2,radius),typeof color==='string'?mat(color):color,p);}
@@ -59,7 +60,7 @@ export class MovingScene {
   renderer:T.WebGLRenderer;scene=new T.Scene();camera=new T.OrthographicCamera();
   routeMarkers=new T.Group();
   objects=new Map<string,T.Group>();tiles=new Map<string,T.Mesh>();gates:T.Group[]=[];root=new T.Group();ghost=ghostModel();halo=new T.Group();arrow=new T.Group();
-  targets=new Map<string,T.Vector3>();state:State;zoom=1;frame=0;lastTime=0;activeName:T.Sprite;onSelect:(id:string)=>void;resizeObserver:ResizeObserver;pointer:{x:number;y:number}|null=null;reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  targets=new Map<string,T.Vector3>();state:State;zoom=1;frame=0;lastTime=0;activeName:T.Sprite;onSelect:(id:string)=>void;resizeObserver:ResizeObserver;pointer:{x:number;y:number}|null=null;reduced=prefersReducedMotion();
   constructor(public host:HTMLElement,state:State,onSelect:(id:string)=>void,public onPoint:(p:Point)=>void=()=>{},public onCargo:(id:string)=>void=()=>{}) {
     this.state=state;this.onSelect=onSelect;const l=LEVELS[state.levelIndex];this.scene.background=new T.Color('#17243d');this.scene.fog=new T.Fog('#17243d',29,48);this.scene.add(this.root);this.root.add(this.routeMarkers);
     this.renderer=new T.WebGLRenderer({antialias:true,alpha:false});this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.3;host.append(this.renderer.domElement);

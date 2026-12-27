@@ -1,5 +1,6 @@
 import { keyOf } from '../../shared/kit/keys';
 import { kitOutput } from '../../shared/kit/sound';
+import { effectiveAudio, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { NextGameActions } from '../../platform/PlaySession';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
@@ -28,7 +29,10 @@ const arrowIcons=[ArrowUp,ArrowRight,ArrowDown,ArrowLeft];
 const movementNames=['위로 이동','오른쪽으로 이동','아래로 이동','왼쪽으로 이동'];
 
 export default function GhostMoversApp({onExit,launchIntent}:GameProps) {
-  const [run,setRun]=useState<State|null>(()=>{if(launchIntent!=="resume")return null;try{const p=loadProgress(localStorage.getItem(SAVE_KEY));return Object.keys(p.best).length?createState(p.unlocked):null;}catch{return null;}}),[paused,setPaused]=useState(false),[panel,setPanel]=useState<'help'|'map'|null>(null),[relaxed,setRelaxed]=useState(false),[sound,setSound]=useState(false),[saveError,setSaveError]=useState(false);
+  const [run,setRun]=useState<State|null>(()=>{if(launchIntent!=="resume")return null;try{const p=loadProgress(localStorage.getItem(SAVE_KEY));return Object.keys(p.best).length?createState(p.unlocked):null;}catch{return null;}}),[paused,setPaused]=useState(false),[panel,setPanel]=useState<'help'|'map'|null>(null),[relaxed,setRelaxed]=useState(false),[saveError,setSaveError]=useState(false);
+  // 소리는 아케이드 설정을 따른다(기본 켜짐, 다음 방문에도 유지).
+  const sound=!useSettingsValue(s=>effectiveAudio(s,'ghost-movers').muted);
+  const toggleSound=()=>{if(!sound&&settingsStore.get().muted)settingsStore.set({muted:false});settingsStore.setGame('ghost-movers',{muted:sound});};
   const [progress,setProgress]=useState(()=>{try{return loadProgress(localStorage.getItem(SAVE_KEY));}catch{return loadProgress(null);}});
   const [mapChapter,setMapChapter]=useState(Math.floor(progress.unlocked/8));
   const preview=useRef({...createState(15),active:'cart'}),root=useRef<HTMLElement>(null),audio=useRef<AudioContext|null>(null),saved=useRef<State|null>(null);
@@ -89,7 +93,7 @@ export default function GhostMoversApp({onExit,launchIntent}:GameProps) {
   });
   return <main className="gm-app" ref={root}>
     <div className="gm-shell">
-      <header className="gm-header"><button className="gm-brand" onClick={()=>{play.flush();setRun(null);setPaused(false);setPanel(null);}} aria-label="유령 이삿짐센터 시작 화면"><span className="gm-brand-mark"><Ghost weight="fill" size={29}/></span><span>유령 이삿짐센터<small>밤에만 영업합니다</small></span></button><nav aria-label="게임 메뉴"><button className="gm-icon-button" aria-label={sound?'소리 끄기':'소리 켜기'} onClick={()=>setSound(s=>!s)}>{sound?<SpeakerHigh size={22}/>:<SpeakerSlash size={22}/>}</button><button className="gm-icon-button" aria-label="게임 방법" onClick={()=>setPanel('help')}><Question size={23}/></button><button className="gm-exit" aria-label="게임 목록" onClick={onExit}><House size={18}/><span>게임 목록</span></button></nav></header>
+      <header className="gm-header"><button className="gm-brand" onClick={()=>{play.flush();setRun(null);setPaused(false);setPanel(null);}} aria-label="유령 이삿짐센터 시작 화면"><span className="gm-brand-mark"><Ghost weight="fill" size={29}/></span><span>유령 이삿짐센터<small>밤에만 영업합니다</small></span></button><nav aria-label="게임 메뉴"><button className="gm-icon-button" aria-label={sound?'소리 끄기':'소리 켜기'} onClick={toggleSound}>{sound?<SpeakerHigh size={22}/>:<SpeakerSlash size={22}/>}</button><button className="gm-icon-button" aria-label="게임 방법" onClick={()=>setPanel('help')}><Question size={23}/></button><button className="gm-exit" aria-label="게임 목록" onClick={onExit}><House size={18}/><span>게임 목록</span></button></nav></header>
 
       {!run?<>
         <section className="gm-title-screen"><div className="gm-title-copy"><p className="gm-opening"><span/>새벽이 오기 전, 마지막 배송까지</p><h1>유령<br/>이삿짐센터.</h1><p className="gm-intro">몸을 바꾸면, 길이 열린다.<br/>일곱 가구에 빙의하는 한밤의 3D 퍼즐.</p><div className="gm-start-actions"><button className="gm-primary" onClick={()=>launch(progress.unlocked)}><Play weight="fill" size={20}/>{progress.unlocked>0?'야간 근무 이어하기':'첫 의뢰 받기'}</button><button className="gm-text-button" onClick={()=>{setMapChapter(Math.floor(progress.unlocked/8));setPanel('map');}}>의뢰 선택 <ArrowRight size={18}/></button></div>{today&&<button className="gm-daily" onClick={()=>launch(today.level,false,today.challenge)}><Star weight="fill" size={18}/><span><strong>오늘의 의뢰 · {LEVELS[today.level].name}</strong><small>{today.challenge.label}</small></span><ArrowRight size={18}/></button>}<label className="gm-relaxed"><input type="checkbox" checked={relaxed} onChange={e=>setRelaxed(e.target.checked)}/><span>여유 모드 <small>집주인 귀가 걱정 없이</small></span></label><div className="gm-title-note"><Ghost size={18}/><span>무섭지 않아요. 조금 수상할 뿐.</span></div></div><div className="gm-title-room"><div className="gm-scene-label"><span>일곱 가구의 합동 작전</span><strong>가구 연구소 최종 실험</strong></div><Room state={preview.current} preview/><div className="gm-room-caption"><span className="gm-caption-line"/>7가지 능력 · 24개 현장 · 3개 챕터</div></div></section>
