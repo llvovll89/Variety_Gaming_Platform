@@ -27,6 +27,7 @@ import { emptySnapshot } from "./game/uiStore";
 import { clearSave, loadGame } from "./game/save";
 import type { GameEngine } from "./game/engine";
 import type { FactionId, GameState } from "./game/types";
+import { cue } from "./game/sound";
 
 /** Map-first command desk, with city navigation and contextual officer assignments. */
 export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
@@ -103,6 +104,7 @@ export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
     if (!engine || snapshot.result === "playing" || reported.current === engine) return;
     reported.current = engine;
     const won = snapshot.result === "victory";
+    cue(won ? "win" : "lose");
     const run = records.reportRun({ durationMs: elapsed(), reportedMs: play.reportedMs(), outcome: won ? "win" : "lose", score: won ? snapshot.turn : undefined,
       stats: { turns: snapshot.turn, cities: snapshot.player?.cities ?? 0, officers: snapshot.player?.officers ?? 0 } });
     setRewards({ ...run, unlocked: [...earnedOnTheWay.current, ...run.unlocked] });

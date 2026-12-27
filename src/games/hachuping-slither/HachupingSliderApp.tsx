@@ -23,6 +23,7 @@ import type { GameProps } from "../../platform/types";
 import type { GameEngine } from "./game/engine";
 import type { RunEnd } from "./game/types";
 import { TIMED_RUN_SECONDS } from "./game/constants";
+import { hearSlither, unlockSlitherSound } from "./game/sound";
 
 type Screen = "menu" | "playing" | "dead";
 /** Endless: grow until you crash. Timed: the longest you can get in three minutes. */
@@ -46,6 +47,8 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
   const [usePortrait, setUsePortrait] = useState(false);
 
   const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK_SNAPSHOT);
+  // Sound follows what the engine publishes: eating, kills, level-ups, boosting and the end of the run.
+  useEffect(() => { hearSlither(snapshot); }, [snapshot]);
 
   const handleStart = useCallback((next?: Mode) => {
     if (next) setMode(next);
@@ -89,7 +92,7 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
   useAutoPause({ active: screen === "playing" && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
 
   return (
-    <div className="slither relative h-full w-full">
+    <div className="slither relative h-full w-full" onClickCapture={unlockSlitherSound}>
       {gameActive && (
         <GameCanvas
           key={playKey}

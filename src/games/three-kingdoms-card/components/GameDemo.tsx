@@ -21,6 +21,7 @@ import ChallengesTab, { type ChallengeView } from "./tabs/ChallengesTab";
 import { useRecords } from "../../../platform/meta/api";
 import { RewardStrip, hasRewards } from "../../../platform/meta/RewardStrip";
 import type { RunRewards, UnlockedAchievement } from "../../../platform/meta/types";
+import { cue, soundForAction } from "../sound";
 
 
 function Onboarding({ onStart, error, children }: { onStart: (lord: string, castle: string) => void; error: string; children: ReactNode }) {
@@ -206,6 +207,7 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
     try {
       const result = actDemo(current.current, action, Date.now(), Math.random, crypto.randomUUID());
       const earned = report(action, current.current, result.state);
+      cue(soundForAction(action, current.current, result.state));
       persist(result.state); setMessage(result.message); setError(false);
       setRewardNote(earned ? { message: result.message, rewards: earned } : null);
       if (action.type === "draw") {
@@ -214,7 +216,7 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
       }
       if (action.type === "battle" || action.type === "battleAll") setSelectedBattle(result.state.battles[0].id);
       return result.state;
-    } catch (e) { setMessage(e instanceof Error ? e.message : "행동을 완료하지 못했습니다."); setError(true); }
+    } catch (e) { cue("deny"); setMessage(e instanceof Error ? e.message : "행동을 완료하지 못했습니다."); setError(true); }
   }
   /**
    * A battle (토벌, 연무탑, 요일 전장) is the arcade's "run": its result feeds the play streak and the

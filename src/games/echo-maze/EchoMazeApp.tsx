@@ -11,6 +11,7 @@ import type { GameProps } from '../../platform/types';
 import { MazeRun, LEVELS, MAX_DT, type Difficulty } from './engine';
 import { MazeScene } from './render';
 import RunStatus from './RunStatus';
+import { hearMaze, unlockMazeSound } from './sound';
 import './maze.css';
 
 export default function EchoMazeApp({ onExit, profile }: GameProps) {
@@ -39,6 +40,7 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
     const loop = (now: number) => {
       run.tick(Math.min(MAX_DT, (now - previous) / 1000)); previous = now;
       if (held.current !== null && now - lastMove.current > 135) { run.move(held.current); lastMove.current = now; }
+      hearMaze(run);
 
       if (now - lastUi > 90) { refresh(v => v + 1); lastUi = now; }
       frame = requestAnimationFrame(loop);
@@ -69,9 +71,10 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
     } catch { if(id===uploadId.current) setError('사진을 읽을 수 없어요. 다른 사진을 선택해 주세요.'); }
     finally { URL.revokeObjectURL(url); if(id===uploadId.current) setLoading(false); }
   }
-  const start=()=>{ held.current=null; setDaily(null); setRewards(null); setRun(new MazeRun(difficulty)); };
+  const start=()=>{ unlockMazeSound(); held.current=null; setDaily(null); setRewards(null); setRun(new MazeRun(difficulty)); };
   const startDaily=()=>{
     if(!today) return;
+    unlockMazeSound();
     const level=(today.difficulty as Difficulty|undefined) ?? 'normal';
     held.current=null; setDaily(today); setRewards(null);
     setRun(new MazeRun(level, mulberry32(today.seed)));
@@ -80,7 +83,7 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
   const retry=()=>{
     // 오늘의 미로는 졌을 때만 같은 미로를 다시 한다. 이긴 뒤에는 새 미로(자유)로 간다.
     if(!run||!daily||run.status==='won'){ start(); return; }
-    held.current=null; setRewards(null);
+    unlockMazeSound(); held.current=null; setRewards(null);
     setRun(new MazeRun(run.difficulty, mulberry32(daily.seed)));
   };
   // A run that ends is reported once: escape time is the score (lower is better).
