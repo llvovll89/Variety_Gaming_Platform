@@ -1,4 +1,5 @@
 import { safeGetItem } from '../../shared/storage';
+import { L } from '../../shared/lang';
 
 export const SAVE_KEY = 'gh-arcade:fantasy-tactics:v1';
 
@@ -8,5 +9,5 @@ export async function resumeLabel(): Promise<string | null> {
   if (!raw) return null;
   const { restore } = await import('./game');
   const battle = restore(raw);
-  return battle ? '제' + (battle.stage + 1) + '장 · ' + battle.round + '번째 차례' : null;
+  return battle ? L('제' + (battle.stage + 1) + '장 · ' + battle.round + '번째 차례', 'Chapter ' + (battle.stage + 1) + ' · Round ' + battle.round) : null;
 }

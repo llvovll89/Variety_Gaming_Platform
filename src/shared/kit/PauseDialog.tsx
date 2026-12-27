@@ -3,6 +3,7 @@ import { GameDialog } from './GameDialog';
 import { primaryClass, secondaryClass, type ButtonClasses } from './buttons';
 import { useKitGame } from './context';
 import { SettingsPanel } from './SettingsPanel';
+import { L } from '../lang';
 
 export interface PauseDialogProps {
   onResume: () => void;
@@ -23,7 +24,7 @@ export interface PauseDialogProps {
 }
 
 /** Pausing the run. Escape resumes, like the resume button. */
-export function PauseDialog({ onResume, onQuit, quitLabel = '메뉴로', onRestart, onHelp, title = '잠깐 멈췄어요', summary, children, showSettings = true, className, buttons }: PauseDialogProps) {
+export function PauseDialog({ onResume, onQuit, quitLabel = L('메뉴로', 'Menu'), onRestart, onHelp, title = L('잠깐 멈췄어요', 'Paused'), summary, children, showSettings = true, className, buttons }: PauseDialogProps) {
   const titleId = useId();
   const game = useKitGame();
   return (
@@ -31,9 +32,9 @@ export function PauseDialog({ onResume, onQuit, quitLabel = '메뉴로', onResta
       <h2 id={titleId} className="kit-title">{title}</h2>
       {summary && <p className="kit-summary">{summary}</p>}
       <div className="kit-actions">
-        <button type="button" data-kit-autofocus="" className={primaryClass(buttons)} onClick={onResume}>계속하기</button>
-        {onRestart && <button type="button" className={secondaryClass(buttons)} onClick={onRestart}>처음부터</button>}
-        {onHelp && <button type="button" className={secondaryClass(buttons)} onClick={onHelp}>게임 방법</button>}
+        <button type="button" data-kit-autofocus="" className={primaryClass(buttons)} onClick={onResume}>{L('계속하기', 'Resume')}</button>
+        {onRestart && <button type="button" className={secondaryClass(buttons)} onClick={onRestart}>{L('처음부터', 'Restart')}</button>}
+        {onHelp && <button type="button" className={secondaryClass(buttons)} onClick={onHelp}>{L('게임 방법', 'How to play')}</button>}
         <button type="button" className={secondaryClass(buttons)} onClick={onQuit}>{quitLabel}</button>
       </div>
       {children}

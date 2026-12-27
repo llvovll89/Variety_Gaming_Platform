@@ -13,6 +13,7 @@ import { documentTitle, gameIdFromPath, gamePath, isPlayable } from "./platform/
 import { audienceOf } from "./platform/types";
 import { createRecordsApi, importLegacyRecords } from "./platform/meta/api";
 import { safeGetItem } from "./shared/storage";
+import { L } from "./shared/lang";
 
 type Intent = "start" | "resume";
 const GAME_STATE = (id: string) => ({ arcade: "game", id });
@@ -108,7 +109,7 @@ export default function App() {
       <div className="relative h-full w-full">
         <KitStyles />
         <GameErrorBoundary key={activeGame.id} title={activeGame.title} onExit={exitGame}>
-          <Suspense fallback={<div className="flex h-full items-center justify-center text-sm" role="status">게임을 준비하고 있습니다…</div>}>
+          <Suspense fallback={<div className="flex h-full items-center justify-center text-sm" role="status">{L('게임을 준비하고 있습니다…', 'Getting the game ready…')}</div>}>
             <PlaySession.Provider value={{ games: GAMES, gameId: activeGame.id, selectGame, exit: exitGame, records }}>
               <KitGameContext.Provider value={kitGame}>
                 <ExitGuardSlot.Provider value={registerExitGuard}>

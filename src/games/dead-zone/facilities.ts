@@ -1,4 +1,5 @@
 import { FACILITY, GUARD } from './config';
+import { L } from './lang';
 
 /**
  * 쉘터 시설(18단계): 빗물 수집기·텃밭·발전기가 시간이 흐르며 무엇이 되는가. 자동 포탑(40단계)은 넣어 둔 탄만 적는다(쏘는 일은 guard.ts). three.js·React를 모르는 순수 로직이다.
@@ -75,27 +76,27 @@ export function facilityAction(kind: FacilityKind, f: Facility, now: number): Fa
 /** "2일 5시간", "5시간", "1시간 안". 남은 시간을 올려 적는다. */
 export function spanText(h: number): string {
   const n = Math.ceil(h - EPS);
-  if (n <= 1) return '1시간 안';
+  if (n <= 1) return L('1시간 안', 'under 1h');
   const d = Math.floor(n / 24), r = n % 24;
-  return [d ? `${d}일` : '', r ? `${r}시간` : ''].filter(Boolean).join(' ');
+  return [d ? L(`${d}일`, `${d}d`) : '', r ? L(`${r}시간`, `${r}h`) : ''].filter(Boolean).join(' ');
 }
 
 /** 안내에 덧붙이는 사정: 얼마나 있고, 얼마나 기다리는가. */
 export function facilityText(kind: FacilityKind, f: Facility, now: number): string {
   const s = settle(kind, f, now), action = facilityAction(kind, f, now);
   if (kind === 'rainBarrel') {
-    const filter = `필터 ${Math.ceil(s.left! - EPS)}병 남음`;
-    return action === 'collect' ? `생수 ${Math.floor(s.n + EPS)}/${FACILITY.rain.cap}병 · ${s.left! > EPS ? filter : '필터가 막혔다'}`
-      : action === 'filter' ? `필터가 막혔다 · 천 조각 ${FACILITY.rain.filterCloth}`
-      : `다음 병까지 ${spanText(Math.max(0, 1 - s.n) * FACILITY.rain.hoursPerBottle)} · ${filter}`;
+    const filter = L(`필터 ${Math.ceil(s.left! - EPS)}병 남음`, `filter good for ${Math.ceil(s.left! - EPS)} more`);
+    return action === 'collect' ? L(`생수 ${Math.floor(s.n + EPS)}/${FACILITY.rain.cap}병 · ${s.left! > EPS ? filter : '필터가 막혔다'}`, `Water ${Math.floor(s.n + EPS)}/${FACILITY.rain.cap} · ${s.left! > EPS ? filter : 'filter clogged'}`)
+      : action === 'filter' ? L(`필터가 막혔다 · 천 조각 ${FACILITY.rain.filterCloth}`, `Filter clogged · cloth ${FACILITY.rain.filterCloth}`)
+      : L(`다음 병까지 ${spanText(Math.max(0, 1 - s.n) * FACILITY.rain.hoursPerBottle)} · ${filter}`, `Next bottle in ${spanText(Math.max(0, 1 - s.n) * FACILITY.rain.hoursPerBottle)} · ${filter}`);
   }
   if (kind === 'garden') {
-    return action === 'plant' ? `씨앗 1 · ${spanText(FACILITY.garden.hours)} 뒤에 거둔다` : action === 'harvest' ? `채소 ${FACILITY.garden.yield}개`
-      : `거둘 때까지 ${spanText((1 - growth(f, now)) * FACILITY.garden.hours)}`;
+    return action === 'plant' ? L(`씨앗 1 · ${spanText(FACILITY.garden.hours)} 뒤에 거둔다`, `Seeds 1 · harvest in ${spanText(FACILITY.garden.hours)}`) : action === 'harvest' ? L(`채소 ${FACILITY.garden.yield}개`, `Vegetables ${FACILITY.garden.yield}`)
+      : L(`거둘 때까지 ${spanText((1 - growth(f, now)) * FACILITY.garden.hours)}`, `Harvest in ${spanText((1 - growth(f, now)) * FACILITY.garden.hours)}`);
   }
-  if (kind === 'turret') return `9mm 탄 ${s.n}/${GUARD.cap}발`;
-  const g = FACILITY.generator, tank = `연료 ${s.n.toFixed(1)}/${g.cap}L`;
-  return action === 'refuel' ? `연료가 없다 · 연료통 1` : `${tank} · ${spanText(s.n / g.litersPerHour)} 분량`;
+  if (kind === 'turret') return L(`9mm 탄 ${s.n}/${GUARD.cap}발`, `9mm ammo ${s.n}/${GUARD.cap}`);
+  const g = FACILITY.generator, tank = L(`연료 ${s.n.toFixed(1)}/${g.cap}L`, `Fuel ${s.n.toFixed(1)}/${g.cap}L`);
+  return action === 'refuel' ? L(`연료가 없다 · 연료통 1`, `No fuel · fuel can 1`) : L(`${tank} · ${spanText(s.n / g.litersPerHour)} 분량`, `${tank} · lasts ${spanText(s.n / g.litersPerHour)}`);
 }
 
 /**

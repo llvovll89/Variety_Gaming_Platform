@@ -2,6 +2,7 @@ import { LEVELS } from './difficulty';
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
 import type { NoiseKind } from './noise';
+import { L } from './lang';
 import { swingMul } from './survival';
 
 /**
@@ -44,37 +45,37 @@ export interface Weapon {
 
 export const WEAPONS = {
   crowbar: {
-    id: 'crowbar', name: '쇠지렛대', damage: 34, range: 1.55, arc: (55 * Math.PI) / 180,
+    id: 'crowbar', name: L('쇠지렛대', 'Crowbar'), damage: 34, range: 1.55, arc: (55 * Math.PI) / 180,
     windup: 0.16, recover: 0.34, knockback: 3.2, stagger: 1, maxTargets: 2, stamina: 6, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 150,
   },
   // 8단계: 야구방망이는 강하고 넓지만 느리고 숨이 많이 찬다(감염자 2대, 셋까지 쓸어 낸다).
   bat: {
-    id: 'bat', name: '야구방망이', damage: 52, range: 1.75, arc: (78 * Math.PI) / 180,
+    id: 'bat', name: L('야구방망이', 'Baseball bat'), damage: 52, range: 1.75, arc: (78 * Math.PI) / 180,
     windup: 0.27, recover: 0.46, knockback: 4.6, stagger: 1.4, maxTargets: 3, stamina: 10, noise: 'swing', hitNoise: 1.2, style: 'sweep', durability: 70,
   },
   // 8단계: 식칼은 빠르고 숨이 거의 안 차지만 짧고 약하다(감염자 5대). 소리가 거의 없어 몰래 처리할 때 쓴다.
   knife: {
-    id: 'knife', name: '식칼', damage: 22, range: 1.12, arc: (32 * Math.PI) / 180,
+    id: 'knife', name: L('식칼', 'Kitchen knife'), damage: 22, range: 1.12, arc: (32 * Math.PI) / 180,
     windup: 0.07, recover: 0.19, knockback: 0.7, stagger: 0.6, maxTargets: 1, stamina: 2.5, noise: 'stab', hitNoise: 0.3, style: 'stab', durability: 90,
   },
   // 4단계: 렌치는 빠르고 숨이 덜 차지만 약하고 짧다(감염자 4대, 러너 3대). 한 마리씩.
   wrench: {
-    id: 'wrench', name: '렌치', damage: 26, range: 1.35, arc: (50 * Math.PI) / 180,
+    id: 'wrench', name: L('렌치', 'Wrench'), damage: 26, range: 1.35, arc: (50 * Math.PI) / 180,
     windup: 0.12, recover: 0.28, knockback: 2.4, stagger: 0.8, maxTargets: 1, stamina: 4, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 120,
   },
   // 10단계: 손도끼(캠핑장)는 세고 깊게 들어가지만 한 마리씩이고 숨이 꽤 찬다(감염자 3대). 진압봉(경찰서)은 약하지만
   // 빠르고 숨이 덜 차며 크게 비틀거리게 해 틈을 만든다.
   axe: {
-    id: 'axe', name: '손도끼', damage: 44, range: 1.4, arc: (42 * Math.PI) / 180,
+    id: 'axe', name: L('손도끼', 'Hatchet'), damage: 44, range: 1.4, arc: (42 * Math.PI) / 180,
     windup: 0.2, recover: 0.38, knockback: 2.2, stagger: 1.1, maxTargets: 1, stamina: 7.5, noise: 'swing', hitNoise: 1, style: 'overhead', durability: 110,
   },
   baton: {
-    id: 'baton', name: '진압봉', damage: 20, range: 1.45, arc: (60 * Math.PI) / 180,
+    id: 'baton', name: L('진압봉', 'Baton'), damage: 20, range: 1.45, arc: (60 * Math.PI) / 180,
     windup: 0.1, recover: 0.24, knockback: 3.4, stagger: 1.6, maxTargets: 2, stamina: 3.5, noise: 'swing', hitNoise: 0.9, style: 'sweep', durability: 200,
   },
   // 무기를 벗으면 맨주먹. 밀쳐 내는 정도라 싸우기보다 도망칠 틈을 만든다.
   fists: {
-    id: 'fists', name: '맨주먹', damage: 10, range: 1.05, arc: (45 * Math.PI) / 180,
+    id: 'fists', name: L('맨주먹', 'Fists'), damage: 10, range: 1.05, arc: (45 * Math.PI) / 180,
     windup: 0.1, recover: 0.3, knockback: 1.6, stagger: 0.6, maxTargets: 1, stamina: 3, noise: 'swing', hitNoise: 1, style: 'punch', durability: 0,
   },
 } satisfies Record<string, Weapon>;

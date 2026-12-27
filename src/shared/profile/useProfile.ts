@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { CHARACTERS, DEFAULT_CHARACTER_ID, getCharacterById } from "./characters";
 import { gameStorageKey, safeGetItem, safeSetItem } from "../storage";
+import { L } from "../lang";
 
 const NAME_KEY = gameStorageKey("profile", "name");
 const CHARACTER_ID_KEY = gameStorageKey("profile", "characterId");
@@ -32,7 +33,7 @@ export function useProfile(): Profile {
   const [name, setNameState] = useState(() => {
     const stored = safeGetItem(NAME_KEY);
     // Replace the retired default name while keeping user-entered names.
-    return stored && stored !== '\uD558\uCE04\uD551' ? stored : '플레이어';
+    return stored && stored !== '\uD558\uCE04\uD551' ? stored : L('플레이어', 'Player');
   });
   const [characterId, setCharacterIdState] = useState(() => {
     const stored = safeGetItem(CHARACTER_ID_KEY);

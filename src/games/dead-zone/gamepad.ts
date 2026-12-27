@@ -7,6 +7,8 @@
  * LB 던질 것, RB 건설, 십자 ←↑→ 퀵슬롯, 십자 ↓ 차량 메뉴, L3 달리기, R3 손전등, View 지도, Menu 일시정지.
  * 창에서는 오른쪽 스틱으로 긴 글을 민다.
  */
+import { L } from './lang';
+
 export const PAD = {
   /** 스틱의 떨림으로 보는 범위. 이 밖에서 0부터 다시 잰다. */
   dead: 0.2,
@@ -161,17 +163,17 @@ export class DirRepeat {
 
 /** 게임 방법 창의 게임패드 칸. */
 export const PAD_HELP: readonly { key: string; text: string }[] = [
-  { key: '왼쪽 스틱', text: '이동. 운전할 때는 민 쪽으로 달린다' },
-  { key: '오른쪽 스틱', text: '겨누기. 던질 때는 밀수록 멀리' },
-  { key: 'RT', text: '공격·발사·던지기. 건설 중에는 놓기' },
-  { key: 'LT', text: '총 조준(누르는 동안)' },
-  { key: 'A', text: '줍기, 문 열기, 타고 내리기. 꾹 누르면 상자 열기' },
-  { key: 'B', text: '가방. 창에서는 닫기, 운전 중에는 브레이크' },
-  { key: 'X · Y', text: '재장전·수리(차에서는 시동) · 치료(차에서는 경적)' },
-  { key: 'LB · RB', text: '던질 것 꺼내기 · 건설 모드' },
-  { key: '십자 ← ↑ →', text: '퀵슬롯 1·2·3. 건설 중 ←→는 지을 것 바꾸기' },
-  { key: '십자 ↓', text: '차 옆에서 차량 메뉴. 운전 중에는 쪽잠' },
-  { key: 'L3 · R3', text: '달리기 켜고 끄기 · 손전등' },
-  { key: 'View · Menu', text: '지도 · 일시정지' },
-  { key: '창에서', text: '십자나 왼쪽 스틱으로 옮기고 A로 누른다. 오른쪽 스틱으로 긴 글을 민다. 지도에 목적지를 찍는 것은 마우스·터치로만 된다' },
+  { key: L('왼쪽 스틱', 'Left stick'), text: L('이동. 운전할 때는 민 쪽으로 달린다', 'Move. When driving, the car goes the way you push') },
+  { key: L('오른쪽 스틱', 'Right stick'), text: L('겨누기. 던질 때는 밀수록 멀리', 'Aim. When throwing, push farther to throw farther') },
+  { key: 'RT', text: L('공격·발사·던지기. 건설 중에는 놓기', 'Attack·fire·throw. Place while building') },
+  { key: 'LT', text: L('총 조준(누르는 동안)', 'Aim a gun (while held)') },
+  { key: 'A', text: L('줍기, 문 열기, 타고 내리기. 꾹 누르면 상자 열기', 'Pick up, open doors, get in and out. Hold to open a box') },
+  { key: 'B', text: L('가방. 창에서는 닫기, 운전 중에는 브레이크', 'Bag. Closes windows, brakes while driving') },
+  { key: 'X · Y', text: L('재장전·수리(차에서는 시동) · 치료(차에서는 경적)', 'Reload·repair (engine start in a car) · Heal (horn in a car)') },
+  { key: 'LB · RB', text: L('던질 것 꺼내기 · 건설 모드', 'Ready a throwable · Build mode') },
+  { key: L('십자 ← ↑ →', 'D-pad ← ↑ →'), text: L('퀵슬롯 1·2·3. 건설 중 ←→는 지을 것 바꾸기', 'Quick slots 1·2·3. While building, ←→ changes what to build') },
+  { key: L('십자 ↓', 'D-pad ↓'), text: L('차 옆에서 차량 메뉴. 운전 중에는 쪽잠', 'Vehicle menu beside a car. Nap while driving') },
+  { key: 'L3 · R3', text: L('달리기 켜고 끄기 · 손전등', 'Run on or off · Flashlight') },
+  { key: 'View · Menu', text: L('지도 · 일시정지', 'Map · Pause') },
+  { key: L('창에서', 'In windows'), text: L('십자나 왼쪽 스틱으로 옮기고 A로 누른다. 오른쪽 스틱으로 긴 글을 민다. 지도에 목적지를 찍는 것은 마우스·터치로만 된다', 'Move with the D-pad or left stick and press with A. Scroll long text with the right stick. Setting a destination on the map works only with mouse or touch') },
 ];

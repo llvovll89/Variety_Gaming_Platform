@@ -1,5 +1,6 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
 import { SAVE } from './config';
+import { L } from './lang';
 import { RESUME_KEY } from './resume';
 import { parseSave, summarize, type SaveData } from './save';
 
@@ -51,7 +52,7 @@ export interface SaveBackend {
 
 function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${what}: 응답 없음`)), ms);
+    const t = setTimeout(() => reject(new Error(L(`${what}: 응답 없음`, `${what}: no response`))), ms);
     p.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
   });
 }
@@ -61,7 +62,7 @@ const DB_STORE = 'saves';
 
 /** IndexedDB 저장소. 열지 못하면 거부한다(부른 쪽이 localStorage로 넘어간다). */
 export async function openIdbBackend(timeoutMs: number = SAVE.timeoutMs): Promise<SaveBackend> {
-  if (typeof indexedDB === 'undefined') throw new Error('IndexedDB 없음');
+  if (typeof indexedDB === 'undefined') throw new Error(L('IndexedDB 없음', 'IndexedDB unavailable'));
   let db: IDBDatabase | null = null;
   const open = () => withTimeout(new Promise<IDBDatabase>((resolve, reject) => {
     const r = indexedDB.open(DB_NAME, 1);
@@ -73,9 +74,9 @@ export async function openIdbBackend(timeoutMs: number = SAVE.timeoutMs): Promis
       d.onclose = () => { db = null; };
       resolve(d);
     };
-    r.onerror = () => reject(r.error ?? new Error('IndexedDB 열기 실패'));
-    r.onblocked = () => reject(new Error('IndexedDB 막힘'));
-  }), timeoutMs, 'IndexedDB 열기');
+    r.onerror = () => reject(r.error ?? new Error(L('IndexedDB 열기 실패', 'IndexedDB open failed')));
+    r.onblocked = () => reject(new Error(L('IndexedDB 막힘', 'IndexedDB blocked')));
+  }), timeoutMs, L('IndexedDB 열기', 'IndexedDB open'));
   const ensure = async () => (db ??= await open());
   await ensure();
   return {
@@ -85,8 +86,8 @@ export async function openIdbBackend(timeoutMs: number = SAVE.timeoutMs): Promis
       return withTimeout(new Promise<unknown>((resolve, reject) => {
         const r = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).get(slot);
         r.onsuccess = () => resolve(r.result ?? null);
-        r.onerror = () => reject(r.error ?? new Error('읽기 실패'));
-      }), timeoutMs, 'IndexedDB 읽기');
+        r.onerror = () => reject(r.error ?? new Error(L('읽기 실패', 'Read failed')));
+      }), timeoutMs, L('IndexedDB 읽기', 'IndexedDB read'));
     },
     async put(entries) {
       const d = await ensure();
@@ -96,9 +97,9 @@ export async function openIdbBackend(timeoutMs: number = SAVE.timeoutMs): Promis
         const store = tx.objectStore(DB_STORE);
         for (const [k, v] of Object.entries(entries)) store.put(v, k);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('쓰기 실패'));
-        tx.onabort = () => reject(tx.error ?? new Error('쓰기 중단'));
-      }), timeoutMs, 'IndexedDB 쓰기');
+        tx.onerror = () => reject(tx.error ?? new Error(L('쓰기 실패', 'Write failed')));
+        tx.onabort = () => reject(tx.error ?? new Error(L('쓰기 중단', 'Write aborted')));
+      }), timeoutMs, L('IndexedDB 쓰기', 'IndexedDB write'));
     },
     async remove(slots) {
       const d = await ensure();
@@ -106,9 +107,9 @@ export async function openIdbBackend(timeoutMs: number = SAVE.timeoutMs): Promis
         const tx = d.transaction(DB_STORE, 'readwrite');
         for (const s of slots) tx.objectStore(DB_STORE).delete(s);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('지우기 실패'));
-        tx.onabort = () => reject(tx.error ?? new Error('지우기 중단'));
-      }), timeoutMs, 'IndexedDB 지우기');
+        tx.onerror = () => reject(tx.error ?? new Error(L('지우기 실패', 'Delete failed')));
+        tx.onabort = () => reject(tx.error ?? new Error(L('지우기 중단', 'Delete aborted')));
+      }), timeoutMs, L('IndexedDB 지우기', 'IndexedDB delete'));
     },
   };
 }
@@ -122,7 +123,7 @@ export function localBackend(kv: KeyValue): SaveBackend {
     async put(entries) {
       for (const s of ['backup', 'main'] as const) {
         if (!(s in entries)) continue;
-        if (!kv.set(key(s), JSON.stringify(entries[s]))) throw new Error('저장 공간이 없거나 막혀 있다');
+        if (!kv.set(key(s), JSON.stringify(entries[s]))) throw new Error(L('저장 공간이 없거나 막혀 있다', 'Storage is full or blocked'));
       }
     },
     remove: async slots => { for (const s of slots) kv.remove(key(s)); },
@@ -138,7 +139,7 @@ export function memoryBackend(): SaveBackend & { data: Map<string, unknown>; fai
     get: async (slot: Slot) => data.get(slot) ?? null,
     async put(entries: Partial<Record<Slot, unknown>>) {
       await wait(b.delay);
-      if (b.fail) throw new Error('쓰기 실패');
+      if (b.fail) throw new Error(L('쓰기 실패', 'Write failed'));
       b.writes++;
       // 구조화 복제처럼 사본을 둔다(쓴 뒤 원본을 바꿔도 저장본은 그대로).
       for (const [k, v] of Object.entries(entries)) data.set(k, structuredClone(v));
@@ -267,7 +268,7 @@ export class SaveStore {
     try { data = make(); } catch { data = null; }
     if (!data) return false;
     // 검사를 통과하지 못한 것은 쓰지 않는다(기존 세이브를 지킨다).
-    if (!parseSave(data).ok) { this.setStatus({ state: 'failed', at: this.status.at, error: '저장할 내용이 올바르지 않다' }); return false; }
+    if (!parseSave(data).ok) { this.setStatus({ state: 'failed', at: this.status.at, error: L('저장할 내용이 올바르지 않다', 'The data to save is not valid') }); return false; }
     this.setStatus({ state: 'saving', at: this.status.at });
     try {
       let prev: unknown = null;

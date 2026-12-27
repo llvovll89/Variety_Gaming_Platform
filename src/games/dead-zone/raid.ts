@@ -1,6 +1,7 @@
 import { DAY, RAID } from './config';
 import { at, nightOf } from './daynight';
 import { ZOMBIE_TYPES, type ZombieKind } from './zombies';
+import { L } from './lang';
 
 /**
  * 밤 습격(7단계): 언제 오고, 얼마나 오고, 어떻게 끝나는가. 게임 시계(daynight.ts)만 보고 현실 시계는 보지 않는다.
@@ -87,7 +88,7 @@ export function raidKinds(night: number): ZombieKind[] {
 /** 경고 때 미리 알리는 말: "방호복 감염자와 비명 감염자가 섞여 있다". 섞인 것이 없으면 빈 문자열. */
 export function raidMixText(night: number): string {
   const names = [...new Set(raidKinds(night))].map(k => ZOMBIE_TYPES[k].name);
-  return names.length ? `${names.join('와 ')}가 섞여 있다` : '';
+  return names.length ? L(`${names.join('와 ')}가 섞여 있다`, `Mixed in: ${names.join(', ')}`) : '';
 }
 
 /** 둘레 사정: 서 있는 구조물 수, 살아 있는 습격 무리 수, 서 있는 자동 포탑 수(40단계). */
@@ -161,9 +162,9 @@ export class NightRaids {
 /** 화면에 쓰는 오늘 밤 사정: "오늘 밤 습격 징후", "습격 경고 · 23:10", "습격 중 · 남은 3". 없으면 빈 문자열. */
 export function raidStatusText(plan: RaidPlan, raiders: number, time: (clock: number) => string): string {
   switch (plan.state) {
-    case 'coming': return '오늘 밤 습격 징후';
-    case 'warned': return `습격 경고 · ${time(plan.at)} 도착`;
-    case 'active': return raiders ? `습격 중 · 남은 ${raiders}` : '습격 중';
+    case 'coming': return L('오늘 밤 습격 징후', 'Signs of a raid tonight');
+    case 'warned': return L(`습격 경고 · ${time(plan.at)} 도착`, `Raid warning · arrives ${time(plan.at)}`);
+    case 'active': return raiders ? L(`습격 중 · 남은 ${raiders}`, `Raid in progress · ${raiders} left`) : L('습격 중', 'Raid in progress');
     default: return '';
   }
 }

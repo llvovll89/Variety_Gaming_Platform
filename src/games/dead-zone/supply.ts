@@ -10,6 +10,7 @@ import { SHELTER_AREA } from './shelter';
 import { VEHICLE_SPAWNS } from './vehicles';
 import { seeded, type Solid, type World } from './world';
 import type { ZombieKind } from './zombies';
+import { L } from './lang';
 
 /**
  * 보급품 투하(29단계): 낮에 수송기가 지나가며 낙하산 상자를 하나 떨어뜨린다. 좋은 총과 방탄 장비가 들었지만, 떨어지는 소리에 둘레의
@@ -97,7 +98,7 @@ export const supplyId = (day: number) => `supply-${day}`;
 
 /** 땅에 닿은 상자를 뒤질 곳으로. 표 없이 정한 것만 들어 다시 차지 않는다. */
 export function supplyLoot(seed: number, plan: SupplyPlan): Lootable {
-  return { id: supplyId(plan.day), kind: 'military', name: '보급 상자', x: plan.x, z: plan.z, w: SUPPLY.box.w, d: SUPPLY.box.d, face: 0, solid: true, guaranteed: supplyItems(seed, plan.day) };
+  return { id: supplyId(plan.day), kind: 'military', name: L('보급 상자', 'Supply crate'), x: plan.x, z: plan.z, w: SUPPLY.box.w, d: SUPPLY.box.d, face: 0, solid: true, guaranteed: supplyItems(seed, plan.day) };
 }
 
 /** 상자가 막는 자리(플레이어·좀비·차). */

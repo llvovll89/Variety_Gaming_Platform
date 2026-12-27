@@ -8,6 +8,8 @@
  *   실제로 잰 프레임 시간이 오래 나쁠 때만 한 단계씩 내린다(올리지는 않는다).
  */
 
+import { L } from './lang';
+
 export type QualityLevel = 'low' | 'mid' | 'high';
 export type QualityChoice = 'auto' | QualityLevel;
 
@@ -59,23 +61,23 @@ export interface QualityProfile {
 
 export const QUALITY: Record<QualityLevel, QualityProfile> = {
   low: {
-    level: 'low', label: '낮음', pixelRatio: 1, shadowMap: 1024, shadowEvery: 6, zombieShadowRange: 0, decorShadows: false,
+    level: 'low', label: L('낮음', 'Low'), pixelRatio: 1, shadowMap: 1024, shadowEvery: 6, zombieShadowRange: 0, decorShadows: false,
     cover: { share: 0.3, radius: 26, shrubs: false }, roadside: 0, lamps: { count: 4, radius: 45, halo: false },
     light: { street: false, torchShadow: false, mist: 1 }, rain: { drops: 800, rings: 80 }, surface: 0, district: { crops: 0.4, spin: false },
   },
   mid: {
-    level: 'mid', label: '보통', pixelRatio: 1.25, shadowMap: 1024, shadowEvery: 1, zombieShadowRange: 24, decorShadows: true,
+    level: 'mid', label: L('보통', 'Medium'), pixelRatio: 1.25, shadowMap: 1024, shadowEvery: 1, zombieShadowRange: 24, decorShadows: true,
     cover: { share: 0.55, radius: 42, shrubs: true }, roadside: 70, lamps: { count: 10, radius: 60, halo: false },
     light: { street: true, torchShadow: false, mist: 1 }, rain: { drops: 1500, rings: 180 }, surface: 1, district: { crops: 0.7, spin: true },
   },
   high: {
-    level: 'high', label: '높음', pixelRatio: 1.5, shadowMap: 2048, shadowEvery: 1, zombieShadowRange: null, decorShadows: true,
+    level: 'high', label: L('높음', 'High'), pixelRatio: 1.5, shadowMap: 2048, shadowEvery: 1, zombieShadowRange: null, decorShadows: true,
     cover: { share: 1, radius: 52, shrubs: true }, roadside: 100, lamps: { count: 16, radius: 75, halo: true },
     light: { street: true, torchShadow: true, mist: 2 }, rain: { drops: 2600, rings: 320 }, surface: 1, district: { crops: 1, spin: true },
   },
 };
 
-export const CHOICE_LABEL: Record<QualityChoice, string> = { auto: '자동', low: '낮음', mid: '보통', high: '높음' };
+export const CHOICE_LABEL: Record<QualityChoice, string> = { auto: L('자동', 'Auto'), low: L('낮음', 'Low'), mid: L('보통', 'Medium'), high: L('높음', 'High') };
 
 export function isQualityChoice(v: unknown): v is QualityChoice {
   return typeof v === 'string' && (QUALITY_CHOICES as readonly string[]).includes(v);

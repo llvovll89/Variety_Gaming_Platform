@@ -2,6 +2,7 @@ import { useContext } from 'react';
 import { PlaySession } from '../../platform/playSessionContext';
 import { recommendNext, scoreMessage } from '../../platform/playExperience';
 import { nextCss } from './kitCss';
+import { L } from '../lang';
 
 /**
  * Game result panels that are not kit dialogs yet still need to scroll on short screens. Each
@@ -20,10 +21,10 @@ export function NextGameActions() {
   if (!session) return null;
   const similar = recommendNext(session.games, session.gameId, 'similar');
   const different = recommendNext(session.games, session.gameId, 'different');
-  return <div className="kit-next arcade-next" role="group" aria-label="다음 한 판 고르기"><style>{nextCss + legacyScrollCss}</style>
-    <p>다음엔 어떤 한 판을 해볼까요?</p>
-    {similar && <button type="button" onClick={() => session.selectGame(similar.id)}><span><small>비슷한 재미</small><b>{similar.title}</b><small>{similar.play.duration}</small></span><span aria-hidden="true">↗</span></button>}
-    {different && different.id !== similar?.id && <button type="button" onClick={() => session.selectGame(different.id)}><span><small>다른 분위기</small><b>{different.title}</b><small>{different.play.duration}</small></span><span aria-hidden="true">↗</span></button>}
-    <button type="button" className="kit-next-hub" onClick={session.exit}>게임 목록으로</button>
+  return <div className="kit-next arcade-next" role="group" aria-label={L('다음 한 판 고르기', 'Choose the next game')}><style>{nextCss + legacyScrollCss}</style>
+    <p>{L('다음엔 어떤 한 판을 해볼까요?', 'What will you play next?')}</p>
+    {similar && <button type="button" onClick={() => session.selectGame(similar.id)}><span><small>{L('비슷한 재미', 'Similar fun')}</small><b>{similar.title}</b><small>{similar.play.duration}</small></span><span aria-hidden="true">↗</span></button>}
+    {different && different.id !== similar?.id && <button type="button" onClick={() => session.selectGame(different.id)}><span><small>{L('다른 분위기', 'Something different')}</small><b>{different.title}</b><small>{different.play.duration}</small></span><span aria-hidden="true">↗</span></button>}
+    <button type="button" className="kit-next-hub" onClick={session.exit}>{L('게임 목록으로', 'Back to games')}</button>
   </div>;
 }

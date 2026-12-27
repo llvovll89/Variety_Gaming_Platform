@@ -4,6 +4,7 @@ import type { Player } from './engine';
 import { addToBag, countItem, type Bag } from './explore';
 import { fitsGun, fitted, GUNS, OPTICS, PART_EFFECT, PART_SLOTS, PARTS, type GunSpec, type PartId, type PartSlot } from './guns';
 import { itemInfo, ITEMS, wearOf, type EquipSlot, type ItemId, type ItemUse, type Stack, type Wear } from './items';
+import { L } from './lang';
 import { staminaCap } from './survival';
 import { FIRE, GRENADE, RINGING, THROWS } from './throwables';
 import { WEAPONS, type Weapon } from './weapons';
@@ -78,11 +79,11 @@ export function minCapOf(item: ItemId): number {
  */
 export function repairedWear(item: ItemId, w: Wear): { ok: true; wear: Wear; cap: number } | { ok: false; reason: string } {
   const max = maxDurability(item);
-  if (!max) return { ok: false, reason: '닳지 않는 물건이다' };
+  if (!max) return { ok: false, reason: L('닳지 않는 물건이다', 'This does not wear out') };
   const cap = capOf(item, w) - Math.round(max * WEAPON_REPAIR.capStep), dur = durabilityOf(item, w);
-  if (dur >= capOf(item, w)) return { ok: false, reason: '고칠 데가 없다' };
-  if (cap < minCapOf(item)) return { ok: false, reason: '너무 여러 번 고쳤다 · 더는 못 버틴다' };
-  if (cap <= dur) return { ok: false, reason: '아직 멀쩡하다 · 더 닳은 뒤에 고치자' };
+  if (dur >= capOf(item, w)) return { ok: false, reason: L('고칠 데가 없다', 'Nothing to repair') };
+  if (cap < minCapOf(item)) return { ok: false, reason: L('너무 여러 번 고쳤다 · 더는 못 버틴다', 'Repaired too many times · it will not hold') };
+  if (cap <= dur) return { ok: false, reason: L('아직 멀쩡하다 · 더 닳은 뒤에 고치자', 'Still fine · repair it once it wears more') };
   return { ok: true, wear: { ...wearOf(w), dur: cap, cap }, cap };
 }
 
@@ -210,14 +211,14 @@ export type UseCheck = { ok: true } | { ok: false; reason: string };
 /** 아이템을 지금 쓸 수 있는가: 쓰는 물건이어야 하고, 채울 것이 하나라도 남아 있어야 한다. */
 export function canUse(p: Player, item: ItemId): UseCheck {
   const use = itemInfo(item).use;
-  if (!use) return { ok: false, reason: itemInfo(item).equip ? '장착하는 물건이다' : itemInfo(item).part ? '총에 다는 물건이다' : '쓸 수 없는 물건이다' };
-  if (p.dead) return { ok: false, reason: '쓰러졌다' };
+  if (!use) return { ok: false, reason: itemInfo(item).equip ? L('장착하는 물건이다', 'This is equipped, not used') : itemInfo(item).part ? L('총에 다는 물건이다', 'This attaches to a gun') : L('쓸 수 없는 물건이다', 'This cannot be used') };
+  if (p.dead) return { ok: false, reason: L('쓰러졌다', 'You are down') };
   if (helps(p, use)) return { ok: true };
-  if (use.health) return { ok: false, reason: use.cap && p.health < PLAYER.maxHealth ? `체력 ${use.cap}까지만 낫는 약이다` : '체력이 가득하다' };
-  if (use.boost) return { ok: false, reason: '활력이 가득하다' };
-  if (use.hunger && use.hunger > 0) return { ok: false, reason: '배가 부르다' };
-  if (use.thirst && use.thirst > 0) return { ok: false, reason: '목마르지 않다' };
-  return { ok: false, reason: '지금은 필요 없다' };
+  if (use.health) return { ok: false, reason: use.cap && p.health < PLAYER.maxHealth ? L(`체력 ${use.cap}까지만 낫는 약이다`, `Only heals up to ${use.cap} health`) : L('체력이 가득하다', 'Health is full') };
+  if (use.boost) return { ok: false, reason: L('활력이 가득하다', 'Vigor is full') };
+  if (use.hunger && use.hunger > 0) return { ok: false, reason: L('배가 부르다', 'You are full') };
+  if (use.thirst && use.thirst > 0) return { ok: false, reason: L('목마르지 않다', 'Not thirsty') };
+  return { ok: false, reason: L('지금은 필요 없다', 'Not needed right now') };
 }
 
 function helps(p: Player, u: ItemUse) {
@@ -331,7 +332,7 @@ export interface Using { slot: number; item: ItemId; t: number; total: number; f
 /** 쓰기를 시작한다. 못 쓰면 이유를 돌려준다. */
 export function startUse(p: Player, bag: Bag, slot: number): Using | { reason: string } {
   const s = bag[slot];
-  if (!s) return { reason: '빈 칸이다' };
+  if (!s) return { reason: L('빈 칸이다', 'Empty slot') };
   const check = canUse(p, s.item);
   if (!check.ok) return { reason: check.reason };
   return { slot, item: s.item, t: 0, total: itemInfo(s.item).use!.time, free: false, firing: p.firing, swing: p.swing };
@@ -374,33 +375,33 @@ export function effectText(item: ItemId): string {
   if (info.use) {
     const parts: string[] = [];
     const add = (label: string, v?: number) => { if (v) parts.push(`${label} ${v > 0 ? '+' : ''}${v}`); };
-    add('체력', info.use.health);
-    if (info.use.cap) parts[parts.length - 1] += `(${info.use.cap}까지)`;
-    add('활력', info.use.boost); add('허기', info.use.hunger); add('갈증', info.use.thirst); add('스태미나', info.use.stamina);
-    return `${parts.join(' · ')} · ${info.use.time}초`;
+    add(L('체력', 'Health'), info.use.health);
+    if (info.use.cap) parts[parts.length - 1] += L(`(${info.use.cap}까지)`, `(up to ${info.use.cap})`);
+    add(L('활력', 'Vigor'), info.use.boost); add(L('허기', 'Hunger'), info.use.hunger); add(L('갈증', 'Thirst'), info.use.thirst); add(L('스태미나', 'Stamina'), info.use.stamina);
+    return L(`${parts.join(' · ')} · ${info.use.time}초`, `${parts.join(' · ')} · ${info.use.time}s`);
   }
   if (info.equip?.weapon) {
     const w = WEAPONS[info.equip.weapon];
-    return `근접 · 피해 ${w.damage} · 거리 ${w.range}m · 한 번에 스태미나 ${w.stamina}${w.maxTargets > 1 ? ` · ${w.maxTargets}마리까지` : ''}${w.noise === 'stab' ? ' · 조용함' : ''}`;
+    return L(`근접 · 피해 ${w.damage} · 거리 ${w.range}m · 한 번에 스태미나 ${w.stamina}${w.maxTargets > 1 ? ` · ${w.maxTargets}마리까지` : ''}${w.noise === 'stab' ? ' · 조용함' : ''}`, `Melee · damage ${w.damage} · range ${w.range}m · ${w.stamina} stamina per swing${w.maxTargets > 1 ? ` · hits up to ${w.maxTargets}` : ''}${w.noise === 'stab' ? ' · quiet' : ''}`);
   }
   if (info.equip?.gun) {
     const g = GUNS[info.equip.gun];
-    return `총 · 피해 ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · 거리 ${g.range}m · 탄창 ${g.mag}발 · ${itemInfo(g.ammo).name}${g.auto ? ' · 이어 쏘기' : ''}${g.pierce > 1 ? ` · ${g.pierce}마리 관통` : ''}`;
+    return L(`총 · 피해 ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · 거리 ${g.range}m · 탄창 ${g.mag}발 · ${itemInfo(g.ammo).name}${g.auto ? ' · 이어 쏘기' : ''}${g.pierce > 1 ? ` · ${g.pierce}마리 관통` : ''}`, `Gun · damage ${g.damage}${g.pellets > 1 ? `×${g.pellets}` : ''} · range ${g.range}m · magazine ${g.mag} · ${itemInfo(g.ammo).name}${g.auto ? ' · full auto' : ''}${g.pierce > 1 ? ` · pierces ${g.pierce}` : ''}`);
   }
-  if (info.ammoFor) return `${Object.values(GUNS).filter(g => g.ammo === item).map(g => g.name).join('·')}에 넣는 탄`;
+  if (info.ammoFor) return L(`${Object.values(GUNS).filter(g => g.ammo === item).map(g => g.name).join('·')}에 넣는 탄`, `Ammo for ${Object.values(GUNS).filter(g => g.ammo === item).map(g => g.name).join('·')}`);
   if (info.part) {
     const part = info.part, guns = Object.values(GUNS).filter(g => fitsGun(g, part)).map(g => g.name).join('·'), pct = (k: number) => Math.round(Math.abs(1 - k) * 100);
-    if (part === 'suppressor') return `총구 · 총소리 반경 절반 아래 · 사거리 -${pct(PART_EFFECT.suppressor.range)}% · ${guns}`;
-    if (part === 'extMag') return `탄창 · ${Object.values(GUNS).flatMap(g => ('bigMag' in g ? [`${g.name} ${g.mag}→${g.bigMag}발`] : [])).join(' · ')}`;
-    if (part === 'foregrip') return `손잡이 · 흩어짐 -${pct(PART_EFFECT.foregrip.spread)}% · 반동 -${pct(PART_EFFECT.foregrip.recoil)}% · ${guns}`;
+    if (part === 'suppressor') return L(`총구 · 총소리 반경 절반 아래 · 사거리 -${pct(PART_EFFECT.suppressor.range)}% · ${guns}`, `Muzzle · gunshot radius under half · range -${pct(PART_EFFECT.suppressor.range)}% · ${guns}`);
+    if (part === 'extMag') return L(`탄창 · ${Object.values(GUNS).flatMap(g => ('bigMag' in g ? [`${g.name} ${g.mag}→${g.bigMag}발`] : [])).join(' · ')}`, `Magazine · ${Object.values(GUNS).flatMap(g => ('bigMag' in g ? [`${g.name} ${g.mag}→${g.bigMag}`] : [])).join(' · ')}`);
+    if (part === 'foregrip') return L(`손잡이 · 흩어짐 -${pct(PART_EFFECT.foregrip.spread)}% · 반동 -${pct(PART_EFFECT.foregrip.recoil)}% · ${guns}`, `Grip · spread -${pct(PART_EFFECT.foregrip.spread)}% · recoil -${pct(PART_EFFECT.foregrip.recoil)}% · ${guns}`);
     const o = OPTICS[part];
-    return `조준경 · 조준할 때 흩어짐 -${pct(o.spread)}% · 사거리 +${pct(o.range)}% · ${guns}`;
+    return L(`조준경 · 조준할 때 흩어짐 -${pct(o.spread)}% · 사거리 +${pct(o.range)}% · ${guns}`, `Sight · spread -${pct(o.spread)}% when aiming · range +${pct(o.range)}% · ${guns}`);
   }
   if (info.throw) {
     const t = THROWS[info.throw];
-    return `던지기 · 거리 ${t.range}m · ${info.throw === 'grenade' ? `반경 ${t.radius}m에 피해 ${GRENADE.damage}까지` : info.throw === 'molotov' ? `반경 ${t.radius}m가 ${FIRE.seconds}초 동안 불탄다` : `${RINGING.seconds}초 동안 감염자를 꾄다`}`;
+    return L(`던지기 · 거리 ${t.range}m · ${info.throw === 'grenade' ? `반경 ${t.radius}m에 피해 ${GRENADE.damage}까지` : info.throw === 'molotov' ? `반경 ${t.radius}m가 ${FIRE.seconds}초 동안 불탄다` : `${RINGING.seconds}초 동안 감염자를 꾄다`}`, `Throw · range ${t.range}m · ${info.throw === 'grenade' ? `up to ${GRENADE.damage} damage within ${t.radius}m` : info.throw === 'molotov' ? `${t.radius}m radius burns for ${FIRE.seconds}s` : `lures infected for ${RINGING.seconds}s`}`);
   }
-  if (info.equip?.slots) return `배낭 · 가방 +${info.equip.slots}칸`;
-  if (info.equip?.armor) return `${info.equip.slot === 'head' ? '투구' : '방어구'} · 받는 피해 -${Math.round(info.equip.armor * 100)}%`;
+  if (info.equip?.slots) return L(`배낭 · 가방 +${info.equip.slots}칸`, `Backpack · bag +${info.equip.slots} slots`);
+  if (info.equip?.armor) return L(`${info.equip.slot === 'head' ? '투구' : '방어구'} · 받는 피해 -${Math.round(info.equip.armor * 100)}%`, `${info.equip.slot === 'head' ? 'Headgear' : 'Armor'} · damage taken -${Math.round(info.equip.armor * 100)}%`);
   return '';
 }

@@ -1,4 +1,5 @@
 import type { BuildingId } from './interiorKit';
+import { L } from './lang';
 
 /**
  * 새 지역(10단계)의 데이터: 이름, 위험도, 핵심 보상, 넓이, 그 지역의 들어갈 수 있는 건물, 분위기. three.js를 모르는
@@ -39,31 +40,31 @@ export interface Region {
 
 export const REGIONS: readonly Region[] = [
   {
-    id: 'gas', name: '주유소', risk: 1, riskLabel: '낮음~중간', reward: '공구·부품', intro: '동쪽 국도변 주유소. 정비소에 공구가 남아 있을지 모른다.',
+    id: 'gas', name: L('주유소', 'Gas station'), risk: 1, riskLabel: L('낮음~중간', 'Low~Medium'), reward: L('공구·부품', 'Tools·Parts'), intro: L('동쪽 국도변 주유소. 정비소에 공구가 남아 있을지 모른다.', 'Gas station on the east highway. There may be tools left in the garage.'),
     x: 82, z: -18.5, w: 40, d: 27, label: { x: 86, z: -30 }, building: 'garage', extraAlive: 0, fog: 1,
   },
   {
-    id: 'camp', name: '캠핑장', risk: 2, riskLabel: '중간', reward: '식량·생존 장비', intro: '숲속 캠핑장. 나무가 빽빽해 멀리 보이지 않는다.',
+    id: 'camp', name: L('캠핑장', 'Campground'), risk: 2, riskLabel: L('중간', 'Medium'), reward: L('식량·생존 장비', 'Food·Survival gear'), intro: L('숲속 캠핑장. 나무가 빽빽해 멀리 보이지 않는다.', 'Campground in the woods. The trees are thick and you cannot see far.'),
     x: -114, z: -116, w: 68, d: 64, label: { x: -112, z: -126 }, building: 'lodge', extraAlive: 1, fog: 0.62,
   },
   {
-    id: 'market', name: '대형 마트', risk: 2, riskLabel: '중간', reward: '식량·식수', intro: '서쪽 길가의 대형 마트. 창고 쪽이 더 위험하다.',
+    id: 'market', name: L('대형 마트', 'Supermarket'), risk: 2, riskLabel: L('중간', 'Medium'), reward: L('식량·식수', 'Food·Water'), intro: L('서쪽 길가의 대형 마트. 창고 쪽이 더 위험하다.', 'Supermarket by the west road. The storeroom side is more dangerous.'),
     x: -107, z: -25.5, w: 66, d: 41, label: { x: -108, z: -40 }, building: 'market', extraAlive: 2, fog: 1,
   },
   {
-    id: 'police', name: '경찰서', risk: 3, riskLabel: '중간~높음', reward: '무기·방어 장비', intro: '남쪽 경찰서. 무기 보관실은 잠겨 있다.',
+    id: 'police', name: L('경찰서', 'Police station'), risk: 3, riskLabel: L('중간~높음', 'Medium~High'), reward: L('무기·방어 장비', 'Weapons·Armor'), intro: L('남쪽 경찰서. 무기 보관실은 잠겨 있다.', 'Police station to the south. The armory is locked.'),
     x: 29, z: 89, w: 46, d: 46, label: { x: 28, z: 80 }, building: 'police', extraAlive: 2, fog: 1,
   },
   {
-    id: 'hospital', name: '병원', risk: 4, riskLabel: '높음', reward: '의료용품', intro: '북쪽 병원. 복도가 좁고 어둡다.',
+    id: 'hospital', name: L('병원', 'Hospital'), risk: 4, riskLabel: L('높음', 'High'), reward: L('의료용품', 'Medical supplies'), intro: L('북쪽 병원. 복도가 좁고 어둡다.', 'Hospital to the north. The hallways are narrow and dark.'),
     x: -35, z: -101, w: 58, d: 54, label: { x: -34, z: -114 }, building: 'hospital', extraAlive: 3, fog: 0.9,
   },
   {
-    id: 'military', name: '군사시설', risk: 5, riskLabel: '매우 높음', reward: '고급 무기·탄약', intro: '남동쪽 군사시설. 방호복을 입은 감염자가 지키고 있다.',
+    id: 'military', name: L('군사시설', 'Military base'), risk: 5, riskLabel: L('매우 높음', 'Very high'), reward: L('고급 무기·탄약', 'High-grade weapons·Ammo'), intro: L('남동쪽 군사시설. 방호복을 입은 감염자가 지키고 있다.', 'Military base to the southeast. Infected in hazmat suits guard it.'),
     x: 107, z: 111, w: 82, d: 74, label: { x: 112, z: 98 }, building: 'barracks', extraAlive: 4, fog: 1,
   },
   {
-    id: 'lab', name: '연구시설', risk: 5, riskLabel: '매우 높음', reward: '희귀 아이템·기록', intro: '북동쪽 연구시설. 무슨 일이 있었는지 아무도 모른다.',
+    id: 'lab', name: L('연구시설', 'Research lab'), risk: 5, riskLabel: L('매우 높음', 'Very high'), reward: L('희귀 아이템·기록', 'Rare items·Records'), intro: L('북동쪽 연구시설. 무슨 일이 있었는지 아무도 모른다.', 'Research lab to the northeast. Nobody knows what happened there.'),
     x: 107, z: -109, w: 82, d: 78, label: { x: 112, z: -122 }, building: 'lab', extraAlive: 4, fog: 0.85,
   },
 ];

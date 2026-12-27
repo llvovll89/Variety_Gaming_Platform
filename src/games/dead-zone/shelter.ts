@@ -7,6 +7,7 @@ import { itemInfo, ITEMS, type ItemId, type Stack } from './items';
 import type { Lootable } from './loot';
 import type { NavGrid } from './nav';
 import type { Solid } from './world';
+import { L } from './lang';
 
 /**
  * 쉘터 건설(6단계): 무엇을 지을 수 있고(STRUCTURES, 데이터), 어디에 놓을 수 있고, 재료를 어떻게 쓰고,
@@ -59,81 +60,81 @@ export interface StructureInfo {
  */
 export const STRUCTURES: Record<StructureKind, StructureInfo> = {
   fence: {
-    name: '나무 울타리', desc: '판자를 이어 붙인 울타리. 싸고 빨리 세우지만 오래 버티지는 못한다.',
+    name: L('나무 울타리', 'Wood fence'), desc: L('판자를 이어 붙인 울타리. 싸고 빨리 세우지만 오래 버티지는 못한다.', 'A fence of joined planks. Cheap and quick to put up, but it does not last.'),
     cost: [{ item: 'planks', n: 3 }], maxHp: 120, w: 2.4, d: 0.3, h: 1.7,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 50 },
   },
   barricade: {
-    name: '강화 바리케이드', desc: '각목 틀에 철판을 덧대고 아래를 모래주머니로 눌렀다. 무겁고 오래 버틴다.',
+    name: L('강화 바리케이드', 'Reinforced barricade'), desc: L('각목 틀에 철판을 덧대고 아래를 모래주머니로 눌렀다. 무겁고 오래 버틴다.', 'A timber frame plated with sheet metal and weighed down with sandbags. Heavy and long-lasting.'),
     cost: [{ item: 'planks', n: 2 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 1 }], maxHp: 320, w: 2.4, d: 0.6, h: 1.5,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 80 },
   },
   gate: {
-    name: '출입문', desc: '경첩을 단 나무 문. 나는 열고 지나가고, 좀비는 부숴야 들어온다.',
+    name: L('출입문', 'Gate'), desc: L('경첩을 단 나무 문. 나는 열고 지나가고, 좀비는 부숴야 들어온다.', 'A hinged wooden door. You open it and walk through; zombies have to break it.'),
     cost: [{ item: 'planks', n: 4 }, { item: 'scrap', n: 1 }, { item: 'parts', n: 2 }], maxHp: 200, w: 2.4, d: 0.35, h: 2.1,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 50 }, passable: true,
   },
   storage: {
-    name: '창고', desc: '판자로 짠 큰 함에 방수포를 씌웠다. 가방에 다 못 든 것을 넣어 둔다.',
+    name: L('창고', 'Storage'), desc: L('판자로 짠 큰 함에 방수포를 씌웠다. 가방에 다 못 든 것을 넣어 둔다.', 'A big plank chest under a tarp. Holds what does not fit in the bag.'),
     cost: [{ item: 'planks', n: 5 }, { item: 'scrap', n: 2 }, { item: 'parts', n: 1 }], maxHp: 180, w: 2.4, d: 1.2, h: 1.9,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 45 }, slots: 20,
   },
   watchtower: {
-    name: '감시탑', desc: '네 기둥 위의 발판과 사다리. 올라서면 멀리서 다가오는 것이 보인다.',
+    name: L('감시탑', 'Watchtower'), desc: L('네 기둥 위의 발판과 사다리. 올라서면 멀리서 다가오는 것이 보인다.', 'A platform on four posts with a ladder. From the top you see what approaches from afar.'),
     cost: [{ item: 'planks', n: 8 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 2 }], maxHp: 260, w: 2.4, d: 2.4, h: 4.6,
     repair: { cost: [{ item: 'planks', n: 2 }], amount: 60 }, perch: 3.1,
   },
   workbench: {
-    name: '작업대', desc: '바이스와 공구를 걸어 둔 튼튼한 작업대. 무기를 고치고 붕대와 방어물을 만든다.',
+    name: L('작업대', 'Workbench'), desc: L('바이스와 공구를 걸어 둔 튼튼한 작업대. 무기를 고치고 붕대와 방어물을 만든다.', 'A sturdy bench with a vise and tools. Repair weapons and make bandages and defenses.'),
     cost: [{ item: 'planks', n: 6 }, { item: 'scrap', n: 4 }, { item: 'parts', n: 2 }], maxHp: 180, w: 2.4, d: 0.9, h: 1.3,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 45 }, bench: true,
   },
   // 17단계: 작업대에서 만들어 세우는 셋. 다시 지을 때는 작업대 없이 재료만 든다.
   nailWall: {
-    name: '못 바리케이드', desc: '각목을 엇대고 못을 촘촘히 박았다. 고철 없이 세우는 단단한 벽.',
+    name: L('못 바리케이드', 'Nail barricade'), desc: L('각목을 엇대고 못을 촘촘히 박았다. 고철 없이 세우는 단단한 벽.', 'Crossed timbers nailed tight. A solid wall that needs no scrap.'),
     cost: [{ item: 'nailWall', n: 1 }], rebuild: [{ item: 'planks', n: 3 }], maxHp: 260, w: 2.4, d: 0.4, h: 1.5,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 65 },
   },
   spikeWall: {
-    name: '가시 바리케이드', desc: '두드리는 좀비가 찔린다. 그만큼 빨리 망가진다.',
+    name: L('가시 바리케이드', 'Spike barricade'), desc: L('두드리는 좀비가 찔린다. 그만큼 빨리 망가진다.', 'Zombies that pound on it get stabbed. It wears out just as fast.'),
     cost: [{ item: 'spikeWall', n: 1 }], rebuild: [{ item: 'planks', n: 2 }, { item: 'scrap', n: 2 }], maxHp: 170, w: 2.4, d: 0.9, h: 1.2,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 50 }, thorns: 12,
   },
   canLine: {
-    name: '깡통 경보 줄', desc: '막지는 못하지만, 좀비가 걸리면 울려 어느 쪽인지 알려 준다. 가까운 좀비도 듣는다.',
+    name: L('깡통 경보 줄', 'Tin can alarm line'), desc: L('막지는 못하지만, 좀비가 걸리면 울려 어느 쪽인지 알려 준다. 가까운 좀비도 듣는다.', 'It stops nothing, but rattles when a zombie trips it and tells you which side. Nearby zombies hear it too.'),
     cost: [{ item: 'canLine', n: 1 }], rebuild: [{ item: 'cloth', n: 1 }, { item: 'scrap', n: 1 }], maxHp: 60, w: 4.8, d: 0.3, h: 0.6,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 60 }, trip: 6,
   },
   // 18단계: 시간이 지나면 무언가를 내주는 시설(facilities.ts). 수를 묶어 두어 쉘터만으로는 먹고살 수 없다.
   rainBarrel: {
-    name: '빗물 수집기', desc: '천으로 빗물과 이슬을 받아 거른다. 20시간에 생수 한 병, 네 병까지 모인다. 비가 오면 훨씬 빨리 찬다. 필터는 가끔 갈아야 한다.',
+    name: L('빗물 수집기', 'Rain collector'), desc: L('천으로 빗물과 이슬을 받아 거른다. 20시간에 생수 한 병, 네 병까지 모인다. 비가 오면 훨씬 빨리 찬다. 필터는 가끔 갈아야 한다.', 'Catches rain and dew and filters it through cloth. One bottle of water per 20 hours, up to four. Fills much faster in rain. The filter needs changing now and then.'),
     cost: [{ item: 'planks', n: 4 }, { item: 'scrap', n: 1 }, { item: 'cloth', n: 3 }], maxHp: 120, w: 1.2, d: 1.2, h: 1.9,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 40 }, max: 1,
   },
   garden: {
-    name: '텃밭', desc: '씨앗을 심으면 사흘마다 채소를 거둔다. 부서지면 심은 것도 잃는다.',
+    name: L('텃밭', 'Garden'), desc: L('씨앗을 심으면 사흘마다 채소를 거둔다. 부서지면 심은 것도 잃는다.', 'Plant seeds and harvest vegetables every three days. If it breaks, the crop is lost.'),
     cost: [{ item: 'planks', n: 4 }], maxHp: 90, w: 2.4, d: 1.2, h: 0.5,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 45 }, max: 2,
   },
   generator: {
-    name: '발전기', desc: '연료를 넣고 켜면 마당이 밝아지고 작업대 일이 빨라진다. 도는 소리를 좀비도 듣는다.',
+    name: L('발전기', 'Generator'), desc: L('연료를 넣고 켜면 마당이 밝아지고 작업대 일이 빨라진다. 도는 소리를 좀비도 듣는다.', 'Fuel it and switch it on to light the yard and speed up workbench jobs. Zombies hear it running.'),
     cost: [{ item: 'scrap', n: 5 }, { item: 'parts', n: 3 }, { item: 'hinge', n: 2 }], rebuild: [{ item: 'scrap', n: 3 }, { item: 'parts', n: 2 }], maxHp: 160, w: 1.2, d: 0.9, h: 1.1,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 45 }, max: 1,
   },
   // 19단계: 차를 몰고 들어가 세우는 지붕.
   garage: {
-    name: '차고', desc: '공구를 걸어 둔 차 지붕. 안에 세운 차는 렌치 없이 고치고, 차체 수리에 부품이 들지 않는다.',
+    name: L('차고', 'Garage'), desc: L('공구를 걸어 둔 차 지붕. 안에 세운 차는 렌치 없이 고치고, 차체 수리에 부품이 들지 않는다.', 'A carport hung with tools. A car parked inside is repaired without a wrench, and body repairs cost no parts.'),
     cost: [{ item: 'planks', n: 8 }, { item: 'scrap', n: 6 }], maxHp: 200, w: 3.6, d: 6, h: 2.7,
     repair: { cost: [{ item: 'planks', n: 1 }], amount: 50 }, open: true, max: 1,
   },
   // 40단계: 발전기가 돌 때 제 몫을 하는 둘.
   shockWall: {
-    name: '전기 울타리', desc: '철선을 여러 줄 맨 울타리. 발전기가 돌면 두드리는 좀비가 감전된다. 꺼지면 그냥 철망이다.',
+    name: L('전기 울타리', 'Electric fence'), desc: L('철선을 여러 줄 맨 울타리. 발전기가 돌면 두드리는 좀비가 감전된다. 꺼지면 그냥 철망이다.', 'A fence strung with rows of wire. While the generator runs, zombies that pound on it get shocked. Off, it is just wire mesh.'),
     cost: [{ item: 'planks', n: 2 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 1 }], maxHp: 170, w: 2.4, d: 0.3, h: 1.7,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 55 }, shock: 24,
   },
   turret: {
-    name: '자동 포탑', desc: '9mm 탄을 넣고 발전기를 켜면 12m 안의 달려드는 좀비를 스스로 쏜다. 총소리에 밤 습격이 커진다.',
+    name: L('자동 포탑', 'Auto turret'), desc: L('9mm 탄을 넣고 발전기를 켜면 12m 안의 달려드는 좀비를 스스로 쏜다. 총소리에 밤 습격이 커진다.', 'Load 9mm ammo and run the generator, and it shoots charging zombies within 12m on its own. The gunfire makes night raids bigger.'),
     cost: [{ item: 'scrap', n: 6 }, { item: 'parts', n: 4 }, { item: 'batteries', n: 2 }], maxHp: 150, w: 1.2, d: 1.2, h: 1.5,
     repair: { cost: [{ item: 'scrap', n: 1 }], amount: 45 }, max: 2,
   },
@@ -151,9 +152,9 @@ export const GUARD_ORDER: readonly StructureKind[] = ['shockWall', 'turret'];
 export const KIT_ORDER: readonly StructureKind[] = ['nailWall', 'spikeWall', 'canLine'];
 /** 휴대폰 건설 창의 갈래(41단계). 열 가지가 넘어 한 줄로는 옆으로 한참 밀어야 했다. 구조물마다 꼭 한 갈래에 든다. */
 export const BUILD_GROUPS: readonly { id: string; label: string; kinds: readonly StructureKind[] }[] = [
-  { id: 'wall', label: '벽', kinds: ['fence', 'barricade', 'gate', 'shockWall', 'nailWall', 'spikeWall'] },
-  { id: 'guard', label: '방어', kinds: ['watchtower', 'turret', 'canLine'] },
-  { id: 'yard', label: '시설', kinds: ['storage', 'workbench', ...YARD_ORDER] },
+  { id: 'wall', label: L('벽', 'Walls'), kinds: ['fence', 'barricade', 'gate', 'shockWall', 'nailWall', 'spikeWall'] },
+  { id: 'guard', label: L('방어', 'Defense'), kinds: ['watchtower', 'turret', 'canLine'] },
+  { id: 'yard', label: L('시설', 'Facilities'), kinds: ['storage', 'workbench', ...YARD_ORDER] },
 ];
 
 /**
@@ -161,12 +162,12 @@ export const BUILD_GROUPS: readonly { id: string; label: string; kinds: readonly
  * 지을 수 있다(BUILD.maxStructures). 무너지면 도로 내려가지만, 이미 지은 것은 그대로 남는다.
  */
 export const SHELTER_STAGES: readonly { name: string; need: string }[] = [
-  { name: '빈 마당', need: '' },
-  { name: '울타리', need: '벽 네 칸' },
-  { name: '작업장', need: '작업대' },
-  { name: '물과 밭', need: '빗물 수집기와 텃밭' },
-  { name: '전기', need: '발전기' },
-  { name: '요새', need: '자동 포탑과 전기 울타리 네 칸' },
+  { name: L('빈 마당', 'Empty yard'), need: '' },
+  { name: L('울타리', 'Fence'), need: L('벽 네 칸', 'Four walls') },
+  { name: L('작업장', 'Workshop'), need: L('작업대', 'Workbench') },
+  { name: L('물과 밭', 'Water and garden'), need: L('빗물 수집기와 텃밭', 'Rain collector and garden') },
+  { name: L('전기', 'Power'), need: L('발전기', 'Generator') },
+  { name: L('요새', 'Fortress'), need: L('자동 포탑과 전기 울타리 네 칸', 'Auto turret and four electric fences') },
 ];
 const WALLS: readonly StructureKind[] = ['fence', 'barricade', 'gate', 'nailWall', 'spikeWall', 'shockWall'];
 
@@ -178,7 +179,7 @@ export function kitOf(kind: StructureKind): ItemId | null {
 
 /** 지을 재료가 모자랄 때의 말. 한 벌이 없으면 어디서 만드는지 알린다. */
 export function lackText(kind: StructureKind, lack: readonly Stack[]): string {
-  return kitOf(kind) ? `가진 것이 없다 · 작업대에서 만들자` : `재료가 모자란다 · ${costText(lack)}`;
+  return kitOf(kind) ? L(`가진 것이 없다 · 작업대에서 만들자`, `None on hand · make one at the workbench`) : L(`재료가 모자란다 · ${costText(lack)}`, `Not enough materials · ${costText(lack)}`);
 }
 
 /**
@@ -221,12 +222,12 @@ export type Reachable = Pick<Lootable, 'x' | 'z' | 'w' | 'd' | 'name'>;
 
 /** '와'인가 '과'인가: 받침이 있으면 '과'(주격 조사 규칙과 같다). */
 function withParticle(word: string) {
-  return subjectParticle(word) === '이' ? '과' : '와';
+  return subjectParticle(word) === '이' ? '과' : '와'; // ko-only
 }
 
 /** '은'인가 '는'인가. */
 function topicParticle(word: string) {
-  return subjectParticle(word) === '이' ? '은' : '는';
+  return subjectParticle(word) === '이' ? '은' : '는'; // ko-only
 }
 
 /** 놓인 방향의 크기. */
@@ -417,26 +418,26 @@ export class Shelter {
   check(kind: StructureKind, x: number, z: number, rot: number, ctx: PlaceContext): PlaceCheck {
     const { w, d } = footprint(kind, rot);
     const cap = this.cap(), max = STRUCTURES[kind].max;
-    if (this.structures.length >= cap) return { ok: false, reason: `더 지을 수 없다 · 최대 ${cap}개${this.stage() < SHELTER_STAGES.length - 1 ? ' (쉘터 단계를 올리면 늘어난다)' : ''}` };
-    if (max && this.structures.filter(s => s.kind === kind).length >= max) return { ok: false, reason: `${STRUCTURES[kind].name}${topicParticle(STRUCTURES[kind].name)} ${max}개까지만 둔다` };
+    if (this.structures.length >= cap) return { ok: false, reason: L(`더 지을 수 없다 · 최대 ${cap}개${this.stage() < SHELTER_STAGES.length - 1 ? ' (쉘터 단계를 올리면 늘어난다)' : ''}`, `Can't build more · max ${cap}${this.stage() < SHELTER_STAGES.length - 1 ? ' (raise the shelter stage for more)' : ''}`) };
+    if (max && this.structures.filter(s => s.kind === kind).length >= max) return { ok: false, reason: L(`${STRUCTURES[kind].name}${topicParticle(STRUCTURES[kind].name)} ${max}개까지만 둔다`, `${STRUCTURES[kind].name}: max ${max}`) };
     const a = SHELTER_AREA;
-    if (x - w / 2 < a.x0 || x + w / 2 > a.x1 || z - d / 2 < a.z0 || z + d / 2 > a.z1) return { ok: false, reason: '쉘터 구역 밖이다' };
+    if (x - w / 2 < a.x0 || x + w / 2 > a.x1 || z - d / 2 < a.z0 || z + d / 2 > a.z1) return { ok: false, reason: L('쉘터 구역 밖이다', 'Outside the shelter area') };
     for (const s of this.structures) {
       const f = footprint(s.kind, s.rot);
-      if (overlaps(x, z, w, d, s.x, s.z, f.w, f.d, BUILD.joint)) return { ok: false, reason: s.hp > 0 ? `${STRUCTURES[s.kind].name}${withParticle(STRUCTURES[s.kind].name)} 겹친다` : '부서진 잔해가 있다 · 다시 짓거나 철거하자' };
+      if (overlaps(x, z, w, d, s.x, s.z, f.w, f.d, BUILD.joint)) return { ok: false, reason: s.hp > 0 ? L(`${STRUCTURES[s.kind].name}${withParticle(STRUCTURES[s.kind].name)} 겹친다`, `Overlaps ${STRUCTURES[s.kind].name}`) : L('부서진 잔해가 있다 · 다시 짓거나 철거하자', 'Wreckage here · rebuild or demolish it') };
     }
     // 뒤질 곳을 먼저 본다(그 몸도 월드 물체라, 뒤에 보면 "물체와 겹친다"로만 알린다). 손 닿을 틈(0.3m)을 남긴다.
     for (const l of ctx.lootables) {
-      if (overlaps(x, z, w, d, l.x, l.z, l.w + 0.6, l.d + 0.6, 0)) return { ok: false, reason: `${l.name}${objectParticle(l.name)} 가린다` };
+      if (overlaps(x, z, w, d, l.x, l.z, l.w + 0.6, l.d + 0.6, 0)) return { ok: false, reason: L(`${l.name}${objectParticle(l.name)} 가린다`, `Blocks ${l.name}`) };
     }
     for (const s of ctx.grid.near(x, z, Math.max(w, d) / 2 + 1)) {
       const sw = s.r !== undefined ? s.r * 2 : s.w ?? 0, sd = s.r !== undefined ? s.r * 2 : s.d ?? 0;
-      if (overlaps(x, z, w, d, s.x, s.z, sw, sd, BUILD.joint)) return { ok: false, reason: '다른 물체와 겹친다' };
+      if (overlaps(x, z, w, d, s.x, s.z, sw, sd, BUILD.joint)) return { ok: false, reason: L('다른 물체와 겹친다', 'Overlaps another object') };
     }
     for (const c of ctx.cars?.near(x, z, Math.max(w, d) / 2 + 1.2) ?? []) {
-      if (c.r !== undefined && circleInBox(c.x, c.z, c.r, x, z, w, d)) return { ok: false, reason: '차가 있다 · 차를 옮기고 짓자' };
+      if (c.r !== undefined && circleInBox(c.x, c.z, c.r, x, z, w, d)) return { ok: false, reason: L('차가 있다 · 차를 옮기고 짓자', 'A car is here · move it first') };
     }
-    for (const b of ctx.bodies) if (circleInBox(b.x, b.z, b.r, x, z, w, d)) return { ok: false, reason: '누가 서 있다 · 비켜 서야 한다' };
+    for (const b of ctx.bodies) if (circleInBox(b.x, b.z, b.r, x, z, w, d)) return { ok: false, reason: L('누가 서 있다 · 비켜 서야 한다', 'Someone is standing here · step aside') };
     return { ok: true };
   }
 
@@ -516,8 +517,8 @@ export class Shelter {
   /** 전기로 지키는 것이 지금 제 몫을 못 하는 까닭(40단계, 습격 경고 때 알린다). 없거나 멀쩡하면 빈 문자열. */
   guardLack(): string {
     const guns = this.turrets(), wired = guns.length > 0 || this.structures.some(s => s.kind === 'shockWall' && s.hp > 0);
-    if (wired && !this.power()) return '발전기가 멈춰 있다 · 포탑과 전기 울타리에 전기가 없다';
-    return guns.some(s => !s.fac?.n) ? '탄이 없는 포탑이 있다' : '';
+    if (wired && !this.power()) return L('발전기가 멈춰 있다 · 포탑과 전기 울타리에 전기가 없다', 'Generator is off · turret and electric fence have no power');
+    return guns.some(s => !s.fac?.n) ? L('탄이 없는 포탑이 있다', 'A turret has no ammo') : '';
   }
 
   /** 쉘터 단계 0~5(18단계, SHELTER_STAGES). */
@@ -546,28 +547,28 @@ export class Shelter {
    */
   operate(id: string, bag: Bag): OperateResult {
     const s = this.get(id);
-    if (!s || s.hp <= 0 || !s.fac || !isFacility(s.kind)) return { ok: false, reason: '쓸 수 없는 시설이다' };
+    if (!s || s.hp <= 0 || !s.fac || !isFacility(s.kind)) return { ok: false, reason: L('쓸 수 없는 시설이다', 'Can\'t use this facility') };
     const action = facilityAction(s.kind, s.fac, this.now), f = settle(s.kind, s.fac, this.now);
     const done = (fac: Facility, got: Stack | null = null, left = 0): OperateResult => { s.fac = fac; this.version++; return { ok: true, action, got, left }; };
     switch (action) {
       case 'collect': {
         const n = bottles(s.fac, this.now), left = put(bag, { item: 'water', n });
-        if (left === n) return { ok: false, reason: '가방에 넣을 자리가 없다' };
+        if (left === n) return { ok: false, reason: L('가방에 넣을 자리가 없다', 'No room in the bag') };
         return done({ ...f, n: Math.max(0, f.n - (n - left)) }, { item: 'water', n: n - left }, left);
       }
       case 'filter': {
         const cost: Stack[] = [{ item: 'cloth', n: FACILITY.rain.filterCloth }], lack = missingItems(bag, cost);
-        if (lack.length) return { ok: false, reason: `새 필터를 만들 천이 모자란다 · ${costText(lack)}` };
+        if (lack.length) return { ok: false, reason: L(`새 필터를 만들 천이 모자란다 · ${costText(lack)}`, `Not enough cloth for a new filter · ${costText(lack)}`) };
         takeItems(bag, cost);
         return done({ ...f, left: FACILITY.rain.filter });
       }
       case 'plant':
-        if (!takeItems(bag, [{ item: 'seeds', n: 1 }])) return { ok: false, reason: '씨앗이 없다 · 농가나 과수원을 뒤져 보자' };
+        if (!takeItems(bag, [{ item: 'seeds', n: 1 }])) return { ok: false, reason: L('씨앗이 없다 · 농가나 과수원을 뒤져 보자', 'No seeds · search farms and orchards') };
         return done({ at: this.now, n: 1 });
       case 'harvest': {
         // 한꺼번에 다 들어갈 때만 거둔다(반만 거둔 밭은 없다). 씨를 받아 바로 다시 심는다.
         const trial = bag.map(x => (x ? { ...x } : null)), crop: Stack = { item: 'veggies', n: FACILITY.garden.yield };
-        if (put(trial, crop)) return { ok: false, reason: '가방에 넣을 자리가 없다' };
+        if (put(trial, crop)) return { ok: false, reason: L('가방에 넣을 자리가 없다', 'No room in the bag') };
         trial.forEach((x, i) => { bag[i] = x; });
         return done({ at: this.now, n: 1 }, crop);
       }
@@ -576,21 +577,21 @@ export class Shelter {
       case 'refuel': return this.refuel(id, bag);
       case 'load': {
         const n = Math.min(GUARD.load, GUARD.cap - f.n, countItem(bag, 'ammo9'));
-        if (!n) return { ok: false, reason: '9mm 탄이 없다' };
+        if (!n) return { ok: false, reason: L('9mm 탄이 없다', 'No 9mm ammo') };
         takeItems(bag, [{ item: 'ammo9', n }]);
         return done({ ...f, n: f.n + n }, { item: 'ammo9', n });
       }
-      case 'wait': return { ok: false, reason: '아직 기다려야 한다' };
+      case 'wait': return { ok: false, reason: L('아직 기다려야 한다', 'Not ready yet') };
     }
   }
 
   /** 발전기에 연료통 하나를 다 붓고 빈 통을 돌려받는다. 통이 다 들어갈 자리가 있을 때만(남겨 버리지 않게). */
   refuel(id: string, bag: Bag): OperateResult {
     const s = this.get(id), g = FACILITY.generator;
-    if (!s || s.hp <= 0 || !s.fac || s.kind !== 'generator') return { ok: false, reason: '쓸 수 없는 시설이다' };
+    if (!s || s.hp <= 0 || !s.fac || s.kind !== 'generator') return { ok: false, reason: L('쓸 수 없는 시설이다', 'Can\'t use this facility') };
     const i = bag.findIndex(x => x?.item === 'fuelCan'), f = settle(s.kind, s.fac, this.now);
-    if (i < 0) return { ok: false, reason: '연료통이 없다 · 주유소를 찾아보자' };
-    if (f.n + g.can > g.cap) return { ok: false, reason: '아직 한 통이 다 들어가지 않는다' };
+    if (i < 0) return { ok: false, reason: L('연료통이 없다 · 주유소를 찾아보자', 'No fuel can · look for a gas station') };
+    if (f.n + g.can > g.cap) return { ok: false, reason: L('아직 한 통이 다 들어가지 않는다', 'A full can won\'t fit yet') };
     bag[i] = { item: 'emptyCan', n: 1 };
     s.fac = { ...f, n: f.n + g.can };
     this.version++;
@@ -653,15 +654,15 @@ export class Shelter {
    */
   repair(id: string, bag: Bag, bodies: PlaceContext['bodies'] = []): RepairResult {
     const s = this.get(id);
-    if (!s) return { ok: false, reason: '없는 구조물이다' };
+    if (!s) return { ok: false, reason: L('없는 구조물이다', 'No such structure') };
     const plan = repairPlan(s);
-    if (plan.kind === 'full') return { ok: false, reason: '고칠 데가 없다' };
+    if (plan.kind === 'full') return { ok: false, reason: L('고칠 데가 없다', 'Nothing to repair') };
     if (plan.kind === 'rebuild') {
       const { w, d } = footprint(s.kind, s.rot);
-      if (bodies.some(b => circleInBox(b.x, b.z, b.r, s.x, s.z, w, d))) return { ok: false, reason: '누가 서 있다 · 비켜 서야 한다' };
+      if (bodies.some(b => circleInBox(b.x, b.z, b.r, s.x, s.z, w, d))) return { ok: false, reason: L('누가 서 있다 · 비켜 서야 한다', 'Someone is standing here · step aside') };
     }
     const lack = missingItems(bag, plan.cost);
-    if (lack.length) return { ok: false, reason: `재료가 모자란다 · ${costText(lack)}` };
+    if (lack.length) return { ok: false, reason: L(`재료가 모자란다 · ${costText(lack)}`, `Not enough materials · ${costText(lack)}`) };
     takeItems(bag, plan.cost);
     const before = s.hp;
     s.hp = Math.min(STRUCTURES[s.kind].maxHp, s.hp + plan.amount);
@@ -677,8 +678,8 @@ export class Shelter {
    */
   demolish(id: string, bag: Bag): DemolishResult {
     const s = this.get(id);
-    if (!s) return { ok: false, reason: '없는 구조물이다' };
-    if (s.items?.some(Boolean)) return { ok: false, reason: '창고를 비운 뒤에 철거할 수 있다' };
+    if (!s) return { ok: false, reason: L('없는 구조물이다', 'No such structure') };
+    if (s.items?.some(Boolean)) return { ok: false, reason: L('창고를 비운 뒤에 철거할 수 있다', 'Empty the storage before demolishing') };
     const refund = this.salvage(s);
     const { left } = addToBag(bag, refund);
     this.structures.splice(this.structures.indexOf(s), 1);

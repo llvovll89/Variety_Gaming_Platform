@@ -1,6 +1,7 @@
 import type { Lootable } from './loot';
 import { EAST, SOUTH, WEST } from './regionWorld';
 import type { Decal, DecalKind, Solid, Strip } from './world';
+import { L } from './lang';
 
 /**
  * 서부 숲 외곽(14단계 세 번째 구역, x −150~−57, z 9~57). 순수 데이터다.
@@ -57,20 +58,20 @@ export const WEST_SOLIDS: Solid[] = [
 
 export const WEST_LOOTABLES: Lootable[] = [
   {
-    id: 'w-church-board', kind: 'notice', name: '교회 앞 게시판', x: -97.6, z: 20, w: 0.25, d: 0.7, face: EAST, solid: true,
-    note: { title: '교회 앞 게시판', body: '구호소는 사흘 만에 무너졌다. 남은 물과 통조림은 교회 제단 밑에 모았다. 옆문은 잠그지 않았다.\n군 트럭은 연료가 없다. 약은 큰 텐트에 조금 남았다.\n북쪽 길 검문소로 간 사람들은 아직 돌아오지 않았다.' },
+    id: 'w-church-board', kind: 'notice', name: L('교회 앞 게시판', 'Notice board by the church'), x: -97.6, z: 20, w: 0.25, d: 0.7, face: EAST, solid: true,
+    note: { title: L('교회 앞 게시판', 'Notice board by the church'), body: L('구호소는 사흘 만에 무너졌다. 남은 물과 통조림은 교회 제단 밑에 모았다. 옆문은 잠그지 않았다.\n군 트럭은 연료가 없다. 약은 큰 텐트에 조금 남았다.\n북쪽 길 검문소로 간 사람들은 아직 돌아오지 않았다.', 'The aid camp fell in three days. The remaining water and cans are under the church altar. The side door is unlocked.\nThe army truck has no fuel. A little medicine is left in the big tent.\nThe people who went to the checkpoint on the north road have not come back.') },
   },
-  { id: 'w-sexton-box', kind: 'toolbox', name: '묘지기 공구함', x: -121, z: 47.9, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
-  { id: 'w-aid-locker', kind: 'footlocker', name: '구호 텐트 약품 궤짝', x: -78.5, z: 17.6, w: 0.9, d: 0.5, face: SOUTH, solid: true, table: 'reliefTent' },
-  { id: 'w-aid-crate', kind: 'military', name: '구호품 상자', x: -84, z: 20.5, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'churchAid' },
-  { id: 'w-truck-bed', kind: 'vanDoors', name: '군 트럭 짐칸', x: -78.3, z: 25.5, w: 0.6, d: 2.2, face: WEST, table: 'reliefTent', paint: 7 },
-  { id: 'w-house-box', kind: 'deckbox', name: '집 앞 수납함', x: -80.6, z: 47.6, w: 1.2, d: 0.6, face: SOUTH, solid: true, table: 'house' },
+  { id: 'w-sexton-box', kind: 'toolbox', name: L('묘지기 공구함', 'Sexton\'s toolbox'), x: -121, z: 47.9, w: 0.8, d: 0.5, face: SOUTH, solid: true, table: 'tools' },
+  { id: 'w-aid-locker', kind: 'footlocker', name: L('구호 텐트 약품 궤짝', 'Medicine chest in the aid tent'), x: -78.5, z: 17.6, w: 0.9, d: 0.5, face: SOUTH, solid: true, table: 'reliefTent' },
+  { id: 'w-aid-crate', kind: 'military', name: L('구호품 상자', 'Relief crate'), x: -84, z: 20.5, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'churchAid' },
+  { id: 'w-truck-bed', kind: 'vanDoors', name: L('군 트럭 짐칸', 'Army truck bed'), x: -78.3, z: 25.5, w: 0.6, d: 2.2, face: WEST, table: 'reliefTent', paint: 7 },
+  { id: 'w-house-box', kind: 'deckbox', name: L('집 앞 수납함', 'Storage box by the house'), x: -80.6, z: 47.6, w: 1.2, d: 0.6, face: SOUTH, solid: true, table: 'house' },
 ];
 
 export const WEST_LABELS: { name: string; x: number; z: number }[] = [
-  { name: '교회', x: -110, z: 15.5 },
-  { name: '묘지', x: -111, z: 53.5 },
-  { name: '구호소', x: -79, z: 30.5 },
+  { name: L('교회', 'Church'), x: -110, z: 15.5 },
+  { name: L('묘지', 'Cemetery'), x: -111, z: 53.5 },
+  { name: L('구호소', 'Aid camp'), x: -79, z: 30.5 },
 ];
 
 /** 바깥 숲이 흩어 둔 나무·바위를 치우는 자리. 서쪽 끝과 구역 가장자리의 숲은 남긴다. */

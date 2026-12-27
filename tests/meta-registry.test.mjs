@@ -29,7 +29,8 @@ test('every registered game has records data, and it loads nothing heavy', () =>
     assert.ok(metas[id], `${id} has meta.ts`);
     assert.match(registry, new RegExp(String.raw`id: ['"]${id}['"],\n\s+meta: `), `${id} is wired in the registry`);
     const imports = readFileSync(`src/games/${id}/meta.ts`, 'utf8').match(/^import .*$/gm) ?? [];
-    assert.ok(imports.every(line => line.startsWith('import type ')), `${id}/meta.ts only imports types`);
+    // The one runtime import allowed is the language helper (src/shared/lang.ts): a few lines, and the hub loads it anyway.
+    assert.ok(imports.every(line => line.startsWith('import type ') || /^import \{ L \} from '\.\.\/\.\.\/shared\/lang';\r?$/.test(line)), `${id}/meta.ts only imports types (and the language helper)`);
   }
 });
 

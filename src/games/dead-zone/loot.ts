@@ -1,4 +1,5 @@
 import type { ItemId, Stack } from './items';
+import { L } from './lang';
 
 /**
  * 뒤질 수 있는 곳(기획 문서 7장)과 구역별 보상표. three.js를 모르는 데이터다.
@@ -198,40 +199,40 @@ const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;
 /** 월드의 뒤질 곳. 좌표는 world.ts와 같은 기준(x 동쪽, z 남쪽, m). */
 export const LOOTABLES: Lootable[] = [
   // ── 쉘터 마당: 처음 손에 쥐는 보급과, 다음 갈 곳을 알려 주는 쪽지
-  { id: 'shelter-locker', kind: 'footlocker', name: '쉘터 보급 궤짝', x: -26.6, z: 36.2, w: 1.1, d: 0.6, face: SOUTH, solid: true, table: 'shelter', guaranteed: [{ item: 'water', n: 2 }, { item: 'bandage', n: 1 }] },
+  { id: 'shelter-locker', kind: 'footlocker', name: L('쉘터 보급 궤짝', 'Shelter supply locker'), x: -26.6, z: 36.2, w: 1.1, d: 0.6, face: SOUTH, solid: true, table: 'shelter', guaranteed: [{ item: 'water', n: 2 }, { item: 'bandage', n: 1 }] },
   {
-    id: 'shelter-notice', kind: 'notice', name: '쉘터 게시판', x: -33.4, z: 35.6, w: 0.7, d: 0.25, face: SOUTH, solid: true,
-    note: { title: '게시판에 꽂힌 쪽지', body: '남동쪽 집 뒤 공구 창고는 잠가 뒀다. 열쇠는 북동쪽 편의점 계산대 밑에 두고 왔다.\n밤에는 불을 끄고, 문은 두 번 잠글 것.\n— 먼저 떠난 사람' },
+    id: 'shelter-notice', kind: 'notice', name: L('쉘터 게시판', 'Shelter notice board'), x: -33.4, z: 35.6, w: 0.7, d: 0.25, face: SOUTH, solid: true,
+    note: { title: L('게시판에 꽂힌 쪽지', 'A note pinned to the board'), body: L('남동쪽 집 뒤 공구 창고는 잠가 뒀다. 열쇠는 북동쪽 편의점 계산대 밑에 두고 왔다.\n밤에는 불을 끄고, 문은 두 번 잠글 것.\n— 먼저 떠난 사람', 'I locked the tool shed behind the southeast house. I left the key under the counter of the convenience store to the northeast.\nLights off at night, and lock the door twice.\n— Someone who left first') },
   },
-  { id: 'yard-shed', kind: 'shedDoor', name: '마당 창고', x: -34.2, z: 23.85, w: 1.2, d: 0.5, face: SOUTH, table: 'shelter' },
+  { id: 'yard-shed', kind: 'shedDoor', name: L('마당 창고', 'Yard shed'), x: -34.2, z: 23.85, w: 1.2, d: 0.5, face: SOUTH, table: 'shelter' },
   // 바리케이드를 치려고 모아 둔 판자(6단계). 처음 울타리 한두 칸은 여기서 나온다.
-  { id: 'yard-lumber', kind: 'lumber', name: '마당의 판자 더미', x: -18.6, z: 34.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 4 }] },
+  { id: 'yard-lumber', kind: 'lumber', name: L('마당의 판자 더미', 'Yard lumber pile'), x: -18.6, z: 34.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 4 }] },
   // ── 북서 주택가: 생활용품, 무너진 담 옆에 쓰러진 사람의 짐, 탑 아래 군용 상자
-  { id: 'nw-fridge', kind: 'fridge', name: '버려진 냉장고', x: -13.9, z: -15.6, w: 0.8, d: 0.75, face: EAST, solid: true, table: 'kitchen' },
-  { id: 'nw-deckbox', kind: 'deckbox', name: '현관 옆 수납함', x: -32.5, z: -14, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'house' },
-  { id: 'nw-duffel', kind: 'duffel', name: '쓰러진 사람의 배낭', x: -28.6, z: -12.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
-  { id: 'tower-crate', kind: 'military', name: '군용 보급 상자', x: -31.1, z: -31.6, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'military' },
+  { id: 'nw-fridge', kind: 'fridge', name: L('버려진 냉장고', 'Abandoned fridge'), x: -13.9, z: -15.6, w: 0.8, d: 0.75, face: EAST, solid: true, table: 'kitchen' },
+  { id: 'nw-deckbox', kind: 'deckbox', name: L('현관 옆 수납함', 'Deck box by the door'), x: -32.5, z: -14, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'house' },
+  { id: 'nw-duffel', kind: 'duffel', name: L('쓰러진 사람의 배낭', 'Backpack of the fallen'), x: -28.6, z: -12.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
+  { id: 'tower-crate', kind: 'military', name: L('군용 보급 상자', 'Military supply crate'), x: -31.1, z: -31.6, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'military' },
   // ── 큰길: 버려진 차와 피난 버스의 짐
-  { id: 'crash-trunk', kind: 'trunk', name: '사고 차 트렁크', x: 6.75, z: -6, w: 0.6, d: 1.8, face: WEST, table: 'car', paint: 4 },
-  { id: 'south-trunk', kind: 'trunk', name: '세워 둔 차 트렁크', x: 2.2, z: 17.45, w: 1.8, d: 0.6, face: SOUTH, table: 'car', paint: 3 },
-  { id: 'van-doors', kind: 'vanDoors', name: '승합차 뒷문', x: 11.1, z: -2, w: 0.6, d: 2, face: WEST, table: 'car', paint: 0 },
-  { id: 'bus-luggage', kind: 'luggage', name: '버스 옆 여행 가방', x: 1.1, z: -21.8, w: 0.9, d: 0.6, face: EAST, table: 'travel' },
+  { id: 'crash-trunk', kind: 'trunk', name: L('사고 차 트렁크', 'Crashed car trunk'), x: 6.75, z: -6, w: 0.6, d: 1.8, face: WEST, table: 'car', paint: 4 },
+  { id: 'south-trunk', kind: 'trunk', name: L('세워 둔 차 트렁크', 'Parked car trunk'), x: 2.2, z: 17.45, w: 1.8, d: 0.6, face: SOUTH, table: 'car', paint: 3 },
+  { id: 'van-doors', kind: 'vanDoors', name: L('승합차 뒷문', 'Van rear doors'), x: 11.1, z: -2, w: 0.6, d: 2, face: WEST, table: 'car', paint: 0 },
+  { id: 'bus-luggage', kind: 'luggage', name: L('버스 옆 여행 가방', 'Suitcase by the bus'), x: 1.1, z: -21.8, w: 0.9, d: 0.6, face: EAST, table: 'travel' },
   // 8단계: 동쪽 검문소 너머에 버려진 경찰차(공사장 좀비 출현 지점 옆이라 위험하다).
-  { id: 'police-trunk', kind: 'trunk', name: '경찰차 트렁크', x: 38.55, z: -2.2, w: 0.6, d: 1.8, face: WEST, table: 'police', paint: 5, guaranteed: [{ item: 'pistol', n: 1 }, { item: 'ammo9', n: 6 }] },
-  { id: 'site-toolbox', kind: 'toolbox', name: '공사장 공구함', x: 30.8, z: 3.6, w: 0.7, d: 0.4, face: SOUTH, table: 'tools' },
+  { id: 'police-trunk', kind: 'trunk', name: L('경찰차 트렁크', 'Police car trunk'), x: 38.55, z: -2.2, w: 0.6, d: 1.8, face: WEST, table: 'police', paint: 5, guaranteed: [{ item: 'pistol', n: 1 }, { item: 'ammo9', n: 6 }] },
+  { id: 'site-toolbox', kind: 'toolbox', name: L('공사장 공구함', 'Construction site toolbox'), x: 30.8, z: 3.6, w: 0.7, d: 0.4, face: SOUTH, table: 'tools' },
   // 재료(6단계): 공사장의 판자 더미, 사고 난 차에서 떨어져 나온 고철, 편의점 뒤 고철 더미.
-  { id: 'site-lumber', kind: 'lumber', name: '공사장 판자 더미', x: 34.6, z: 10.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 3 }] },
-  { id: 'crash-scrap', kind: 'scrapheap', name: '사고 차 잔해', x: -11.4, z: 3.6, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 3 }] },
+  { id: 'site-lumber', kind: 'lumber', name: L('공사장 판자 더미', 'Construction site lumber pile'), x: 34.6, z: 10.6, w: 1.6, d: 0.7, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'planks', n: 3 }] },
+  { id: 'crash-scrap', kind: 'scrapheap', name: L('사고 차 잔해', 'Car crash wreckage'), x: -11.4, z: 3.6, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 3 }] },
   // ── 북동 상가: 식량과 물. 계산대 밑 열쇠는 9단계부터 편의점 안 계산대에 있다(interiors.ts, ID 'store-counter' 그대로).
-  { id: 'store-freezer', kind: 'freezer', name: '가게 앞 냉동고', x: 31.8, z: -30.7, w: 1.6, d: 0.8, face: SOUTH, solid: true, table: 'store' },
-  { id: 'store-rack', kind: 'rack', name: '쓰러진 진열대', x: 20.8, z: -30.8, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'store' },
-  { id: 'store-pallet', kind: 'pallet', name: '뒷마당 짐 더미', x: 37.6, z: -34, w: 1.3, d: 1.2, face: EAST, table: 'storeBack' },
-  { id: 'store-scrap', kind: 'scrapheap', name: '쓰레기통 옆 고철 더미', x: 35.4, z: -28.4, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 2 }, { item: 'parts', n: 1 }] },
+  { id: 'store-freezer', kind: 'freezer', name: L('가게 앞 냉동고', 'Freezer outside the store'), x: 31.8, z: -30.7, w: 1.6, d: 0.8, face: SOUTH, solid: true, table: 'store' },
+  { id: 'store-rack', kind: 'rack', name: L('쓰러진 진열대', 'Toppled shelf'), x: 20.8, z: -30.8, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'store' },
+  { id: 'store-pallet', kind: 'pallet', name: L('뒷마당 짐 더미', 'Backyard cargo pile'), x: 37.6, z: -34, w: 1.3, d: 1.2, face: EAST, table: 'storeBack' },
+  { id: 'store-scrap', kind: 'scrapheap', name: L('쓰레기통 옆 고철 더미', 'Scrap pile by the dumpster'), x: 35.4, z: -28.4, w: 1.2, d: 0.8, face: SOUTH, table: 'salvage', guaranteed: [{ item: 'scrap', n: 2 }, { item: 'parts', n: 1 }] },
   // ── 남동 주택가: 잠긴 공구 창고(열쇠는 편의점에)
-  { id: 'se-fridge', kind: 'fridge', name: '마당의 냉장고', x: 23.4, z: 22.3, w: 0.75, d: 0.8, face: EAST, solid: true, table: 'kitchen' },
-  { id: 'se-deckbox', kind: 'deckbox', name: '현관 앞 수납함', x: 35.4, z: 24.2, w: 1.2, d: 0.6, face: SOUTH, solid: true, table: 'house' },
-  { id: 'se-shed', kind: 'shedDoor', name: '공구 창고', x: 38.7, z: 36, w: 1.2, d: 0.5, face: SOUTH, table: 'shed', locked: 'shedKey', guaranteed: [{ item: 'wrench', n: 1 }] },
-  { id: 'tree-duffel', kind: 'duffel', name: '나무 밑 배낭', x: 11.6, z: 33.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
+  { id: 'se-fridge', kind: 'fridge', name: L('마당의 냉장고', 'Fridge in the yard'), x: 23.4, z: 22.3, w: 0.75, d: 0.8, face: EAST, solid: true, table: 'kitchen' },
+  { id: 'se-deckbox', kind: 'deckbox', name: L('현관 앞 수납함', 'Deck box at the door'), x: 35.4, z: 24.2, w: 1.2, d: 0.6, face: SOUTH, solid: true, table: 'house' },
+  { id: 'se-shed', kind: 'shedDoor', name: L('공구 창고', 'Tool shed'), x: 38.7, z: 36, w: 1.2, d: 0.5, face: SOUTH, table: 'shed', locked: 'shedKey', guaranteed: [{ item: 'wrench', n: 1 }] },
+  { id: 'tree-duffel', kind: 'duffel', name: L('나무 밑 배낭', 'Backpack under the tree'), x: 11.6, z: 33.3, w: 0.8, d: 0.5, face: SOUTH, table: 'survivor' },
 ];
 
 /** 바깥에서 뒤질 수 있는(읽을 거리가 아닌) 곳의 수. 건물 안까지 센 수는 interiors.ts의 SEARCHABLE_ALL. */

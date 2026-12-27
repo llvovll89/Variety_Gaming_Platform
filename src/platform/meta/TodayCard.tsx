@@ -4,8 +4,9 @@ import { audienceOf, type GameDefinition } from '../types';
 import { currentStreak, dailyChallenge, featuredDailies, localDateKey } from './daily';
 import { settingsStore } from '../../shared/kit/settings';
 import { useMeta } from './store';
+import { L } from '../../shared/lang';
 
-const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
+const WEEKDAYS = [L('월', 'M'), L('화', 'T'), L('수', 'W'), L('목', 'T'), L('금', 'F'), L('토', 'S'), L('일', 'S')];
 
 /** Monday to Sunday of the week that holds `today`, as date keys. */
 export function weekOf(today: string): string[] {
@@ -18,8 +19,8 @@ export function weekOf(today: string): string[] {
 /** What "결과 공유" sends: the day, one line per challenge, and the streak. No names or scores. */
 export function shareText(today: string, picks: readonly { title: string; done: boolean }[], streak: number): string {
   const lines = picks.map(p => `${p.done ? '✅' : '⬜'} ${p.title}`);
-  const head = `GH ARCADE 오늘의 도전 ${today} · ${picks.filter(p => p.done).length}/${picks.length}`;
-  return [head, ...lines, ...(streak > 1 ? [`🔥 ${streak}일 연속`] : [])].join('\n');
+  const head = L(`GH ARCADE 오늘의 도전 ${today} · ${picks.filter(p => p.done).length}/${picks.length}`, `GH ARCADE Daily challenge ${today} · ${picks.filter(p => p.done).length}/${picks.length}`);
+  return [head, ...lines, ...(streak > 1 ? [L(`🔥 ${streak}일 연속`, `🔥 ${streak}-day streak`)] : [])].join('\n');
 }
 
 /**
@@ -52,9 +53,9 @@ export function TodayCard({ games, onSelect, today = localDateKey() }: { games: 
   return (
     <section className="hub-today" aria-labelledby="today-title">
       <div className="hub-today-head">
-        <h2 id="today-title">오늘의 도전 <span>{done}/{picks.length}</span></h2>
-        <p>매일 바뀌어요. 끝까지 한 판 하면 도장이 찍혀요.</p>
-        {done > 0 && <button type="button" className="hub-today-share" onClick={share}><span aria-live="polite">{copied ? '복사했어요' : '결과 공유'}</span></button>}
+        <h2 id="today-title">{L('오늘의 도전', 'Daily challenge')} <span>{done}/{picks.length}</span></h2>
+        <p>{L('매일 바뀌어요. 끝까지 한 판 하면 도장이 찍혀요.', 'Changes every day. Finish a game to get a stamp.')}</p>
+        {done > 0 && <button type="button" className="hub-today-share" onClick={share}><span aria-live="polite">{copied ? L('복사했어요', 'Copied') : L('결과 공유', 'Share results')}</span></button>}
       </div>
       <ol className="hub-today-list">
         {picks.map(({ game, challenge, done: finished }) => (
@@ -63,7 +64,7 @@ export function TodayCard({ games, onSelect, today = localDateKey() }: { games: 
               // A challenge set on one difficulty opens the game on it (games read the saved choice).
               if (challenge.difficulty) settingsStore.setGame(game.id, { extra: { difficulty: challenge.difficulty } });
               onSelect(game.id);
-            }} aria-label={`${game.title}: ${challenge.label}${finished ? ' (완료)' : ''}`}>
+            }} aria-label={`${game.title}: ${challenge.label}${finished ? L(' (완료)', ' (done)') : ''}`}>
               <img src={game.previewThumbnail ?? game.thumbnail} alt="" width={64} height={36} loading="lazy" />
               <span><small>{game.title}</small><strong>{challenge.label}</strong></span>
               {finished ? <CheckCircleIcon className="hub-today-done" size={22} weight="fill" aria-hidden="true" /> : <PlayIcon size={16} weight="fill" aria-hidden="true" />}
@@ -71,9 +72,9 @@ export function TodayCard({ games, onSelect, today = localDateKey() }: { games: 
           </li>
         ))}
       </ol>
-      <div className="hub-today-week" aria-label={`이번 주 도장 ${week.filter(d => played.has(d)).length}개${streak > 1 ? `, ${streak}일 연속` : ''}`}>
+      <div className="hub-today-week" aria-label={L(`이번 주 도장 ${week.filter(d => played.has(d)).length}개${streak > 1 ? `, ${streak}일 연속` : ''}`, `${week.filter(d => played.has(d)).length} stamps this week${streak > 1 ? `, ${streak}-day streak` : ''}`)}>
         <ol>{week.map((date, i) => <li key={date} data-on={played.has(date)} data-today={date === today}><span aria-hidden="true">{played.has(date) ? '★' : ''}</span><small>{WEEKDAYS[i]}</small></li>)}</ol>
-        <p>{streak > 1 ? `${streak}일 연속으로 놀았어요` : played.has(today) ? '오늘 도장을 찍었어요' : '오늘 한 판 하면 도장이 찍혀요'}</p>
+        <p>{streak > 1 ? L(`${streak}일 연속으로 놀았어요`, `${streak} days in a row`) : played.has(today) ? L('오늘 도장을 찍었어요', "Today's stamp is in") : L('오늘 한 판 하면 도장이 찍혀요', 'Play a game today to get a stamp')}</p>
       </div>
     </section>
   );

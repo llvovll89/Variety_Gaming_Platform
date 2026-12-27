@@ -8,6 +8,7 @@ import { LOOTABLES } from './loot';
 import { WORLD_HALF } from './regions';
 import { DISTRICT_SEED, withDistricts } from './districtWorld';
 import { OLD_ROADBLOCKS, PUSHED_BARRIERS, REGION_LOOTABLES, REGION_ROOFS, REGION_SOLIDS, REGION_STRIPS, regionNature, TOWN_GAPS, type Roof } from './regionWorld';
+import { L } from './lang';
 
 export type SolidKind =
   | 'house' | 'shed' | 'shelter' | 'store' | 'tower'
@@ -146,7 +147,7 @@ const STRIPS: Strip[] = [
  * 쉘터 간이침대(7단계): 집 동쪽 벽(x −24.5)에 붙여 둔 야전 침대. 카메라가 동남쪽에서 내려다보므로 잘 보인다.
  * 손이 닿는 상자(w·d)이자 몸을 막는 물체다. 잘 때는 이 위에 눕는다.
  */
-export const BED = { x: -23.98, z: 29.6, w: 0.95, d: 2.1, name: '간이침대' } as const;
+export const BED = { x: -23.98, z: 29.6, w: 0.95, d: 2.1, name: L('간이침대', 'Cot') } as const;
 /**
  * 침대 둘레에서 짓지 못하는 넓이(7단계): 침대와 그 동쪽(잘 때 서는 자리)과 앞뒤 조금. 구조물이 침대를 막아 잠을
  * 못 자거나, 자는 자리가 벽 속이 되지 않게 한다. 쉘터 건설 판정(shelter.check)에 뒤질 곳처럼 넘긴다.

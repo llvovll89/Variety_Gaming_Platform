@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BatteryFullIcon, BatteryLowIcon, BatteryWarningIcon, CaretLeftIcon, CaretRightIcon, CarIcon, GasPumpIcon, HandPalmIcon, MegaphoneIcon, MoonIcon, PowerIcon, SignOutIcon, WrenchIcon } from '@phosphor-icons/react';
+import { L } from './lang';
 import { BATTERY_LABEL, ENGINE_LABEL, type BatteryState, type CarHud, type DriveTouch, type EngineState } from './vehicles';
 
 /**
@@ -16,20 +17,20 @@ export function VehicleHud({ hud, coarse }: { hud: CarHud; coarse: boolean }) {
   const BatIcon = BATTERY_ICON[hud.battery];
   const fuelPct = (hud.fuel / hud.maxFuel) * 100;
   return (
-    <section className="dz-carhud" data-coarse={coarse || undefined} aria-label={`${hud.name} 계기판`}>
-      <p className="dz-carhud-speed" role="status" aria-label={`속력 ${hud.kmh}km/h, 기어 ${hud.gear}`}>
+    <section className="dz-carhud" data-coarse={coarse || undefined} aria-label={L(`${hud.name} 계기판`, `${hud.name} dashboard`)}>
+      <p className="dz-carhud-speed" role="status" aria-label={L(`속력 ${hud.kmh}km/h, 기어 ${hud.gear}`, `Speed ${hud.kmh}km/h, gear ${hud.gear}`)}>
         <b>{hud.kmh}</b><small>km/h</small><em data-gear={hud.gear}>{hud.gear}</em>
       </p>
       <div className="dz-carhud-bars">
         <p className="dz-carhud-name"><CarIcon size={14} weight="bold" aria-hidden="true" />{hud.name}<small data-engine={hud.engine}>{ENGINE_LABEL[hud.engine]}</small></p>
         <div className="dz-carhud-bar" data-tone={hud.fuel <= 0 ? 'danger' : hud.low ? 'warn' : 'ok'} data-blink={hud.low || hud.fuel <= 0 || undefined}>
           <GasPumpIcon size={13} weight="bold" aria-hidden="true" />
-          <i role="meter" aria-label="연료" aria-valuemin={0} aria-valuemax={hud.maxFuel} aria-valuenow={hud.fuel}><b style={{ width: `${fuelPct}%` }} /></i>
-          <span>{hud.fuel <= 0 ? '연료 없음' : `${hud.fuel.toFixed(1)}L`}{hud.low ? ' · 부족' : ''}</span>
+          <i role="meter" aria-label={L('연료', 'Fuel')} aria-valuemin={0} aria-valuemax={hud.maxFuel} aria-valuenow={hud.fuel}><b style={{ width: `${fuelPct}%` }} /></i>
+          <span>{hud.fuel <= 0 ? L('연료 없음', 'No fuel') : `${hud.fuel.toFixed(1)}L`}{hud.low ? L(' · 부족', ' · Low') : ''}</span>
         </div>
         <div className="dz-carhud-bar" data-tone={hud.dur < 20 ? 'danger' : hud.dur < 50 ? 'warn' : 'ok'}>
           <WrenchIcon size={13} weight="bold" aria-hidden="true" />
-          <i role="meter" aria-label="내구도" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.dur}><b style={{ width: `${hud.dur}%` }} /></i>
+          <i role="meter" aria-label={L('내구도', 'Durability')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.dur}><b style={{ width: `${hud.dur}%` }} /></i>
           <span>{hud.dur}% · {hud.cond}</span>
         </div>
         <p className="dz-carhud-chips">
@@ -38,7 +39,7 @@ export function VehicleHud({ hud, coarse }: { hud: CarHud; coarse: boolean }) {
       </div>
       {!coarse && (
         <p className="dz-carhud-keys">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>가고 싶은 쪽</span><span><kbd>Space</kbd>브레이크</span><span><kbd>R</kbd>시동</span><span><kbd>H</kbd>경적</span><span><kbd>Z</kbd>쪽잠</span><span><kbd>F</kbd>내리기</span>
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>{L('가고 싶은 쪽', 'Drive')}</span><span><kbd>Space</kbd>{L('브레이크', 'Brake')}</span><span><kbd>R</kbd>{L('시동', 'Engine')}</span><span><kbd>H</kbd>{L('경적', 'Horn')}</span><span><kbd>Z</kbd>{L('쪽잠', 'Nap')}</span><span><kbd>F</kbd>{L('내리기', 'Get out')}</span>
         </p>
       )}
     </section>
@@ -79,20 +80,20 @@ export function DriveControls({ input, engine, onEngine, onHorn, onNap, onExit, 
   return (
     <div className="dz-drive">
       <div className="dz-drive-steer">
-        <button type="button" aria-label="왼쪽으로" aria-pressed={!!held.left} {...bind('left')}><CaretLeftIcon size={30} weight="bold" aria-hidden="true" /></button>
-        <button type="button" aria-label="오른쪽으로" aria-pressed={!!held.right} {...bind('right')}><CaretRightIcon size={30} weight="bold" aria-hidden="true" /></button>
+        <button type="button" aria-label={L('왼쪽으로', 'Steer left')} aria-pressed={!!held.left} {...bind('left')}><CaretLeftIcon size={30} weight="bold" aria-hidden="true" /></button>
+        <button type="button" aria-label={L('오른쪽으로', 'Steer right')} aria-pressed={!!held.right} {...bind('right')}><CaretRightIcon size={30} weight="bold" aria-hidden="true" /></button>
       </div>
       <div className="dz-drive-right">
         <div className="dz-drive-row">
-          <button type="button" className="dz-drive-small" data-on={engine !== 'off' || undefined} {...tap(onEngine)}><PowerIcon size={18} weight="bold" aria-hidden="true" />{engine === 'off' ? '시동' : '끄기'}</button>
-          <button type="button" className="dz-drive-small" {...tap(onHorn)}><MegaphoneIcon size={18} weight="bold" aria-hidden="true" />경적</button>
-          <button type="button" className="dz-drive-small" data-dim={!canExit || undefined} {...tap(onNap)}><MoonIcon size={18} weight="bold" aria-hidden="true" />쪽잠</button>
-          <button type="button" className="dz-drive-small" data-dim={!canExit || undefined} {...tap(onExit)}><SignOutIcon size={18} weight="bold" aria-hidden="true" />내리기</button>
+          <button type="button" className="dz-drive-small" data-on={engine !== 'off' || undefined} {...tap(onEngine)}><PowerIcon size={18} weight="bold" aria-hidden="true" />{engine === 'off' ? L('시동', 'Start') : L('끄기', 'Stop')}</button>
+          <button type="button" className="dz-drive-small" {...tap(onHorn)}><MegaphoneIcon size={18} weight="bold" aria-hidden="true" />{L('경적', 'Horn')}</button>
+          <button type="button" className="dz-drive-small" data-dim={!canExit || undefined} {...tap(onNap)}><MoonIcon size={18} weight="bold" aria-hidden="true" />{L('쪽잠', 'Nap')}</button>
+          <button type="button" className="dz-drive-small" data-dim={!canExit || undefined} {...tap(onExit)}><SignOutIcon size={18} weight="bold" aria-hidden="true" />{L('내리기', 'Get out')}</button>
         </div>
         <div className="dz-drive-row">
-          <button type="button" className="dz-pedal" data-kind="reverse" aria-pressed={!!held.reverse} {...bind('reverse')}>R<small>후진</small></button>
-          <button type="button" className="dz-pedal" data-kind="brake" aria-pressed={!!held.brake} {...bind('brake')}><HandPalmIcon size={22} weight="bold" aria-hidden="true" /><small>브레이크</small></button>
-          <button type="button" className="dz-pedal" data-kind="throttle" aria-pressed={!!held.throttle} {...bind('throttle')}>가속</button>
+          <button type="button" className="dz-pedal" data-kind="reverse" aria-pressed={!!held.reverse} {...bind('reverse')}>R<small>{L('후진', 'Reverse')}</small></button>
+          <button type="button" className="dz-pedal" data-kind="brake" aria-pressed={!!held.brake} {...bind('brake')}><HandPalmIcon size={22} weight="bold" aria-hidden="true" /><small>{L('브레이크', 'Brake')}</small></button>
+          <button type="button" className="dz-pedal" data-kind="throttle" aria-pressed={!!held.throttle} {...bind('throttle')}>{L('가속', 'Gas')}</button>
         </div>
       </div>
     </div>

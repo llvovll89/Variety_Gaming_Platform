@@ -1,11 +1,12 @@
 import { useId, useState } from 'react';
 import { HammerIcon, ToolboxIcon, WrenchIcon } from '@phosphor-icons/react';
 import { GameDialog } from '../../shared/kit/GameDialog';
-import { countAll, craftable, craftCheck, RECIPES, weaponRepairs, type RecipeId, type WeaponRef } from './crafting';
+import { BAG_FULL, countAll, craftable, craftCheck, RECIPES, weaponRepairs, type RecipeId, type WeaponRef } from './crafting';
 import type { Bag } from './explore';
 import { effectText, type Equipment } from './inventory';
 import { ITEMS, itemInfo, type Stack } from './items';
 import { ItemIcon } from './itemIcon';
+import { L } from './lang';
 import { wearText } from './panels';
 import { STRUCTURES, type StructureKind } from './shelter';
 
@@ -32,7 +33,7 @@ function Cost({ cost, sources, n = 1 }: { cost: readonly Stack[]; sources: reado
 function outText(out: Stack): string {
   if (!itemInfo(out.item).kit) return effectText(out.item);
   const s = STRUCTURES[out.item as StructureKind];
-  return `${s.desc} 내구도 ${s.maxHp}.`;
+  return L(`${s.desc} 내구도 ${s.maxHp}.`, `${s.desc} Durability ${s.maxHp}.`);
 }
 
 export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow, powered, onCraft, onRepair, onClose }: {
@@ -57,16 +58,16 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
   const run = (why: string | null) => { if (why) setNotice(why); };
   const bag = sources[0], stores = sources.length - 1, used = bag.filter(Boolean).length;
   const weapons = weaponRepairs(sources, equipment);
-  const secs = (t: number) => `${Math.round(t * slow * 10) / 10}초`;
+  const secs = (t: number) => L(`${Math.round(t * slow * 10) / 10}초`, `${Math.round(t * slow * 10) / 10}s`);
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-storage dz-craft kit-wide">
       <header className="dz-dialog-head">
         <h2 id={titleId}><ToolboxIcon size={20} weight="bold" aria-hidden="true" />{name}</h2>
-        <span>내구도 {Math.ceil(hp)} / {maxHp}</span>
+        <span>{L('내구도 ', 'Durability ')}{Math.ceil(hp)} / {maxHp}</span>
       </header>
-      <div className="dz-car-tabs" role="tablist" aria-label="작업대">
-        <button type="button" role="tab" aria-selected={tab === 'make'} onClick={() => { setTab('make'); setNotice(''); }}><HammerIcon size={16} weight="bold" aria-hidden="true" />만들기</button>
-        <button type="button" role="tab" aria-selected={tab === 'repair'} onClick={() => { setTab('repair'); setNotice(''); }}><WrenchIcon size={16} weight="bold" aria-hidden="true" />무기 수리</button>
+      <div className="dz-car-tabs" role="tablist" aria-label={L('작업대', 'Workbench')}>
+        <button type="button" role="tab" aria-selected={tab === 'make'} onClick={() => { setTab('make'); setNotice(''); }}><HammerIcon size={16} weight="bold" aria-hidden="true" />{L('만들기', 'Craft')}</button>
+        <button type="button" role="tab" aria-selected={tab === 'repair'} onClick={() => { setTab('repair'); setNotice(''); }}><WrenchIcon size={16} weight="bold" aria-hidden="true" />{L('무기 수리', 'Weapon repair')}</button>
       </div>
       {tab === 'make' ? (
         <ul className="dz-craft-list">
@@ -76,20 +77,20 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
               <li key={r.id} data-ok={check.ok || undefined}>
                 <ItemIcon item={r.out.item} size={26} />
                 <div>
-                  <h3>{info.name} <small>가방에 {countAll([bag], r.out.item)}개</small></h3>
-                  <p>{outText(r.out)}{r.back && ` · ${itemInfo(r.back.item).name}은 돌려받는다`}</p>
+                  <h3>{info.name} <small>{L('가방에 ', 'In bag: ')}{countAll([bag], r.out.item)}{L('개', '')}</small></h3>
+                  <p>{outText(r.out)}{r.back && L(` · ${itemInfo(r.back.item).name}은 돌려받는다`, ` · ${itemInfo(r.back.item).name} is returned`)}</p>
                   <Cost cost={r.cost} sources={sources} n={n} />
                 </div>
                 <div className="dz-craft-act">
                   {most > 1 && (
-                    <div className="dz-qty" role="group" aria-label={`${info.name} 만들 개수`}>
-                      <button type="button" aria-label="하나 덜" disabled={n <= 1} onClick={() => setQty(q => ({ ...q, [r.id]: n - 1 }))}>−</button>
+                    <div className="dz-qty" role="group" aria-label={L(`${info.name} 만들 개수`, `Number of ${info.name} to craft`)}>
+                      <button type="button" aria-label={L('하나 덜', 'One less')} disabled={n <= 1} onClick={() => setQty(q => ({ ...q, [r.id]: n - 1 }))}>−</button>
                       <output aria-live="polite">{n}<small>/{most}</small></output>
-                      <button type="button" aria-label="하나 더" disabled={n >= most} onClick={() => setQty(q => ({ ...q, [r.id]: n + 1 }))}>+</button>
+                      <button type="button" aria-label={L('하나 더', 'One more')} disabled={n >= most} onClick={() => setQty(q => ({ ...q, [r.id]: n + 1 }))}>+</button>
                     </div>
                   )}
-                  <button type="button" className={check.ok ? 'dz-primary' : 'dz-secondary'} disabled={!check.ok} onClick={() => run(onCraft(r.id, n))}>만들기 <small>{secs(r.time * n)}</small></button>
-                  {!check.ok && check.reason.startsWith('가방') && <p className="dz-craft-why">{check.reason}</p>}
+                  <button type="button" className={check.ok ? 'dz-primary' : 'dz-secondary'} disabled={!check.ok} onClick={() => run(onCraft(r.id, n))}>{L('만들기 ', 'Craft ')}<small>{secs(r.time * n)}</small></button>
+                  {!check.ok && check.reason === BAG_FULL && <p className="dz-craft-why">{check.reason}</p>}
                 </div>
               </li>
             );
@@ -101,23 +102,23 @@ export default function CraftDialog({ name, hp, maxHp, sources, equipment, slow,
             <li key={w.ref} data-ok={w.ok || undefined}>
               <ItemIcon item={w.item} size={26} />
               <div>
-                <h3>{ITEMS[w.item].name} <small>{w.ref === 'held' ? '손에 들었다' : `가방 ${w.ref + 1}번 칸`}</small></h3>
-                <p>{wearText(w.item, w.wear)}{w.after !== null && <> → 고치면 <b>{w.after}/{w.after}</b></>}</p>
+                <h3>{ITEMS[w.item].name} <small>{w.ref === 'held' ? L('손에 들었다', 'In hand') : L(`가방 ${w.ref + 1}번 칸`, `Bag slot ${w.ref + 1}`)}</small></h3>
+                <p>{wearText(w.item, w.wear)}{w.after !== null && <>{L(' → 고치면 ', ' → after repair ')}<b>{w.after}/{w.after}</b></>}</p>
                 {w.after !== null ? <Cost cost={w.cost} sources={sources} /> : <p className="dz-craft-why">{w.reason}</p>}
               </div>
               <div className="dz-craft-act">
-                <button type="button" className={w.ok ? 'dz-primary' : 'dz-secondary'} disabled={!w.ok} onClick={() => run(onRepair(w.ref))}>고치기 <small>{secs(w.time)}</small></button>
+                <button type="button" className={w.ok ? 'dz-primary' : 'dz-secondary'} disabled={!w.ok} onClick={() => run(onRepair(w.ref))}>{L('고치기 ', 'Repair ')}<small>{secs(w.time)}</small></button>
               </div>
             </li>
           ))}
         </ul>
-      ) : <p className="dz-craft-empty">고칠 무기가 없다. 무기를 들거나 가방에 넣고 오자.</p>}
+      ) : <p className="dz-craft-empty">{L('고칠 무기가 없다. 무기를 들거나 가방에 넣고 오자.', 'No weapon to repair. Hold one or bring it in the bag.')}</p>}
       <p className="dz-car-note">
-        {tab === 'repair' ? '고칠 때마다 최대 내구도가 새것의 10%씩 준다. 절반 밑으로는 더 고칠 수 없다.' : `가방 ${used}/${bag.length}칸. 만드는 동안 움직이거나 맞으면 그만둔다.`}
-        {' '}{stores ? `창고 ${stores}곳의 재료도 함께 쓴다.` : '창고를 지으면 그 안의 재료도 함께 쓴다.'}{powered && ' 전기 공구로 더 빨리 만든다.'}
+        {tab === 'repair' ? L('고칠 때마다 최대 내구도가 새것의 10%씩 준다. 절반 밑으로는 더 고칠 수 없다.', 'Each repair lowers max durability by 10% of new. Below half it cannot be repaired again.') : L(`가방 ${used}/${bag.length}칸. 만드는 동안 움직이거나 맞으면 그만둔다.`, `Bag ${used}/${bag.length} slots. Moving or getting hit while crafting cancels it.`)}
+        {' '}{stores ? L(`창고 ${stores}곳의 재료도 함께 쓴다.`, `Also uses materials from ${stores} ${stores === 1 ? 'storage' : 'storages'}.`) : L('창고를 지으면 그 안의 재료도 함께 쓴다.', 'Build a storage to use its materials too.')}{powered && L(' 전기 공구로 더 빨리 만든다.', ' Power tools make crafting faster.')}
       </p>
       {notice && <p className="dz-notice" role="status">{notice}</p>}
-      <div className="dz-item-actions"><button type="button" className="dz-secondary dz-close" onClick={onClose}>닫기</button></div>
+      <div className="dz-item-actions"><button type="button" className="dz-secondary dz-close" onClick={onClose}>{L('닫기', 'Close')}</button></div>
     </GameDialog>
   );
 }

@@ -1,11 +1,12 @@
 import type { Bag } from './explore';
 import { itemInfo, type ItemCategory, type ItemId, type Stack } from './items';
+import { L } from './lang';
 
 /** 가방 창의 "주변"과 휴대폰의 줍기 목록(28단계)에 보이는 한 줄. more는 한데 놓여 함께 줍는 다른 것의 수. */
 export interface NearRow { id: string; item: ItemId; n: number; more: number; fits: boolean }
 
 /** 그 줄의 이름: "통조림 외 2". */
-export const rowName = (r: NearRow) => `${itemInfo(r.item).name}${r.more ? ` 외 ${r.more}` : ''}`;
+export const rowName = (r: NearRow) => L(`${itemInfo(r.item).name}${r.more ? ` 외 ${r.more}` : ''}`, `${itemInfo(r.item).name}${r.more ? ` +${r.more}` : ''}`);
 
 /** 보이는 차례: 싸우는 데 쓰는 것이 위, 재료가 아래. 가방 목록도 같은 차례다. */
 const ORDER: Record<ItemCategory, number> = { weapon: 0, ammo: 1, attachment: 2, armor: 3, medical: 4, food: 5, drink: 5, tool: 6, special: 7, material: 8 };

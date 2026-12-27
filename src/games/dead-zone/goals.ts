@@ -1,6 +1,7 @@
 import { BOSSES } from './boss';
 import { DAY, RESCUE } from './config';
 import { at, nightOf } from './daynight';
+import { L } from './lang';
 import { costText } from './shelter';
 import type { RaidPlan } from './raid';
 import type { RescueState } from './rescue';
@@ -51,36 +52,36 @@ interface Step {
 }
 
 const NIGHT: Step = {
-  id: 'night', title: '첫 밤 넘기기',
-  hint: () => '밤에는 좀비가 예민하다. 쉘터 침대에서 자면 아침이 온다',
+  id: 'night', title: L('첫 밤 넘기기', 'Get through the first night'),
+  hint: () => L('밤에는 좀비가 예민하다. 쉘터 침대에서 자면 아침이 온다', 'Zombies are alert at night. Sleep in the shelter bed and morning comes'),
   done: s => s.clock >= at(2, DAY.sunrise),
 };
 
 /** 차례대로 하는 일. 앞의 것이 끝나야 다음이 보인다. */
 const STEPS: readonly Step[] = [
   {
-    id: 'search', title: '쓸 만한 것 찾기',
-    hint: (coarse, pad) => `호박색 표식이 뜬 상자에 다가가 ${coarse ? '손 버튼을 꾹 누른다' : pad ? 'A를 꾹 누른다' : 'F를 꾹 누른다'}`,
+    id: 'search', title: L('쓸 만한 것 찾기', 'Find something useful'),
+    hint: (coarse, pad) => L(`호박색 표식이 뜬 상자에 다가가 ${coarse ? '손 버튼을 꾹 누른다' : pad ? 'A를 꾹 누른다' : 'F를 꾹 누른다'}`, `Walk up to a box with an amber marker and ${coarse ? 'hold the hand button' : pad ? 'hold A' : 'hold F'}`),
     done: s => s.searched >= GOAL_SEARCH, count: s => ({ have: s.searched, need: GOAL_SEARCH }),
   },
   {
-    id: 'walls', title: '울타리 세우기',
-    hint: (coarse, pad) => `쉘터 마당에서 ${coarse ? '안전모 버튼을 누른다' : pad ? 'RB를 누른다' : 'B를 누른다'}. 한 칸에 목재 3개`,
+    id: 'walls', title: L('울타리 세우기', 'Put up fences'),
+    hint: (coarse, pad) => L(`쉘터 마당에서 ${coarse ? '안전모 버튼을 누른다' : pad ? 'RB를 누른다' : 'B를 누른다'}. 한 칸에 목재 3개`, `In the shelter yard, ${coarse ? 'tap the hard hat button' : pad ? 'press RB' : 'press B'}. 3 wood per section`),
     done: s => s.walls >= GOAL_WALLS, count: s => ({ have: s.walls, need: GOAL_WALLS }),
   },
   NIGHT,
-  { id: 'bench', title: '작업대 놓기', hint: () => '건설 모드에서 고른다. 부품은 차와 공구가 있는 곳에서 나온다', done: s => s.stage >= 2 },
-  { id: 'region', title: '먼 지역 가 보기', hint: () => '지도에서 지역을 살펴본다. 버려진 차를 고쳐 타면 빠르다', done: s => s.regions >= 1 },
-  { id: 'water', title: '물과 먹을거리 마련하기', hint: () => '쉘터 마당에 빗물 수집기와 텃밭을 놓는다', done: s => s.stage >= 3 },
-  { id: 'power', title: '전기 들이기', hint: () => '쉘터 마당에 발전기를 놓는다', done: s => s.stage >= 4 },
+  { id: 'bench', title: L('작업대 놓기', 'Place a workbench'), hint: () => L('건설 모드에서 고른다. 부품은 차와 공구가 있는 곳에서 나온다', 'Choose it in build mode. Parts come from cars and places with tools'), done: s => s.stage >= 2 },
+  { id: 'region', title: L('먼 지역 가 보기', 'Visit a far region'), hint: () => L('지도에서 지역을 살펴본다. 버려진 차를 고쳐 타면 빠르다', 'Look over the regions on the map. Fixing up an abandoned car gets you there faster'), done: s => s.regions >= 1 },
+  { id: 'water', title: L('물과 먹을거리 마련하기', 'Secure water and food'), hint: () => L('쉘터 마당에 빗물 수집기와 텃밭을 놓는다', 'Place a rain collector and a garden in the shelter yard'), done: s => s.stage >= 3 },
+  { id: 'power', title: L('전기 들이기', 'Get power'), hint: () => L('쉘터 마당에 발전기를 놓는다', 'Place a generator in the shelter yard'), done: s => s.stage >= 4 },
   {
-    id: 'boss', title: '우두머리 쓰러뜨리기',
-    hint: () => '경찰서·병원·군사시설·연구시설에 하나씩 있다. 지도의 붉은 해골을 찾아간다',
+    id: 'boss', title: L('우두머리 쓰러뜨리기', 'Take down the bosses'),
+    hint: () => L('경찰서·병원·군사시설·연구시설에 하나씩 있다. 지도의 붉은 해골을 찾아간다', 'One each at the police station, hospital, military base and research lab. Head for the red skulls on the map'),
     done: s => s.bosses >= BOSSES.length, count: s => ({ have: s.bosses, need: BOSSES.length }),
   },
   {
-    id: 'rescue', title: '구조 부르기',
-    hint: () => `북부 통신탑의 무전기를 켠다. 고치는 재료: ${costText(RESCUE.cost)}`,
+    id: 'rescue', title: L('구조 부르기', 'Call for rescue'),
+    hint: () => L(`북부 통신탑의 무전기를 켠다. 고치는 재료: ${costText(RESCUE.cost)}`, `Turn on the radio at the northern radio tower. Repair materials: ${costText(RESCUE.cost)}`),
     done: s => s.rescue === 'done',
   },
 ];
@@ -92,10 +93,10 @@ const show = (step: Step, s: GoalState, coarse: boolean, pad: boolean): Goal => 
  * 모두 했으면 null(안내를 감춘다).
  */
 export function goalOf(s: GoalState, coarse: boolean, pad = false): Goal | null {
-  if (s.rescue === 'calling') return { id: 'hold', title: '헬기가 올 때까지 버티기', hint: '무리가 몰려온다. 통신탑에서 멀어지면 신호가 끊긴다' };
-  if (s.raid === 'coming') return { id: 'raidSoon', title: '습격 대비하기', hint: '오늘 밤 무리가 온다. 울타리를 고치고 무기를 챙긴다' };
-  if (s.raid === 'warned' || s.raid === 'active') return { id: 'raid', title: '습격 막기', hint: '쉘터로 돌아가 무리를 쓰러뜨린다' };
-  if (s.rescue === 'landed') return { id: 'board', title: '헬기에 타기', hint: '통신탑 북쪽 길에 내렸다. 초록 연막을 찾아간다' };
+  if (s.rescue === 'calling') return { id: 'hold', title: L('헬기가 올 때까지 버티기', 'Hold out until the helicopter comes'), hint: L('무리가 몰려온다. 통신탑에서 멀어지면 신호가 끊긴다', 'A horde is coming. Move away from the radio tower and the signal drops') };
+  if (s.raid === 'coming') return { id: 'raidSoon', title: L('습격 대비하기', 'Prepare for the raid'), hint: L('오늘 밤 무리가 온다. 울타리를 고치고 무기를 챙긴다', 'A horde comes tonight. Repair the fences and ready your weapons') };
+  if (s.raid === 'warned' || s.raid === 'active') return { id: 'raid', title: L('습격 막기', 'Fend off the raid'), hint: L('쉘터로 돌아가 무리를 쓰러뜨린다', 'Return to the shelter and take down the horde') };
+  if (s.rescue === 'landed') return { id: 'board', title: L('헬기에 타기', 'Board the helicopter'), hint: L('통신탑 북쪽 길에 내렸다. 초록 연막을 찾아간다', 'It landed on the road north of the radio tower. Head for the green smoke') };
   if (nightOf(s.clock) === 1) return show(NIGHT, s, coarse, pad);
   const next = STEPS.find(step => !step.done(s));
   return next ? show(next, s, coarse, pad) : null;

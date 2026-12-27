@@ -1,6 +1,7 @@
 import { VEHICLE } from './config';
 import type { Bag } from './explore';
 import type { Stack } from './items';
+import { L } from './lang';
 import { costText, missingItems, takeItems } from './shelter';
 import type { Vehicle, VehicleSpec } from './vehicles';
 
@@ -18,19 +19,19 @@ export interface CarModInfo { name: string; cost: Stack[]; result: string; apply
 
 export const CAR_MOD_INFO: Record<CarMod, CarModInfo> = {
   bumper: {
-    name: '범퍼 철판', cost: [{ item: 'bumper', n: 1 }, { item: 'tire', n: 1 }, { item: 'parts', n: 2 }], result: '들이받는 힘 +30% · 부딪힐 때 덜 상한다(−20%)',
+    name: L('범퍼 철판', 'Bumper plate'), cost: [{ item: 'bumper', n: 1 }, { item: 'tire', n: 1 }, { item: 'parts', n: 2 }], result: L('들이받는 힘 +30% · 부딪힐 때 덜 상한다(−20%)', 'Ramming force +30% · less damage on impact (−20%)'),
     apply: s => ({ ram: s.ram * 1.3, armor: s.armor * 0.8 }),
   },
   mesh: {
-    name: '창 철망', cost: [{ item: 'scrap', n: 4 }, { item: 'parts', n: 2 }, { item: 'tape', n: 1 }], result: '좀비가 두드려도 절반만 상한다 · 창이 깨져도 차에서 잘 수 있다',
+    name: L('창 철망', 'Window mesh'), cost: [{ item: 'scrap', n: 4 }, { item: 'parts', n: 2 }, { item: 'tape', n: 1 }], result: L('좀비가 두드려도 절반만 상한다 · 창이 깨져도 차에서 잘 수 있다', 'Zombie pounding does half damage · you can sleep in the car even with broken windows'),
     apply: s => ({ claw: s.claw * 0.5 }),
   },
   rack: {
-    name: '지붕 짐칸', cost: [{ item: 'planks', n: 3 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 1 }], result: '트렁크 +6칸',
+    name: L('지붕 짐칸', 'Roof rack'), cost: [{ item: 'planks', n: 3 }, { item: 'scrap', n: 3 }, { item: 'parts', n: 1 }], result: L('트렁크 +6칸', 'Trunk +6 slots'),
     apply: s => ({ trunk: s.trunk + 6 }),
   },
   tank: {
-    name: '보조 연료통', cost: [{ item: 'emptyCan', n: 2 }, { item: 'hose', n: 1 }, { item: 'parts', n: 2 }], result: '연료통 +20L',
+    name: L('보조 연료통', 'Spare fuel tank'), cost: [{ item: 'emptyCan', n: 2 }, { item: 'hose', n: 1 }, { item: 'parts', n: 2 }], result: L('연료통 +20L', 'Fuel tank +20L'),
     apply: s => ({ maxFuel: s.maxFuel + 20 }),
   },
 };
@@ -59,7 +60,7 @@ export interface ModOption { mod: CarMod; name: string; cost: Stack[]; result: s
 export function modOptions(v: Vehicle, bag: Bag, tools: boolean): ModOption[] {
   return CAR_MODS.map(mod => {
     const { name, cost, result } = CAR_MOD_INFO[mod], done = v.mods.includes(mod), lack = missingItems(bag, cost);
-    const reason = done ? '달았다' : v.engine !== 'off' ? '시동을 끄고 달아야 한다' : !tools ? '렌치가 있거나 차고에 세워야 한다' : lack.length ? `재료가 모자라다 · ${costText(lack)} 더` : '';
+    const reason = done ? L('달았다', 'Installed') : v.engine !== 'off' ? L('시동을 끄고 달아야 한다', 'Turn off the engine first') : !tools ? L('렌치가 있거나 차고에 세워야 한다', 'Needs a wrench or a garage') : lack.length ? L(`재료가 모자라다 · ${costText(lack)} 더`, `Not enough materials · ${costText(lack)} more`) : '';
     return { mod, name, cost, result, time: VEHICLE.modTime, done, ok: !reason, reason };
   });
 }

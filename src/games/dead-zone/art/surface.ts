@@ -116,10 +116,10 @@ function common(s: Shader, extra: [string, string] = ['', '']) {
     ${extra[1]}`);
   s.fragmentShader = after(s.fragmentShader, 'common', `
     varying vec3 vSurf; uniform sampler2D surfNoise; uniform float surfDetail; uniform float wet; uniform vec3 wetSky;
-    /** 웅덩이에 비친 하늘의 밝기: 구름 사이가 비치고, 걸으면 비친 것이 바닥과 다른 빠르기로 흐른다. */
+    /** 웅덩이에 비친 하늘의 밝기: 구름 사이가 비치고, 걸으면 비친 것이 바닥과 다른 빠르기로 흐른다. */ // ko-only
     float skyPool( vec2 p ) { return 0.55 + 1.05 * smoothstep( 0.35, 0.75, texture2D( surfNoise, ( p - cameraPosition.xz * 0.6 ) * 0.05 ).r ); }
     ${extra[0]}
-    /** 높이 h의 기울기만큼 빛 받는 방향을 꺾는다(노멀맵 없이 잔 굴곡을 낸다). */
+    /** 높이 h의 기울기만큼 빛 받는 방향을 꺾는다(노멀맵 없이 잔 굴곡을 낸다). */ // ko-only
     vec3 surfBump( vec3 n, float h, float face ) {
       vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition );
       vec3 r1 = cross( sy, n ), r2 = cross( n, sx );
@@ -170,7 +170,7 @@ export function weathered(material: T.MeshStandardMaterial, indoor = false, keep
         // 새까만 것(열린 차 속, 문간의 어둠)에는 칠도 먼지도 없다.
         float sLit = smoothstep( 0.012, 0.05, dot( diffuseColor.rgb, vec3( 0.3333 ) ) ), sOut = 1.0 - surfIndoor;
         diffuseColor.rgb *= 0.8 + 0.4 * sBig.r;
-        float iron = smoothstep( 0.18, 0.3, metalness ), sFine = sGrain.r, fleck = sMid.r * 0.44 + sBig.g * 0.32 + sFine * 0.24 - 0.085 * sTop * iron; // 넓은 쇠지붕이 위장 무늬가 되지 않게 윗면은 드문드문
+        float iron = smoothstep( 0.18, 0.3, metalness ), sFine = sGrain.r, fleck = sMid.r * 0.44 + sBig.g * 0.32 + sFine * 0.24 - 0.085 * sTop * iron; // 넓은 쇠지붕이 위장 무늬가 되지 않게 윗면은 드문드문 // ko-only
         // 벗겨진 칠과 녹. 경계가 또렷해야 얼룩이 아니라 낡은 자국으로 읽힌다.
         sWorn = sCoat * sLit * ( 1.0 - 0.55 * surfIndoor ) * smoothstep( 0.585, 0.64, fleck ) * mix( 1.0 - 0.8 * sTop, 1.0 - 0.25 * sTop, iron );
         diffuseColor.rgb = mix( diffuseColor.rgb, mix( ${BARE}, ${RUST} * ( 0.7 + 0.9 * sMid.g ), iron ), sWorn * mix( 0.3, 0.56, iron ) );
@@ -207,7 +207,7 @@ export function weathered(material: T.MeshStandardMaterial, indoor = false, keep
       if ( surfDetail > 0.5 && sPane < 0.5 && sPool < 0.5 ) {
         float sH = - 0.007 * sWorn + 0.006 * sGrain.a;
         #ifdef USE_MAP
-          sH += 0.024 * texture2D( map, vMapUv, 1.3 ).g; // 한 단계 흐린 밝기: 가는 줄눈이 점선으로 부서지지 않게
+          sH += 0.024 * texture2D( map, vMapUv, 1.3 ).g; // 한 단계 흐린 밝기: 가는 줄눈이 점선으로 부서지지 않게 // ko-only
         #endif
         normal = surfBump( normal, sH, faceDirection );
       }`);

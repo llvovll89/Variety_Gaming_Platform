@@ -1,3 +1,4 @@
+import { L } from './lang';
 import type { Lootable } from './loot';
 import { TOWN_HALF, WORLD_HALF } from './regions';
 import type { Decal, DecalKind, Solid, Strip } from './world';
@@ -71,7 +72,7 @@ export const REGION_SOLIDS: Solid[] = [
   { kind: 'pump', x: 91, z: -11, w: 4, d: 1.1, h: 1.7, variant: 1 },
   ...[[75.5, -14.6], [94.5, -14.6], [75.5, -7.4], [94.5, -7.4]].map(([x, z]): Solid => ({ kind: 'pole', x, z, r: 0.22, h: 5.2, variant: 1 })),
   { kind: 'tank', x: 99, z: -27, w: 2.6, d: 5.6, h: 2.7 },
-  { kind: 'sign', x: 101, z: -6.4, w: 0.7, d: 0.7, h: 6, text: '주유소', variant: 0 },
+  { kind: 'sign', x: 101, z: -6.4, w: 0.7, d: 0.7, h: 6, text: L('주유소', 'Gas station'), variant: 0 },
   { kind: 'car', x: 79, z: -8.3, w: 4.3, d: 2, variant: 1 },
   { kind: 'van', x: 98.5, z: -15, w: 2.3, d: 5.2, variant: 3 },
   { kind: 'dumpster', x: 77.5, z: -21.6, w: 2.6, d: 1.6 },
@@ -80,7 +81,7 @@ export const REGION_SOLIDS: Solid[] = [
 
   // ── 대형 마트(서쪽 길): 큰 건물, 주차장의 카트 보관대·버려진 차들, 뒤 하역장의 트럭
   { kind: 'market', x: -108, z: -30, w: 22, d: 16, h: 6 },
-  { kind: 'sign', x: -88, z: -6.2, w: 0.8, d: 0.8, h: 7, text: '대형 마트', variant: 1 },
+  { kind: 'sign', x: -88, z: -6.2, w: 0.8, d: 0.8, h: 7, text: L('대형 마트', 'Supermarket'), variant: 1 },
   { kind: 'car', x: -120, z: -14, w: 2, d: 4.3, variant: 2 },
   { kind: 'car', x: -116.5, z: -13.4, w: 2, d: 4.3, variant: 3, skew: 0.12 },
   { kind: 'car', x: -97, z: -15, w: 2, d: 4.3, variant: 0 },
@@ -92,7 +93,7 @@ export const REGION_SOLIDS: Solid[] = [
 
   // ── 경찰서(남쪽 길 동쪽): 건물, 경찰차 둘, 압수차량 보관소 철망과 차들, 바리케이드
   { kind: 'police', x: 28, z: 88, w: 16, d: 12, h: 4.4 },
-  { kind: 'sign', x: 8, z: 95.6, w: 0.6, d: 0.6, h: 3.2, text: '경찰서', variant: 2 },
+  { kind: 'sign', x: 8, z: 95.6, w: 0.6, d: 0.6, h: 3.2, text: L('경찰서', 'Police station'), variant: 2 },
   { kind: 'car', x: 15, z: 100, w: 2, d: 4.3, variant: 5 },
   { kind: 'car', x: 40.5, z: 101, w: 4.3, d: 2, variant: 5, skew: 0.3 },
   { kind: 'barrier', x: 22, z: 104.8, w: 3, d: 0.7 }, { kind: 'barrier', x: 31, z: 105.2, w: 3, d: 0.7 },
@@ -105,7 +106,7 @@ export const REGION_SOLIDS: Solid[] = [
 
   // ── 병원(북쪽 길 서쪽): 건물, 구급차, 진료 천막, 응급 바리케이드
   { kind: 'hospital', x: -34, z: -104, w: 22, d: 14, h: 7 },
-  { kind: 'sign', x: -8, z: -96.8, w: 0.6, d: 0.6, h: 3.2, text: '병원 응급실', variant: 3 },
+  { kind: 'sign', x: -8, z: -96.8, w: 0.6, d: 0.6, h: 3.2, text: L('병원 응급실', 'Hospital ER'), variant: 3 },
   { kind: 'van', x: -21, z: -92.5, w: 2.3, d: 5.2, variant: 1 },
   { kind: 'van', x: -48, z: -90, w: 5.2, d: 2.3, variant: 1, skew: -0.25 },
   { kind: 'sandbag', x: -34, z: -84, w: 4, d: 1, rot: 0 },
@@ -119,7 +120,7 @@ export const REGION_SOLIDS: Solid[] = [
   { kind: 'sandbag', x: 72.5, z: 134.4, w: 4, d: 1.1, rot: 0 },
   { kind: 'sandbag', x: 69.5, z: 121.5, w: 1.1, d: 3.2, rot: EAST },
   { kind: 'barrier', x: 78, z: 125.4, w: 0.8, d: 3.2 }, { kind: 'barrier', x: 79.2, z: 131.6, w: 0.8, d: 3.2 },
-  { kind: 'sign', x: 70.5, z: 133.2, w: 0.6, d: 0.6, h: 3, text: '군사 지역', variant: 4 },
+  { kind: 'sign', x: 70.5, z: 133.2, w: 0.6, d: 0.6, h: 3, text: L('군사 지역', 'Military zone'), variant: 4 },
   // 철망 담(서쪽 면은 검문소 문, 북쪽 면은 뚫린 틈이 있다)
   { kind: 'fence', x: 80, z: 103.5, w: 0.3, d: 39, variant: 3 },
   { kind: 'fence', x: 80, z: 140.5, w: 0.3, d: 11, variant: 3 },
@@ -141,7 +142,7 @@ export const REGION_SOLIDS: Solid[] = [
   { kind: 'lab', x: 112, z: -112, w: 20, d: 14, h: 6 },
   { kind: 'booth', x: 87, z: -84.6, w: 2.4, d: 2.4, h: 2.8, variant: 1 },
   { kind: 'barrier', x: 90.5, z: -88, w: 0.8, d: 3.2 },
-  { kind: 'sign', x: 86, z: -95.6, w: 0.6, d: 0.6, h: 3, text: '출입 통제', variant: 5 },
+  { kind: 'sign', x: 86, z: -95.6, w: 0.6, d: 0.6, h: 3, text: L('출입 통제', 'No entry'), variant: 5 },
   { kind: 'fence', x: 92, z: -122, w: 0.3, d: 28, variant: 3 },
   { kind: 'fence', x: 132, z: -122, w: 0.3, d: 28, variant: 3 },
   { kind: 'fence', x: 112, z: -136, w: 40, d: 0.3, variant: 3 },
@@ -153,7 +154,7 @@ export const REGION_SOLIDS: Solid[] = [
 
   // ── 캠핑장(북서쪽 숲): 관리동, 텐트, 피크닉 탁자, 캠핑카, 간이 화장실, 모닥불 자리, 숲속 은신처
   { kind: 'lodge', x: -112, z: -118, w: 12, d: 8, h: 3.4 },
-  { kind: 'sign', x: -93.2, z: -86, w: 0.5, d: 0.5, h: 2.6, text: '캠핑장', variant: 6 },
+  { kind: 'sign', x: -93.2, z: -86, w: 0.5, d: 0.5, h: 2.6, text: L('캠핑장', 'Campground'), variant: 6 },
   { kind: 'tent', x: -123, z: -103, w: 3, d: 2.6, h: 1.6, variant: 0 },
   { kind: 'tent', x: -117, z: -99, w: 3, d: 2.6, h: 1.6, variant: 1 },
   { kind: 'tent', x: -100, z: -100, w: 2.6, d: 3, h: 1.6, variant: 2 },
@@ -197,55 +198,55 @@ export const REGION_SOLIDS: Solid[] = [
 /** 바깥의 뒤질 곳(10단계 지역). 실내 뒤질 곳은 regionBuildings.ts. */
 export const REGION_LOOTABLES: Lootable[] = [
   // 주유소: 주유 중 버려진 차 트렁크, 쓰레기통 옆 고철, 정비소 뒤 드럼통
-  { id: 'gas-trunk', kind: 'trunk', name: '주유 중이던 차 트렁크', x: 76.55, z: -8.3, w: 0.6, d: 1.8, face: WEST, table: 'roadside', paint: 1 },
-  { id: 'gas-yard-scrap', kind: 'scrapheap', name: '정비소 뒤 고철 더미', x: 96.6, z: -29.6, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'salvage', guaranteed: [{ item: 'parts', n: 1 }] },
-  { id: 'gas-van-doors', kind: 'vanDoors', name: '세워 둔 승합차 뒷문', x: 98.5, z: -12.1, w: 2, d: 0.6, face: SOUTH, table: 'roadside', paint: 3 },
+  { id: 'gas-trunk', kind: 'trunk', name: L('주유 중이던 차 트렁크', 'Trunk of car at the pump'), x: 76.55, z: -8.3, w: 0.6, d: 1.8, face: WEST, table: 'roadside', paint: 1 },
+  { id: 'gas-yard-scrap', kind: 'scrapheap', name: L('정비소 뒤 고철 더미', 'Scrap pile behind the garage'), x: 96.6, z: -29.6, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'salvage', guaranteed: [{ item: 'parts', n: 1 }] },
+  { id: 'gas-van-doors', kind: 'vanDoors', name: L('세워 둔 승합차 뒷문', 'Parked van rear doors'), x: 98.5, z: -12.1, w: 2, d: 0.6, face: SOUTH, table: 'roadside', paint: 3 },
   // 대형 마트: 주차장의 쓰러진 진열대·차 트렁크, 하역장 짐
-  { id: 'mart-cart-rack', kind: 'rack', name: '쓰러진 행사 매대', x: -104, z: -9.2, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'market' },
-  { id: 'mart-car-trunk', kind: 'trunk', name: '장 보러 온 차 트렁크', x: -97, z: -12.55, w: 1.8, d: 0.6, face: SOUTH, table: 'travel', paint: 0 },
-  { id: 'mart-dock-pallet', kind: 'pallet', name: '하역장 짐 더미', x: -103.5, z: -41.5, w: 1.3, d: 1.2, face: EAST, table: 'marketStock' },
+  { id: 'mart-cart-rack', kind: 'rack', name: L('쓰러진 행사 매대', 'Toppled sale rack'), x: -104, z: -9.2, w: 1.8, d: 0.55, face: SOUTH, solid: true, table: 'market' },
+  { id: 'mart-car-trunk', kind: 'trunk', name: L('장 보러 온 차 트렁크', 'Shopper\'s car trunk'), x: -97, z: -12.55, w: 1.8, d: 0.6, face: SOUTH, table: 'travel', paint: 0 },
+  { id: 'mart-dock-pallet', kind: 'pallet', name: L('하역장 짐 더미', 'Loading dock pallet'), x: -103.5, z: -41.5, w: 1.3, d: 1.2, face: EAST, table: 'marketStock' },
   // 경찰서: 경찰차 트렁크, 압수차량 트렁크
-  { id: 'police-car-trunk', kind: 'trunk', name: '순찰차 트렁크', x: 15, z: 102.45, w: 1.8, d: 0.6, face: SOUTH, table: 'police', paint: 5 },
-  { id: 'impound-trunk', kind: 'trunk', name: '압수 차량 트렁크', x: 41.55, z: 77, w: 0.6, d: 1.8, face: WEST, table: 'travel', paint: 2 },
+  { id: 'police-car-trunk', kind: 'trunk', name: L('순찰차 트렁크', 'Patrol car trunk'), x: 15, z: 102.45, w: 1.8, d: 0.6, face: SOUTH, table: 'police', paint: 5 },
+  { id: 'impound-trunk', kind: 'trunk', name: L('압수 차량 트렁크', 'Impounded car trunk'), x: 41.55, z: 77, w: 0.6, d: 1.8, face: WEST, table: 'travel', paint: 2 },
   // 병원: 구급차 뒷문, 진료 천막의 상자
-  { id: 'ambulance-doors', kind: 'vanDoors', name: '구급차 뒷문', x: -21, z: -89.6, w: 2, d: 0.6, face: SOUTH, table: 'hospitalEr', paint: 6 },
-  { id: 'triage-crate', kind: 'military', name: '진료 천막 보급 상자', x: -42, z: -88.4, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'hospitalSupply' },
+  { id: 'ambulance-doors', kind: 'vanDoors', name: L('구급차 뒷문', 'Ambulance rear doors'), x: -21, z: -89.6, w: 2, d: 0.6, face: SOUTH, table: 'hospitalEr', paint: 6 },
+  { id: 'triage-crate', kind: 'military', name: L('진료 천막 보급 상자', 'Triage tent supply crate'), x: -42, z: -88.4, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'hospitalSupply' },
   // 군사시설: 검문소 상자, 연병장 트럭 짐칸, 컨테이너 옆 탄약 상자
-  { id: 'checkpoint-crate', kind: 'military', name: '검문소 보급 상자', x: 71.6, z: 125.4, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'militaryAmmo' },
-  { id: 'mil-truck-bed', kind: 'vanDoors', name: '군용 트럭 짐칸', x: 95, z: 130.3, w: 2.2, d: 0.6, face: SOUTH, table: 'militarySupply', paint: 7 },
-  { id: 'mil-yard-crate', kind: 'military', name: '컨테이너 옆 탄약 상자', x: 90, z: 102.5, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'militaryAmmo' },
-  { id: 'mil-footlocker', kind: 'footlocker', name: '초소 관물함', x: 74, z: 120.5, w: 1.1, d: 0.6, face: NORTH, solid: true, table: 'barracks' },
+  { id: 'checkpoint-crate', kind: 'military', name: L('검문소 보급 상자', 'Checkpoint supply crate'), x: 71.6, z: 125.4, w: 1.2, d: 0.8, face: EAST, solid: true, table: 'militaryAmmo' },
+  { id: 'mil-truck-bed', kind: 'vanDoors', name: L('군용 트럭 짐칸', 'Army truck bed'), x: 95, z: 130.3, w: 2.2, d: 0.6, face: SOUTH, table: 'militarySupply', paint: 7 },
+  { id: 'mil-yard-crate', kind: 'military', name: L('컨테이너 옆 탄약 상자', 'Ammo crate by the container'), x: 90, z: 102.5, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'militaryAmmo' },
+  { id: 'mil-footlocker', kind: 'footlocker', name: L('초소 관물함', 'Guard post footlocker'), x: 74, z: 120.5, w: 1.1, d: 0.6, face: NORTH, solid: true, table: 'barracks' },
   // 연구시설: 경비 초소 상자, 버려진 연구원 가방
-  { id: 'lab-guard-crate', kind: 'military', name: '경비 초소 상자', x: 87, z: -82.5, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'labLobby' },
-  { id: 'lab-duffel', kind: 'duffel', name: '떨어뜨린 연구원 가방', x: 108, z: -100, w: 0.8, d: 0.5, face: SOUTH, table: 'labOffice' },
+  { id: 'lab-guard-crate', kind: 'military', name: L('경비 초소 상자', 'Guard post crate'), x: 87, z: -82.5, w: 1.2, d: 0.8, face: SOUTH, solid: true, table: 'labLobby' },
+  { id: 'lab-duffel', kind: 'duffel', name: L('떨어뜨린 연구원 가방', 'Dropped researcher\'s bag'), x: 108, z: -100, w: 0.8, d: 0.5, face: SOUTH, table: 'labOffice' },
   {
-    id: 'lab-notice', kind: 'notice', name: '철망에 걸린 경고문', x: 91.6, z: -110, w: 0.25, d: 0.7, face: WEST, solid: true,
-    note: { title: '철망에 걸린 경고문', body: '경고: 생물 위험 구역.\n이 안의 모든 인원은 격리 대상입니다. 무단 출입 시 발포합니다.\n— 국방부 특수 임무대' },
+    id: 'lab-notice', kind: 'notice', name: L('철망에 걸린 경고문', 'Warning notice on the fence'), x: 91.6, z: -110, w: 0.25, d: 0.7, face: WEST, solid: true,
+    note: { title: L('철망에 걸린 경고문', 'Warning notice on the fence'), body: L('경고: 생물 위험 구역.\n이 안의 모든 인원은 격리 대상입니다. 무단 출입 시 발포합니다.\n— 국방부 특수 임무대', 'Warning: biohazard area.\nEveryone inside is under quarantine. Trespassers will be shot.\n— Ministry of Defense Special Task Unit') },
   },
   // 캠핑장: 텐트 속 배낭, 피크닉 탁자 아이스박스, 캠핑카 뒷문, 숲속 은신처
-  { id: 'camp-tent-a', kind: 'duffel', name: '텐트 앞 배낭', x: -123, z: -101.2, w: 0.8, d: 0.5, face: SOUTH, table: 'campsite' },
-  { id: 'camp-tent-b', kind: 'duffel', name: '텐트 앞 배낭', x: -100, z: -98, w: 0.8, d: 0.5, face: SOUTH, table: 'campsite' },
-  { id: 'camp-cooler', kind: 'deckbox', name: '아이스박스', x: -108.4, z: -103, w: 0.6, d: 0.9, face: EAST, solid: true, table: 'campKitchen' },
-  { id: 'camper-doors', kind: 'vanDoors', name: '캠핑카 뒷문', x: -128.1, z: -110, w: 0.6, d: 2, face: WEST, table: 'campsite', paint: 8 },
-  { id: 'camp-hideout', kind: 'footlocker', name: '은신처에 묻은 상자', x: -135.6, z: -134, w: 0.6, d: 1.1, face: EAST, solid: true, table: 'campStore', guaranteed: [{ item: 'ration', n: 2 }, { item: 'water', n: 2 }] },
+  { id: 'camp-tent-a', kind: 'duffel', name: L('텐트 앞 배낭', 'Backpack by the tent'), x: -123, z: -101.2, w: 0.8, d: 0.5, face: SOUTH, table: 'campsite' },
+  { id: 'camp-tent-b', kind: 'duffel', name: L('텐트 앞 배낭', 'Backpack by the tent'), x: -100, z: -98, w: 0.8, d: 0.5, face: SOUTH, table: 'campsite' },
+  { id: 'camp-cooler', kind: 'deckbox', name: L('아이스박스', 'Cooler box'), x: -108.4, z: -103, w: 0.6, d: 0.9, face: EAST, solid: true, table: 'campKitchen' },
+  { id: 'camper-doors', kind: 'vanDoors', name: L('캠핑카 뒷문', 'Camper van rear door'), x: -128.1, z: -110, w: 0.6, d: 2, face: WEST, table: 'campsite', paint: 8 },
+  { id: 'camp-hideout', kind: 'footlocker', name: L('은신처에 묻은 상자', 'Box buried at the hideout'), x: -135.6, z: -134, w: 0.6, d: 1.1, face: EAST, solid: true, table: 'campStore', guaranteed: [{ item: 'ration', n: 2 }, { item: 'water', n: 2 }] },
   {
-    id: 'camp-notice', kind: 'notice', name: '캠핑장 안내판', x: -98.6, z: -88, w: 0.25, d: 0.7, face: EAST, solid: true,
-    note: { title: '캠핑장 안내판', body: '모닥불은 지정된 자리에서만.\n관리동은 해가 지면 문을 닫습니다.\n(누군가 볼펜으로 적었다) 서쪽 숲속 은신처, 먹을 것 있음. 쓰고 채워 넣을 것.' },
+    id: 'camp-notice', kind: 'notice', name: L('캠핑장 안내판', 'Campground notice board'), x: -98.6, z: -88, w: 0.25, d: 0.7, face: EAST, solid: true,
+    note: { title: L('캠핑장 안내판', 'Campground notice board'), body: L('모닥불은 지정된 자리에서만.\n관리동은 해가 지면 문을 닫습니다.\n(누군가 볼펜으로 적었다) 서쪽 숲속 은신처, 먹을 것 있음. 쓰고 채워 넣을 것.', 'Campfires in marked spots only.\nThe lodge closes at sunset.\n(Someone wrote in pen) Hideout in the west woods, food inside. Use it and restock it.') },
   },
   // 농가: 헛간, 집 앞 수납함
-  { id: 'farm-shed', kind: 'shedDoor', name: '농가 헛간', x: -85.12, z: 92.05, w: 1.2, d: 0.5, face: SOUTH, table: 'farm' },
-  { id: 'farm-deckbox', kind: 'deckbox', name: '농가 현관 수납함', x: -94.6, z: 94.6, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'farm' },
-  { id: 'farm-truck-bed', kind: 'vanDoors', name: '농가 트럭 짐칸', x: -88, z: 83.5, w: 2.2, d: 0.6, face: SOUTH, table: 'farm', paint: 9 },
+  { id: 'farm-shed', kind: 'shedDoor', name: L('농가 헛간', 'Farm shed'), x: -85.12, z: 92.05, w: 1.2, d: 0.5, face: SOUTH, table: 'farm' },
+  { id: 'farm-deckbox', kind: 'deckbox', name: L('농가 현관 수납함', 'Farmhouse porch box'), x: -94.6, z: 94.6, w: 0.6, d: 1.2, face: EAST, solid: true, table: 'farm' },
+  { id: 'farm-truck-bed', kind: 'vanDoors', name: L('농가 트럭 짐칸', 'Farm truck bed'), x: -88, z: 83.5, w: 2.2, d: 0.6, face: SOUTH, table: 'farm', paint: 9 },
   // 국도: 피난 행렬의 차 트렁크
-  { id: 'road-east-trunk', kind: 'trunk', name: '국도의 차 트렁크', x: 69.55, z: 2.2, w: 0.6, d: 1.8, face: WEST, table: 'roadside', paint: 0 },
-  { id: 'road-west-trunk', kind: 'trunk', name: '국도의 차 트렁크', x: -74.45, z: -2, w: 0.6, d: 1.8, face: WEST, table: 'roadside', paint: 3 },
-  { id: 'road-north-trunk', kind: 'trunk', name: '국도의 차 트렁크', x: -2.2, z: -121.55, w: 1.8, d: 0.6, face: SOUTH, table: 'roadside', paint: 0 },
-  { id: 'road-south-doors', kind: 'vanDoors', name: '국도의 승합차 뒷문', x: 2.2, z: 120.9, w: 2, d: 0.6, face: SOUTH, table: 'roadside', paint: 0 },
+  { id: 'road-east-trunk', kind: 'trunk', name: L('국도의 차 트렁크', 'Trunk of car on the highway'), x: 69.55, z: 2.2, w: 0.6, d: 1.8, face: WEST, table: 'roadside', paint: 0 },
+  { id: 'road-west-trunk', kind: 'trunk', name: L('국도의 차 트렁크', 'Trunk of car on the highway'), x: -74.45, z: -2, w: 0.6, d: 1.8, face: WEST, table: 'roadside', paint: 3 },
+  { id: 'road-north-trunk', kind: 'trunk', name: L('국도의 차 트렁크', 'Trunk of car on the highway'), x: -2.2, z: -121.55, w: 1.8, d: 0.6, face: SOUTH, table: 'roadside', paint: 0 },
+  { id: 'road-south-doors', kind: 'vanDoors', name: L('국도의 승합차 뒷문', 'Rear doors of van on the highway'), x: 2.2, z: 120.9, w: 2, d: 0.6, face: SOUTH, table: 'roadside', paint: 0 },
 ];
 
 /** 지도에 쓰는 지역 밖의 이름(농가, 국도). 지역 이름은 regions.ts. */
 export const EXTRA_LABELS: { name: string; x: number; z: number }[] = [
-  { name: '농가', x: -104, z: 102 },
+  { name: L('농가', 'Farm'), x: -104, z: 102 },
 ];
 
 const overlapsBox = (x: number, z: number, r: number, b: { x: number; z: number; w: number; d: number }, pad = 0) =>

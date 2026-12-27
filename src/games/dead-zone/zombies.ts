@@ -6,6 +6,7 @@ import type { March } from './herd';
 import type { TableId } from './loot';
 import type { NavGrid, Point } from './nav';
 import type { NoiseBus } from './noise';
+import { L } from './lang';
 
 /**
  * 좀비(기획 8.2·8.3). 종류는 데이터(ZOMBIE_TYPES)이고, 행동은 하나의 상태 기계(updateZombie)가
@@ -65,7 +66,7 @@ export interface ZombieType {
 export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   // 기본 감염자: 느리고 질기다. 걸어서도 떼어 낼 수 있지만, 여럿이면 길을 막는다.
   walker: {
-    name: '감염자', health: 100, radius: 0.36,
+    name: L('감염자', 'Infected'), health: 100, radius: 0.36,
     speed: { patrol: 0.65, investigate: 1.15, chase: 2.05 }, accel: 7, turnSpeed: 4.5,
     damage: 14, attackRange: 1.2, attackReach: 1.5, attackWindup: 0.55, attackRecover: 0.65,
     sight: 13, fov: (65 * Math.PI) / 180, sense: 2.4, hearing: 1, memory: 3.5,
@@ -73,7 +74,7 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   },
   // 러너: 빠르고 약하다. 걸어서는 못 떼어 내고, 달려야 겨우 벌어진다. 두 대면 쓰러진다.
   runner: {
-    name: '러너', health: 60, radius: 0.32,
+    name: L('러너', 'Runner'), health: 60, radius: 0.32,
     speed: { patrol: 0.9, investigate: 2.4, chase: 5.1 }, accel: 16, turnSpeed: 9,
     damage: 10, attackRange: 1.15, attackReach: 1.45, attackWindup: 0.3, attackRecover: 0.55,
     sight: 17, fov: (80 * Math.PI) / 180, sense: 3, hearing: 1.35, memory: 5,
@@ -82,7 +83,7 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   // 10단계: 방호복 감염자(경찰서·군사시설·연구시설). 진압복·방탄복을 입은 채 감염되어 질기고 세게 때리지만, 무겁고
   // 헬멧 때문에 잘 못 보고 못 듣는다. 걸어서도 떼어 낼 수 있다. 수를 늘리는 대신 이 한 마리가 위험한 곳을 지킨다.
   armored: {
-    name: '방호복 감염자', health: 230, radius: 0.36,
+    name: L('방호복 감염자', 'Armored infected'), health: 230, radius: 0.36,
     speed: { patrol: 0.55, investigate: 1.0, chase: 1.8 }, accel: 6, turnSpeed: 3.8,
     damage: 20, attackRange: 1.25, attackReach: 1.55, attackWindup: 0.7, attackRecover: 0.8,
     sight: 11, fov: (55 * Math.PI) / 180, sense: 2.2, hearing: 0.85, memory: 4,
@@ -91,7 +92,7 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   // 부푼 감염자: 몸이 부풀어 느리고 아주 질기며 한 대가 묵직하다. 잘 밀리지 않는다. 걸어서도 떼어 낼 수 있지만, 좁은 길을
   // 막으면 돌아가야 한다. 몸 충돌 반지름은 감염자와 같다(실내 길찾기의 몸 크기를 바꾸지 않게, 그림만 넓다).
   bloater: {
-    name: '부푼 감염자', health: 300, radius: 0.36,
+    name: L('부푼 감염자', 'Bloated infected'), health: 300, radius: 0.36,
     speed: { patrol: 0.5, investigate: 0.9, chase: 1.55 }, accel: 5, turnSpeed: 3.2,
     damage: 24, attackRange: 1.3, attackReach: 1.6, attackWindup: 0.8, attackRecover: 0.85,
     sight: 11, fov: (60 * Math.PI) / 180, sense: 2.2, hearing: 0.9, memory: 4,
@@ -99,7 +100,7 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   },
   // 기는 감염자: 다리를 못 써 바닥을 기어 온다. 느리고 약하지만 낮아서 잘 보이지 않고, 가까이 와서야 알아챈다.
   crawler: {
-    name: '기는 감염자', health: 55, radius: 0.34,
+    name: L('기는 감염자', 'Crawling infected'), health: 55, radius: 0.34,
     speed: { patrol: 0.35, investigate: 0.7, chase: 1.35 }, accel: 5, turnSpeed: 3.5,
     damage: 9, attackRange: 1.0, attackReach: 1.3, attackWindup: 0.45, attackRecover: 0.6,
     sight: 9, fov: (70 * Math.PI) / 180, sense: 2, hearing: 1.1, memory: 4,
@@ -108,7 +109,7 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   // 비명 감염자: 마르고 빠르다(감염자와 러너 사이). 플레이어를 보면 그 자리에 서서 비명을 질러 둘레 좀비를 부른다
   // (SCREAM). 약해서 먼저 쓰러뜨리는 것이 낫다.
   screamer: {
-    name: '비명 감염자', health: 70, radius: 0.32,
+    name: L('비명 감염자', 'Screaming infected'), health: 70, radius: 0.32,
     speed: { patrol: 0.7, investigate: 1.4, chase: 2.6 }, accel: 9, turnSpeed: 6,
     damage: 8, attackRange: 1.15, attackReach: 1.45, attackWindup: 0.4, attackRecover: 0.6,
     sight: 16, fov: (80 * Math.PI) / 180, sense: 2.6, hearing: 1.3, memory: 5,
@@ -117,7 +118,7 @@ export const ZOMBIE_TYPES: Record<ZombieKind, ZombieType> = {
   // 우두머리 감염자(36단계, boss.ts): 위험한 지역에 하나씩. 체력·기술·이름은 BOSSES가 정하고 여기는 몸과 걸음만 둔다.
   // 맞아도 비틀거리지 않고 밀리지 않는다(hitZombie). 떨어뜨리는 것도 BOSSES가 정한다.
   brute: {
-    name: '우두머리 감염자', health: 1000, radius: 0.36, girth: 0.72,
+    name: L('우두머리 감염자', 'Boss infected'), health: 1000, radius: 0.36, girth: 0.72,
     speed: { patrol: 0.6, investigate: 2.6, chase: 3 }, accel: 10, turnSpeed: 4,
     damage: 24, attackRange: 1.75, attackReach: 2.15, attackWindup: 0.6, attackRecover: 0.7,
     sight: 22, fov: (80 * Math.PI) / 180, sense: 6, hearing: 1.2, memory: 8,

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { BUILDINGS, WALL, type BuildingDef, type WallLine } from '../interiors';
+import { L } from '../lang';
 import type { Roof } from '../regionWorld';
 import { seeded, type Solid } from '../world';
 import { doorway, flatRoof, gableRoof, onWall, windowUnit, type BuildingTextures, type Side, type WindowState } from './buildings';
@@ -33,14 +34,14 @@ interface Style {
 }
 
 const STYLE: Record<RegionBuildingKind, Style> = {
-  garage: { skin: 'block', wall: '#b3ad9e', base: '#6f6c64', band: '#7d3d2e', trim: '#3f4a44', roof: 'flat', roofColor: '#a29e92', sign: { text: '정비 편의점', bg: '#d2c7a4', fg: '#6b2f24', w: 6 } },
-  lodge: { wall: '#8a7660', base: '#5a4b3d', trim: '#3b3a35', roof: 'gable', roofColor: '#4a3f38', skin: 'siding', sign: { text: '관리동', bg: '#6a5946', fg: '#e0d6bd', w: 2.6 } },
-  market: { skin: 'cladding', wall: '#bdb8aa', base: '#76736b', band: '#3f5361', trim: '#3b4246', roof: 'flat', roofColor: '#a8a497', sign: { text: '대형 마트', bg: '#d9d6cc', fg: '#2f4a5c', w: 9 } },
-  police: { skin: 'stucco', brick: true, wall: '#a9aca6', base: '#5f6466', band: '#2f4a6a', trim: '#2f3436', roof: 'flat', roofColor: '#9a9d97', sign: { text: '경찰서', bg: '#2f4a6a', fg: '#e4e6e0', w: 5 } },
-  hospital: { skin: 'cladding', wall: '#c8c6bc', base: '#7d7a72', band: '#8a8d88', trim: '#4a4e4f', roof: 'flat', roofColor: '#aaa69a', storeys: 2, sign: { text: '병원', bg: '#d9d8cf', fg: '#8c2f26', w: 4 } },
-  barracks: { skin: 'block', wall: '#7e8268', base: '#55584a', trim: '#3a3d33', roof: 'metal', roofColor: '#4d5240', sign: { text: '제3 보급대', bg: '#4b5233', fg: '#d8d2b0', w: 4 } },
-  lab: { skin: 'cladding', wall: '#d2d3cc', base: '#86898a', band: '#2b3436', trim: '#3f4446', roof: 'flat', roofColor: '#b3b4ad', sign: { text: '생명과학 연구동', bg: '#e1e2dc', fg: '#2b3436', w: 7, stripes: true } },
-  autoshop: { skin: 'stucco', wall: '#a8a291', base: '#5d5a53', band: '#b08a34', trim: '#3a3d3b', roof: 'flat', roofColor: '#96928a', sign: { text: '자동차 정비', bg: '#b08a34', fg: '#23231f', w: 5 } },
+  garage: { skin: 'block', wall: '#b3ad9e', base: '#6f6c64', band: '#7d3d2e', trim: '#3f4a44', roof: 'flat', roofColor: '#a29e92', sign: { text: L('정비 편의점', 'Garage & Mart'), bg: '#d2c7a4', fg: '#6b2f24', w: 6 } },
+  lodge: { wall: '#8a7660', base: '#5a4b3d', trim: '#3b3a35', roof: 'gable', roofColor: '#4a3f38', skin: 'siding', sign: { text: L('관리동', 'Lodge'), bg: '#6a5946', fg: '#e0d6bd', w: 2.6 } },
+  market: { skin: 'cladding', wall: '#bdb8aa', base: '#76736b', band: '#3f5361', trim: '#3b4246', roof: 'flat', roofColor: '#a8a497', sign: { text: L('대형 마트', 'Supermarket'), bg: '#d9d6cc', fg: '#2f4a5c', w: 9 } },
+  police: { skin: 'stucco', brick: true, wall: '#a9aca6', base: '#5f6466', band: '#2f4a6a', trim: '#2f3436', roof: 'flat', roofColor: '#9a9d97', sign: { text: L('경찰서', 'Police station'), bg: '#2f4a6a', fg: '#e4e6e0', w: 5 } },
+  hospital: { skin: 'cladding', wall: '#c8c6bc', base: '#7d7a72', band: '#8a8d88', trim: '#4a4e4f', roof: 'flat', roofColor: '#aaa69a', storeys: 2, sign: { text: L('병원', 'Hospital'), bg: '#d9d8cf', fg: '#8c2f26', w: 4 } },
+  barracks: { skin: 'block', wall: '#7e8268', base: '#55584a', trim: '#3a3d33', roof: 'metal', roofColor: '#4d5240', sign: { text: L('제3 보급대', '3rd Supply Unit'), bg: '#4b5233', fg: '#d8d2b0', w: 4 } },
+  lab: { skin: 'cladding', wall: '#d2d3cc', base: '#86898a', band: '#2b3436', trim: '#3f4446', roof: 'flat', roofColor: '#b3b4ad', sign: { text: L('생명과학 연구동', 'Life Science Lab'), bg: '#e1e2dc', fg: '#2b3436', w: 7, stripes: true } },
+  autoshop: { skin: 'stucco', wall: '#a8a291', base: '#5d5a53', band: '#b08a34', trim: '#3a3d3b', roof: 'flat', roofColor: '#96928a', sign: { text: L('자동차 정비', 'Auto Repair'), bg: '#b08a34', fg: '#23231f', w: 5 } },
 };
 
 /** 실내 바닥 높이와 같은 문턱(문짝 기본값 exteriorSpec의 y와 같다). */
@@ -237,7 +238,7 @@ export function tank(g: T.Group, s: Solid) {
   c.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
   for (const k of [-0.3, 0.3]) box(g, along ? 0.3 : r * 2, 0.5, along ? r * 2 : 0.3, along ? k * len : 0, 0.25, along ? 0 : k * len, mat('#4b4f50', { metalness: 0.4 }));
   const plate = new T.Group(); plate.position.set(along ? 0 : r + 0.02, r + 0.5, along ? r + 0.02 : 0); plate.rotation.y = along ? 0 : Math.PI / 2; g.add(plate);
-  signBoard(plate, '위험물 경유', '#c9b45a', '#2b2a24', 1.3, 0.34);
+  signBoard(plate, L('위험물 경유', 'Danger Diesel'), '#c9b45a', '#2b2a24', 1.3, 0.34);
 }
 
 /** 길가 표지판·간판(글자는 s.text). 변형마다 모양이 다르다. */
@@ -251,7 +252,7 @@ export function signpost(g: T.Group, tx: BuildingTextures, s: Solid) {
     board.position.set(0, h - 0.8, 0.12);
     signBoard(board, text, v === 0 ? '#d2c7a4' : '#d9d6cc', v === 0 ? '#6b2f24' : '#2f4a5c', 2.6, 1.1);
     const low = new T.Group(); low.position.set(0, h - 2.2, 0.12); g.add(low);
-    signBoard(low, v === 0 ? '경유  휘발유' : '24시', '#3a3b37', '#c9c6bb', 2.0, 0.6);
+    signBoard(low, v === 0 ? L('경유  휘발유', 'Diesel  Gas') : L('24시', '24h'), '#3a3b37', '#c9c6bb', 2.0, 0.6);
     return;
   }
   // 낮은 판(경찰서·병원·군사·연구·캠핑장): 기둥 둘과 판 하나.
@@ -441,7 +442,7 @@ export function roofMesh(tx: BuildingTextures, r: Roof): T.Group {
     for (let i = 0; i < 4; i++) box(g, 1.2, 0.04, 0.6, -r.w * 0.36 + i * r.w * 0.24, r.h - 0.02, 0, mat(i === 2 ? '#3a3b37' : '#d8dcd2', { roughness: 0.3 }), false);
     box(g, r.w * 0.3, 0.02, r.d * 0.3, r.w * 0.2, r.h - 0.01, -r.d * 0.2, mat(PALETTE.rust, { roughness: 0.9 }), false);
     const sign = new T.Group(); sign.position.set(0, r.h + 0.42, r.d / 2 + 0.04); g.add(sign);
-    signBoard(sign, '셀프 주유', '#8c3a2e', '#e8e2d0', 4, 0.32);
+    signBoard(sign, L('셀프 주유', 'Self-service'), '#8c3a2e', '#e8e2d0', 4, 0.32);
   } else {
     // 진료 천막: 네 기둥 위의 낮은 사각뿔 천(바랜 흰색), 옆 붉은 십자.
     const cloth = mat('#c4c1b4', { roughness: 0.95 });

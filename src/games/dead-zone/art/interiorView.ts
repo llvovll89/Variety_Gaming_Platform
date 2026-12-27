@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { CAMERA } from '../config';
+import { L } from '../lang';
 import { BUILDINGS, roomAt, WALL, type BuildingDef, type DoorDef, type DoorState, type FloorKind, type RoomDef, type WallLine, type WindowLook } from '../interiors';
 import { seeded, type Decal } from '../world';
 import type { BuildingTextures } from './buildings';
@@ -80,7 +81,7 @@ function exitTexture(): T.CanvasTexture {
   g.beginPath(); g.moveTo(34, 52); g.lineTo(62, 52); g.lineTo(62, 30); g.lineTo(78, 30); g.lineTo(78, 52); g.lineTo(106, 52); g.lineTo(70, 100); g.closePath(); g.fill();
   g.font = '800 56px Pretendard, "Noto Sans KR", sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('출구', 172, 68);
+  g.fillText(L('출구', 'EXIT'), 172, 68);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   return t;

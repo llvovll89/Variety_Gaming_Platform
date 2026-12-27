@@ -1,4 +1,5 @@
 import type { GameMeta } from '../../platform/meta/types';
+import { L } from '../../shared/lang';
 
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
@@ -6,8 +7,8 @@ export const meta: GameMeta = {
   "achievements": [
     {
       "id": "first",
-      "title": "첫 대결",
-      "description": "한 판 붙기",
+      "title": L("첫 대결", "First bout"),
+      "description": L("한 판 붙기", "Fight one match"),
       "tier": 1,
       "rule": {
         "kind": "runs",
@@ -16,8 +17,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "win1",
-      "title": "첫 승리",
-      "description": "CPU를 이기기",
+      "title": L("첫 승리", "First win"),
+      "description": L("CPU를 이기기", "Beat the CPU"),
       "tier": 1,
       "rule": {
         "kind": "total",
@@ -27,8 +28,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "wins10",
-      "title": "동네 챔피언",
-      "description": "CPU를 열 번 이기기",
+      "title": L("동네 챔피언", "Local champion"),
+      "description": L("CPU를 열 번 이기기", "Beat the CPU ten times"),
       "tier": 2,
       "rule": {
         "kind": "total",
@@ -38,8 +39,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "runs30",
-      "title": "단골 선수",
-      "description": "서른 판 하기",
+      "title": L("단골 선수", "Regular fighter"),
+      "description": L("서른 판 하기", "Play thirty matches"),
       "tier": 2,
       "rule": {
         "kind": "runs",
@@ -48,8 +49,8 @@ export const meta: GameMeta = {
     },
     {
       "id": "ladder5",
-      "title": "주방의 왕",
-      "description": "CPU 사다리 5단계 돌파",
+      "title": L("주방의 왕", "King of the kitchen"),
+      "description": L("CPU 사다리 5단계 돌파", "Clear step 5 of the CPU ladder"),
       "tier": 3,
       "rule": {
         "kind": "progress",
@@ -64,8 +65,8 @@ export const meta: GameMeta = {
    * 지정하면 설정이 다른 날 아무리 이겨도 조용히 인정되지 않는다.
    */
   daily: [
-    { id: 'cpu', label: 'CPU를 이기기', stat: 'cpuWins', range: [1, 1], step: 1, outcome: 'win' },
-    { id: 'sweep', label: '{n}라운드로 완승하기', stat: 'rounds', range: [2, 2], step: 1, compare: 'atMost', outcome: 'win' },
-    { id: 'spatula', label: '밥심 주걱으로 CPU 이기기', stat: 'win-spatula', range: [1, 1], step: 1, outcome: 'win' },
+    { id: 'cpu', label: L('CPU를 이기기', 'Beat the CPU'), stat: 'cpuWins', range: [1, 1], step: 1, outcome: 'win' },
+    { id: 'sweep', label: L('{n}라운드로 완승하기', 'Win a clean sweep in {n} rounds'), stat: 'rounds', range: [2, 2], step: 1, compare: 'atMost', outcome: 'win' },
+    { id: 'spatula', label: L('밥심 주걱으로 CPU 이기기', 'Beat the CPU with the Rice-Power Spatula'), stat: 'win-spatula', range: [1, 1], step: 1, outcome: 'win' },
   ],
 };

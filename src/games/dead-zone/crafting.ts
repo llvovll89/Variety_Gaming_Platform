@@ -1,6 +1,7 @@
 import { addToBag, countItem, type Bag } from './explore';
 import { repairedWear, type Equipment } from './inventory';
 import { itemInfo, ITEMS, type ItemId, type Stack, type Wear } from './items';
+import { L } from './lang';
 
 /**
  * 작업대(17단계): 무엇을 무엇으로 만들고(RECIPES, 데이터), 무기를 어떻게 고치는가. three.js·React를 모르는 순수 로직이다.
@@ -27,12 +28,12 @@ export interface Recipe {
 
 /** 만들기 목록(제작 창에 보이는 차례). 비용은 여기만 고치면 된다. */
 export const RECIPES: readonly Recipe[] = [
-  { id: 'bandage', out: { item: 'bandage', n: 1 }, cost: [{ item: 'cloth', n: 2 }], time: 2.5, verb: '붕대를 만드는', loud: false },
-  { id: 'canLine', out: { item: 'canLine', n: 1 }, cost: [{ item: 'cloth', n: 1 }, { item: 'scrap', n: 2 }], time: 4, verb: '깡통을 엮는', loud: true },
-  { id: 'nailWall', out: { item: 'nailWall', n: 1 }, cost: [{ item: 'planks', n: 4 }, { item: 'nails', n: 1 }], time: 6, verb: '못을 박는', loud: true },
-  { id: 'spikeWall', out: { item: 'spikeWall', n: 1 }, cost: [{ item: 'planks', n: 3 }, { item: 'scrap', n: 2 }, { item: 'nails', n: 1 }], time: 6, verb: '가시를 박는', loud: true },
-  { id: 'molotov', out: { item: 'molotov', n: 3 }, back: { item: 'emptyCan', n: 1 }, cost: [{ item: 'fuelCan', n: 1 }, { item: 'cloth', n: 3 }], time: 5, verb: '병에 휘발유를 채우는', loud: false },
-  { id: 'alarm', out: { item: 'alarm', n: 1 }, cost: [{ item: 'batteries', n: 1 }, { item: 'parts', n: 1 }, { item: 'tape', n: 1 }], time: 4, verb: '알람을 엮는', loud: false },
+  { id: 'bandage', out: { item: 'bandage', n: 1 }, cost: [{ item: 'cloth', n: 2 }], time: 2.5, verb: L('붕대를 만드는', 'Making a bandage'), loud: false },
+  { id: 'canLine', out: { item: 'canLine', n: 1 }, cost: [{ item: 'cloth', n: 1 }, { item: 'scrap', n: 2 }], time: 4, verb: L('깡통을 엮는', 'Stringing cans'), loud: true },
+  { id: 'nailWall', out: { item: 'nailWall', n: 1 }, cost: [{ item: 'planks', n: 4 }, { item: 'nails', n: 1 }], time: 6, verb: L('못을 박는', 'Driving nails'), loud: true },
+  { id: 'spikeWall', out: { item: 'spikeWall', n: 1 }, cost: [{ item: 'planks', n: 3 }, { item: 'scrap', n: 2 }, { item: 'nails', n: 1 }], time: 6, verb: L('가시를 박는', 'Setting spikes'), loud: true },
+  { id: 'molotov', out: { item: 'molotov', n: 3 }, back: { item: 'emptyCan', n: 1 }, cost: [{ item: 'fuelCan', n: 1 }, { item: 'cloth', n: 3 }], time: 5, verb: L('병에 휘발유를 채우는', 'Filling bottles with gasoline'), loud: false },
+  { id: 'alarm', out: { item: 'alarm', n: 1 }, cost: [{ item: 'batteries', n: 1 }, { item: 'parts', n: 1 }, { item: 'tape', n: 1 }], time: 4, verb: L('알람을 엮는', 'Wiring an alarm'), loud: false },
 ];
 
 export function recipeOf(id: RecipeId): Recipe {
@@ -86,13 +87,16 @@ export type CraftCheck = { ok: true } | { ok: false; reason: string };
 
 function tryCraft(r: Recipe, sources: readonly Bag[]): { ok: true; trial: Bag[] } | { ok: false; reason: string } {
   const lack = lackOf(sources, r.cost);
-  if (lack.length) return { ok: false, reason: `재료가 모자란다 · ${lack.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')}` };
+  if (lack.length) return { ok: false, reason: L(`재료가 모자란다 · ${lack.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')}`, `Not enough materials · ${lack.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')}`) };
   const trial = copy(sources);
   take(trial, r.cost);
   // 재료를 빼고 나서 넣어 본다: 재료를 다 써서 빈 칸에도 들어갈 수 있다.
-  if (addToBag(trial[0], [{ ...r.out }, ...(r.back ? [{ ...r.back }] : [])]).left.length) return { ok: false, reason: '가방에 넣을 자리가 없다' };
+  if (addToBag(trial[0], [{ ...r.out }, ...(r.back ? [{ ...r.back }] : [])]).left.length) return { ok: false, reason: BAG_FULL };
   return { ok: true, trial };
 }
+
+/** 만든 것을 넣을 자리가 없을 때의 이유. 제작 창이 이 이유만 단추 아래에 따로 적는다(craftDialog.tsx). */
+export const BAG_FULL = L('가방에 넣을 자리가 없다', 'No room in the bag');
 
 /** 지금 하나 만들 수 있는가. sources의 첫째가 가방이다(만든 것은 가방에 들어간다). */
 export function craftCheck(r: Recipe, sources: readonly Bag[]): CraftCheck {
@@ -141,7 +145,7 @@ export function weaponRepair(ref: WeaponRef, sources: readonly Bag[], eq: Equipm
   const base = { ref, item: w.item, wear: w.wear, cost, time };
   if (!next.ok) return { ...base, ok: false, reason: next.reason, after: null };
   const lack = lackOf(sources, cost);
-  return { ...base, ok: !lack.length, reason: lack.length ? `재료가 모자란다 · ${lack.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')}` : '', after: next.cap };
+  return { ...base, ok: !lack.length, reason: lack.length ? L(`재료가 모자란다 · ${lack.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')}`, `Not enough materials · ${lack.map(c => `${ITEMS[c.item].name} ${c.n}`).join(' · ')}`) : '', after: next.cap };
 }
 
 /** 고칠 수 있는 무기 목록: 손에 든 것, 가방의 무기 차례로(더 못 고치는 것도 까닭과 함께). */
@@ -153,7 +157,7 @@ export function weaponRepairs(sources: readonly Bag[], eq: Equipment): WeaponRep
 /** 고친다: 재료를 빼고 그 한 자루의 상태를 바꾼다. 못 고치면 아무것도 바뀌지 않는다. */
 export function repairWeapon(ref: WeaponRef, sources: readonly Bag[], eq: Equipment): CraftCheck {
   const r = weaponRepair(ref, sources, eq);
-  if (!r) return { ok: false, reason: '고칠 무기가 없다' };
+  if (!r) return { ok: false, reason: L('고칠 무기가 없다', 'No weapon to repair') };
   if (!r.ok) return { ok: false, reason: r.reason };
   const next = repairedWear(r.item, r.wear);
   if (!next.ok) return next;
