@@ -695,18 +695,32 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 랜드마크 표시가 덮으면 안 되는 상태판·오른쪽 칸의 화면 자리. 레이아웃을 매 장면 읽지 않게 0.5초마다 다시 잰다. */
   const markAvoid = useRef<{ at: number; boxes: ScreenBox[] }>({ at: -1, boxes: [] });
   const sleepBar = useRef<HTMLSpanElement>(null);
-  const coarse = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches, []);
+  /**
+   * 터치 화면인가. 처음에는 기기의 주 입력으로 정하고, 그 뒤로는 실제로 쓴 입력을 따른다: 손가락으로 누르면 터치 HUD,
+   * 마우스로 누르면 넓은 HUD(터치 노트북·마우스를 꽂은 태블릿). 프레임 고리는 ref로 읽어 바뀌어도 장면을 다시 짓지 않는다.
+   */
+  const [coarse, setCoarse] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches);
+  const coarseRef = useRef(coarse);
+  useEffect(() => { coarseRef.current = coarse; }, [coarse]);
+  useEffect(() => {
+    const used = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') setCoarse(true);
+      else if (e.pointerType === 'mouse') setCoarse(false);
+    };
+    window.addEventListener('pointerdown', used, true);
+    return () => window.removeEventListener('pointerdown', used, true);
+  }, []);
 
   // 조이스틱을 잡은 채 다른 손가락으로 누른 단추도 듣게 한다(34단계).
   useEffect(() => (coarse ? listenSecondTaps(document) : undefined), [coarse]);
   /** 넓은 화면의 HUD 배율(textSize.ts hudScale). 터치 화면은 화면이 작아 키우지 않는다. 크기는 CSS가 --dz-ui를 zoom으로 쓴다. */
-  const [uiScale, setUiScale] = useState(() => (coarse || typeof window === 'undefined' ? 1 : hudScale(window.innerWidth, window.innerHeight)));
+  const [wideScale, setUiScale] = useState(() => (typeof window === 'undefined' ? 1 : hudScale(window.innerWidth, window.innerHeight)));
+  const uiScale = coarse ? 1 : wideScale;
   useEffect(() => {
-    if (coarse) return;
     const fit = () => setUiScale(hudScale(window.innerWidth, window.innerHeight));
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [coarse]);
+  }, []);
   useEffect(() => { setHudZoom(uiScale); return () => setHudZoom(1); }, [uiScale]);
 
   // 건설 모드에서는 Esc가 건설 모드를 닫는다(멈춤은 P로).
@@ -2259,8 +2273,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         pushFeed(`+ ${stackText(s)}`, 'item');
         // 새 무기는 빈 퀵슬롯에 올린다(8단계).
         const qi = autoQuick(run.current.quick, s.item);
-        if (itemInfo(s.item).torch) pushFeed(qi >= 0 ? `손전등 → 퀵슬롯 ${qi + 1} · ${coarse ? '칸을 눌러' : `${qi + 1}이나 L 키로`} 켜고 끈다` : `손전등은 ${coarse ? '가방에서' : 'L 키로'} 켜고 끈다`, 'info');
-        else if (qi >= 0) pushFeed(`${ITEMS[s.item].name} → 퀵슬롯 ${qi + 1} · ${coarse ? '칸을 눌러' : `${qi + 1} 키로`} 꺼내 든다`, 'info');
+        if (itemInfo(s.item).torch) pushFeed(qi >= 0 ? `손전등 → 퀵슬롯 ${qi + 1} · ${coarseRef.current ? '칸을 눌러' : `${qi + 1}이나 L 키로`} 켜고 끈다` : `손전등은 ${coarseRef.current ? '가방에서' : 'L 키로'} 켜고 끈다`, 'info');
+        else if (qi >= 0) pushFeed(`${ITEMS[s.item].name} → 퀵슬롯 ${qi + 1} · ${coarseRef.current ? '칸을 눌러' : `${qi + 1} 키로`} 꺼내 든다`, 'info');
       }
       if (ev.added.length && !quiet) sound.play('pickup');
       if (ev.left.length) {
@@ -2701,7 +2715,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       dev.length = 0;
       const glass = car.glass;
       // 쓰러졌으면 브레이크를 밟아 세운다. 휴대폰은 가방이 운전 단추를 가리므로 가방을 보는 동안에도 세운다(키보드는 그대로 운전한다).
-      if (sim > 0) driveStep(car, p.dead || p.asleep || (bagShown.current && coarse) ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
+      if (sim > 0) driveStep(car, p.dead || p.asleep || (bagShown.current && coarseRef.current) ? { throttle: false, reverse: false, brake: true, steer: 0 } : input, sim, { grid, extra: r.shelter.zombieGrid, others, half: world.half, zombies: r.horde.zombies }, dev);
       crashT = Math.max(0, crashT - sim);
       for (const e of dev) {
         if (e.type === 'started') { sound.play('engineCatch'); r.horde.noise.emit('engineStart', car.x, car.z); }
@@ -3221,7 +3235,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                   r.craftWork = null;
                   if (kw.made) {
                     sound.play('build');
-                    pushFeed(`${name} ${kw.made}개를 만들었다${itemInfo(rc.out.item).kit ? ` · 건설(${coarse ? '망치 버튼' : 'B'})에서 세우자` : ''}`, 'item');
+                    pushFeed(`${name} ${kw.made}개를 만들었다${itemInfo(rc.out.item).kit ? ` · 건설(${coarseRef.current ? '망치 버튼' : 'B'})에서 세우자` : ''}`, 'item');
                   }
                 }
               } else if (kw.weapon) {
@@ -3621,7 +3635,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       hudTime += dt;
       if (hudTime > 0.1) {
         hudTime = 0;
-        if (bagShown.current || coarse) refreshNearRef.current();
+        if (bagShown.current || coarseRef.current) refreshNearRef.current();
         const zone = zoneAt(p.x, p.z);
         // 개발 서버에서만(운영 빌드에서는 코드째 빠진다): 자동 확인 스크립트가 읽는 살아 있는 수와
         // 가장 가까운 좀비의 종류·상태·거리·체력, 그 좀비의 화면 위치.
@@ -3711,7 +3725,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
         // 할 일 안내(26단계): 보이던 일을 마쳤으면 소식 줄로 알리고 다음 것으로 바꾼다.
         const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, bosses: run.current.horde.bossesDown.size, rescue: run.current.rescue.state, clock: clock.current.game, raid: run.current.raids.plan.state };
-        const was = goalShown.current, nextGoal = goalOf(gs, coarse);
+        const was = goalShown.current, nextGoal = goalOf(gs, coarseRef.current);
         if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(`할 일 끝 · ${was.title}`, 'item');
         goalShown.current = nextGoal;
         setGoal(g => (sameGoal(g, nextGoal) ? g : nextGoal));
@@ -3754,7 +3768,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       left = true;
       if (stop) stop(); else { made.dispose(); el.remove(); }
     };
-  }, [world, grid, nav, coarse]);
+  }, [world, grid, nav]);
 
   function resetTouch() {
     setStickRun(false);
