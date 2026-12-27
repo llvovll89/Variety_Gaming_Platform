@@ -21,7 +21,9 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  const [engine, setEngine] = useState<BalloonEngine | null>(null);
  // The sound choice lives in the arcade settings, so it is kept between visits and follows the hub.
  const muted = useSettingsValue(s => effectiveAudio(s, "hachuping-balloon").muted);
- const toggleMuted = () => { if (muted && settingsStore.get().muted) settingsStore.set({ muted: false }); settingsStore.setGame("hachuping-balloon", { muted: !muted }); };
+ // The hub's mute-all wins: while it is on this button is locked (same rule as the per-game switch in the settings dialog).
+ const allMuted = useSettingsValue(s => s.muted);
+ const toggleMuted = () => settingsStore.setGame("hachuping-balloon", { muted: !muted });
  const best = useBest() ?? 0;
  const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK);
  const records = useRecords();
@@ -49,7 +51,7 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  return <div className="balloon-app relative h-full w-full">
  {playing ? <div className="absolute inset-0" inert={paused || ended}><GameCanvas key={playKey} characterImageUrl={profile.characterImage} bestScore={best} onReady={setEngine} />
  <HUD snapshot={snapshot} /><div className="balloon-tools">
- <button aria-label={muted ? "소리 켜기" : "소리 끄기"} aria-pressed={muted} onClick={toggleMuted}>{muted ? <SpeakerSlashIcon size={23} /> : <SpeakerHighIcon size={23} />}</button>
+ <button aria-label={allMuted ? "허브 설정에서 모든 게임 음소거 중" : muted ? "소리 켜기" : "소리 끄기"} title={allMuted ? "허브 설정에서 모든 게임 음소거 중" : undefined} aria-pressed={muted} disabled={allMuted} onClick={toggleMuted}>{muted ? <SpeakerSlashIcon size={23} /> : <SpeakerHighIcon size={23} />}</button>
  <button aria-label="잠깐 쉬기" onClick={() => engine?.pause()}><PauseIcon size={23} weight="fill" /></button></div>
  {snapshot.score === 0 && !paused && !ended && <p className="balloon-help">떠오르는 풍선을 눌러보세요!</p>}
  </div> : <><StartMenu profile={profile} bestScore={best} onStart={start} /><button className="balloon-back" onClick={onExit}><ArrowLeftIcon size={18} />허브로</button></>}
