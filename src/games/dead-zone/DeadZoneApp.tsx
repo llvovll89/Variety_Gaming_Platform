@@ -15,7 +15,7 @@ import { clockText, dayOf, lightAt, minuteOfDay, nextAt, nightOf, PHASE_LABEL, p
 import { sizeOf } from './elementSize';
 import { crossesSolid, DiagonalLatch, keyboardMove, newPlayer, overlapsAt, resolveSolids, screenToWorld, seatedStep, SolidGrid, step, type Player } from './engine';
 import { addToBag, countItem, Expedition, isHold, type Action, type Bag, type SearchEvent } from './explore';
-import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type GunSpec, type OpticId } from './guns';
+import { aimed, ammoState, canReload, cancelReload, gunAutoAim, GUNS, newFirearm, OPTICS, PARTS, pelletDirs, pullTrigger, releaseTrigger, startReload, tickFirearm, type Firearm, type GunSpec, type OpticId } from './guns';
 import { herdPlan } from './herd';
 import { BOSS, bossDef, BOSSES, knownBosses, laneReach, telegraphOf, type BossId } from './boss';
 import { Horde, nameOf, SHELTER_CENTER, type HordeEvent } from './horde';
@@ -515,6 +515,17 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const stickRun = useRef(false);
   /** 공격 버튼(왼쪽 클릭·Space·휴대폰 버튼)을 눌렀다. 다음 프레임에 휘두른다(총이면 쏜다). */
   const attackPress = useRef(false);
+  /** 총의 받아 둔 누름: 남은 시간(초, 0이면 없음), 누를 때의 조준 방향, 누를 때 든 총(바꿔 든 총에서 나가지 않게). */
+  const gunPress = useRef<{ left: number; aim: number | null; arm: Firearm | null }>({ left: 0, aim: null, arm: null });
+  /**
+   * 누른 공격을 모두 잊는다(이어질 휘두르기, 꺼내는 대로 나갈 공격까지). 나중에 한 일이 이긴다: 가방·멈춤·건설·던지기·치료·
+   * 뒤지기·수리·문·차를 시작한 뒤에 앞서 누른 공격이 뒤늦게 나가 그 일을 끊지 않게.
+   */
+  function dropPress() {
+    attackPress.current = false;
+    gunPress.current.left = 0;
+    if (player.current.swing) player.current.swing.queued = false;
+  }
   /**
    * 8단계: 공격 버튼을 누르고 있다(소총은 누르고 있는 동안 이어 쏜다). 휴대폰에서 발사 버튼을 끌어 정한 조준 방향
    * (월드 각도)과, 손을 뗄 때 쏠 방향(한 번 쏘는 총은 손을 뗄 때 쏜다).
@@ -685,7 +696,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (playing && !bagOpen) return;
     if (!playing) { keys.current.clear(); stick.current = { x: 0, y: 0 }; stickRun.current = false; setStickRunOn(false); }
     aimOff();
-    attackPress.current = false;
+    dropPress();
     triggerHeld.current = false;
     touchAim.current = null;
     releaseAim.current = null;
@@ -1054,6 +1065,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     // 31단계: 무엇을 쓰는 중이면 F는 그만두기다.
     if (run.current.using) { stopUse(); return; }
     if (p.dead || p.swing || run.current.repair || run.current.doorWork || run.current.trans || run.current.carWork || run.current.craftWork) return;
+    dropPress();
     if (p.perch) { descend(); return; }
     const inside = !!run.current.indoors.active;
     // 침대에 손이 닿으면 잠(7단계). 침대 둘레에는 구조물을 짓지 못하므로 다른 것과 겹치지 않는다.
@@ -1253,7 +1265,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (d.state === 'closed') { d.state = 'open'; it.rebuild(); sound.play('doorOpen'); }
     r.trans = { it, entering, t: 0, swapped: false };
     triggerHeld.current = false;
-    attackPress.current = false;
+    dropPress();
     touchAim.current = null;
   }
 
@@ -1262,6 +1274,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     if (!live.current) return;
     const p = player.current;
     if (p.dead || p.swing || p.perch || p.asleep || run.current.using || run.current.repair || run.current.craftWork || run.current.doorWork || run.current.trans) return;
+    dropPress();
     const it = run.current.indoors.active;
     if (it) { const d = it.mendTarget(p.x, p.z, true)?.door ?? windowTarget(p); if (d) startMend(d); return; }
     const st = structureTarget(p);
@@ -1368,7 +1381,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     r.horde.hull = hullOf(v);
     sceneRef.current?.setDriving(v);
     setDrivingUi(true);
-    triggerHeld.current = false; attackPress.current = false; touchAim.current = null; releaseAim.current = null;
+    triggerHeld.current = false; dropPress(); touchAim.current = null; releaseAim.current = null;
     // 걷기 조이스틱은 탈 때 사라진다. 누른 채였으면 손을 뗀 것이 닿지 않으므로 여기서 놓는다(내린 뒤 혼자 걷지 않게).
     stick.current = { x: 0, y: 0 };
     driveTouch.current = { throttle: false, reverse: false, brake: false, left: false, right: false };
@@ -1475,7 +1488,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     r.draw = draw && eq.weapon ? 0 : 1;
     aimOff(true);
     triggerHeld.current = false;
-    attackPress.current = false;
+    dropPress();
     releaseAim.current = null;
     applyEquipment(player.current, eq);
     sceneRef.current?.dress(eq);
@@ -1527,7 +1540,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       cancelReload(run.current.arm);
       sound.play('equip');
     }
-    triggerHeld.current = attackPress.current = false;
+    triggerHeld.current = false;
+    dropPress();
     touchAim.current = releaseAim.current = null;
     setTossUi(item);
   }
@@ -1574,6 +1588,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   /** 아이템 쓰기를 시작한다(가방·퀵슬롯·치료 단추): 뒤지기·수리·문과 차에 하던 일·재장전은 그만둔다. 휴대폰의 달리기 켜 두기도 끈다. */
   function beginUse(u: Using) {
     const r = run.current;
+    dropPress();
     r.exp.cancel();
     r.repair = null; r.doorWork = null; r.carWork = null;
     cancelReload(r.arm);
@@ -1689,7 +1704,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       run.current.craftWork = null;
     }
     b.on = on; b.place = false; b.key = ''; b.armed = null;
-    attackPress.current = false;
+    dropPress();
     setBuilding(on);
     const scene = sceneRef.current;
     scene?.showBuildArea(on);
@@ -1865,10 +1880,9 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     let hitStop = 0, stepT = 0, searchT = 0, moanT = 3, tiredT = 0, hurtNow = false, screamT = 0;
     /**
      * 8단계: 지금 맞힌 것이 총알인가(총은 맞힐 때 세상을 멈추지 않는다. 이어 쏘면 끊겨 보인다), 근접 무기의 맞는 소리,
-     * 빈 탄창 알림 간격, 누른 것을 잠깐 받아 두는 시간(쏘는 간격이 끝나기 조금 전에 누른 것도 쏜다).
+     * 빈 탄창 알림 간격.
      */
-    let shooting = false, hitWith: WeaponId = 'fists', hitSound: { hit: DeadZoneSound; kill: DeadZoneSound } = { hit: 'hit', kill: 'kill' }, dryT = 0, shotQueue = 0;
-    let queuedAim: number | null = null;
+    let shooting = false, hitWith: WeaponId = 'fists', hitSound: { hit: DeadZoneSound; kill: DeadZoneSound } = { hit: 'hit', kill: 'kill' }, dryT = 0;
     const needEv: NeedEvent[] = [];
     const fatigueEv: FatigueEvent[] = [];
     const torchEv: TorchEvent[] = [];
@@ -2531,8 +2545,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const r = run.current, p = player.current, name = ITEMS[item].name, g = itemInfo(item).equip?.gun;
       sound.play('breakWeapon');
       haptic([20, 30, 20]);
-      // 받아 둔 다음 휘두르기는 버린다(부러진 무기로 한 번 더 맞히지 않게).
-      if (p.swing) p.swing.queued = false;
+      // 받아 둔 다음 휘두르기는 맨주먹으로 넘긴다(부러진 무기로 한 번 더 맞히지 않게).
+      if (p.swing?.queued) { p.swing.queued = false; attackPress.current = true; }
       pushFeed(`${name}${subjectParticle(name)} ${g ? '망가졌다' : '부러졌다'} · 맨주먹으로 싸운다`, 'danger');
       // 탄창에 남은 탄과 단 부착물은 돌려받는다.
       const back: Stack[] = [...(g && wear.mag ? [{ item: GUNS[g].ammo, n: wear.mag }] : []), ...partsOf(wear).map(item => ({ item, n: 1 }))];
@@ -2558,7 +2572,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       // 건물 안이면 그 건물의 무리를 쏜다(9단계).
       const inside = r.indoors.active, horde = inside ? inside.horde : r.horde, seeNav = inside ? inside.nav : nav;
       dryT = Math.max(0, dryT - dt);
-      shotQueue = Math.max(0, shotQueue - dt);
+      // 받아 둔 누름: 쏘는 간격이 끝나기 조금 전이나 꺼내는 중에 누른 것. 긴 프레임에 시간이 다 되어도 이번 프레임까지는 살아 있다.
+      const q = gunPress.current;
+      if (q.arm !== arm) { q.arm = arm; q.left = 0; }
+      const kept = q.left > 0;
+      q.left = Math.max(0, q.left - dt);
       if (arm.reload && (p.dead || p.asleep)) cancelReload(arm);
       const reserve = countItem(exp.bag, gun.ammo);
       const t = tickFirearm(arm, gun, eq.wear.mag ?? 0, reserve, dt);
@@ -2569,20 +2587,25 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       }
       // 이번 누름의 조준(휴대폰에서 끌어 정한 방향)은 이 프레임에만 쓴다. 쏘지 못하고 버린 누름의 방향이
       // 남아 나중의 다른 누름에 쓰이지 않게 바로 비운다(받아 둔 누름이면 그때의 방향을 같이 받아 둔다).
-      const pressAim = attackPress.current ? releaseAim.current : shotQueue > 0 ? queuedAim : null;
-      const fresh = attackPress.current || shotQueue > 0;
+      const pressAim = attackPress.current ? releaseAim.current : kept ? q.aim : null;
+      const fresh = attackPress.current || kept;
       attackPress.current = false;
       releaseAim.current = null;
       if (!fresh && !(triggerHeld.current && gun.auto)) { if (!triggerHeld.current) releaseTrigger(arm); return; }
-      if (p.dead || p.asleep || !ready || build.current.on) return;
+      if (p.dead || p.asleep || build.current.on) return;
+      if (!ready) {
+        // 꺼내는 중에 누른 것은 다 꺼낼 때까지 받아 둔다. 소총은 누른 뒤에 끌어 겨누므로 그 방향을 따라간다.
+        const left = (1 - r.draw) * COMBAT.drawTime;
+        if (fresh && left > 0) { q.left = left + 0.02; q.aim = touchAim.current ?? pressAim; }
+        return;
+      }
       const res = pullTrigger(arm, gun, eq.wear.mag ?? 0, fresh);
       if (res.result === 'busy') {
         // 쏘는 간격이 끝나기 조금 전에 누른 것은 받아 둔다(재장전 중이면 버린다).
-        if (fresh && !arm.reload && arm.cool > 0 && arm.cool < 0.2) { shotQueue = arm.cool + 0.02; queuedAim = pressAim; }
+        if (fresh && !arm.reload && arm.cool > 0 && arm.cool < 0.2) { q.left = arm.cool + 0.02; q.aim = pressAim; }
         return;
       }
-      shotQueue = 0;
-      queuedAim = null;
+      q.left = 0;
       if (res.result === 'empty') {
         sound.play('dryFire');
         if (reserve > 0) reloadRef.current();
@@ -2803,12 +2826,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         } else if (gun) {
           gunFrame(p, aimed(gun, optic, sighting), aim, sim, ready && !frozen);
         } else if (attackPress.current) {
-          attackPress.current = false;
           // 휘두르면 뒤지던 것은 그만둔다. 숨이 모자라면 휘두르지 않고 알리기만 한다.
           // 감시탑 위에서는 손이 닿지 않으니 휘두르지 않는다(멀리서 막으려면 총을 든다, 8단계).
-          // 부러진 무기의 휘두르기가 아직 끝나지 않았으면 다음 한 번을 받아 두지 않는다(맨주먹 모습으로 옛 무기가 맞히지 않게).
-          const stale = !!p.swing && p.swing.weapon.id !== weaponOf(eqNow).id;
-          const r = p.dead || p.perch || p.asleep || !ready || stale ? 'ignored' : pressAttack(p, weaponOf(eqNow), swingDir());
+          // 무기를 꺼내는 중이거나 부러진 무기의 휘두르기가 아직 끝나지 않았으면 누른 것을 그대로 두었다가, 지금 든 무기로
+          // 휘두를 수 있게 되는 대로 휘두른다(맨주먹 모습으로 옛 무기가 맞히지 않게 옛 휘두르기에는 이어 붙이지 않는다).
+          const stale = !!p.swing && p.swing.weapon.id !== weaponOf(eqNow).id, able = !p.dead && !p.perch && !p.asleep;
+          attackPress.current = able && (!ready || stale);
+          const r = !able || attackPress.current ? 'ignored' : pressAttack(p, weaponOf(eqNow), swingDir());
           if (r === 'swing') { exp.cancel(); run.current.repair = null; addFatigue(p, FATIGUE.swing); }
           else if (r === 'tired') onTired();
         }
@@ -3729,7 +3753,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     clock.current = { played: r.played, death: -1, game: r.clock };
     setSky(skyOf(r.seed, r.clock, r.raids, 0, r.rescue));
     saveClock.current = { since: 0, dirty: false };
-    attackPress.current = false;
+    dropPress();
     setBag([...r.exp.bag]);
     setSearched(r.exp.searched());
     setKills(r.horde.kills);

@@ -9,7 +9,7 @@ import { swingMul } from './survival';
  * 총은 guns.ts에 따로 있다(판정·탄·재장전이 달라서).
  *
  * 휘두르기는 세 토막이다: 들어 올리기(windup) → 내려치는 순간(판정은 이때 한 번) → 거두기(recover).
- * 거두는 동안 다시 누르면 하나만 미리 받아 두고(queued), 끝나자마자 이어 휘두른다. 그래서 마구
+ * 휘두르는 동안 다시 누르면 하나만 미리 받아 두고(queued), 끝나자마자 이어 휘두른다. 그래서 마구
  * 눌러도 공격이 한 번에 하나씩만 나가고, 그림(팔 동작)과 판정이 어긋나지 않는다.
  */
 export interface Weapon {
@@ -89,12 +89,9 @@ export interface Swing {
   dir: number;
   /** 내려치는 순간을 지났는가(판정은 한 번만). */
   struck: boolean;
-  /** 거두는 동안 한 번 더 눌렀다. */
+  /** 휘두르는 동안 한 번 더 눌렀다. */
   queued: boolean;
 }
-
-/** 거두기 끝 무렵 이 시간 안에 누른 것만 미리 받아 둔다(너무 일찍 누른 연타는 버린다). */
-const QUEUE_WINDOW = 0.2;
 
 export function swingLength(w: Weapon) { return w.windup + w.recover; }
 
@@ -114,9 +111,9 @@ export function canSwing(p: Player, weapon: Weapon) {
 /**
  * 공격 버튼을 눌렀을 때의 결과.
  * - swing: 휘두르기를 시작했다(스태미나를 쓴다).
- * - queued: 휘두르는 중이라 다음 한 번을 받아 두었다(거두기 끝 무렵에 누른 것만).
+ * - queued: 휘두르는 중이라 다음 한 번을 받아 두었다(언제 눌러도, 몇 번을 눌러도 한 번).
  * - tired: 스태미나가 모자라 휘두르지 못한다(받아 두지도 않는다).
- * - ignored: 쓰러졌거나, 휘두르는 중에 너무 일찍 눌렀다.
+ * - ignored: 쓰러졌다.
  */
 export type AttackResult = 'swing' | 'queued' | 'tired' | 'ignored';
 
@@ -127,7 +124,6 @@ export type AttackResult = 'swing' | 'queued' | 'tired' | 'ignored';
 export function pressAttack(p: Player, weapon: Weapon, dir: number): AttackResult {
   if (p.dead) return 'ignored';
   if (p.swing) {
-    if (swingLength(p.swing.weapon) - p.swing.t > QUEUE_WINDOW) return 'ignored';
     // 휘두르는 동안 스태미나는 차지 않으므로, 다음 한 번을 할 숨이 있는지는 지금 보면 된다.
     if (!canSwing(p, p.swing.weapon)) { p.swing.queued = false; return 'tired'; }
     p.swing.queued = true;

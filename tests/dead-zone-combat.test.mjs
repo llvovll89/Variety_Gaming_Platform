@@ -171,14 +171,18 @@ test('mashing the attack button swings one at a time, and the hit lands at the s
   assert.equal(G.pressAttack(q, w, 1), 'swing');
   assert.equal(q.facing, 1, 'turns to the swing direction');
   G.updateSwing(q, w.windup * 0.5, () => 0);
-  assert.equal(G.pressAttack(q, w, 0), 'ignored');
-  assert.equal(q.swing.queued, false, 'an early press is dropped');
+  assert.equal(G.pressAttack(q, w, 0), 'queued');
+  assert.equal(q.swing.queued, true, 'an early press is kept too');
   assert.equal(G.updateSwing(q, w.windup * 0.5 + 0.001, () => 0), 'strike', 'the strike comes at the end of the wind-up');
   G.updateSwing(q, w.recover - 0.15, () => 0);
   assert.equal(G.pressAttack(q, w, 2), 'queued');
-  assert.equal(q.swing.queued, true, 'a press near the end is kept');
+  assert.equal(q.swing.queued, true, 'more presses still mean one swing');
   assert.equal(G.updateSwing(q, 0.2, () => 2), 'next', 'and swings right after');
   assert.equal(q.swing.dir, 2);
+  assert.equal(q.swing.queued, false, 'only one press is kept');
+  assert.equal(G.updateSwing(q, G.swingLength(w), () => 0), 'strike');
+  G.updateSwing(q, 0.001, () => 0);
+  assert.equal(q.swing, null, 'and it stops there');
 });
 
 test('a walker takes three crowbar hits, a runner two; hits stagger, the last one kills', () => {
@@ -514,10 +518,14 @@ test('a press during a swing is kept only if there is stamina for the next one',
   assert.equal(G.updateSwing(b, 0.2, () => 1), null);
   assert.equal(b.swing, null, 'no second swing');
   assert.equal(b.stamina, 2);
-  // 너무 일찍 누른 것은 숨과 상관없이 버린다.
-  const c = G.newPlayer(world);
-  G.pressAttack(c, w, 0);
-  assert.equal(G.pressAttack(c, w, 0), 'ignored');
+  // 일찍 눌러도 똑같다: 숨이 있으면 받아 두고, 없으면 그 자리에서 알린다.
+  for (const [stamina, want] of [[12, 'queued'], [8, 'tired']]) {
+    const c = G.newPlayer(world);
+    c.stamina = stamina;
+    G.pressAttack(c, w, 0);
+    assert.equal(G.pressAttack(c, w, 0), want);
+    assert.equal(c.swing.queued, want === 'queued');
+  }
 });
 
 test('stamina comes back only when not attacking: fastest standing still, slower walking, none mid-swing', () => {
