@@ -71,3 +71,5 @@
 .kf-ladder button:disabled{opacity:.45;background:#f1eee8;cursor:not-allowed}
 @media (max-width:600px){.kf-ladder ol{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .kf-mode-note{width:100%;margin:0;font-size:11px;line-height:1.6;color:var(--muted)}
+/* The kit help and pause dialogs take the kitchen colours. */
+.kf-app{--kit-surface:var(--surface);--kit-ink:var(--ink);--kit-muted:var(--muted);--kit-line:var(--edge);--kit-accent:var(--accent);--kit-radius:8px}
