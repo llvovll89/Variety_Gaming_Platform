@@ -4,6 +4,7 @@ import { getSegmentsFromNeck } from './snake';
 import type { World } from './world';
 import { drawCrystal, drawWorm } from './models';
 import { statsFor } from './progression';
+import { prefersReducedMotion } from '../../../shared/kit/settings';
 
 type Rect = { minX: number; minY: number; maxX: number; maxY: number };
 function inRect(x: number, y: number, r: number, rect: Rect): boolean {
@@ -45,7 +46,7 @@ export function renderWorld(c: CanvasRenderingContext2D, world: World, camera: C
   floor(c, camera, rect);
   const border = camera.worldToScreen({ x: -WORLD_HALF, y: -WORLD_HALF });
   c.strokeStyle = '#ef9577'; c.lineWidth = 5; c.strokeRect(border.x, border.y, WORLD_HALF * 2 * camera.zoom, WORLD_HALF * 2 * camera.zoom);
-  const motion = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = !prefersReducedMotion();
   for (const star of world.getStarsInRect(rect.minX, rect.minY, rect.maxX, rect.maxY)) {
     const p = camera.worldToScreen(star.pos);
     drawCrystal(c, p.x, p.y, star.radius * camera.zoom * .75, star.hue, motion ? world.time : 0);

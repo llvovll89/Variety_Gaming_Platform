@@ -5,6 +5,7 @@ import { box, disposeObject, mesh, officerModel } from '../game/models';
 import { TACTICS, UNIT_TYPES } from '../game/constants';
 import type { GameEngine } from '../game/engine';
 import { OfficerPortrait } from './OfficerPortrait';
+import { prefersReducedMotion } from '../../../shared/kit/settings';
 
 const DURATION = 5600;
 export const battleProgress = (elapsed: number) => Math.max(0, Math.min(1, elapsed / DURATION));
@@ -52,7 +53,7 @@ function Battlefield({ report, instant, onProgress }: { report: BattleReplay; in
     };
     const observer = new ResizeObserver(resize); observer.observe(target); resize();
     const start = performance.now(); let raf = 0, lastUpdate = -100;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     const frame = (now: number) => {
       const p = skip.current || reduced ? 1 : battleProgress(now - start);
       const approach = Math.min(1, p / .33), strike = Math.max(0, Math.min(1, (p - .33) / .28));

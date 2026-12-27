@@ -1,5 +1,6 @@
 ﻿import * as THREE from 'three';
 import type { GameState } from './types';
+import { prefersReducedMotion } from '../../../shared/kit/settings';
 
 const material = (color: string, roughness = .55) => new THREE.MeshStandardMaterial({color, roughness});
 const sphereGeometry = new THREE.SphereGeometry(1, 24, 16);
@@ -43,7 +44,7 @@ export class MoleScene {
   private bursts: THREE.Group[] = [];
   private positions: THREE.Vector3[] = [];
   private width = 1; private height = 1;
-  private reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private reduced = prefersReducedMotion();
   constructor(canvas: HTMLCanvasElement, private preview = false) {
     this.renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -102,6 +103,8 @@ export class MoleScene {
     });
   }
   render(state: GameState | null, hit: (id:number)=>number, time: number) {
+    // The pause dialog can change the motion setting mid-game.
+    this.reduced = prefersReducedMotion();
     for (let i=0;i<9;i++) {
       const mole=state?.moles[i], flash=hit(i);
       const demo=this.preview && [1,3,8].includes(i);

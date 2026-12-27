@@ -13,7 +13,7 @@ import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { createSnapshotStore } from '../../shared/kit/snapshotStore';
 import { keyOf } from '../../shared/kit/keys';
-import { settingsStore } from '../../shared/kit/settings';
+import { prefersReducedMotion, settingsStore } from '../../shared/kit/settings';
 import { haptic } from '../../shared/kit/haptics';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
@@ -151,7 +151,7 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
     const ctx = el.getContext('2d');
     if (!ctx) return;
     let frame = 0;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const calm = prefersReducedMotion();
     const render = () => {
       frame = requestAnimationFrame(render);
       const current = state.current;

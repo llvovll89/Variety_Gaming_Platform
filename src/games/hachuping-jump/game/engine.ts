@@ -23,6 +23,7 @@ import { FlightPractice } from './practice';
 import { GROUND_Y, PLAYER_RADIUS } from './constants';
 import type { Obstacle, PlayerState, UISnapshot } from "./types";
 import { clamp, lerp } from "../../../utils/math";
+import { prefersReducedMotion } from "../../../shared/kit/settings";
 
 const FLAP_FX_DECAY_PER_SEC = 2.5;
 /** Seconds the flight stays frozen after "계속하기", so the player is ready before gravity returns. */
@@ -87,7 +88,7 @@ export class JumpEngine {
     this.playerImage.src = characterImageUrl;
     this.worldImage = new Image();
     this.worldImage.src = '/art/jump/floating-islands.jpg';
-    this.reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reducedMotion = prefersReducedMotion();
 
     if (import.meta.env.DEV) {
       (window as unknown as { __jumpEngine: JumpEngine }).__jumpEngine = this;

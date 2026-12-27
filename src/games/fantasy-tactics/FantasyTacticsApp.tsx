@@ -16,6 +16,7 @@ import { useRecords } from '../../platform/meta/api';
 import { RewardStrip } from '../../platform/meta/RewardStrip';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
+import { prefersReducedMotion } from '../../shared/kit/settings';
 import type { RunRewards } from '../../platform/meta/types';
 import { hearBattle, unlockTacticsSound } from './sound';
 import './tactics.css';
@@ -129,7 +130,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   };
   const lockBriefly = () => {
     setBusy(true); if (busyTimer.current) clearTimeout(busyTimer.current);
-    busyTimer.current = setTimeout(() => { setBusy(false); }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 80 : Math.max(120, eventDuration(battle.lastEvent)));
+    busyTimer.current = setTimeout(() => { setBusy(false); }, prefersReducedMotion() ? 80 : Math.max(120, eventDuration(battle.lastEvent)));
   };
   const actAt = (p: Point, confirmed = false) => {
     if (overlay || busy || screen !== 'battle' || battle.phase !== 'player') return;
@@ -246,7 +247,7 @@ function BattleCanvas({ battle, mode, hover, grid, revision, canvasRef, interact
     const canvas = canvasRef.current, c = canvas?.getContext('2d'); if (!canvas || !c) return;
     if (lastEvent.current !== battle.lastEvent) { lastEvent.current = battle.lastEvent; eventTime.current = performance.now(); }
     let frame = 0;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = prefersReducedMotion();
     const draw = (now: number) => {
       const elapsed = reduce ? Infinity : now - eventTime.current;
       drawBattle(c, battle, mode, hover, grid, elapsed);
