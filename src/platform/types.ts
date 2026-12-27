@@ -49,6 +49,8 @@ export interface GameDefinition {
    */
   resume?: { key: string; label: () => Promise<string | null> };
   disabled?: boolean;
+  /** The game itself can be played in English (src/shared/lang.ts). Others are Korean inside; the English hub says so on the card. */
+  english?: boolean;
   Component: ComponentType<GameProps>;
 }
 

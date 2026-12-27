@@ -464,6 +464,9 @@ export function labelTexture(text: string, bg: string, fg: string, stripes = fal
   g.fillStyle = fg;
   const size = Math.min(78, 900 / Math.max(2, text.length));
   g.font = `800 ${size}px Pretendard, "Noto Sans KR", sans-serif`;
+  // 글자 수로 잡은 크기는 어림이다(영어는 글자가 많고 좁다). 실제 폭이 판을 넘으면 그만큼 줄인다.
+  const wide = g.measureText(text).width;
+  if (wide > 472) g.font = `800 ${size * 472 / wide}px Pretendard, "Noto Sans KR", sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, 256, 68);
   for (let i = 0; i < 240; i++) { g.globalAlpha = 0.15 + rand() * 0.35; g.fillStyle = bg; g.fillRect(rand() * 512, rand() * 128, 2 + rand() * 12, 2 + rand() * 4); }
