@@ -42,3 +42,27 @@
 .ts-daily{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin-top:16px;padding:12px 16px;background:#ffffff0a;border:1px solid #ede4c640;border-radius:8px;color:#ede4c6;text-align:left}.ts-daily:hover{border-color:#73ddd1}.ts-daily>svg:first-child{color:#ffbf78;flex-shrink:0}.ts-daily span{flex:1;min-width:0}.ts-daily b{display:block;font-size:13px}.ts-daily small{display:block;font-size:11px;opacity:.75;margin-top:3px}
 /* Kit pieces (reward badges) read these: light text on the dark dialogs. */
 .ts-app{--kit-surface:#1c2f37;--kit-ink:#ede4c6;--kit-muted:#b9c2b8;--kit-accent:#73ddd1;--kit-on-accent:#10232a}
+/* Touch targets: header buttons, floor labels and the small text buttons reach 44px. Where the layout is
+   tight the visible size stays and an invisible hit area (::after) makes up the difference. */
+@media(max-width:760px){
+  .ts-header-tools{gap:4px}
+  .ts-back{justify-content:center;min-width:44px;min-height:44px}
+  .ts-help-button{min-width:40px;min-height:44px}
+  .ts-header-tools .ts-icon,.ts-map-button{width:40px;height:44px}
+  .ts-header-tools>button{position:relative}
+  .ts-header-tools>button::after{content:'';position:absolute;inset:0 -3px}
+}
+@media(max-width:350px){.ts-header-tools{gap:5px}.ts-help-button{min-width:34px}.ts-header-tools .ts-icon,.ts-map-button{width:34px}.ts-header-tools>button::after{content:none}}
+@media(pointer:coarse) and (min-width:761px){.ts-back,.ts-help-button,.ts-map-button{min-height:44px}.ts-header-tools .ts-icon{width:44px;height:44px}}
+@media(max-width:760px),(pointer:coarse){
+  .ts-world-label::after{content:'';position:absolute;inset:-5px}
+  .ts-erase,.ts-bottom summary{position:relative}
+  .ts-erase::after{content:'';position:absolute;inset:-11px -4px}
+  .ts-bottom summary::after{content:'';position:absolute;inset:-13px 0}
+}
+/* Readable floor on phones: text to read is 12px; labels beside a larger value and decorative captions are 11px. */
+@media(max-width:760px),(pointer:coarse){
+  .ts-clock-panel p,.ts-clock-panel>span,.ts-tutorial-guide>p,.ts-device-briefing,.ts-objective h2,.ts-timeline-heading p,.ts-touch-summary,.ts-lobby-meta,.ts-scene-caption small,.ts-footer,.ts-guide-example small,.ts-guide-notes p,.ts-daily small{font-size:12px}
+  .ts-world-label,.ts-erase{font-size:12px!important}
+  .ts-brand small,.ts-eyebrow,.ts-modal-heading .ts-eyebrow,.ts-scene-caption>span,.ts-stage-top,.ts-board-legend,.ts-countdown small,.ts-panel-label,.ts-plate-list>div,.ts-plate-list span,.ts-mission-badges>span:first-child,.ts-tutorial-guide>span,.ts-echoes>div,.ts-crystal-count,.ts-result-stats span,.ts-room-grid small,.ts-gate-times p,.ts-floating-tag,.ts-timeline-lanes>div>b,.ts-timeline-ruler{font-size:11px}
+}

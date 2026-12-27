@@ -361,8 +361,17 @@
 .nt-block { position: absolute; left: -12px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 30px; height: 30px; color: var(--ink-950); }
 .nt-block .nt-glyph { position: absolute; inset: 0; width: 30px; height: 30px; color: #2c4f74; fill: var(--frost); }
 .nt-block b { position: relative; font: 800 12px var(--display); }
-.nt-statuses { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 0; margin: 0; min-height: 22px; }
-.nt-statuses li { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px 0 4px; border-radius: 3px; font: 700 12px var(--sans); background: #0e1120b3; border: 1px solid #ffffff1f; cursor: help; }
+.nt-statuses { position: relative; isolation: isolate; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 0; margin: 0; min-height: 22px; }
+.nt-statuses li { display: inline-flex; height: 22px; border-radius: 3px; font: 700 12px var(--sans); background: #0e1120b3; border: 1px solid #ffffff1f; }
+/* The chip is a button: a tap or focus opens its note. The hit area reaches past the 22px chip, mostly upward over the health bar. */
+.nt-statuses button { position: relative; display: inline-flex; align-items: center; gap: 3px; height: 100%; padding: 0 6px 0 4px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; cursor: help; }
+/* The hit area sits behind the chips (z-index -1 inside the list), so on a wrapped row a tap on a chip never lands on its neighbour's area. */
+.nt-statuses button::after { content: ''; position: absolute; z-index: -1; inset: -16px -2px -6px; }
+/* Note for a status chip or an intent tag: what the hover title says, on paper. */
+.nt-note { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; width: fit-content; max-width: 100%; margin: 0 auto 0 0; padding: 7px 10px; border-radius: 3px; background: var(--paper); color: var(--sepia); box-shadow: var(--print); font: 600 12px/1.45 var(--sans); text-align: left; white-space: normal; word-break: keep-all; pointer-events: none; }
+.nt-tag-touch { display: contents; }
+.nt-tag-touch button { position: absolute; top: -6px; left: 0; right: 0; z-index: 4; width: min(100%, 120px); height: 44px; margin: 0 auto; padding: 0; border: 0; border-radius: 4px; background: none; cursor: help; }
+.nt-tag-touch .nt-note { top: 40px; bottom: auto; margin: 0 auto; }
 .nt-statuses li.is-buff { color: var(--rail-2); }
 .nt-statuses li.is-debuff { color: var(--signal-2); }
 
@@ -655,14 +664,14 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
   .nt-header { margin: 0 -12px; padding: max(8px, env(safe-area-inset-top)) 12px 6px; gap: 6px; }
   .nt-brand-text { display: none; }
   .nt-brand-mark { width: 32px; height: 32px; }
-  .nt-hud { gap: 2px; }
+  .nt-hud { gap: 6px; }
   .nt-stat { height: 32px; padding: 0 6px; gap: 4px; }
   .nt-stat b { font-size: 15px; }
   .nt-stat small, .nt-hp-mini { display: none; }
   .nt-relic-strip { display: none; }
   .nt-tool-sound { display: none; }
   .nt-tool, .nt-snack { width: 30px; height: 30px; }
-  .nt-snacks { gap: 2px; }
+  .nt-snacks { gap: 6px; }
   .nt-stat-floor { display: none; }
   .nt-card-band { padding-left: 36px; letter-spacing: .02em; font-size: 9.5px; }
   .nt-snack-pop { right: -60px; }
@@ -710,7 +719,7 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
   .nt-fx-damage.is-big { font-size: 34px; }
   .nt-table { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "left hint right" "hand hand hand"; column-gap: 8px; margin-top: -64px; padding: 0 12px calc(8px + env(safe-area-inset-bottom)); }
   .nt-table::before { inset: 0; }
-  .nt-hint { align-self: center; justify-self: stretch; margin: 0; padding: 2px 4px; background: none; font-size: 11.5px; line-height: 1.35; }
+  .nt-hint { align-self: center; justify-self: stretch; margin: 0; padding: 2px 4px; background: none; font-size: 12px; line-height: 1.35; }
   .nt-table-left, .nt-table-right { flex-direction: row; align-items: center; gap: 6px; padding: 0; }
   .nt-gauge { width: 54px; height: 54px; }
   .nt-gauge b { font-size: 22px; }
@@ -799,7 +808,7 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
   .nt-gauge b { font-size: 19px; }
   .nt-end { width: 72px; height: 44px; }
   .nt-end b { font-size: 14px; gap: 4px; }
-  .nt-hint { font-size: 11px; }
+  .nt-hint { font-size: 12px; }
   .nt-enemies.count-2 .nt-plate-name small, .nt-enemies.count-3 .nt-plate-name small { display: none; }
 }
 
@@ -835,9 +844,12 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
   .nt-tag-name { display: none; }
   .nt-tag-string { top: 26px; height: 10px; }
   .nt-statuses { min-height: 0; }
-  .nt-statuses li { height: 18px; font-size: 11px; }
+  .nt-statuses li { height: 18px; }
+  .nt-statuses button::after { inset: -20px -2px -6px; }
+  .nt-tag-touch button { top: -12px; }
+  .nt-tag-touch .nt-note { top: 30px; }
   .nt-table { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "left hand right"; column-gap: 8px; margin-top: -30px; padding: 0 16px 6px; }
-  .nt-hint { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); max-width: 70%; padding: 1px 10px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nt-hint { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); max-width: 70%; padding: 1px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nt-table-left, .nt-table-right { gap: 6px; padding-bottom: 4px; }
   .nt-gauge { width: 50px; height: 50px; }
   .nt-gauge b { font-size: 20px; }
@@ -888,3 +900,28 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
 .nt-tiers button:disabled{opacity:.6;cursor:not-allowed}
 .nt-daily{display:inline-flex;align-items:center;gap:8px}.nt-daily small{font-size:11px;opacity:.75;margin-left:4px}
 .nt-modal{line-height:inherit}
+
+/* ── Touch targets ──
+   The phone HUD is too full for 44px buttons, so they keep their 30px look and get an invisible hit area
+   (36×44; side by side they cannot be wider; insets count from inside the 1px border). Where the header has no run stats (title), the buttons are a full 44px. */
+@media (max-width: 640px), (orientation: landscape) and (max-height: 520px) {
+  .nt-brand, .nt-pile { position: relative; }
+  .nt-text-btn { min-height: 44px; }
+  .nt-brand::after { content: ''; position: absolute; inset: -5px; }
+  .nt-tool::after, .nt-snack:not(:disabled)::after { content: ''; position: absolute; inset: -8px -4px; }
+  .nt-pile::after { content: ''; position: absolute; inset: -9px 0; }
+  .nt-stop:not(:disabled)::before { content: ''; position: absolute; inset: -6px; }
+  .nt-hud:not(:has(.nt-stat)) { gap: 4px; }
+  .nt-hud:not(:has(.nt-stat)) .nt-tool { width: 44px; height: 44px; }
+  .nt-hud:not(:has(.nt-stat)) .nt-tool::after { content: none; }
+}
+/* Up to 400px wide the run header only fits with 3px gaps, so the hit areas are narrower there (34×44). */
+@media (max-width: 400px) {
+  .nt-hud:has(.nt-stat), .nt-hud:has(.nt-stat) .nt-snacks { gap: 3px; }
+  .nt-tool::after, .nt-snack:not(:disabled)::after { inset: -8px -3px; }
+}
+/* Sideways there is room beside the buttons but not above them: wider gaps, and the hit area hangs below. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .nt-hud:has(.nt-stat), .nt-hud:has(.nt-stat) .nt-snacks { gap: 14px; }
+  .nt-tool::after, .nt-snack:not(:disabled)::after { inset: -5px -8px -13px; }
+}
