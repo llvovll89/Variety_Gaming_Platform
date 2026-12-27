@@ -9,10 +9,28 @@ const VERSION = 'v1';
 const SHELL = 'gh-shell-v2';
 const BUILD = `gh-build-${VERSION}`;
 const MEDIA = `gh-media-${VERSION}`;
-const LIMITS = { [BUILD]: 160, [MEDIA]: 220 };
+// One game alone ships more than 220 pictures (three-kingdoms-defense: 232), so the media limit sits well above a few games' worth.
+const LIMITS = { [BUILD]: 160, [MEDIA]: 600 };
+// The hub's own covers, icons and fonts are few and every visit needs them: a game's art never pushes them out.
+const KEPT = /^\/(art\/hub|icons|fonts)\//;
+
+/**
+ * The first visit loads the page's build files before this worker controls it, so they would be missing offline.
+ * Read them (entry script, styles, preloaded chunks) from the HTML and save them next to the shell.
+ */
+async function precache() {
+  const response = await fetch('/', { cache: 'no-cache' });
+  if (!response.ok) throw new Error('shell');
+  const html = await response.clone().text();
+  await (await caches.open(SHELL)).put('/', response);
+  try {
+    const files = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(match => match[1]))];
+    await (await caches.open(BUILD)).addAll(files);
+  } catch { /* the shell alone still installs; build files are saved as they are used */ }
+}
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(SHELL).then(cache => cache.add('/')).then(() => self.skipWaiting()));
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -25,7 +43,7 @@ self.addEventListener('activate', event => {
 
 async function trim(name) {
   const cache = await caches.open(name);
-  const keys = await cache.keys();
+  const keys = (await cache.keys()).filter(request => !KEPT.test(new URL(request.url).pathname));
   for (const request of keys.slice(0, Math.max(0, keys.length - LIMITS[name]))) await cache.delete(request);
 }
 

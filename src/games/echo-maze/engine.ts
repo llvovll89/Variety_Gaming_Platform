@@ -1,5 +1,7 @@
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const TRAP_PHASE_SECONDS = 3;
+/** Longest step one frame may take off the clock, so a frame hitch cannot eat seconds at once. */
+export const MAX_DT = 0.1;
 export const LEVELS = {
   easy: { label: '쉬움', size: 17, seconds: 95, vision: 5, description: '봉인 2개 · 안개 속 첫 탐험' },
   normal: { label: '보통', size: 23, seconds: 120, vision: 4, description: '봉인 3개 · 깨어나는 시간 함정' },

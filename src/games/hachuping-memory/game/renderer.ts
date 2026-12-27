@@ -1,99 +1,124 @@
 import type { GameState, MemoryCard } from "./types";
 import { ANIMAL_EMOJIS } from "./constants";
+import { cardAt, cardPosition, layoutBoard, type BoardLayout } from "./layout";
+
+/** 오른쪽 위 일시정지 단추가 판을 덮는 폭. 글자가 그 밑으로 들어가지 않게 비워 둔다. */
+const PAUSE_BUTTON_RESERVE = 68;
 
 export class MemoryGameRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  // 아래 값은 모두 CSS 픽셀이다. 캔버스 실제 크기는 여기에 dpr을 곱한 값이다.
+  private width: number;
+  private height: number;
+  private dpr: number = 1;
   private cardSize: number = 80;
-  private cardSpacing: number = 12;
-  private gridCols: number = 3;
+  private layout: BoardLayout | null = null;
+  private layoutCount: number = -1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
-    this.calculateLayout();
+    this.width = canvas.width;
+    this.height = canvas.height;
   }
 
-  private calculateLayout(): void {
-    const canvasWidth = this.canvas.width;
-    
-    const padding = 20;
-    const availableWidth = canvasWidth - padding * 2;
-    
-    // 화면 크기에 따라 그리드 칼럼 수 결정
-    if (availableWidth > 400) {
-      this.gridCols = 3;
-    } else {
-      this.gridCols = 2;
+  /** 보이는 크기(CSS 픽셀)와 기기 픽셀 비율에 맞춰 캔버스를 다시 잡는다. */
+  resize(cssWidth: number, cssHeight: number, devicePixelRatio: number): void {
+    const dpr = Math.min(Math.max(devicePixelRatio || 1, 1), 2);
+    const width = Math.max(1, Math.floor(cssWidth));
+    const height = Math.max(1, Math.floor(cssHeight));
+    if (width === this.width && height === this.height && dpr === this.dpr && this.canvas.width === Math.round(width * dpr)) return;
+    this.width = width;
+    this.height = height;
+    this.dpr = dpr;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.layout = null;
+  }
+
+  private layoutFor(count: number): BoardLayout {
+    if (!this.layout || this.layoutCount !== count) {
+      this.layout = layoutBoard(this.width, this.height, count);
+      this.layoutCount = count;
+      this.cardSize = this.layout.cardSize;
     }
-    
-    // 카드 크기 자동 계산
-    this.cardSize = (availableWidth - this.cardSpacing * (this.gridCols - 1)) / this.gridCols;
+    return this.layout;
   }
 
-  render(state: GameState): void {
+  /** focusIndex: 키보드로 고른 카드(없으면 null). 그 카드에 굵은 테를 두른다. */
+  render(state: GameState, focusIndex: number | null = null): void {
+    const layout = this.layoutFor(state.cards.length);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
     // 배경
     this.ctx.fillStyle = "#fff9f0";
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.fillRect(0, 0, this.width, this.height);
 
     // 제목
-    this.drawTitle(state);
+    this.drawTitle(state, layout);
 
     // 카드들 그리기
-    this.drawCards(state);
+    this.drawCards(state, layout);
+    if (focusIndex !== null && focusIndex >= 0 && focusIndex < state.cards.length) this.drawFocus(layout, focusIndex);
 
     // 메시지
-    this.drawMessage(state);
+    this.drawMessage(state, layout);
   }
 
-  private drawTitle(state: GameState): void {
-    const padding = 16;
-    const headerHeight = 120;
+  /** 일시정지 단추에 가리지 않게, 가운데에 두면 단추 밑으로 들어가는 글만 왼쪽으로 당겨 그린다. */
+  private fillHeaderText(text: string, y: number): void {
+    const free = this.width - PAUSE_BUTTON_RESERVE;
+    const half = this.ctx.measureText(text).width / 2;
+    const centerX = this.width / 2 + half > free ? free / 2 : this.width / 2;
+    this.ctx.fillText(text, centerX, y, Math.max(1, free - 8));
+  }
+
+  private drawTitle(state: GameState, layout: BoardLayout): void {
+    const headerHeight = layout.headerHeight;
     
     // 밝은 배경 (그라디언트 제거 - 심플하게)
     this.ctx.fillStyle = "#fff5eb";
-    this.ctx.fillRect(0, 0, this.canvas.width, headerHeight);
+    this.ctx.fillRect(0, 0, this.width, headerHeight);
     
     // 하단 라인 (경계 표시)
     this.ctx.strokeStyle = "rgba(255, 111, 165, 0.2)";
     this.ctx.lineWidth = 2;
     this.ctx.beginPath();
     this.ctx.moveTo(0, headerHeight);
-    this.ctx.lineTo(this.canvas.width, headerHeight);
+    this.ctx.lineTo(this.width, headerHeight);
     this.ctx.stroke();
 
-    // 레벨 (상단)
+    // 단계 (상단)
     this.ctx.fillStyle = "#ff6fa5";
-    this.ctx.font = "bold 52px sans-serif";
+    this.ctx.font = `bold ${layout.stageFont}px sans-serif`;
     this.ctx.textAlign = "center";
     this.ctx.textBaseline = "top";
-    this.ctx.fillText(`레벨 ${state.stage}`, this.canvas.width / 2, padding + 8);
+    this.fillHeaderText(`${state.stage}단계`, layout.headerPad);
 
     // 점수 (하단)
-    this.ctx.font = "bold 16px sans-serif";
-    this.ctx.fillStyle = "#888";
-    this.ctx.textBaseline = "top";
-    this.ctx.fillText(
+    this.ctx.font = `bold ${layout.scoreFont}px sans-serif`;
+    this.ctx.fillStyle = "#777";
+    this.ctx.textBaseline = "bottom";
+    this.fillHeaderText(
       `점수: ${state.score} ⭐  |  최고: ${state.highScore} 🏆`,
-      this.canvas.width / 2,
-      padding + 68
+      headerHeight - layout.headerPad
     );
   }
 
-  private drawCards(state: GameState): void {
-    const startY = 120;
-    
-    
-    const startX = (this.canvas.width - (this.gridCols * (this.cardSize + this.cardSpacing) - this.cardSpacing)) / 2;
-
+  private drawCards(state: GameState, layout: BoardLayout): void {
     state.cards.forEach((card, index) => {
-      const col = index % this.gridCols;
-      const row = Math.floor(index / this.gridCols);
-      const x = startX + col * (this.cardSize + this.cardSpacing);
-      const y = startY + row * (this.cardSize + this.cardSpacing);
-
+      const { x, y } = cardPosition(layout, index);
       this.drawCard(x, y, card);
     });
+  }
+
+  private drawFocus(layout: BoardLayout, index: number): void {
+    const { x, y } = cardPosition(layout, index);
+    this.ctx.strokeStyle = "#cc2f70";
+    this.ctx.lineWidth = 4;
+    this.drawRoundRect(x - 3, y - 3, this.cardSize + 6, this.cardSize + 6, 14);
+    this.ctx.stroke();
   }
 
   private drawCard(x: number, y: number, card: MemoryCard): void {
@@ -109,7 +134,7 @@ export class MemoryGameRenderer {
 
     // 카드 배경 (라운드 사각형). 켜진 카드는 분홍빛으로 빛나 패턴을 따라가기 쉽게
     this.ctx.save();
-    if (card.isRevealed) { this.ctx.shadowColor = "rgba(255, 111, 165, 0.75)"; this.ctx.shadowBlur = 26; }
+    if (card.isRevealed) { this.ctx.shadowColor = "rgba(255, 111, 165, 0.75)"; this.ctx.shadowBlur = 26 * this.dpr; }
     this.drawRoundRect(x, y, this.cardSize, this.cardSize, radius);
     this.ctx.fill();
     this.ctx.restore();
@@ -161,38 +186,23 @@ export class MemoryGameRenderer {
     this.ctx.closePath();
   }
 
-  private drawMessage(state: GameState): void {
-    const y = this.canvas.height - 45;
+  private drawMessage(state: GameState, layout: BoardLayout): void {
+    const y = this.height - layout.footerHeight / 2 - 2;
     
     // 메시지 텍스트만 (배경 제거)
-    this.ctx.fillStyle = "#ff6fa5";
-    this.ctx.font = "bold 18px sans-serif";
+    this.ctx.fillStyle = "#e0447f";
+    this.ctx.font = `bold ${layout.messageFont}px sans-serif`;
     this.ctx.textAlign = "center";
     this.ctx.textBaseline = "middle";
-    this.ctx.fillText(state.message, this.canvas.width / 2, y);
+    this.ctx.fillText(state.message, this.width / 2, y, Math.max(1, this.width - 16));
   }
 
-  getCardAt(x: number, y: number): number | null {
-    const startY = 120;
-    const gridRows = 4; // 최대 12개 카드 = 4행
-    const startX = (this.canvas.width - (this.gridCols * (this.cardSize + this.cardSpacing) - this.cardSpacing)) / 2;
+  /** x, y는 캔버스 왼쪽 위에서 잰 CSS 픽셀. */
+  getCardAt(x: number, y: number, count: number): number | null {
+    return cardAt(this.layoutFor(count), count, x, y);
+  }
 
-    for (let i = 0; i < this.gridCols * gridRows; i++) {
-      const col = i % this.gridCols;
-      const row = Math.floor(i / this.gridCols);
-      const cardX = startX + col * (this.cardSize + this.cardSpacing);
-      const cardY = startY + row * (this.cardSize + this.cardSpacing);
-
-      if (
-        x >= cardX &&
-        x <= cardX + this.cardSize &&
-        y >= cardY &&
-        y <= cardY + this.cardSize
-      ) {
-        return i;
-      }
-    }
-
-    return null;
+  getLayout(count: number): BoardLayout {
+    return this.layoutFor(count);
   }
 }

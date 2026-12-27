@@ -126,7 +126,7 @@ export class MemoryGameEngine {
     this.state.playerSequence = [];
     const turnMessages = [
       "👉 너의 차례! 따라해봐 🎵",
-      "✋ 클릭해봐! 🎮",
+      "✋ 눌러 봐! 🎮",
       "🎯 정확하게 따라해!",
       "⚡ 빠르게 따라해!",
     ];
@@ -195,7 +195,7 @@ export class MemoryGameEngine {
       this.state.stage++;
       this.state.cards = this.generateCards(GAME_CONFIG.cardCounts[this.state.stage - 1]);
       this.state.sequence = [];
-      this.state.message = `🎉 레벨 ${this.state.stage} 시작!`;
+      this.state.message = `🎉 ${this.state.stage}단계 시작!`;
       playStage();
     } else {
       this.state.message = "다음 패턴...";

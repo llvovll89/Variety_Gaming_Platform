@@ -12,7 +12,8 @@ import { safeGetItem } from '../../shared/storage';
 import { photoKey, readCharacters, saveCharacterSettings, savePhoto, type Character } from './characters';
 import { KitchenScene, type Portrait } from './scene';
 import { FightAudio } from './audio';
-import { movementInput } from './controls';
+import { canPlayLocal, isHardwareKey, movementInput } from './controls';
+import { effectiveAudio, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import './fighter-ui.css';
 
 // Two photographed chefs on a transparent sheet (see public/art/kitchen-fighter/ASSETS.md).
@@ -26,7 +27,18 @@ const moveLabels: [Move, string, string][] = [['jab', '찰싹', 'J'], ['heavy', 
 
 export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const [characters, setCharacters] = useState<[Character, Character]>(() => readCharacters(profile.name));
-  const [mode, setMode] = useState<'cpu' | 'local'>('cpu');
+  const [chosenMode, setMode] = useState<'cpu' | 'local'>('cpu');
+  // Touch only (the same test the stylesheet uses to hide the key hints) until a real key is pressed, e.g. a tablet with a keyboard.
+  const [touchOnly] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  const [keyPressed, setKeyPressed] = useState(false);
+  useEffect(() => {
+    if (!touchOnly || keyPressed) return;
+    const seen = (event: KeyboardEvent) => { if (isHardwareKey(event)) setKeyPressed(true); };
+    window.addEventListener('keydown', seen); return () => window.removeEventListener('keydown', seen);
+  }, [touchOnly, keyPressed]);
+  const localReady = canPlayLocal(touchOnly, keyPressed);
+  // A local choice that cannot be played here falls back to the CPU instead of starting a match where 2P cannot move.
+  const mode = chosenMode === 'local' && !localReady ? 'cpu' : chosenMode;
   const [difficulty, setDifficulty] = useState<'easy' | 'normal'>('normal');
   // The CPU ladder: beat each step to unlock the next (five opponents). null = a regular match.
   const records = useRecords();
@@ -36,7 +48,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const reportedMatch = useRef<Fight | null>(null);
   const [screen, setScreen] = useState<'setup' | 'battle'>('setup');
   const [paused, setPaused] = useState(false); const pauseRef = useRef(false);
-  const [muted, setMuted] = useState(false); const [error, setError] = useState(''); const [photoWarning, setPhotoWarning] = useState(false);
+  const muted = useSettingsValue(s => effectiveAudio(s, 'kitchen-fighter').muted); const [error, setError] = useState(''); const [photoWarning, setPhotoWarning] = useState(false);
   const [renderReady, setRenderReady] = useState(false), [renderError, setRenderError] = useState('');
   const [loading, setLoading] = useState<number | null>(null);
   const [activeControls, setActiveControls] = useState<string[]>([]);
@@ -185,7 +197,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   return <main className="kf-app">
     <header className="kf-header"><button className="kf-back" onClick={onExit}><ArrowLeft size={19} /> 게임 허브</button><span className="kf-brand">밥상 대격돌 <small>Kitchen Fighter</small></span><div className="kf-header-actions">
       {screen === 'battle' && <button aria-label="일시정지" onClick={() => pause(!paused)}><Pause size={20} /></button>}
-      <button aria-label={muted ? '소리 켜기' : '소리 끄기'} onClick={() => { setMuted(!muted); if (audio.current) { audio.current.muted = !muted; audio.current.unlock(); } }}>{muted ? <SpeakerSlash size={21} /> : <SpeakerHigh size={21} />}</button>
+      <button aria-label={muted ? '소리 켜기' : '소리 끄기'} onClick={() => { if (muted && settingsStore.get().muted) settingsStore.set({ muted: false }); settingsStore.setGame('kitchen-fighter', { muted: !muted }); audio.current?.unlock(); }}>{muted ? <SpeakerSlash size={21} /> : <SpeakerHigh size={21} />}</button>
     </div></header>
     {renderError && <p className="kf-error" role="alert">{renderError}</p>}
     <div className={`kf-content ${screen === 'setup' ? 'kf-setup' : 'kf-battle'}`}>
@@ -210,7 +222,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
         </section>)}</div>
         {error && <p className="kf-error" role="alert">{error}</p>}
         {photoWarning && <p className="kf-error" role="status">사진이 커서 브라우저에 저장하지 못했어요. 이번 게임에서는 그대로 쓰이지만, 새로고침하면 사라집니다.</p>}
-        <div className="kf-start-row"><div className="kf-mode"><button aria-pressed={mode === 'cpu'} className={mode === 'cpu' ? 'selected' : ''} onClick={() => setMode('cpu')}>혼자 · CPU 대전</button><button aria-pressed={mode === 'local'} className={mode === 'local' ? 'selected' : ''} onClick={() => setMode('local')}>둘이 · 같은 키보드</button></div>{mode === 'cpu' && <select aria-label="CPU 난이도" value={difficulty} onChange={e => setDifficulty(e.target.value as 'easy' | 'normal')}><option value="easy">CPU 쉬움</option><option value="normal">CPU 보통</option></select>}<button className="kf-primary kf-start" disabled={loading !== null || !renderReady} onClick={() => start(null)}>한 판 붙기 <Play weight="fill" /></button></div>
+        <div className="kf-start-row"><div className="kf-mode"><button aria-pressed={mode === 'cpu'} className={mode === 'cpu' ? 'selected' : ''} onClick={() => setMode('cpu')}>혼자 · CPU 대전</button><button aria-pressed={mode === 'local'} className={mode === 'local' ? 'selected' : ''} disabled={!localReady} aria-describedby={localReady ? undefined : 'kf-mode-note'} onClick={() => setMode('local')}>둘이 · 같은 키보드</button></div>{!localReady && <p id="kf-mode-note" className="kf-mode-note">둘이 대전은 키보드가 있어야 해요. 키보드를 연결하고 아무 키나 누르면 고를 수 있어요.</p>}{mode === 'cpu' && <select aria-label="CPU 난이도" value={difficulty} onChange={e => setDifficulty(e.target.value as 'easy' | 'normal')}><option value="easy">CPU 쉬움</option><option value="normal">CPU 보통</option></select>}<button className="kf-primary kf-start" disabled={loading !== null || !renderReady} onClick={() => start(null)}>한 판 붙기 <Play weight="fill" /></button></div>
         <div className="kf-ladder" role="group" aria-label="CPU 사다리"><p><b>CPU 사다리</b> 다섯 상대를 차례로 이겨 보세요 · {ladderCleared}/5 돌파</p><ol>{([1, 2, 3, 4, 5] as LadderStep[]).map(step => <li key={step}><button type="button" disabled={step > ladderCleared + 1 || loading !== null || !renderReady} aria-label={`${step}단계 ${LADDER[step].name}${step <= ladderCleared ? ' (돌파)' : step > ladderCleared + 1 ? ' (잠김)' : ''}`} onClick={() => start(step)} data-cleared={step <= ladderCleared}><b>{step}</b><small>{LADDER[step].name}</small></button></li>)}</ol></div>
         <p className="kf-privacy">사진 전체를 자르지 않고 사용합니다. 전신 사진이나 배경이 투명한 PNG를 넣으면 더 자연스럽습니다. 사진은 이 브라우저에만 저장됩니다.</p>
       </> : <div className="kf-touch-controls" data-idle={paused || hud.phase === 'matchover'}><div className="kf-move-pad" role="group" aria-label="이동">{holdButton('KeyQ', '안쪽', 'Q', 'kf-pad-in')}{holdButton('KeyA', '왼쪽', 'A', 'kf-pad-left')}{holdButton('KeyD', '오른쪽', 'D', 'kf-pad-right')}{holdButton('KeyE', '바깥쪽', 'E', 'kf-pad-out')}</div><div className="kf-action-pad"><div className="kf-stance" role="group" aria-label="자세">{holdButton('KeyW', '점프', 'W')}{holdButton('ShiftLeft', '가드', 'Shift')}{holdButton('KeyS', '앉기', 'S')}</div><div className="kf-attack-buttons" role="group" aria-label="공격">{moveLabels.map(([move, label, letter]) => <button key={move} className={move === 'ultimate' ? 'kf-super' : ''} disabled={paused || hud.phase !== 'fight' || (move === 'ultimate' && hud.gauge[0] < 100)} onClick={e => { if (e.detail === 0) perform(0, move); }} onPointerDown={e => { e.preventDefault(); perform(0, move); }}><kbd>{letter}</kbd>{label}</button>)}</div></div></div>}

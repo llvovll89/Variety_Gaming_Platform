@@ -6,6 +6,7 @@ import { useProfile } from "./shared/profile/useProfile";
 import { DEFAULT_CHARACTER_ID, GAME_CHARACTER_IMAGES } from "./shared/profile/characters";
 import { recordRecentGame } from "./platform/hubCatalog";
 import GameErrorBoundary from "./platform/GameErrorBoundary";
+import { HubErrorBoundary } from "./platform/HubErrorBoundary";
 import { ExitGuardSlot } from "./platform/exitGuard";
 import { KitStyles } from "./shared/kit/KitStyles";
 import { KitGameContext } from "./shared/kit/context";
@@ -126,7 +127,9 @@ export default function App() {
   return (
     <div className="relative h-full w-full">
       <KitStyles />
-      <Hub games={GAMES} onSelect={selectGame} profile={{ name: profile.name, characterImage: profile.characterImage }} />
+      <HubErrorBoundary>
+        <Hub games={GAMES} onSelect={selectGame} profile={{ name: profile.name, characterImage: profile.characterImage }} />
+      </HubErrorBoundary>
     </div>
   );
 }

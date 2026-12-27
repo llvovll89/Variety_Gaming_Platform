@@ -17,6 +17,7 @@ import { useMeta } from "../../platform/meta/store";
 import type { RunRewards, UnlockedAchievement } from "../../platform/meta/types";
 import { AUTOFOCUS, GameDialog } from "../../shared/kit/GameDialog";
 import { usePlayClock } from "../../shared/kit/usePlayClock";
+import { useAutoPause } from "../../shared/kit/useAutoPause";
 import { emptySnapshot } from "./game/uiStore";
 import type { GameProps } from "../../platform/types";
 import type { JumpEngine } from "./game/engine";
@@ -44,7 +45,7 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
 
   const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK_SNAPSHOT);
 
-  const playClock = usePlayClock((screen === "playing") && snapshot.status === "playing" && snapshot.journeyPhase === "playing");
+  const playClock = usePlayClock((screen === "playing") && snapshot.status === "playing" && snapshot.journeyPhase === "playing" && snapshot.resumeIn === 0);
   // Remember a newly reached world as soon as it starts, even if the player leaves from the pause menu.
   useEffect(() => {
     if (screen !== "playing" || snapshot.stage + 1 <= worldsReached) return;
@@ -113,6 +114,8 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
 
   const gameActive = screen === "practice" || screen === "playing" || screen === "dead" || screen === "won";
   const isPaused = snapshot.status === "paused";
+  // Escape / P pause too. Leaving the window is handled in useJumpEngine.
+  useAutoPause({ active: (screen === "practice" || screen === "playing") && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
 
   return (
     <div className="jump-app relative h-full w-full">
