@@ -14,6 +14,7 @@ const G = await loadBundle(`
   export { ZombieLayer } from './src/games/dead-zone/art/zombie.ts';
   export { WEAPONS, pressAttack, updateSwing, hurtPlayer } from './src/games/dead-zone/weapons.ts';
   export { ZOMBIE_TYPES, newZombie, hitZombie } from './src/games/dead-zone/zombies.ts';
+  export { BOSSES, newBossState } from './src/games/dead-zone/boss.ts';
   export { HORDE, COMBAT } from './src/games/dead-zone/config.ts';
   export { newPlayer } from './src/games/dead-zone/engine.ts';
 `);
@@ -382,4 +383,146 @@ test('총을 겨눈 채 맞거나 서서 숨 쉬어도 총은 총구 자리(MUZZ
   p.hurt = G.COMBAT.hurtFlash; p.vx += G.COMBAT.hurtKnockback;
   for (let i = 0; i < 24; i++) { G.poseSurvivor(s, p, 1 / 60, hold); p.hurt = Math.max(0, p.hurt - 1 / 60); far = Math.max(far, world(muzzle).distanceTo(rest)); }
   assert.ok(far < 0.12, `맞은 반동 동안 총구 ${far.toFixed(3)}m`);
+});
+
+// ── 모션 보정: 상태가 바뀌는 순간에도 자세가 이어진다 ──
+/** 두 프레임 사이에 마디가 돌아간 각도(도). 부를 때마다 지난번과 견준다. */
+function turnMeter(parts) {
+  const prev = parts.map(o => o.quaternion.clone());
+  return () => parts.map((o, i) => { const deg = T.MathUtils.radToDeg(prev[i].angleTo(o.quaternion)); prev[i].copy(o.quaternion); return deg; });
+}
+
+test('좀비는 덤비다 맞아도, 맞고 쓰러져도 한 프레임에 다른 자세로 바뀌지 않는다', () => {
+  for (const kind of ['walker', 'runner', 'armored', 'crawler']) for (let id = 1; id <= 8; id++) for (const from of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const layer = layerOf(), z = zombie(id, kind, { state: 'chase', t: 0 }), type = G.ZOMBIE_TYPES[kind];
+    for (let i = 0; i < 20; i++) layer.sync([z], 1 / 60, 0);
+    const v = viewOf(layer, id), root = turnMeter([v.root]), joints = turnMeter([v.body, v.head, ...v.arms, ...v.legs]);
+    const step = () => { layer.sync([z], 1 / 60, 0); z.t += 1 / 60; z.flash = Math.max(0, z.flash - 1 / 60); return [root()[0], Math.max(...joints())]; };
+    const check = (what, frames) => {
+      for (let i = 0; i < frames; i++) {
+        const [r, j] = step();
+        assert.ok(r < 30, `${kind}#${id} ${what} ${i}프레임: 몸이 ${r.toFixed(0)}° 돌았다`);
+        assert.ok(j < 75, `${kind}#${id} ${what} ${i}프레임: 마디가 ${j.toFixed(0)}° 튀었다`);
+      }
+    };
+    // 팔을 가장 높이 든 때(내려치기 직전)에 맞는다.
+    Object.assign(z, { state: 'attack', t: 0 });
+    while (z.t < type.attackWindup * (1 - G.STRIKE_SHARE)) step();
+    const hit = state => Object.assign(z, { state, t: 0, flash: 0.18, hitDir: from, vx: Math.sin(from) * 4, vz: Math.cos(from) * 4 });
+    hit('stagger'); check('덤비다 맞음', 8);
+    hit('stagger'); check('다시 맞음', 8);
+    hit('dead'); check('쓰러짐', 45);
+  }
+});
+
+test('맞은 반동은 때린 순간의 멈춤(히트 스톱) 동안에도 나아간다', () => {
+  const layer = layerOf(), z = zombie(1, 'walker', { state: 'chase', t: 0 });
+  for (let i = 0; i < 20; i++) layer.sync([z], 1 / 60, 0);
+  const v = viewOf(layer, 1), rest = v.body.rotation.x;
+  Object.assign(z, { state: 'stagger', t: 0, flash: 0.18, hitDir: z.facing + Math.PI, vx: 0, vz: 3 });
+  // 멈춤 동안 로직 시계(z.t, z.flash)는 서 있고 그림만 dt로 흐른다.
+  layer.sync([z], 1 / 60, 0); const first = rest - v.body.rotation.x;
+  for (let i = 0; i < 4; i++) layer.sync([z], 1 / 60, 0);
+  const held = rest - v.body.rotation.x;
+  assert.ok(first > 0.03, `맞은 프레임에 이미 꺾인다(${first.toFixed(2)})`);
+  assert.ok(held > 0.35 && held > first, `멈춘 동안 마저 꺾인다(${first.toFixed(2)} → ${held.toFixed(2)})`);
+});
+
+test('fallOf: 앞에서 맞으면 뒤로, 뒤에서 맞으면 앞으로 넘어가고 몸이 반 바퀴 돌지 않는다', () => {
+  for (const death of ['back', 'front', 'side', 'crumple']) for (const mirror of [1, -1]) for (let i = 0; i < 24; i++) {
+    const push = (i / 24) * Math.PI * 2, { forward } = G.pushLocal(0, push);
+    const f = G.fallOf({ death, mirror }, 0, push, false);
+    if (forward < -0.36) assert.notEqual(f.style, 'front', '앞에서 맞고 앞으로 넘어가지 않는다');
+    if (forward > 0.36) assert.notEqual(f.style, 'back', '뒤에서 맞고 뒤로 넘어가지 않는다');
+    assert.ok(Math.abs(G.wrapAngle(f.yaw)) < 2, `${death} 밀린 쪽 ${i * 15}°: ${T.MathUtils.radToDeg(G.wrapAngle(f.yaw)).toFixed(0)}° 돈다`);
+  }
+  // 달려들던 러너는 앞에서 맞아도 달리던 쪽으로 고꾸라진다.
+  assert.deepEqual(G.fallOf({ death: 'front', mirror: 1 }, 0, Math.PI, true), { style: 'front', yaw: 0, mirror: 1 });
+});
+
+test('recoil·topple: 맞은 순간 바로 시작해 제자리로 돌아오고, 쓰러짐은 점점 빨라진다', () => {
+  assert.ok(G.recoil(0, 0.5) >= 0.4 && Math.abs(G.recoil(0.05, 0.5) - 1) < 1e-9);
+  assert.equal(G.recoil(0.56, 0.5), 0); assert.equal(G.recoil(-0.1, 0.5), 0);
+  for (let t = 0.05; t < 0.6; t += 0.01) assert.ok(Math.abs(G.recoil(t + 0.01, 0.5) - G.recoil(t, 0.5)) < 0.1, '이어진다');
+  assert.equal(G.topple(0, 0.5), 0); assert.ok(Math.abs(G.topple(0.7, 0.5) - 1) < 1e-9);
+  assert.ok(G.topple(0.5, 0.5) - G.topple(0.4, 0.5) > 2 * (G.topple(0.1, 0.5) - G.topple(0, 0.5)), '끝이 처음보다 빠르다');
+});
+
+test('뒤로 돌아 휘둘러도 몸은 한 프레임에 돌지 않고, 판정 순간에는 목표를 본다', () => {
+  for (const id of ['crowbar', 'bat', 'knife', 'fists']) {
+    const s = G.makeSurvivor(), w = G.WEAPONS[id], p = player({ facing: 0 });
+    G.dressSurvivor(s, id);
+    for (let i = 0; i < 10; i++) G.poseSurvivor(s, p, 1 / 60);
+    const turned = turnMeter([s.root]);
+    p.facing = 2.6; p.swing = { ...swingAt(id, 0), dir: 2.6 };
+    let far = 0;
+    for (let t = 0; t < w.windup; t += 1 / 60) { p.swing.t = t; G.poseSurvivor(s, p, 1 / 60); far = Math.max(far, turned()[0]); }
+    p.swing.t = w.windup; G.poseSurvivor(s, p, 1 / 60);
+    assert.ok(Math.abs(G.wrapAngle(s.root.rotation.y - 2.6)) < 1e-6, `${id} 닿는 순간에는 다 돌았다`);
+    // 칼은 0.07초 만에 닿으므로 빨리 돌 수밖에 없다.
+    assert.ok(far < (w.windup < 0.12 ? 100 : 60), `${id} 한 프레임에 ${far.toFixed(0)}°`);
+  }
+});
+
+test('휘두르거나 맞아 윗몸이 꺾여도 엉덩이는 발 위에 있다(막대처럼 발목에서 기울지 않는다)', () => {
+  const s = G.makeSurvivor(), hip = new T.Object3D(); hip.position.set(0, 0.9, 0); s.body.add(hip);
+  G.dressSurvivor(s, 'crowbar');
+  const w = G.WEAPONS.crowbar, p = player({ swing: swingAt('crowbar', w.windup) });
+  G.poseSurvivor(s, p, 1 / 60);
+  assert.ok(s.body.rotation.x > 0.3, '윗몸은 숙였다');
+  assert.ok(Math.abs(world(hip).z) < 0.2, `엉덩이 ${world(hip).z.toFixed(2)}m`);
+  const low = shownBox(s.body, o => !o.isSkinnedMesh).min.y;
+  assert.ok(Math.abs(low) < 0.08, `내디딘 발이 땅을 딛는다(${low.toFixed(3)}m)`);
+});
+
+test('시체는 처음 그릴 때도, 쓰러지며 밀릴 때도 로직이 정한 자리에 있다', () => {
+  const layer = layerOf(), z = zombie(1, 'walker', { x: 12, z: -7, state: 'dead', t: 5 });
+  layer.sync([z], 1 / 60, 0);
+  const at = viewOf(layer, 1).root.position;
+  assert.deepEqual([at.x, at.z], [12, -7], '건물에 다녀와 새로 그린 시체');
+  z.x = 12.4; layer.sync([z], 1 / 60, 0);
+  assert.equal(viewOf(layer, 1).root.position.x, 12.4, '밀려가는 시체');
+});
+
+test('비틀거리지 않는 피해(불·가시·포탑)는 비틀거리는 중인 좀비의 반동을 다시 시작하지 않는다', () => {
+  const layer = layerOf(), z = zombie(1, 'walker', { state: 'chase', t: 0 });
+  layer.sync([z], 1 / 60, 0);
+  Object.assign(z, { state: 'stagger', t: 0, flash: 0.18, hitDir: 0, vx: 0, vz: 3 });
+  layer.sync([z], 1 / 60, 0);
+  for (let i = 0; i < 15; i++) { z.t += 1 / 60; z.flash = Math.max(0, z.flash - 1 / 60); layer.sync([z], 1 / 60, 0); }
+  const v = viewOf(layer, 1), before = v.hit.since;
+  z.flash = 0.18; z.t += 1 / 60; layer.sync([z], 1 / 60, 0);
+  assert.ok(v.hit.since > before, '번쩍이기만 한다');
+  z.flash = 0.18; z.t = 0; layer.sync([z], 1 / 60, 0);
+  assert.ok(v.hit.since < 0.05, '다시 비틀거리면 새 반동');
+});
+
+test('기술을 쓰던 우두머리가 쓰러져도 한 프레임에 바로 서지 않는다', () => {
+  for (const def of G.BOSSES) for (const move of ['slam', 'charge']) {
+    const layer = layerOf(), z = zombie(1, 'brute', { state: 'attack', t: 0, boss: G.newBossState(def.id) });
+    z.boss.act = { move, phase: 'wind', t: 0.5, dir: 0, gone: 0, hit: false };
+    for (let i = 0; i < 20; i++) layer.sync([z], 1 / 60, 0);
+    const v = viewOf(layer, z.id), joints = turnMeter([v.body, v.head, ...v.arms, ...v.legs]);
+    // 쓰러진 순간: 멈춤 때문에 로직이 아직 기술(boss.act)을 거두지 않았다.
+    Object.assign(z, { state: 'dead', t: 0, flash: 0.18, hitDir: 0 });
+    for (let i = 0; i < 6; i++) { layer.sync([z], 1 / 60, 0); const far = Math.max(...joints()); assert.ok(far < 75, `${def.id} ${move} ${i}프레임: ${far.toFixed(0)}°`); }
+    assert.ok(v.hit.since < 0.2, '맞은 반동이 시작됐다');
+  }
+});
+
+test('달리다 맞아도 엉덩이가 한 프레임에 뒤로 튀지 않고, 불에 데는 동안은 걸음이 이어진다', () => {
+  const s = G.makeSurvivor(), hip = new T.Object3D(); hip.position.set(0, 0.9, 0); s.body.add(hip);
+  G.dressSurvivor(s, 'crowbar');
+  const p = player({ running: true, vz: 5 });
+  for (let i = 0; i < 60; i++) { p.stride += 5 / 60; G.poseSurvivor(s, p, 1 / 60); }
+  let prev = world(hip).z;
+  p.hurt = G.COMBAT.hurtFlash; p.vz += G.COMBAT.hurtKnockback;
+  for (let i = 0; i < 30; i++) {
+    G.poseSurvivor(s, p, 1 / 60); p.hurt = Math.max(0, p.hurt - 1 / 60);
+    const z = world(hip).z; assert.ok(Math.abs(z - prev) < 0.09, `${i}프레임 엉덩이가 ${(z - prev).toFixed(2)}m 튀었다`); prev = z;
+  }
+  for (let i = 0; i < 40; i++) G.poseSurvivor(s, p, 1 / 60);
+  const since = s.hit.since, walk = s.swing;
+  p.hurt = G.COMBAT.hurtFlash; G.poseSurvivor(s, p, 1 / 60);
+  assert.ok(s.hit.since > since && s.swing >= walk - 1e-6, '밀리지 않는 피해는 걸음을 끊지 않는다');
 });
