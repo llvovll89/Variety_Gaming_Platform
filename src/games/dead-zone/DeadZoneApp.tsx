@@ -1925,6 +1925,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
   const padOnRef = useRef(false);
   const toggleRunRef = useRef(() => {});
   toggleRunRef.current = () => setTouchRun(!touchRun.current);
+  const stopRunRef = useRef(() => {});
+  stopRunRef.current = () => { if (touchRun.current) setTouchRun(false); };
   useEffect(() => {
     if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
     const IDLE: PadRead = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, down: new Set() };
@@ -1982,7 +1984,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const pad = pickPad(navigator.getGamepads()), r = pad ? readPad(pad) : IDLE;
+      // 창이 초점을 잃으면 읽지 않는다: 브라우저는 보이기만 하는 창에도 패드 값을 줘서, 다른 프로그램에서 쓰는 패드가 게임을 움직인다.
+      const pad = document.hasFocus() ? pickPad(navigator.getGamepads()) : null, r = pad ? readPad(pad) : IDLE;
       if (padBusy(r) && !padOnRef.current) {
         padOnRef.current = true;
         setPadOn(true);
@@ -1990,7 +1993,13 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         pointer.current = null;
         if (!greeted && onScreen.current === 'play') { greeted = true; pushFeedRef.current('게임패드로 조작한다 · 단추는 일시정지(Menu)의 게임 방법에 있다', 'info'); }
       }
-      if (!padOnRef.current && !held.size) { before = r.down; return; }
+      if (!padOnRef.current && !held.size) {
+        // 패드를 놓았으면 남은 이동·겨눔을 지운다.
+        before = r.down;
+        padMove.current = IDLE.move;
+        if (aiming) { aiming = false; touchAim.current = null; toss.current.aim = null; }
+        return;
+      }
       const ctx = isKitDialogOpen() || onScreen.current !== 'play' ? 'panel' : bagShown.current ? 'bag' : run.current.driving ? 'drive' : build.current.on ? 'build' : 'walk';
       padMove.current = ctx === 'panel' ? IDLE.move : r.move;
       // 오른쪽 스틱: 민 쪽을 겨눈다(화면 방향 → 월드 방향). 던질 것을 들었으면 밀수록 멀리.
@@ -2000,7 +2009,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         pointer.current = null;
         if (toss.current.item) toss.current.aim = { dir, far: Math.max(0.12, Math.min(1, al)) }; else touchAim.current = dir;
         aiming = true;
-      } else if (aiming) { aiming = false; touchAim.current = null; }
+      } else if (aiming) { aiming = false; touchAim.current = null; toss.current.aim = null; }
       // 창에서는 오른쪽 스틱으로 긴 글을 민다(게임 방법처럼 누를 것이 없는 곳도 읽을 수 있게).
       if (ctx === 'panel' && r.aim.y !== 0) {
         const root = scope();
@@ -2022,7 +2031,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     };
     raf = requestAnimationFrame(tick);
     // 키보드나 마우스를 쓰면 화면의 단추 이름을 키보드로 되돌린다(패드가 보낸 키는 isTrusted가 아니다).
-    const off = (e: Event) => { if (e.isTrusted && padOnRef.current && (!(e instanceof PointerEvent) || e.pointerType === 'mouse')) { padOnRef.current = false; setPadOn(false); } };
+    // L3로 켜 둔 달리기도 끈다(넓은 화면에는 끌 단추가 없다).
+    const off = (e: Event) => { if (e.isTrusted && padOnRef.current && (!(e instanceof PointerEvent) || e.pointerType === 'mouse')) { padOnRef.current = false; setPadOn(false); stopRunRef.current(); } };
     window.addEventListener('keydown', off, true);
     window.addEventListener('pointerdown', off, true);
     return () => {

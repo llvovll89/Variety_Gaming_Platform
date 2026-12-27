@@ -42,15 +42,18 @@ export function readPad(pad: PadLike): PadRead {
   const down = new Set<PadButton>();
   for (const b of BUTTONS) {
     const got = pad.buttons[PAD_INDEX[b]];
-    if (got && (got.pressed || got.value > PAD.press)) down.add(b);
+    // 트리거는 깊이로만 본다: 브라우저는 살짝 닿아도 pressed로 알려, 손가락을 얹어만 둬도 쏘게 된다.
+    if (got && (b === 'lt' || b === 'rt' ? got.value > PAD.press : got.pressed || got.value > PAD.press)) down.add(b);
   }
   return { move: padStick(pad.axes[0] ?? 0, pad.axes[1] ?? 0), aim: padStick(pad.axes[2] ?? 0, pad.axes[3] ?? 0, PAD.aimDead), down };
 }
 
-/** 여러 패드 가운데 쓸 것: 표준 배치를 먼저 고른다. */
+/**
+ * 여러 패드 가운데 쓸 것: 표준 배치만 받는다. 운전대·조종간 같은 다른 장치를 표준 번호로 읽으면 쉬는 축(−1)이
+ * 스틱을 민 것으로 읽혀 혼자 겨누고 움직인다.
+ */
 export function pickPad<T extends { connected: boolean; mapping: string }>(pads: readonly (T | null)[]): T | null {
-  const live = pads.filter((p): p is T => !!p && p.connected);
-  return live.find(p => p.mapping === 'standard') ?? live[0] ?? null;
+  return pads.find((p): p is T => !!p && p.connected && p.mapping === 'standard') ?? null;
 }
 
 /** 패드를 쓰고 있는가: 단추를 눌렀거나 스틱을 밀었다. */

@@ -37,14 +37,17 @@ test('읽기: 단추는 눌림이나 깊이로, 스틱은 왼쪽이 이동·오�
   assert.deepEqual(G.readPad(pad([0, 0, 0.3, 0])).aim, { x: 0, y: 0 });
   assert.equal(G.padBusy(G.readPad(pad())), false);
   assert.equal(G.padBusy(r), true);
+  // 트리거는 살짝 닿은 것(pressed지만 얕다)으로 누른 것이 아니다. 다른 단추는 pressed면 누른 것이다.
+  assert.deepEqual([...G.readPad(pad([0, 0, 0, 0], [0, 7], { 7: 0.15 })).down], ['a']);
   // 축이나 단추가 모자란 패드도 읽는다.
   assert.equal(G.readPad({ axes: [], buttons: [] }).down.size, 0);
 });
 
-test('패드 고르기: 연결된 것 가운데 표준 배치를 먼저 쓴다', () => {
+test('패드 고르기: 연결된 표준 배치만 쓴다', () => {
   const a = { connected: true, mapping: '' }, b = { connected: true, mapping: 'standard' }, gone = { connected: false, mapping: 'standard' };
   assert.equal(G.pickPad([null, a, b]), b);
-  assert.equal(G.pickPad([gone, a]), a);
+  // 표준 배치가 아닌 장치(운전대 등)는 쓰지 않는다.
+  assert.equal(G.pickPad([gone, a]), null);
   assert.equal(G.pickPad([null, gone]), null);
 });
 
