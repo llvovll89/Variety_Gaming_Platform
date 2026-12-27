@@ -18,6 +18,7 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { prefersReducedMotion } from '../../shared/kit/settings';
 import type { RunRewards } from '../../platform/meta/types';
+import { hearBattle, unlockTacticsSound } from './sound';
 import './tactics.css';
 
 const SAVE_KEY = 'gh-arcade:fantasy-tactics:v1';
@@ -87,6 +88,8 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
     panel?.scrollIntoView({block:'start'});
   }, [mobilePanel, overlay]);
   const update = () => setRevision(n => n + 1);
+  // Sound follows the battle itself: every new event, chest, turn and result is heard once.
+  useEffect(() => { if (screen === 'battle') hearBattle(battle); }, [battle, revision, screen]);
   useEffect(() => { setPending(null); }, [battle, revision, mode, overlay]);
   const resetMode = () => { setMode('move'); setHover(null); setHint(''); };
   const start = (resume = false) => {
@@ -151,7 +154,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   const line = (battle.sideQuest ? rescueDialogue : stage.dialogue)[battle.dialogue];
   const speaker = battle.roster.find(u => u.name === line.speaker);
 
-  return <main className={`ft-app ft-${screen}-screen ${mobilePanel ? `ft-mobile-${mobilePanel}` : ''}`} onKeyDownCapture={e=>{if(e.key!=='Escape'||overlay)return;if(pending){e.preventDefault();e.stopPropagation();setPending(null);setHover(null);}else if(mobilePanel&&window.matchMedia(COMPACT_BATTLE).matches){e.preventDefault();e.stopPropagation();closeMobilePanel();}}}>
+  return <main className={`ft-app ft-${screen}-screen ${mobilePanel ? `ft-mobile-${mobilePanel}` : ''}`} onClickCapture={unlockTacticsSound} onKeyDownCapture={e=>{if(e.key!=='Escape'||overlay)return;if(pending){e.preventDefault();e.stopPropagation();setPending(null);setHover(null);}else if(mobilePanel&&window.matchMedia(COMPACT_BATTLE).matches){e.preventDefault();e.stopPropagation();closeMobilePanel();}}}>
     <header className="ft-header"><button onClick={onExit}><ArrowLeft size={17} />게임 목록</button><span className="ft-brand">별빛 원정대</span><div>{screen === 'battle' && <button disabled={!!overlay} onClick={()=>setGearOpen(true)}>장비·가방</button>}<button onClick={() => setHelp(true)} disabled={screen === 'title' || !!overlay}>게임 방법</button>{screen === 'battle' && <button onClick={() => setPaused(true)} disabled={!!overlay} aria-label="일시 정지"><Pause size={19} /></button>}</div></header>
     {screen === 'battle' && battle.phase === 'camp' ? <CampScreen battle={battle} revision={revision} locked={!!overlay} onGear={()=>setGearOpen(true)} onUpdate={update} onSideQuest={() => { const next=battle.startSideQuest();if(next){setBattle(next);resetMode();update();} }} onDepart={() => { const next = battle.nextStage(); if (next) { setBattle(next); resetMode(); update(); } }} /> : <div className="ft-shell">
       <div className="ft-chapter"><div><span>{screen === 'title' ? '별의 등대를 찾아서' : battle.sideQuest ? '외전 · 별빛 구출 작전' : `${battle.stage>=3?'2부':'1부'} · 제${battle.stage + 1}장 · ${stage.place}`}</span><h1>{screen === 'title' ? '별빛 원정대' : battle.sideQuest ? '숲길의 작은 영웅들' : stage.name}</h1></div>{screen === 'battle' && <div className={`ft-turn ${battle.phase === 'enemy' ? 'is-enemy' : ''}`}><b>{battle.round}</b><span>번째 차례<strong>{battle.phase === 'enemy' ? '적이 움직입니다' : battle.phase === 'player' ? '아군의 차례' : '별빛 원정대'}</strong></span></div>}</div>

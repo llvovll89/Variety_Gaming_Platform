@@ -21,6 +21,7 @@ import { useAutoPause } from "../../shared/kit/useAutoPause";
 import { emptySnapshot } from "./game/uiStore";
 import type { GameProps } from "../../platform/types";
 import type { JumpEngine } from "./game/engine";
+import { jumpSound, unlockJumpSound } from "./game/sound";
 
 type Screen = "menu" | "practice" | "playing" | "dead" | "won";
 
@@ -52,6 +53,11 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
     run.current.unlocked.push(...records.reportProgress("world", snapshot.stage + 1));
   }, [screen, snapshot.stage, worldsReached, records]);
 
+  // A world cleared (the engine publishes its checkpoint or finale card at once): a short rising chime.
+  useEffect(() => {
+    if (screen === "playing" && (snapshot.journeyPhase === "checkpoint" || snapshot.journeyPhase === "finale")) jumpSound.play('stage');
+  }, [screen, snapshot.journeyPhase]);
+
   const handleStart = useCallback((stage = 0) => {
     run.current = { startStage: stage, unlocked: [] };
     playClock.reset();
@@ -75,6 +81,7 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
 
   const handleDeath = useCallback(
     (score: number, cleared: boolean, stage: number) => {
+      jumpSound.play(cleared ? 'win' : 'crash');
       setFinalScore(score);
       setDeathStage(stage);
       const fromStart = run.current.startStage === 0;
@@ -118,7 +125,7 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
   useAutoPause({ active: (screen === "practice" || screen === "playing") && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
 
   return (
-    <div className="jump-app relative h-full w-full">
+    <div className="jump-app relative h-full w-full" onClickCapture={unlockJumpSound}>
       {gameActive && (
         <GameCanvas
           key={playKey}

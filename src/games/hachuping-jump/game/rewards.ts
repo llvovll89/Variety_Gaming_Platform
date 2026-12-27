@@ -3,6 +3,7 @@ import { GROUND_Y, ITEM_OFFSET, ITEM_RADIUS, MAGNET_DURATION, MAGNET_RADIUS, PIP
 import { hitsGroundOrCeiling, hitsObstacle } from "./collision";
 import { hitsStar } from "./star";
 import type { Obstacle, PickupFx, PlayerState } from "./types";
+import { jumpSound } from "./sound";
 
 export function createRewards() {
   return { score: 0, stars: 0, shieldTime: 0, magnetTime: 0, doubleTime: 0, slowTime: 0, hearts: 0, gates: 0, effects: [] as PickupFx[] };
@@ -33,6 +34,7 @@ export function resolveRewards(player: PlayerState, obstacles: Obstacle[], rewar
       else if (o.item.kind === "heart") rewards.hearts = 1;
       else rewards.score += 50;
       burst(PLAYER_X, player.y - 35, ITEMS[o.item.kind].name, ITEMS[o.item.kind].color);
+      jumpSound.play('item');
     }
     const starX = o.x + PIPE_WIDTH / 2;
     const attracted = o.star && !o.star.collected && rewards.magnetTime > 0 && Math.hypot(starX - PLAYER_X, o.star.y - player.y) < MAGNET_RADIUS;
@@ -42,6 +44,7 @@ export function resolveRewards(player: PlayerState, obstacles: Obstacle[], rewar
       const points = STAR_BONUS_SCORE * (rewards.doubleTime > 0 ? 2 : 1);
       rewards.score += points;
       burst(starX, o.star!.y, `+${points}`, "#a66200");
+      jumpSound.play('star');
     }
   }
   const collision = hitsGroundOrCeiling(player.y) || obstacles.some(o => hitsObstacle(player.y, o));
@@ -49,6 +52,7 @@ export function resolveRewards(player: PlayerState, obstacles: Obstacle[], rewar
     rewards.hearts--;
     rewards.shieldTime = 2;
     burst(PLAYER_X, player.y - 35, ITEMS.heart.name, ITEMS.heart.color);
+    jumpSound.play('cushion');
   }
   if (rewards.shieldTime > 0) {
     if (hitsGroundOrCeiling(player.y)) {
