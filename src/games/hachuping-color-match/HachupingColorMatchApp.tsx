@@ -4,6 +4,7 @@ import { ArrowLeftIcon } from "@phosphor-icons/react/dist/icons/ArrowLeft";
 import PlayField from "./components/PlayField";
 import StartMenu from "./components/StartMenu";
 import PauseDialog from "./components/PauseDialog";
+import { HelpDialog, shouldShowHelp } from "../../shared/kit/HelpDialog";
 import GameOverWithLeaderboard from "./components/GameOverWithLeaderboard";
 import { useUISnapshot } from "../../shared/hooks/useUISnapshot";
 import { useLeaderboard, type LeaderboardEntry } from "../../shared/hooks/useLeaderboard";
@@ -25,6 +26,17 @@ type Screen = "menu" | "playing" | "game-over";
 const GAME_ID = "hachuping-color-match";
 const FALLBACK_SNAPSHOT = emptySnapshot();
 const PREFS_KEY = gameStorageKey(GAME_ID, "prefs");
+// Shown once on the first visit, on the start screen; "놀이 방법" in the pause dialog opens it again.
+const HELP_PAGES = [{
+  title: "같은 색을 찾아요",
+  body: <div style={{ display: "grid", gap: 6, margin: "14px 0 20px" }}>
+    <p style={{ margin: 0 }}>가운데 물감 방울을 잘 봐요.</p>
+    <p style={{ margin: 0 }}><b>같은 색 물감 통</b>을 눌러요.</p>
+    <p style={{ margin: 0 }}>맞히면 점수가 올라요. 이어서 맞히면 더 많이!</p>
+    <p style={{ margin: 0 }}>틀리면 남은 시간이 조금 줄어요.</p>
+  </div>,
+}];
+const HELP_BUTTONS = { primary: "cm-primary", secondary: "cm-secondary" };
 
 interface Prefs { difficulty: DifficultyLevel; patterns: boolean; muted: boolean }
 
@@ -81,6 +93,7 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
   const [screen, setScreen] = useState<Screen>("menu");
   const [engine, setEngine] = useState<ColorMatchEngine | null>(null);
   const [finalScore, setFinalScore] = useState(0);
+  const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
   const [playerRank, setPlayerRank] = useState<number | null>(null);
   const best = useBest(undefined, prefs.difficulty) ?? 0;
   // TOP 10은 아케이드 기록이 담지 않는 목록이라 이 게임이 난이도별로 따로 들고 있다.
@@ -132,7 +145,8 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
     const pause = () => engine.pauseGame();
     const onVisibility = () => { if (document.hidden) pause(); };
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      // While the help is open Escape closes only the help; the game stays paused behind it.
+      if (help || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "Escape" || keyOf(e) === "p") { e.preventDefault(); togglePause(); return; }
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= 6 && engine.getGameState().status === "playing") { e.preventDefault(); engine.selectOptionAt(n - 1); }
@@ -145,7 +159,7 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
       window.removeEventListener("blur", pause);
       window.removeEventListener("keydown", onKey);
     };
-  }, [engine, screen, togglePause]);
+  }, [engine, screen, togglePause, help]);
 
   useEffect(() => () => engine?.destroy(), [engine]);
 
@@ -177,8 +191,9 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
           onSelect={engine.selectOption}
         />
       )}
-      {screen === "playing" && snapshot.status === "paused" && (
-        <PauseDialog score={snapshot.score} seconds={Math.ceil(snapshot.timeRemaining)} onResume={togglePause} onMainMenu={toMenu} />
+      {help && <HelpDialog className="cm-card cm-dialog cm-dialog-pause" buttons={HELP_BUTTONS} firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
+      {screen === "playing" && snapshot.status === "paused" && !help && (
+        <PauseDialog score={snapshot.score} seconds={Math.ceil(snapshot.timeRemaining)} onResume={togglePause} onHelp={() => setHelp(true)} onMainMenu={toMenu} />
       )}
       {screen === "game-over" && (
         <GameOverWithLeaderboard

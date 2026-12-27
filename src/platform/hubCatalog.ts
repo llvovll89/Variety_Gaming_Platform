@@ -3,6 +3,8 @@ import { LANG } from "../shared/lang";
 import { gameStorageKey, safeGetItem, safeSetItem } from "../shared/storage";
 
 export const HUB_RECENT_KEY = gameStorageKey("hub", "recentGames");
+/** 허브 화면 테마(밝게·어둡게). 허브와 허브의 오류 화면이 함께 읽는다. */
+export const HUB_THEME_KEY = "gh-hub-theme";
 export const HUB_GENRES: readonly ("전체" | GameGenre)[] = ["전체", "전략", "액션", "캐주얼", "키즈"]; // ko-only
 
 const GENRE_EN: Record<"전체" | GameGenre, string> = { 전체: "All", 전략: "Strategy", 액션: "Action", 캐주얼: "Casual", 키즈: "Kids" }; // ko-only

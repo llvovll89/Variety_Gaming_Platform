@@ -5,6 +5,7 @@ import {
 } from '../engine';
 import { Glyph, NODE_GLYPH } from './glyphs';
 import { sound } from './sound';
+import { prefersReducedMotion } from '../../../shared/kit/settings';
 
 /**
  * 별빛선 as a metro diagram: octilinear lines coloured by region, white casings, station
@@ -133,7 +134,7 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
     const p = pos(node);
     setMoving({ path: octilinear(here.x, here.y, p.x, p.y), to: node.id });
     sound.play('whistle');
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = prefersReducedMotion();
     window.setTimeout(() => { setMoving(null); onCommand?.({ t: 'travel', nodeId: node.id }); }, reduce ? 0 : 720);
   };
 

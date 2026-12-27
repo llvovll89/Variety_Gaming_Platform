@@ -10,6 +10,7 @@ import GameCanvas from "./components/GameCanvas";
 import HUD from "./components/HUD";
 import StartMenu from "./components/StartMenu";
 import { GameDialog } from "../../shared/kit/GameDialog";
+import { HelpDialog, shouldShowHelp } from "../../shared/kit/HelpDialog";
 import { PauseDialog } from "../../shared/kit/PauseDialog";
 import { ResultPanel } from "../../shared/kit/ResultPanel";
 import { useAutoPause } from "../../shared/kit/useAutoPause";
@@ -33,6 +34,17 @@ const KIT_THEME = {
   "--kit-radius": "28px",
   "--kit-backdrop": "#4a1d3366",
 } as CSSProperties;
+const HELP_LIST: CSSProperties = { margin: "12px 0 0", paddingLeft: 20, listStyle: "disc", lineHeight: 1.8 };
+// Shown once on the first visit; the pause dialog opens it again. Each line is what the engine does.
+const HELP_PAGES = [{
+  title: "동물 차례를 기억해요",
+  body: <ul style={HELP_LIST}>
+    <li>동물 카드가 하나씩 차례로 보여요. 잘 봐요!</li>
+    <li>내 차례가 되면 본 차례대로 카드를 눌러요.</li>
+    <li>다 맞히면 1점! 외울 차례가 점점 길어져요.</li>
+    <li>틀리면 그 판은 끝나요. 다시 하면 돼요.</li>
+  </ul>,
+}];
 const FALLBACK_SNAPSHOT = emptySnapshot({
   stage: 1,
   sequence: [],
@@ -68,6 +80,7 @@ function MemorySession({ onExit, speed, chooseSpeed }: Pick<GameProps, "onExit">
   const [engine, setEngine] = useState<MemoryGameEngine | null>(null);
   const best = useBest(undefined, speed) ?? 0;
   const resultTitle = useId();
+  const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
 
   const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK_SNAPSHOT);
   useEffect(() => () => engine?.destroy(), [engine]);
@@ -182,12 +195,14 @@ function MemorySession({ onExit, speed, chooseSpeed }: Pick<GameProps, "onExit">
           <StartMenu highScore={best} onStart={handleStart} speed={speed} onSpeedChange={chooseSpeed} />
         </>
       )}
-      {isPaused && (
+      {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
+      {isPaused && !help && (
         <PauseDialog
           title="잠깐 쉬어 가요"
           summary={`지금까지 ${snapshot.score}점`}
           onResume={handleTogglePause}
           onQuit={handleMainMenu}
+          onHelp={() => setHelp(true)}
           quitLabel="처음 화면으로"
         />
       )}

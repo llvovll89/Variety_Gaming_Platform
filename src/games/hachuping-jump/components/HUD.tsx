@@ -28,6 +28,9 @@ export default function HUD({ snapshot: s }: { snapshot: UISnapshot }) {
     {s.journeyPhase === 'intro' && s.status === 'playing' && <div role="status" className="pointer-events-none absolute left-1/2 top-[29%] w-[min(85%,340px)] -translate-x-1/2 jump-hud-panel rounded-2xl p-4 text-center text-[var(--jump-ink)] shadow-lg">
       <p className="text-[10px] font-bold tracking-[0.2em]">{s.stage + 1}번째 세계</p><h2 className="mt-1 text-xl font-black">{STAGES[s.stage].name}</h2><p className="mt-1 text-xs">{STAGES[s.stage].subtitle}</p>
     </div>}
+    {s.resumeIn > 0 && s.status === 'playing' && <div role="status" className="pointer-events-none absolute left-1/2 top-[29%] w-[min(60%,220px)] -translate-x-1/2 jump-hud-panel rounded-2xl p-4 text-center text-[var(--jump-ink)] shadow-lg">
+      <p className="text-xs font-bold">곧 다시 날아요</p><p className="mt-1 text-5xl font-black leading-none tabular-nums">{s.resumeIn}</p>
+    </div>}
     {(s.journeyPhase === 'checkpoint' || s.journeyPhase === 'finale') && s.status === 'playing' && <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#a9cbd6]/35 p-5 backdrop-blur-[2px]">
       <div className="w-full max-w-sm jump-hud-panel rounded-[28px] p-6 text-center text-[var(--jump-ink)] shadow-xl">
         <p className="text-[11px] font-black tracking-[0.22em] text-[#8d465f]">{s.journeyPhase === 'finale' ? '모든 세계 완료' : '세계 완료'}</p>

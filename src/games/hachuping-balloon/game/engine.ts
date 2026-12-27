@@ -25,6 +25,7 @@ import { PopSoundPlayer } from "./sound";
 import { createUIStore } from "./uiStore";
 import type { Balloon, PopEffect, UISnapshot } from "./types";
 import { randInt, randRange } from "../../../utils/math";
+import { prefersReducedMotion } from "../../../shared/kit/settings";
 
 export class BalloonEngine {
   readonly uiStore = createUIStore();
@@ -55,7 +56,6 @@ export class BalloonEngine {
   private bestScoreAtStart: number;
   private muted = false;
   private keyboardPoint: { x: number; y: number } | null = null;
-  private reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   constructor(canvas: HTMLCanvasElement, characterImageUrl: string, bestScore: number) {
     this.canvas = canvas;
@@ -183,7 +183,8 @@ export class BalloonEngine {
     }
     this.advancePopEffects(dt);
 
-    renderBalloons(this.ctx, this.transform, this.balloons, this.popEffects, this.mascotImage, this.reducedMotion.matches ? 0 : this.decorTime, this.reducedMotion.matches);
+    const reducedMotion = prefersReducedMotion();
+    renderBalloons(this.ctx, this.transform, this.balloons, this.popEffects, this.mascotImage, reducedMotion ? 0 : this.decorTime, reducedMotion);
     if (this.keyboardPoint) {
       const { x, y } = this.keyboardPoint;
       this.ctx.strokeStyle = "#183b56"; this.ctx.lineWidth = 3;

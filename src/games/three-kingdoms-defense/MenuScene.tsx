@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { ENEMIES, type EnemyKind, type Grade } from './data';
 import { analyze, gridIndex, newRun } from './engine';
 import { draw, NO_CAMERA, onMapPainted, viewOf } from './render';
+import { useReducedMotion } from '../../shared/kit/settings';
 
 /**
  * 메뉴 뒤 전장: 진지에 학익진·어린진을 편 장수들과 순환로를 도는 황건적. 판 그리기(render.ts draw)를 그대로 쓴다.
@@ -33,12 +34,12 @@ export function menuRun() {
 /** 메뉴 뒤를 채우는 살아 있는 전장. 넓은 화면은 오른쪽 창에 가리지 않게 판을 왼쪽으로 민다. */
 export function MenuScene() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const calm = useReducedMotion();
   useEffect(() => {
     const el = ref.current;
     const ctx = el?.getContext('2d');
     if (!el || !ctx) return;
     const s = menuRun(), a = analyze(s), start = s.enemies.map(e => e.d);
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0, timer = 0;
     const paint = (now: number) => {
       const dpr = window.devicePixelRatio || 1, box = el.getBoundingClientRect();
@@ -59,6 +60,6 @@ export function MenuScene() {
     if (calm) { paint(0); timer = window.setInterval(() => paint(0), 600); window.setTimeout(() => window.clearInterval(timer), 6000); unwatch = onMapPainted(() => paint(0)); }
     else frame = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(frame); window.clearInterval(timer); unwatch(); };
-  }, []);
+  }, [calm]);
   return <canvas ref={ref} className="td-menu-scene" aria-hidden="true" />;
 }

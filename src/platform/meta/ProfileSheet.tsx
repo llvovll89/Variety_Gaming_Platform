@@ -55,8 +55,13 @@ export function ProfileSheet({ games, name, onClose }: { games: readonly GameDef
   const otherGames = games.filter(g => audienceOf(g) === 'general' && visibleAchievements(g, meta).length);
   const streak = currentStreak(meta.days, localDateKey());
   const level = levelInfo(totalXp(meta, games));
-  // Open on whatever the player plays most.
-  const [tab, setTab] = useState<Tab>(() => playMsBy(meta, games, 'general') > playMsBy(meta, games, 'kids') ? 'achievements' : 'stickers');
+  // Open on whatever the player plays most. Old records carry no play time, so a tie goes to the side with more games
+  // played; with nothing played at all it is the achievements tab, not a sticker book for a player who never opened a kids game.
+  const [tab, setTab] = useState<Tab>(() => {
+    const lead = playMsBy(meta, games, 'kids') - playMsBy(meta, games, 'general')
+      || games.filter(g => meta.games[g.id]).reduce((sum, g) => sum + (audienceOf(g) === 'kids' ? 1 : -1), 0);
+    return lead > 0 ? 'stickers' : 'achievements';
+  });
   const played = games.filter(g => meta.games[g.id]);
   const totalMs = games.reduce((sum, g) => sum + (meta.games[g.id]?.playMs ?? 0), 0);
 

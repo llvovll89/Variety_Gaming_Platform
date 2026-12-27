@@ -23,8 +23,11 @@ import { FlightPractice } from './practice';
 import { GROUND_Y, PLAYER_RADIUS } from './constants';
 import type { Obstacle, PlayerState, UISnapshot } from "./types";
 import { clamp, lerp } from "../../../utils/math";
+import { prefersReducedMotion } from "../../../shared/kit/settings";
 
 const FLAP_FX_DECAY_PER_SEC = 2.5;
+/** Seconds the flight stays frozen after "계속하기", so the player is ready before gravity returns. */
+export const RESUME_COUNTDOWN = 3;
 
 export class JumpEngine {
   readonly uiStore = createUIStore();
@@ -54,6 +57,7 @@ export class JumpEngine {
   private uiTimer = 0;
   private wasAlive = true;
   private paused = false;
+  private resumeTime = 0;
   private practice: FlightPractice | null;
   private bestScoreAtStart: number;
   private onDeath: (finalScore: number, cleared: boolean, stage: number) => void;
@@ -84,7 +88,7 @@ export class JumpEngine {
     this.playerImage.src = characterImageUrl;
     this.worldImage = new Image();
     this.worldImage.src = '/art/jump/floating-islands.jpg';
-    this.reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reducedMotion = prefersReducedMotion();
 
     if (import.meta.env.DEV) {
       (window as unknown as { __jumpEngine: JumpEngine }).__jumpEngine = this;
@@ -132,6 +136,8 @@ export class JumpEngine {
   resume(): void {
     if (!this.paused) return;
     this.paused = false;
+    // Only mid-flight: the intro and checkpoint cards already hold the flight, and practice has nothing to lose.
+    this.resumeTime = !this.practice && this.journey.phase === 'playing' ? RESUME_COUNTDOWN : 0;
     this.lastTime = null;
     this.input.reset();
     this.uiStore.publish(this.buildSnapshot());
@@ -151,6 +157,14 @@ export class JumpEngine {
     dt = Math.min(dt, MAX_DT);
 
     if (this.paused) return;
+
+    if (this.resumeTime > 0) {
+      const shown = Math.ceil(this.resumeTime);
+      this.resumeTime = Math.max(0, this.resumeTime - dt);
+      this.input.reset(); // a tap during the countdown must not fire when it ends
+      if (Math.ceil(this.resumeTime) !== shown) this.uiStore.publish(this.buildSnapshot());
+      return;
+    }
 
     if (this.practice) {
       const flap = this.input.consumeFlap();
@@ -299,6 +313,7 @@ export class JumpEngine {
       journeyPhase: this.journey.phase,
       phaseTime: this.journey.phaseTime,
       lastStageScore: this.lastStageScore,
+      resumeIn: Math.ceil(this.resumeTime),
       bestScore: Math.max(this.bestScoreAtStart, this.rewards.score),
       finalScore: this.player.alive && !this.journey.completed ? null : this.rewards.score,
     };

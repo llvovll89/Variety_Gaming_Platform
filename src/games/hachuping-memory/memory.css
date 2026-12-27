@@ -6,3 +6,34 @@
 .memory-speed button[aria-pressed=true]{border-color:#cc2f70;background:#cc2f70;color:#fff}
 .memory-speed button[aria-pressed=true] small{color:#ffe3ef}
 .memory-speed button:focus-visible{outline:3px solid #ff6fa5;outline-offset:2px}
+
+/* The board fills the space the screen gives it (up to 600x700; wider on a phone held sideways, where
+   height is what runs out). The canvas inside is sized from this box times the device pixel ratio. */
+.memory-board{position:relative;box-sizing:border-box;flex:1 1 auto;min-height:0;width:100%;max-width:600px;max-height:700px;overflow:hidden}
+.memory-board canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.memory-board canvas:focus-visible{outline:3px solid #cc2f70;outline-offset:-3px;border-radius:17px}
+@media (orientation:landscape) and (max-height:500px){.memory-board{max-width:900px}}
+
+/* Start menu: scrolls when it does not fit; the auto margins centre it only while there is room. */
+.memory-menu{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;box-sizing:border-box;padding:40px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff9f5;border-radius:16px}
+.memory-menu>*{flex-shrink:0}
+.memory-menu>:first-child{margin-top:auto}
+.memory-menu>:last-child{margin-bottom:auto}
+.memory-menu-title{margin-bottom:8px;font-size:clamp(1.5rem,7vw,2.8rem);word-break:keep-all}
+.memory-menu-sub{margin-bottom:48px;font-size:1.2rem}
+.memory-menu-best{margin-bottom:48px}
+.memory-menu-score{font-size:2.2rem}
+.memory-menu-start{padding:18px 44px;font-size:1.4rem}
+.memory-menu-rules{margin-top:48px}
+@media (max-height:560px){
+  /* Short screens (a phone held sideways): the top padding clears the "허브로" button, and the gaps
+     shrink so the start button is on screen without scrolling. */
+  .memory-menu{padding:60px 16px 16px}
+  .memory-menu-title{font-size:clamp(1.4rem,5vw,1.8rem);margin-bottom:4px}
+  .memory-menu-sub{margin-bottom:10px;font-size:1rem}
+  .memory-menu-best{margin-bottom:10px;display:flex;align-items:baseline;gap:10px}
+  .memory-menu-score{font-size:1.5rem}
+  .memory-menu .memory-speed{margin-bottom:12px}
+  .memory-menu-start{padding:12px 36px;font-size:1.2rem}
+  .memory-menu-rules{margin-top:12px}
+}
