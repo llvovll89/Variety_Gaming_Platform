@@ -366,7 +366,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
                     </span>
                   </button>
                   <FxLayer items={fxFor(enemy.uid)} />
-                  <div className="nt-plate">
+                  <div className="nt-plate" inert={dead}>
                     <span className="nt-plate-name">{def.name}<small>{def.kind === 'boss' ? '종착역의 주인' : def.kind === 'elite' ? '강적' : ''}</small></span>
                     <HpBar hp={enemy.hp} max={enemy.maxHp} block={enemy.block} label={`${def.name} 체력`} />
                     <StatusList statuses={enemy.statuses} />

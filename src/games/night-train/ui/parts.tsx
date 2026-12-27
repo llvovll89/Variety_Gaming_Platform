@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { GameDialog } from '../../../shared/kit/GameDialog';
 import {
   CARDS, ENEMIES, RARITY_NAMES, RELICS, STATUS_INFO, TYPE_NAMES, cardStats, describeCard,
@@ -68,15 +68,48 @@ export function CardView({ card, ctx, selected, disabled, onClick, label, size, 
   return <button type="button" className={classes} aria-label={aria} aria-pressed={selected} disabled={disabled} onClick={onClick}>{body}</button>;
 }
 
+/**
+ * One open note at a time for chips whose explanation used to be hover-only: a tap or Enter opens it,
+ * another tap, Escape, leaving by keyboard or a tap elsewhere closes it.
+ */
+function useNote<T>() {
+  const [open, setOpen] = useState<T | null>(null);
+  const root = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (open === null) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(null); };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  const trigger = (id: T) => ({
+    'aria-expanded': open === id,
+    onClick: () => setOpen(open === id ? null : id),
+    onBlur: () => setOpen(null),
+    // An open note takes Escape for itself, so the pause menu does not open on the same key press.
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || open === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(null);
+    },
+  });
+  return { open, root, trigger };
+}
+
 export function StatusList({ statuses }: { statuses: Statuses }) {
   const entries = (Object.entries(statuses) as [StatusId, number][]).filter(([, value]) => value);
+  const note = useNote<StatusId>();
   return (
-    <ul className="nt-statuses" aria-label="상태">
+    <ul className="nt-statuses" aria-label="상태" ref={el => { note.root.current = el; }}>
       {entries.map(([id, value]) => {
         const info = STATUS_INFO[id];
+        const text = `${info.name} ${value}: ${info.desc}`;
         return (
-          <li key={id} className={info.debuff ? 'is-debuff' : 'is-buff'} title={`${info.name} ${value}: ${info.desc}`} aria-label={`${info.name} ${value}. ${info.desc}`}>
-            <Glyph name={STATUS_GLYPH[id]} size={14} strokeWidth={2} /><span aria-hidden="true">{value}</span>
+          <li key={id} className={info.debuff ? 'is-debuff' : 'is-buff'}>
+            <button type="button" title={text} aria-label={`${info.name} ${value}. ${info.desc}`} {...note.trigger(id)}>
+              <Glyph name={STATUS_GLYPH[id]} size={14} strokeWidth={2} /><span aria-hidden="true">{value}</span>
+            </button>
+            {note.open === id && <span className="nt-note" role="tooltip">{text}</span>}
           </li>
         );
       })}
@@ -104,6 +137,7 @@ export function intentSummary(enemy: Pick<EnemyState, 'defId' | 'intent'>, damag
 /** The enemy's next move, printed on a luggage tag hanging above its head. */
 export function IntentTag({ enemy, damageTo }: { enemy: Pick<EnemyState, 'defId' | 'intent'>; damageTo: (base: number) => number }) {
   const { move, damage, hits, text } = intentSummary(enemy, damageTo);
+  const note = useNote<true>();
   if (!move) return null;
   const attack = move.intent.startsWith('attack');
   const defend = move.intent.includes('defend');
@@ -111,7 +145,7 @@ export function IntentTag({ enemy, damageTo }: { enemy: Pick<EnemyState, 'defId'
   const debuff = move.intent.includes('debuff');
   return (
     <>
-      <div className={`nt-tag${attack ? ' is-attack' : ''}`} role="img" title={`${move.name}: ${text}`} aria-label={`다음 행동 ${move.name}: ${text}`}>
+      <div className={`nt-tag${attack ? ' is-attack' : ''}`} aria-hidden="true">
         {attack && <><Glyph name="sword" size={16} strokeWidth={2} /><b>{damage}{hits > 1 ? `×${hits}` : ''}</b></>}
         {defend && <Glyph name="shield" size={16} strokeWidth={2} />}
         {buff && <Glyph name="up" size={16} strokeWidth={2} />}
@@ -119,6 +153,11 @@ export function IntentTag({ enemy, damageTo }: { enemy: Pick<EnemyState, 'defId'
         <span className="nt-tag-name">{move.name}</span>
       </div>
       <span className="nt-tag-string" aria-hidden="true" />
+      {/* The tag is clipped to its shape, so a see-through button over it takes the tap and the focus. */}
+      <span className="nt-tag-touch" ref={el => { note.root.current = el; }}>
+        <button type="button" title={`${move.name}: ${text}`} aria-label={`다음 행동 ${move.name}: ${text}`} {...note.trigger(true)} />
+        {note.open && <span className="nt-note" role="tooltip">{move.name}: {text}</span>}
+      </span>
     </>
   );
 }

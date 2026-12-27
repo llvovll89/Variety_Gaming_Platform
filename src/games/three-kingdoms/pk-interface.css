@@ -120,3 +120,49 @@
  .tk-game .tk-map-area{min-height:0;border-right:0}
  .tk-game .tk-command-panel{max-height:none;min-height:0;border-top:0;border-left:1px solid #3d3d3d}
 }
+/* Phones: a readable floor for every rule in three-kingdoms.css and this file that sets text under 12px (the selectors are
+   repeated here, so a new small rule needs a line here too). Text to read is 12px; labels beside a larger value,
+   captions and the dense officer stats are 11px. The Tailwind text-[9px]/[10px]/[11px] utilities in the components follow. */
+@media(max-width:720px),(orientation:landscape) and (max-height:500px){
+ .tk-toolbar b,.tk-toolbar .tk-mode,.tk-minimap>span,.tk-minimap button,.tk-editor small,.tk-battle-dialog>small,.tk-model-view>span,.tk-roster-count,
+ .tk-replay header small,.tk-combatant>small,.tk-combatant strong small,.tk-titlebar>span,.tk-title-sub,.tk-scenario-heading>b,.tk-atlas-caption,
+ .tk-scenario-facts,.tk-section-heading>span,.tk-choice-mark,.tk-lord-heading small,.tk-start-resources dt,.tk-start-generals>span,.tk-start-footer,
+ .tk-resource>span:first-child,.tk-city-nav>span:first-child small,.tk-city-nav button>small,.tk-phase-label,
+ .tk-assignment-heading small,.tk-officer-stats,.tk-duty-label,.tk-orders-grid button>span:last-child,.tk-queue-heading small,
+ .tk-log-strip>button>span:first-child,.tk-command-panel .tk-officer-stats,.tk-portrait-stats small,.tk-roster-scroll button>span:last-child,
+ .tk-roster-scroll button small,.tk-officer-detail-body dt,.tk-detail-tactics>span,.tk-wordmark small,.tk-scenario-dossier>div>span,
+ .tk-pk-menu .tk-scenario-facts span,.tk-pk-menu .tk-lord-heading small,.tk-pk-menu .tk-start-resources dt,.tk-pk-menu .tk-start-generals>span,
+ .tk-game .tk-toolbar .tk-mode,.tk-calendar strong small,.tk-resource small,.tk-commanding-lord>small,.tk-commanding-lord h2 span,
+ .tk-city-nav button small,.tk-game .tk-city-roster .tk-officer-stats,.tk-game .tk-duty-label,.tk-game .tk-minimap>span,
+ .tk-game .tk-log-strip>button>span:first-child,.tk-game .tk-city-roster-row .tk-officer-stats{font-size:11px}
+ .tk-view-controls button,.tk-map-help,.tk-roster-scroll span,.tk-editor-fields label,.tk-editor-fields p,.tk-battle-numbers,.tk-combatant p,
+ .tk-scenario-heading p,.tk-section-heading p,.tk-faction-list small,.tk-lord-heading p,.tk-start-generals>div>div>span:last-child,.tk-resume,
+ .tk-resume>span,.tk-start-note,.tk-toolbar button,.tk-top-actions button,.tk-help-panel p,.tk-help-panel button,
+ .tk-inspector-heading>span:last-child>span:last-child,.tk-inspector-empty p,.tk-assignment-heading button,.tk-roster-search,.tk-city-roster button,
+ .tk-military-command p,.tk-queue-heading,.tk-view-controls summary,.tk-city-roster-row>.tk-officer-inspect,.tk-officer-inspect,.tk-portrait-column p,
+ .tk-officer-detail button,.tk-officer-detail-body p,.tk-officer-detail-body small,.tk-first-turns b small,.tk-pk-menu .tk-faction-list small,
+ .tk-pk-menu .tk-lord-heading p,.tk-pk-menu .tk-start-generals>div span,.tk-pk-menu .tk-resume span,.tk-pk-menu .tk-start-note,
+ .tk-game .tk-toolbar button,.tk-calendar>span,.tk-commanding-lord p,.tk-game .tk-advice button.min-w-0,.tk-advice ul button,.tk-domain-note,
+ .tk-game .tk-inspector-shell>button,.tk-game .tk-inspector-heading>span:last-child>span:last-child,.tk-game .tk-officer-inspect,
+ .tk-game .tk-military-command p,.tk-game .tk-view-controls summary,.tk-game .tk-map-help,.tk-game .tk-top-actions button,.tk-mobile-advice summary{font-size:12px}
+ :is(.tk-pk-menu,.tk-game,.tk-editor,.tk-battle-dialog,.tk-replay,.tk-officer-detail,.tk-dispatch,.tk-overview) :is(.text-\[9px\],.text-\[10px\]){font-size:11px}
+ :is(.tk-pk-menu,.tk-game,.tk-editor,.tk-battle-dialog,.tk-replay,.tk-officer-detail,.tk-dispatch,.tk-overview) .text-\[11px\]{font-size:12px}
+ .tk-pk-menu .tk-start-generals small{font-size:11px}
+ .tk-inspector-shell>button>span:last-child{font-size:12px}
+}
+@media(max-width:720px){
+ .tk-city-nav>span:first-child,.tk-game .tk-top-actions .tk-advance,.tk-game .tk-city-nav button,.tk-game .tk-log-strip>button{font-size:12px}
+}
+@media(max-width:620px){
+ .tk-title-lockup h1>small{font-size:11px}
+ .tk-editor header p,.tk-title-lockup p,.tk-scenario-story,.tk-date,.tk-city-nav button,.tk-advice>div>div,.tk-log-strip>button{font-size:12px}
+}
+/* Phones: every button and summary is at least 44px tall; the small "to do" chip keeps its size and gets a hit area. */
+@media(max-width:720px),(orientation:landscape) and (max-height:500px){
+ .tk-game .tk-toolbar button,.tk-game .tk-top-actions button,.tk-game .tk-help-panel button,.tk-game .tk-city-nav button,.tk-mobile-advice summary,.tk-game :is(.tk-advice,.tk-mobile-advice) button.min-w-0,
+ .tk-game .tk-view-controls summary,.tk-game .tk-inspector-shell>button,.tk-game .tk-log-strip>button,.tk-pk-menu .tk-scenario-atlas>summary,.tk-game .tk-assignment-heading button,.tk-save-status button,.tk-game .tk-command-tabs button{min-height:44px}
+ .tk-game .tk-city-roster-row>.tk-officer-inspect{flex-basis:44px}
+ .tk-game .tk-view-controls button,.tk-overview button,.tk-dispatch button{min-width:44px;min-height:44px}
+ .tk-game :is(.tk-advice,.tk-mobile-advice) button.shrink-0{position:relative;font-size:12px}
+ .tk-game :is(.tk-advice,.tk-mobile-advice) button.shrink-0::after{content:'';position:absolute;inset:-13px 0}
+}

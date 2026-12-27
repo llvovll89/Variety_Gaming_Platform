@@ -7,6 +7,7 @@ import { TIME_CHOICES, firstVisitTime, quickGamesFor, type TimeChoice } from "./
 import { savedProgressLabel } from "./savedProgress";
 import { GameDialog } from "../shared/kit/GameDialog";
 import { SettingsPanel } from "../shared/kit/SettingsPanel";
+import { prefersReducedMotion } from "../shared/kit/settings";
 import { TodayCard } from "./meta/TodayCard";
 import { cardProgress, ProfileSheet } from "./meta/ProfileSheet";
 import { useMeta } from "./meta/store";
@@ -151,13 +152,13 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
   const clearFilters = () => { setQuery(""); setGenre("전체"); searchRef.current?.focus(); }; // ko-only
   const anyGenre = genre === "전체"; // ko-only
   const jumpToSearch = () => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = prefersReducedMotion();
     shelfRef.current?.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
     searchRef.current?.focus({ preventScroll: true });
   };
   const scrollFeatures = (direction: number) => {
     const rail = featureRail.current;
-    rail?.scrollBy({ left: direction * rail.clientWidth * .8, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    rail?.scrollBy({ left: direction * rail.clientWidth * .8, behavior: prefersReducedMotion() ? "instant" : "smooth" });
   };
   return <div className="hub" data-theme={resolvedTheme} ref={hubRef} onScroll={event => { if (event.target === event.currentTarget) hubMemory.scroll = event.currentTarget.scrollTop; }}>
     <header className="hub-top">
