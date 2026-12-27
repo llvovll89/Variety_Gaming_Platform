@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightIcon, ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon, DesktopIcon, GameControllerIcon, GearSixIcon, MagnifyingGlassIcon, MoonIcon, PlayIcon, SunIcon, XIcon } from "@phosphor-icons/react";
 import type { GameDefinition, GameGenre } from "./types";
-import { availableGames, comingSoonGames, filterHubGames, genreLabel, HUB_GENRES, readRecentGameIds } from "./hubCatalog";
+import { availableGames, comingSoonGames, filterHubGames, genreLabel, HUB_GENRES, HUB_THEME_KEY, readRecentGameIds } from "./hubCatalog";
 import { safeGetItem, safeSetItem } from "../shared/storage";
-import { TIME_CHOICES, gamesForTime, type TimeChoice } from "./playExperience";
+import { TIME_CHOICES, firstVisitTime, quickGamesFor, type TimeChoice } from "./playExperience";
 import { savedProgressLabel } from "./savedProgress";
 import { GameDialog } from "../shared/kit/GameDialog";
 import { SettingsPanel } from "../shared/kit/SettingsPanel";
@@ -33,7 +33,7 @@ function CardProgress({ game, meta }: { game: GameDefinition; meta: ReturnType<t
 }
 
 type Theme = "system" | "light" | "dark";
-const THEME_KEY = "gh-hub-theme";
+const THEME_KEY = HUB_THEME_KEY;
 const THEME_NAMES = { system: L("시스템 설정", "System setting"), light: L("밝은 화면", "Light"), dark: L("어두운 화면", "Dark") };
 const NEXT_THEME: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 
@@ -52,13 +52,31 @@ function Cover({ game, featured = false }: { game: GameDefinition; featured?: bo
   </span>;
 }
 
+// 게임에 다녀오면 허브가 새로 그려진다. 그동안 보던 자리(스크롤·검색어·장르)를 이 탭에서만 기억한다(새로고침하면 처음부터).
+const hubMemory: { scroll: number; query: string; genre: "전체" | GameGenre } = { scroll: 0, query: "", genre: "전체" }; // ko-only
+
+// 허브의 창(설정·내 기록)이 열려 있는 동안의 history 항목. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 창을 닫게 한다.
+const HUB_DIALOG = "hub-dialog";
+const onDialogEntry = () => (window.history.state as { arcade?: string } | null)?.arcade === HUB_DIALOG;
+// back()은 바로 끝나지 않는다. 그사이 한 번 더 부르면 허브 항목까지 지나쳐 사이트를 떠난다.
+let leavingDialogEntry = false;
+// 창 항목을 내리는 중에 연 창. popstate가 온 뒤에 항목을 다시 올리고 연다(먼저 열면 그 popstate가 닫아 버린다).
+let openAfterLeave: (() => void) | null = null;
+function dropDialogEntry() {
+  if (!onDialogEntry() || leavingDialogEntry) return;
+  leavingDialogEntry = true;
+  window.history.back();
+}
+
 export default function Hub({ games, onSelect, profile }: HubProps) {
-  const [timeChoice, setTimeChoice] = useState<TimeChoice>("short");
+  // 플레이 기록이 없는 사람에게는 모두를 위한 게임이 있는 시간대부터 보여 준다(playExperience.ts).
+  const [hasHistory] = useState(() => readRecentGameIds(games).length > 0);
+  const [timeChoice, setTimeChoice] = useState<TimeChoice>(() => hasHistory ? "short" : firstVisitTime(games));
   const [quickIndex, setQuickIndex] = useState(0);
   const [saves, setSaves] = useState<Record<string, string>>({});
   const [savesLoading, setSavesLoading] = useState(true);
-  const [query, setQuery] = useState("");
-  const [genre, setGenre] = useState<"전체" | GameGenre>("전체"); // ko-only
+  const [query, setQuery] = useState(hubMemory.query);
+  const [genre, setGenre] = useState<"전체" | GameGenre>(hubMemory.genre); // ko-only
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const meta = useMeta();
@@ -67,6 +85,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const hubRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const shelfRef = useRef<HTMLElement>(null);
   const featureRail = useRef<HTMLDivElement>(null);
@@ -75,7 +94,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
   const upcoming = useMemo(() => comingSoonGames(games), [games]);
   const recent = useMemo(() => readRecentGameIds(games).map(id => games.find(game => game.id === id))
     .filter((game): game is GameDefinition => Boolean(game)), [games]);
-  const quickGames = gamesForTime(games, timeChoice);
+  const quickGames = quickGamesFor(games, timeChoice, hasHistory);
   const quickGame = quickGames[quickIndex % (quickGames.length || 1)];
   const resumable = [...recent, ...playableAll.filter(game => !recent.some(item => item.id === game.id))].filter(game => saves[game.id]);
   useEffect(() => {
@@ -87,6 +106,37 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
     });
     return () => { cancelled = true; };
   }, [playableAll]);
+  useEffect(() => { hubMemory.query = query; hubMemory.genre = genre; }, [query, genre]);
+  // 보던 자리로 돌아간다. 저장된 진행을 읽고 나면 위쪽 높이가 조금 바뀌므로, 그사이 사람이 움직이지 않았으면 한 번 더 맞춘다.
+  const restoreScroll = useRef<{ to: number; applied: number } | null>(hubMemory.scroll > 0 ? { to: hubMemory.scroll, applied: -1 } : null);
+  useLayoutEffect(() => {
+    const hub = hubRef.current, restore = restoreScroll.current;
+    if (!hub || !restore) return;
+    if (restore.applied < 0 || hub.scrollTop === restore.applied) { hub.scrollTop = restore.to; restore.applied = hub.scrollTop; }
+    if (!savesLoading) restoreScroll.current = null;
+  }, [savesLoading]);
+  // 창을 열 때 history 항목을 하나 올리고, 뒤로 가기(popstate)가 오면 창을 닫는다. 창의 단추로 닫으면 그 항목을 도로 내린다.
+  const openDialog = (open: (value: boolean) => void) => {
+    if (leavingDialogEntry) { openAfterLeave = () => openDialog(open); return; }
+    if (!onDialogEntry()) window.history.pushState({ arcade: HUB_DIALOG }, "");
+    open(true);
+  };
+  const closeDialogs = () => { setSettingsOpen(false); setProfileOpen(false); dropDialogEntry(); };
+  useEffect(() => {
+    // 창이 없는데 창 항목 위에 있으면(창을 연 채 새로고침, 앞으로 가기) 그 항목을 내려서 헛도는 뒤로 가기를 남기지 않는다.
+    const onPop = () => {
+      leavingDialogEntry = false;
+      const reopen = openAfterLeave;
+      openAfterLeave = null;
+      if (reopen) { reopen(); return; }
+      setSettingsOpen(false); setProfileOpen(false); dropDialogEntry();
+    };
+    // 허브가 내려간 사이에 끝난 back()은 이 리스너가 못 본다: 다시 올라올 때 남은 표시를 지운다.
+    leavingDialogEntry = false; openAfterLeave = null;
+    dropDialogEntry();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [stageId, setStageId] = useState(() => (playableAll.find(game => game.id === "ghost-movers") ?? playableAll[0])?.id);
   const stage = playableAll.find(game => game.id === stageId) ?? playableAll[0];
   const resolvedTheme = theme === "system" ? systemDark ? "dark" : "light" : theme;
@@ -109,14 +159,14 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
     const rail = featureRail.current;
     rail?.scrollBy({ left: direction * rail.clientWidth * .8, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
-  return <div className="hub" data-theme={resolvedTheme}>
+  return <div className="hub" data-theme={resolvedTheme} ref={hubRef} onScroll={event => { if (event.target === event.currentTarget) hubMemory.scroll = event.currentTarget.scrollTop; }}>
     <header className="hub-top">
       <span className="hub-logo">GH ARCADE</span>
       <button type="button" className="hub-find" onClick={jumpToSearch} aria-label={L("게임 찾기", "Find games")} title={L("게임 찾기", "Find games")}><MagnifyingGlassIcon size={18} aria-hidden="true" /><span>{L("게임 찾기", "Find games")}</span></button>
       <div className="hub-account">
-        <button type="button" className="hub-theme" onClick={() => setSettingsOpen(true)} aria-label={L("설정", "Settings")} title={L("설정", "Settings")}><GearSixIcon size={20} /></button>
+        <button type="button" className="hub-theme" onClick={() => openDialog(setSettingsOpen)} aria-label={L("설정", "Settings")} title={L("설정", "Settings")}><GearSixIcon size={20} /></button>
         <button type="button" className="hub-theme" onClick={cycleTheme} aria-label={L(`화면 테마: ${THEME_NAMES[theme]}. ${THEME_NAMES[NEXT_THEME[theme]]}으로 변경`, `Theme: ${THEME_NAMES[theme]}. Switch to ${THEME_NAMES[NEXT_THEME[theme]]}`)} title={L(`화면 테마: ${THEME_NAMES[theme]}`, `Theme: ${THEME_NAMES[theme]}`)}><ThemeIcon size={20} /></button>
-        <button type="button" className="hub-me" onClick={() => setProfileOpen(true)} aria-label={L(`${profile.name || "플레이어"}: 내 기록 보기`, `${profile.name || "Player"}: view my records`)}><img src={profile.characterImage} alt="" width={32} height={32} /><span>{profile.name || L("플레이어", "Player")}</span><b className="hub-level">Lv.{levelInfo(totalXp(meta, playableAll)).level}</b></button>
+        <button type="button" className="hub-me" onClick={() => openDialog(setProfileOpen)} aria-label={L(`${profile.name || "플레이어"}: 내 기록 보기`, `${profile.name || "Player"}: view my records`)}><img src={profile.characterImage} alt="" width={32} height={32} /><span>{profile.name || L("플레이어", "Player")}</span><b className="hub-level">Lv.{levelInfo(totalXp(meta, playableAll)).level}</b></button>
       </div>
     </header>
     <main className="hub-main">
@@ -182,12 +232,14 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
         <div className="hub-soon-grid">{upcoming.map(game => <article key={game.id} className="hub-soon"><Cover game={game} /><div><span className="hub-soon-status">{L('준비 중', 'Coming soon')}</span><h3>{game.title}</h3><p>{game.description}</p></div></article>)}</div>
       </section>}
     </main>
-    {profileOpen && <ProfileSheet games={playableAll} name={profile.name} onClose={() => setProfileOpen(false)} />}
-    {settingsOpen && <GameDialog label={L("설정", "Settings")} onClose={() => setSettingsOpen(false)} closeOnBackdrop className="hub-settings">
+    {profileOpen && <ProfileSheet games={playableAll} name={profile.name} onClose={closeDialogs} />}
+    {settingsOpen && <GameDialog label={L("설정", "Settings")} onClose={closeDialogs} closeOnBackdrop className="hub-settings">
       <h2 className="kit-title">{L('설정', 'Settings')}</h2>
       <p className="kit-summary">{L('모든 게임에 함께 적용돼요.', 'Applies to all games.')}</p>
       <SettingsPanel />
-      <div className="kit-actions"><button type="button" className="kit-btn kit-btn-primary" onClick={() => setSettingsOpen(false)}>{L('닫기', 'Close')}</button></div>
+      {/* 언어를 바꾸면 페이지를 다시 불러온다. 그래서 게임도 함께 쓰는 SettingsPanel이 아니라 허브의 창에만 둔다. */}
+      <div className="kit-setting hub-settings-lang"><span>{L('언어', 'Language')}<small>{L('바꾸면 화면을 다시 불러와요', 'Changing it reloads the page')}</small></span><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div></div>
+      <div className="kit-actions"><button type="button" className="kit-btn kit-btn-primary" onClick={closeDialogs}>{L('닫기', 'Close')}</button></div>
     </GameDialog>}
     <footer className="hub-foot"><span className="hub-logo">GH ARCADE</span><p>{L(`지금 할 수 있는 게임 ${playableAll.length}개${upcoming.length > 0 ? `, 준비 중인 게임 ${upcoming.length}개` : ''}`, `${playableAll.length} games to play now${upcoming.length > 0 ? `, ${upcoming.length} coming soon` : ''}`)}</p><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div><button type="button" onClick={jumpToSearch}>{L('게임 찾기', 'Find games')}<ArrowRightIcon size={16} /></button></footer>
   </div>;

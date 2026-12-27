@@ -14,3 +14,15 @@ export function movementInput(pressed: (code: string) => boolean, mode: 'cpu' | 
     jump: (wasd && pressed('KeyW')) || (arrows && pressed('ArrowUp')),
   };
 }
+
+/** The on-screen buttons drive player one only, so two players need a real keyboard: a touch device qualifies once a key is pressed. */
+export function canPlayLocal(touchOnly: boolean, keyPressed: boolean): boolean {
+  return !touchOnly || keyPressed;
+}
+
+/** A press on a physical keyboard. On-screen keyboards report no key position (code), and typing a name does not count. */
+export function isHardwareKey(event: { code?: string; target?: unknown }): boolean {
+  if (!event.code || event.code === 'Unidentified') return false;
+  const tag = (event.target as { tagName?: unknown } | null | undefined)?.tagName;
+  return !(typeof tag === 'string' && /^(input|textarea|select)$/i.test(tag));
+}

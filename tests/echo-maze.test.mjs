@@ -89,6 +89,13 @@ test('returning to an anchor left on the exit escapes once every seal is open',(
   assert.equal(locked.status,'playing','still locked while seals remain');
   assert.match(locked.message,/출구가 잠겨/);
 });
+test('a frame hitch clamped to MAX_DT takes only one step off the clock',async()=>{
+  const { loadBundle } = await import('./bundle.mjs');
+  const { MAX_DT, MazeRun: Run, LEVELS: levels } = await loadBundle(`export {MAX_DT,MazeRun,LEVELS} from './src/games/echo-maze/engine.ts';`);
+  assert.ok(MAX_DT>0&&MAX_DT<=.1);
+  const run=new Run('easy');run.tick(Math.min(MAX_DT,5));
+  assert.ok(Math.abs(run.remaining-(levels.easy.seconds-MAX_DT))<1e-9);assert.equal(run.status,'playing');
+});
 test('today\'s maze is the same for everyone: one seed, one maze',async()=>{
   const { loadBundle } = await import('./bundle.mjs');
   const { mulberry32, MazeRun: Run } = await loadBundle(`export {mulberry32} from './src/platform/meta/daily.ts'; export {MazeRun} from './src/games/echo-maze/engine.ts';`);

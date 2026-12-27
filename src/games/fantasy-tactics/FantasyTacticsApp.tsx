@@ -53,7 +53,8 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   const clock = usePlayClock(screen === 'battle' && ['player', 'enemy'].includes(battle.phase) && !paused && !help && !gearOpen);
   const play = usePlayReport(clock, records, screen === 'battle' && !settled);
   const [rewards, setRewards] = useState<RunRewards | null>(null);
-  const counted = useRef<Battle | null>(null), clocked = useRef(battle);
+  // A battle that comes back from a save already finished was counted when it ended, so it starts out counted.
+  const counted = useRef<Battle | null>(['won', 'lost'].includes(battle.phase) ? battle : null), clocked = useRef(battle);
   // Every new battle (next chapter, retry, side quest) starts its own run and its own clock.
   useEffect(() => {
     if (clocked.current === battle) return;
@@ -89,7 +90,9 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   const resetMode = () => { setMode('move'); setHover(null); setHint(''); };
   const start = (resume = false) => {
     setMobilePanel(null);
-    setGearOpen(false); setBattle(resume && saved ? saved : new Battle()); setScreen('battle'); setBusy(false); setPaused(false); setConfirmNew(false); resetMode(); update();
+    const next = resume && saved ? saved : new Battle();
+    if (['won', 'lost'].includes(next.phase)) counted.current = next;
+    setGearOpen(false); setBattle(next); setScreen('battle'); setBusy(false); setPaused(false); setConfirmNew(false); resetMode(); update();
   };
   useEffect(() => {
     if (screen !== 'battle') return;

@@ -44,6 +44,8 @@ export interface UISnapshot {
   journeyPhase: import('./stages').JourneyPhase;
   phaseTime: number;
   lastStageScore: number;
+  /** Whole seconds left before the flight goes on after a pause; 0 when it is running. */
+  resumeIn: number;
 }
 
 export interface PickupFx { x: number; y: number; text: string; color: string; life: number }

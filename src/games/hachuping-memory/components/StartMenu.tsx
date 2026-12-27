@@ -17,40 +17,26 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
   }, [onStart]);
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: "#fff9f5",
-        borderRadius: "16px",
-        zIndex: 5,
-        padding: "40px 20px",
-      }}
-    >
+    // 자리·여백·스크롤은 memory.css의 .memory-menu가 맡는다(낮은 화면에서 간격을 줄이려면 미디어 쿼리가 필요하다).
+    <div className="memory-menu">
       {/* 제목 */}
       <h1
+        className="memory-menu-title"
         style={{
-          fontSize: "2.8rem",
           fontWeight: "900",
           color: "#cc2f70",
-          marginBottom: "8px",
           textAlign: "center",
           letterSpacing: "-0.02em",
         }}
       >
-        🐱 동물 친구들 🐰
+        🐱 동물 친구 기억력 🐰
       </h1>
       
       {/* 부제 */}
       <p
+        className="memory-menu-sub"
         style={{
-          fontSize: "1.2rem",
           color: "#666",
-          marginBottom: "48px",
           textAlign: "center",
           fontWeight: "600",
           maxWidth: "320px",
@@ -62,8 +48,8 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
       {/* 최고 점수 */}
       {highScore > 0 && (
         <div
+          className="memory-menu-best"
           style={{
-            marginBottom: "48px",
             textAlign: "center",
           }}
         >
@@ -71,8 +57,8 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
             🏆 최고 점수
           </p>
           <p
+            className="memory-menu-score"
             style={{
-              fontSize: "2.2rem",
               fontWeight: "900",
               color: "#cc2f70",
             }}
@@ -95,9 +81,8 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
         onClick={handleStart}
         onMouseEnter={() => setButtonHovered(true)}
         onMouseLeave={() => setButtonHovered(false)}
+        className="memory-menu-start"
         style={{
-          padding: "18px 44px",
-          fontSize: "1.4rem",
           fontWeight: "900",
           color: "white",
           backgroundColor: "#cc2f70",
@@ -117,8 +102,8 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
 
       {/* 규칙 설명 */}
       <div
+        className="memory-menu-rules"
         style={{
-          marginTop: "48px",
           fontSize: "0.95rem",
           color: "#666",
           textAlign: "center",
@@ -128,7 +113,7 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
         }}
       >
         <p style={{ marginBottom: "8px" }}>💡 동물 패턴을 보고</p>
-        <p style={{ marginBottom: "0" }}>똑같이 따라 클릭하세요!</p>
+        <p style={{ marginBottom: "0" }}>똑같이 따라 눌러 보세요!</p>
       </div>
     </div>
   );

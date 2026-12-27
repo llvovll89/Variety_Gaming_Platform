@@ -1,4 +1,4 @@
-import type { GameDefinition } from './types';
+import { audienceOf, type GameDefinition } from './types';
 import { L } from '../shared/lang';
 
 export type TimeChoice = 'short' | 'medium' | 'long';
@@ -15,9 +15,28 @@ export function gamesForTime(games: readonly GameDefinition[], choice: TimeChoic
   });
 }
 
+/**
+ * "지금 한 판"이 처음 보여 줄 시간과 순서. 플레이 기록이 없는 사람에게는 모두를 위한 게임을 먼저 보여 준다
+ * (등록 순서로는 짧은 게임이 전부 키즈 게임이라, 첫 추천이 늘 키즈 게임이었다). 기록이 있으면 예전 그대로다.
+ */
+export function firstVisitTime(games: readonly GameDefinition[]): TimeChoice {
+  return TIME_CHOICES.find(choice => gamesForTime(games, choice.id).some(g => audienceOf(g) === 'general'))?.id ?? 'short';
+}
+
+export function quickGamesFor(games: readonly GameDefinition[], choice: TimeChoice, hasHistory: boolean) {
+  const list = gamesForTime(games, choice);
+  return hasHistory ? list : [...list.filter(g => audienceOf(g) === 'general'), ...list.filter(g => audienceOf(g) !== 'general')];
+}
+
+/**
+ * 키즈 게임 다음에는 키즈 게임만 권한다. 그 밖의 게임 다음에는 키즈 게임을 빼고, 남는 게 없을 때만 넣는다.
+ */
 export function recommendNext(games: readonly GameDefinition[], currentId: string, kind: 'similar' | 'different') {
   const current = games.find(g => g.id === currentId);
-  const candidates = games.filter(g => g.id !== currentId && !g.disabled && g.releaseStatus !== 'coming-soon');
+  const available = games.filter(g => g.id !== currentId && !g.disabled && g.releaseStatus !== 'coming-soon');
+  const kids = available.filter(g => audienceOf(g) === 'kids');
+  const general = available.filter(g => audienceOf(g) !== 'kids');
+  const candidates = current && audienceOf(current) === 'kids' ? kids : general.length ? general : available;
   const affinity = (game: GameDefinition) => current ? game.genres.filter(g => current.genres.includes(g)).length * 2 + game.tags.filter(t => current.tags.includes(t)).length : 0;
   return candidates.sort((a, b) => kind === 'similar' ? affinity(b) - affinity(a) : affinity(a) - affinity(b))[0];
 }

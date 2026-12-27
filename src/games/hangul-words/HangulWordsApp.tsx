@@ -99,14 +99,18 @@ export default function HangulWordsApp({ onExit }: GameProps) {
   const play = usePlayReport(clock, records, playing);
   const counted = useRef<Board | null>(null);
 
-  const todaysGuesses = useMemo(() => readToday(today), [today]);
-  const todayDone = useMemo(() => replay(todayWord, todaysGuesses).status !== 'playing', [todayWord, todaysGuesses]);
+  // 오늘의 낱말을 끝낸 날짜. 이번에 막 풀었을 때도 메뉴와 결과 단추가 바로 바뀌도록 상태로 둔다.
+  const [doneDate, setDoneDate] = useState(() => replay(todayWord, readToday(today)).status !== 'playing' ? today : null);
+  const todayDone = doneDate === today;
 
   const open = useCallback((next: Mode) => {
     play.reset();
     setRewards(null); setHint(''); setDraft(''); setPaused(false);
     setMode(next);
-    setBoard(next === 'daily' ? replay(todayWord, readToday(today)) : newBoard(randomWord(Math.random, todayWord)));
+    const opened = next === 'daily' ? replay(todayWord, readToday(today)) : newBoard(randomWord(Math.random, todayWord));
+    // 이미 끝낸 오늘의 낱말을 다시 보는 것은 새 판이 아니니 보고하지 않는다.
+    if (opened.status !== 'playing') counted.current = opened;
+    setBoard(opened);
     setScreen('playing');
   }, [play, today, todayWord]);
 
@@ -140,6 +144,7 @@ export default function HangulWordsApp({ onExit }: GameProps) {
     const row = next.rows.at(-1)!;
     wordSound.play(row.every(t => t.state === 'hit') ? 'hit' : row.some(t => t.state !== 'miss') ? 'move' : 'miss');
     setBoard(next); setDraft(''); setHint('');
+    if (mode === 'daily' && next.status !== 'playing') setDoneDate(today);
     if (mode === 'daily') safeSetItem(TODAY_KEY, JSON.stringify({ date: today, words: next.rows.map(r => r.map(t => t.syllable).join('')) } satisfies TodaySave));
   }
 
@@ -225,7 +230,7 @@ export default function HangulWordsApp({ onExit }: GameProps) {
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
             primary={mode === 'daily' && todayDone
               ? { label: '연습 낱말 풀기', onClick: () => open('free') }
-              : { label: '한 번 더', onClick: () => open(mode === 'daily' ? 'free' : 'free') }}
+              : { label: '한 번 더', onClick: () => open('free') }}
             secondary={[{ label: '처음 화면으로', onClick: toMenu }]}
           />
         </GameDialog>
