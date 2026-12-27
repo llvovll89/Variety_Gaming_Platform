@@ -106,7 +106,7 @@ export function goalDone(id: GoalId, s: GoalState): boolean {
 }
 
 export function sameGoal(a: Goal | null, b: Goal | null): boolean {
-  return a === b || (!!a && !!b && a.id === b.id && a.count?.have === b.count?.have);
+  return a === b || (!!a && !!b && a.id === b.id && a.count?.have === b.count?.have && a.hint === b.hint);
 }
 
 /** 할 일 안내를 끈 사람(플랫폼 설정의 이 게임 extra.guide). 모르는 값이면 켠다. */

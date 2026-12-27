@@ -97,6 +97,8 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06 .5' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -10 7.4'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23c)'/%3E%3C/svg%3E");
 }
 @media (max-height: 900px) { .dz-menu h1 { font-size: clamp(48px, 8vw, 72px); } }
+/* 가로로 누운 휴대폰: 메뉴를 넓혀 시작·게임 방법·전체 화면·게임 허브 단추가 한 줄에 들어가 밀지 않아도 다 보인다. */
+@media (max-height: 520px) and (min-width: 641px) { .dz-menu { --menu-width: min(620px, 100% - 40px); } }
 .dz-lede { margin: 18px 0 0; max-width: 34em; color: var(--dz-ink); font-size: var(--dz-fs-body); line-height: 1.65; }
 .dz-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 .dz-primary, .dz-secondary {
@@ -216,7 +218,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 
 @keyframes dz-need { 50% { opacity: .35; } }
 .dz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.dz-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.dz-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgba(228, 225, 214, .1); border-radius: 3px; background: rgba(14, 15, 13, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 
 /* 업적 알림: 위쪽 가운데에 잠깐 떴다가 사라진다(애니메이션이 끝나면 React가 지운다). */
 .dz-toast { position: absolute; left: 50%; top: max(16px, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 10px 16px; border: 1px solid rgba(217, 164, 65, .55); border-radius: 2px; background: var(--dz-panel); font-size: var(--dz-fs-md); font-weight: 700; white-space: nowrap; animation: dz-toast 3.2s ease forwards; pointer-events: none; }
@@ -342,7 +344,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 지도(10단계): 둘레·전체 보기와 지역 목록(이름, 위험도 막대 다섯, 가 본 곳은 밝게). */
 .dz-map-zoom { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 12px; border: 1px solid rgba(228, 225, 214, .16); border-radius: 2px; }
 .dz-map-zoom button { min-height: 40px; border: 0; background: transparent; color: #a19e92; font: inherit; font-size: var(--dz-fs-sm); font-weight: 700; cursor: pointer; }
-@media (pointer: coarse) { .dz-map-zoom button { min-height: 44px; } }
+.dz-app[data-hud='touch'] .dz-map-zoom button { min-height: 44px; }
 .dz-map-zoom button[aria-pressed='true'] { background: rgba(217, 164, 65, .16); color: #f1ede0; }
 .dz-map-zoom button:focus-visible { outline: 2px solid #d9a441; outline-offset: -2px; }
 .dz-regions { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: var(--dz-fs-sm); color: #b3afa1; }
@@ -522,7 +524,7 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 .dz-bulk:hover:not(:disabled) { background: rgba(217, 164, 65, .2); }
 .dz-bulk:disabled { border-color: rgba(228, 225, 214, .12); background: transparent; color: var(--dz-muted, #a19e92); opacity: .6; cursor: default; }
 .dz-bulk small { font-size: var(--dz-fs-xs); font-variant-numeric: tabular-nums; }
-@media (pointer: coarse) { .dz-bulk { min-height: 44px; } }
+.dz-app[data-hud='touch'] .dz-bulk { min-height: 44px; }
 /* 옮기기 단추와 결과 글은 창 아래에 붙어 있다(41단계): 칸이 많은 휴대폰에서 끝까지 내리지 않아도 넣고 닫는다. */
 .dz-storage > .dz-item-actions { position: sticky; bottom: calc(var(--kit-pad, 24px) * -1); z-index: 1; margin: 14px calc(var(--kit-pad, 24px) * -1) calc(var(--kit-pad, 24px) * -1); padding: 12px var(--kit-pad, 24px); border-top: 1px solid rgba(228, 225, 214, .12); background: var(--kit-surface, #1d1c16); }
 .dz-storage > .dz-item-actions > .dz-notice { flex-basis: 100%; margin: 0 !important; padding: 0; border: 0; font-size: var(--dz-fs-sm); }
@@ -556,14 +558,14 @@ p.dz-savecard { grid-template-columns: auto 1fr; }
 /* 낮은 세로 휴대폰: 다음 단계 글을 빼 머리를 두 줄로 줄인다(시계에 닿지 않게). */
 @media (max-width: 640px) and (max-height: 640px) { .dz-build-stage small { display: none; } }
 /* 가로로 든 휴대폰: 건설 띠를 낮게 두고 옆으로 민다(자리는 touch.css). */
-@media (max-height: 520px) and (min-width: 641px) and (pointer: coarse) {
-  .dz-buildbar { padding: 6px 6px 4px; }
-  .dz-build-stage small { display: none; }
-  .dz-buildbar header { gap: 2px 10px; margin-bottom: 4px; }
-  .dz-buildbar ul { display: flex; overflow-x: auto; scrollbar-width: none; }
-  .dz-buildbar li { flex: 1 0 60px; max-width: 108px; }
-  .dz-buildbar li button { min-height: 76px; padding: 6px 2px 5px; }
-  .dz-build-desc { display: none; }
+@media (max-height: 520px) and (min-width: 641px) {
+  .dz-app[data-hud='touch'] .dz-buildbar { padding: 6px 6px 4px; }
+  .dz-app[data-hud='touch'] .dz-build-stage small { display: none; }
+  .dz-app[data-hud='touch'] .dz-buildbar header { gap: 2px 10px; margin-bottom: 4px; }
+  .dz-app[data-hud='touch'] .dz-buildbar ul { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .dz-app[data-hud='touch'] .dz-buildbar li { flex: 1 0 60px; max-width: 108px; }
+  .dz-app[data-hud='touch'] .dz-buildbar li button { min-height: 76px; padding: 6px 2px 5px; }
+  .dz-app[data-hud='touch'] .dz-build-desc { display: none; }
 }
 /* ── 낮과 밤(7단계): 시계 칩, 피로 계기, 밤 어둠, 잠 덮개, 습격 알림, 침대 창 */
 /* 밤 어둠: 가운데(생존자 둘레)는 비우고 가장자리를 푸르스름하게 덮는다. 세기는 프레임마다 시계에 맞춘다. */
