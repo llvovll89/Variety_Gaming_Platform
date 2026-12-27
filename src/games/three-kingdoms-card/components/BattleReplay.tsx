@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DemoBattle } from "../lib/demoGame";
 import { number } from "./tabs/shared";
+import { cue } from "../sound";
 
 export default function BattleReplay({ report, practice = false, training = false }: { report: DemoBattle; practice?: boolean; training?: boolean }) {
   const replay = report.replay;
@@ -9,7 +10,7 @@ export default function BattleReplay({ report, practice = false, training = fals
   const last = (replay?.frames.length ?? 1) - 1;
   useEffect(() => {
     if (!playing || step >= last) return;
-    const timer = setTimeout(() => setStep(s => s + 1), 850);
+    const timer = setTimeout(() => { setStep(s => s + 1); cue("clash"); }, 850);
     return () => clearTimeout(timer);
   }, [playing, step, last]);
   if (!replay) return <p className="legacy-report">이전 전투는 아래 전투 전문에서 확인할 수 있습니다.</p>;

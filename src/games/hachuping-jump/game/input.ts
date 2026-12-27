@@ -1,3 +1,5 @@
+import { jumpSound } from "./sound";
+
 /**
  * Discrete "flap now" input — unlike hachuping-slither's continuous angle tracking, this
  * game only needs an edge-triggered event per tap/click/spacebar press. `consumeFlap()`
@@ -28,6 +30,7 @@ export class FlapInputController {
   consumeFlap(): boolean {
     if (!this.pending) return false;
     this.pending = false;
+    jumpSound.play('flap'); // the flap is applied in the frame that consumes it
     return true;
   }
 

@@ -47,6 +47,7 @@ import { axialToPixel, hexEquals, type HexCoord, type Point } from "./hex";
 import type { FacilityType, FactionId, GameState, InternalKind, TacticId, UISnapshot, Unit } from "./types";
 import type { GameEvent } from "./events";
 import { tileAt } from "./map";
+import { cue, cueEvent } from "./sound";
 
 export type Selection =
   | { kind: "none" }
@@ -255,6 +256,7 @@ export class GameEngine {
       if (event.kind === 'battle-scene') {
         if ([event.report.attacker.faction, event.report.defender.faction].includes(this.state.playerFactionId)) {
           this.battleScene = { report: event.report, instant: false };
+          cueEvent(event);
           this.focus(event.at); this.publish();
           return false;
         }
@@ -262,6 +264,8 @@ export class GameEngine {
       }
       const shown = overBudget ? null : present(event, now);
       if (!shown) continue;
+      // Rival armies marching far from the player's lands move without a sound.
+      if (event.kind !== 'move' || this.worthWatching(event.to, event)) cueEvent(event);
       if (shown.fx.length > 0) this.fx.push(...shown.fx);
       if (shown.focus && this.worthWatching(shown.focus, event)) this.focus(shown.focus);
       if (shown.blocking) {
@@ -376,6 +380,7 @@ export class GameEngine {
     for (const event of outcome.events) {
       if (event.kind === 'battle-scene') this.battleScene = { report: event.report, instant };
       logEvent(this.state, event);
+      cueEvent(event);
       const presentation = present(event, performance.now());
       this.fx.push(...presentation.fx);
     }
@@ -487,6 +492,7 @@ export class GameEngine {
       if (result.ok) {
         const shown = present({ kind: 'move', unitId: unit.id, from, to: hex, path: [hex] }, performance.now());
         if (shown.blocking) this.blocking = { anim: shown.blocking, start: performance.now() };
+        cue('march');
         for (const event of result.events ?? []) logEvent(this.state, event);
         this.save();
         this.afterUnitAction(unit.id);
@@ -535,6 +541,7 @@ export class GameEngine {
     const city = this.state.cities[req.cityId];
     const result = dispatch(this.state, req);
     if (result.ok && city) {
+      cue('order');
       logEvent(this.state, {
         kind: "dispatch",
         cityId: city.id,
@@ -574,7 +581,7 @@ export class GameEngine {
     if (!unit || !city) return { ok: false, reason: "대상이 없습니다." };
     const check = canCapture(this.state, unit, city);
     if (!check.ok) return check;
-    for (const event of captureCity(this.state, unit, city)) logEvent(this.state, event);
+    for (const event of captureCity(this.state, unit, city)) { logEvent(this.state, event); cueEvent(event); }
     this.afterUnitAction(unitId);
     return { ok: true };
   }
@@ -670,6 +677,7 @@ export class GameEngine {
     if (this.state.phase !== "player") return { ok: false, reason: "지금은 지시할 수 없습니다." };
     const result = queueInternal(this.state, cityId, kind, officerIds, buildAt, buildType);
     if (result.ok) {
+      cue('order');
       this.markDirty();
       this.publish();
     }
@@ -702,6 +710,7 @@ export class GameEngine {
     // Hand the month to the step machine and let the frame loop play it out, rather than
     // draining it here. This is the whole reason turn.ts is a step machine.
     this.playback = { runner: beginTurn(this.state), spent: 0 };
+    cue('turn');
     this.markDirty();
     this.publish();
   }
