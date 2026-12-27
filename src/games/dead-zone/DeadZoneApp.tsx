@@ -4354,8 +4354,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
       {screen === 'menu' && (
         <section className="dz-menu" aria-labelledby="dz-title">
-          <p className="dz-kicker">LAST SHELTER</p>
-          <h1 id="dz-title">DEAD ZONE</h1>
+          <p className="dz-kicker">HOLD TILL DAWN</p>
+          <h1 id="dz-title">FENCELINE</h1>
           <p className="dz-lede">문명이 무너진 뒤의 주택가. 남서쪽 마당의 단층집이 당신의 임시 쉘터입니다. 동네를 뒤져 쓸 만한 것을 모으세요. 거리에는 그것들이 돌아다닙니다.</p>
           <SaveCard info={saveInfo} onClear={() => setConfirm('clear')} />
           {/* 저장이 있으면 새 탐험을 물을 때 고른다. */}
