@@ -44,7 +44,8 @@ export const GOAL_SEARCH = 3;
 interface Step {
   id: GoalId;
   title: string;
-  hint: (coarse: boolean) => string;
+  /** pad: 게임패드를 쓰는 중(넓은 화면에서만 뜻이 있다). */
+  hint: (coarse: boolean, pad?: boolean) => string;
   done: (s: GoalState) => boolean;
   count?: (s: GoalState) => { have: number; need: number };
 }
@@ -59,12 +60,12 @@ const NIGHT: Step = {
 const STEPS: readonly Step[] = [
   {
     id: 'search', title: '쓸 만한 것 찾기',
-    hint: coarse => `호박색 표식이 뜬 상자에 다가가 ${coarse ? '손 버튼을 꾹 누른다' : 'F를 꾹 누른다'}`,
+    hint: (coarse, pad) => `호박색 표식이 뜬 상자에 다가가 ${coarse ? '손 버튼을 꾹 누른다' : pad ? 'A를 꾹 누른다' : 'F를 꾹 누른다'}`,
     done: s => s.searched >= GOAL_SEARCH, count: s => ({ have: s.searched, need: GOAL_SEARCH }),
   },
   {
     id: 'walls', title: '울타리 세우기',
-    hint: coarse => `쉘터 마당에서 ${coarse ? '안전모 버튼을 누른다' : 'B를 누른다'}. 한 칸에 목재 3개`,
+    hint: (coarse, pad) => `쉘터 마당에서 ${coarse ? '안전모 버튼을 누른다' : pad ? 'RB를 누른다' : 'B를 누른다'}. 한 칸에 목재 3개`,
     done: s => s.walls >= GOAL_WALLS, count: s => ({ have: s.walls, need: GOAL_WALLS }),
   },
   NIGHT,
@@ -84,20 +85,20 @@ const STEPS: readonly Step[] = [
   },
 ];
 
-const show = (step: Step, s: GoalState, coarse: boolean): Goal => ({ id: step.id, title: step.title, hint: step.hint(coarse), ...(step.count ? { count: step.count(s) } : {}) });
+const show = (step: Step, s: GoalState, coarse: boolean, pad: boolean): Goal => ({ id: step.id, title: step.title, hint: step.hint(coarse, pad), ...(step.count ? { count: step.count(s) } : {}) });
 
 /**
  * 지금 보일 할 일. 구조를 부르는 중이면 그것이 맨 먼저다(내려앉은 헬기는 기다리므로 습격 다음이다). 습격이 정해졌으면 그것이 먼저이고, 첫날 밤에는 재료를 구하러 나가라고 하지 않고 밤을 넘기게 한다.
  * 모두 했으면 null(안내를 감춘다).
  */
-export function goalOf(s: GoalState, coarse: boolean): Goal | null {
+export function goalOf(s: GoalState, coarse: boolean, pad = false): Goal | null {
   if (s.rescue === 'calling') return { id: 'hold', title: '헬기가 올 때까지 버티기', hint: '무리가 몰려온다. 통신탑에서 멀어지면 신호가 끊긴다' };
   if (s.raid === 'coming') return { id: 'raidSoon', title: '습격 대비하기', hint: '오늘 밤 무리가 온다. 울타리를 고치고 무기를 챙긴다' };
   if (s.raid === 'warned' || s.raid === 'active') return { id: 'raid', title: '습격 막기', hint: '쉘터로 돌아가 무리를 쓰러뜨린다' };
   if (s.rescue === 'landed') return { id: 'board', title: '헬기에 타기', hint: '통신탑 북쪽 길에 내렸다. 초록 연막을 찾아간다' };
-  if (nightOf(s.clock) === 1) return show(NIGHT, s, coarse);
+  if (nightOf(s.clock) === 1) return show(NIGHT, s, coarse, pad);
   const next = STEPS.find(step => !step.done(s));
-  return next ? show(next, s, coarse) : null;
+  return next ? show(next, s, coarse, pad) : null;
 }
 
 /** 그 할 일을 마쳤는가(끝냈다고 알릴 때). 습격은 따로 알리므로 언제나 false. */
