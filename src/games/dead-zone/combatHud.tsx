@@ -158,7 +158,7 @@ export function StatusBar({ s, note, denied }: { s: BodyState; note: string; den
             <i style={{ transform: `scaleX(${s.stamina / 100})` }} />
             {s.cap < 100 && <s style={{ left: `${s.cap}%` }} />}
           </i>
-          <i className="dz-hp" data-low={low || undefined} role="meter" aria-label="체력" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.health}>
+          <i className="dz-hp" data-low={low || undefined} data-mid={(!low && s.health <= 60) || undefined} role="meter" aria-label="체력" aria-valuemin={0} aria-valuemax={100} aria-valuenow={s.health}>
             <i className="dz-hp-lag" style={{ transform: `scaleX(${s.health / 100})` }} />
             {s.healTo > s.health && <i className="dz-hp-gain" style={{ transform: `scaleX(${s.healTo / 100})` }} />}
             <i style={{ transform: `scaleX(${s.health / 100})` }} />
