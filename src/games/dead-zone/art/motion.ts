@@ -12,7 +12,7 @@ export const STRIKE_SHARE = 0.28;
 export const FOLLOW_TIME = 0.08;
 
 export interface SwingPhase {
-  /** 들어 올리기 진행(0→1). 끝에서 느려져 잠깐 멈춘 듯 보인다. */
+  /** 들어 올리기 진행(0→1). 고르게 올라가다 끝에서 느려져 잠깐 멈춘 듯 보인다. */
   raise: number;
   /** 내려치기 진행(0→1). windup 끝에서 정확히 1이 된다(닿는 순간). */
   strike: number;
@@ -33,7 +33,7 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 export function swingPhase(t: number, windup: number, recover: number): SwingPhase {
   const raiseEnd = windup * (1 - STRIKE_SHARE);
   const r = clamp01(t / raiseEnd);
-  const raise = 1 - (1 - r) * (1 - r) * (1 - r);
+  const raise = r + r * r - r * r * r;
   const s = t >= windup ? 1 : clamp01((t - raiseEnd) / (windup - raiseEnd));
   const strike = s * s;
   const followTime = Math.min(FOLLOW_TIME, recover * 0.4);
@@ -165,10 +165,54 @@ export function smooth01(v: number) {
 }
 
 /**
- * 맞은 반동의 세기(0~1): 맞은 직후 0.05초에 최고, 그 뒤 dur초에 걸쳐 잦아든다. since = 맞은 뒤 지난 시간.
+ * 맞은 반동의 세기: 맞은 그 프레임에 이미 꺾이기 시작해(0.4) 0.05초에 최고(1)가 되고, dur초에 걸쳐 돌아오다가 끝 무렵 살짝
+ * 반대로 넘어갔다(음수) 멎는다. 때린 순간의 멈춤(히트 스톱) 동안에도 흐르므로 멈춘 화면에 꺾인 몸이 보인다. since = 맞은 뒤 지난 시간.
  */
 export function recoil(since: number, dur: number) {
   if (since < 0) return 0;
-  if (since < 0.05) return since / 0.05;
-  return Math.max(0, 1 - (since - 0.05) / dur);
+  if (since < 0.05) return 0.4 + 0.6 * (since / 0.05);
+  const x = (since - 0.05) / dur;
+  if (x >= 1) return 0;
+  return 1 - smooth01(x / 0.75) - 0.12 * Math.sin(Math.PI * clamp01((x - 0.55) / 0.45));
+}
+
+/**
+ * 밀려날 때의 두 걸음. 먼저 한 발(lead)이 밀린 쪽으로 물러나 버티고, 몸이 그 발 위로 옮겨 가면서 남은 발(drag)이 들려 따라온다.
+ * push는 밀린 쪽의 앞뒤 성분(pushLocal의 forward). 엉덩이에 더할 앞뒤 각도와 무릎 각도, 옆으로 디딜 정도(side)를 준다.
+ * 앞에 놓인 다리만 무릎을 굽혀(뒤에 놓인 다리는 편다) 두 발이 함께 땅에 닿는다. plant는 자세가 이어지는 정도(1→0).
+ */
+export function stumble(since: number, dur: number, push: number) {
+  const plant = 1 - smooth01((since / dur - 0.55) / 0.45), first = smooth01(since / 0.12), second = smooth01((since - 0.17) / 0.24);
+  const on = first * (1 - 0.85 * second) * plant, pull = first * (1 - second) * plant, lift = Math.sin(Math.PI * second) * plant;
+  return {
+    plant, side: on,
+    lead: -push * 0.58 * on, leadKnee: (0.06 + 0.5 * Math.max(0, push)) * on,
+    drag: push * 0.42 * pull - 0.3 * lift, dragKnee: (0.06 + 0.75 * Math.max(0, -push)) * pull + 0.65 * lift,
+  };
+}
+
+/** 쓰러지는 모양과 몸이 돌아설 방향(라디안), 옆으로 넘어질 때 땅에 닿는 옆구리. */
+export interface Fall { style: DeathStyle; yaw: number; mirror: 1 | -1 }
+
+/**
+ * 어떻게 쓰러질지: 개체마다 정해진 모양(look.death)을 맞은 방향에 맞춘다. 몸이 휙 돌아서지 않게, 앞에서 맞으면 뒤로, 뒤에서
+ * 맞으면 앞으로 넘어가고, 옆으로 넘어질 때는 덜 도는 쪽 옆구리로 눕는다. 달려들던 러너(rushing)는 앞에서 맞아도 달리던 쪽으로 고꾸라진다.
+ */
+export function fallOf(look: Pick<ZombieLook, 'death' | 'mirror'>, facing: number, push: number, rushing: boolean): Fall {
+  const { forward, side } = pushLocal(facing, push);
+  let style = look.death;
+  if (style === 'back' && forward > 0.35) style = 'front';
+  else if (style === 'front' && forward < -0.35 && !rushing) style = 'back';
+  if (style === 'back') return { style, yaw: push + Math.PI, mirror: look.mirror };
+  if (style === 'front') return { style, yaw: rushing && forward < -0.35 ? facing : push, mirror: look.mirror };
+  const mirror = Math.abs(side) < 0.35 ? look.mirror : side > 0 ? 1 : -1;
+  return { style, yaw: push - (Math.PI / 2) * mirror, mirror };
+}
+
+/**
+ * 넘어가는 진행(0→1): 맞은 힘으로 조금 밀린 뒤 점점 빨라져 바닥에 닿고, 한 번 작게 튄다. t = 쓰러진 뒤 지난 시간, fall = 닿을 때까지(초).
+ */
+export function topple(t: number, fall: number) {
+  const f = clamp01(t / fall);
+  return 0.25 * f + 0.75 * f ** 2.2 - (t > fall ? 0.045 * Math.sin(Math.PI * clamp01((t - fall) / 0.18)) : 0);
 }

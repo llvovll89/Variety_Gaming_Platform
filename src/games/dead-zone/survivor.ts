@@ -2,7 +2,8 @@ import * as T from 'three';
 import { wornBody } from './art/worn';
 import { bindFigure, FigureBuilder, makeBones, repaint, type Brush, type Figure, type Joint } from './art/figure';
 import { FOOT_SINK, lowestAbove } from './art/lowest';
-import { hitLean, knockDir, pushLocal, recoil, smooth01, swingPhase } from './art/motion';
+import { legDrop, PoseBlend } from './art/blend';
+import { hitLean, knockDir, pushLocal, recoil, smooth01, stumble, swingPhase, wrapAngle } from './art/motion';
 import { COMBAT, PLAYER } from './config';
 import type { Player } from './engine';
 import type { GunId, OpticId, PartId } from './guns';
@@ -41,6 +42,13 @@ export interface Survivor {
   /** 쓰러진 뒤 지난 시간(넘어지는 동작)과 쓰러지는 쪽(±1, 몸의 x쪽). */
   down: number;
   fall: number;
+  /** 쓰러지기 직전의 자세(이어서 무너지게 한다). */
+  before: PoseBlend;
+  /** 맞기 직전의 몸통과 다리(숙이고 달리던 엉덩이가 한 프레임에 옮겨 가지 않게 한다). */
+  jolt: PoseBlend;
+  /** 보이는 방향이 실제 방향(facing)보다 덜 돌아간 만큼과, 지난 프레임의 실제 방향. 휘두르며 단번에 돌아설 때만 생긴다. */
+  lag: number;
+  faced: number;
   /** 숨이 찬 정도(0~1)와 헐떡임 시계. 탈진하면 몸을 숙이고 어깨가 들썩인다. */
   pant: number;
   breath: number;
@@ -451,7 +459,7 @@ export function makeSurvivor(): Survivor {
   const meshes: T.Mesh[] = [];
   body.traverse(o => { if (o instanceof T.Mesh) meshes.push(o); });
   const s: Survivor = {
-    root, body, head, legs: pair(BONE.leg), shins: pair(BONE.shin), arms: pair(BONE.arm), fore, swing: 0, sprint: 0, materials: [cloth, stiff, metal], meshes, down: 0, fall: 1, pant: 0, breath: 0, idle: 0,
+    root, body, head, legs: pair(BONE.leg), shins: pair(BONE.shin), arms: pair(BONE.arm), fore, swing: 0, sprint: 0, materials: [cloth, stiff, metal], meshes, down: 0, fall: 1, before: new PoseBlend([...bones, grip]), jolt: new PoseBlend([body, ...pair(BONE.leg), ...pair(BONE.shin)]), lag: 0, faced: Number.NaN, pant: 0, breath: 0, idle: 0,
     hit: { since: 99, dir: 0, hurt: 0, vx: 0, vz: 0 }, gear, reach: { ...w.tips, fists: fist }, holding: 'crowbar', aim: 0, treat: 0, toss: 0,
   };
   dressSurvivor(s, 'crowbar', {});
@@ -459,12 +467,16 @@ export function makeSurvivor(): Survivor {
 }
 
 const HURT = new T.Color('#ff3a24');
+/** 맞은 반동이 이어지는 시간(초). 다시 맞을 수 있게 되기(COMBAT.invulnTime) 전에 끝난다. */
+const HURT_TIME = 0.5;
 
 /** 휘두르기의 한 자세(라디안). a = 윗팔, f = 팔뚝(−면 팔꿈치를 굽혀 손이 앞·위로), 1 = 오른팔(든 쪽), 0 = 왼팔. */
 interface Key {
   a1x: number; a1z: number; f1: number; a0x: number; a0z: number; f0: number;
   /** 몸 비틀기(+면 든 쪽 어깨가 뒤로), 숙임(+앞), 다리 내딛기(왼·오른 허벅지 더하기). */
   twist: number; lean: number; l0: number; l1: number;
+  /** 엉덩이를 앞으로 옮긴 거리(m): 들 때 뒷발에, 칠 때 앞발에 무게를 싣는다. */
+  hip: number;
   /** 쇠지렛대 막대의 방향(0 = 앞, π/2 = 아래, −π/2 = 위). */
   bar: number;
 }
@@ -476,25 +488,25 @@ interface Key {
  */
 const SWING_KEYS: Record<MeleeStyle, { cocked: Key; contact: Key; follow: Key }> = {
   overhead: {
-    cocked: { a1x: -2.95, a1z: -0.25, f1: -0.85, a0x: -0.95, a0z: 0.25, f0: -0.7, twist: 0.45, lean: -0.08, l0: 0.05, l1: 0, bar: -2.3 },
-    contact: { a1x: -1.3, a1z: 0.08, f1: -0.15, a0x: 0.35, a0z: 0.12, f0: -0.9, twist: -0.3, lean: 0.18, l0: -0.22, l1: 0.16, bar: -0.1 },
-    follow: { a1x: -0.95, a1z: 0.15, f1: -0.12, a0x: 0.42, a0z: 0.12, f0: -0.9, twist: -0.4, lean: 0.22, l0: -0.22, l1: 0.16, bar: 0.45 },
+    cocked: { a1x: -2.85, a1z: -0.25, f1: -0.85, a0x: -0.95, a0z: 0.25, f0: -0.7, twist: 0.5, lean: -0.2, l0: -0.12, l1: 0.12, hip: -0.07, bar: -2.3 },
+    contact: { a1x: -1.5, a1z: 0.08, f1: -0.15, a0x: 0.45, a0z: 0.12, f0: -0.9, twist: -0.35, lean: 0.36, l0: -0.5, l1: 0.36, hip: 0.1, bar: -0.1 },
+    follow: { a1x: -1.05, a1z: 0.2, f1: -0.12, a0x: 0.55, a0z: 0.12, f0: -0.9, twist: -0.55, lean: 0.5, l0: -0.55, l1: 0.42, hip: 0.13, bar: 0.4 },
   },
   // 옆으로 쓸기(야구방망이·진압봉): 오른 어깨 뒤로 감았다가 몸을 돌려 가슴 높이로 쓸고, 왼쪽까지 돌아간다.
   sweep: {
-    cocked: { a1x: -0.95, a1z: -0.35, f1: -1.25, a0x: -0.9, a0z: 0.7, f0: -1.0, twist: 0.95, lean: -0.05, l0: 0.08, l1: -0.06, bar: -2.0 },
-    contact: { a1x: -0.6, a1z: -0.3, f1: -0.55, a0x: -0.75, a0z: 0.55, f0: -0.7, twist: 0, lean: 0.1, l0: -0.18, l1: 0.14, bar: -0.05 },
-    follow: { a1x: -0.55, a1z: 0.2, f1: -0.6, a0x: -0.55, a0z: 0.75, f0: -0.8, twist: -1.0, lean: 0.14, l0: -0.18, l1: 0.14, bar: 0.1 },
+    cocked: { a1x: -0.95, a1z: -0.35, f1: -1.25, a0x: -0.9, a0z: 0.7, f0: -1.0, twist: 1.05, lean: -0.08, l0: -0.14, l1: 0.16, hip: -0.08, bar: -2.0 },
+    contact: { a1x: -0.85, a1z: -0.3, f1: -0.5, a0x: -0.75, a0z: 0.55, f0: -0.7, twist: 0, lean: 0.2, l0: -0.42, l1: 0.34, hip: 0.08, bar: -0.05 },
+    follow: { a1x: -0.8, a1z: 0.2, f1: -0.6, a0x: -0.55, a0z: 0.75, f0: -0.8, twist: -1.15, lean: 0.26, l0: -0.45, l1: 0.42, hip: 0.1, bar: 0.1 },
   },
   stab: {
-    cocked: { a1x: 0.35, a1z: -0.15, f1: -1.5, a0x: -0.7, a0z: 0.2, f0: -1.3, twist: 0.32, lean: -0.02, l0: 0.05, l1: -0.05, bar: 0 },
-    contact: { a1x: -1.55, a1z: -0.15, f1: -0.02, a0x: 0.3, a0z: 0.15, f0: -1.4, twist: -0.3, lean: 0.16, l0: -0.2, l1: 0.12, bar: 0 },
-    follow: { a1x: -1.5, a1z: -0.15, f1: -0.05, a0x: 0.32, a0z: 0.15, f0: -1.4, twist: -0.35, lean: 0.18, l0: -0.2, l1: 0.12, bar: 0 },
+    cocked: { a1x: 0.35, a1z: -0.15, f1: -1.5, a0x: -0.7, a0z: 0.2, f0: -1.3, twist: 0.4, lean: -0.05, l0: -0.1, l1: 0.12, hip: -0.05, bar: 0 },
+    contact: { a1x: -1.7, a1z: -0.15, f1: -0.02, a0x: 0.3, a0z: 0.15, f0: -1.4, twist: -0.35, lean: 0.26, l0: -0.46, l1: 0.34, hip: 0.12, bar: 0 },
+    follow: { a1x: -1.62, a1z: -0.15, f1: -0.08, a0x: 0.32, a0z: 0.15, f0: -1.4, twist: -0.38, lean: 0.27, l0: -0.46, l1: 0.34, hip: 0.11, bar: 0 },
   },
   punch: {
-    cocked: { a1x: 0.35, a1z: 0, f1: -1.6, a0x: -0.8, a0z: 0.2, f0: -1.5, twist: 0.35, lean: -0.02, l0: 0.05, l1: -0.05, bar: 0 },
-    contact: { a1x: -1.55, a1z: 0, f1: -0.02, a0x: 0.25, a0z: 0.15, f0: -1.5, twist: -0.35, lean: 0.16, l0: -0.2, l1: 0.12, bar: 0 },
-    follow: { a1x: -1.5, a1z: 0, f1: -0.05, a0x: 0.28, a0z: 0.15, f0: -1.5, twist: -0.4, lean: 0.18, l0: -0.2, l1: 0.12, bar: 0 },
+    cocked: { a1x: 0.35, a1z: 0, f1: -1.6, a0x: -0.8, a0z: 0.2, f0: -1.5, twist: 0.45, lean: -0.05, l0: -0.1, l1: 0.12, hip: -0.05, bar: 0 },
+    contact: { a1x: -1.7, a1z: 0, f1: -0.02, a0x: 0.25, a0z: 0.15, f0: -1.5, twist: -0.42, lean: 0.26, l0: -0.42, l1: 0.34, hip: 0.1, bar: 0 },
+    follow: { a1x: -1.62, a1z: 0, f1: -0.08, a0x: 0.28, a0z: 0.15, f0: -1.5, twist: -0.45, lean: 0.27, l0: -0.42, l1: 0.34, hip: 0.09, bar: 0 },
   },
 };
 
@@ -504,6 +516,22 @@ const MELEE_BASE: Partial<Record<HeldId | 'fists', number>> = { crowbar: 0, wren
 function mixKey(out: Key, to: Key, k: number) {
   if (k <= 0) return;
   for (const key of Object.keys(out) as (keyof Key)[]) out[key] += (to[key] - out[key]) * k;
+}
+
+/** 엉덩이 높이(발바닥 기준). */
+const HIP = JOINTS[BONE.leg[0]].y;
+const hipAt = new T.Vector3(), undo = new T.Quaternion(), STILL = new T.Quaternion();
+/**
+ * 몸의 뼈는 발바닥이 축이라 그대로 숙이면 온몸이 막대처럼 기운다. k만큼(0~1) 엉덩이를 축으로 바꾼다: 엉덩이는 제자리에 두고,
+ * 다리는 윗몸이 꺾인 만큼 되돌려 땅을 딛게 하고, 벌리고 굽힌 만큼 엉덩이를 낮춘다. 몸과 다리의 각도를 모두 정한 뒤에 부른다.
+ */
+function bendAtHip(s: Survivor, k: number) {
+  if (k <= 0) return;
+  const drop = legDrop(s.legs, s.shins, HIP);
+  hipAt.set(0, HIP, 0).applyQuaternion(s.body.quaternion);
+  s.body.position.x -= hipAt.x * k; s.body.position.y += (HIP - hipAt.y - drop) * k; s.body.position.z -= hipAt.z * k;
+  undo.copy(s.body.quaternion).invert().slerp(STILL, 1 - k);
+  for (const leg of s.legs) leg.quaternion.premultiply(undo);
 }
 
 /** 근접 무기를 늘어뜨린 각도(걸을 때, 달릴 때). 달리면 비스듬히 앞으로 든다. */
@@ -517,23 +545,34 @@ const BAR_HANG = 1.25, BAR_RUN = 0.75;
  */
 export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose = IDLE_HOLD) {
   s.root.position.x = p.x; s.root.position.z = p.z;
-  s.root.rotation.y = p.facing;
-  s.root.rotation.x = 0; s.root.rotation.z = 0;
-  const glow = p.hurt > 0 ? (p.hurt / COMBAT.hurtFlash) * 0.45 : 0;
+  // 휘두르면 로직은 단번에 그쪽을 본다(pressAttack). 그림은 들어 올리는 동안 돌아서서 닿기 전에 다 돈다. 평소의 돌기는 로직이 이미
+  // 부드럽다. 총은 총구 불꽃이 facing에서 나오므로 늦추지 않는다.
+  const jump = Number.isNaN(s.faced) ? 0 : wrapAngle(p.facing - s.faced);
+  s.faced = p.facing;
+  if (hold.gun || p.dead || p.asleep) s.lag = 0;
+  else {
+    if (p.swing && Math.abs(jump) > PLAYER.turnSpeed * dt * 1.5) s.lag = wrapAngle(s.lag - jump);
+    s.lag *= Math.exp(-dt * 24);
+  }
+  s.root.rotation.set(0, p.facing + s.lag * (p.swing ? 1 - swingPhase(p.swing.t, p.swing.weapon.windup, p.swing.weapon.recover).strike : 1), 0);
+  // 붉은 번쩍임은 맞은 순간만 또렷하고 빨리 옅어진다(길고 짙으면 몸짓이 붉은 덩어리에 묻힌다).
+  const glow = p.hurt > 0 ? (p.hurt / COMBAT.hurtFlash) ** 2 * 0.36 : 0;
   for (const mat of s.materials) mat.emissive.copy(HURT).multiplyScalar(glow);
+  // 맞은 순간: 맞은 표시가 새로 켜졌다. 이번 프레임에 갑자기 바뀐 속도가 밀린 쪽이다.
+  const h = s.hit;
+  if (p.hurt > h.hurt + 1e-3) {
+    // 불에 데는 것처럼 밀리지 않는 피해는 번쩍이기만 한다(걷던 다리가 멎어 미끄러지지 않게).
+    const dir = knockDir(h.vx, h.vz, p.vx, p.vz);
+    if (dir !== null) { h.since = 0; h.dir = dir; } else h.since += dt;
+  } else h.since += dt;
+  h.hurt = p.hurt; h.vx = p.vx; h.vz = p.vz;
+  if (p.dead && s.down === 0) s.before.capture();
+  if (h.since === 0) s.jolt.capture();
   // 마디를 모두 제자리로(아래에서 이번 프레임 자세를 다시 쌓는다).
   s.body.position.set(0, 0, 0); s.body.rotation.set(0, 0, 0); s.body.scale.z = 1;
   for (const g of [s.head, ...s.arms, ...s.fore, ...s.legs, ...s.shins]) g.rotation.set(0, 0, 0);
   s.gear.grip.rotation.set(0, 0, 0);
   s.gear.pump.position.y = 0;
-
-  // 맞은 순간: 맞은 표시가 새로 켜졌다. 이번 프레임에 갑자기 바뀐 속도가 밀린 쪽이다(없으면 앞에서 맞은 것으로).
-  const h = s.hit;
-  if (p.hurt > h.hurt + 1e-3) {
-    h.since = 0;
-    h.dir = knockDir(h.vx, h.vz, p.vx, p.vz) ?? p.facing + Math.PI;
-  } else h.since += dt;
-  h.hurt = p.hurt; h.vx = p.vx; h.vz = p.vz;
 
   if (p.dead) { poseDown(s, p, dt); return; }
   s.down = 0;
@@ -547,8 +586,10 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     s.swing = 0; s.pant = 0;
     return;
   }
-  const speed = Math.hypot(p.vx, p.vz);
-  const target = Math.min(1, speed / PLAYER.walkSpeed);
+  const speed = Math.hypot(p.vx, p.vz), gunHeld = !!hold.gun && GUN_IDS.includes(s.holding);
+  // 맞아 밀리는 동안은 걷는 것이 아니다(다리는 아래의 맞은 반동이 움직인다).
+  const r = recoil(h.since, HURT_TIME), hit = Math.max(0, r);
+  const target = Math.min(1, speed / PLAYER.walkSpeed) * (gunHeld ? 1 : 1 - hit);
   s.swing += (target - s.swing) * Math.min(1, dt * 10);
   // 한 걸음(다리 한 번 앞으로)에 약 1.3m. 달리면 보폭이 커진다. 걷기·달리기 자세는 sprint로 부드럽게 섞는다.
   s.sprint += ((p.running ? 1 : 0) - s.sprint) * Math.min(1, dt * 8);
@@ -573,7 +614,7 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
   s.idle += dt;
   const still = 1 - s.swing;
   // 총을 겨누는 중에는 몸을 옆으로 기울이지 않는다(총구 불꽃·탄도가 나오는 MUZZLE 자리와 총이 어긋나지 않게).
-  const gun = hold.gun && GUN_IDS.includes(s.holding) ? hold.gun : null;
+  const gun = gunHeld ? hold.gun : null;
   if (still > 0.01) {
     const breathe = Math.sin(s.idle * 2.2), shift = Math.sin(s.idle * 0.55);
     s.body.position.y += (breathe * 0.006 - 0.004) * still;
@@ -609,6 +650,8 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
   // 곧게 펴 총구 위치(MUZZLE)가 그대로 맞게 한다.
   s.aim += ((gun ? 1 : 0) - s.aim) * Math.min(1, dt * 12);
   const sw = p.swing;
+  /** 엉덩이를 축으로 꺾는 정도(휘두르기와 맞은 반동). */
+  let bend = 0;
   if (gun) {
     const long = gun !== 'pistol';
     const draw = 1 - (1 - hold.draw) * (1 - hold.draw);
@@ -636,7 +679,7 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     const rest: Key = {
       a1x: s.arms[1].rotation.x, a1z: s.arms[1].rotation.z, f1: s.fore[1].rotation.x,
       a0x: s.arms[0].rotation.x, a0z: s.arms[0].rotation.z, f0: s.fore[0].rotation.x,
-      twist: 0, lean: s.body.rotation.x, l0: 0, l1: 0, bar,
+      twist: 0, lean: s.body.rotation.x, l0: 0, l1: 0, hip: 0, bar,
     };
     const k: Key = { ...rest };
     mixKey(k, keys.cocked, ph.raise);
@@ -646,11 +689,12 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     s.arms[1].rotation.x = k.a1x; s.arms[1].rotation.z = k.a1z; s.fore[1].rotation.x = k.f1;
     s.arms[0].rotation.x = k.a0x; s.arms[0].rotation.z = k.a0z; s.fore[0].rotation.x = k.f0;
     s.body.rotation.x = k.lean; s.body.rotation.y = k.twist;
-    // 몸을 비틀어도 발은 땅에 붙어 있게 다리는 반대로 돌린다. 내려칠 때 왼발을 내딛고 오른발로 민다.
-    s.legs[0].rotation.y = s.legs[1].rotation.y = -k.twist * 0.7;
+    // 왼발을 내딛고 오른발로 민다. 몸을 비틀어도 발은 앞을 보고(bendAtHip), 엉덩이는 비트는 쪽으로 조금 따라 돈다.
+    bend = ph.raise * (1 - ph.back);
     s.legs[0].rotation.x += k.l0; s.legs[1].rotation.x += k.l1;
-    s.shins[0].rotation.x += Math.max(0, -k.l0) * 0.6; s.shins[1].rotation.x += Math.max(0, k.l1) * 0.4;
-    s.body.position.y -= 0.03 * ph.strike * (1 - ph.back);
+    s.legs[0].rotation.y = s.legs[1].rotation.y = k.twist * 0.25;
+    s.shins[0].rotation.x += Math.max(0, -k.l0) * 0.75; s.shins[1].rotation.x += Math.max(0, k.l1) * 0.5;
+    s.body.position.z += k.hip;
     bar = k.bar;
   } else if (hold.draw < 1) {
     // 근접 무기를 꺼내 드는 중: 팔을 뒤에서 앞으로 들어 올린다.
@@ -681,32 +725,34 @@ export function poseSurvivor(s: Survivor, p: Player, dt: number, hold: HoldPose 
     if (!gun) { s.body.rotation.y += (0.3 - go * 0.65) * k; s.body.rotation.x += (-0.06 + go * 0.2) * k; }
   }
 
-  // 맞은 반동(약 0.45초): 밀린 쪽으로 윗몸이 크게 꺾이고, 무릎이 꺾이며 한 발이 밀린 쪽으로 물러나고, 팔이 휘청 들린다
+  // 맞은 반동: 밀린 쪽으로 엉덩이에서 윗몸이 크게 꺾이고, 한 발이 먼저 물러나 버틴 뒤 남은 발이 따라오고, 팔이 휘청 들린다
   // (걷기·휘두르기 자세 위에 더한다). 총을 겨누는 중에는 총이 MUZZLE 자리에서 벗어나지 않게 몸을 앞뒤로 조금만 흔든다.
-  const r = recoil(h.since, 0.4);
-  if (r > 0 && gun) {
+  if (r !== 0 && gun) {
     s.body.rotation.x += hitLean(p.facing, h.dir, 0.06 * r).pitch;
-  } else if (r > 0) {
-    const l = hitLean(p.facing, h.dir, 0.5 * r);
+  } else if (r !== 0) {
+    const l = hitLean(p.facing, h.dir, 0.62 * r), push = pushLocal(p.facing, h.dir), st = stumble(h.since, HURT_TIME, push.forward);
+    bend = Math.max(bend, st.plant);
     s.body.rotation.x += l.pitch; s.body.rotation.z += l.roll; s.body.rotation.y += l.twist;
-    s.legs[0].rotation.z -= l.roll; s.legs[1].rotation.z -= l.roll;
-    // 뒤로 젖혀지면 한 발을 뒤로, 앞으로 꺾이면 앞으로 디뎌 버틴다.
-    s.legs[1].rotation.x -= l.pitch * 0.9;
-    s.shins[1].rotation.x += Math.abs(l.pitch) * 0.6; s.shins[0].rotation.x += 0.25 * r;
-    s.arms[0].rotation.z -= 0.55 * r; s.arms[1].rotation.z += 0.45 * r;
-    s.arms[0].rotation.x -= 0.4 * r;
-    s.fore[0].rotation.x -= 0.6 * r; s.fore[1].rotation.x -= 0.4 * r;
-    s.body.position.y -= 0.07 * r;
+    // 옆에서 맞으면 밀린 쪽 다리가, 앞뒤에서 맞으면 오른 다리가 먼저 딛는다.
+    const at = push.side < -0.5 ? 0 : 1, lead = s.legs[at], drag = s.legs[1 - at];
+    lead.rotation.x += st.lead; lead.rotation.z += push.side * 0.42 * st.side; s.shins[at].rotation.x += st.leadKnee;
+    drag.rotation.x += st.drag; s.shins[1 - at].rotation.x += st.dragKnee;
+    s.body.position.x += push.side * 0.08 * hit; s.body.position.z += push.forward * 0.08 * hit;
+    s.arms[0].rotation.z -= 0.6 * hit; s.arms[1].rotation.z += 0.45 * hit;
+    s.arms[0].rotation.x -= 0.55 * hit;
+    s.fore[0].rotation.x -= 0.6 * hit; s.fore[1].rotation.x -= 0.4 * hit;
   }
 
   // 고개: 몸을 숙여도(달리기) 앞을 보고, 비틀어도(휘두르기) 때리는 쪽을 본다. 맞거나 숨이 차면 함께 꺾인다.
-  s.head.rotation.x = -s.body.rotation.x * (r > 0 && !gun ? -0.4 : 0.6 * (1 - s.pant)) + 0.45 * s.treat;
+  s.head.rotation.x = -s.body.rotation.x * (gun ? 0.6 * (1 - s.pant) : 0.6 * (1 - s.pant) * (1 - hit) - 0.45 * hit) + 0.45 * s.treat;
   s.head.rotation.y -= s.body.rotation.y * 0.7;
 
   // 손목: 팔·팔뚝 각도를 빼서 무기가 정한 방향(bar)을 보게 한다. 휘두를 때는 몸 숙임이 그 위에 더해지고,
   // 늘어뜨렸을 때는 몸 숙임도 빼서(탈진해 숙여도) 무기 끝이 땅을 뚫지 않게 한다.
   const base = MELEE_BASE[s.holding];
   if (base !== undefined && !gun) s.gear.grip.rotation.x = bar - base - s.arms[1].rotation.x - s.fore[1].rotation.x - (sw ? 0 : s.body.rotation.x);
+  bendAtHip(s, bend);
+  if (!gun) s.jolt.mix(0.35 + h.since / 0.12);
 }
 
 /**
@@ -723,7 +769,9 @@ function poseDown(s: Survivor, p: Player, dt: number) {
   const tip = smooth01((s.down - 0.2) / 0.55), tipE = tip * tip;
   s.legs[0].rotation.x = -0.75 * kneel; s.legs[1].rotation.x = -0.55 * kneel;
   s.shins[0].rotation.x = 1.35 * kneel; s.shins[1].rotation.x = 1.15 * kneel;
-  s.body.rotation.x = 0.32 * kneel - 0.1 * tipE;
+  // 맞은 힘으로 윗몸이 먼저 꺾이고, 그대로 무릎이 풀린다.
+  const jolt = hitLean(p.facing, s.hit.dir, 0.5 * Math.max(0, recoil(s.hit.since, 0.35)));
+  s.body.rotation.x = 0.32 * kneel - 0.1 * tipE + jolt.pitch;
   s.body.rotation.z = -s.fall * (Math.PI / 2) * 0.94 * tipE;
   s.body.position.y = -0.3 * kneel * (1 - tipE);
   // 땅에 닿는 쪽 팔은 머리 위로 뻗고(땅을 뚫지 않게), 위쪽 팔은 앞으로 늘어진다.
@@ -732,7 +780,9 @@ function poseDown(s: Survivor, p: Player, dt: number) {
   s.arms[high].rotation.set(-0.5 * kneel - 0.5 * tipE, 0, (low === 1 ? 0.35 : -0.35) * tipE);
   s.fore[low].rotation.x = -0.3 * kneel; s.fore[high].rotation.x = -0.6 * kneel - 0.3 * tipE;
   s.head.rotation.set(0.35 * kneel, 0, 0.25 * s.fall * tipE);
-  if (MELEE_BASE[s.holding] !== undefined) s.gear.grip.rotation.x = (low === 1 ? -1.5 : -0.3) - s.arms[1].rotation.x - s.fore[1].rotation.x;
+  if (MELEE_BASE[s.holding] !== undefined) s.gear.grip.rotation.x = BAR_HANG - 0.7 * kneel + ((low === 1 ? -1.5 : -0.3) - BAR_HANG + 0.7) * tipE - s.arms[1].rotation.x - s.fore[1].rotation.x;
+  bendAtHip(s, 1 - tipE);
+  s.before.mix(smooth01(0.35 + s.down / 0.18));
   // 가장 낮은 점(무릎·부츠·팔·무기)이 서 있을 때 발바닥 깊이에 오게 몸 높이를 맞춘다. 뿌리 배율만큼 나눠 몸 좌표로.
   s.body.position.y += (-FOOT_SINK - lowestAbove(s.root, s.meshes)) / s.root.scale.y;
 }

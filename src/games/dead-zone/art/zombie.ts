@@ -5,7 +5,8 @@ import { SCREAM, ZOMBIE_TYPES, type Zombie, type ZombieKind } from '../zombies';
 import { bindFigure, makeBones } from './figure';
 import { wornBody } from './worn';
 import { FOOT_SINK, lowestAbove } from './lowest';
-import { hitLean, pushLocal, smooth01, swingPhase, zombieLook, type ZombieLook } from './motion';
+import { legDrop, PoseBlend } from './blend';
+import { fallOf, hitLean, pushLocal, recoil, smooth01, stumble, swingPhase, topple, wrapAngle, zombieLook, type ZombieLook } from './motion';
 import { BONE, buildZombie, type ZombieShape } from './zombieShapes';
 
 /**
@@ -50,6 +51,16 @@ interface View {
   y: number;
   /** 다 쓰러진 뒤 몸을 띄운 높이(한 번 재 두고 다시 쓴다). 아직 쓰러지는 중이면 NaN. */
   rest: number;
+  /** 지금 하는 몸짓(상태와 우두머리 기술·비명). 바뀌면 직전 자세에서 이어 간다. 아직 한 번도 그리지 않았으면 빈 글. */
+  act: string;
+  /** 지난 프레임의 상태 시계(z.t). */
+  at: number;
+  /** 직전 자세와, 거기서 새 자세로 옮겨 가는 중인 시간·길이·처음 몫. */
+  from: PoseBlend; blendT: number; blendTime: number; blendFrom: number;
+  /** 마지막으로 맞은 것: 지난 시간, 비틀거릴 길이, 밀린 세기, 어깨가 돌아가는 쪽(맞을 때마다 번갈아). */
+  hit: { since: number; dur: number; power: number; turn: 1 | -1 };
+  /** 쓰러질 때: 맞아 꺾인 자세에서 무너진다. */
+  reel: PoseBlend;
 }
 
 /** 발밑 그림자(생존자와 같은 부드러운 원). */
@@ -76,6 +87,12 @@ function zombieMaterial(look: ZombieLook, blood: readonly T.Vector4[], seed = 0)
 const FALL_TIME = 0.5;
 /** 이 시각(초)이 지나면 모든 쓰러짐(무릎 꺾임 포함)이 끝나 자세가 더 바뀌지 않는다. */
 const SETTLE_TIME = 0.7;
+/** 쓰러지기 시작해 맞아 꺾인 자세가 무너지는 자세로 다 옮겨 갈 때까지(초). */
+const GIVE_WAY = 0.26;
+/** 맞은 반동을 이만큼(초) 앞당겨, 직전 자세와 섞여도 때린 순간의 멈춤 안에 꺾인 몸이 보이게 한다. */
+const HIT_LEAD = 0.03;
+/** 처음 그리는 좀비가 이미 비틀거리는 중이면 맞은 순간은 지난 것으로 본다(초). */
+const MISSED_HIT = 0.08;
 
 export interface ZombieLayerOptions {
   /** 이 거리(m)보다 멀리 있는 좀비는 그림자를 그리지 않는다(휴대폰). null이면 거리와 상관없이 그린다. */
@@ -146,9 +163,11 @@ export class ZombieLayer {
     if (z.boss) blob.scale.setScalar(1.5);
     root.add(blob);
     this.scene.add(root);
+    const joints = [rig, ...bones];
     return {
       root, rig, blob, body: bones[BONE.body], head: bones[BONE.head], arms: pair(BONE.arm), fore: pair(BONE.fore), legs: pair(BONE.leg), shins: pair(BONE.shin),
       meshes: [mesh], material, lift, sky, look, shadow: true, swing: 0, y: this.surface(z.x, z.z), rest: Number.NaN,
+      act: '', at: 0, from: new PoseBlend(joints), blendT: 1, blendTime: 1, blendFrom: 0, hit: { since: 99, dur: 1, power: 1, turn: z.id % 2 ? 1 : -1 }, reel: new PoseBlend(joints),
     };
   }
 
@@ -183,14 +202,54 @@ export class ZombieLayer {
     for (const m of v.meshes) m.skeleton.dispose();
   }
 
-  /** 상태마다 다른 자세. 걸음은 움직인 거리(stride)에 맞춰 발이 미끄러져 보이지 않게 한다. */
+  /**
+   * 한 프레임의 자세: 지금 상태의 자세를 새로 잡고, 몸짓이 막 바뀌었으면 직전 자세와 섞는다. 맞은 순간은 이미 꺾이기 시작한
+   * 채로(때린 손맛) 멈춤(히트 스톱) 동안 마저 꺾인다. 쓰러질 때는 맞아 꺾인 자세를 먼저 잡고 거기서 무너진다.
+   */
   private pose(v: View, z: Zombie, dt: number, time: number) {
-    const type = ZOMBIE_TYPES[z.kind], runner = z.kind === 'runner', look = v.look;
-    const ground = this.surface(z.x, z.z);
-    v.y += (ground - v.y) * Math.min(1, dt * 12);
+    // 번쩍임: 맞으면 잠깐 옅게 달아오른다. 쓰러지면 밝힘을 거둔다: 시체가 산 좀비처럼 눈에 띄지 않게.
+    v.material.emissive.copy(this.hitColor).multiplyScalar(z.flash > 0 ? (z.flash / 0.18) * this.hitGlow : 0);
+    const alive = z.state === 'dead' ? Math.max(0, 1 - z.t / SETTLE_TIME) : 1;
+    v.lift.value = this.lift * alive; v.sky.value = this.sky * alive;
+    // 자리는 시체도 로직을 따른다(쓰러지며 밀려가고, 건물에 다녀와 다시 그려도 제자리).
+    v.y += (this.surface(z.x, z.z) - v.y) * Math.min(1, dt * 12);
     v.root.position.set(z.x, v.y, z.z);
-    const speed = Math.hypot(z.vx, z.vz);
-    v.swing += (Math.min(1, speed / (runner ? 3.5 : 1.6)) - v.swing) * Math.min(1, dt * 8);
+    const down = z.state === 'dead', first = v.act === '';
+    const act = down ? 'dead' : z.boss?.act ? `${z.boss.act.move}:${z.boss.act.phase === 'stun'}` : (z.screaming ?? 0) > 0 && z.state === 'chase' ? 'scream' : z.state;
+    v.hit.since += dt;
+    // 비틀거리는 중에 다시 비틀거리면 상태의 시계(z.t)가 되감긴다. 불·가시·포탑처럼 비틀거리게 하지 않는 피해는 번쩍이기만 한다.
+    if (first) {
+      v.hit.since = Math.max(MISSED_HIT, z.t); v.hit.dur = ZOMBIE_TYPES[z.kind].stagger;
+    } else if (act !== v.act || (z.state === 'stagger' && z.t < v.at)) {
+      const hurt = down || z.state === 'stagger';
+      v.from.capture();
+      v.blendT = 0; v.blendTime = hurt ? 0.09 : 0.14; v.blendFrom = hurt ? 0.25 : 0;
+      if (hurt) {
+        const h = v.hit;
+        h.since = HIT_LEAD; h.dur = down ? 0.8 : Math.max(0.2, ZOMBIE_TYPES[z.kind].stagger - z.t);
+        h.power = Math.max(0.6, Math.min(1.2, 0.5 + Math.hypot(z.vx, z.vz) * 0.16)); h.turn = h.turn === 1 ? -1 : 1;
+      }
+    }
+    v.act = act; v.at = z.t;
+    v.blendT = Math.min(v.blendTime, v.blendT + dt);
+    const mix = v.blendFrom + (1 - v.blendFrom) * (v.blendT / v.blendTime);
+
+    // 다 무너진 뒤에는 맞은 자세가 필요 없다.
+    if (!down || (!first && z.t < GIVE_WAY)) { this.poseAlive(v, z, dt, time, down); v.from.mix(mix); }
+    if (!down) return;
+    const falling = !first && z.t < GIVE_WAY;
+    if (falling) v.reel.capture();
+    this.poseDead(v, z);
+    if (falling) v.reel.mix(smooth01(z.t / GIVE_WAY));
+    this.layOnGround(v, z);
+  }
+
+  /** 상태마다 다른 자세. 걸음은 움직인 거리(stride)에 맞춰 발이 미끄러져 보이지 않게 한다. dying: 막 쓰러지는 중(맞아 꺾인 자세). */
+  private poseAlive(v: View, z: Zombie, dt: number, time: number, dying: boolean) {
+    const type = ZOMBIE_TYPES[z.kind], runner = z.kind === 'runner', look = v.look;
+    // 맞아 밀리는 동안은 걷는 것이 아니다(다리는 아래의 비틀거리기가 움직인다).
+    const reeling = dying || z.state === 'stagger', speed = reeling ? 0 : Math.hypot(z.vx, z.vz);
+    v.swing += (Math.min(1, speed / (runner ? 3.5 : 1.6)) - v.swing) * Math.min(1, dt * (reeling ? 16 : 8));
     const sw = v.swing;
     // 걸음: 감염자는 한 걸음 약 0.9m(질질 끈다), 러너는 1.5m(성큼성큼).
     const phase = z.stride * (Math.PI / (runner || z.boss ? 1.5 : 0.9)) + z.id;
@@ -204,20 +263,13 @@ export class ZombieLayer {
     let lean = 0, twist = 0, roll = 0, bob = 0;
     let headX = 0, headZ = 0;
 
-    // 번쩍임: 맞으면 잠깐 옅게 달아오른다.
-    v.material.emissive.copy(this.hitColor).multiplyScalar(z.flash > 0 ? (z.flash / 0.18) * this.hitGlow : 0);
-    // 쓰러지면 밝힘을 거둔다: 시체가 산 좀비처럼 눈에 띄지 않게.
-    const alive = z.state === 'dead' ? Math.max(0, 1 - z.t / SETTLE_TIME) : 1;
-    v.lift.value = this.lift * alive; v.sky.value = this.sky * alive;
-
-    if (z.state === 'dead') { this.poseDead(v, z); return; }
     v.blob.visible = true;
     v.root.rotation.set(0, z.facing, 0);
     v.rig.rotation.set(0, 0, 0);
-    v.rig.position.z = 0;
+    v.rig.position.set(0, 0, 0);
 
-    if (z.kind === 'crawler') { this.poseCrawler(v, z, time, sw, phase); return; }
-    if (z.boss?.act) { this.poseBoss(v, z, time, phase); return; }
+    if (z.kind === 'crawler') { this.poseCrawler(v, z, time, sw, phase, reeling); return; }
+    if (z.boss?.act && !dying) { this.poseBoss(v, z, time, phase); this.flinch(v, z); return; }
     // 비명 자세는 쫓는 중(그 자리에 서서 지르는 동안)에만. 지르다 맞으면 비틀거리는 자세가 먼저다.
     if (z.kind === 'screamer' && z.state === 'chase' && (z.screaming ?? 0) > 0) {
       // 비명: 그 자리에 서서 윗몸을 젖히고 고개를 하늘로 꺾은 채 두 팔을 뒤로 벌린다. 온몸이 떨린다.
@@ -311,12 +363,15 @@ export class ZombieLayer {
       if (z.state === 'idle') { lead.rotation.x = -1.05 + Math.sin(time + z.id) * 0.1; hang.rotation.x = -0.05; }
     }
 
+    // 발을 벌린 만큼 낮추는 정도와, 몸무게를 앞뒤로 옮긴 거리.
+    let plant = 0, shift = 0, sway = 0;
     // 덤비기와 구조물 부수기(6단계, 같은 박자로 되풀이): windup 끝(판정 순간)에 손이 닿는다. 마지막 28%에 내려친다.
     if (z.state === 'attack' || z.state === 'breach') {
       const ph = swingPhase(z.t, type.attackWindup, type.attackRecover);
       const up = ph.raise * (1 - ph.strike), hit = ph.strike * (1 - ph.back), fol = ph.follow * (1 - ph.back);
       // 들어 올릴 때 팔꿈치를 굽히고, 닿는 순간에는 편다. 무릎은 몸을 실을 때 굽는다.
       for (const g of [lf, rf]) g.rotation.x += (-1.0 - g.rotation.x) * up + (-0.08 - g.rotation.x) * hit;
+      plant = ph.raise * (1 - ph.back);
       ls.rotation.x += 0.25 * hit; rs.rotation.x += 0.12 * hit;
       if (runner) {
         // 러너: 오른팔을 뒤로 당겼다가 몸을 통째로 앞으로 던지며 할퀸다. 뒷발로 차고 앞발을 내딛는다.
@@ -325,7 +380,7 @@ export class ZombieLayer {
         la.rotation.x += (-0.6 - la.rotation.x) * up + (0.5 - la.rotation.x) * hit;
         twist = 0.45 * up - 0.45 * hit;
         lean += (0.3 - lean) * up + (0.95 - lean) * hit + 0.08 * fol;
-        v.body.position.z = 0.14 * hit;
+        shift = 0.16 * hit - 0.08 * up;
         ll.rotation.x += -0.45 * hit; rl.rotation.x += 0.5 * hit;
         headX += -0.3 * hit;
       } else {
@@ -335,28 +390,42 @@ export class ZombieLayer {
         la.rotation.z *= 1 - ph.raise * (1 - ph.back); ra.rotation.z *= 1 - ph.raise * (1 - ph.back);
         lean += (-0.08 - lean) * up + (0.58 - lean) * hit + 0.06 * fol;
         headX += -0.25 * up + 0.35 * hit;
-        ll.rotation.x += -0.2 * hit; rl.rotation.x += 0.15 * hit;
+        // 뒷발에 실었던 무게를 앞발로 옮기며 덮친다.
+        shift = 0.14 * hit - 0.07 * up;
+        ll.rotation.x += -0.42 * hit - 0.08 * up; rl.rotation.x += 0.34 * hit + 0.12 * up;
       }
-    } else if (z.state === 'stagger') {
-      // 맞은 쪽 반대로 꺾인다: 앞에서 맞으면 뒤로 젖히고, 뒤에서 맞으면 앞으로 고꾸라지고, 옆에서 맞으면 옆으로
-      // 기운다. 고개와 어깨가 더 크게 따라 꺾이고, 밀린 쪽으로 한 발 디딘다. 세기는 비틀거리는 시간(로직)을 따라 잦아든다.
-      const u = Math.max(0, 1 - Math.max(0, z.t) / type.stagger);
-      const snap = z.flash > 0 ? Math.min(1, 0.35 + (0.18 - z.flash) / 0.05) : 1;
-      const k = u * snap;
-      const l = hitLean(z.facing, z.hitDir, 0.6 * k), push = pushLocal(z.facing, z.hitDir);
-      lean += l.pitch; roll += l.roll; twist += l.twist;
-      headX += l.pitch * 0.9; headZ += l.roll * 1.2;
-      la.rotation.x -= (0.35 + 0.35 * Math.max(0, -push.forward)) * k; ra.rotation.x -= (0.5 + 0.4 * Math.max(0, -push.forward)) * k;
-      la.rotation.z -= 0.45 * k; ra.rotation.z += 0.45 * k;
-      ll.rotation.x += -push.forward * 0.38 * k; rl.rotation.x += push.forward * 0.12 * k;
-      ll.rotation.z += push.side * 0.2 * k; rl.rotation.z += push.side * 0.2 * k;
-      for (const g of [lf, rf]) g.rotation.x += (-0.8 - g.rotation.x) * k;
-      ls.rotation.x += 0.3 * k; rs.rotation.x += 0.18 * k;
-      roll += Math.sin(z.t * 30) * 0.05 * u;
     }
+    if (reeling) {
+      // 맞은 쪽 반대로 꺾인다: 앞에서 맞으면 뒤로 젖히고, 뒤에서 맞으면 앞으로 고꾸라지고, 옆에서 맞으면 옆으로 기운다. 고개는
+      // 한 박자 늦게 더 크게 꺾이고, 어깨는 맞을 때마다 번갈아 돌아간다. 한 발이 물러나 버티고 남은 발이 따라온다.
+      // 길이는 비틀거리는 시간(로직), 세기는 밀린 빠르기를 따른다.
+      const h = v.hit, r = recoil(h.since, h.dur - 0.05) * h.power, k = Math.max(0, r), late = recoil(h.since - 0.035, h.dur - 0.05) * h.power;
+      const l = hitLean(z.facing, z.hitDir, 0.68 * r), push = pushLocal(z.facing, z.hitDir), st = stumble(h.since, h.dur, push.forward);
+      lean += l.pitch; roll += l.roll; twist += l.twist + h.turn * 0.3 * r;
+      headX += push.forward * 0.62 * late; headZ += -push.side * 0.6 * late - h.turn * 0.16 * late;
+      const open = 0.35 * Math.max(0, -push.forward);
+      la.rotation.x -= (0.3 + open + 0.25 * h.turn) * k; ra.rotation.x -= (0.3 + open - 0.25 * h.turn) * k;
+      la.rotation.z -= 0.55 * k; ra.rotation.z += 0.55 * k;
+      for (const g of [lf, rf]) g.rotation.x += (-0.7 - g.rotation.x) * Math.min(1, k);
+      const back = push.side < -0.5 || (push.side < 0.5 && h.turn < 0) ? 0 : 1, lead = v.legs[back], drag = v.legs[1 - back];
+      lead.rotation.x += st.lead * h.power; lead.rotation.z += push.side * 0.4 * st.side * h.power; v.shins[back].rotation.x += st.leadKnee;
+      drag.rotation.x += st.drag * h.power; v.shins[1 - back].rotation.x += st.dragKnee;
+      shift = push.forward * 0.1 * k; sway = push.side * 0.1 * k; plant = st.plant;
+    }
+    v.rig.position.set(sway, 0, shift);
+    bob -= legDrop(v.legs, v.shins, ll.position.y) * plant;
     v.body.rotation.set(lean, twist, roll);
     v.rig.position.y = bob;
     v.head.rotation.set(headX, 0, headZ);
+    if (z.boss && !dying) this.flinch(v, z);
+  }
+
+  /** 우두머리는 비틀거리지 않는다. 맞은 티만 나게 번쩍이는 동안 윗몸과 고개가 맞은 쪽 반대로 움찔한다. */
+  private flinch(v: View, z: Zombie) {
+    if (z.flash <= 0) return;
+    const l = hitLean(z.facing, z.hitDir, 0.14 * Math.sin(Math.PI * Math.min(1, 0.25 + (1 - z.flash / 0.18) * 0.75)));
+    v.body.rotation.x += l.pitch; v.body.rotation.z += l.roll;
+    v.head.rotation.x += l.pitch * 1.4; v.head.rotation.z += l.roll * 1.4;
   }
 
   /**
@@ -407,7 +476,7 @@ export class ZombieLayer {
    * 두 팔로 번갈아 바닥을 짚어 끌고 오고, 다리는 질질 끌린다. 고개는 젖혀 앞을 본다. 덤빌 때는 팔을 들었다가 몸을
    * 앞으로 밀며 내리찍고, 맞으면 밀린 쪽으로 미끄러지며 옆으로 기운다.
    */
-  private poseCrawler(v: View, z: Zombie, time: number, sw: number, phase: number) {
+  private poseCrawler(v: View, z: Zombie, time: number, sw: number, phase: number, reeling: boolean) {
     const type = ZOMBIE_TYPES[z.kind];
     const [la, ra] = v.arms, [ll, rl] = v.legs, [lf, rf] = v.fore;
     const a = Math.sin(phase), drive = Math.max(0.25, sw);
@@ -422,10 +491,10 @@ export class ZombieLayer {
       // 들었다가 바닥(짚는 각도)까지 내리찍는다. 더 내리면 손이 바닥을 뚫는다.
       reachL += -0.6 * up + 0.02 * hit; reachR += -0.7 * up + 0.02 * hit;
       slide = 0.25 * hit; headX -= 0.25 * up;
-    } else if (z.state === 'stagger') {
-      const u = Math.max(0, 1 - Math.max(0, z.t) / type.stagger), push = pushLocal(z.facing, z.hitDir);
-      slide = push.forward * 0.2 * u; roll += push.side * 0.3 * u + Math.sin(z.t * 30) * 0.05 * u;
-      reachL -= 0.3 * u; reachR -= 0.3 * u;
+    } else if (reeling) {
+      const r = recoil(v.hit.since, v.hit.dur - 0.05) * v.hit.power, k = Math.max(0, r), push = pushLocal(z.facing, z.hitDir);
+      slide = push.forward * 0.22 * k; roll += push.side * 0.36 * r + v.hit.turn * 0.14 * r; headX -= 0.3 * k;
+      reachL -= (0.35 + 0.15 * v.hit.turn) * k; reachR -= (0.35 - 0.15 * v.hit.turn) * k;
     }
     la.rotation.set(reachL, 0, -0.15); ra.rotation.set(reachR, 0, 0.15);
     // 드는 팔은 팔꿈치를 굽혀 당기고, 짚은 팔은 편다(굽히면 손이 바닥을 뚫는다).
@@ -439,15 +508,16 @@ export class ZombieLayer {
   }
 
   /**
-   * 쓰러짐(0.5초): 개체마다 뒤로·앞으로·옆으로·무릎부터 꺾이며 쓰러진다(zombieLook.death). 밀린 쪽으로 넘어가고,
-   * 팔이 벌어진다. 몸의 가장 낮은 점이 땅에 닿게 높이를 맞춘다(팔다리가 땅을 뚫지 않게). 치우기 3초 전부터
-   * 땅으로 가라앉는다(남아 있는 시간은 로직의 HORDE.corpseTime 그대로).
+   * 쓰러짐(0.5초): 개체마다 뒤로·앞으로·옆으로·무릎부터 꺾이며 쓰러진다(zombieLook.death를 맞은 방향에 맞춘다, fallOf). 무릎이
+   * 풀리며 주저앉다가 점점 빨리 넘어가 바닥에 닿고 한 번 작게 튄다. 몸은 휙 돌아서지 않고 넘어가면서 돌아간다.
    */
   private poseDead(v: View, z: Zombie) {
-    const look = v.look, h = z.hitDir, mirror = look.mirror;
-    const f = Math.min(1, z.t / FALL_TIME), e = 1 - (1 - f) * (1 - f);
+    const look = v.look, fall = fallOf(look, z.facing, z.hitDir, z.kind === 'runner'), mirror = fall.mirror;
+    const e = topple(z.t, FALL_TIME), yaw = z.facing + wrapAngle(fall.yaw - z.facing) * smooth01(z.t / 0.4);
+    // 무릎이 풀리는 정도: 넘어가는 동안 커졌다가 누우면서 편다.
+    const buckle = Math.sin(Math.PI * Math.min(1, z.t / FALL_TIME)) ** 1.5;
     const [la, ra] = v.arms, [ll, rl] = v.legs, [lf, rf] = v.fore, [ls, rs] = v.shins;
-    for (const g of [lf, rf, ls, rs]) g.rotation.set(0, 0, 0);
+    for (const g of [la, ra, ll, rl, lf, rf, ls, rs]) g.rotation.set(0, 0, 0);
     v.body.rotation.set(0, 0, 0); v.rig.position.set(0, 0, 0); v.rig.rotation.set(0, 0, 0);
     v.head.rotation.set(0, 0, 0);
     if (z.kind === 'crawler') {
@@ -459,43 +529,52 @@ export class ZombieLayer {
       la.rotation.set(-2.45 - 0.5 * e, 0, -0.6 * e); ra.rotation.set(-2.45 - 0.55 * e, 0, 0.7 * e);
       ll.rotation.set(0.1, 0, -0.15); rl.rotation.set(0.2, 0, 0.12);
       v.head.rotation.set(-1.15 * (1 - e), 1.0 * e * mirror, 0);
-    } else switch (look.death) {
+    } else switch (fall.style) {
       case 'back':
         // 뒤로 벌렁: 두 팔을 양옆으로 벌리고, 다리는 조금 벌어진다.
         // 반듯이 누우면 몸 뒤가 땅 쪽이라, 다리는 앞(위)으로만 굽힌다.
-        v.root.rotation.set(-Math.PI / 2 * e, h + Math.PI, 0);
+        v.root.rotation.set(-Math.PI / 2 * e, yaw, 0);
         la.rotation.set(-0.9 * e, 0, -1.1 * e); ra.rotation.set(-0.6 * e, 0, 1.3 * e);
         ll.rotation.set(-0.15 * e, 0, -0.18 * e); rl.rotation.set(-0.05 * e, 0, 0.14 * e);
         // 한쪽 무릎은 세운 채 굳는다(허벅지가 들린 만큼 정강이가 되돌아와 발이 땅에 닿는다).
         (mirror > 0 ? ll : rl).rotation.x = -0.55 * e; (mirror > 0 ? ls : rs).rotation.x = 1.0 * e;
         lf.rotation.x = -0.35 * e; rf.rotation.x = -0.6 * e;
         v.head.rotation.set(0.25 * e, 0, 0.5 * e * mirror);
+        // 엉덩방아를 찧듯 무릎이 접히고, 윗몸은 젖혀진 채 따라 넘어간다. 두 팔은 허공을 휘젓는다.
+        ll.rotation.x -= 0.85 * buckle; rl.rotation.x -= 0.7 * buckle; ls.rotation.x += 1.25 * buckle; rs.rotation.x += 1.05 * buckle;
+        v.body.rotation.x -= 0.3 * buckle; v.head.rotation.x += 0.35 * buckle;
+        la.rotation.x -= 0.9 * buckle; ra.rotation.x -= 0.6 * buckle;
         break;
       case 'front':
         // 앞으로 고꾸라짐: 한 팔은 머리 위로 뻗고 한 팔은 옆구리에 깔리고, 고개는 옆으로 돌아간다.
-        v.root.rotation.set(Math.PI / 2 * e, h, 0);
+        v.root.rotation.set(Math.PI / 2 * e, yaw, 0);
         // 엎드리면 몸 앞이 땅 쪽이라, 팔다리는 머리 위나 뒤로만 보낸다(땅을 뚫지 않게).
         la.rotation.set(-3.05 * e, 0, -0.35 * e); ra.rotation.set(0.25 * e, 0, 0.7 * e);
         ll.rotation.set(0.1 * e, 0, -0.12 * e); rl.rotation.set(0.25 * e, 0, 0.12 * e);
         rs.rotation.x = 0.45 * e;
         v.head.rotation.set(-0.3 * e, 1.0 * e * mirror, 0);
         v.body.rotation.set(-0.15 * e, 0, 0);
+        // 무릎부터 꿇으며 윗몸이 앞으로 접히고, 두 팔이 앞으로 나간다.
+        ll.rotation.x -= 0.25 * buckle; rl.rotation.x -= 0.05 * buckle; ls.rotation.x += 1.2 * buckle; rs.rotation.x += 1.0 * buckle;
+        v.body.rotation.x += 0.35 * buckle; ra.rotation.x -= 0.8 * buckle;
         break;
       case 'side': {
         // 옆으로: 밀린 쪽 옆구리로 넘어가, 아래 팔은 머리 위로, 위 팔은 앞으로 늘어지고 다리는 조금 굽는다.
-        v.root.rotation.set(0, h - (Math.PI / 2) * mirror, -(Math.PI / 2) * mirror * e);
+        v.root.rotation.set(0, yaw, -(Math.PI / 2) * mirror * e);
         const low = mirror > 0 ? ra : la, high = mirror > 0 ? la : ra;
         low.rotation.set(-2.4 * e, 0, 0); high.rotation.set(-0.9 * e, 0, 0.3 * e * -mirror);
         ll.rotation.set(-0.55 * e, 0, 0); rl.rotation.set(-0.2 * e, 0, 0);
         ls.rotation.x = 0.8 * e; rs.rotation.x = 0.35 * e; lf.rotation.x = rf.rotation.x = -0.45 * e;
         v.body.rotation.set(0.3 * e, 0, 0);
         v.head.rotation.set(0.2 * e, 0, 0.35 * e * mirror);
+        ll.rotation.x -= 0.4 * buckle; rl.rotation.x -= 0.5 * buckle; ls.rotation.x += 0.8 * buckle; rs.rotation.x += 0.95 * buckle;
+        v.body.rotation.x += 0.2 * buckle; high.rotation.x -= 0.5 * buckle;
         break;
       }
       case 'crumple': {
         // 무릎부터 꺾여 주저앉았다가(앞 0.3초) 옆으로 쓰러진다. 다리는 굽은 채, 윗몸은 웅크린다.
         const kneel = smooth01(z.t / 0.3), tip = smooth01((z.t - 0.22) / 0.4), tipE = tip * tip;
-        v.root.rotation.set(0, h - (Math.PI / 2) * mirror, -(Math.PI / 2) * mirror * 0.95 * tipE);
+        v.root.rotation.set(0, yaw, -(Math.PI / 2) * mirror * 0.95 * tipE);
         v.rig.position.y = -0.42 * kneel * (1 - tipE);
         ll.rotation.set(-1.15 * kneel, 0, 0); rl.rotation.set(-0.95 * kneel, 0, 0);
         ls.rotation.x = 1.7 * kneel; rs.rotation.x = 1.45 * kneel; lf.rotation.x = rf.rotation.x = -0.5 * kneel;
@@ -507,6 +586,13 @@ export class ZombieLayer {
         break;
       }
     }
+  }
+
+  /**
+   * 쓰러지는 몸의 가장 낮은 점이 땅에 닿게 높이를 맞춘다(팔다리가 땅을 뚫지 않게). 치우기 3초 전부터 땅으로 가라앉는다(남아 있는
+   * 시간은 로직의 HORDE.corpseTime 그대로).
+   */
+  private layOnGround(v: View, z: Zombie) {
     // 높이: 가장 낮은 꼭짓점이 서 있을 때 발바닥 깊이에 오게. 다 쓰러진 뒤에는 잰 값을 다시 쓴다.
     let rest = v.rest;
     if (Number.isNaN(rest)) {
