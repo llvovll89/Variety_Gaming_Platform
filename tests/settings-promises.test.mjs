@@ -38,6 +38,7 @@ test('the sound buttons start on and follow the arcade settings, per game and fo
   ];
   const label = ({ App, on, off }) => {
     const html = renderToStaticMarkup(createElement(App, { onExit: () => {}, profile: {} }));
+    if (html.includes('허브 설정에서 모든 게임 음소거 중')) return 'locked';
     assert.notEqual(html.includes(on), html.includes(off), 'exactly one of the two labels is shown');
     return html.includes(on) ? 'on' : 'off';
   };
@@ -49,7 +50,8 @@ test('the sound buttons start on and follow the arcade settings, per game and fo
       assert.equal(label(game), 'off', `${game.id}: its own mute`);
       settingsStore.setGame(game.id, { muted: false });
       settingsStore.set({ muted: true });
-      assert.equal(label(game), 'off', `${game.id}: every game muted from the hub`);
+      // The hub's mute-all wins: the in-game button is locked instead of switching it off for every game.
+      assert.equal(label(game), 'locked', `${game.id}: every game muted from the hub`);
     }
   } finally { settingsStore.resetForTests(); }
 });

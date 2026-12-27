@@ -48,7 +48,9 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const reportedMatch = useRef<Fight | null>(null);
   const [screen, setScreen] = useState<'setup' | 'battle'>('setup');
   const [paused, setPaused] = useState(false); const pauseRef = useRef(false);
-  const muted = useSettingsValue(s => effectiveAudio(s, 'kitchen-fighter').muted); const [error, setError] = useState(''); const [photoWarning, setPhotoWarning] = useState(false);
+  const muted = useSettingsValue(s => effectiveAudio(s, 'kitchen-fighter').muted);
+  // 허브의 전체 음소거가 이긴다: 그동안은 소리 단추를 잠근다(설정 창의 게임별 스위치와 같은 규칙).
+  const allMuted = useSettingsValue(s => s.muted); const [error, setError] = useState(''); const [photoWarning, setPhotoWarning] = useState(false);
   const [renderReady, setRenderReady] = useState(false), [renderError, setRenderError] = useState('');
   const [loading, setLoading] = useState<number | null>(null);
   const [activeControls, setActiveControls] = useState<string[]>([]);
@@ -197,7 +199,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   return <main className="kf-app">
     <header className="kf-header"><button className="kf-back" onClick={onExit}><ArrowLeft size={19} /> 게임 허브</button><span className="kf-brand">밥상 대격돌 <small>Kitchen Fighter</small></span><div className="kf-header-actions">
       {screen === 'battle' && <button aria-label="일시정지" onClick={() => pause(!paused)}><Pause size={20} /></button>}
-      <button aria-label={muted ? '소리 켜기' : '소리 끄기'} onClick={() => { if (muted && settingsStore.get().muted) settingsStore.set({ muted: false }); settingsStore.setGame('kitchen-fighter', { muted: !muted }); audio.current?.unlock(); }}>{muted ? <SpeakerSlash size={21} /> : <SpeakerHigh size={21} />}</button>
+      <button aria-label={allMuted ? '허브 설정에서 모든 게임 음소거 중' : muted ? '소리 켜기' : '소리 끄기'} title={allMuted ? '허브 설정에서 모든 게임 음소거 중' : undefined} disabled={allMuted} onClick={() => { settingsStore.setGame('kitchen-fighter', { muted: !muted }); audio.current?.unlock(); }}>{muted ? <SpeakerSlash size={21} /> : <SpeakerHigh size={21} />}</button>
     </div></header>
     {renderError && <p className="kf-error" role="alert">{renderError}</p>}
     <div className={`kf-content ${screen === 'setup' ? 'kf-setup' : 'kf-battle'}`}>
