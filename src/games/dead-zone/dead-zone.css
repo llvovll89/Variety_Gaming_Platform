@@ -39,6 +39,8 @@
 /* 색 물려받기는 우선순위를 0으로 둔다(:where). 높으면 .dz-primary처럼 클래스 하나로 정한 글자색을 덮어쓴다. 공용 버튼(.kit-btn)은 제 색이 있어 뺀다. */
 :where(.dz-app button:not(.kit-btn)) { color: inherit; }
 .dz-app button:focus-visible { outline: 2px solid var(--dz-accent); outline-offset: 3px; }
+/* 게임패드로 옮긴 초점은 브라우저가 키보드 초점으로 치지 않을 수 있어 따로 테를 두른다. */
+.dz-app[data-pad] :is(button, a, input, select, [tabindex]):focus { outline: 2px solid var(--dz-accent); outline-offset: 3px; }
 .dz-app button:disabled { opacity: .45; cursor: default; }
 
 .dz-stage { position: absolute; inset: 0; }

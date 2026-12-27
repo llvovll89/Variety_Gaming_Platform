@@ -1,3 +1,4 @@
+import { PAD_HELP } from './gamepad';
 import { useId } from 'react';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { LEVEL_ORDER, LEVELS, type Level } from './difficulty';
@@ -95,19 +96,27 @@ export function FirstKeys({ coarse }: { coarse: boolean }) {
 }
 
 /** 게임 방법 창: 조작 전체. 처음 화면과 일시정지에서 연다. */
-export function HelpDialog({ coarse, onClose }: { coarse: boolean; onClose: () => void }) {
+export function HelpDialog({ coarse, pad = false, onClose }: { coarse: boolean; /** 게임패드를 쓰는 중이면 그 칸을 맨 앞에 둔다. */ pad?: boolean; onClose: () => void }) {
   const titleId = useId();
+  const padGroup = !coarse && (
+    <section key="게임패드">
+      <h3>게임패드</h3>
+      <dl className="dz-keys">{PAD_HELP.map(k => <div key={k.key}><dt>{k.key}</dt><dd>{k.text}</dd></div>)}</dl>
+    </section>
+  );
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="dz-dialog dz-help kit-wide">
       <header className="dz-dialog-head"><h2 id={titleId}>게임 방법</h2></header>
       <p className="dz-help-lede">낮에는 뒤져서 모으고, 해가 지기 전에 쉘터로 돌아와 울타리를 세우고 밤을 넘깁니다. 지은 것이 있으면 밤에 무리가 몰려올 수 있습니다.</p>
       <div className="dz-help-groups">
+        {pad && padGroup}
         {groupsOf(coarse).map(g => (
           <section key={g.title}>
             <h3>{g.title}</h3>
             <dl className="dz-keys">{g.keys.map(k => <div key={k.key}><dt>{k.key}</dt><dd>{k.text}</dd></div>)}</dl>
           </section>
         ))}
+        {!pad && padGroup}
       </div>
       <div className="dz-dialog-actions"><button type="button" className="dz-primary" onClick={onClose} data-kit-autofocus="">닫기</button></div>
     </GameDialog>

@@ -51,6 +51,7 @@ import { footfall, GUN_KILL, hitFeel, hurtSide, QUIET_RATE, ramShake, SHAKE_GAIN
 import { goalDone, goalOf, parseGuide, sameGoal, type Goal, type GoalState } from './goals';
 import { crowdKinds, crowdSize, LEVELS, parseLevel, type Level } from './difficulty';
 import { DifficultyRow, FirstKeys, GoalCard, GuidePicker, HelpDialog } from './guide';
+import { DirRepeat, focusStep, keyOfCode, PAD_LAYOUT, padBusy, padGlyph, pickPad, readPad, stickDir, type PadAction, type PadButton, type PadRead } from './gamepad';
 import { CHOICE_LABEL, parseQualityChoice, QUALITY_CHOICES, type QualityChoice } from './quality';
 import { hordeSeed, makeSave, playedText, restoreRun, savedAtText, summarize, type RestoredRun, type SaveData } from './save';
 import { openSaveStore, type LoadResult, type SaveStatus, type SaveStore } from './saveStore';
@@ -1915,6 +1916,124 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); window.removeEventListener('pointerup', mouseUp); window.removeEventListener('pointermove', mouseUp); };
   }, []);
 
+  /**
+   * 게임패드(gamepad.ts). 프레임마다 읽어 단추는 같은 일을 하는 키보드 키로 바꿔 보내고(걷기·운전·건설·가방의 규칙이 그대로 쓰인다),
+   * 스틱·트리거·창 안 초점 옮기기만 직접 한다. 멈춘 동안과 처음 화면에서도 돌아야 해서 게임의 프레임 고리와 따로 돈다.
+   */
+  const padMove = useRef({ x: 0, y: 0 });
+  const [padOn, setPadOn] = useState(false);
+  const padOnRef = useRef(false);
+  const toggleRunRef = useRef(() => {});
+  toggleRunRef.current = () => setTouchRun(!touchRun.current);
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+    const IDLE: PadRead = { move: { x: 0, y: 0 }, aim: { x: 0, y: 0 }, down: new Set() };
+    const TABBABLE = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+    const order = [...new Set(Object.values(BUILD_KEYS))];
+    let raf = 0, last = performance.now(), before: ReadonlySet<PadButton> = IDLE.down, aiming = false, greeted = false;
+    const held = new Map<PadButton, PadAction>(), cross = new DirRepeat(), tilt = new DirRepeat();
+    const send = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, key: keyOfCode(code), bubbles: true, cancelable: true }));
+    /** 초점을 옮길 범위: 맨 위의 가운데 창, 없으면 처음 화면의 메뉴나 열린 가방. */
+    const scope = (): HTMLElement | null => {
+      const open = [...document.querySelectorAll<HTMLDialogElement>('.dz-app dialog[open]')];
+      return open.filter(d => d.matches(':modal')).pop() ?? (onScreen.current !== 'play' ? document.querySelector<HTMLElement>('.dz-menu') : open.pop() ?? null);
+    };
+    const move = (dir: 'up' | 'down' | 'left' | 'right') => {
+      const root = scope();
+      if (!root) return;
+      const list = [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(el => el.getClientRects().length > 0);
+      const active = document.activeElement, from = list.indexOf(active as HTMLElement);
+      // 음량 막대는 좌우로 값을 바꾼다.
+      if (from >= 0 && active instanceof HTMLInputElement && active.type === 'range' && (dir === 'left' || dir === 'right')) {
+        if (dir === 'left') active.stepDown(); else active.stepUp();
+        active.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      const to = focusStep(list.map(el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }), from, dir);
+      list[to]?.focus();
+    };
+    const press = (a: PadAction) => {
+      if ('key' in a) { send('keydown', a.key); return; }
+      if ('nav' in a) return;
+      if (a.do === 'confirm') {
+        const root = scope(), active = document.activeElement;
+        if (root && active instanceof HTMLElement && active !== root && root.contains(active)) { active.click(); return; }
+        // 초점이 없으면 그 화면의 으뜸 단추를 누른다(처음 화면의 시작 단추는 월드를 짓는 동안 꺼져 있어 초점을 잃는다).
+        const main = root?.querySelector<HTMLElement>('[data-kit-autofocus]:not(:disabled)');
+        if (main) { main.focus(); main.click(); } else move('down');
+      } else if (a.do === 'back') {
+        const top = scope();
+        if (top instanceof HTMLDialogElement && top.matches(':modal')) top.close();
+      } else if (a.do === 'prev' || a.do === 'next') {
+        const at = order.indexOf(build.current.kind);
+        pickBuildRef.current(order[(at + (a.do === 'next' ? 1 : order.length - 1)) % order.length]);
+      } else if (!live.current) return;
+      else if (a.do === 'run') toggleRunRef.current();
+      else if (a.do === 'sight') { if (toss.current.item) readyTossRef.current(null); else sight.current.hold = true; }
+      else if (toss.current.item) { toss.current.release = toss.current.aim ?? 'tap'; attackRef.current(); }
+      else { attackRef.current(); triggerHeld.current = true; }
+    };
+    const release = (a: PadAction) => {
+      if ('key' in a) send('keyup', a.key);
+      else if ('do' in a && a.do === 'attack') triggerHeld.current = false;
+      else if ('do' in a && a.do === 'sight') sight.current.hold = false;
+    };
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const pad = pickPad(navigator.getGamepads()), r = pad ? readPad(pad) : IDLE;
+      if (padBusy(r) && !padOnRef.current) {
+        padOnRef.current = true;
+        setPadOn(true);
+        // 멈춰 있던 마우스 커서가 겨눌 곳을 가로채지 않게 한다.
+        pointer.current = null;
+        if (!greeted && onScreen.current === 'play') { greeted = true; pushFeedRef.current('게임패드로 조작한다 · 단추는 일시정지(Menu)의 게임 방법에 있다', 'info'); }
+      }
+      if (!padOnRef.current && !held.size) { before = r.down; return; }
+      const ctx = isKitDialogOpen() || onScreen.current !== 'play' ? 'panel' : bagShown.current ? 'bag' : run.current.driving ? 'drive' : build.current.on ? 'build' : 'walk';
+      padMove.current = ctx === 'panel' ? IDLE.move : r.move;
+      // 오른쪽 스틱: 민 쪽을 겨눈다(화면 방향 → 월드 방향). 던질 것을 들었으면 밀수록 멀리.
+      const al = Math.hypot(r.aim.x, r.aim.y);
+      if (al > 0 && ctx === 'walk') {
+        const w = screenToWorld(r.aim.x / al, r.aim.y / al, CAMERA.yaw), dir = Math.atan2(w.x, w.z);
+        pointer.current = null;
+        if (toss.current.item) toss.current.aim = { dir, far: Math.max(0.12, Math.min(1, al)) }; else touchAim.current = dir;
+        aiming = true;
+      } else if (aiming) { aiming = false; touchAim.current = null; }
+      // 창에서는 오른쪽 스틱으로 긴 글을 민다(게임 방법처럼 누를 것이 없는 곳도 읽을 수 있게).
+      if (ctx === 'panel' && r.aim.y !== 0) {
+        const root = scope();
+        const box = root && [root, ...root.querySelectorAll<HTMLElement>('*')].find(el => el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY));
+        if (box) box.scrollTop += r.aim.y * 900 * dt;
+      }
+      for (const [b, a] of held) if (!r.down.has(b)) { held.delete(b); release(a); }
+      for (const b of r.down) {
+        if (before.has(b)) continue;
+        const a = PAD_LAYOUT[ctx][b];
+        if (a) { held.set(b, a); press(a); }
+      }
+      before = r.down;
+      // 창 안 옮기기: 십자는 누르고 있으면 되풀이하고, 가운데 창·처음 화면에서는 왼쪽 스틱으로도 옮긴다.
+      let want: 'up' | 'down' | 'left' | 'right' | null = null;
+      for (const a of held.values()) if ('nav' in a) want = a.nav;
+      const byCross = cross.step(want, dt), byTilt = tilt.step(ctx === 'panel' ? stickDir(r.move.x, r.move.y) : null, dt);
+      if (byCross) move(byCross); else if (byTilt) move(byTilt);
+    };
+    raf = requestAnimationFrame(tick);
+    // 키보드나 마우스를 쓰면 화면의 단추 이름을 키보드로 되돌린다(패드가 보낸 키는 isTrusted가 아니다).
+    const off = (e: Event) => { if (e.isTrusted && padOnRef.current && (!(e instanceof PointerEvent) || e.pointerType === 'mouse')) { padOnRef.current = false; setPadOn(false); } };
+    window.addEventListener('keydown', off, true);
+    window.addEventListener('pointerdown', off, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', off, true);
+      window.removeEventListener('pointerdown', off, true);
+      for (const a of held.values()) release(a);
+      padMove.current = { x: 0, y: 0 };
+    };
+  }, []);
+
   // 장면 하나를 만들어 화면이 바뀌어도 그대로 쓴다. 메뉴에서는 월드가 배경으로 보인다.
   useEffect(() => {
     const host = stage.current;
@@ -2717,7 +2836,8 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
       const r = run.current, k = keys.current, t = driveTouch.current;
       // 키보드는 화면 방향 운전(걷기와 같은 WASD·QE): 누른 쪽으로 차가 꺾어 달리고, 차 뒤쪽을 누르면 브레이크 뒤 후진한다.
       // 휴대폰 버튼은 예전처럼 핸들(◀ ▶)과 페달(가속·후진)이다.
-      const km = keyboardMove(code => k.has(code));
+      // 게임패드의 왼쪽 스틱도 화면 방향 운전이다.
+      const kb = keyboardMove(code => k.has(code)), km = Math.hypot(kb.x, kb.y) > 0.1 ? kb : padMove.current;
       const brake = k.has('Space') || t.brake;
       const keyed = Math.hypot(km.x, km.y) > 0.1;
       const dir = keyed ? screenToWorld(km.x, km.y, CAMERA.yaw) : null;
@@ -2874,7 +2994,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         } else scene.setSight(null);
         const nowSight = sighting ? optic ?? 'iron' : null;
         if (nowSight !== shownSight) { shownSight = nowSight; setSightUi(nowSight); }
-        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x, moveY: m.y || s.y, run: k.run || touchRun.current || stickRun.current, aim, aimHold: !!heldNow, sighting, slow: run.current.using ? treatMoveMul(run.current.using.item) : 1 };
+        const input = frozen || car ? { moveX: 0, moveY: 0, run: false, aim: null } : { moveX: m.x || s.x || padMove.current.x, moveY: m.y || s.y || padMove.current.y, run: k.run || touchRun.current || stickRun.current, aim, aimHold: !!heldNow, sighting, slow: run.current.using ? treatMoveMul(run.current.using.item) : 1 };
         // 31단계: 달리던 채로 쓰기 시작했으면 걸음만 늦춘다. 달리기에서 손을 뗐다가 다시 달리면 그만둔다.
         const taking = run.current.using;
         if (taking && !input.run) taking.free = true;
@@ -3742,7 +3862,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         if (!last || (Object.keys(next) as (keyof Hud)[]).some(k => next[k] !== last![k])) { last = next; setHud(next); }
         // 할 일 안내(26단계): 보이던 일을 마쳤으면 소식 줄로 알리고 다음 것으로 바꾼다.
         const gs: GoalState = { searched: exp.searched(), walls: run.current.shelter.walls(), stage: run.current.shelter.stage(), regions: regionsSeen.current.size, bosses: run.current.horde.bossesDown.size, rescue: run.current.rescue.state, clock: clock.current.game, raid: run.current.raids.plan.state };
-        const was = goalShown.current, nextGoal = goalOf(gs, coarseRef.current);
+        const was = goalShown.current, nextGoal = goalOf(gs, coarseRef.current, padOnRef.current);
         if (guideRef.current && was && was.id !== nextGoal?.id && goalDone(was.id, gs)) pushFeedRef.current(`할 일 끝 · ${was.title}`, 'item');
         goalShown.current = nextGoal;
         setGoal(g => (sameGoal(g, nextGoal) ? g : nextGoal));
@@ -4199,12 +4319,14 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
     </button>
   );
   /** 휴대폰 줍기 목록: 고를 것이 둘 넘게 있고 손 버튼이 할 일도 줍기일 때, 손 버튼과 안내 띠를 대신한다. */
+  /** 화면에 적는 키 이름: 게임패드를 쓰는 동안은 그 단추 이름. */
+  const kbd = (k: string) => (padOn ? padGlyph(k) : k);
   const picking = coarse && near.length > 1 && prompt?.action === 'pickup' && !building && panel !== 'bag';
 
   /** 던지기 칸에 보일 것(39단계): 겨누는 것, 마지막에 고른 것, 가방의 첫째. */
   const throwUi = tossUi ?? THROW_ORDER.filter(id => countItem(bag, id) > 0).sort((a, b) => Number(b === toss.current.last) - Number(a === toss.current.last))[0] ?? null;
   return (
-    <main className="dz-app" data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize} style={{ '--dz-ui': uiScale } as CSSProperties}
+    <main className="dz-app" data-screen={screen} data-building-world={built < 1 ? '' : undefined} data-hud={coarse ? 'touch' : 'wide'} data-pad={padOn ? '' : undefined} data-bag={panel === 'bag' ? '' : undefined} data-build={building ? '' : undefined} onContextMenu={e => { if (screen === 'play') e.preventDefault(); }} data-text={textSize} style={{ '--dz-ui': uiScale } as CSSProperties}
       onDragStart={() => keys.current.clear()} onDragEnd={() => keys.current.clear()}>
       <div ref={stage} className="dz-stage" onPointerMove={onPointerMove} onPointerDown={onPointerDown} onPointerLeave={() => { pointer.current = null; }}
         onDragOver={e => { if (isDragged(e)) e.preventDefault(); }} onDrop={onWorldDrop} />
@@ -4288,12 +4410,12 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             <div className="dz-prompt" data-hold={isHold(prompt.action) || undefined} data-action={prompt.action} data-busy={prompt.busy || undefined} data-coarse={coarse || undefined} role="status">
               {/* 시간이 걸리는 일을 하는 동안에는 키 자리에 둥근 진행 표시와 남은 초(28단계). */}
               {prompt.busy ? <CastRing ref={cast} />
-                : !coarse && <kbd>{prompt.action === 'wait' ? <ClockIcon size={14} weight="bold" aria-hidden="true" /> : prompt.action === 'locked' || prompt.action === 'barred' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : 'F'}</kbd>}
+                : !coarse && <kbd>{prompt.action === 'wait' ? <ClockIcon size={14} weight="bold" aria-hidden="true" /> : prompt.action === 'locked' || prompt.action === 'barred' ? <LockIcon size={14} weight="bold" aria-hidden="true" /> : kbd('F')}</kbd>}
               <span>
                 <b>{prompt.busy ? `${prompt.verb ?? ACTION_LABEL[prompt.action]} 중…` : `${isHold(prompt.action) ? '꾹 눌러 ' : ''}${ACTION_LABEL[prompt.action]}`}</b> · {prompt.name}
                 {prompt.detail && <small> · {prompt.detail}</small>}
               </span>
-              {prompt.alt && !coarse && <em className="dz-prompt-alt"><kbd>{prompt.altKey ?? 'R'}</kbd>{prompt.alt}</em>}
+              {prompt.alt && !coarse && <em className="dz-prompt-alt"><kbd>{kbd(prompt.altKey ?? 'R')}</kbd>{prompt.alt}</em>}
             </div>
           )}
 
@@ -4305,7 +4427,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 {watch.count > 0 && <small>가장 가까운 것 {watch.nearest}m{watch.raiders ? ` · 습격 무리 ${watch.raiders}` : ''}</small>}
               </p>
               {/* 휴대폰은 오른쪽 아래 손 버튼이 내려가기다(같은 버튼을 두 번 두지 않는다). */}
-              {!coarse && <button type="button" className="dz-secondary" onClick={() => descend()}><LadderIcon size={16} weight="bold" aria-hidden="true" />내려가기<kbd>F</kbd></button>}
+              {!coarse && <button type="button" className="dz-secondary" onClick={() => descend()}><LadderIcon size={16} weight="bold" aria-hidden="true" />내려가기<kbd>{kbd('F')}</kbd></button>}
             </div>
           )}
 
@@ -4317,7 +4439,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
                 <p><b>잠자는 중</b>{sky.day}일차 {sky.time} · {timeText(sleeping.until)}에 깬다</p>
                 <i aria-hidden="true"><span ref={sleepBar} /></i>
                 <small>피로 {hud.fatigue} · {FATIGUE_LABEL[fatigueLevel(hud.fatigue)]} · 허기 {hud.hunger} · 갈증 {hud.thirst}</small>
-                <button type="button" className="dz-secondary" onClick={() => wake('user')}>일어나기{!coarse && <kbd>F</kbd>}</button>
+                <button type="button" className="dz-secondary" onClick={() => wake('user')}>일어나기{!coarse && <kbd>{kbd('F')}</kbd>}</button>
               </div>
             </div>
           )}
@@ -4337,11 +4459,11 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
             {!building && !ended && !sleeping && !drivingUi && (
               <div className="dz-hotbar" data-coarse={coarse || undefined}>
                 {coarse && bagButton('dz-qslot', 24)}
-                <QuickBar slots={quickUi} flash={quickFlash} coarse={coarse} onPick={selectQuick} />
-                {hud.medicine && <HealSlot item={hud.medicine} n={hud.medicineN} ready={hud.healReady} busy={prompt?.action === 'use'} coarse={coarse} onPress={() => healRef.current()} />}
+                <QuickBar slots={quickUi} flash={quickFlash} coarse={coarse} kbd={kbd} onPick={selectQuick} />
+                {hud.medicine && <HealSlot item={hud.medicine} n={hud.medicineN} ready={hud.healReady} busy={prompt?.action === 'use'} coarse={coarse} kbd={kbd} onPress={() => healRef.current()} />}
                 {/* 치료 칸이 비어도 던지기 칸이 손가락 밑에서 밀리지 않게 자리를 남긴다. */}
                 {coarse && throwUi && !hud.medicine && <span className="dz-qgap" aria-hidden="true" />}
-                {throwUi && <ThrowSlot item={throwUi} n={countItem(bag, throwUi)} held={!!tossUi} coarse={coarse} onPress={() => tossRef.current()} />}
+                {throwUi && <ThrowSlot item={throwUi} n={countItem(bag, throwUi)} held={!!tossUi} coarse={coarse} kbd={kbd} onPress={() => tossRef.current()} />}
                 {!coarse && (gunUi ? <AmmoPanel gun={gunUi} bar={reloadBar} /> : <MeleePanel eq={equipment} />)}
               </div>
             )}
@@ -4515,7 +4637,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
           {escape?.shown && !confirm && <RescueDialog {...escape} onStay={stayBehind} onRestart={askNew} onQuit={toMenu} />}
         </>
       )}
-      {help && <HelpDialog coarse={coarse} onClose={() => setHelp(false)} />}
+      {help && <HelpDialog coarse={coarse} pad={padOn} onClose={() => setHelp(false)} />}
       {confirm === 'new' && (
         <ConfirmDialog title="새 탐험을 시작할까요?" confirmLabel="지우고 새로 시작" onConfirm={() => void confirmNew()} onCancel={() => setConfirm(null)}
           body={`지금 저장된 탐험${screen === 'menu' && saveInfo.status === 'ok' ?`(${summarize(saveInfo.data).zone}, ${clockText(saveInfo.data.time.clock)})` : ''}이 지워집니다. 되돌릴 수 없습니다.`}>
@@ -4732,7 +4854,7 @@ function BuildBar({ ui, bag, stores, materials, stage, count, cap, coarse, onPic
  * 퀵슬롯(8단계): 아래 가운데 세 칸. 칸마다 그림·수(여럿이면)·내구도 막대, 든 무기는 앰버 테두리. PC는 칸 위에 키(1·2·3).
  * 누르면 고른다(무기는 꺼내 들고, 먹을 것은 쓴다). 빈 칸은 점선.
  */
-function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: { i: number; key: number } | null; coarse: boolean; onPick: (i: number) => void }) {
+function QuickBar({ slots, flash, coarse, kbd, onPick }: { slots: QuickUi[]; flash: { i: number; key: number } | null; coarse: boolean; kbd: (k: string) => string; onPick: (i: number) => void }) {
   return (
     <ol className="dz-quick" aria-label="퀵슬롯">
       {slots.map((q, i) => {
@@ -4744,7 +4866,7 @@ function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: {
             <button type="button" className="dz-qslot" data-held={q.held || undefined} data-empty={q.item ? undefined : ''} key={flash?.i === i ? flash.key : undefined} data-flash={flash?.i === i || undefined}
               aria-label={q.item ? `퀵슬롯 ${i + 1}: ${name}${q.n > 1 ? ` ${q.n}개` : ''}${q.held ? (itemInfo(q.item).torch ? ', 켜짐' : ', 들고 있음') : ''}` : `퀵슬롯 ${i + 1}: 비었음`}
               {...tapHandlers(() => onPick(i))}>
-              {!coarse && <kbd>{i + 1}</kbd>}
+              {!coarse && <kbd>{kbd(String(i + 1))}</kbd>}
               {q.item ? <ItemIcon item={q.item} size={coarse ? 26 : 28} /> : <span className="dz-qplus" aria-hidden="true">+</span>}
               {q.item && q.n > 1 && <b>{q.n}</b>}
               {q.wear !== null && <i style={{ transform: `scaleX(${q.wear})` }} data-low={q.wear <= 0.25 || undefined} aria-hidden="true" />}
@@ -4757,10 +4879,10 @@ function QuickBar({ slots, flash, coarse, onPick }: { slots: QuickUi[]; flash: {
 }
 
 /** 던지기 칸(39단계): 던질 것이 있을 때만. 누르면 겨누고, 다시 누르면 다음 것, 한 바퀴 돌면 거둔다(PC는 G). */
-function ThrowSlot({ item, n, held, coarse, onPress }: { item: ThrowId; n: number; held: boolean; coarse: boolean; onPress: () => void }) {
+function ThrowSlot({ item, n, held, coarse, kbd, onPress }: { item: ThrowId; n: number; held: boolean; coarse: boolean; kbd: (k: string) => string; onPress: () => void }) {
   return (
     <button type="button" className="dz-qslot dz-throw" data-held={held || undefined} aria-pressed={held} aria-label={`던지기: ${ITEMS[item].name} ${n}개`} {...tapHandlers(onPress)}>
-      {!coarse && <kbd>G</kbd>}
+      {!coarse && <kbd>{kbd('G')}</kbd>}
       <ItemIcon item={item} size={coarse ? 26 : 28} />
       <b>{n}</b>
     </button>
@@ -4768,10 +4890,10 @@ function ThrowSlot({ item, n, held, coarse, onPress }: { item: ThrowId; n: numbe
 }
 
 /** 치료 칸(31단계): 퀵슬롯 옆. 지금 쓰면 알맞은 약과 그 수. 누르면 쓴다(PC는 H). */
-function HealSlot({ item, n, ready, busy, coarse, onPress }: { item: ItemId; n: number; ready: boolean; busy: boolean; coarse: boolean; onPress: () => void }) {
+function HealSlot({ item, n, ready, busy, coarse, kbd, onPress }: { item: ItemId; n: number; ready: boolean; busy: boolean; coarse: boolean; kbd: (k: string) => string; onPress: () => void }) {
   return (
     <button type="button" className="dz-qslot dz-heal" data-ready={ready || undefined} data-busy={busy || undefined} aria-label={`치료: ${ITEMS[item].name}${n > 1 ? ` ${n}개` : ''}${ready ? '' : ', 지금은 쓸 일이 없음'}`} {...tapHandlers(onPress)}>
-      {!coarse && <kbd>H</kbd>}
+      {!coarse && <kbd>{kbd('H')}</kbd>}
       <ItemIcon item={item} size={coarse ? 26 : 28} />
       {n > 1 && <b>{n}</b>}
     </button>
