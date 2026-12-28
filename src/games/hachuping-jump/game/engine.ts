@@ -170,7 +170,10 @@ export class JumpEngine {
     }
     if (this.awaitingTap) {
       if (!this.input.hasFlap()) return;
-      this.awaitingTap = false; // the same tap is the first flap, below
+      this.awaitingTap = false;
+      // The tap only lets go. A full flap here would hit a pillar just above, and the old fall speed one just below.
+      this.input.reset();
+      this.player.vy = Math.min(this.player.vy, 0);
       this.uiStore.publish(this.buildSnapshot());
     }
 
