@@ -1,7 +1,7 @@
 import { L } from '../../../shared/lang';
 import { useState, type ReactNode } from 'react';
 import {
-  CARDS, EVENTS, RELICS, SNACKS, SNACK_SLOTS, canUpgrade, restHeal,
+  CARDS, EVENTS, RELICS, SNACKS, SNACK_SLOTS, canUpgrade, restHeal, runScore, transferHeal,
   type CardInstance, type Command, type DeckPick, type RunState,
 } from '../engine';
 import { Glyph, SNACK_GLYPH } from './glyphs';
@@ -233,6 +233,36 @@ export function TreasureScreen({ run, send }: { run: RunState; send: Send }) {
           <li><div className="nt-ledger-row"><Glyph name="coin" size={28} /><span><b>{L(`골드 ${chest.gold}`, `${chest.gold} gold`)}</b><small>{L('바닥에 흩어진 동전을 주웠어요.', 'Coins picked up off the floor.')}</small></span><span /></div></li>
           {chest.relic && <li><div className="nt-ledger-row"><RelicIcon id={chest.relic} size={28} /><span><b>{RELICS[chest.relic].name}</b><small>{RELICS[chest.relic].desc}</small></span><span /></div></li>}
         </ul>
+      )}
+    </Notice>
+  );
+}
+
+/** 새벽역 승강장: 여기서 내려 완주할지, 해돋이선으로 갈아탈지 고른다. */
+export function JunctionScreen({ run, send }: { run: RunState; send: Send }) {
+  const [choosing, setChoosing] = useState(false);
+  const heal = transferHeal(run);
+  return (
+    <Notice glyph="sunrise" kicker={L('새벽역 · TRANSFER', 'DAWN STATION · TRANSFER')} title={L('해돋이선 열차가 기다려요', 'The Sunrise Line is waiting')}
+      lead={L('검은 기관차는 물러났지만 해가 떠오르지 않아요. 누군가 마지막 역에서 해를 붙잡고 있대요.', 'The black locomotive is gone, but the sun won’t rise. They say someone at the final stop is holding it back.')}
+      foot={<small>{L('어느 쪽이든 새벽역 완주는 기록돼요.', 'Either way, reaching Dawn Station counts as a completed journey.')}</small>}>
+      <div className="nt-choices">
+        <button type="button" className="nt-choice" onClick={() => setChoosing(true)}>
+          <span className="nt-choice-no">Ⅰ</span><span><b>{L('해돋이선으로 갈아타기', 'Transfer to the Sunrise Line')}</b><small>{L(`아홉 역 더 · 체력 ${heal} 회복 · 희귀 카드 1장 · 새로운 적과 서리`, `Nine more stops · heal ${heal} HP · 1 rare card · new foes and Frost`)}</small></span><Glyph name="locomotive" size={22} />
+        </button>
+        <button type="button" className="nt-choice" onClick={() => send({ t: 'getOff' })}>
+          <span className="nt-choice-no">Ⅱ</span><span><b>{L('새벽역에서 내리기', 'Get off at Dawn Station')}</b><small>{L(`여기서 여행을 마쳐요 · 점수 ${runScore(run)}`, `End the journey here · score ${runScore(run)}`)}</small></span><Glyph name="exit" size={22} />
+        </button>
+      </div>
+      {choosing && (
+        <Modal label={L('환승 선물', 'Transfer gift')} onClose={() => setChoosing(false)} wide>
+          <p className="nt-modal-kicker">{L(`환승 선물 · 지금 덱 ${run.deck.length}장`, `Transfer gift · ${run.deck.length} cards in deck`)}</p>
+          <h2>{L('어떤 카드를 챙겨 갈까요?', 'Which card will you bring?')}</h2>
+          <div className="nt-card-choice">
+            {run.junction!.cards.map((card, index) => <CardView key={card.uid} card={card} size="large" onClick={() => send({ t: 'transfer', index })} />)}
+          </div>
+          <button type="button" className="nt-btn nt-btn-paper-line" onClick={() => send({ t: 'transfer' })}>{L('카드 없이 갈아타기', 'Transfer without a card')}</button>
+        </Modal>
       )}
     </Notice>
   );

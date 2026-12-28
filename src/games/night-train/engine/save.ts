@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CARDS } from './cards';
 import { ENEMIES } from './enemies';
 import { EVENTS } from './events';
+import { bossFloorOf } from './map';
 import { RELICS } from './relics';
 import { SNACKS } from './snacks';
 import { MAX_TIER } from './tiers';
@@ -12,7 +13,7 @@ export const SAVE_KEY = 'arcade:night-train:run';
 export const RECORD_KEY = 'arcade:night-train:records';
 
 const count = z.number().int().min(0).max(1_000_000);
-const statusIds = ['strength', 'weak', 'vulnerable', 'burn', 'thorns', 'plating', 'drawUp', 'kindle'] as const;
+const statusIds = ['strength', 'weak', 'vulnerable', 'burn', 'thorns', 'plating', 'drawUp', 'kindle', 'frost'] as const;
 const statuses = z.partialRecord(z.enum(statusIds), z.number().int().min(-99).max(999));
 const cardId = z.string().refine(id => Object.hasOwn(CARDS, id), L('알 수 없는 카드', 'Unknown card'));
 const relicId = z.string().refine(id => Object.hasOwn(RELICS, id), L('알 수 없는 유물', 'Unknown relic'));
@@ -42,7 +43,8 @@ export const runSchema = z.object({
   // Seeds are full 32-bit values (createRun uses the clock), so they must not share `count`'s cap.
   version: z.literal(1), seed: z.number().int().min(0).max(2 ** 32), rng: z.number().int().min(0).max(2 ** 32), mode: z.enum(['normal', 'easy']),
   tier: z.number().int().min(0).max(MAX_TIER).optional(), daily: z.string().max(40).nullable().optional(),
-  phase: z.enum(['map', 'combat', 'reward', 'rest', 'shop', 'event', 'treasure', 'victory', 'defeat']),
+  act: z.literal(2).optional(), dawnScore: count.optional(),
+  phase: z.enum(['map', 'combat', 'reward', 'rest', 'shop', 'event', 'treasure', 'junction', 'victory', 'defeat']),
   hp: count, maxHp: count.min(1), gold: count, deck: pile.min(1), relics: z.array(relicId).max(20), snacks: z.array(snackId).max(3).default([]), nextUid: count,
   map: z.array(node).min(2).max(80), path: z.array(z.string()).max(20),
   combat: combat.nullable(),
@@ -56,12 +58,16 @@ export const runSchema = z.object({
   event: z.object({ id: z.string().refine(id => Object.hasOwn(EVENTS, id), L('알 수 없는 사건', 'Unknown event')), result: z.string().nullable() }).nullable(),
   rest: z.object({ done: z.boolean() }).nullable(),
   treasure: z.object({ relic: relicId.nullable(), gold: count, opened: z.boolean() }).nullable(),
+  junction: z.object({ cards: z.array(card).max(4) }).nullable().optional(),
   seenEvents: z.array(z.string()).max(20),
   stats: z.object({ battles: count, elites: count, damageDealt: count, cardsPlayed: count }),
   fxSeq: count,
 }).refine(run => run.hp <= run.maxHp, L('체력이 최대치를 넘습니다', 'HP is above the maximum'))
   .refine(run => run.path.every(id => run.map.some(n => n.id === id)), L('경로가 지도와 맞지 않습니다', 'The path does not match the map'))
   .refine(run => run.phase !== 'combat' || run.combat !== null, L('전투 정보가 없습니다', 'Battle data is missing'))
+  .refine(run => run.phase !== 'junction' || (!!run.junction && !run.act && !run.daily), L('환승 정보가 맞지 않습니다', 'Transfer data does not match'))
+  // 노선도 화면은 종착역의 층을 노선마다 고정해 두고 그린다.
+  .refine(run => run.map.every(n => n.floor <= bossFloorOf(run)), L('노선도가 노선과 맞지 않습니다', 'The map does not match the line'))
   // createRun은 침대석에 등급을 붙이지 않는다. 그런 저장을 받으면 침대석에 등급 효과가 걸리므로 거부한다.
   .refine(run => !run.tier || run.mode === 'normal', L('등급과 좌석이 맞지 않습니다', 'The tier does not match the seat'));
 

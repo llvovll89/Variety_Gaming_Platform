@@ -26,6 +26,8 @@ export interface EventDef {
   title: string;
   text: string;
   choices: EventChoice[];
+  /** 2면 새벽역 뒤에서만 나온다. */
+  act?: 2;
 }
 
 const heal = (run: RunState, amount: number) => {
@@ -109,6 +111,70 @@ export const EVENTS: Record<string, EventDef> = {
         return L(`액자 속 그림이 카드로 변했어요. ${cardName(card)}을(를) 얻었습니다.`, `The painting turned into a card. You got ${cardName(card)}.`);
       } },
       { label: L('정중히 사양한다', 'Politely decline'), detail: L('아무 일도 일어나지 않음', 'Nothing happens'), resolve: () => L('화가는 어깨를 으쓱하고 다시 붓을 듭니다.', 'The painter shrugs and picks up the brush again.') },
+    ],
+  },
+  snowman: {
+    id: 'snowman', act: 2, title: L('눈사람 승객', 'The Snowman Passenger'),
+    text: L('창가 자리에 눈사람이 반듯하게 앉아 있습니다. 표도 제대로 들고 있어요. "난로에서 먼 자리로 부탁합니다."', 'A snowman sits upright by the window, valid ticket in hand. “A seat far from the stove, please.”'),
+    choices: [
+      { label: L('시원한 자리로 안내한다', 'Show it to a cool seat'), detail: L('체력 14 회복', 'Heal 14 HP'), resolve: run => { const n = heal(run, 14); return L(`눈사람이 고맙다며 아껴 둔 빙수를 나눠 줬어요. 체력 ${n} 회복.`, `Grateful, it shares its shaved ice with you. Healed ${n} HP.`); } },
+      { label: L('눈싸움을 신청한다', 'Challenge it to a snowball fight'), detail: L('체력 -9 · 강화된 고급 카드 1장', '-9 HP · 1 upgraded uncommon card'), available: run => run.hp > 9, resolve: (run, h) => {
+        run.hp -= 9;
+        const card = h.addCard(h.randomCardId(['uncommon']), true);
+        return L(`상대가 너무 잘 던져요! 그래도 한 수 배웠습니다. ${cardName(card)}을(를) 얻었어요.`, `It throws far too well! Still, you learned something. You got ${cardName(card)}.`);
+      } },
+    ],
+  },
+  'aurora-car': {
+    id: 'aurora-car', act: 2, title: L('오로라가 내려앉은 객차', 'The Car Full of Aurora'),
+    text: L('문을 열자 객차 안에 초록빛 커튼이 일렁입니다. 손을 대면 따뜻할 것 같기도, 차가울 것 같기도 해요.', 'Behind the door, a green curtain of light ripples through the car. It might be warm to the touch, or freezing.'),
+    choices: [
+      { label: L('카드를 빛에 비춘다', 'Hold a card up to the light'), detail: L('카드 1장 강화', 'Upgrade 1 card'), pick: 'upgrade', available: run => run.deck.some(c => !c.up), resolve: (run, _h, card) => {
+        const target = run.deck.find(c => c.uid === card?.uid);
+        if (!target) return '';
+        target.up = true;
+        return L(`${cardName(target)}에 초록빛 무늬가 새겨졌어요.`, `A green pattern settled into ${cardName(target)}.`);
+      } },
+      { label: L('빛 속으로 걸어 들어간다', 'Walk into the light'), detail: L('최대 체력 +8', 'Max HP +8'), resolve: run => { run.maxHp += 8; run.hp += 8; return L('온몸이 가벼워졌어요. 최대 체력 +8.', 'Your whole body feels lighter. Max HP +8.'); } },
+    ],
+  },
+  'cold-stove': {
+    id: 'cold-stove', act: 2, title: L('꺼져 가는 난로', 'The Dying Stove'),
+    text: L('승객들이 불씨만 남은 난로 앞에 모여 떨고 있습니다. 태울 만한 것을 찾는 눈치예요.', 'Passengers shiver around a stove that is down to its last embers. They are looking for something to burn.'),
+    choices: [
+      { label: L('카드 한 장을 땔감으로 쓴다', 'Burn one of your cards'), detail: L('카드 1장 제거 · 체력 10 회복', 'Remove 1 card · heal 10 HP'), pick: 'remove', available: run => run.deck.length > 5, resolve: (run, _h, card) => {
+        if (!card) return '';
+        run.deck = run.deck.filter(c => c.uid !== card.uid);
+        const n = heal(run, 10);
+        return L(`불길이 살아났어요. 모두 손을 녹입니다. (${cardName(card)} 제거, 체력 ${n} 회복)`, `The fire roars back and everyone warms their hands. (${cardName(card)} removed, ${n} HP healed)`);
+      } },
+      { label: L('석탄을 사서 넣는다', 'Buy coal for it'), detail: L('골드 -60 · 무작위 유물', '-60 gold · random relic'), available: run => run.gold >= 60, resolve: (run, h) => {
+        run.gold -= 60;
+        const relic = h.gainRelic();
+        if (relic) return L(`몸을 녹인 승객이 답례로 ${RELICS[relic].name}을(를) 건넸어요.`, `A thawed passenger hands you ${RELICS[relic].name} in thanks.`);
+        run.gold += 60;
+        return L('마침 차장실에 석탄이 남아 있었어요. 골드를 돌려받았습니다.', 'There was coal left in the conductor’s room after all. You got your gold back.');
+      } },
+      { label: L('조용히 지나간다', 'Walk by quietly'), detail: L('아무 일도 일어나지 않음', 'Nothing happens'), resolve: () => L('등 뒤로 이 부딪는 소리가 들려요.', 'You hear teeth chattering behind you.') },
+    ],
+  },
+  'stopped-clock': {
+    id: 'stopped-clock', act: 2, title: L('멈춘 시계 수리공', 'The Clock Mender'),
+    text: L('"역장이 해를 붙잡은 뒤로 시계가 모두 멈췄다오." 수리공이 바늘 없는 시계를 내밉니다.', '“Every clock stopped when the stationmaster caught the sun.” The mender holds out a clock with no hands.'),
+    choices: [
+      { label: L('태엽을 힘껏 감는다', 'Wind it hard'), detail: L('절반 확률로 희귀 카드, 아니면 체력 -10', 'Half the time a rare card, otherwise -10 HP'), available: run => run.hp > 10, resolve: (run, h) => {
+        if (random(run) < 0.5) { const card = h.addCard(h.randomCardId(['rare'])); return L(`시계가 뎅 울리며 카드 한 장을 뱉었어요. ${cardName(card)}을(를) 얻었습니다.`, `The clock chimes and spits out a card. You got ${cardName(card)}.`); }
+        run.hp -= 10;
+        return L('태엽이 튕겨 나와 이마를 때렸어요. 아야!', 'The spring shot out and hit your forehead. Ouch!');
+      } },
+      { label: L('부품값을 보태 준다', 'Chip in for parts'), detail: L('골드 -40 · 카드 1장 강화', '-40 gold · upgrade 1 card'), pick: 'upgrade', available: run => run.gold >= 40 && run.deck.some(c => !c.up), resolve: (run, _h, card) => {
+        const target = run.deck.find(c => c.uid === card?.uid);
+        if (!target) return '';
+        run.gold -= 40;
+        target.up = true;
+        return L(`수리공이 답례로 카드를 손봐 줬어요. ${cardName(target)} 완성!`, `The mender tunes up a card in return. ${cardName(target)} is ready!`);
+      } },
+      { label: L('정중히 사양한다', 'Politely decline'), detail: L('아무 일도 일어나지 않음', 'Nothing happens'), resolve: () => L('수리공은 고개를 끄덕이고 다시 돋보기를 씁니다.', 'The mender nods and puts the magnifier back on.') },
     ],
   },
 };

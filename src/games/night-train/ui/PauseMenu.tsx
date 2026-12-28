@@ -1,5 +1,5 @@
 import { L } from '../../../shared/lang';
-import { BOSS_FLOOR, SNACK_SLOTS, currentFloor, regionOf, type RunState } from '../engine';
+import { SNACK_SLOTS, actOf, bossFloorOf, currentFloor, regionOf, stationNumber, type RunState } from '../engine';
 import { Glyph } from './glyphs';
 import { Modal } from './parts';
 import type { SoundSettings } from './sound';
@@ -15,9 +15,9 @@ function SwitchRow({ glyph, label, note, checked, onChange }: { glyph: string; l
   );
 }
 
-/** Thirteen stops from the first station to 새벽역; filled for passed, ringed for the current one. */
+/** Every stop of this line, from the first station to the terminal; filled for passed, ringed for the current one. */
 function ProgressRail({ run }: { run: RunState }) {
-  const stops = BOSS_FLOOR + 1;
+  const stops = bossFloorOf(run) + 1;
   const passed = run.path.length;
   return (
     <div className="nt-rail" role="img" aria-label={L(`전체 ${stops}개 역 중 ${passed}번째 역`, `Station ${passed} of ${stops}`)}>
@@ -41,13 +41,14 @@ export default function PauseMenu({ run, sound, onResume, onToggleSfx, onToggleA
   onTitle: () => void;
   onExit: () => void;
 }) {
-  const floor = Math.min(currentFloor(run), BOSS_FLOOR + 1);
-  const region = regionOf(Math.min(floor, BOSS_FLOOR));
+  const act = actOf(run);
+  const floor = currentFloor(run);
+  const region = regionOf(Math.min(floor, bossFloorOf(run)), act);
   return (
     <Modal label={L('정차 중', 'Stopped')} onClose={onResume} hideClose className="nt-pause">
       <header className="nt-pause-head">
         <span className="nt-pause-stamp" aria-hidden="true">{L('정차\n중', 'Stop')}</span>
-        <p className="nt-pause-where">{floor === 0 ? L('출발 전', 'Not departed') : L(`${floor}번째 역`, `Station ${floor}`)} · {region.name}</p>
+        <p className="nt-pause-where">{floor === 0 ? L('출발 전', 'Not departed') : L(`${stationNumber(run)}번째 역`, `Station ${stationNumber(run)}`)} · {region.name}</p>
         <h2>{L('열차가 잠시 멈췄어요', 'The train is taking a short break')}</h2>
         <ProgressRail run={run} />
         <dl className="nt-pause-stats">

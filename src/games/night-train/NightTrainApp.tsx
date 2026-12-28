@@ -7,20 +7,20 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { keyOf } from '../../shared/kit/keys';
 import { shouldShowHelp } from '../../shared/kit/HelpDialog';
 import { settingsStore } from '../../shared/kit/settings';
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import type { GameProps } from '../../platform/types';
 import { NextGameActions, ScoreFeedback } from '../../platform/PlaySession';
 import { CUSTOM_CHARACTER_ID } from '../../shared/profile/useProfile';
 import { safeGetItem, safeSetItem } from '../../shared/storage';
 import {
-  BOSS_FLOOR, NODE_NAMES, NODE_NOTES, RECORD_KEY, RELICS, SAVE_KEY, SNACKS, SNACK_SLOTS, STATUS_INFO,
-  MAX_TIER, TIERS, tierOf, act, availableNodes, checkSnack, createRun, cuesForRunChange, currentFloor, departureTime, loadRecords, loadRun, recordRun, regionOf, runScore, stationNames,
+  RECORD_KEY, RELICS, SAVE_KEY, SNACKS, SNACK_SLOTS, STATUS_INFO,
+  MAX_TIER, TIERS, tierOf, act, actOf, availableNodes, bossFloorOf, checkSnack, createRun, cuesForRunChange, currentFloor, departureTime, loadRecords, loadRun, nodeName, nodeNote, reachedDawn, reachedSunrise, recordRun, regionOf, runScore, stationNames, stationNumber,
   type Command, type MapNode, type Mode, type RunState, type StatusId,
 } from './engine';
 import CombatView from './ui/CombatView';
 import PauseMenu from './ui/PauseMenu';
 import MapView, { DepartureBoard, MapLegend } from './ui/MapView';
-import { DeckModal, EventScreen, RestScreen, RewardScreen, ShopScreen, TreasureScreen } from './ui/Screens';
+import { DeckModal, EventScreen, JunctionScreen, RestScreen, RewardScreen, ShopScreen, TreasureScreen } from './ui/Screens';
 import { Conductor, ENEMY_ART, NightSky, Scenery } from './ui/art';
 import { Glyph, NODE_GLYPH, SNACK_GLYPH, STATUS_GLYPH } from './ui/glyphs';
 import { CardView, Modal, RelicIcon, Stamp } from './ui/parts';
@@ -59,7 +59,7 @@ function removeRideClock() {
 }
 
 /** Key for "the end-of-fight beat for this stop has been shown". */
-const outroKey = (run: RunState) => `${run.path.length}:${run.phase}`;
+const outroKey = (run: RunState) => `${actOf(run)}:${run.path.length}:${run.phase}`;
 
 function HelpContent() {
   return (
@@ -79,6 +79,7 @@ function HelpContent() {
       </ul>
       <h3>{L('역', 'Stations')}</h3>
       <p>{L('강적 칸은 위험하지만 유물을 줘요. 침대칸에서는 회복하거나 카드를 강화하고, 매점칸에서는 카드·유물·간식을 사거나 카드를 덜어 낼 수 있어요. 덱이 얇을수록 좋은 카드를 자주 뽑아요.', 'Elite cars are dangerous but give a relic. In the sleeper car you heal or upgrade a card. At the buffet you buy cards, relics and snacks or remove a card. A thin deck draws its good cards more often.')}</p>
+      <p>{L('새벽역 보스를 이기면 해돋이선으로 갈아탈 수 있어요. 아홉 역을 더 달리고, 거기서 져도 새벽역 완주는 남아요. 오늘의 노선은 새벽역에서 끝나요.', 'Beat the boss at Dawn Station and you can transfer to the Sunrise Line for nine more stops. Losing there still counts as reaching Dawn Station. Today’s route ends at Dawn Station.')}</p>
       <h3>{L('키보드', 'Keyboard')}</h3>
       <p>{L('1~9·0 카드 고르기 · Enter 사용 · ←/→ 대상 바꾸기 · E 턴 종료 · D 덱 보기 · Esc 메뉴', '1–9, 0 pick a card · Enter play · ←/→ change target · E end turn · D deck · Esc menu')}</p>
       <h3>{L('만든 것들', 'Credits')}</h3>
@@ -126,9 +127,6 @@ function SnackBag({ run, onUse, onDrop, aiming, locked }: { run: RunState; onUse
     </div>
   );
 }
-
-/** 여행이 닿은 역 번호(1부터). 아케이드 기록용. */
-const stationOf = (run: RunState) => currentFloor(run);
 
 export default function NightTrainApp({ onExit, launchIntent, profile }: GameProps) {
   const [run, setRun] = useState<RunState | null>(() => (launchIntent === 'resume' ? loadRun(safeGetItem(SAVE_KEY)) : null));
@@ -178,6 +176,27 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
   const play = usePlayReport(clock, arcade, unfinished, () => safeSetItem(CLOCK_KEY, JSON.stringify(rideNow())));
   playRef.current = play;
 
+  /** 끝난 여행을 기록에 남긴다. 2막 도중에 덮어쓰는 여행도 새벽역 완주로 남긴다. */
+  const settle = useCallback((ended: RunState, before: ReturnType<typeof loadRecords>, time: RideClock) => {
+    const won = reachedDawn(ended), station = stationNumber(ended);
+    const next = recordRun(before, { won, floor: station, score: runScore(ended) });
+    setRecords(next);
+    safeSetItem(RECORD_KEY, JSON.stringify(next));
+    // 아케이드 기록: 닿은 역은 progress로, 여행 자체는 최고 점수·업적으로 보고한다.
+    const earned = arcade.reportProgress('station', station);
+    // 일반석 완주는 다음 운행 등급을 연다.
+    if (won && ended.mode === 'normal') earned.push(...arcade.reportProgress('tierWon', tierOf(ended) + 1));
+    // sunrise: 1 = 해돋이선에 탔다, 2 = 해돋이역에 닿았다.
+    if (actOf(ended) === 2) earned.push(...arcade.reportProgress('sunrise', reachedSunrise(ended) ? 2 : 1));
+    const result = arcade.reportRun({
+      mode: ended.daily ? 'daily' : ended.mode === 'easy' ? 'easy' : undefined, difficulty: tierOf(ended) ? `tier${tierOf(ended)}` : undefined,
+      dailyId: ended.daily ?? undefined, score: runScore(ended), durationMs: time.ms, reportedMs: time.reported,
+      outcome: won ? 'win' : 'lose',
+      stats: { station, battles: ended.stats.battles, elites: ended.stats.elites, damage: ended.stats.damageDealt },
+    });
+    setRewards({ ...result, unlocked: [...earned, ...result.unlocked] });
+  }, [arcade]);
+
   const send = useCallback((command: Command) => setRun(current => (current ? act(current, command) : current)), []);
 
   useEffect(() => {
@@ -189,20 +208,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
       if (recorded.current === run) return;
       recorded.current = run;
       setPreviousBest(records.bestScore);
-      const next = recordRun(records, { won: run.phase === 'victory', floor: currentFloor(run), score: runScore(run) });
-      setRecords(next);
-      safeSetItem(RECORD_KEY, JSON.stringify(next));
-      // 아케이드 기록: 닿은 역은 progress로, 여행 자체는 최고 점수·업적으로 보고한다.
-      const earned = arcade.reportProgress('station', stationOf(run));
-      // 일반석 완주는 다음 운행 등급을 연다.
-      if (run.phase === 'victory' && run.mode === 'normal') earned.push(...arcade.reportProgress('tierWon', tierOf(run) + 1));
-      const result = arcade.reportRun({
-        mode: run.daily ? 'daily' : run.mode === 'easy' ? 'easy' : undefined, difficulty: tierOf(run) ? `tier${tierOf(run)}` : undefined,
-        dailyId: run.daily ?? undefined, score: runScore(run), durationMs: rideNow().ms, reportedMs: rideNow().reported,
-        outcome: run.phase === 'victory' ? 'win' : 'lose',
-        stats: { station: stationOf(run), battles: run.stats.battles, elites: run.stats.elites, damage: run.stats.damageDealt },
-      });
-      setRewards({ ...result, unlocked: [...earned, ...result.unlocked] });
+      settle(run, records, rideNow());
       return;
     }
     try {
@@ -213,7 +219,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
     } catch {
       setSaveError(true);
     }
-  }, [run, records, arcade, rideNow]);
+  }, [run, records, settle, rideNow]);
 
   useEffect(() => { root.current?.scrollTo({ top: 0 }); setPeek(null); setAimSnack(null); }, [run?.phase]);
 
@@ -253,9 +259,11 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
     // 읽는 저장 시계가 최신이고, 같은 시간을 두 번 세지 않는다.
     play.reset();
     // 덮어쓰는 저장 여행은 아직 보고하지 않은 달린 시간만 reportPlay로 보고한다(quit은 여행 횟수로 세어진다).
-    if (loadRun(safeGetItem(SAVE_KEY))) {
+    const old = loadRun(safeGetItem(SAVE_KEY));
+    if (old) {
       const discarded = savedRide();
-      if (discarded.ms > discarded.reported) arcade.reportPlay(discarded.ms - discarded.reported);
+      if (reachedDawn(old)) settle(old, records, discarded);
+      else if (discarded.ms > discarded.reported) arcade.reportPlay(discarded.ms - discarded.reported);
     }
     removeSave();
     removeRideClock();
@@ -295,14 +303,20 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
     return () => window.removeEventListener('keydown', handler);
   });
 
+  // 새 여행 확인 창이 뜰 때만 저장본을 다시 읽는다.
+  const savedDawn = useMemo(() => { const saved = confirmNew ? loadRun(safeGetItem(SAVE_KEY)) : null; return !!saved && reachedDawn(saved); }, [confirmNew]);
   const onEnded = useCallback(() => setOutroDone(run ? outroKey(run) : null), [run]);
 
+  const sunrise = !!run && reachedSunrise(run);
   const finished = !!run && (run.phase === 'victory' || run.phase === 'defeat');
   const inOutro = !!run && !!run.combat && run.phase !== 'combat' && run.phase !== 'map' && outroDone !== outroKey(run);
   const showCombat = !!run && !!run.combat && (run.phase === 'combat' || inOutro);
   const ending = run && inOutro ? (run.phase === 'defeat' ? 'lose' : 'win') : null;
   const floor = run ? currentFloor(run) : 0;
-  const region = regionOf(Math.min(floor, BOSS_FLOOR));
+  const line = run ? actOf(run) : 1, lastFloor = run ? bossFloorOf(run) : 0, station = run ? stationNumber(run) : 0;
+  const region = regionOf(Math.min(floor, lastFloor), line);
+  const names = run ? stationNames(run.map, run.seed, line) : null;
+  const lineStops = lastFloor + 1 + station - floor;
   const nextStops = run && run.phase === 'map' ? availableNodes(run.map, run.path) : [];
   const shownStop = peek ?? (nextStops.length === 1 ? nextStops[0] : null);
 
@@ -322,9 +336,9 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
                 <span className="nt-stat-stack"><b>{run.hp}<small>/{run.maxHp}</small></b><span className="nt-hp-mini"><span style={{ width: `${(run.hp / run.maxHp) * 100}%` }} /></span></span>
               </span>
               <span className="nt-stat nt-stat-gold" role="img" aria-label={L(`골드 ${run.gold}`, `Gold ${run.gold}`)}><Glyph name="coin" size={18} /><b>{run.gold}</b></span>
-              <span className="nt-stat nt-stat-floor" role="img" aria-label={L(`${Math.min(floor, BOSS_FLOOR + 1)}번째 역, ${region.name}`, `Station ${Math.min(floor, BOSS_FLOOR + 1)}, ${region.name}`)}>
+              <span className="nt-stat nt-stat-floor" role="img" aria-label={L(`${station}번째 역, ${region.name}`, `Station ${station}, ${region.name}`)}>
                 <Glyph name="route" size={18} />
-                <span className="nt-stat-stack"><b>{Math.min(floor, BOSS_FLOOR + 1)}<small>/{BOSS_FLOOR + 1}</small></b><small>{region.name}</small></span>
+                <span className="nt-stat-stack"><b>{station}<small>/{lineStops}</small></b><small>{region.name}</small></span>
               </span>
               <SnackBag run={run} aiming={aimSnack} locked={combatBusy} onUse={eatSnack} onDrop={index => send({ t: 'dropSnack', index })} />
               <button type="button" className="nt-relic-strip" onClick={() => setPanel('relics')} aria-label={L(`유물 ${run.relics.length}개 보기`, `See relics, ${run.relics.length}`)}>
@@ -414,25 +428,25 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
           <section className="nt-map-layout" aria-label={L('노선도', 'Route map')}>
             <div className="nt-map-aside">
               <div className="nt-board nt-sheet">
-                <p className="nt-board-where"><i style={{ background: region.color }} />{region.name} · {run.path.length === 0 ? L('차고지 출발 대기', 'Waiting at the depot') : L(`${stationNames(run.map, run.seed).get(run.path[run.path.length - 1])}역 정차 중`, `Stopped at ${stationNames(run.map, run.seed).get(run.path[run.path.length - 1])}`)}</p>
+                <p className="nt-board-where"><i style={{ background: region.color }} />{region.name} · {run.path.length === 0 ? (line === 2 ? L('새벽역 환승 승강장', 'Transfer platform, Dawn Station') : L('차고지 출발 대기', 'Waiting at the depot')) : L(`${names?.get(run.path[run.path.length - 1])}역 정차 중`, `Stopped at ${names?.get(run.path[run.path.length - 1])}`)}</p>
                 <h1>{L('다음 정차역을 고르세요', 'Choose the next stop')}</h1>
                 <div className="nt-next" aria-live="polite">
                   {shownStop ? (
                     <>
-                      <div className="nt-next-head"><Stamp glyph={NODE_GLYPH[shownStop.type]} size={20} /><span><small>{shownStop.floor === BOSS_FLOOR ? L('종착역', 'Last stop') : L(`${String(shownStop.floor + 1).padStart(2, '0')}번 역 · ${departureTime(shownStop.floor)}`, `Station ${String(shownStop.floor + 1).padStart(2, '0')} · ${departureTime(shownStop.floor)}`)}</small><b>{stationNames(run.map, run.seed).get(shownStop.id)} · {NODE_NAMES[shownStop.type]}</b></span></div>
-                      <p>{NODE_NOTES[shownStop.type]}</p>
+                      <div className="nt-next-head"><Stamp glyph={NODE_GLYPH[shownStop.type]} size={20} /><span><small>{shownStop.type === 'boss' ? L('종착역', 'Last stop') : L(`${String(shownStop.floor + 1 + station - floor).padStart(2, '0')}번 역 · ${departureTime(shownStop.floor, 0, line)}`, `Station ${String(shownStop.floor + 1 + station - floor).padStart(2, '0')} · ${departureTime(shownStop.floor, 0, line)}`)}</small><b>{names?.get(shownStop.id)} · {nodeName(shownStop.type, line)}</b></span></div>
+                      <p>{nodeNote(shownStop.type, line)}</p>
                     </>
                   ) : <p>{region.note}. {L('노선도의 역이나 아래 안내판을 눌러 출발하세요.', 'Press a station on the map or the board below to depart.')}</p>}
                 </div>
               </div>
               <DepartureBoard run={run} onCommand={send} onPeek={setPeek} peekId={peek?.id ?? null} locked={panel !== null} />
-              <MapLegend />
+              <MapLegend run={run} />
             </div>
             <div className="nt-map-sheet nt-sheet">
               <div className="nt-map-title">
-                <span className="nt-line-badge" aria-hidden="true"><Glyph name="star" size={16} strokeWidth={2.2} /></span>
-                <h2>{L('별빛선', 'Route')}<small>STARLIGHT LINE</small></h2>
-                <span className="nt-map-meta">{L(`새벽역 방면 · 13개 역 · ${departureTime(0)} 출발`, `For Dawn Station · 13 stops · departs ${departureTime(0)}`)}</span>
+                <span className="nt-line-badge" aria-hidden="true"><Glyph name={line === 2 ? 'sunrise' : 'star'} size={16} strokeWidth={2.2} /></span>
+                <h2>{line === 2 ? L('해돋이선', 'Route') : L('별빛선', 'Route')}<small>{line === 2 ? 'SUNRISE LINE' : 'STARLIGHT LINE'}</small></h2>
+                <span className="nt-map-meta">{L(`${nodeName('boss', line)} 방면 · ${lastFloor + 1}개 역 · ${departureTime(0, 0, line)} 출발`, `For ${nodeName('boss', line)} · ${lastFloor + 1} stops · departs ${departureTime(0, 0, line)}`)}</span>
               </div>
               <MapView run={run} onCommand={send} locked={panel !== null} onPeek={setPeek} peekId={peek?.id ?? null} />
             </div>
@@ -442,15 +456,16 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
             : run.phase === 'shop' ? <ShopScreen run={run} send={send} />
               : run.phase === 'event' ? <EventScreen run={run} send={send} />
                 : run.phase === 'treasure' ? <TreasureScreen run={run} send={send} />
-                  : null}
+                  : run.phase === 'junction' ? <JunctionScreen run={run} send={send} />
+                    : null}
       </div>
 
       {finished && run && !inOutro && !panel && (
-        <Modal label={run.phase === 'victory' ? L('새벽역 도착', 'Reached Dawn Station') : L('여행 종료', 'Journey over')}>
-          <div className="nt-result-art" aria-hidden="true">{run.phase === 'victory' ? <Conductor photo={photo} /> : ENEMY_ART['black-engine']()}</div>
-          <p className="nt-modal-kicker">{run.daily ? (today?.id === run.daily ? L('오늘의 노선 · ', 'Today’s route · ') : L('지난 노선 · ', 'Past route · ')) : tierOf(run) ? `${TIERS[tierOf(run)].name} · ` : ''}{run.phase === 'victory' ? L('종착역 · 새벽역 05:12', 'Last stop · Dawn Station 05:12') : L(`${floor}번째 역 · 운행 중단`, `Station ${floor} · service ended`)}</p>
-          <h2>{run.phase === 'victory' ? L('새벽이 밝았어요', 'Dawn has come') : L('열차가 멈춰 섰어요', 'The train has stopped')}</h2>
-          <p>{run.phase === 'victory' ? L('검은 기관차를 물리치고 모든 승객을 새벽역에 내려 줬어요.', 'You beat the black locomotive and brought every passenger to Dawn Station.') : L('다음 여행은 다른 노선, 다른 카드로 시작해요.', 'Your next journey starts with a new route and new cards.')}</p>
+        <Modal label={sunrise ? L('해돋이역 도착', 'Reached Sunrise Station') : reachedDawn(run) ? L('새벽역 도착', 'Reached Dawn Station') : L('여행 종료', 'Journey over')}>
+          <div className="nt-result-art" aria-hidden="true">{run.phase === 'victory' ? <Conductor photo={photo} /> : ENEMY_ART[line === 2 ? 'stationmaster' : 'black-engine']()}</div>
+          <p className="nt-modal-kicker">{run.daily ? (today?.id === run.daily ? L('오늘의 노선 · ', 'Today’s route · ') : L('지난 노선 · ', 'Past route · ')) : tierOf(run) ? `${TIERS[tierOf(run)].name} · ` : ''}{sunrise ? L('종착역 · 해돋이역 09:10', 'Last stop · Sunrise Station 09:10') : run.phase === 'victory' ? L('종착역 · 새벽역 05:12', 'Last stop · Dawn Station 05:12') : line === 2 ? L(`새벽역 완주 · 해돋이선 ${station}번째 역에서 멈춤`, `Dawn Station reached · stopped at station ${station}`) : L(`${floor}번째 역 · 운행 중단`, `Station ${floor} · service ended`)}</p>
+          <h2>{sunrise ? L('드디어 해가 떠올랐어요', 'The sun is up at last') : run.phase === 'victory' ? L('새벽이 밝았어요', 'Dawn has come') : line === 2 ? L('해돋이는 다음 기회에', 'The sunrise will have to wait') : L('열차가 멈춰 섰어요', 'The train has stopped')}</h2>
+          <p>{sunrise ? L('그믐 역장의 등불에서 풀려난 해가 온 선로를 비춰요. 이제 모두 집에 갈 수 있어요.', 'Freed from the stationmaster’s lantern, the sun lights the whole line. Everyone can go home now.') : run.phase === 'victory' ? L('검은 기관차를 물리치고 모든 승객을 새벽역에 내려 줬어요.', 'You beat the black locomotive and brought every passenger to Dawn Station.') : line === 2 ? L('해돋이선에서 멈췄지만, 새벽역까지 달린 여행은 완주로 남아요.', 'You stopped on the Sunrise Line, but the journey to Dawn Station still counts as completed.') : L('다음 여행은 다른 노선, 다른 카드로 시작해요.', 'Your next journey starts with a new route and new cards.')}</p>
           <dl className="nt-result-stats">
             <div><dt>{L('점수', 'Score')}</dt><dd>{runScore(run)}</dd></div>
             <div><dt>{L('이긴 전투', 'Battles won')}</dt><dd>{run.stats.battles}</dd></div>
@@ -491,7 +506,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
         <Modal label={L('새 여행 확인', 'Confirm new journey')} onClose={() => setConfirmNew(null)}>
           <p className="nt-modal-kicker">{L('아직 쓰지 않은 승차권이 있어요', 'You still have an unused ticket')}</p>
           <h2>{confirmNew.daily ? L('오늘의 노선으로 출발할까요?', 'Depart on today’s route?') : L('새로 출발할까요?', 'Start a new journey?')}</h2>
-          <p>{L('지금 저장된 여행은 사라져요.', 'Your saved journey will be lost.')}</p>
+          <p>{savedDawn ? L('지금 저장된 여행은 새벽역 완주로 기록하고 끝나요.', 'Your saved journey will end and be recorded as reaching Dawn Station.') : L('지금 저장된 여행은 사라져요.', 'Your saved journey will be lost.')}</p>
           <div className="nt-modal-actions">
             <button type="button" className="nt-btn nt-btn-ink" onClick={() => start(confirmNew.mode, confirmNew)}>{L('새로 출발', 'Start new')}</button>
             <button type="button" className="nt-btn nt-btn-paper-line" onClick={() => { setConfirmNew(null); resume(); }}>{L('이어서 타기', 'Continue')}</button>

@@ -175,10 +175,10 @@ test('winning a fight offers gold, three distinct cards and a relic only for eli
   assert.equal(run.stats.battles, 1);
 });
 
-test('defeating the boss ends the run in victory and losing all health ends it in defeat', () => {
+test('defeating the boss reaches dawn and losing all health ends the run in defeat', () => {
   let run = fight([{ defId: 'black-engine', hp: 6, maxHp: 150, intent: 'charge' }], { hand: ['punch'] });
   run.combat.kind = 'boss';
-  assert.equal(act(run, { t: 'play', uid: 1000 }).phase, 'victory');
+  assert.equal(act(act(run, { t: 'play', uid: 1000 }), { t: 'getOff' }).phase, 'victory');
   let doomed = fight([{ defId: 'black-engine', hp: 150, intent: 'charge' }], { hand: [] });
   doomed.hp = 5;
   doomed = act(doomed, { t: 'endTurn' });
@@ -285,6 +285,7 @@ test('a simple autopilot can finish runs without breaking invariants', () => {
           run = act(run, { t: 'leave' });
           break;
         case 'rest': run = act(act(run, { t: 'rest' }), { t: 'leave' }); break;
+        case 'junction': run = act(run, { t: 'transfer', index: 0 }); break;
         case 'shop': run = act(run, { t: 'leave' }); break;
         case 'treasure': run = act(act(run, { t: 'openTreasure' }), { t: 'leave' }); break;
         case 'event': {
@@ -502,4 +503,171 @@ test('a save with prototype keys as ids is rejected', () => {
   bad.deck[0].id = 'constructor';
   assert.equal(loadRun(JSON.stringify(bad)), null);
   assert.equal(loadRun(JSON.stringify({ ...run, relics: ['toString'] })), null);
+});
+
+// ── 해돋이선(2막) ──
+
+/** 새벽역 보스를 막 이긴 여행. */
+function atJunction(options = {}, mode = 'normal') {
+  let run = createRun(21, mode, options);
+  const byFloor = [...Array(BOSS_FLOOR + 1).keys()].map(f => run.map.find(n => n.floor === f).id);
+  run.path = byFloor;
+  E.startCombat(run, ['black-engine'], 'boss');
+  run.combat.enemies[0].hp = 1;
+  run.combat.hand = [{ uid: 1000, id: 'punch', up: false }];
+  run.hp = 20;
+  return act(run, { t: 'play', uid: 1000 });
+}
+
+test('beating the dawn boss opens the transfer platform, and getting off ends the run as before', () => {
+  const run = atJunction();
+  assert.equal(run.phase, 'junction');
+  assert.equal(run.junction.cards.length, 3);
+  assert.ok(run.junction.cards.every(c => CARDS[c.id].rarity === 'rare'));
+  assert.equal(act(run, { t: 'leave' }), run, 'the platform needs an answer');
+  assert.equal(act(run, { t: 'transfer', index: 3 }), run);
+  const off = act(run, { t: 'getOff' });
+  assert.equal(off.phase, 'victory');
+  assert.equal(runScore(off), 13 * 10 + 200 + Math.floor(run.gold / 10), 'the old dawn score');
+  assert.equal(runScore(run), runScore(off), 'the platform shows the score of getting off');
+  assert.equal(atJunction({ daily: '2026-12-28:night-train:route' }).phase, 'victory', 'today\'s route ends at dawn');
+});
+
+test('transferring heals half, adds the chosen card and starts a nine-stop line', () => {
+  const run = atJunction();
+  const next = act(run, { t: 'transfer', index: 1 });
+  assert.equal(next.phase, 'map');
+  assert.equal(next.hp, 20 + 35);
+  assert.equal(next.deck.length, run.deck.length + 1);
+  assert.equal(next.deck.at(-1).uid, run.junction.cards[1].uid);
+  assert.equal(next.combat, null);
+  assert.deepEqual(next.path, []);
+  assert.equal(act(run, { t: 'transfer' }).deck.length, run.deck.length, 'the card is optional');
+  for (let seed = 1; seed <= 60; seed++) {
+    const map = E.generateMap({ rng: seed * 77 }, 2);
+    const byId = new Map(map.map(n => [n.id, n]));
+    assert.equal(Math.max(...map.map(n => n.floor)), 8);
+    assert.deepEqual(map.filter(n => n.type === 'boss').map(n => n.floor), [8]);
+    for (const node of map) {
+      if (node.type !== 'boss') assert.ok(node.next.length > 0);
+      if (node.floor > 0) assert.ok(map.some(p => p.next.includes(node.id)));
+      for (const id of node.next) assert.equal(byId.get(id).floor, node.floor + 1);
+      if (node.floor === 3) assert.equal(node.type, 'treasure');
+      if (node.floor === 7) assert.equal(node.type, 'rest');
+      if (node.floor === 0) assert.equal(node.type, 'battle');
+    }
+    assert.ok(map.some(n => n.type === 'elite') && map.some(n => n.type === 'shop'));
+    const names = E.stationNames(map, seed, 2);
+    assert.equal(new Set(names.values()).size, map.length, 'unique names');
+    assert.equal(names.get(map.find(n => n.type === 'boss').id), '해돋이역');
+  }
+  assert.equal(E.departureTime(0, 0, 2), '05:34');
+});
+
+test('losing on the sunrise line still counts as reaching dawn and never lowers the score', () => {
+  const run = atJunction();
+  const dawn = runScore(run);
+  let second = act(run, { t: 'transfer' });
+  assert.equal(E.stationNumber(second), 13);
+  second.gold = 0;
+  second = act(second, { t: 'travel', nodeId: availableNodes(second.map, second.path)[0].id });
+  assert.equal(E.stationNumber(second), 14);
+  assert.ok(second.combat.enemies.every(e => ['snow-hare', 'icicle-bat', 'frozen-porter'].includes(e.defId)));
+  second.phase = 'defeat';
+  assert.ok(E.reachedDawn(second) && !E.reachedSunrise(second));
+  assert.equal(runScore(second), dawn, 'spent gold does not take the score below dawn');
+  const won = structuredClone(second);
+  won.phase = 'victory';
+  won.path = [...Array(9).keys()].map(f => won.map.find(n => n.floor === f).id);
+  assert.equal(runScore(won), 22 * 10 + 200 + 300);
+  const lost = createRun(3);
+  lost.phase = 'defeat';
+  assert.equal(E.reachedDawn(lost), false);
+});
+
+test('sunrise cards, relics, events and foes stay behind dawn', () => {
+  const run = createRun(8), second = act(atJunction(), { t: 'transfer' });
+  const cards = r => { const holder = structuredClone(r); return new Set(Array.from({ length: 900 }, () => E.randomCardId(holder, ['common', 'uncommon', 'rare']))); };
+  const mine = Object.values(CARDS).filter(c => c.act === 2).map(c => c.id);
+  assert.equal(mine.length, 8);
+  assert.ok(mine.every(id => !cards(run).has(id)));
+  assert.ok(mine.every(id => cards(second).has(id)));
+  const relics = r => { const copy = structuredClone(r); while (E.gainRelic(copy)); return copy.relics; };
+  assert.equal(relics(run).length, 12);
+  assert.equal(relics(second).length, 16);
+  for (const [r, wanted] of [[run, undefined], [second, 2]]) for (let i = 0; i < 40; i++) {
+    const copy = structuredClone(r);
+    copy.rng = i * 991;
+    const node = copy.map.find(n => n.floor === 0);
+    node.type = 'event';
+    assert.equal(EVENTS[act(copy, { t: 'travel', nodeId: node.id }).event.id].act, wanted);
+  }
+});
+
+test('frost draws fewer cards, wears off by one and never leaves fewer than three', () => {
+  const turn = frost => {
+    let run = fight([{ defId: 'white-owl', hp: 99, intent: 'swoop' }], { hand: [] });
+    run.hp = run.maxHp = 200;
+    run.combat.draw = Array.from({ length: 9 }, (_, i) => ({ uid: 3000 + i, id: 'punch', up: false }));
+    run.combat.player.statuses = frost ? { frost } : {};
+    run = act(run, { t: 'endTurn' });
+    return [run.combat.hand.length, run.combat.player.statuses.frost];
+  };
+  assert.deepEqual(turn(0), [5, undefined]);
+  assert.deepEqual(turn(1), [4, undefined]);
+  assert.deepEqual(turn(2), [3, 1]);
+  assert.deepEqual(turn(9), [3, 8]);
+  let run = fight([{ defId: 'white-owl', hp: 99, intent: 'stare' }], { hand: [] });
+  run.combat.draw = Array.from({ length: 9 }, (_, i) => ({ uid: 3000 + i, id: 'punch', up: false }));
+  run.relics.push('mittens');
+  run = act(run, { t: 'endTurn' });
+  assert.equal(run.combat.hand.length, 4, 'mittens take one frost off');
+});
+
+test('hand warmer clears debuffs only; kettle, snow globe and sun shard do what they say', () => {
+  let run = fight([{ defId: 'white-owl', hp: 99, intent: 'swoop' }], { hand: ['hand-warmer'] });
+  run.combat.player.statuses = { weak: 2, burn: 3, frost: 1, strength: 2 };
+  run = act(run, { t: 'play', uid: 1000 });
+  assert.deepEqual(run.combat.player.statuses, { strength: 2 });
+  assert.deepEqual(cuesForFx(run.combat.fx).map(c => c.cue), ['clink', 'heal']);
+
+  run = fight([{ defId: 'white-owl', hp: 99, intent: 'swoop' }], { hand: [] });
+  run.relics.push('kettle');
+  const hp = run.hp;
+  assert.equal(E.endTurnBlock(run, run.combat.player), 15);
+  assert.equal(hp - act(run, { t: 'endTurn' }).hp, Math.max(0, attackDamage(ENEMIES['white-owl'].moves.swoop.effects[0].n, {}) - 15));
+
+  run = fight([{ defId: 'icicle-bat', hp: 10, intent: 'dive' }], { hand: [] });
+  run.relics.push('snowglobe');
+  run.combat.turn = 2;
+  assert.equal(act(run, { t: 'endTurn' }).phase, 'reward', 'a globe can finish the fight');
+
+  const elite = kind => { const r = createRun(5); r.relics.push('sunstone'); E.startCombat(r, ['white-owl'], kind); return [r.combat.player.energy, r.combat.hand.length]; };
+  assert.deepEqual(elite('normal'), [3, 6]);
+  assert.deepEqual(elite('elite'), [4, 7]);
+});
+
+test('transfer and sunrise saves load; old saves and mismatched ones are handled', () => {
+  const run = atJunction();
+  assert.equal(loadRun(JSON.stringify(run)).junction.cards.length, 3);
+  let second = act(run, { t: 'transfer', index: 0 });
+  second = act(second, { t: 'travel', nodeId: availableNodes(second.map, second.path)[0].id });
+  second.combat.player.statuses.frost = 2;
+  const back = loadRun(JSON.stringify(second));
+  assert.equal(back.act, 2);
+  assert.equal(back.dawnScore, second.dawnScore);
+  assert.deepEqual(act(back, { t: 'endTurn' }).combat.enemies, act(second, { t: 'endTurn' }).combat.enemies);
+  assert.equal(loadRun(JSON.stringify({ ...run, junction: null })), null, 'a platform without its cards');
+  assert.equal(loadRun(JSON.stringify({ ...createRun(1), act: 2 })), null, 'a dawn map on the sunrise line');
+  assert.ok(!('act' in createRun(1)) && !('junction' in createRun(1)), 'a plain run keeps the old save shape');
+});
+
+test('English shows no Korean in the sunrise line', async () => {
+  globalThis.__dzLang = 'en';
+  try {
+    const en = await import('data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text + '\n//en').toString('base64'));
+    const text = JSON.stringify([en.CARDS, en.RELICS, en.EVENTS, en.ENEMIES, en.STATUS_INFO, en.regionsOf(2), [...en.stationNames(en.generateMap({ rng: 4 }, 2), 4, 2).values()], en.nodeNote('boss', 2)]);
+    assert.doesNotMatch(text, /[가-힣]/);
+    assert.ok(en.describeCard({ id: 'hand-warmer', up: false }).includes('Remove your debuffs'));
+  } finally { delete globalThis.__dzLang; }
 });

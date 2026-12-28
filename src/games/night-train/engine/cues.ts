@@ -28,6 +28,7 @@ export function cuesForFx(fx: readonly Fx[]): CueEvent[] {
     else if (item.kind === 'block') cue = 'clink';
     else if (item.kind === 'blocked') cue = 'clank';
     else if (item.kind === 'heal') cue = 'heal';
+    else if (item.label === 'cleanse') cue = 'heal';
     else if (item.kind === 'status' && item.label && item.label in STATUS_INFO) cue = STATUS_INFO[item.label as StatusId].debuff ? 'debuff' : 'buff';
     if (!cue) return;
     // Hits always sound; repeated non-hit cues (e.g. block on three allies) collapse into one.
@@ -44,6 +45,8 @@ export function cuesForRunChange(prev: RunState | null, next: RunState | null): 
   if (!prev || !next || prev === next) return [];
   const cues: Cue[] = [];
   if (prev.path.length < next.path.length) cues.push('clack');
+  // 해돋이선으로 갈아타며 출발한다.
+  if (next.act === 2 && !prev.act) cues.push('whistle');
   if (next.phase === 'combat' || prev.phase === 'combat') {
     if (next.snacks.length < prev.snacks.length) cues.push('bite');
     return cues;

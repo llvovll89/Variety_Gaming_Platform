@@ -41,7 +41,17 @@ const G: Record<string, ReactNode> = {
   sparkles: <><path d="M10 4l1.5 5 5 1.5-5 1.5L10 17l-1.5-5-5-1.5 5-1.5z" {...T} /><path d="M10 4l1.5 5 5 1.5-5 1.5L10 17l-1.5-5-5-1.5 5-1.5zM18 14l.8 2.2 2.2.8-2.2.8L18 20l-.8-2.2-2.2-.8 2.2-.8zM18 3v3M16.5 4.5h3" /></>,
   carriage: <><rect x="3" y="6" width="18" height="11" rx="2" {...T} /><rect x="3" y="6" width="18" height="11" rx="2" /><path d="M6 9h3v3H6zM11 9h3v3h-3zM16 9h2v3h-2zM3 14h18" /><circle cx="7" cy="19" r="1.5" /><circle cx="17" cy="19" r="1.5" /></>,
 
+  snowball: <><circle cx="14" cy="13" r="6.5" {...T} /><circle cx="14" cy="13" r="6.5" /><path d="M11.5 10.5a3.6 3.6 0 0 1 3-1.6M2 9h4M3 13h3M2 17h5" /></>,
+  warmer: <><rect x="5" y="9" width="14" height="12" rx="3" {...T} /><rect x="5" y="9" width="14" height="12" rx="3" /><path d="M8 13h8M8 17h5M8 6c-1-1.3 1-2 0-3.5M12 6c-1-1.3 1-2 0-3.5M16 6c-1-1.3 1-2 0-3.5" /></>,
+  plow: <><path d="M4 5c4 3 6 8 6 15H3c2-5 2-10 1-15z" {...T} /><path d="M4 5c4 3 6 8 6 15H3c2-5 2-10 1-15zM10 18h11v-7h-6l-2 3H9M15 11V8h4v3" /><circle cx="14" cy="20" r="1.3" /><circle cx="19" cy="20" r="1.3" /></>,
+  aurora: <><path d="M3 5c3 2 4-1 7 0s4 3 6 1 3-1 5 0v9c-2-1-3-2-5 0s-3 0-6-1-4 2-7 0z" {...T} /><path d="M3 5c3 2 4-1 7 0s4 3 6 1 3-1 5 0M3 14c3 2 4-1 7 0s4 3 6 1 3-1 5 0M3 5v9M21 6v9M8 8v9M13 9v10M17.5 9v8" /></>,
+  icicle: <><path d="M3 4h18l-3 8-2.5-4L12 21 8.5 8 6 12z" {...T} /><path d="M3 4h18l-3 8-2.5-4L12 21 8.5 8 6 12zM12 8v6" /></>,
+  stove: <><rect x="5" y="8" width="14" height="11" rx="2" {...T} /><rect x="5" y="8" width="14" height="11" rx="2" /><path d="M12 8V2h4M7 19v2M17 19v2M12 11c1.6 1.6 2 2.6 2 3.6a2 2 0 0 1-4 0c0-1 .8-1.8 2-3.6z" /></>,
+  sunrise: <><path d="M6 17a6 6 0 0 1 12 0z" {...T} /><path d="M6 17a6 6 0 0 1 12 0M2 17h20M5 21h14M12 3v5M4.5 8.5l2 2M19.5 8.5l-2 2" /></>,
+  moonclock: <><circle cx="12" cy="12" r="9" {...T} /><circle cx="12" cy="12" r="9" /><path d="M14.5 6.5a5.5 5.5 0 1 0 0 11 7 7 0 0 1 0-11zM12 3v1.5M12 19.5V21M21 12h-1.5" /></>,
+
   // ── statuses & intents ──
+  snowflake: <><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7" /><path d="M9.5 4L12 6.5 14.5 4M9.5 20l2.5-2.5 2.5 2.5M3.6 10.5l3.3-.9-.9-3.3M20.4 13.5l-3.3.9.9 3.3M3.6 13.5l3.3.9-.9 3.3M20.4 10.5l-3.3-.9.9-3.3" /></>,
   fist: <><path d="M7 11V7a1.5 1.5 0 0 1 3 0v3-4a1.5 1.5 0 0 1 3 0v4-3a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1 3 0v3a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2a2 2 0 0 1 2-2z" {...T} /><path d="M7 11V7a1.5 1.5 0 0 1 3 0v3-4a1.5 1.5 0 0 1 3 0v4-3a1.5 1.5 0 0 1 3 0v4a1.5 1.5 0 0 1 3 0v3a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2a2 2 0 0 1 2-2z" /></>,
   drop: <><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z" {...T} /><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5" /></>,
   cracked: <><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" {...T} /><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM12 3l-1 5 3 2-3 4 2 3" /></>,
@@ -62,6 +72,11 @@ const G: Record<string, ReactNode> = {
   flint: <><path d="M4 18l6-12 8 4-4 10z" {...T} /><path d="M4 18l6-12 8 4-4 10zM19 4l1-2M21 7l2-.5M17 3l-.5-2" /></>,
   compass: <><circle cx="12" cy="12" r="9" {...T} /><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor" /></>,
   watch: <><circle cx="12" cy="14" r="7" {...T} /><circle cx="12" cy="14" r="7" /><path d="M10 3h4M12 3v4M12 14V10.5M12 14l2.5 1.5" /></>,
+
+  mittens: <><path d="M7 21v-7c-2-1-3-2.5-2-4s2.5-1 3 0V8a4.5 4.5 0 0 1 9 0v13z" {...T} /><path d="M7 21v-7c-2-1-3-2.5-2-4s2.5-1 3 0V8a4.5 4.5 0 0 1 9 0v13zM7 17h10M10.5 9l3 3M13.5 9l-3 3" /></>,
+  snowglobe: <><circle cx="12" cy="10" r="7.5" {...T} /><path d="M7 15.6a7.5 7.5 0 1 1 10 0M5 21l2-5.4h10L19 21zM12 6l3 6H9zM12 12v3" /><circle cx="7.5" cy="9" r=".7" fill="currentColor" /><circle cx="16.5" cy="8" r=".7" fill="currentColor" /></>,
+  sunstone: <><path d="M12 5l5 4-2 7H9L7 9z" {...T} /><path d="M12 5l5 4-2 7H9L7 9zM7 9h10M12 5v11M12 1.5V3M3.5 6L5 7M20.5 6L19 7M5 18l1.5-1.2M19 18l-1.5-1.2M12 19v2" /></>,
+  kettle: <><path d="M6 11h11l1.5 9h-14z" {...T} /><path d="M6 11h11l1.5 9h-14zM17 13l4-3M8 11a3.5 3.5 0 0 1 7 0M7.5 8a4.5 4.5 0 0 1 8 0M11.5 7.5V6" /></>,
 
   // ── stations ──
   shadow: <><path d="M5 21v-7a7 7 0 0 1 14 0v7l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5z" {...T} /><path d="M5 21v-7a7 7 0 0 1 14 0v7l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5z" /><circle cx="9.5" cy="12" r="1.2" fill="currentColor" /><circle cx="14.5" cy="12" r="1.2" fill="currentColor" /></>,
@@ -116,15 +131,18 @@ export const CARD_GLYPH: Record<string, string> = {
   timetable: 'timetable', coffee: 'cup', 'fog-window': 'window', 'steam-blast': 'steam', 'luggage-slam': 'crates', 'shooting-star': 'star',
   'brake-lever': 'lever', 'first-aid': 'aid', 'luggage-wall': 'wall', focus: 'breath', 'iron-coat': 'plates', 'barbed-wire': 'wire',
   rhythm: 'metronome', 'last-train': 'engine', 'coal-burst': 'coal', boiler: 'gauge', 'fire-engine': 'gear', starlight: 'sparkles', fortress: 'carriage',
+  snowball: 'snowball', 'hand-warmer': 'warmer', snowplow: 'plow', 'aurora-curtain': 'aurora', 'icicle-spear': 'icicle', stove: 'stove',
+  'first-light': 'sunrise', 'polar-night': 'moonclock',
 };
 
 export const STATUS_GLYPH: Record<string, string> = {
-  strength: 'fist', weak: 'drop', vulnerable: 'cracked', burn: 'flame', thorns: 'thorns', plating: 'plates', drawUp: 'cards', kindle: 'gear',
+  strength: 'fist', weak: 'drop', vulnerable: 'cracked', burn: 'flame', thorns: 'thorns', plating: 'plates', drawUp: 'cards', kindle: 'gear', frost: 'snowflake',
 };
 
 export const RELIC_GLYPH: Record<string, string> = {
   lantern: 'lantern', thermos: 'thermos', glove: 'glove', candy: 'jar', scarf: 'scarf', cap: 'cap', bell: 'bell', coal: 'coal',
   flint: 'flint', compass: 'compass', ticket: 'ticket', watch: 'watch',
+  mittens: 'mittens', snowglobe: 'snowglobe', sunstone: 'sunstone', kettle: 'kettle',
 };
 
 export const NODE_GLYPH: Record<string, string> = {

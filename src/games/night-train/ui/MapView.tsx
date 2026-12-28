@@ -1,7 +1,7 @@
 import { L } from '../../../shared/lang';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  BOSS_FLOOR, NODE_NAMES, REGIONS, availableNodes, departureTime, regionIndex, stationNames,
+  BOSS_FLOOR, NODE_NAMES, actOf, availableNodes, bossFloorOf, departureTime, nodeName, regionIndex, regionsOf, stationNames,
   type Command, type MapNode, type NodeType, type RunState,
 } from '../engine';
 import { Glyph, NODE_GLYPH } from './glyphs';
@@ -13,16 +13,16 @@ import { prefersReducedMotion } from '../../../shared/kit/settings';
  * roundels with the stop type inside, a terminal capsule for 새벽역 and a depot at the bottom.
  * Choosing a stop sends the train along the line before the run moves on.
  */
-interface Geo { w: number; h: number; left: number; usable: number; row: number; top: number; depotY: number }
+interface Geo { boss: number; w: number; h: number; left: number; usable: number; row: number; top: number; depotY: number }
 
-function geometry(width: number): Geo {
+function geometry(width: number, boss: number): Geo {
   const narrow = width < 520;
   const left = narrow ? 44 : 84, right = narrow ? 22 : 40, row = narrow ? 82 : 96, top = 78;
-  const h = top + BOSS_FLOOR * row + 120;
-  return { w: width, h, left, usable: Math.max(120, width - left - right), row, top, depotY: top + BOSS_FLOOR * row + 70 };
+  const h = top + boss * row + 120;
+  return { boss, w: width, h, left, usable: Math.max(120, width - left - right), row, top, depotY: top + boss * row + 70 };
 }
 
-const yOf = (g: Geo, floor: number) => g.top + (BOSS_FLOOR - floor) * g.row;
+const yOf = (g: Geo, floor: number) => g.top + (g.boss - floor) * g.row;
 const xOf = (g: Geo, node: MapNode) => g.left + node.x * g.usable;
 
 /**
@@ -64,8 +64,9 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
     return () => observer.disconnect();
   }, []);
 
-  const g = useMemo(() => geometry(width || 480), [width]);
-  const names = useMemo(() => stationNames(run.map, run.seed), [run.map, run.seed]);
+  const act = actOf(run), boss = bossFloorOf(run), regions = regionsOf(act);
+  const g = useMemo(() => geometry(width || 480, boss), [width, boss]);
+  const names = useMemo(() => stationNames(run.map, run.seed, act), [run.map, run.seed, act]);
   const byId = useMemo(() => new Map(run.map.map(node => [node.id, node])), [run.map]);
   const open = useMemo(() => new Set(readOnly ? [] : availableNodes(run.map, run.path).map(node => node.id)), [run.map, run.path, readOnly]);
   const visited = useMemo(() => new Set(run.path), [run.path]);
@@ -91,7 +92,7 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
   const labelSide = useMemo(() => {
     const sides = new Map<string, 'right' | 'left' | 'below'>();
     const LABEL = 132;
-    for (let floor = 0; floor < BOSS_FLOOR; floor++) {
+    for (let floor = 0; floor < g.boss; floor++) {
       const row = run.map.filter(n => n.floor === floor).sort((a, b) => a.x - b.x);
       row.forEach((node, i) => {
         const x = xOf(g, node);
@@ -115,7 +116,7 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
     if (node.floor === 0) {
       const state: EdgeState = run.path[0] === node.id ? 'traveled' : run.path.length === 0 ? 'open' : 'dead';
       const p = pos(node);
-      edges.push({ key: `depot-${node.id}`, d: octilinear(depot.x, depot.y, p.x, p.y), color: REGIONS[0].color, state });
+      edges.push({ key: `depot-${node.id}`, d: octilinear(depot.x, depot.y, p.x, p.y), color: regions[0].color, state });
     }
     for (const id of node.next) {
       const next = byId.get(id)!;
@@ -124,7 +125,7 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
       const state: EdgeState = i >= 0 && run.path[i + 1] === id ? 'traveled'
         : current?.id === node.id && open.has(id) ? 'open'
           : reachable.has(node.id) && reachable.has(id) ? 'ahead' : 'dead';
-      edges.push({ key: `${node.id}-${id}`, d: octilinear(a.x, a.y, b.x, b.y), color: REGIONS[regionIndex(next.floor)].color, state });
+      edges.push({ key: `${node.id}-${id}`, d: octilinear(a.x, a.y, b.x, b.y), color: regions[regionIndex(next.floor, act)].color, state });
     }
   }
   const order: Record<EdgeState, number> = { dead: 0, ahead: 1, traveled: 2, open: 3 };
@@ -144,25 +145,25 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
       <div className="nt-metro" style={{ height: g.h }}>
         <svg className="nt-metro-svg" width={g.w} height={g.h} viewBox={`0 0 ${g.w} ${g.h}`} aria-hidden="true">
           {/* zones */}
-          {REGIONS.slice(0, 3).map((region, i) => {
+          {regions.slice(0, -1).map((region, i) => {
             const top = yOf(g, region.to) - g.row / 2, bottom = i === 0 ? g.h : yOf(g, region.from) + g.row / 2;
             return <rect key={region.name} x="0" y={top} width={g.w} height={bottom - top} fill={region.color} opacity={i % 2 ? 0.07 : 0.04} />;
           })}
           {/* scenery: a river and two parks give the sheet a city-map feel */}
           <path d={`M0 ${yOf(g, 5.4)} C ${g.w * 0.3} ${yOf(g, 6.4)}, ${g.w * 0.6} ${yOf(g, 4.6)}, ${g.w} ${yOf(g, 5.8)}`} stroke="#9cc4dc" strokeWidth={narrow ? 14 : 20} fill="none" opacity=".45" />
-          <ellipse cx={g.w * 0.82} cy={yOf(g, 1.5)} rx={narrow ? 30 : 48} ry="26" fill="#a9cf9a" opacity=".35" />
-          <ellipse cx={g.w * 0.16} cy={yOf(g, 9.6)} rx={narrow ? 26 : 40} ry="22" fill="#a9cf9a" opacity=".3" />
+          <ellipse cx={g.w * 0.82} cy={yOf(g, 1.5)} rx={narrow ? 30 : 48} ry="26" fill={act === 2 ? '#b9d8e6' : '#a9cf9a'} opacity=".35" />
+          <ellipse cx={g.w * 0.16} cy={yOf(g, g.boss * 0.8)} rx={narrow ? 26 : 40} ry="22" fill={act === 2 ? '#d9b4dc' : '#a9cf9a'} opacity=".3" />
           {/* lines: casing first, then colour, then the moving dashes on open track */}
           {edges.map(e => <path key={`c-${e.key}`} d={e.d} className={`nt-track-casing is-${e.state}`} />)}
           {edges.map(e => <path key={e.key} d={e.d} className={`nt-track is-${e.state}`} style={{ stroke: e.state === 'dead' ? undefined : e.color }} />)}
           {edges.filter(e => e.state === 'open').map(e => <path key={`f-${e.key}`} d={e.d} className="nt-track-flow" />)}
           {/* depot */}
           <rect x={depot.x - 38} y={depot.y - 4} width="76" height="26" rx="13" className="nt-depot" />
-          <text x={depot.x} y={depot.y + 13} className="nt-depot-label" textAnchor="middle">{L('출발 · 차고지', 'Start · Depot')}</text>
+          <text x={depot.x} y={depot.y + 13} className="nt-depot-label" textAnchor="middle">{act === 2 ? L('환승 · 새벽역', 'Dawn Station') : L('출발 · 차고지', 'Start · Depot')}</text>
         </svg>
 
         {/* zone tags */}
-        {REGIONS.slice(0, 3).map((region, i) => (
+        {regions.slice(0, -1).map((region, i) => (
           <span key={region.name} className="nt-zone" style={{ top: yOf(g, region.to) - g.row / 2 + 10, ['--zone' as string]: region.color }}>
             <b>{i + 1}</b>{!narrow && <em>{region.name}</em>}
           </span>
@@ -172,7 +173,8 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
           const p = pos(node);
           const isOpen = open.has(node.id), isVisited = visited.has(node.id), isCurrent = current?.id === node.id;
           const isDead = !isVisited && !isOpen && !reachable.has(node.id) && node.type !== 'boss';
-          const color = REGIONS[regionIndex(node.floor)].color;
+          const color = regions[regionIndex(node.floor, act)].color;
+          const number = node.floor + 1 + (act === 2 ? BOSS_FLOOR + 1 : 0);
           const name = names.get(node.id) ?? '';
           const side = labelSide.get(node.id) ?? 'right';
           const showLabel = node.type === 'boss' || !narrow || isOpen || isCurrent || peekId === node.id;
@@ -182,13 +184,13 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
               style={{ left: p.x, top: p.y, ['--line' as string]: color }}
               disabled={!isOpen || locked || !!moving}
               onMouseEnter={() => onPeek?.(node)} onMouseLeave={() => onPeek?.(null)} onFocus={() => onPeek?.(node)} onBlur={() => onPeek?.(null)}
-              aria-label={L(`${name}역, ${node.floor === BOSS_FLOOR ? '종착역' : `${node.floor + 1}번째 역`}, ${NODE_NAMES[node.type]}${isOpen ? ', 출발 가능' : isVisited ? ', 지나온 역' : ''}`, `${name}, ${node.floor === BOSS_FLOOR ? 'last stop' : `station ${node.floor + 1}`}, ${NODE_NAMES[node.type]}${isOpen ? ', can go here' : isVisited ? ', visited' : ''}`)}
+              aria-label={L(`${node.type === 'boss' ? name : `${name}역`}, ${node.type === 'boss' ? '종착역' : `${number}번째 역`}, ${nodeName(node.type, act)}${isOpen ? ', 출발 가능' : isVisited ? ', 지나온 역' : ''}`, `${name}, ${node.type === 'boss' ? 'last stop' : `station ${number}`}, ${nodeName(node.type, act)}${isOpen ? ', can go here' : isVisited ? ', visited' : ''}`)}
               onClick={() => depart(node)}>
               <span className="nt-stop-mark" aria-hidden="true"><Glyph name={NODE_GLYPH[node.type]} size={node.type === 'boss' ? 24 : 14} strokeWidth={2} /></span>
               {showLabel && (
                 <span className={`nt-stop-label is-${side}`} aria-hidden="true">
                   <b>{name}</b>
-                  <small>{node.type === 'boss' ? L('종착 · 검은 기관차', 'Last stop · Boss') : `${String(node.floor + 1).padStart(2, '0')} · ${NODE_NAMES[node.type]}`}</small>
+                  <small>{node.type === 'boss' ? (act === 2 ? L('종착 · 그믐 역장', 'Last stop · Boss') : L('종착 · 검은 기관차', 'Last stop · Boss')) : `${String(number).padStart(2, '0')} · ${NODE_NAMES[node.type]}`}</small>
                 </span>
               )}
             </button>
@@ -216,7 +218,8 @@ export function DepartureBoard({ run, onCommand, onPeek, peekId, locked }: {
   peekId: string | null;
   locked?: boolean;
 }) {
-  const names = useMemo(() => stationNames(run.map, run.seed), [run.map, run.seed]);
+  const act = actOf(run);
+  const names = useMemo(() => stationNames(run.map, run.seed, act), [run.map, run.seed, act]);
   const next = availableNodes(run.map, run.path);
   const [leaving, setLeaving] = useState<string | null>(null);
   const board = (node: MapNode) => {
@@ -227,16 +230,16 @@ export function DepartureBoard({ run, onCommand, onPeek, peekId, locked }: {
   };
   return (
     <section className="nt-departures" aria-labelledby="nt-departures-title">
-      <header><span id="nt-departures-title">{L('다음 열차', 'Next trains')}</span><small>DEPARTURES · {L('새벽역 방면', 'for Dawn Station')}</small></header>
+      <header><span id="nt-departures-title">{L('다음 열차', 'Next trains')}</span><small>DEPARTURES · {L(`${nodeName('boss', act)} 방면`, `for ${nodeName('boss', act)}`)}</small></header>
       <ol>
         {next.map((node, platform) => (
           <li key={node.id}>
             <button type="button" className={`nt-departure${peekId === node.id ? ' is-peek' : ''}${leaving === node.id ? ' is-leaving' : ''}`} disabled={locked || !!leaving}
               onMouseEnter={() => onPeek(node)} onMouseLeave={() => onPeek(null)} onFocus={() => onPeek(node)} onBlur={() => onPeek(null)}
               onClick={() => board(node)}
-              style={{ ['--line' as string]: REGIONS[regionIndex(node.floor)].color }}>
-              <span className="nt-departure-time">{departureTime(node.floor, platform)}</span>
-              <span className="nt-departure-dest"><b>{names.get(node.id)}</b><small><Glyph name={NODE_GLYPH[node.type]} size={12} strokeWidth={2.2} />{NODE_NAMES[node.type]}</small></span>
+              style={{ ['--line' as string]: regionsOf(act)[regionIndex(node.floor, act)].color }}>
+              <span className="nt-departure-time">{departureTime(node.floor, platform, act)}</span>
+              <span className="nt-departure-dest"><b>{names.get(node.id)}</b><small><Glyph name={NODE_GLYPH[node.type]} size={12} strokeWidth={2.2} />{nodeName(node.type, act)}</small></span>
               <span className="nt-departure-go">{leaving === node.id ? L('출발', 'Go') : L('탑승', 'Board')}</span>
             </button>
           </li>
@@ -246,11 +249,12 @@ export function DepartureBoard({ run, onCommand, onPeek, peekId, locked }: {
   );
 }
 
-export function MapLegend() {
+export function MapLegend({ run }: { run: RunState }) {
+  const regions = regionsOf(actOf(run));
   return (
     <div className="nt-legend nt-sheet" aria-label={L('노선도 범례', 'Map legend')}>
       <ul className="nt-legend-lines">
-        {REGIONS.map((region, i) => <li key={region.name}><i style={{ background: region.color }} />{i < 3 ? L(`${i + 1}구간 `, `${i + 1}. `) : ''}{region.name}</li>)}
+        {regions.map((region, i) => <li key={region.name}><i style={{ background: region.color }} />{i < regions.length - 1 ? L(`${i + 1}구간 `, `${i + 1}. `) : ''}{region.name}</li>)}
       </ul>
       <ul className="nt-legend-stops">
         {LEGEND.map(type => <li key={type}><span className="nt-legend-mark"><Glyph name={NODE_GLYPH[type]} size={12} strokeWidth={2.2} /></span>{NODE_NAMES[type]}</li>)}

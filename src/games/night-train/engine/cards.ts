@@ -10,6 +10,7 @@ export const STATUS_INFO: Record<StatusId, { name: string; desc: string; debuff:
   plating: { name: L('철갑', 'Plating'), desc: L('턴이 끝날 때 수치만큼 방어를 얻습니다.', 'Gains this much block at the end of the turn.'), debuff: false },
   drawUp: { name: L('시간표', 'Timetable'), desc: L('턴 시작에 카드를 수치만큼 더 뽑습니다.', 'Draws this many more cards at the start of the turn.'), debuff: false },
   kindle: { name: L('불꽃 엔진', 'Flame Engine'), desc: L('턴 시작에 모든 적에게 화상을 수치만큼 겁니다.', 'Gives every enemy this much Burn at the start of the turn.'), debuff: false },
+  frost: { name: L('서리', 'Frost'), desc: L('턴 시작에 카드를 수치만큼 덜 뽑고 1 줄어듭니다. 적어도 3장은 뽑습니다.', 'Draws this many fewer cards at the start of the turn, then drops by 1. You always draw at least 3.'), debuff: true },
 };
 
 const card = (def: CardDef) => def;
@@ -56,6 +57,16 @@ export const CARDS: Record<string, CardDef> = Object.fromEntries([
   card({ id: 'fire-engine', name: L('불꽃 엔진', 'Flame Engine'), type: 'power', rarity: 'rare', cost: 1, effects: [{ k: 'apply', status: 'kindle', n: 2, to: 'self' }], up: { effects: [{ k: 'apply', status: 'kindle', n: 3, to: 'self' }] }, flavor: L('엔진이 돌 때마다 불씨가 흩날린다.', 'Every turn of the engine scatters embers.') }),
   card({ id: 'starlight', name: L('별빛 축복', 'Star Blessing'), type: 'skill', rarity: 'rare', cost: 0, effects: [{ k: 'energy', n: 2 }, { k: 'draw', n: 2 }], exhaust: true, up: { effects: [{ k: 'energy', n: 3 }, { k: 'draw', n: 2 }] }, flavor: L('창밖의 은하수가 손바닥에 내려앉았다.', 'The Milky Way settled in your palm.') }),
   card({ id: 'fortress', name: L('강철 객차', 'Steel Car'), type: 'skill', rarity: 'rare', cost: 2, effects: [{ k: 'block', n: 20 }, { k: 'apply', status: 'thorns', n: 2, to: 'self' }], up: { effects: [{ k: 'block', n: 26 }, { k: 'apply', status: 'thorns', n: 3, to: 'self' }] }, flavor: L('이 칸은 무엇도 뚫을 수 없다.', 'Nothing gets through this car.') }),
+
+  // 해돋이선(2막)에서만 나오는 카드. 일련번호가 밀리지 않게 끝에 둔다.
+  card({ id: 'snowball', act: 2, name: L('눈뭉치', 'Snowball'), type: 'attack', rarity: 'common', cost: 1, effects: [{ k: 'attack', n: 8 }, { k: 'block', n: 4 }], up: { effects: [{ k: 'attack', n: 11 }, { k: 'block', n: 6 }] }, flavor: L('던지고 숨기. 눈싸움의 기본.', 'Throw, then duck. Snowball basics.') }),
+  card({ id: 'hand-warmer', act: 2, name: L('손난로', 'Hand Warmer'), type: 'skill', rarity: 'common', cost: 1, effects: [{ k: 'block', n: 8 }, { k: 'cleanse' }], up: { effects: [{ k: 'block', n: 12 }, { k: 'cleanse' }] }, flavor: L('흔들면 얼었던 손끝이 돌아온다.', 'Shake it and your fingers come back.') }),
+  card({ id: 'snowplow', act: 2, name: L('제설차', 'Snowplow'), type: 'attack', rarity: 'common', cost: 2, effects: [{ k: 'attackAll', n: 10 }, { k: 'block', n: 6 }], up: { effects: [{ k: 'attackAll', n: 14 }, { k: 'block', n: 8 }] }, flavor: L('비키세요, 선로가 지나갑니다.', 'Step aside, track coming through.') }),
+  card({ id: 'aurora-curtain', act: 2, name: L('오로라 커튼', 'Aurora Curtain'), type: 'skill', rarity: 'uncommon', cost: 1, effects: [{ k: 'block', n: 7 }, { k: 'draw', n: 2 }], up: { effects: [{ k: 'block', n: 10 }, { k: 'draw', n: 2 }] }, flavor: L('빛의 커튼 뒤에 숨는다.', 'Hide behind a curtain of light.') }),
+  card({ id: 'icicle-spear', act: 2, name: L('고드름 창', 'Icicle Spear'), type: 'attack', rarity: 'uncommon', cost: 1, effects: [{ k: 'attack', n: 8 }, { k: 'apply', status: 'vulnerable', n: 2, to: 'target' }], up: { effects: [{ k: 'attack', n: 12 }, { k: 'apply', status: 'vulnerable', n: 2, to: 'target' }] }, flavor: L('처마 끝에서 제일 긴 것으로 골랐다.', 'The longest one off the eaves.') }),
+  card({ id: 'stove', act: 2, name: L('객차 난로', 'Car Stove'), type: 'power', rarity: 'uncommon', cost: 1, effects: [{ k: 'apply', status: 'plating', n: 3, to: 'self' }, { k: 'apply', status: 'kindle', n: 1, to: 'self' }], up: { effects: [{ k: 'apply', status: 'plating', n: 4, to: 'self' }, { k: 'apply', status: 'kindle', n: 2, to: 'self' }] }, flavor: L('주전자가 끓는 동안은 안전하다.', 'You are safe while the kettle boils.') }),
+  card({ id: 'first-light', act: 2, name: L('첫 햇살', 'First Light'), type: 'attack', rarity: 'rare', cost: 2, effects: [{ k: 'attack', n: 20 }, { k: 'apply', status: 'burn', n: 6, to: 'target' }], up: { effects: [{ k: 'attack', n: 26 }, { k: 'apply', status: 'burn', n: 9, to: 'target' }] }, flavor: L('지평선 너머에서 딱 한 줄기.', 'A single ray from past the horizon.') }),
+  card({ id: 'polar-night', act: 2, name: L('긴 밤의 시계', 'Long Night Clock'), type: 'power', rarity: 'rare', cost: 2, effects: [{ k: 'apply', status: 'drawUp', n: 1, to: 'self' }, { k: 'apply', status: 'strength', n: 2, to: 'self' }], up: { cost: 1 }, flavor: L('밤이 길면 준비할 시간도 길다.', 'A long night is a long time to prepare.') }),
 ].map(def => [def.id, def]));
 
 export const STARTER_DECK = ['punch', 'punch', 'punch', 'punch', 'punch', 'coat', 'coat', 'coat', 'coat', 'lantern-flash'];
@@ -94,6 +105,7 @@ function line(effect: Effect, ctx: DescribeContext): string {
     case 'block': return L(`방어 ${effect.n}`, `${effect.n} block`);
     case 'draw': return L(`카드 ${effect.n}장 뽑기`, `Draw ${effect.n}`);
     case 'energy': return L(`증기 ${effect.n} 얻기`, `Gain ${effect.n} steam`);
+    case 'cleanse': return L('내 방해 효과 모두 제거', 'Remove your debuffs');
     case 'heal': return L(`체력 ${effect.n} 회복`, `Heal ${effect.n} HP`);
     case 'apply': {
       const name = STATUS_INFO[effect.status].name;
