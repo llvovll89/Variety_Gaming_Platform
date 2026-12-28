@@ -24,6 +24,25 @@ const { HERO_CATALOG, createDemo, createCollectedHero, demoSchema, portraitStyle
   mod;
 
 
+test('names in a save follow the language on load, typed names and old reports stay', async () => {
+  globalThis.__dzLang = 'en';
+  let en;
+  try { en = await import(`data:text/javascript;base64,${Buffer.from(`${compiled.outputFiles[0].text}\n// en`).toString('base64')}`); }
+  finally { delete globalThis.__dzLang; }
+  assert.equal(new Set(en.HERO_CATALOG.map(h => h.name)).size, 88, 'English names are distinct');
+  for (const h of en.HERO_CATALOG) assert.equal(new Set(en.heroSkills(h.key, 5).map(s => s.name)).size, 2, h.key);
+  const save = { ...createDemo(0), lordName: '군주', castleName: '영지', stage: 6, targets: [0, 1, 2].map(slot => mod.generateTarget(6, slot)), heroes: [createCollectedHero('zhaoyun', 3, 'a')] };
+  save.presets = [{ name: '돌격 부대', heroIds: ['a', null, null], unit: 'spear', formation: 'basic' }, null, null];
+  const loaded = en.demoSchema.parse(JSON.parse(JSON.stringify(save)));
+  assert.equal(loaded.heroes[0].name, 'Zhao Yun');
+  assert.deepEqual(loaded.troops.map(t => t.name), ['1st Squad', '2nd Squad', '3rd Squad']);
+  assert.deepEqual(loaded.targets, [0, 1, 2].map(slot => en.generateTarget(6, slot)));
+  assert.deepEqual([loaded.lordName, loaded.castleName, loaded.presets[0].name], ['군주', '영지', '돌격 부대']);
+  const first = en.demoSchema.parse(JSON.parse(JSON.stringify(createDemo(0))));
+  assert.deepEqual(first, en.createDemo(0));
+  assert.deepEqual(demoSchema.parse(JSON.parse(JSON.stringify(loaded))), demoSchema.parse(JSON.parse(JSON.stringify(save))), 'back to Korean');
+});
+
 test('equipment crafting, upgrade and salvage pay exact costs without recycling profit', () => {
   let state = started(); state.castle.gold = 100000;
   const run = (action, id = 'gear') => { state = actDemo(state, action, 0, () => 0, id).state; };
@@ -377,7 +396,7 @@ test('faction synergy: 2 same-faction officers give +, 3 give ++, and it strengt
   assert.equal(troopSynergy(['guanyu', 'caocao']), null);
   assert.equal(troopSynergy(['guanyu', 'zhaoyun']).label, '+');
   const full = troopSynergy(['guanyu', 'zhaoyun', 'zhangfei']);
-  assert.equal(full.label, '++'); assert.equal(full.faction, '촉'); assert.equal(full.effect.kind, 'attack');
+  assert.equal(full.label, '++'); assert.equal(full.faction, 'shu'); assert.equal(full.effect.kind, 'attack');
   assert.equal(troopSynergy(['npc', 'npc']), null);
   const state = started();
   state.heroes = ['guanyu', 'zhaoyun', 'zhangfei'].map(k => createCollectedHero(k, 1, k));
@@ -654,9 +673,9 @@ test('new unit traits and all eight formations participate in real troop calcula
 });
 
 test('formation mastery requires the actual party composition and commander intelligence', () => {
-  const scholar = { role: '책사', faction: '촉', intelligence: 90 };
-  const guard = { role: '무장', faction: '위', intelligence: 50 };
-  const rider = { role: '기장', faction: '오', intelligence: 50 };
+  const scholar = { role: 'strategist', faction: 'shu', intelligence: 90 };
+  const guard = { role: 'warrior', faction: 'wei', intelligence: 50 };
+  const rider = { role: 'rider', faction: 'wu', intelligence: 50 };
   assert.equal(mod.formationResonates('eight', [scholar, guard, rider]), true);
   assert.equal(mod.formationResonates('eight', [guard, scholar, rider]), false);
   assert.equal(mod.formationResonates('eight', [scholar]), false);

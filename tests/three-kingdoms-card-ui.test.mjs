@@ -135,13 +135,13 @@ test('formation screen shows six units, eight diagrams, mastery conditions and n
 
 test('all challenge views render in an empty early save with no invalid opponent data', () => {
   const state = createDemo(Date.now()); state.lordName = '군주'; state.castleName = '영지';
-  for (const mode of ['연무탑', '요일 전장', '교환소']) {
+  for (const mode of ['tower', 'daily', 'shop']) {
     const html = render(compiled.exports.ChallengesTab, { state, act: noop, mode, onNavigate: noop });
     assert.doesNotMatch(html, /NaN|undefined|Infinity/);
     assert.match(html, /전공/);
-    if (mode === '연무탑') { assert.match(html, /30층/); assert.match(html, /주장을 먼저 배치/); }
-    if (mode === '요일 전장') assert.match(html, /승패에 관계없이 1회 차감/);
-    if (mode === '교환소') { assert.match(html, /초빙장 2장/); assert.match(html, /3성 장수 초빙/); }
+    if (mode === 'tower') { assert.match(html, /30층/); assert.match(html, /주장을 먼저 배치/); }
+    if (mode === 'daily') assert.match(html, /승패에 관계없이 1회 차감/);
+    if (mode === 'shop') { assert.match(html, /초빙장 2장/); assert.match(html, /3성 장수 초빙/); }
   }
 });
 

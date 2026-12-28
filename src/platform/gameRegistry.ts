@@ -203,6 +203,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "three-kingdoms-card",
     meta: ThreeKingdomsCardMeta,
+    english: true,
     title: L("삼국 영지", "Three Kingdoms Domain"),
     description: L("장수를 모집하고 부대를 편성해 나만의 영지를 키우는 삼국지 카드 전략", "A Three Kingdoms card strategy game: recruit officers, form squads and grow your own domain"),
     thumbnail: '/art/hub/three-kingdoms-card.jpg',

@@ -1173,3 +1173,13 @@ meter::-webkit-meter-optimum-value { border-radius: 3px; background: var(--rarit
 .first-steps [data-state="done"] strong { color: var(--muted); }
 @media (max-width: 900px) { .first-steps ol { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .first-steps ol { grid-template-columns: 1fr; } }
+
+/* 영어는 글이 길다. 제목은 두 줄로 접고 요일 칸을 넓힌다. */
+.lang-en .brand-lockup { white-space: normal; line-height: 1.2; }
+.lang-en .side-rail .brand-lockup { font-size: 16px; }
+.lang-en .side-rail .brand-lockup small { display: none; }
+.lang-en .card-nameplate small { white-space: normal; line-height: 1.25; }
+.lang-en .result-stamp { font-size: 14px; letter-spacing: 0; }
+.lang-en .faction-tabs button { flex: 0 1 auto; }
+.lang-en .battlefield-calendar > div { grid-template-columns: 32px 160px minmax(0, 1fr); }
+@media (max-width: 760px) { .lang-en .battlefield-calendar > div { grid-template-columns: 32px minmax(0, 1fr); } }
