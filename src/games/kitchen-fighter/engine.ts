@@ -1,10 +1,11 @@
+import { L } from '../../shared/lang';
 export type Weapon = 'spatula' | 'swatter' | 'golf';
 export type Move = 'jab' | 'heavy' | 'low' | 'skill' | 'ultimate';
 export type Input = { x: number; z: number; guard: boolean; crouch: boolean; jump?: boolean };
 export const WEAPONS = {
-  spatula: { name: '밥심 주걱', short: '주걱', skill: '밥상 뒤집기', ultimate: '천하제일 볶음밥', range: 150, speed: 1, damage: 1 },
-  swatter: { name: '전설의 파리채', short: '파리채', skill: '모기 사냥', ultimate: '여름밤 100연타', range: 165, speed: .78, damage: .82 },
-  golf: { name: '분노의 골프채', short: '골프채', skill: '벙커 탈출', ultimate: '인생 한 방, 홀인원', range: 205, speed: 1.24, damage: 1.22 },
+  spatula: { name: L('밥심 주걱', 'Rice-Power Spatula'), short: L('주걱', 'Spatula'), skill: L('밥상 뒤집기', 'Table Flip'), ultimate: L('천하제일 볶음밥', 'World’s Best Fried Rice'), range: 150, speed: 1, damage: 1 },
+  swatter: { name: L('전설의 파리채', 'Legendary Swatter'), short: L('파리채', 'Swatter'), skill: L('모기 사냥', 'Mosquito Hunt'), ultimate: L('여름밤 100연타', 'Summer Night 100 Hits'), range: 165, speed: .78, damage: .82 },
+  golf: { name: L('분노의 골프채', 'Golf Club of Fury'), short: L('골프채', 'Golf club'), skill: L('벙커 탈출', 'Bunker Escape'), ultimate: L('인생 한 방, 홀인원', 'One Shot, Hole in One'), range: 205, speed: 1.24, damage: 1.22 },
 } as const;
 export const MOVES = {
   jab: { startup: .10, duration: .34, damage: 6, reach: 0, level: 'high', launch: 0 },
@@ -28,11 +29,11 @@ export type HitEvent = { x: number; z: number; y: number; text: string; kind: 'h
 export type LadderStep = 1 | 2 | 3 | 4 | 5;
 export interface CpuLevel { think: number; guard: number; attack: number }
 export const LADDER: Record<LadderStep, CpuLevel & { name: string }> = {
-  1: { name: '동네 꼬마 요리사', think: .6, guard: .1, attack: .7 },
-  2: { name: '분식집 사장님', think: .48, guard: .2, attack: .55 },
-  3: { name: '호텔 주방 막내', think: .35, guard: .4, attack: .4 },
-  4: { name: '수석 셰프', think: .23, guard: .6, attack: .25 },
-  5: { name: '전설의 철판왕', think: .16, guard: .75, attack: .15 },
+  1: { name: L('동네 꼬마 요리사', 'Neighborhood Kid Cook'), think: .6, guard: .1, attack: .7 },
+  2: { name: L('분식집 사장님', 'Snack Bar Owner'), think: .48, guard: .2, attack: .55 },
+  3: { name: L('호텔 주방 막내', 'Hotel Kitchen Rookie'), think: .35, guard: .4, attack: .4 },
+  4: { name: L('수석 셰프', 'Head Chef'), think: .23, guard: .6, attack: .25 },
+  5: { name: L('전설의 철판왕', 'Legendary Griddle King'), think: .16, guard: .75, attack: .15 },
 };
 export function cpuLevel(difficulty: 'easy' | 'normal' | LadderStep): CpuLevel {
   return LADDER[difficulty === 'easy' ? 2 : difficulty === 'normal' ? 4 : difficulty];
@@ -162,7 +163,7 @@ export class Fight {
             f.gauge = Math.min(100, f.gauge + (block ? 4 : 12));
             other.push = f.facing * (block ? 130 : action.move === 'ultimate' ? 780 : action.move === 'heavy' ? 340 : 264);
             if (!block) { other.stun = spec.launch ? .7 : action.move === 'heavy' ? .32 : .21; other.action = null; other.dashTime = 0; if (spec.launch) { other.air = 1; other.vy = spec.launch * 2.2; other.jumping = false; } f.combo++; f.comboTime = 1.25; }
-            const e: HitEvent = { x: other.x - f.facing * 24, z: other.z, y: other.air + (spec.level === 'low' ? 60 : 190), text: block ? '가드!' : action.move === 'ultimate' ? weapon.ultimate : f.combo > 1 ? `${f.combo}연타!` : '', kind: block ? 'block' : action.move === 'ultimate' ? 'super' : 'hit', weapon: f.weapon, life: .4 };
+            const e: HitEvent = { x: other.x - f.facing * 24, z: other.z, y: other.air + (spec.level === 'low' ? 60 : 190), text: block ? L('가드!', 'Guard!') : action.move === 'ultimate' ? weapon.ultimate : f.combo > 1 ? L(`${f.combo}연타!`, `${f.combo} hits!`) : '', kind: block ? 'block' : action.move === 'ultimate' ? 'super' : 'hit', weapon: f.weapon, life: .4 };
             this.effects.push(e); this.sounds.push(e); this.hitstop = Math.max(this.hitstop, block ? .025 : action.move === 'ultimate' ? .16 : .065);
           });
         }

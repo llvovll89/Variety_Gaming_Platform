@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { loadBundle } from './bundle.mjs';
 const result = await build({ stdin: { contents: 'export * from "./src/games/kitchen-fighter/engine.ts"; export * from "./src/games/kitchen-fighter/controls.ts"; export * from "./src/games/kitchen-fighter/pose.ts"; export * from "./src/games/kitchen-fighter/characters.ts";', resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node' });
 const { Fight, movementInput, photoSize, fighterPose, WEAPON_LENGTH, WEAPONS, MOVES, LADDER, cpuLevel, readCharacters, saveCharacterSettings, savePhoto, CHARACTERS_KEY, photoKey } = await import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
 function battle(weapon = 'spatula') { const f = new Fight('local', [weapon, 'spatula']); f.phase = 'fight'; f.fighters[0].x = 450; f.fighters[1].x = 575; return f; }
@@ -184,4 +185,20 @@ test('the CPU ladder climbs from gentle to sharp, and the easy/normal choices ke
     assert.ok(LADDER[step + 1].attack < LADDER[step].attack, 'attacks more readily');
   }
   assert.equal(new Fight('cpu', ['spatula', 'swatter'], 5).difficulty, 5);
+});
+
+test('saved default names follow the language, names the player typed do not', async () => {
+  const before = globalThis.localStorage, store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, removeItem: k => store.delete(k), setItem: (k, v) => store.set(k, String(v)) };
+  try {
+    const names = () => [readCharacters('')[0].name, readCharacters('')[1].name];
+    store.set(CHARACTERS_KEY, JSON.stringify([{ name: 'Player' }, { name: 'Local Champ' }]));
+    assert.deepEqual(names(), ['플레이어', '동네 챔피언']);
+    globalThis.__dzLang = 'en';
+    const en = await loadBundle("export { readCharacters } from './src/games/kitchen-fighter/characters.ts';");
+    store.set(CHARACTERS_KEY, JSON.stringify([{ name: '주걱 고수' }, { name: '동네 챔피언' }]));
+    assert.deepEqual(en.readCharacters('').map(c => c.name), ['Spatula Ace', 'Local Champ']);
+    store.set(CHARACTERS_KEY, JSON.stringify([{ name: '김밥왕' }, { name: '' }]));
+    assert.deepEqual(en.readCharacters('').map(c => c.name), ['김밥왕', '']);
+  } finally { globalThis.localStorage = before; delete globalThis.__dzLang; }
 });

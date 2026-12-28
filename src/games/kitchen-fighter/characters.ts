@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { safeGetItem, safeSetItem } from '../../shared/storage';
 import { WEAPONS, type Weapon } from './engine';
 
@@ -13,17 +14,27 @@ export const photoKey = (index: number) => `${CHARACTERS_KEY}:photo${index}`;
 
 const validPhoto = (value: unknown) => typeof value === 'string' && value.startsWith('data:image/') ? value : '';
 
+/**
+ * Names the game or the profile filled in, as [Korean, English]. They get saved like any other name,
+ * so a saved one is shown in the current language instead of the one it was first saved in.
+ */
+const DEFAULT_NAMES = [['주걱 고수', 'Spatula Ace'], ['동네 챔피언', 'Local Champ'], ['플레이어', 'Player']]; // ko-only
+const localName = (name: string) => {
+  const known = DEFAULT_NAMES.find(pair => pair.includes(name));
+  return known ? L(known[0], known[1]) : name;
+};
+
 export function readCharacters(name: string): [Character, Character] {
   const defaults: [Character, Character] = [
-    { name: name || '주걱 고수', weapon: 'spatula', photo: '', zoom: 1, x: 0, y: 0 },
-    { name: '동네 챔피언', weapon: 'swatter', photo: '', zoom: 1, x: 0, y: 0 },
+    { name: name || L('주걱 고수', 'Spatula Ace'), weapon: 'spatula', photo: '', zoom: 1, x: 0, y: 0 },
+    { name: L('동네 챔피언', 'Local Champ'), weapon: 'swatter', photo: '', zoom: 1, x: 0, y: 0 },
   ];
   try {
     const saved = JSON.parse(safeGetItem(CHARACTERS_KEY) || 'null');
     if (Array.isArray(saved) && saved.length === 2) return defaults.map((d, i) => {
       const s = saved[i]; if (!s || typeof s !== 'object') return d;
       const cropped = s.photoVersion === 2;
-      return { name: typeof s.name === 'string' ? s.name.slice(0, 14) : d.name,
+      return { name: typeof s.name === 'string' ? localName(s.name.slice(0, 14)) : d.name,
         weapon: Object.hasOwn(WEAPONS, s.weapon) ? s.weapon : d.weapon,
         // Older saves kept the photo inline; it moves to its own key on the next photo write.
         photo: validPhoto(safeGetItem(photoKey(i))) || validPhoto(s.photo),
