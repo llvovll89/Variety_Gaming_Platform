@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import {useEffect,useRef,useState} from 'react';
 import { Minus, Plus } from '@phosphor-icons/react';
 import {MovingScene} from './scene';
@@ -13,5 +14,5 @@ export default function ThreeRoom({state,onPossess,onPoint,onCargo,route,preview
   useEffect(()=>{scene.current?.showRoute(route??[]);},[route,state.levelIndex]);
   const change=(delta:number)=>{const next=Math.max(.8,Math.min(1.5,zoom+delta));setZoom(next);if(scene.current){scene.current.zoom=next;scene.current.resize();}};
   if(failed)return <Room state={state} onPossess={onPossess} onPoint={onPoint} onCargo={onCargo} route={route} preview={preview}/>;
-  return <div className={`gm-three-room${preview?' gm-three-preview':''}`}><div ref={host} className="gm-canvas-host" role="img" aria-label={`${LEVELS[state.levelIndex].name}의 3D 이사 현장. 빙의할 가구는 아래 목록에서도 선택할 수 있어요.`}/>{!preview&&<div className="gm-zoom"><button aria-label="방 축소" disabled={zoom<=.8} onClick={()=>change(-.1)}><Minus size={17}/></button><span>{Math.round(zoom*100)}%</span><button aria-label="방 확대" disabled={zoom>=1.5} onClick={()=>change(.1)}><Plus size={17}/></button></div>}</div>;
+  return <div className={`gm-three-room${preview?' gm-three-preview':''}`}><div ref={host} className="gm-canvas-host" role="img" aria-label={L(`${LEVELS[state.levelIndex].name}의 3D 이사 현장. 빙의할 가구는 아래 목록에서도 선택할 수 있어요.`, `3D moving site: ${LEVELS[state.levelIndex].name}. You can also choose furniture to possess from the list below.`)}/>{!preview&&<div className="gm-zoom"><button aria-label={L('방 축소', 'Zoom out')} disabled={zoom<=.8} onClick={()=>change(-.1)}><Minus size={17}/></button><span>{Math.round(zoom*100)}%</span><button aria-label={L('방 확대', 'Zoom in')} disabled={zoom>=1.5} onClick={()=>change(.1)}><Plus size={17}/></button></div>}</div>;
 }

@@ -99,6 +99,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'ghost-movers',
     meta: GhostMoversMeta,
+    english: true,
     title: L('유령 이삿짐센터', 'Ghost Movers'),
     description: L('일곱 가구에 빙의하는 3D 이사 퍼즐 · 3개 챕터와 24개 야간 배송 현장', 'A 3D moving puzzle where you possess seven pieces of furniture · 3 chapters and 24 night delivery sites'),
     thumbnail: '/art/hub/ghost-movers.jpg',
