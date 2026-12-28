@@ -2228,3 +2228,36 @@ test('the false surrender: fire on one ship near the castle spreads over the riv
   for (let i = 0; i < 40 && !s.enemies.some(e => e.burnUntil > s.time); i++) { for (const u of E.onGrid(s)) { u.cd = 99; u.sk = 99; u.ult = 99; } E.step(s, 0.5); }
   assert.ok(s.enemies.every(e => e.burnUntil > s.time), 'the front three burn and the fire runs along the chained ships');
 });
+
+test('English shows no Korean and leaves the rules alone', async () => {
+  globalThis.__dzLang = 'en';
+  let En, Ed;
+  try {
+    const both = await build({ stdin: { contents: "export * as E from './engine';export * as D from './data';", resolveDir: 'src/games/three-kingdoms-defense', loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
+    ({ E: En, D: Ed } = await import('data:text/javascript;base64,' + Buffer.from(both.outputFiles[0].text).toString('base64')));
+  } finally { delete globalThis.__dzLang; }
+  const HANGUL = /[ㄱ-ㆎ가-힣]/;
+  const texts = [];
+  const walk = x => { if (typeof x === 'string') texts.push(x); else if (x && typeof x === 'object') Object.values(x).forEach(walk); };
+  for (const key of ['FACTIONS', 'ROLES', 'GRADES', 'UNITS', 'BIOS', 'SKILLS', 'ULTIMATES', 'AWAKEN', 'BOONS', 'UPGRADE_GROUPS', 'ENEMY_CLASSES', 'ENEMIES', 'WAVE_TRAITS', 'DIFFICULTIES', 'RISKS', 'CHAPTERS', 'SYNERGIES', 'SYNERGY_LABEL', 'FORMATIONS', 'EVENTS']) walk(Ed[key]);
+  for (const u of Ed.UNITS) for (const awake of [false, true]) texts.push(Ed.describeSkill(Ed.skillOf(u.id, awake)), Ed.describeTrigger(Ed.skillTrigger(u.id, awake)), Ed.describeSkill(Ed.ULTIMATES[u.id]));
+  for (const chapter of [1, 2, 3]) for (let w = 1; w <= 130; w++) texts.push(Ed.waveName(w, 'easy', chapter));
+  for (const stat of Object.keys(Ed.SYNERGY_LABEL)) texts.push(Ed.describeSynergy(stat, 0.2));
+  assert.deepEqual(texts.filter(x => HANGUL.test(x)), []);
+  assert.equal(new Set(Ed.UNITS.map(u => u.name)).size, Ed.UNITS.length, 'English names are distinct');
+  // 화면은 진형 글의 마지막 조각을 효과로 쓴다.
+  for (const f of Ed.FORMATIONS) assert.match(f.text.split(' · ').at(-1), /[+-]\d+%/, f.id);
+  // 같은 씨앗이면 언어가 달라도 판이 같게 흐른다(문구를 만들다 난수나 금을 두 번 쓰지 않는다).
+  const play = M => {
+    const s = M.newRun('easy', 7);
+    s.wave = 10; s.gold = 300;
+    [['guanyu', 0, 0], ['zhaoyun', 1, 0], ['zhugeliang', 2, 2], ['lubu', 2, 6], ['dongzhuo', 3, 5]].forEach(([id, r, c]) => { s.grid[M.gridIndex(r, c)] = { uid: s.nextUid++, id, grade: D.UNIT_BY_ID[id].grade, cd: 0 }; });
+    M.startBattle(s);
+    for (let i = 0; i < 1800 && s.phase === 'battle'; i++) M.step(s, 1 / 30);
+    return s;
+  };
+  const ko = play(E), en = play(En);
+  assert.ok(ko.stats.bosses > 0 && en.notes.length > 0, 'a boss fell and was announced');
+  assert.deepEqual(en.notes.filter(n => HANGUL.test(n)), []);
+  assert.equal(JSON.stringify({ ...en, notes: ko.notes }), JSON.stringify(ko));
+});

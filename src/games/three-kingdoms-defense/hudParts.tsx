@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 // 삼국 진형 디펜스 화면 조각: 초상·인장·등급표·툴팁·스킬 설명·결과 줄·전공·웨이브 알림·각성/등장 알림.
 // 판 화면(ThreeKingdomsDefenseApp)과 도감(Codex)이 함께 쓴다.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
@@ -73,7 +74,7 @@ export function GradeTag({ grade }: { grade: number }) {
 /** 사거리 글: 책사는 과녁 둘레를 함께 치고, 창병은 곁의 적을 함께 꿰뚫는다(관통 수는 과녁 포함). */
 export const rangeText = (role: Role, range: number) => {
   const r = ROLES[role];
-  return `${round1(range)}칸${r.splash ? ` · 범위 ${r.splash}` : ''}${r.pierce ? ` · 관통 ${r.pierce}` : ''}`;
+  return L(`${round1(range)}칸${r.splash ? ` · 범위 ${r.splash}` : ''}${r.pierce ? ` · 관통 ${r.pierce}` : ''}`, `${round1(range)}${r.splash ? ` · area ${r.splash}` : ''}${r.pierce ? ` · pierce ${r.pierce}` : ''}`);
 };
 /** 이 적 병과를 가장 잘 잡는(▲, 1.6배)·가장 못 잡는(▼, 0.6배) 우리 병과. */
 export const rolesAgainst = (cls: EnemyClass) => ({
@@ -92,9 +93,9 @@ export function CounterLine({ role }: { role: Role }) {
   const up = e[0], down = e[e.length - 1];
   return (
     <p className="td-tip-counter">
-      <span className="td-tip-counter-label">상성</span>
-      {up && <span data-up=""><b>{ENEMY_CLASSES[up[0]].name}</b>에 {pct(up[1])}</span>}
-      {down && <span data-down=""><b>{ENEMY_CLASSES[down[0]].name}</b>에 {pct(down[1])}</span>}
+      <span className="td-tip-counter-label">{L('상성', 'Matchup')}</span>
+      {up && <span data-up="">{L('', 'vs ')}<b>{ENEMY_CLASSES[up[0]].name}</b>{L('에', '')} {pct(up[1])}</span>}
+      {down && <span data-down="">{L('', 'vs ')}<b>{ENEMY_CLASSES[down[0]].name}</b>{L('에', '')} {pct(down[1])}</span>}
     </p>
   );
 }
@@ -124,19 +125,19 @@ export function UnitTip({ tip, buff, awake, id }: { tip: Tip; buff?: Required<Bu
   const up = (a: number, b: number) => (Math.abs(a - b) > 1e-6 ? '' : undefined);
   return (
     <div ref={ref} id={id} role="tooltip" className="td-tip" style={{ '--td-faction': unitColor(tip.id), left: pos?.left ?? -9999, top: pos?.top ?? 0 } as CSSProperties}>
-      <p className="td-tip-name"><b>{def.name}</b><GradeTag grade={tip.grade} /><small className="td-tip-next">판매 {unitValue(tip)}금</small></p>
+      <p className="td-tip-name"><b>{def.name}</b><GradeTag grade={tip.grade} /><small className="td-tip-next">{L(`판매 ${unitValue(tip)}금`, `Sells for ${unitValue(tip)} gold`)}</small></p>
       {troop
-        ? <p className="td-tip-bio">이름 없는 병사예요. 같은 등급 셋을 합성하면 위 등급이 되고, 희귀부터는 장수가 나와요.</p>
+        ? <p className="td-tip-bio">{L('이름 없는 병사예요. 같은 등급 셋을 합성하면 위 등급이 되고, 희귀부터는 장수가 나와요.', 'A nameless soldier. Merge three of the same grade for the next grade up; from Rare on, you get officers.')}</p>
         : <p className="td-tip-bio"><b>{BIOS[tip.id][0]}</b> {BIOS[tip.id][1]}</p>}
       <p className="td-tip-tags">{def.faction && <><Seal k={def.faction} plain />{FACTIONS[def.faction].name}</>}<Seal k={def.role} plain />{ROLES[def.role].name}</p>
-      {!troop && <p className="td-tip-attrs"><span data-key={keyStatOf(def.role) === 'might' || undefined}>무력 <b>{def.might}</b></span><span data-key={keyStatOf(def.role) === 'wit' || undefined}>지력 <b>{def.wit}</b></span></p>}
+      {!troop && <p className="td-tip-attrs"><span data-key={keyStatOf(def.role) === 'might' || undefined}>{L('무력', 'Might')} <b>{def.might}</b></span><span data-key={keyStatOf(def.role) === 'wit' || undefined}>{L('지력', 'Intellect')} <b>{def.wit}</b></span></p>}
       <CounterLine role={def.role} />
       <dl className="td-tip-stats">
-        <div><dt><SwordIcon size={12} weight="fill" aria-hidden="true" />공격력</dt><dd data-up={up(st.power, base.power)}>{Math.round(st.power)}</dd></div>
-        <div><dt><HandFistIcon size={12} weight="fill" aria-hidden="true" />한 대 피해</dt><dd data-up={up(st.dmg, base.dmg)}>{Math.round(st.dmg)}</dd></div>
-        <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />공격 간격</dt><dd data-up={up(st.interval, base.interval)}>{st.interval.toFixed(2)}초</dd></div>
-        <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />사거리</dt><dd data-up={up(st.range, base.range)}>{rangeText(def.role, st.range)}</dd></div>
-        <div><dt>회심</dt><dd data-up={up(st.crit, base.crit)}>{Math.round(st.crit * 100)}%</dd></div>
+        <div><dt><SwordIcon size={12} weight="fill" aria-hidden="true" />{L('공격력', 'Attack')}</dt><dd data-up={up(st.power, base.power)}>{Math.round(st.power)}</dd></div>
+        <div><dt><HandFistIcon size={12} weight="fill" aria-hidden="true" />{L('한 대 피해', 'Per hit')}</dt><dd data-up={up(st.dmg, base.dmg)}>{Math.round(st.dmg)}</dd></div>
+        <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />{L('공격 간격', 'Interval')}</dt><dd data-up={up(st.interval, base.interval)}>{st.interval.toFixed(2)}{L('초', ' s')}</dd></div>
+        <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />{L('사거리', 'Range')}</dt><dd data-up={up(st.range, base.range)}>{rangeText(def.role, st.range)}</dd></div>
+        <div><dt>{L('회심', 'Critical')}</dt><dd data-up={up(st.crit, base.crit)}>{Math.round(st.crit * 100)}%</dd></div>
       </dl>
       {!troop && <GeneralSkills id={tip.id} grade={tip.grade} awake={awake} />}
     </div>
@@ -152,30 +153,30 @@ export function GeneralSkills({ id, grade, awake }: { id: string; grade: number;
       <div className="td-tip-skill">
         <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{describeTrigger(skillTrigger(id, awake))}</small></p>
         <p className="td-tip-skill-text">{describeSkill(sk)}</p>
-        <p className="td-tip-lore">「{sk.lore}」</p>
+        <p className="td-tip-lore">{L(`「${sk.lore}」`, `“${sk.lore}”`)}</p>
       </div>
       <div className="td-tip-skill td-tip-ult" data-on={ultOn || undefined}>
-        <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{ultOn ? `특급 · ${describeTrigger({ kind: 'cd', cd: ult.cd })}` : '각성하면 특급 스킬'}</small></p>
+        <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{ultOn ? L(`특급 · ${describeTrigger({ kind: 'cd', cd: ult.cd })}`, `Top-tier · ${describeTrigger({ kind: 'cd', cd: ult.cd })}`) : L('각성하면 특급 스킬', 'Top-tier skill once awakened')}</small></p>
         <p className="td-tip-skill-text">{describeSkill(ult)}</p>
       </div>
       <p className="td-tip-awaken" data-on={awake || undefined}>
         <span className="td-tip-awaken-seal" aria-hidden="true">覺</span>
         {awake
-          ? <span><b>{aw.weapon}</b> 각성 · 공격력 +{Math.round(AWAKEN_ATK[grade] * 100)}%, 스킬 강화</span>
-          : <span>각성 무기 <b>{aw.weapon}</b><small lang="zh-Hant">{aw.hanja}</small> · 적을 쓰러뜨리면 {chancePct(AWAKEN_CHANCE[grade])} 확률로 얻어요</span>}
+          ? <span><b>{aw.weapon}</b> {L(`각성 · 공격력 +${Math.round(AWAKEN_ATK[grade] * 100)}%, 스킬 강화`, `awakened · Attack +${Math.round(AWAKEN_ATK[grade] * 100)}%, stronger skill`)}</span>
+          : <span>{L('각성 무기', 'Awakened weapon')} <b>{aw.weapon}</b><small lang="zh-Hant">{aw.hanja}</small> {L(`· 적을 쓰러뜨리면 ${chancePct(AWAKEN_CHANCE[grade])} 확률로 얻어요`, `· ${chancePct(AWAKEN_CHANCE[grade])} chance on each kill`)}</span>}
       </p>
     </>
   );
 }
 
 /** 전공 수: 1만이 넘으면 「1.2만」. */
-export const dealtText = (n: number) => (n >= 1e4 ? `${round1(n / 1e4)}만` : Math.round(n).toLocaleString());
+export const dealtText = (n: number) => (n >= 1e4 ? L(`${round1(n / 1e4)}만`, n >= 1e6 ? `${round1(n / 1e6)}M` : `${round1(n / 1000)}K`) : Math.round(n).toLocaleString());
 /** 판 전체 전공 1위(결과 창). 위 셋은 웨이브마다 보상 창에 나온다. */
 /** 결과 화면의 전공: 판 전체에서 가장 많이 깎은 셋을 초상·막대·몫으로. 이 판의 주인공들이다. */
 export function ResultRanks({ s }: { s: RunState }) {
   const all = dealtRanking(s, 'total');
   const sum = all.reduce((n, x) => n + x.amount, 0);
-  if (all.length === 0) return <span className="td-res-none">없음</span>;
+  if (all.length === 0) return <span className="td-res-none">{L('없음', 'None')}</span>;
   return (
     <ol className="td-res-ranks">
       {all.slice(0, 3).map((x, i) => (
@@ -190,7 +191,7 @@ export function ResultRanks({ s }: { s: RunState }) {
 }
 /** 결과 화면의 이름 줄(각성·사건·진형·책략): 꼬리표로 늘어놓고, 없으면 「없음」. */
 export function ResultChips({ items }: { items: string[] }) {
-  if (items.length === 0) return <span className="td-res-none">없음</span>;
+  if (items.length === 0) return <span className="td-res-none">{L('없음', 'None')}</span>;
   return <span className="td-res-chips">{items.map(x => <i key={x}>{x}</i>)}</span>;
 }
 
@@ -207,12 +208,12 @@ export function Meter({ s }: { s: RunState }) {
   const top = rows[0]?.amount ?? 1;
   return (
     <section className="td-meter" data-live={s.phase === 'battle' || undefined}>
-      <h2>전공</h2>
-      <div className="td-meter-tabs" role="group" aria-label="전공을 셀 범위">
-        <button type="button" aria-pressed={by === 'wave'} onClick={() => setBy('wave')}>이번 웨이브</button>
-        <button type="button" aria-pressed={by === 'total'} onClick={() => setBy('total')}>판 전체</button>
+      <h2>{L('전공', 'Damage')}</h2>
+      <div className="td-meter-tabs" role="group" aria-label={L('전공을 셀 범위', 'Damage range')}>
+        <button type="button" aria-pressed={by === 'wave'} onClick={() => setBy('wave')}>{L('이번 웨이브', 'This wave')}</button>
+        <button type="button" aria-pressed={by === 'total'} onClick={() => setBy('total')}>{L('판 전체', 'Whole run')}</button>
       </div>
-      {rows.length === 0 ? <p className="td-empty">싸움이 시작되면 장수마다 깎은 적 체력이 쌓여요.</p> : (
+      {rows.length === 0 ? <p className="td-empty">{L('싸움이 시작되면 장수마다 깎은 적 체력이 쌓여요.', 'Once the battle starts, the damage each unit deals adds up here.')}</p> : (
         <ol className="td-meter-list">{rows.map(x => {
           const def = UNIT_BY_ID[x.id];
           return (
@@ -240,8 +241,8 @@ export function WaveCall({ wave, cls, bosses, trait, hold, onDone }: { wave: num
     <div className="td-wavecall" role="status" data-boss={bosses.length > 0 || undefined} data-hold={hold || undefined}
       onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
       <span className="td-wavecall-seal" lang="zh-Hant" aria-hidden="true">第{wave}波</span>
-      <b>{wave}웨이브</b>
-      <span className="td-wavecall-sub">{bosses.length > 0 ? `우두머리 ${bosses.join('·')} 등장!` : `${cls} 부대가 몰려옵니다`}</span>
+      <b>{L(`${wave}웨이브`, `Wave ${wave}`)}</b>
+      <span className="td-wavecall-sub">{bosses.length > 0 ? L(`우두머리 ${bosses.join('·')} 등장!`, `Boss: ${bosses.join(' & ')}!`) : L(`${cls} 부대가 몰려옵니다`, `${cls} troops are coming`)}</span>
       {trait && <span className="td-wavecall-trait">{trait}</span>}
     </div>
   );
@@ -260,9 +261,9 @@ export function EventCall({ id, hold, onDone }: { id: string; hold: boolean; onD
       onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
       <span className="td-eventcall-seal" lang="zh-Hant" aria-hidden="true">{ev.hanja}</span>
       <div className="td-eventcall-body">
-        <p className="td-eventcall-kind">{ev.risky ? '위험한 연의 사건' : '연의 사건'}</p>
+        <p className="td-eventcall-kind">{ev.risky ? L('위험한 연의 사건', 'Dangerous Romance event') : L('연의 사건', 'Romance event')}</p>
         <b>{ev.name}</b>
-        <p className="td-eventcall-faces" aria-label={ev.members.map(m => UNIT_BY_ID[m]?.name ?? m).join('·')}>
+        <p className="td-eventcall-faces" aria-label={ev.members.map(m => UNIT_BY_ID[m]?.name ?? m).join(L('·', ', '))}>
           {ev.members.map(m => <Portrait key={m} id={m} star={lookStar(UNIT_BY_ID[m]?.grade ?? 1)} className="td-eventcall-face" />)}
         </p>
         <p className="td-eventcall-text">{ev.text}</p>
@@ -282,10 +283,10 @@ export function AwakenBanner({ id }: { id: string }) {
     <div className="td-awaken" role="status" data-tier={def.grade >= MAX_GRADE ? 'ancient' : def.grade >= MAX_GRADE - 1 ? 'legend' : 'rare'} style={{ '--td-faction': unitColor(id), '--td-grade': GRADES[def.grade].color } as CSSProperties}>
       <span className="td-awaken-art"><span className="td-awaken-rays" aria-hidden="true" /><Portrait id={id} star={lookStar(def.grade)} className="td-awaken-face" /></span>
       <div className="td-awaken-body">
-        <p className="td-awaken-head"><span className="td-awaken-seal" aria-hidden="true">覺醒</span><b>{def.name} 각성!</b></p>
+        <p className="td-awaken-head"><span className="td-awaken-seal" aria-hidden="true">覺醒</span><b>{L(`${def.name} 각성!`, `${def.name} awakens!`)}</b></p>
         <p className="td-awaken-weapon"><span lang="zh-Hant">{aw.hanja}</span>{aw.weapon}</p>
-        <p className="td-awaken-text">공격력 +{Math.round(AWAKEN_ATK[def.grade] * 100)}% · 「{skillOf(id).name}」 강화{def.grade < ULT_GRADE && ` · 특급 「${ULTIMATES[id].name}」`}</p>
-        <p className="td-awaken-lore">「{aw.lore}」</p>
+        <p className="td-awaken-text">{L(`공격력 +${Math.round(AWAKEN_ATK[def.grade] * 100)}% · 「${skillOf(id).name}」 강화`, `Attack +${Math.round(AWAKEN_ATK[def.grade] * 100)}% · stronger “${skillOf(id).name}”`)}{def.grade < ULT_GRADE && L(` · 특급 「${ULTIMATES[id].name}」`, ` · top-tier “${ULTIMATES[id].name}”`)}</p>
+        <p className="td-awaken-lore">{L(`「${aw.lore}」`, `“${aw.lore}”`)}</p>
       </div>
     </div>
   );
@@ -303,14 +304,14 @@ export function ArriveBanner({ id, grade }: { id: string; grade: number }) {
       style={{ '--td-faction': unitColor(id), '--td-grade': GRADES[grade].color, '--td-arrive': `${arriveMs(grade)}ms` } as CSSProperties}>
       <span className="td-awaken-art"><span className="td-awaken-rays" aria-hidden="true" /><Portrait id={id} star={lookStar(grade)} className="td-awaken-face" /></span>
       <div className="td-awaken-body">
-        <p className="td-awaken-head"><span className="td-awaken-seal" lang="zh-Hant" aria-hidden="true">{grade === MYTH_GRADE ? '神話' : '登場'}</span><b>{def.name} {grade === MYTH_GRADE ? '신화 탄생' : '등장'}</b><GradeTag grade={grade} /></p>
+        <p className="td-awaken-head"><span className="td-awaken-seal" lang="zh-Hant" aria-hidden="true">{grade === MYTH_GRADE ? '神話' : '登場'}</span><b>{def.name} {grade === MYTH_GRADE ? L('신화 탄생', 'becomes a myth') : L('등장', 'arrives')}</b><GradeTag grade={grade} /></p>
         <p className="td-arrive-tags td-info-tags">
           {def.faction && <span><Seal k={def.faction} plain />{FACTIONS[def.faction].name}</span>}
           <span><Seal k={def.role} plain />{ROLES[def.role].name}</span>
-          <span>{keyStatOf(def.role) === 'wit' ? `지력 ${def.wit}` : `무력 ${def.might}`}</span>
+          <span>{keyStatOf(def.role) === 'wit' ? L(`지력 ${def.wit}`, `Intellect ${def.wit}`) : L(`무력 ${def.might}`, `Might ${def.might}`)}</span>
         </p>
         {grade === MYTH_GRADE
-          ? <p className="td-awaken-text"><b>★7</b> 같은 장수 {MYTH_COUNT}명이 하나로 · 공격력 ×{MYTH_ATK}, 사거리 ×{MYTH_RANGE}{def.grade < ULT_GRADE && ` · 특급 「${ULTIMATES[id].name}」`}</p>
+          ? <p className="td-awaken-text"><b>★7</b> {L(`같은 장수 ${MYTH_COUNT}명이 하나로 · 공격력 ×${MYTH_ATK}, 사거리 ×${MYTH_RANGE}`, `${MYTH_COUNT} of the same officer became one · Attack ×${MYTH_ATK}, range ×${MYTH_RANGE}`)}{def.grade < ULT_GRADE && L(` · 특급 「${ULTIMATES[id].name}」`, ` · top-tier “${ULTIMATES[id].name}”`)}</p>
           : <p className="td-awaken-text"><b>{skill.name}</b> {describeSkill(skill)}</p>}
         <p className="td-awaken-lore">{BIOS[id][1]}</p>
       </div>

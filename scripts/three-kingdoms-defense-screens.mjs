@@ -78,7 +78,7 @@ const problems = [];
 for (const [w, h] of sizes) {
   const size = `${w}x${h}`;
   const phone = w < 900;
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: phone ? 2 : 1, hasTouch: phone, isMobile: phone && w < h });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: phone ? 2 : 1, hasTouch: phone, isMobile: phone && w < h, locale: 'ko-KR' }); // 단추를 한국어 이름표로 찾는다
   await ctx.addInitScript(SEED_SCRIPT);
   await ctx.route(`${HOST}/**`, async route => {
     const url = new URL(route.request().url());

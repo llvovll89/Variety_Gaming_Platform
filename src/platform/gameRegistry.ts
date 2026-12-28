@@ -221,6 +221,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "three-kingdoms-defense",
     meta: ThreeKingdomsDefenseMeta,
+    english: true,
     title: L("삼국 진형 디펜스", "Three Kingdoms Formation Defense"),
     description: L("죽간에서 장수를 뽑아 진형을 짜고, 연의의 장면을 재현해 난세의 적에게서 성을 지키는 랜덤 디펜스", "A random defense game: draw officers from bamboo slips, build formations, replay scenes from the Romance and defend your castle from the enemies of a chaotic age"),
     thumbnail: '/art/hub/three-kingdoms-defense.jpg',
