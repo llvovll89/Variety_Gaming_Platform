@@ -280,6 +280,8 @@ export function act(state: RunState, command: Command): RunState {
       break;
     case 'getOff':
       run.junction = null;
+      // 전투를 남겨 두면 화면이 이미 본 승리 연출을 한 번 더 튼다.
+      run.combat = null;
       run.phase = 'victory';
       break;
     case 'transfer': {

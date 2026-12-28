@@ -176,6 +176,18 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
   const play = usePlayReport(clock, arcade, unfinished, () => safeSetItem(CLOCK_KEY, JSON.stringify(rideNow())));
   playRef.current = play;
 
+  /** 닿은 곳을 진행 기록에 올린다. 새벽역에 닿는 순간에도 불러서, 여행이 끝나기 전에 다음 등급이 열린다. */
+  const reportReached = useCallback((reached: RunState) => {
+    const earned = arcade.reportProgress('station', stationNumber(reached));
+    // 일반석 완주는 다음 운행 등급을 연다.
+    if (reachedDawn(reached) && reached.mode === 'normal') earned.push(...arcade.reportProgress('tierWon', tierOf(reached) + 1));
+    // sunrise: 1 = 해돋이선에 탔다, 2 = 해돋이역에 닿았다.
+    if (actOf(reached) === 2) earned.push(...arcade.reportProgress('sunrise', reachedSunrise(reached) ? 2 : 1));
+    return earned;
+  }, [arcade]);
+  // 여행 도중에 딴 업적. 결과 창에서 함께 보여 준다.
+  const midway = useRef<{ key: string; earned: RunRewards['unlocked'] }>({ key: '', earned: [] });
+
   /** 끝난 여행을 기록에 남긴다. 2막 도중에 덮어쓰는 여행도 새벽역 완주로 남긴다. */
   const settle = useCallback((ended: RunState, before: ReturnType<typeof loadRecords>, time: RideClock) => {
     const won = reachedDawn(ended), station = stationNumber(ended);
@@ -183,11 +195,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
     setRecords(next);
     safeSetItem(RECORD_KEY, JSON.stringify(next));
     // 아케이드 기록: 닿은 역은 progress로, 여행 자체는 최고 점수·업적으로 보고한다.
-    const earned = arcade.reportProgress('station', station);
-    // 일반석 완주는 다음 운행 등급을 연다.
-    if (won && ended.mode === 'normal') earned.push(...arcade.reportProgress('tierWon', tierOf(ended) + 1));
-    // sunrise: 1 = 해돋이선에 탔다, 2 = 해돋이역에 닿았다.
-    if (actOf(ended) === 2) earned.push(...arcade.reportProgress('sunrise', reachedSunrise(ended) ? 2 : 1));
+    const earned = [...midway.current.earned, ...reportReached(ended)];
     const result = arcade.reportRun({
       mode: ended.daily ? 'daily' : ended.mode === 'easy' ? 'easy' : undefined, difficulty: tierOf(ended) ? `tier${tierOf(ended)}` : undefined,
       dailyId: ended.daily ?? undefined, score: runScore(ended), durationMs: time.ms, reportedMs: time.reported,
@@ -195,7 +203,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
       stats: { station, battles: ended.stats.battles, elites: ended.stats.elites, damage: ended.stats.damageDealt },
     });
     setRewards({ ...result, unlocked: [...earned, ...result.unlocked] });
-  }, [arcade]);
+  }, [arcade, reportReached]);
 
   const send = useCallback((command: Command) => setRun(current => (current ? act(current, command) : current)), []);
 
@@ -211,6 +219,8 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
       settle(run, records, rideNow());
       return;
     }
+    const reachedKey = reachedDawn(run) ? `${run.seed}:${actOf(run)}` : '';
+    if (reachedKey && midway.current.key !== reachedKey) midway.current = { key: reachedKey, earned: [...midway.current.earned, ...reportReached(run)] };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(run));
       safeSetItem(CLOCK_KEY, JSON.stringify(rideNow()));
@@ -219,7 +229,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
     } catch {
       setSaveError(true);
     }
-  }, [run, records, settle, rideNow]);
+  }, [run, records, settle, reportReached, rideNow]);
 
   useEffect(() => { root.current?.scrollTo({ top: 0 }); setPeek(null); setAimSnack(null); }, [run?.phase]);
 
@@ -269,6 +279,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
     removeRideClock();
     ride.current = { ms: 0, reported: 0 };
     setRewards(null);
+    midway.current = { key: '', earned: [] };
     recorded.current = null;
     setConfirmNew(null);
     setPanel(null);

@@ -528,6 +528,7 @@ test('beating the dawn boss opens the transfer platform, and getting off ends th
   assert.equal(act(run, { t: 'transfer', index: 3 }), run);
   const off = act(run, { t: 'getOff' });
   assert.equal(off.phase, 'victory');
+  assert.equal(off.combat, null, 'the win is not played twice');
   assert.equal(runScore(off), 13 * 10 + 200 + Math.floor(run.gold / 10), 'the old dawn score');
   assert.equal(runScore(run), runScore(off), 'the platform shows the score of getting off');
   assert.equal(atJunction({ daily: '2026-12-28:night-train:route' }).phase, 'victory', 'today\'s route ends at dawn');
