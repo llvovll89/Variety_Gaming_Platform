@@ -136,7 +136,7 @@ export default function ThreeKingdomsApp({ onExit, launchIntent }: GameProps) {
 
   return (
     <div className="tk-game">
-      <div className="tk-toolbar"><strong>三國志 <span>{L('패업', 'Hegemony')}</span> <b>PK</b></strong><span className="tk-mode">{L('중원 쟁패 · 군주 지휘', 'Struggle for the Central Plains')}</span><button onClick={() => setHelp(v=>!v)} aria-expanded={help}>{L('조작 안내', 'Help')}</button><button onClick={() => setEditor(true)} disabled={!engine || snapshot.busy || snapshot.result !== 'playing'}>{L('PK 장수 편집', 'PK editor')}</button></div>
+      <div className="tk-toolbar"><strong>三國志 <span>{L('패업', 'Conquest')}</span> <b>PK</b></strong><span className="tk-mode">{L('중원 쟁패 · 군주 지휘', 'Struggle for the Central Plains')}</span><button onClick={() => setHelp(v=>!v)} aria-expanded={help}>{L('조작 안내', 'Help')}</button><button onClick={() => setEditor(true)} disabled={!engine || snapshot.busy || snapshot.result !== 'playing'}>{L('PK 장수 편집', 'PK editor')}</button></div>
       <TopBar
         snapshot={snapshot}
         onEndTurn={() => engine?.endTurn()}
