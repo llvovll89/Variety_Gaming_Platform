@@ -1,5 +1,5 @@
 /**
- * 영어가 빠진 한국어 문구를 찾는다(src/shared/lang.ts). 보는 곳: 펜스라인(src/games/dead-zone), 허브(src/platform), 공용(src/shared).
+ * 영어가 빠진 한국어 문구를 찾는다(src/shared/lang.ts). 보는 곳: 영어가 되는 게임(펜스라인과 키즈 게임 넷), 허브(src/platform), 공용(src/shared).
  *   node scripts/dead-zone/lang-check.mjs [파일…]   인자가 없으면 위의 폴더 전체
  *
  * 규칙: 주석 밖의 한글은 L(…)의 첫 인자 안에 있어야 한다. 영어로 옮기지 않는 줄은 끝에 `// ko-only`를 단다
@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ROOTS = ['src/games/dead-zone', 'src/platform', 'src/shared', 'src/App.tsx', 'src/main.tsx'];
+const ROOTS = ['src/games/dead-zone', 'src/games/hachuping-balloon', 'src/games/hachuping-color-match', 'src/games/hachuping-memory', 'src/games/kids-rhythm', 'src/platform', 'src/shared', 'src/App.tsx', 'src/main.tsx'];
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
 
 function walk(dir) {
@@ -86,7 +86,7 @@ export function check(file) {
   return left.split('\n').flatMap((line, i) => (HANGUL.test(line) && !line.trim().startsWith('//') ? [{ file: file.replace(/\\/g, '/'), line: i + 1, text: line.trim().slice(0, 100) }] : []));
 }
 
-/** 허브가 불러다 적는 다른 게임의 글: 업적(meta.ts)과 이어하기 표지(resume.ts). 게임 안은 아직 한국어뿐이다. */
+/** 허브가 불러다 적는 다른 게임의 글: 업적(meta.ts)과 이어하기 표지(resume.ts). 영어가 되는 게임 말고는 게임 안이 아직 한국어뿐이다. */
 function hubFiles() {
   return readdirSync('src/games').flatMap(g => ['meta.ts', 'resume.ts'].map(f => join('src/games', g, f))).filter(existsSync);
 }

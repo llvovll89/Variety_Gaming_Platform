@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { keyOf } from "../../shared/kit/keys";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/icons/ArrowLeft";
@@ -28,12 +29,12 @@ const FALLBACK_SNAPSHOT = emptySnapshot();
 const PREFS_KEY = gameStorageKey(GAME_ID, "prefs");
 // Shown once on the first visit, on the start screen; "놀이 방법" in the pause dialog opens it again.
 const HELP_PAGES = [{
-  title: "같은 색을 찾아요",
+  title: L("같은 색을 찾아요", "Find the same color"),
   body: <div style={{ display: "grid", gap: 6, margin: "14px 0 20px" }}>
-    <p style={{ margin: 0 }}>가운데 물감 방울을 잘 봐요.</p>
-    <p style={{ margin: 0 }}><b>같은 색 물감 통</b>을 눌러요.</p>
-    <p style={{ margin: 0 }}>맞히면 점수가 올라요. 이어서 맞히면 더 많이!</p>
-    <p style={{ margin: 0 }}>틀리면 남은 시간이 조금 줄어요.</p>
+    <p style={{ margin: 0 }}>{L('가운데 물감 방울을 잘 봐요.', 'Look at the paint drop in the middle.')}</p>
+    <p style={{ margin: 0 }}>{L("", "Tap the ")}<b>{L("같은 색 물감 통", "paint pot of the same color")}</b>{L("을 눌러요.", ".")}</p>
+    <p style={{ margin: 0 }}>{L('맞히면 점수가 올라요. 이어서 맞히면 더 많이!', 'Each match scores points. Streaks score even more!')}</p>
+    <p style={{ margin: 0 }}>{L('틀리면 남은 시간이 조금 줄어요.', 'A miss takes a little time off the clock.')}</p>
   </div>,
 }];
 const HELP_BUTTONS = { primary: "cm-primary", secondary: "cm-secondary" };
@@ -167,7 +168,7 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
     <div className="cm-app">
       {screen === "menu" && (
         <>
-          <button className="cm-back" onClick={onExit}><ArrowLeftIcon size={14} weight="bold" /> 허브로</button>
+          <button className="cm-back" onClick={onExit}><ArrowLeftIcon size={14} weight="bold" /> {L("허브로", "Hub")}</button>
           <StartMenu
             difficulty={prefs.difficulty}
             onDifficultyChange={chooseDifficulty}

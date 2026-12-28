@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import type { CSSProperties } from 'react';
 
 /**
@@ -5,7 +6,7 @@ import type { CSSProperties } from 'react';
  * 옷 색이 자기 자리(레인) 색이라, 음표 색 → 동물 → 패드가 한 줄로 이어진다.
  * 움직임은 전부 CSS가 맡는다(`rhythm.css`의 .kr-friend). 여기는 생김새만 있다.
  */
-export const FRIEND_NAMES = ['토끼', '곰', '개구리'] as const;
+export const FRIEND_NAMES = [L('토끼', 'Rabbit'), L('곰', 'Bear'), L('개구리', 'Frog')] as const;
 export const LANE_COLORS = ['#ff8fab', '#ffd166', '#6fd3c7'] as const;
 
 const INK = '#3a2a40';

@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useState } from "react";
 import type { UISnapshot } from "../game/uiStore";
 
@@ -24,7 +25,7 @@ export default function HUD({ snapshot, onPause }: HUDProps) {
     >
       <button
         type="button"
-        aria-label="일시정지"
+        aria-label={L("일시정지", "Pause")}
         onClick={onPause}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}

@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 /**
  * 숲속 리듬단: 동물 친구 셋이 박자에 맞춰 손뼉을 치는 놀이.
  *
@@ -21,8 +22,8 @@ export type LevelId = 'easy' | 'normal';
 export interface Level { id: LevelId; label: string; bpm: number; beats: number; density: number; offbeat: number }
 
 export const LEVELS: Record<LevelId, Level> = {
-  easy: { id: 'easy', label: '천천히', bpm: 84, beats: 56, density: 0.6, offbeat: 0 },
-  normal: { id: 'normal', label: '보통', bpm: 108, beats: 64, density: 0.78, offbeat: 0.18 },
+  easy: { id: 'easy', label: L('천천히', 'Slow'), bpm: 84, beats: 56, density: 0.6, offbeat: 0 },
+  normal: { id: 'normal', label: L('보통', 'Normal'), bpm: 108, beats: 64, density: 0.78, offbeat: 0.18 },
 };
 export const LEVEL_IDS: readonly LevelId[] = ['easy', 'normal'];
 export const DEFAULT_LEVEL: LevelId = 'easy';
@@ -145,9 +146,9 @@ export const maxScore = (song: Song) => song.notes.length * POINTS.perfect;
 export function praise(state: PlayState): string {
   const hit = state.perfect + state.good;
   const total = state.song.notes.length;
-  if (total === 0 || hit === total) return '하나도 빠뜨리지 않았어요!';
-  if (hit >= total * 0.8) return '박자를 정말 잘 맞췄어요!';
-  if (hit >= total * 0.5) return '손뼉이 척척 맞았어요!';
-  if (hit > 0) return '잘했어요! 한 번 더 해 볼까요?';
-  return '천천히 해도 괜찮아요. 같이 해 봐요!';
+  if (total === 0 || hit === total) return L('하나도 빠뜨리지 않았어요!', 'You didn’t miss a single one!');
+  if (hit >= total * 0.8) return L('박자를 정말 잘 맞췄어요!', 'You really kept the beat!');
+  if (hit >= total * 0.5) return L('손뼉이 척척 맞았어요!', 'What great clapping!');
+  if (hit > 0) return L('잘했어요! 한 번 더 해 볼까요?', 'Well done! One more time?');
+  return L('천천히 해도 괜찮아요. 같이 해 봐요!', 'No need to hurry. Let’s try together!');
 }

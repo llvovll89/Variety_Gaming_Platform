@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/icons/ArrowLeft';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
@@ -41,19 +42,19 @@ const KIT_THEME = {
 
 const HELP_PAGES = [
   {
-    title: '박자에 맞춰 손뼉!',
+    title: L('박자에 맞춰 손뼉!', 'Clap to the beat!'),
     body: <ul className="kr-help">
-      <li>빛나는 막대가 아래 하얀 줄에 닿을 때, 그 줄 아래 동물 친구를 눌러요.</li>
-      <li>쿵·짝 노래에 맞춰 치면 가락이 생겨요.</li>
-      <li>조금 빨라도, 조금 늦어도 괜찮아요. 넉넉하게 봐 줘요.</li>
+      <li>{L('빛나는 막대가 아래 하얀 줄에 닿을 때, 그 줄 아래 동물 친구를 눌러요.', 'When a glowing bar reaches the white line, tap the animal friend below it.')}</li>
+      <li>{L('쿵·짝 노래에 맞춰 치면 가락이 생겨요.', 'Clap along with the song and you make the tune.')}</li>
+      <li>{L('조금 빨라도, 조금 늦어도 괜찮아요. 넉넉하게 봐 줘요.', 'A little early or a little late is fine. There’s plenty of room.')}</li>
     </ul>,
   },
   {
-    title: '틀려도 괜찮아요',
+    title: L('틀려도 괜찮아요', 'Mistakes are fine'),
     body: <ul className="kr-help">
-      <li>놓쳐도 노래는 끝까지 가요. 점수가 깎이지도 않아요.</li>
-      <li>이어서 맞히면 숫자가 쭉쭉 올라가요.</li>
-      <li>키보드로는 ←, ↓, → 또는 1, 2, 3을 눌러도 돼요.</li>
+      <li>{L('놓쳐도 노래는 끝까지 가요. 점수가 깎이지도 않아요.', 'The song plays to the end even if you miss, and you never lose points.')}</li>
+      <li>{L('이어서 맞히면 숫자가 쭉쭉 올라가요.', 'Hit several in a row and the number keeps climbing.')}</li>
+      <li>{L('키보드로는 ←, ↓, → 또는 1, 2, 3을 눌러도 돼요.', 'On a keyboard, press ←, ↓, → or 1, 2, 3.')}</li>
     </ul>,
   },
 ];
@@ -239,21 +240,21 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
   return (
     <div className="kr-root" style={KIT_THEME}>
       <header className="kr-top">
-        <button type="button" className="kr-icon" onClick={screen === 'menu' ? onExit : toMenu} aria-label={screen === 'menu' ? '게임 목록' : '처음 화면으로'}>
+        <button type="button" className="kr-icon" onClick={screen === 'menu' ? onExit : toMenu} aria-label={screen === 'menu' ? L('게임 목록', 'Game list') : L('처음 화면으로', 'Start screen')}>
           <ArrowLeftIcon size={20} weight="bold" />
         </button>
-        {screen === 'menu' ? <span className="kr-top-gap" /> : <h1>숲속 리듬단</h1>}
+        {screen === 'menu' ? <span className="kr-top-gap" /> : <h1>{L('숲속 리듬단', 'Forest Rhythm Band')}</h1>}
         <div className="kr-top-right">
-          <button type="button" className="kr-icon" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
-          {screen === 'playing' && <button type="button" className="kr-icon" onClick={() => setPaused(true)} aria-label="잠시 멈추기"><PauseIcon size={20} weight="fill" /></button>}
+          <button type="button" className="kr-icon" onClick={() => setHelp(true)} aria-label={L("게임 방법", "How to play")}><QuestionIcon size={20} /></button>
+          {screen === 'playing' && <button type="button" className="kr-icon" onClick={() => setPaused(true)} aria-label={L("잠시 멈추기", "Pause")}><PauseIcon size={20} weight="fill" /></button>}
         </div>
       </header>
 
       {screen === 'menu' ? (
         <main className="kr-menu">
           <div className="kr-hero">
-            <h1 className="kr-title">숲속<br />리듬단</h1>
-            <p className="kr-lead">빛나는 막대가 하얀 줄에 닿을 때<br />동물 친구를 눌러요!</p>
+            <h1 className="kr-title">{L('숲속', 'Forest')}<br />{L('리듬단', 'Rhythm Band')}</h1>
+            <p className="kr-lead">{L('빛나는 막대가 하얀 줄에 닿을 때', 'When a glowing bar reaches the white line,')}<br />{L('동물 친구를 눌러요!', 'tap the animal friend!')}</p>
           </div>
           <div className="kr-stage" aria-hidden="true">
             {LANE_COLORS.map((_, i) => (
@@ -264,28 +265,28 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
           </div>
           <div className="kr-panel">
             <fieldset className="kr-levels">
-              <legend>빠르기 고르기</legend>
+              <legend>{L('빠르기 고르기', 'Pick a speed')}</legend>
               {LEVEL_IDS.map(id => {
                 const best = records.best('daily', id);
                 return (
                   <button key={id} type="button" aria-pressed={level === id} onClick={() => chooseLevel(id)}>
                     <span className="kr-level-icon" aria-hidden="true">{LEVEL_ICONS[id]}</span>
                     <b>{LEVELS[id].label}</b>
-                    <small>{best === null ? '처음이에요' : `최고 ${best}점`}</small>
+                    <small>{best === null ? L('처음이에요', 'First time') : L(`최고 ${best}점`, `Best ${best} pts`)}</small>
                   </button>
                 );
               })}
             </fieldset>
-            {daily && <p className="kr-daily"><span aria-hidden="true">🌟</span> 오늘의 도전: {daily.label}</p>}
-            <button type="button" className="kr-primary" onClick={() => start(level)}>{LEVELS[level].label} 노래 시작하기</button>
-            <p className="kr-note">오늘의 노래는 하루 동안 같아요.</p>
+            {daily && <p className="kr-daily"><span aria-hidden="true">🌟</span> {L('오늘의 도전', 'Today’s challenge')}: {daily.label}</p>}
+            <button type="button" className="kr-primary" onClick={() => start(level)}>{L(`${LEVELS[level].label} 노래 시작하기`, `Start the ${LEVELS[level].label.toLowerCase()} song`)}</button>
+            <p className="kr-note">{L('오늘의 노래는 하루 동안 같아요.', 'Today’s song stays the same all day.')}</p>
           </div>
         </main>
       ) : (
-        <main className="kr-play" aria-label="박자 맞추기">
+        <main className="kr-play" aria-label={L("박자 맞추기", "Keep the beat")}>
           <div className="kr-hud">
-            <span><b>{snapshot.score}</b>점</span>
-            <div className="kr-bar" role="progressbar" aria-label="노래 진행" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(snapshot.progress * 100)}><i style={{ width: `${snapshot.progress * 100}%` }} /></div>
+            <span><b>{snapshot.score}</b>{L('점', ' pts')}</span>
+            <div className="kr-bar" role="progressbar" aria-label={L("노래 진행", "Song progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(snapshot.progress * 100)}><i style={{ width: `${snapshot.progress * 100}%` }} /></div>
             <span><b>{snapshot.hits}</b>/{snapshot.total}</span>
           </div>
           <div className="kr-arena">
@@ -303,7 +304,7 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
             {LANE_COLORS.map((color, lane) => (
               <button key={lane} ref={el => { pads.current[lane] = el; }} type="button" className="kr-pad" style={{ '--kr-lane': color } as CSSProperties}
                 onPointerDown={e => { e.preventDefault(); hit(lane); }}
-                aria-label={`${FRIEND_NAMES[lane]} 손뼉`}>
+                aria-label={L(`${FRIEND_NAMES[lane]} 손뼉`, `${FRIEND_NAMES[lane]} clap`)}>
                 <ForestFriend lane={lane} head className="kr-pad-face" />
                 <kbd aria-hidden="true">{PAD_KEYS[lane]}</kbd>
               </button>
@@ -314,23 +315,23 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
 
       {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
 
-      {paused && <PauseDialog title="잠깐 쉬어 가요" summary={`지금까지 ${snapshot.score}점`} onResume={() => setPaused(false)} onQuit={toMenu} onHelp={() => { setPaused(false); setHelp(true); }} quitLabel="처음 화면으로" />}
+      {paused && <PauseDialog title={L("잠깐 쉬어 가요", "Taking a break")} summary={L(`지금까지 ${snapshot.score}점`, `${snapshot.score} pts so far`)} onResume={() => setPaused(false)} onQuit={toMenu} onHelp={() => { setPaused(false); setHelp(true); }} quitLabel={L("처음 화면으로", "Start screen")} />}
 
       {screen === 'done' && finished && !help && (
         <GameDialog labelledBy={resultTitle} onClose={toMenu}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={`숲속 리듬단 · ${LEVELS[finished.song.level].label}`}
+            eyebrow={`${L('숲속 리듬단', 'Forest Rhythm Band')} · ${LEVELS[finished.song.level].label}`}
             headline={praise(finished)}
-            score={{ value: finished.score, unit: '점' }}
+            score={{ value: finished.score, unit: L('점', ' pts') }}
             stats={[
-              { label: '맞힌 손뼉', value: `${finished.perfect + finished.good}/${finished.song.notes.length}` },
-              { label: '이어서', value: `${finished.bestCombo}번` },
-              { label: '가장 높은 점수', value: `${maxScore(finished.song)}점` },
+              { label: L('맞힌 손뼉', 'Claps on beat'), value: `${finished.perfect + finished.good}/${finished.song.notes.length}` },
+              { label: L('이어서', 'In a row'), value: L(`${finished.bestCombo}번`, `${finished.bestCombo}`) },
+              { label: L('가장 높은 점수', 'Top possible'), value: L(`${maxScore(finished.song)}점`, `${maxScore(finished.song)} pts`) },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="kids" /> : undefined}
-            primary={{ label: '한 번 더', onClick: () => start(level) }}
-            secondary={[{ label: '처음 화면으로', onClick: toMenu }]}
+            primary={{ label: L('한 번 더', 'One more time'), onClick: () => start(level) }}
+            secondary={[{ label: L('처음 화면으로', 'Start screen'), onClick: toMenu }]}
           />
         </GameDialog>
       )}

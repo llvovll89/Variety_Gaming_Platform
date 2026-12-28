@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { LANES, LEAD_IN_MS, type Grade, type PlayState } from './engine';
 import { LANE_COLORS } from './ForestFriends';
 import { beatMs, COUNT_IN } from './music';
@@ -189,7 +190,7 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, state: PlayState
     const bump = last ? Math.max(0, 1 - (now - last.at) / 160) : 0;
     const size = Math.min(76, width * 0.17) * (1 + bump * 0.22);
     ctx.globalAlpha = 0.92;
-    outlined(ctx, '콤보', view.cx, midY - size * 0.72, Math.max(13, size * 0.24), '#bfe9ff', 800);
+    outlined(ctx, L('콤보', 'COMBO'), view.cx, midY - size * 0.72, Math.max(13, size * 0.24), '#bfe9ff', 800);
     outlined(ctx, String(state.combo), view.cx, midY, size, '#ffffff');
     ctx.globalAlpha = 1;
   }
@@ -197,7 +198,7 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, state: PlayState
     const t = (now - last.at) / POP_MS;
     const size = Math.min(34, width * 0.085) * (last.grade === 'perfect' ? 1.1 : 1) * (1 + Math.max(0, 0.25 - t) * 1.2);
     ctx.globalAlpha = 1 - t * t;
-    outlined(ctx, last.grade === 'perfect' ? '딱 맞아요!' : '좋아요!', view.cx, midY + Math.min(62, width * 0.15), size, last.grade === 'perfect' ? '#ffd166' : '#8ff0de');
+    outlined(ctx, last.grade === 'perfect' ? L('딱 맞아요!', 'Perfect!') : L('좋아요!', 'Good!'), view.cx, midY + Math.min(62, width * 0.15), size, last.grade === 'perfect' ? '#ffd166' : '#8ff0de');
     ctx.globalAlpha = 1;
   }
 
@@ -267,15 +268,16 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, state: PlayState
 
   // 박 세기: 셋, 둘, 하나, 시작!
   const countBeat = Math.ceil((LEAD_IN_MS - now) / beat);
+  const ready = L('준비~', 'Ready~'), go = L('시작!', 'Go!');
   let label = '';
-  if (countBeat > COUNT_IN) label = '준비~';
+  if (countBeat > COUNT_IN) label = ready;
   else if (countBeat >= 1) label = String(countBeat);
-  else if (now < LEAD_IN_MS + beat) label = '시작!';
+  else if (now < LEAD_IN_MS + beat) label = go;
   if (label) {
-    const t = label === '준비~' ? 0 : frac((LEAD_IN_MS - now) / beat);
-    const scale = label === '준비~' ? 1 : 0.85 + Math.max(0, t - 0.6) * 0.6;
-    ctx.globalAlpha = label === '시작!' ? Math.max(0, 1 - (now - LEAD_IN_MS) / beat) : 1;
-    outlined(ctx, label, view.cx, view.top + (hitY - view.top) * 0.4, Math.min(84, width * 0.2) * scale, label === '시작!' ? '#ffd166' : '#ffffff');
+    const t = label === ready ? 0 : frac((LEAD_IN_MS - now) / beat);
+    const scale = label === ready ? 1 : 0.85 + Math.max(0, t - 0.6) * 0.6;
+    ctx.globalAlpha = label === go ? Math.max(0, 1 - (now - LEAD_IN_MS) / beat) : 1;
+    outlined(ctx, label, view.cx, view.top + (hitY - view.top) * 0.4, Math.min(84, width * 0.2) * scale, label === go ? '#ffd166' : '#ffffff');
     ctx.globalAlpha = 1;
   }
 }

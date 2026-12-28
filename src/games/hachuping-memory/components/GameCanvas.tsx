@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useRef, useEffect, useCallback } from "react";
 import type { MemoryGameEngine } from "../game/engine";
 import { moveFocus } from "../game/layout";
@@ -123,7 +124,7 @@ export default function GameCanvas({ engine, onReady }: GameCanvasProps) {
         onKeyDown={handleKeyDown}
         tabIndex={0}
         role="application"
-        aria-label="동물 친구 기억력 놀이판. 방향키로 카드를 고르고 Enter로 눌러요. 숫자 키 1부터 9로도 누를 수 있어요."
+        aria-label={L("동물 친구 기억력 놀이판. 방향키로 카드를 고르고 Enter로 눌러요. 숫자 키 1부터 9로도 누를 수 있어요.", "Animal Friends Memory board. Pick a card with the arrow keys and press Enter. Number keys 1 to 9 work too.")}
         style={{ touchAction: "manipulation", cursor: "pointer" }}
       />
     </div>

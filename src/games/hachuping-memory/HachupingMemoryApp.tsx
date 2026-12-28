@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { useBest, useRecords } from "../../platform/meta/api";
 import { hasRewards, RewardStrip } from "../../platform/meta/RewardStrip";
@@ -37,12 +38,12 @@ const KIT_THEME = {
 const HELP_LIST: CSSProperties = { margin: "12px 0 0", paddingLeft: 20, listStyle: "disc", lineHeight: 1.8 };
 // Shown once on the first visit; the pause dialog opens it again. Each line is what the engine does.
 const HELP_PAGES = [{
-  title: "동물 차례를 기억해요",
+  title: L("동물 차례를 기억해요", "Remember the animals"),
   body: <ul style={HELP_LIST}>
-    <li>동물 카드가 하나씩 차례로 보여요. 잘 봐요!</li>
-    <li>내 차례가 되면 본 차례대로 카드를 눌러요.</li>
-    <li>다 맞히면 1점! 외울 차례가 점점 길어져요.</li>
-    <li>틀리면 그 판은 끝나요. 다시 하면 돼요.</li>
+    <li>{L('동물 카드가 하나씩 차례로 보여요. 잘 봐요!', 'Animal cards light up one by one. Watch closely!')}</li>
+    <li>{L('내 차례가 되면 본 차례대로 카드를 눌러요.', 'On your turn, tap the cards in the same order.')}</li>
+    <li>{L('다 맞히면 1점! 외울 차례가 점점 길어져요.', 'Get them all for 1 point! The pattern keeps growing.')}</li>
+    <li>{L('틀리면 그 판은 끝나요. 다시 하면 돼요.', 'One wrong tap ends the round. You can always try again.')}</li>
   </ul>,
 }];
 const FALLBACK_SNAPSHOT = emptySnapshot({
@@ -55,7 +56,7 @@ const FALLBACK_SNAPSHOT = emptySnapshot({
   gameOver: false,
   score: 0,
   highScore: 0,
-  message: "시작하세요!",
+  message: L("시작하세요!", "Go ahead!"),
   status: "idle",
 });
 
@@ -190,7 +191,7 @@ function MemorySession({ onExit, speed, chooseSpeed }: Pick<GameProps, "onExit">
             }}
           >
             <ArrowLeftIcon size={18} weight="bold" />
-            허브로 🏠
+            {L("허브로 🏠", "Hub 🏠")}
           </button>
           <StartMenu highScore={best} onStart={handleStart} speed={speed} onSpeedChange={chooseSpeed} />
         </>
@@ -198,24 +199,24 @@ function MemorySession({ onExit, speed, chooseSpeed }: Pick<GameProps, "onExit">
       {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
       {isPaused && !help && (
         <PauseDialog
-          title="잠깐 쉬어 가요"
-          summary={`지금까지 ${snapshot.score}점`}
+          title={L("잠깐 쉬어 가요", "Taking a break")}
+          summary={L(`지금까지 ${snapshot.score}점`, `${snapshot.score} pts so far`)}
           onResume={handleTogglePause}
           onQuit={handleMainMenu}
           onHelp={() => setHelp(true)}
-          quitLabel="처음 화면으로"
+          quitLabel={L("처음 화면으로", "Start screen")}
         />
       )}
       {snapshot.status === 'game-over' && <GameDialog labelledBy={resultTitle} onClose={handleMainMenu}>
         <ResultPanel
           titleId={resultTitle}
-          eyebrow="동물 친구 기억력"
-          headline="이번 한 판 완료!"
-          score={{ value: snapshot.score, unit: "점", previousBest: rewards?.previousBest ?? 0 }}
-          stats={[{ label: "최고 기록", value: `${best}점` }, { label: "도달 단계", value: `${snapshot.gameState.stage}단계` }]}
+          eyebrow={L("동물 친구 기억력", "Animal Friends Memory")}
+          headline={L("이번 한 판 완료!", "Round complete!")}
+          score={{ value: snapshot.score, unit: L("점", " pts"), previousBest: rewards?.previousBest ?? 0 }}
+          stats={[{ label: L("최고 기록", "Best"), value: L(`${best}점`, `${best} pts`) }, { label: L("도달 단계", "Stage reached"), value: L(`${snapshot.gameState.stage}단계`, `${snapshot.gameState.stage}`) }]}
           rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="kids" /> : undefined}
-          primary={{ label: "다시 시작", onClick: handleStart }}
-          secondary={[{ label: "처음 화면으로", onClick: handleMainMenu }]}
+          primary={{ label: L("다시 시작", "Play again"), onClick: handleStart }}
+          secondary={[{ label: L("처음 화면으로", "Start screen"), onClick: handleMainMenu }]}
         />
       </GameDialog>}
     </div>
