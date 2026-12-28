@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { DEFAULT_LOADOUT, HEROES, WEAPONS, type Hero, type Loadout, type Weapon } from './world';
 
 /**
@@ -10,12 +11,12 @@ export interface UnlockProgress { best: number; wins: number; region: number }
 export interface Need { label: string; met: (progress: UnlockProgress) => boolean }
 
 export const HERO_NEEDS: Partial<Record<Hero, Need>> = {
-  robot: { label: '아무 난이도에서 한 번에 150 처치', met: p => p.best >= 150 },
-  assassin: { label: '세 번째 지역 도착, 또는 한 번에 300 처치', met: p => p.region >= 3 || p.best >= 300 },
-  storm: { label: '원정 완수, 또는 한 번에 600 처치', met: p => p.wins >= 1 || p.best >= 600 },
+  robot: { label: L('아무 난이도에서 한 번에 150 처치', '150 kills in one run, any difficulty'), met: p => p.best >= 150 },
+  assassin: { label: L('세 번째 지역 도착, 또는 한 번에 300 처치', 'Reach region 3, or 300 kills in one run'), met: p => p.region >= 3 || p.best >= 300 },
+  storm: { label: L('원정 완수, 또는 한 번에 600 처치', 'Finish an expedition, or 600 kills in one run'), met: p => p.wins >= 1 || p.best >= 600 },
 };
 export const WEAPON_NEEDS: Partial<Record<Weapon, Need>> = {
-  shotgun: { label: '아무 난이도에서 한 번에 150 처치', met: p => p.best >= 150 },
+  shotgun: { label: L('아무 난이도에서 한 번에 150 처치', '150 kills in one run, any difficulty'), met: p => p.best >= 150 },
 };
 
 /** Heroes and weapons that were in the player's saved loadout before unlocks existed stay open. */
