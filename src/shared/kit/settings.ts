@@ -153,6 +153,15 @@ export const settingsStore = {
   },
   /** Write pending changes now (also done when the page is hidden). */
   flush,
+  /** Storage was replaced from outside (records imported from a file): drop what this page holds, unsaved changes too, and read it again. */
+  reload() {
+    if (writeTimer) clearTimeout(writeTimer);
+    writeTimer = null;
+    load(); // keeps the page listeners registered once
+    current = parseSettings(safeGetItem(SETTINGS_KEY));
+    applyToDocument(current);
+    emit();
+  },
   /** Tests only: forget the cached settings so the next read comes from storage again. */
   resetForTests() { if (writeTimer) clearTimeout(writeTimer); writeTimer = null; current = null; listeners.clear(); },
 };

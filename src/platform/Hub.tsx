@@ -8,6 +8,7 @@ import { savedProgressLabel } from "./savedProgress";
 import { GameDialog } from "../shared/kit/GameDialog";
 import { SettingsPanel } from "../shared/kit/SettingsPanel";
 import { prefersReducedMotion } from "../shared/kit/settings";
+import { BackupPanel } from "./BackupPanel";
 import { TodayCard } from "./meta/TodayCard";
 import { cardProgress, ProfileSheet } from "./meta/ProfileSheet";
 import { useMeta } from "./meta/store";
@@ -240,6 +241,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
       <SettingsPanel />
       {/* 언어를 바꾸면 페이지를 다시 불러온다. 그래서 게임도 함께 쓰는 SettingsPanel이 아니라 허브의 창에만 둔다. */}
       <div className="kit-setting hub-settings-lang"><span>{L('언어', 'Language')}<small>{L('바꾸면 화면을 다시 불러와요', 'Changing it reloads the page')}</small></span><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div></div>
+      <BackupPanel />
       <div className="kit-actions"><button type="button" className="kit-btn kit-btn-primary" onClick={closeDialogs}>{L('닫기', 'Close')}</button></div>
     </GameDialog>}
     <footer className="hub-foot"><span className="hub-logo">GH ARCADE</span><p>{L(`지금 할 수 있는 게임 ${playableAll.length}개${upcoming.length > 0 ? `, 준비 중인 게임 ${upcoming.length}개` : ''}`, `${playableAll.length} games to play now${upcoming.length > 0 ? `, ${upcoming.length} coming soon` : ''}`)}</p><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div><button type="button" onClick={jumpToSearch}>{L('게임 찾기', 'Find games')}<ArrowRightIcon size={16} /></button></footer>
