@@ -664,7 +664,13 @@
   flex-direction: row; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; padding: 4px 6px 4px 10px;
   border: 1px solid var(--p-metal); border-radius: 8px; background: var(--p-grain), var(--p-panel); box-shadow: var(--p-edge), var(--p-shadow);
   font: 600 12px var(--p-sans); color: var(--p-text2); white-space: nowrap;
+  overflow-x: auto; scrollbar-width: none;
 }
+.td-premium .td-mergebar > * { flex: none; }
+/* 단추가 줄보다 길면 넓은 화면은 위로 한 줄 늘리고, 휴대폰은 옆으로 넘긴다. 「자동」은 늘 오른쪽 끝에 붙어 보인다. */
+@media (min-width: 761px) and (min-height: 501px) { .td-premium .td-mergebar { flex-wrap: wrap; justify-content: flex-end; } }
+.td-premium .td-mergebar[data-ready] .td-mergeauto { position: sticky; right: 0; }
+.td-premium .td-mergebar[data-ready] .td-mergeauto[aria-pressed='false'] { background: #1b1e18; box-shadow: -4px 0 6px 2px #14170f; }
 /* 끄는 동안은 자리만 남기고 숨긴다(놓을 칸을 가리지 않게, 판 높이는 그대로). */
 .td-premium .td-mergebar[data-hide] { visibility: hidden; }
 .td-premium .td-mergebar[data-ready] { border-color: var(--p-gold); box-shadow: var(--p-edge), var(--p-shadow), 0 0 18px rgb(216 189 124 / 0.28); }
@@ -1299,4 +1305,9 @@ html[lang='en'] .td-premium .td-tip-skill-head { flex-wrap: wrap; }
   html[lang='en'] .td-premium .td-info-name b { font-size: 14px; letter-spacing: -0.02em; }
   html[lang='en'] .td-premium .td-go:not([data-call]):not(:disabled) b { font-size: 15px; }
   html[lang='en'] .td-premium .td-draw-seal { font-size: 15px; }
+  html[lang='en'] .td-premium .td-up b { font-size: 10px; letter-spacing: -0.02em; }
+  html[lang='en'] .td-premium .td-mergebar[data-ready] .td-mergebar-title { font-size: 0; gap: 0; }
+}
+@media (max-height: 500px) and (min-width: 561px) and (max-width: 1000px) {
+  html[lang='en'] .td-premium .td-up b { font-size: 10px; letter-spacing: -0.02em; padding-right: 18px; }
 }

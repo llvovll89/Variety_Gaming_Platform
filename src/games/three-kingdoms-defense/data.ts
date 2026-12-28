@@ -847,7 +847,7 @@ export const BOON_BY_ID: Record<string, Boon> = Object.fromEntries(BOONS.map(b =
  */
 export const UPGRADE_GROUPS: readonly { name: string; grades: readonly Grade[]; base: number; perLevel: number }[] = [
   { name: L('병사', 'Troops'), grades: [0, 1, 2], base: 5, perLevel: 2 },
-  { name: L('희귀·전설', 'Rare/Legend'), grades: [3, 4], base: 10, perLevel: 4 },
+  { name: L('희귀·전설', 'Rare/Leg.'), grades: [3, 4], base: 10, perLevel: 4 },
   { name: L('고대', 'Ancient'), grades: [5, 6], base: 20, perLevel: 8 },
 ];
 export const UPGRADE_ATK = 0.4;

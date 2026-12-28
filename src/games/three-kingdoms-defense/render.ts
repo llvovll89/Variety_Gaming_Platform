@@ -325,6 +325,9 @@ function ensureMap(v: View) {
 /** 황건적 시트 id: 황건병은 둘 중 하나가 몽둥이를 든다. */
 const enemyId = (e: Enemy) => enemySheetId(e.kind);
 
+/** 발밑에 다는 영어 이름 가운데 한 칸에 넣기에 긴 것의 줄임. 정보 창과 도감은 온 이름을 쓴다. */
+const BOARD_NAME: Record<string, string> = { richard: 'Richard', jack: 'Jack', joan: 'Joan', arthur: 'Arthur', genghis: 'Genghis', williamtell: 'W. Tell', sunshangxiang: 'Shangxiang', zifang: 'Zifang' };
+
 interface Overlay { glyphs: { x: number; y: number; text: string; size: number }[]; stars: { x: number; y: number; grade: number; keep?: boolean }[]; names: { x: number; y: number; text: string }[]; tags: { x: number; y: number; text: string; color: string }[] }
 
 /** 발 그림자 자리: 말은 길고, 말 몸통이 캔버스 가운데(16)보다 오른쪽(약 18)에 있어 그쪽에 맞춘다. */
@@ -421,7 +424,7 @@ function drawGeneral(ctx: Ctx, v: View, unit: Unit, r: number, c: number, t: num
   if (!ov) return;
   ov.stars.push({ x: mirror(17), y: y + (sheet || hold ? sheetHeadTop(unit.id) : look.horse ? HEAD_TOP.mounted : HEAD_TOP.foot) * K - 3, grade: unit.grade, keep: unit.keep });
   // 이름 있는 장수는 발밑에 이름을 단다(등급 빛깔). 병사는 달지 않는다.
-  if (unit.grade >= GENERAL_GRADE) ov.tags.push({ x: x + fx + fw / 2, y: feet + 8, text: UNIT_BY_ID[unit.id].name, color: GRADES[unit.grade].color });
+  if (unit.grade >= GENERAL_GRADE) ov.tags.push({ x: x + fx + fw / 2, y: feet + 8, text: L(UNIT_BY_ID[unit.id].name, BOARD_NAME[unit.id] ?? UNIT_BY_ID[unit.id].name), color: GRADES[unit.grade].color });
 }
 
 /** 고른 유닛 발밑의 금빛 타원 고리(가로 반지름 10, 세로 4). 안쪽은 옅게 채운다. */
@@ -1163,6 +1166,9 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     }
   }
   /** 체력 알약: 어두운 바탕에 남은 만큼 채운 막대와 가운데 글자. 성과 관문이 같이 쓴다. */
+  const pillFont = (bh: number) => `700 ${Math.max(10, Math.round(bh * 0.68))}px ${UI_FONT}`;
+  /** 글이 막대보다 길면(영어) 글에 맞춰 넓힌 너비. */
+  const pillWidth = (bw: number, bh: number, label: string) => { screen.font = pillFont(bh); return Math.max(bw, Math.ceil(screen.measureText(label).width) + 10); };
   const hpPill = (cx: number, cy: number, bw: number, bh: number, k: number, fill: string, label: string) => {
     const x0 = Math.round(cx - bw / 2) + 0.5, y0 = Math.round(cy - bh / 2) + 0.5;
     screen.beginPath(); screen.roundRect(x0, y0, bw, bh, bh / 2); screen.fillStyle = 'rgba(14,16,14,0.86)'; screen.fill();
@@ -1174,33 +1180,39 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
       screen.restore();
     }
     screen.beginPath(); screen.roundRect(x0, y0, bw, bh, bh / 2); screen.strokeStyle = 'rgba(233,220,184,0.6)'; screen.lineWidth = 1; screen.stroke();
-    screen.font = `700 ${Math.max(10, Math.round(bh * 0.68))}px ${UI_FONT}`;
+    screen.font = pillFont(bh);
     screen.lineJoin = 'round'; screen.lineWidth = 3; screen.strokeStyle = 'rgba(14,16,14,0.85)'; screen.strokeText(label, cx, cy + 0.5);
     screen.fillStyle = '#fbf2dc'; screen.fillText(label, cx, cy + 0.5);
   };
   // 성 체력: 북쪽 성벽 위에 막대와 숫자. 성이 화면 밖으로 잘리면(좁은 화면) 왼쪽 가장자리에 붙인다.
   {
     const cb = castleBox(v), k = Math.max(0, Math.min(1, s.hp / s.maxHp));
-    const bw = Math.round(Math.max(84, Math.min(170, v.scale * 44))), bh = Math.round(Math.max(13, Math.min(20, v.scale * 5)));
+    const label = L(`성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`, `Castle ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`);
+    const bh = Math.round(Math.max(13, Math.min(20, v.scale * 5))), bw = pillWidth(Math.round(Math.max(84, Math.min(170, v.scale * 44))), bh, label);
     const cx = Math.max(bw / 2 + 8, sx(v, (cb.left + cb.right) / 2)), cy = Math.max(bh, sy(v, cb.top) - bh * 0.2);
     const hurt = bt - lastLeak < 0.3 && !plan;
-    hpPill(cx, cy, bw, bh, k, hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e', L(`성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`, `Castle ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`));
+    hpPill(cx, cy, bw, bh, k, hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e', label);
   }
   // 관문 체력: 누각 왼쪽, 길 위 목책 자리(누각 위는 화면 위 끝에 붙어 자리가 없다). 무너지면 빈 막대에 「무너짐」.
   const gateDef = gateOf(s);
   if (gateDef && s.gate) {
     const gp = pathPoint(gateDef.d), k = Math.max(0, Math.min(1, s.gate.hp / s.gate.maxHp));
-    const bw = Math.round(Math.max(76, Math.min(130, v.scale * 32))), bh = Math.round(Math.max(12, Math.min(17, v.scale * 4.2)));
+    const label = k > 0 ? `${L(gateDef.name, 'Gate')} ${Math.ceil(s.gate.hp)} / ${s.gate.maxHp}` : L(`${gateDef.name} 무너짐`, 'Gate fallen');
+    const bh = Math.round(Math.max(12, Math.min(17, v.scale * 4.2))), bw = pillWidth(Math.round(Math.max(76, Math.min(130, v.scale * 32))), bh, label);
     const cx = sx(v, gx(v, gp.x) - 14) - bw / 2, cy = Math.max(bh, sy(v, gy(v, gp.y - 0.5) - 9));
     const hit = s.gate.hitAt !== undefined && bt - s.gate.hitAt < 0.12;
-    hpPill(cx, cy, bw, bh, k, hit ? '#fff3c4' : '#c9a54a', k > 0 ? `${gateDef.name} ${Math.ceil(s.gate.hp)} / ${s.gate.maxHp}` : L(`${gateDef.name} 무너짐`, `${gateDef.name} fallen`));
+    hpPill(cx, cy, bw, bh, k, hit ? '#fff3c4' : '#c9a54a', label);
   }
   // 장수 이름: 발밑, 등급 빛깔 글자에 어두운 테.
   const tfs = Math.max(9, Math.round(v.scale * 3.3));
-  screen.font = `700 ${tfs}px ${UI_FONT}`;
+  const tagMax = (gx(v, 1) - gx(v, 0)) * v.scale - 2;
   screen.lineJoin = 'round';
   for (const n of ov.tags) {
     const x = sx(v, n.x), y = sy(v, n.y);
+    // 한 칸보다 긴 이름은 옆 칸 이름과 겹치지 않게 글자를 줄인다.
+    screen.font = `700 ${tfs}px ${UI_FONT}`;
+    const full = screen.measureText(n.text).width;
+    if (full > tagMax) screen.font = `700 ${(tfs * tagMax / full).toFixed(1)}px ${UI_FONT}`;
     screen.lineWidth = 3; screen.strokeStyle = 'rgba(14,16,14,0.9)'; screen.strokeText(n.text, x, y);
     screen.fillStyle = n.color; screen.fillText(n.text, x, y);
     busy.push({ x, y, hw: screen.measureText(n.text).width / 2 + 2, hh: tfs / 2 + 2 });
