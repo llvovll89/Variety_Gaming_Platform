@@ -799,7 +799,7 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
 @media (max-width: 360px) {
   .nt-brand { display: none; }
   .nt-header .nt-hud { width: 100%; justify-content: space-between; }
-  .nt-header .nt-tool[aria-label='노선도 보기'] { display: none; }
+  .nt-header .nt-tool-map { display: none; }
   .nt-snack { width: 28px; height: 28px; }
   .nt-stat { padding: 0 4px; gap: 3px; }
   .nt-stat b { font-size: 14px; }

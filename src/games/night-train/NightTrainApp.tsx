@@ -332,7 +332,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
                 {run.relics.length > 5 && <small>+{run.relics.length - 5}</small>}
               </button>
               <button type="button" className="nt-tool" onClick={() => setPanel('deck')} aria-label={L(`덱 ${run.deck.length}장 보기`, `See deck, ${run.deck.length} cards`)}><Glyph name="deck" size={18} /><span className="nt-tool-count">{run.deck.length}</span></button>
-              {run.phase !== 'map' && <button type="button" className="nt-tool" onClick={() => setPanel('map')} aria-label={L('노선도 보기', 'See the route map')}><Glyph name="route" size={18} /></button>}
+              {run.phase !== 'map' && <button type="button" className="nt-tool nt-tool-map" onClick={() => setPanel('map')} aria-label={L('노선도 보기', 'See the route map')}><Glyph name="route" size={18} /></button>}
               <button type="button" className="nt-tool nt-tool-sound" onClick={toggleSfx} aria-pressed={soundSettings.sfx} aria-label={soundSettings.sfx ? L('효과음 끄기', 'Turn effects off') : L('효과음 켜기', 'Turn effects on')}><Glyph name={soundSettings.sfx ? 'sound' : 'mute'} size={18} /></button>
               <button type="button" className="nt-tool" onClick={() => setPanel('menu')} aria-label={L('메뉴', 'Menu')}><Glyph name="menu" size={18} /></button>
             </div>
