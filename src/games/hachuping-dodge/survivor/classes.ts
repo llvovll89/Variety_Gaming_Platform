@@ -1,4 +1,4 @@
-import { L } from '../../../shared/lang';
+import { L } from '../../../shared/lang.ts';
 import type { Hero, Weapon } from './world';
 
 export const ADVANCE_LEVELS = [10, 25, 40] as const;

@@ -1,13 +1,13 @@
-import { L } from '../../../shared/lang';
+import { L } from '../../../shared/lang.ts';
 import { ADVANCE_LEVELS, MAX_LEVEL, levelExperience, HERO_STATS, PATHS, promotionOptions, type JobState } from './classes.ts';
 export const WIDTH = 1200, HEIGHT = 800;
 export const UNIT_SCALE = .65;
 export const PLAYER_RADIUS = 14 * UNIT_SCALE;
 export const DIFFICULTIES = {
-  easy: { name: L('쉬움', 'Easy'), description: L('여유롭게 성장하는 원정', 'A relaxed run to grow in'), hp: 1, speed: 1, spawn: 1, damage: 1, projectile: 1, cooldown: 1, extraShots: 0 },
-  normal: { name: L('보통', 'Normal'), description: L('더 자주 몰려오는 군단', 'Hordes come more often'), hp: 1.2, speed: 1.15, spawn: .8, damage: 1.15, projectile: 1.1, cooldown: .9, extraShots: 2 },
-  hard: { name: L('어려움', 'Hard'), description: L('빠른 추격과 촘촘한 탄막', 'Fast chases, dense fire'), hp: 1.55, speed: 1.35, spawn: .55, damage: 1.4, projectile: 1.3, cooldown: .8, extraShots: 4 },
-  nightmare: { name: L('악몽', 'Nightmare'), description: L('끊임없는 증원과 치명적인 공격', 'Endless waves, deadly hits'), hp: 2, speed: 1.55, spawn: .38, damage: 1.7, projectile: 1.5, cooldown: .65, extraShots: 8 },
+  easy: { name: L('쉬움', 'Easy'), description: L('여유롭게 성장하는 원정', 'A relaxed run'), hp: 1, speed: 1, spawn: 1, damage: 1, projectile: 1, cooldown: 1, extraShots: 0 },
+  normal: { name: L('보통', 'Normal'), description: L('더 자주 몰려오는 군단', 'Bigger, faster waves'), hp: 1.2, speed: 1.15, spawn: .8, damage: 1.15, projectile: 1.1, cooldown: .9, extraShots: 2 },
+  hard: { name: L('어려움', 'Hard'), description: L('빠른 추격과 촘촘한 탄막', 'Fast foes, heavy fire'), hp: 1.55, speed: 1.35, spawn: .55, damage: 1.4, projectile: 1.3, cooldown: .8, extraShots: 4 },
+  nightmare: { name: L('악몽', 'Nightmare'), description: L('끊임없는 증원과 치명적인 공격', 'Endless, deadly waves'), hp: 2, speed: 1.55, spawn: .38, damage: 1.7, projectile: 1.5, cooldown: .65, extraShots: 8 },
 } as const;
 export type Difficulty = keyof typeof DIFFICULTIES;
 export function enemyShotCount(w: World, kind: Kind) {
