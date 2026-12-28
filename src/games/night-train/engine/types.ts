@@ -8,7 +8,8 @@ export type StatusId =
   | 'thorns'     // 가시: 공격받을 때마다 공격자에게 N 피해
   | 'plating'    // 철갑: 턴 종료 시 방어 N
   | 'drawUp'     // 시간표: 턴 시작 시 카드 N장 더 뽑기
-  | 'kindle';    // 불꽃 엔진: 턴 시작 시 모든 적에게 화상 N
+  | 'kindle'     // 불꽃 엔진: 턴 시작 시 모든 적에게 화상 N
+  | 'frost';     // 서리(2막): 턴 시작 시 카드 N장 덜 뽑기, 이후 1 감소
 
 export type Statuses = Partial<Record<StatusId, number>>;
 
@@ -21,7 +22,9 @@ export type Effect =
   | { k: 'draw'; n: number }
   | { k: 'energy'; n: number }
   | { k: 'apply'; status: StatusId; n: number; to: 'target' | 'all' | 'self' }
-  | { k: 'heal'; n: number };
+  | { k: 'heal'; n: number }
+  /** 내게 걸린 방해(약화·취약·화상·서리)를 모두 없앤다. */
+  | { k: 'cleanse' };
 
 export type CardType = 'attack' | 'skill' | 'power';
 export type Rarity = 'starter' | 'common' | 'uncommon' | 'rare';
@@ -39,6 +42,8 @@ export interface CardDef extends CardStats {
   rarity: Rarity;
   flavor: string;
   up: Partial<CardStats>;
+  /** 2면 새벽역 뒤에서만 나온다. */
+  act?: 2;
 }
 
 export interface CardInstance {
@@ -150,7 +155,12 @@ export interface EventState {
   result: string | null;
 }
 
-export type Phase = 'map' | 'combat' | 'reward' | 'rest' | 'shop' | 'event' | 'treasure' | 'victory' | 'defeat';
+export interface JunctionState {
+  /** 환승하면 한 장 고를 수 있는 희귀 카드. */
+  cards: CardInstance[];
+}
+
+export type Phase = 'map' | 'combat' | 'reward' | 'rest' | 'shop' | 'event' | 'treasure' | 'junction' | 'victory' | 'defeat';
 export type Mode = 'normal' | 'easy';
 
 export interface RunState {
@@ -162,6 +172,10 @@ export interface RunState {
   tier?: number;
   /** 오늘의 노선일 때 그날 도전 id. 결과를 그 날짜로 보고하는 데 쓴다. */
   daily?: string | null;
+  /** 2면 새벽역에서 해돋이선으로 갈아탄 여행이다. 1막과 옛 저장에는 없다. */
+  act?: 2;
+  /** 새벽역에서 내렸을 때의 점수. 2막 점수는 이보다 낮아지지 않는다. */
+  dawnScore?: number;
   phase: Phase;
   hp: number;
   maxHp: number;
@@ -178,6 +192,7 @@ export interface RunState {
   event: EventState | null;
   rest: { done: boolean } | null;
   treasure: { relic: string | null; gold: number; opened: boolean } | null;
+  junction?: JunctionState | null;
   seenEvents: string[];
   stats: { battles: number; elites: number; damageDealt: number; cardsPlayed: number };
   fxSeq: number;
@@ -202,4 +217,8 @@ export type Command =
   | { t: 'removeCard'; uid: number }
   | { t: 'eventChoice'; index: number; uid?: number }
   | { t: 'openTreasure' }
+  /** 새벽역에서 내린다: 여기서 완주로 끝난다. */
+  | { t: 'getOff' }
+  /** 해돋이선으로 갈아탄다. index가 없으면 카드를 고르지 않는다. */
+  | { t: 'transfer'; index?: number }
   | { t: 'leave' };

@@ -127,6 +127,110 @@ export const ENEMIES: Record<string, EnemyDef> = {
       return order[regular % order.length];
     },
   },
+
+  // ── 해돋이선(2막) ──
+  'snow-hare': {
+    id: 'snow-hare', name: L('눈토끼', 'Snow Hare'), kind: 'normal', hp: [24, 28],
+    blurb: L('귀 끝까지 얼어 있지만 발차기는 뜨겁다.', 'Frozen to the tips of its ears, but its kick is hot.'),
+    moves: {
+      kick: { id: 'kick', name: L('뒷발차기', 'Hind Kick'), intent: 'attack', effects: [{ k: 'attack', n: 9 }] },
+      powder: { id: 'powder', name: L('눈가루 뿌리기', 'Powder Snow'), intent: 'attack-debuff', effects: [{ k: 'attack', n: 5 }, { k: 'debuff', status: 'frost', n: 1 }] },
+    },
+    next: (self, roll) => (self.history.at(-1) === 'powder' || roll < 0.6 ? 'kick' : 'powder'),
+  },
+  'icicle-bat': {
+    id: 'icicle-bat', name: L('고드름 박쥐', 'Icicle Bat'), kind: 'normal', hp: [17, 20],
+    blurb: L('거꾸로 매달려 자다가 통째로 얼었다.', 'It fell asleep upside down and froze solid.'),
+    moves: {
+      dive: { id: 'dive', name: L('내리꽂기', 'Dive'), intent: 'attack', effects: [{ k: 'attack', n: 7 }] },
+      screech: { id: 'screech', name: L('시린 울음', 'Chilling Screech'), intent: 'attack-debuff', effects: [{ k: 'attack', n: 4 }, { k: 'debuff', status: 'weak', n: 1 }] },
+    },
+    next: (self, roll) => (self.history.at(-1) === 'screech' || roll < 0.6 ? 'dive' : 'screech'),
+  },
+  'frozen-porter': {
+    id: 'frozen-porter', name: L('얼어붙은 짐꾼', 'Frozen Porter'), kind: 'normal', hp: [56, 62],
+    blurb: L('마지막 짐을 내리지 못한 채 얼어 버렸다.', 'Froze before the last bag could be unloaded.'),
+    moves: {
+      stack: { id: 'stack', name: L('짐 쌓기', 'Stack Bags'), intent: 'defend-buff', effects: [{ k: 'block', n: 12 }, { k: 'buff', status: 'strength', n: 2 }] },
+      heave: { id: 'heave', name: L('얼음 짐 던지기', 'Heave Ice Trunk'), intent: 'attack', effects: [{ k: 'attack', n: 15 }] },
+    },
+    next: cycle(['heave', 'stack', 'heave']),
+  },
+  'white-owl': {
+    id: 'white-owl', name: L('흰올빼미', 'White Owl'), kind: 'normal', hp: [40, 44],
+    blurb: L('눈을 마주치면 손끝부터 굳는다.', 'Meet its eyes and your fingers go stiff.'),
+    moves: {
+      stare: { id: 'stare', name: L('얼음 눈빛', 'Icy Stare'), intent: 'debuff', effects: [{ k: 'debuff', status: 'frost', n: 2 }, { k: 'debuff', status: 'vulnerable', n: 1 }] },
+      talon: { id: 'talon', name: L('발톱 두 번', 'Twin Talons'), intent: 'attack', effects: [{ k: 'attack', n: 6, times: 2 }] },
+      swoop: { id: 'swoop', name: L('소리 없는 활강', 'Silent Swoop'), intent: 'attack', effects: [{ k: 'attack', n: 14 }] },
+    },
+    next: (self, roll) => {
+      if (self.history.length % 3 === 0) return 'stare';
+      return roll < 0.5 ? 'talon' : 'swoop';
+    },
+  },
+  'aurora-fox': {
+    id: 'aurora-fox', name: L('오로라 여우', 'Aurora Fox'), kind: 'normal', hp: [38, 42],
+    blurb: L('꼬리로 하늘에 빛을 칠하고 다닌다.', 'It paints the sky with its tail.'),
+    moves: {
+      shimmer: { id: 'shimmer', name: L('빛무리', 'Shimmer'), intent: 'defend-buff', effects: [{ k: 'blockAll', n: 7 }, { k: 'buffAll', status: 'strength', n: 1 }] },
+      tail: { id: 'tail', name: L('꼬리 불꽃', 'Tail Flare'), intent: 'attack-debuff', effects: [{ k: 'attack', n: 8 }, { k: 'debuff', status: 'burn', n: 3 }] },
+      pounce: { id: 'pounce', name: L('덮치기', 'Pounce'), intent: 'attack', effects: [{ k: 'attack', n: 13 }] },
+    },
+    next: cycle(['tail', 'pounce', 'shimmer']),
+  },
+
+  'yeti-cook': {
+    id: 'yeti-cook', name: L('설인 주방장', 'Yeti Chef'), kind: 'elite', hp: [104, 110],
+    blurb: L('식당칸을 냉동고로 바꿔 놓았다. 오늘의 요리는 당신.', 'Turned the dining car into a freezer. You are today’s special.'),
+    moves: {
+      ladle: { id: 'ladle', name: L('국자 내려치기', 'Ladle Slam'), intent: 'attack', effects: [{ k: 'attack', n: 18 }] },
+      soup: { id: 'soup', name: L('살얼음 수프', 'Slush Soup'), intent: 'debuff', effects: [{ k: 'debuff', status: 'frost', n: 2 }, { k: 'debuff', status: 'weak', n: 2 }] },
+      taste: { id: 'taste', name: L('간 보기', 'Taste Test'), intent: 'defend-buff', effects: [{ k: 'block', n: 15 }, { k: 'buff', status: 'strength', n: 3 }] },
+      chop: { id: 'chop', name: L('연속 칼질', 'Rapid Chop'), intent: 'attack', effects: [{ k: 'attack', n: 6, times: 3 }] },
+    },
+    next: cycle(['soup', 'ladle', 'taste', 'chop']),
+  },
+  'frost-tailor': {
+    id: 'frost-tailor', name: L('서리 재봉사', 'Frost Tailor'), kind: 'elite', hp: [102, 108],
+    blurb: L('창문의 성에로 수의를 짓는다. 치수는 이미 쟀다.', 'Sews shrouds from window frost. Your size is already taken.'),
+    moves: {
+      measure: { id: 'measure', name: L('치수 재기', 'Take Measurements'), intent: 'debuff', effects: [{ k: 'debuff', status: 'vulnerable', n: 2 }, { k: 'debuff', status: 'frost', n: 1 }] },
+      needles: { id: 'needles', name: L('바늘 비', 'Needle Rain'), intent: 'attack', effects: [{ k: 'attack', n: 4, times: 4 }] },
+      shears: { id: 'shears', name: L('얼음 가위', 'Ice Shears'), intent: 'attack', effects: [{ k: 'attack', n: 18 }] },
+      hem: { id: 'hem', name: L('단 접기', 'Hem Up'), intent: 'defend-buff', effects: [{ k: 'block', n: 13 }, { k: 'buff', status: 'strength', n: 2 }] },
+    },
+    next: cycle(['measure', 'needles', 'shears', 'hem']),
+  },
+  'gust-sprite': {
+    id: 'gust-sprite', name: L('눈보라 삼형제', 'Blizzard Brother'), kind: 'elite', hp: [38, 42],
+    blurb: L('셋이 손을 잡으면 눈보라가 된다.', 'When all three hold hands, it becomes a blizzard.'),
+    moves: {
+      gust: { id: 'gust', name: L('칼바람', 'Cutting Wind'), intent: 'attack', effects: [{ k: 'attack', n: 8 }] },
+      chill: { id: 'chill', name: L('입김 불기', 'Cold Breath'), intent: 'attack-debuff', effects: [{ k: 'attack', n: 4 }, { k: 'debuff', status: 'frost', n: 1 }] },
+      whirl: { id: 'whirl', name: L('손잡고 돌기', 'Whirl Together'), intent: 'defend-buff', effects: [{ k: 'blockAll', n: 4 }, { k: 'buffAll', status: 'strength', n: 1 }] },
+    },
+    // 셋이 서로 다른 행동으로 시작해서 번갈아 돈다.
+    next: self => ['whirl', 'gust', 'chill', 'gust'][(self.history.length + self.uid) % 4],
+  },
+
+  stationmaster: {
+    id: 'stationmaster', name: L('해를 붙잡은 그믐 역장', 'Moonless Stationmaster'), kind: 'boss', hp: [195, 195],
+    blurb: L('밤이 끝나는 것이 싫어서 해를 등불에 가두었다.', 'Hating for the night to end, he locked the sun in his lantern.'),
+    moves: {
+      dim: { id: 'dim', name: L('등불 줄이기', 'Dim the Lamps'), intent: 'debuff', effects: [{ k: 'debuff', status: 'frost', n: 2 }, { k: 'debuff', status: 'vulnerable', n: 2 }] },
+      flag: { id: 'flag', name: L('정지 깃발', 'Stop Flag'), intent: 'attack', effects: [{ k: 'attack', n: 22 }] },
+      punches: { id: 'punches', name: L('시간표 찢기', 'Tear the Timetable'), intent: 'attack', effects: [{ k: 'attack', n: 5, times: 4 }] },
+      eclipse: { id: 'eclipse', name: L('달그림자', 'Moon Shadow'), intent: 'defend-buff', effects: [{ k: 'block', n: 14 }, { k: 'buff', status: 'strength', n: 2 }] },
+      rampage: { id: 'rampage', name: L('완전한 그믐', 'Total Dark'), intent: 'defend-buff', effects: [{ k: 'block', n: 18 }, { k: 'buff', status: 'strength', n: 2 }, { k: 'debuff', status: 'frost', n: 2 }] },
+    },
+    next: self => {
+      if (self.enraged && !self.history.includes('rampage')) return 'rampage';
+      const order = ['dim', 'flag', 'punches', 'eclipse'];
+      const regular = self.history.filter(h => h !== 'rampage').length;
+      return order[regular % order.length];
+    },
+  },
 };
 
 export const ENCOUNTERS: Record<'easy' | 'normal' | 'elite' | 'boss', string[][]> = {
@@ -134,6 +238,14 @@ export const ENCOUNTERS: Record<'easy' | 'normal' | 'elite' | 'boss', string[][]
   normal: [['rust-doll'], ['soot-rat', 'ticketless'], ['moth', 'moth', 'moth'], ['inspector'], ['rust-doll', 'soot-rat'], ['ticketless', 'moth']],
   elite: [['boiler-golem'], ['fog-witch'], ['twin-lamp', 'twin-lamp']],
   boss: [['black-engine']],
+};
+
+/** 해돋이선(2막)의 조우. 첫 두 역은 easy를 쓴다. */
+export const SUNRISE_ENCOUNTERS: typeof ENCOUNTERS = {
+  easy: [['snow-hare', 'snow-hare'], ['icicle-bat', 'icicle-bat'], ['frozen-porter']],
+  normal: [['white-owl'], ['icicle-bat', 'icicle-bat', 'icicle-bat'], ['aurora-fox', 'snow-hare'], ['frozen-porter', 'icicle-bat'], ['aurora-fox', 'icicle-bat'], ['snow-hare', 'snow-hare', 'icicle-bat']],
+  elite: [['yeti-cook'], ['frost-tailor'], ['gust-sprite', 'gust-sprite', 'gust-sprite']],
+  boss: [['stationmaster']],
 };
 
 export const INTENT_NAMES: Record<EnemyMove['intent'], string> = {

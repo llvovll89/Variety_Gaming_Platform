@@ -38,7 +38,7 @@ test('achievements are well formed, and kids games give stickers', () => {
   for (const [id, meta] of Object.entries(metas)) {
     const achievementIds = meta.achievements.map(a => a.id);
     assert.equal(new Set(achievementIds).size, achievementIds.length, `${id}: unique ids`);
-    assert.ok(meta.achievements.length >= 3 && meta.achievements.length <= 8, `${id}: a short list`);
+    assert.ok(meta.achievements.length >= 3 && meta.achievements.length <= 10, `${id}: a short list`);
     assert.ok(meta.achievements.some(a => a.tier === 1), `${id}: something reachable early`);
     for (const a of meta.achievements) {
       assert.ok(a.title && a.description, `${id}/${a.id}: text`);

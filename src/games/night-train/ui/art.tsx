@@ -14,18 +14,18 @@ export function NightSky() {
 }
 
 /** Repeating landscape; each layer is drawn twice across a 200% strip so the pan loops seamlessly. */
-export function Scenery({ dusk = false }: { dusk?: boolean }) {
+export function Scenery({ dusk = false, snow = false }: { dusk?: boolean; snow?: boolean }) {
   const twice = (d: string) => <><path d={d} /><path d={d} transform="translate(600 0)" /></>;
   const poles = Array.from({ length: 8 }, (_, i) => i * 150);
   return (
     <div className="nt-scenery" aria-hidden="true">
       <svg className="far" viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice">
-        <g fill={dusk ? '#5a2f3a' : '#2b2d5a'}>{twice('M0 200V120L60 90L120 112L190 70L260 105L330 80L400 118L470 86L540 108L600 96V200Z')}</g>
+        <g fill={snow ? '#8fb4d4' : dusk ? '#5a2f3a' : '#2b2d5a'}>{twice('M0 200V120L60 90L120 112L190 70L260 105L330 80L400 118L470 86L540 108L600 96V200Z')}</g>
         <g fill="#ffd98a" opacity=".55">{[40, 160, 290, 420, 520, 640, 760, 890, 1020, 1120].map(x => <rect key={x} x={x} y={150 + (x % 3) * 6} width="3" height="3" />)}</g>
       </svg>
       <svg className="mid" viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice">
-        <g fill={dusk ? '#3a1d27' : '#1a1c3a'}>{twice('M0 200V150Q80 128 160 146T320 140T480 150T600 144V200Z')}</g>
-        <g fill={dusk ? '#2a141c' : '#121430'}>{[60, 210, 330, 470, 660, 810, 930, 1070].map(x => <path key={x} d={`M${x} 160l14-40 14 40z`} />)}</g>
+        <g fill={snow ? '#5f82a8' : dusk ? '#3a1d27' : '#1a1c3a'}>{twice('M0 200V150Q80 128 160 146T320 140T480 150T600 144V200Z')}</g>
+        <g fill={snow ? '#2f5672' : dusk ? '#2a141c' : '#121430'}>{[60, 210, 330, 470, 660, 810, 930, 1070].map(x => <path key={x} d={`M${x} 160l14-40 14 40z`} />)}</g>
       </svg>
       <svg className="near" viewBox="0 0 1200 200" preserveAspectRatio="xMidYMax slice">
         <g stroke="#0b0c1c" strokeWidth="5">{poles.map(x => <line key={x} x1={x + 40} y1="40" x2={x + 40} y2="200" />)}</g>
@@ -37,11 +37,11 @@ export function Scenery({ dusk = false }: { dusk?: boolean }) {
 }
 
 /** The carriage interior behind the fight: windows with passing scenery, luggage rack, panelled wall and carpet. */
-export function Carriage({ boss = false }: { boss?: boolean }) {
+export function Carriage({ boss = false, snow = false }: { boss?: boolean; snow?: boolean }) {
   return (
     <>
       <div className="nt-windows" aria-hidden="true">
-        {[0, 1, 2].map(i => <div key={i} className="nt-window-pane"><Scenery dusk={boss} /></div>)}
+        {[0, 1, 2].map(i => <div key={i} className="nt-window-pane"><Scenery dusk={boss} snow={snow} /></div>)}
       </div>
       <div className="nt-rack" aria-hidden="true" />
       <div className="nt-wainscot" aria-hidden="true" />

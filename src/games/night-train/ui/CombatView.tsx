@@ -2,7 +2,7 @@ import { L } from '../../../shared/lang';
 import { keyOf } from '../../../shared/kit/keys';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
-  ENEMIES, SNACKS, STATUS_INFO, aliveEnemies, attackDamage, enemyHitBase, cardStats, checkPlay, checkSnack, cuesForFx, needsTarget,
+  ENEMIES, SNACKS, STATUS_INFO, aliveEnemies, attackDamage, enemyHitBase, cardStats, checkPlay, checkSnack, cuesForFx, endTurnBlock, needsTarget,
   type CardInstance, type Command, type Fx, type Frame, type RunState, type StatusId,
 } from '../engine';
 import { sound } from './sound';
@@ -19,6 +19,7 @@ function FxLayer({ items }: { items: Fx[] }) {
         else if (item.kind === 'block') text = L(`방어 +${item.amount}`, `+${item.amount} block`);
         else if (item.kind === 'blocked') text = L('막음', 'Blocked');
         else if (item.kind === 'heal') text = `+${item.amount}`;
+        else if (item.label === 'cleanse') text = L('방해 제거', 'Cleansed');
         else if (item.label) text = `${STATUS_INFO[item.label as StatusId]?.name ?? ''} ${item.amount}`;
         const big = item.kind === 'damage' && item.amount >= 15;
         return (
@@ -317,8 +318,8 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   const pileCards = pile ? [...combat[pile]].sort((a, b) => (pile === 'draw' ? a.id.localeCompare(b.id) : 0) || a.uid - b.uid) : [];
   const dragging = drag ? combat.hand.find(card => card.uid === drag.uid) : undefined;
   const aiming = !!dragging && needsTarget(dragging);
-  // 철갑은 턴을 마칠 때 방어를 더하므로 남는 피해 계산에 넣는다.
-  const remaining = Math.max(0, incoming - player.block - (player.statuses.plating ?? 0));
+  // 철갑과 은주전자는 턴을 마칠 때 방어를 더하므로 남는 피해 계산에 넣는다.
+  const remaining = Math.max(0, incoming - player.block - endTurnBlock(run, player));
 
   let hintNode: ReactNode;
   if (hint) hintNode = hint.text;
@@ -328,9 +329,9 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   else hintNode = L('상대는 이번 턴에 공격하지 않아요. 힘을 모아 두세요.', 'No attack is coming this turn. Build up your strength.');
 
   return (
-    <section ref={root} className={`nt-combat nt-combat-${combat.kind}`} aria-label={L('전투', 'Battle')}>
+    <section ref={root} className={`nt-combat nt-combat-${combat.kind}${run.act === 2 ? ' is-sunrise' : ''}`} aria-label={L('전투', 'Battle')}>
       <div className="nt-carriage">
-        <Carriage boss={combat.kind === 'boss'} />
+        <Carriage boss={combat.kind === 'boss'} snow={run.act === 2} />
         <div className={`nt-stage${bigHit ? ' is-shaking' : ''}`} key={bigHit ? `shake-${bigHit.id}` : 'stage'}>
           <div className={`nt-fighter nt-player${frame?.actor === 'player' ? ' is-acting' : ''}`}>
             <span className="nt-fighter-art">

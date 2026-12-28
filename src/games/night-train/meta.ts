@@ -14,6 +14,9 @@ export const meta: GameMeta = {
     { "id": "express", "title": L("심야 급행", "Midnight Express"), "description": L("심야 급행 등급으로 완주", "Complete a journey on the Midnight Express tier"), "tier": 2, "rule": { "kind": "progress", "key": "tierWon", "atLeast": 2 } },
     { "id": "win5", "title": L("기관사", "Train driver"), "description": L("다섯 번 완주", "Complete five journeys"), "tier": 3, "rule": { "kind": "wins", "atLeast": 5 } },
     { "id": "newmoon", "title": L("그믐 운행", "Dark Moon run"), "description": L("가장 높은 등급으로 완주", "Complete a journey on the highest tier"), "tier": 3, "rule": { "kind": "progress", "key": "tierWon", "atLeast": 4 } },
+    // sunrise: 1 = 해돋이선에 탔다, 2 = 해돋이역에 닿았다.
+    { "id": "transfer", "title": L("환승", "Transfer"), "description": L("새벽역을 지나 해돋이선 달리기", "Ride the Sunrise Line past Dawn Station"), "tier": 2, "rule": { "kind": "progress", "key": "sunrise", "atLeast": 1 } },
+    { "id": "sunrise", "title": L("해돋이", "Sunrise"), "description": L("해돋이역 도착", "Reach Sunrise Station"), "tier": 3, "rule": { "kind": "progress", "key": "sunrise", "atLeast": 2 } },
     { "id": "daily5", "title": L("매일 승차", "Daily ride"), "description": L("오늘의 도전 5번 완료", "Complete today's challenge 5 times"), "tier": 3, "rule": { "kind": "daily", "atLeast": 5 } }
   ],
   "daily": [

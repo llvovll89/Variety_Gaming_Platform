@@ -293,6 +293,8 @@
 .nt-windows { position: absolute; left: 0; right: 0; top: 4%; height: 26%; display: flex; justify-content: center; gap: 4%; padding: 0 5%; }
 .nt-window-pane { position: relative; flex: 1; max-width: 300px; border-radius: 46px 46px 6px 6px; overflow: hidden; background: linear-gradient(#171a3d, #2b2a55); box-shadow: inset 0 0 0 3px #6b4d2c, inset 0 0 0 5px #2a1c10, inset 0 0 24px #0009; }
 .nt-window-pane::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, #ffffff10 0 14%, transparent 14% 24%, #ffffff09 24% 27%, transparent 27%); box-shadow: inset 0 0 0 3px #6b4d2c, inset 0 0 0 5px #2a1c10; border-radius: inherit; }
+.nt-combat.is-sunrise .nt-window-pane { background: linear-gradient(#12304e, #2c7f86 55%, #7a4a94); }
+.nt-combat.is-sunrise.nt-combat-boss .nt-window-pane { background: linear-gradient(#0a0d20, #1e2346 60%, #c2611a); }
 .nt-combat-boss .nt-window-pane { background: linear-gradient(#3a1c2c, #8a4a3a); }
 .nt-rack { position: absolute; left: 0; right: 0; top: 32%; height: 6px; background: repeating-linear-gradient(90deg, #8a6a3e 0 3px, transparent 3px 14px), linear-gradient(#8a6a3e, #5b4327); opacity: .85; }
 .nt-wainscot { position: absolute; left: 0; right: 0; top: 33.6%; height: 24.4%; background: repeating-linear-gradient(90deg, #00000030 0 1px, transparent 1px 140px), linear-gradient(#ffffff06, transparent); }

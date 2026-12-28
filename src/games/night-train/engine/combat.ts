@@ -1,6 +1,6 @@
 import { L } from '../../../shared/lang';
 import { enemyHitBase, tierOf } from './tiers';
-import { cardName, cardStats, needsTarget } from './cards';
+import { STATUS_INFO, cardName, cardStats, needsTarget } from './cards';
 import { ENEMIES } from './enemies';
 import { random, randInt, shuffle } from './rng';
 import { SNACKS } from './snacks';
@@ -9,6 +9,9 @@ import type { CombatState, Effect, EnemyState, Fx, FxTarget, RunState, StatusId,
 export const HAND_LIMIT = 10;
 export const BASE_DRAW = 5;
 export const BASE_ENERGY = 3;
+
+/** 서리가 아무리 쌓여도 이만큼은 뽑는다. */
+export const MIN_DRAW = 3;
 
 const DECAYING = ['weak', 'vulnerable'] as const;
 
@@ -143,7 +146,7 @@ export function startCombat(run: RunState, enemyIds: readonly string[], kind: Co
   for (const enemy of enemies) rollIntent(run, enemy);
   if (run.relics.includes('gloves')) addStatus(combat.player.statuses, 'strength', 1);
   if (run.relics.includes('scarf')) for (const enemy of enemies) applyToEnemy(run, combat, enemy, 'vulnerable', 1);
-  log(combat, kind === 'boss' ? L('종착역을 가로막은 기관차가 나타났습니다!', 'The locomotive blocking the last stop appears!') : L(`${enemies.map(enemyName).join(', ')}이(가) 길을 막습니다.`, `In your way: ${enemies.map(enemyName).join(', ')}.`));
+  log(combat, kind === 'boss' ? (run.act === 2 ? L('해를 붙잡은 역장이 등불을 들어 올립니다!', 'The stationmaster who caught the sun raises his lantern!') : L('종착역을 가로막은 기관차가 나타났습니다!', 'The locomotive blocking the last stop appears!')) : L(`${enemies.map(enemyName).join(', ')}이(가) 길을 막습니다.`, `In your way: ${enemies.map(enemyName).join(', ')}.`));
   startPlayerTurn(run, combat);
 }
 
@@ -151,7 +154,8 @@ function startPlayerTurn(run: RunState, combat: CombatState) {
   combat.turn += 1;
   const { player } = combat;
   player.block = 0;
-  player.energy = player.maxEnergy + (combat.turn === 1 && run.relics.includes('coal') ? 1 : 0);
+  const sunstone = combat.turn === 1 && combat.kind !== 'normal' && run.relics.includes('sunstone') ? 1 : 0;
+  player.energy = player.maxEnergy + (combat.turn === 1 && run.relics.includes('coal') ? 1 : 0) + sunstone;
   const burn = player.statuses.burn ?? 0;
   if (burn > 0) {
     damagePlayer(run, combat, burn, true);
@@ -161,10 +165,18 @@ function startPlayerTurn(run: RunState, combat: CombatState) {
   }
   const kindle = player.statuses.kindle ?? 0;
   if (kindle > 0) for (const enemy of aliveEnemies(combat)) applyToEnemy(run, combat, enemy, 'burn', kindle);
+  if (combat.turn % 3 === 0 && run.relics.includes('snowglobe')) for (const enemy of aliveEnemies(combat)) damageEnemy(run, combat, enemy, 10);
   if (combat.turn === 1 && run.relics.includes('candy')) gainBlock(run, combat, 10);
   let draw = BASE_DRAW + (player.statuses.drawUp ?? 0);
   if (combat.turn === 1 && run.relics.includes('lantern')) draw += 1;
   if (combat.turn % 3 === 0 && run.relics.includes('watch')) draw += 2;
+  draw += sunstone;
+  const frost = player.statuses.frost ?? 0;
+  if (frost > 0) {
+    draw = Math.max(Math.min(draw, MIN_DRAW), draw - frost);
+    addStatus(player.statuses, 'frost', -1);
+    log(combat, L('서리 때문에 카드를 덜 뽑았습니다.', 'Frost makes you draw fewer cards.'));
+  }
   drawCards(run, combat, draw);
 }
 
@@ -205,6 +217,12 @@ function resolveEffects(run: RunState, combat: CombatState, effects: Effect[], t
         const healed = Math.min(effect.n, run.maxHp - run.hp);
         run.hp += healed;
         if (healed > 0) fx(run, combat, 'player', 'heal', healed);
+        break;
+      }
+      case 'cleanse': {
+        const debuffs = (Object.keys(player.statuses) as StatusId[]).filter(id => STATUS_INFO[id].debuff);
+        for (const id of debuffs) delete player.statuses[id];
+        if (debuffs.length) fx(run, combat, 'player', 'status', 0, 'cleanse');
         break;
       }
       case 'apply':
@@ -336,10 +354,13 @@ function enemyAct(run: RunState, combat: CombatState, enemy: EnemyState, round: 
           fx(run, combat, ally.uid, 'status', n, status);
         }
         break;
-      case 'debuff':
-        addStatus(combat.player.statuses, effect.status, effect.n);
-        fx(run, combat, 'player', 'status', effect.n, effect.status);
+      case 'debuff': {
+        const n = effect.n - (effect.status === 'frost' && run.relics.includes('mittens') ? 1 : 0);
+        if (n <= 0) break;
+        addStatus(combat.player.statuses, effect.status, n);
+        fx(run, combat, 'player', 'status', n, effect.status);
         break;
+      }
     }
     if (run.hp <= 0) return move.name;
     // 가시 반격으로 쓰러진 적은 남은 효과를 걸지 않는다.
@@ -348,6 +369,11 @@ function enemyAct(run: RunState, combat: CombatState, enemy: EnemyState, round: 
   for (const status of DECAYING) if (enemy.statuses[status]) addStatus(enemy.statuses, status, -1);
   if (enemy.hp > 0) rollIntent(run, enemy);
   return move.name;
+}
+
+/** 턴을 마칠 때 얻는 방어(철갑, 은주전자). 화면의 '남는 피해'도 이 값을 쓴다. */
+export function endTurnBlock(run: Pick<RunState, 'relics'>, player: CombatState['player']) {
+  return (player.statuses.plating ?? 0) + (run.relics.includes('kettle') ? player.energy * 5 : 0);
 }
 
 export function endTurn(run: RunState) {
@@ -359,9 +385,10 @@ export function endTurn(run: RunState) {
   combat.discard.push(...combat.hand);
   combat.hand = [];
   let since = combat.fx.length;
-  if (player.statuses.plating) {
-    gainBlock(run, combat, player.statuses.plating);
-    frame(run, combat, 'player', L('철갑 외투', 'Iron Coat'), since);
+  const held = endTurnBlock(run, player);
+  if (held) {
+    gainBlock(run, combat, held);
+    frame(run, combat, 'player', player.statuses.plating ? L('철갑 외투', 'Iron Coat') : L('은주전자', 'Silver Kettle'), since);
   }
   const before = { weak: player.statuses.weak ?? 0, vulnerable: player.statuses.vulnerable ?? 0 };
 

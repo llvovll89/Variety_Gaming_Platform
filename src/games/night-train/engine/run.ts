@@ -1,10 +1,10 @@
 import { CARDS, STARTER_DECK } from './cards';
 import { MAX_TIER, tierOf } from './tiers';
 import { aliveEnemies, checkPlay, checkSnack, endTurn, playCard, startCombat, useSnack } from './combat';
-import { ENCOUNTERS } from './enemies';
+import { ENCOUNTERS, SUNRISE_ENCOUNTERS } from './enemies';
 import { EVENTS } from './events';
-import { availableNodes, generateMap, nodeById } from './map';
-import { RELIC_POOL } from './relics';
+import { BOSS_FLOOR, actOf, availableNodes, generateMap, nodeById } from './map';
+import { RELIC_POOLS } from './relics';
 import { SNACK_POOL, SNACK_SLOTS, SNACKS } from './snacks';
 import { pick, random, randInt, weighted } from './rng';
 import type { CardInstance, Command, Mode, Rarity, RunState } from './types';
@@ -36,11 +36,14 @@ function makeCard(run: RunState, id: string): CardInstance {
   return { uid: run.nextUid++, id, up: false };
 }
 
-const BY_RARITY = (rarity: Exclude<Rarity, 'starter'>) => Object.values(CARDS).filter(card => card.rarity === rarity).map(card => card.id);
+const unownedRelics = (run: RunState) => RELIC_POOLS[actOf(run)].filter(id => !run.relics.includes(id));
 
 export function randomCardId(run: RunState, rarities: Exclude<Rarity, 'starter'>[], exclude: string[] = []) {
-  const pool = rarities.flatMap(BY_RARITY).filter(id => !exclude.includes(id));
-  return pick(run, pool.length ? pool : rarities.flatMap(BY_RARITY));
+  // 해돋이선 카드는 새벽역에 닿은 뒤(환승 화면 포함)에만 나온다.
+  const act = run.phase === 'junction' ? 2 : actOf(run);
+  const all = rarities.flatMap(rarity => Object.values(CARDS).filter(card => card.rarity === rarity && (card.act ?? 1) <= act).map(card => card.id));
+  const pool = all.filter(id => !exclude.includes(id));
+  return pick(run, pool.length ? pool : all);
 }
 
 function rollCardChoices(run: RunState, weights: Record<'common' | 'uncommon' | 'rare', number>, count: number, upgradeChance = 0) {
@@ -54,7 +57,7 @@ function rollCardChoices(run: RunState, weights: Record<'common' | 'uncommon' | 
 }
 
 export function gainRelic(run: RunState): string | null {
-  const pool = RELIC_POOL.filter(id => !run.relics.includes(id));
+  const pool = unownedRelics(run);
   if (!pool.length) return null;
   const relic = pick(run, pool);
   obtainRelic(run, relic);
@@ -75,17 +78,19 @@ const priceCut = (run: RunState, price: number) => (run.relics.includes('compass
 function enterNode(run: RunState) {
   const node = nodeById(run.map, run.path[run.path.length - 1]);
   if (!node) return;
+  const second = actOf(run) === 2;
+  const encounters = second ? SUNRISE_ENCOUNTERS : ENCOUNTERS;
   switch (node.type) {
     case 'battle': {
-      const pool = node.floor < 3 ? ENCOUNTERS.easy : ENCOUNTERS.normal;
+      const pool = node.floor < (second ? 2 : 3) ? encounters.easy : encounters.normal;
       startCombat(run, pick(run, pool), 'normal');
       break;
     }
     case 'elite':
-      startCombat(run, pick(run, ENCOUNTERS.elite), 'elite');
+      startCombat(run, pick(run, encounters.elite), 'elite');
       break;
     case 'boss':
-      startCombat(run, ENCOUNTERS.boss[0], 'boss');
+      startCombat(run, encounters.boss[0], 'boss');
       break;
     case 'rest':
       run.phase = 'rest';
@@ -93,7 +98,7 @@ function enterNode(run: RunState) {
       break;
     case 'treasure': {
       run.phase = 'treasure';
-      const pool = RELIC_POOL.filter(id => !run.relics.includes(id));
+      const pool = unownedRelics(run);
       run.treasure = { relic: pool.length ? pick(run, pool) : null, gold: randInt(run, 25, 40), opened: false };
       break;
     }
@@ -104,7 +109,7 @@ function enterNode(run: RunState) {
         const rarity = CARDS[card.id].rarity as keyof typeof base;
         return { card, price: priceCut(run, randInt(run, base[rarity][0], base[rarity][1])), sold: false };
       });
-      const relicPool = RELIC_POOL.filter(id => !run.relics.includes(id));
+      const relicPool = unownedRelics(run);
       const relics: { id: string; price: number; sold: boolean }[] = [];
       while (relics.length < 2 && relicPool.length) {
         const index = Math.floor(random(run) * relicPool.length);
@@ -120,8 +125,9 @@ function enterNode(run: RunState) {
       break;
     }
     case 'event': {
-      const unseen = Object.keys(EVENTS).filter(id => !run.seenEvents.includes(id));
-      const id = pick(run, unseen.length ? unseen : Object.keys(EVENTS));
+      const here = Object.keys(EVENTS).filter(id => (EVENTS[id].act === 2) === second);
+      const unseen = here.filter(id => !run.seenEvents.includes(id));
+      const id = pick(run, unseen.length ? unseen : here);
       run.seenEvents.push(id);
       run.phase = 'event';
       run.event = { id, result: null };
@@ -139,16 +145,19 @@ function finishCombat(run: RunState) {
   // The finished fight stays on the run (frozen) so the screen can show its final beat; leaving clears it.
   combat.hand = [];
   if (combat.kind === 'boss') {
-    run.phase = 'victory';
+    // 오늘의 노선은 모두 같은 조건으로 겨루도록 새벽역에서 끝난다.
+    if (actOf(run) === 2 || run.daily) { run.phase = 'victory'; return; }
+    run.phase = 'junction';
+    run.junction = { cards: rollCardChoices(run, { common: 0, uncommon: 0, rare: 1 }, 3) };
     return;
   }
   const elite = combat.kind === 'elite';
   const floor = currentFloor(run);
-  const unowned = RELIC_POOL.filter(id => !run.relics.includes(id));
+  const unowned = unownedRelics(run);
   run.phase = 'reward';
   run.reward = {
     gold: (elite ? randInt(run, 28, 36) : randInt(run, 12, 20)) + (run.relics.includes('ticket') ? 10 : 0),
-    cards: rollCardChoices(run, elite ? { common: 45, uncommon: 42, rare: 13 } : { common: 62, uncommon: 33, rare: 5 }, 3, floor > 6 ? (elite ? 0.25 : 0.12) : 0),
+    cards: rollCardChoices(run, elite ? { common: 45, uncommon: 42, rare: 13 } : { common: 62, uncommon: 33, rare: 5 }, 3, floor > 6 || actOf(run) === 2 ? (elite ? 0.25 : 0.12) : 0),
     relic: elite && unowned.length ? pick(run, unowned) : null,
     snack: random(run) < (elite ? 0.5 : 0.25) ? pick(run, SNACK_POOL) : null,
   };
@@ -166,7 +175,11 @@ function backToMap(run: RunState) {
   run.event = null;
   run.rest = null;
   run.treasure = null;
+  if (run.junction) run.junction = null;
 }
+
+/** 환승하며 회복하는 체력: 최대 체력의 절반. */
+export const transferHeal = (run: RunState) => Math.min(Math.floor(run.maxHp / 2), run.maxHp - run.hp);
 
 /** Pure transition: returns a new run and never mutates the input. Invalid commands return the same object. */
 export function act(state: RunState, command: Command): RunState {
@@ -265,6 +278,22 @@ export function act(state: RunState, command: Command): RunState {
       run.gold += run.treasure!.gold;
       if (run.treasure!.relic) obtainRelic(run, run.treasure!.relic);
       break;
+    case 'getOff':
+      run.junction = null;
+      // 전투를 남겨 두면 화면이 이미 본 승리 연출을 한 번 더 튼다.
+      run.combat = null;
+      run.phase = 'victory';
+      break;
+    case 'transfer': {
+      run.dawnScore = dawnScore(run);
+      if (command.index !== undefined) run.deck.push(run.junction!.cards[command.index]);
+      run.hp += transferHeal(run);
+      backToMap(run);
+      run.act = 2;
+      run.path = [];
+      run.map = generateMap(run, 2);
+      break;
+    }
     case 'leave':
       backToMap(run);
       break;
@@ -322,6 +351,10 @@ export function isLegal(run: RunState, command: Command): boolean {
     }
     case 'openTreasure':
       return run.phase === 'treasure' && !!run.treasure && !run.treasure.opened;
+    case 'getOff':
+      return run.phase === 'junction';
+    case 'transfer':
+      return run.phase === 'junction' && !!run.junction && (command.index === undefined || !!run.junction.cards[command.index]);
     case 'leave':
       return ['reward', 'rest', 'shop', 'event', 'treasure'].includes(run.phase) && (run.phase !== 'rest' || !!run.rest?.done) && (run.phase !== 'event' || run.event?.result !== null);
   }
@@ -331,8 +364,24 @@ export function currentFloor(run: RunState) {
   return run.path.length === 0 ? 0 : (nodeById(run.map, run.path[run.path.length - 1])?.floor ?? 0) + 1;
 }
 
-/** Simple, stable score for records: stations passed, elites beaten and a big bonus for reaching dawn. */
+/** 새벽역부터 이어 센 역 번호(1부터). 화면과 기록에 쓴다. */
+export const stationNumber = (run: RunState) => currentFloor(run) + (actOf(run) === 2 ? BOSS_FLOOR + 1 : 0);
+
+/** 새벽역에 닿은 여행인가. 2막에서 져도 완주로 친다. */
+export const reachedDawn = (run: RunState) => run.phase === 'victory' || run.phase === 'junction' || actOf(run) === 2;
+/** 해돋이역까지 간 여행인가. */
+export const reachedSunrise = (run: RunState) => run.phase === 'victory' && actOf(run) === 2;
+
+const spoils = (run: RunState) => run.stats.elites * 25 + Math.floor(run.gold / 10);
+/** 새벽역에서 내렸을 때의 점수. */
+const dawnScore = (run: RunState) => run.path.length * 10 + 200 + 100 * tierOf(run) + spoils(run);
+
+/** Simple, stable score for records: stations passed, elites beaten and a big bonus for reaching dawn (and sunrise). */
 export function runScore(run: RunState) {
-  const cleared = run.phase === 'victory' ? run.path.length : Math.max(0, run.path.length - 1);
-  return cleared * 10 + run.stats.elites * 25 + (run.phase === 'victory' ? 200 + 100 * tierOf(run) : 0) + Math.floor(run.gold / 10);
+  if (actOf(run) === 2) {
+    const cleared = reachedSunrise(run) ? run.path.length : Math.max(0, run.path.length - 1);
+    const total = (BOSS_FLOOR + 1 + cleared) * 10 + 200 + 100 * tierOf(run) + (reachedSunrise(run) ? 300 + 100 * tierOf(run) : 0) + spoils(run);
+    return Math.max(run.dawnScore ?? 0, total);
+  }
+  return reachedDawn(run) ? dawnScore(run) : Math.max(0, run.path.length - 1) * 10 + spoils(run);
 }
