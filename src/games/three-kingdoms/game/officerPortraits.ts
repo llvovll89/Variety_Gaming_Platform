@@ -11,9 +11,11 @@ export const PK_PORTRAIT_IDS = [
   ['yuejin','chengyu','lidian','gaoshun','chengong','zangba','jushou','tianfeng','qiaorui','jiling','yanghong','liubiao','wenpin','kuailiang','lijue','guosi'],
 ] as const;
 
-const sharedPortraits = new Map(Object.values(createOfficers()).flatMap(officer => {
-  const hero = HERO_CATALOG.find(h => h.key === officer.id || h.name === officer.name);
-  return hero ? [[officer.id, hero.key] as const] : [];
+/** 카드게임과 id가 다른 장수. 이름은 언어에 따라 바뀌므로 이름으로 잇지 않는다. */
+const CARD_KEYS: Record<string, string> = { lvmeng: 'lumeng' };
+const sharedPortraits = new Map(Object.keys(createOfficers()).flatMap(id => {
+  const hero = HERO_CATALOG.find(h => h.key === (CARD_KEYS[id] ?? id));
+  return hero ? [[id, hero.key] as const] : [];
 }));
 const dedicatedPortraits = new Map<string,{atlas:number;tile:number}>(PK_PORTRAIT_IDS.flatMap((ids,atlas)=>ids.map((id,tile)=>[id,{atlas:atlas+1,tile}])));
 

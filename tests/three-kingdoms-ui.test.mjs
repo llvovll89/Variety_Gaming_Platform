@@ -56,6 +56,18 @@ test('all 120 historical officers have distinct illustrated portraits backed by 
   }
 });
 
+test('officers keep the same face in English',()=>{
+  const english=new Module(fileURLToPath(import.meta.url));
+  english.filename=bundled.filename;
+  english.paths=bundled.paths;
+  globalThis.__dzLang='en';
+  try { english._compile(compiled.outputFiles[0].text,english.filename); } finally { delete globalThis.__dzLang; }
+  const officers=english.exports.createOfficers();
+  assert.equal(officers.lvmeng.name,'Lu Meng');
+  assert.deepEqual(officerPortraitSource('lvmeng'),{kind:'shared',key:'lumeng'});
+  for(const id of Object.keys(officers)) assert.deepEqual(english.exports.officerPortraitSource(id),officerPortraitSource(id),id);
+});
+
 test('renamed and custom officers keep a stable face across thumbnail and detail sizes',()=>{
   const state=createGameState('caocao'),officer=state.officers.guanyu;
   const style=officerPortraitStyle(officer.id);
