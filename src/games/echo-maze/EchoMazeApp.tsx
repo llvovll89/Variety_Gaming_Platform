@@ -1,13 +1,13 @@
 import { keyOf } from '../../shared/kit/keys';
-import { AUTOFOCUS, GameDialog, isKitDialogOpen } from '../../shared/kit/GameDialog';
+import { GameDialog, isKitDialogOpen } from '../../shared/kit/GameDialog';
+import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { HelpDialog, shouldShowHelp } from '../../shared/kit/HelpDialog';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
-import { NextGameActions } from '../../platform/PlaySession';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRecords } from '../../platform/meta/api';
 import { mulberry32 } from '../../platform/meta/daily';
-import { RewardStrip } from '../../platform/meta/RewardStrip';
+import { RewardStrip, hasRewards } from '../../platform/meta/RewardStrip';
 import type { DailyChallenge, RunRewards } from '../../platform/meta/types';
 import { Anchor, ArrowUUpLeft, Broadcast, Compass, Cube, Pause, Footprints, Diamond } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
@@ -132,7 +132,12 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
       <div className="maze-hud"><div><span>{LEVELS[run.difficulty].label} · {profile.name||'탐험가'}</span><strong>{run.sealsRemaining ? '봉인을 모아 출구를 열어라' : '빛나는 출구로 이동하세요'}</strong></div><div className={run.remaining<=20?'maze-time urgent':'maze-time'}><small>남은 시간</small><b>{Math.floor(Math.ceil(run.remaining)/60)}:{String(Math.ceil(run.remaining)%60).padStart(2,'0')}</b></div><button onClick={()=>{run.paused=!run.paused;held.current=null;refresh(v=>v+1);}} disabled={run.status!=='playing'} aria-label="일시 정지"><Pause size={20} weight="fill"/></button></div>
       <RunStatus run={run}/>
       <div className="maze-board" onPointerDown={e=>{if(e.pointerType==='mouse'||(e.target as HTMLElement).closest('button,.maze-overlay'))return;swipe.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerUp={e=>{const start=swipe.current;swipe.current=null;if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;if(Math.max(Math.abs(x),Math.abs(y))<18)return;run.move(Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0));refresh(v=>v+1);}} onPointerCancel={()=>{swipe.current=null;}} onLostPointerCapture={()=>{swipe.current=null;}}><MazeViewport run={run} source={source}/><div className="maze-run-stats"><span><Footprints size={16} aria-hidden="true"/>{run.steps} 걸음</span><span><Diamond size={16} aria-hidden="true"/>시간 조각 {run.collected}개</span><span><Diamond size={16} aria-hidden="true"/>봉인 {run.sealsCollected}/{run.requiredSeals}</span><span className="maze-north">↑ 북쪽</span></div><div className="maze-legend"><span>보라색 수정 · 봉인</span><span>{run.trapsActive?"함정 활성 -6초":"함정 휴면"}</span><span>모래시계 +10초</span><span>고리 · 내 발자국</span><span>▣ 빛나는 출구</span></div>
-      {run.status!=='playing'&&<GameDialog className="maze-dialog" label="게임 결과" dismissible={false} onClose={()=>setRun(null)}><span className="maze-eyebrow">{run.status==='won'?'EXPLORATION COMPLETE':'TIME OVER'}</span><h2>{run.status==='won'?'무사히 탈출했어요!':'시간이 다 되었어요'}</h2><p>{`${run.status==='won'?`${Math.ceil(run.elapsed)}초 만에 탈출 · `:''}${run.steps}걸음 · 시간 조각 ${run.collected}개${best(run.difficulty)!==null?` · 최단 ${best(run.difficulty)}초`:''}${daily?' · 오늘의 미로':''}`}</p><button {...AUTOFOCUS} className="maze-primary" onClick={retry}>{daily&&run.status!=='won'?'오늘의 미로 다시 도전':'새 미로 도전'}</button><button onClick={()=>setRun(null)}>캐릭터 · 난이도 설정</button><RewardStrip rewards={rewards} audience="general"/><NextGameActions/></GameDialog>}
+      {run.status!=='playing'&&<GameDialog className={DIALOG_LOOK} labelledBy="maze-result-title" dismissible={false} onClose={()=>setRun(null)}>
+        <ResultPanel titleId="maze-result-title" eyebrow={run.status==='won'?'EXPLORATION COMPLETE':'TIME OVER'} headline={run.status==='won'?'무사히 탈출했어요!':'시간이 다 되었어요'} summary={daily?'오늘의 미로':undefined}
+          stats={[...(run.status==='won'?[{label:'탈출 시간',value:`${Math.ceil(run.elapsed)}초`}]:[]),{label:'걸음',value:run.steps},{label:'시간 조각',value:`${run.collected}개`},...(best(run.difficulty)!==null?[{label:'최단 탈출',value:`${best(run.difficulty)}초`}]:[])]}
+          rewards={hasRewards(rewards)?<RewardStrip rewards={rewards} audience="general"/>:undefined}
+          primary={{label:daily&&run.status!=='won'?'오늘의 미로 다시 도전':'새 미로 도전',onClick:retry}} secondary={[{label:'캐릭터 · 난이도 설정',onClick:()=>setRun(null)}]} buttons={{primary:'maze-primary'}}/>
+      </GameDialog>}
       </div>
       <div className="maze-bottom"><div className="maze-tools"><p>{"기억 닻으로 갈림길을 저장하세요. 함정의 빛은 3초마다 바뀝니다."}</p><div className="maze-message" role="status">{run.message}</div><div className="maze-actions"><button disabled={run.paused||run.status!=='playing'} onClick={()=>run.action('anchor')}><Anchor size={24} aria-hidden="true"/><span><b>기억 닻 저장</b><small>E · 이곳을 기억하기</small></span></button><button disabled={run.paused||run.status!=='playing'||!run.anchor||!run.returns} onClick={()=>run.action('return')}><ArrowUUpLeft size={24} aria-hidden="true"/><span><b>닻으로 귀환</b><small>R · {run.returns}회 남음</small></span></button><button disabled={run.paused||run.status!=='playing'||!run.pulses||run.remaining<=4} onClick={()=>run.action('pulse')}><Broadcast size={24} aria-hidden="true"/><span><b>메아리</b><small>Space · −4초 · {run.pulses}회</small></span></button></div><p>방향키 / WASD · 인접한 길 클릭 · Esc 일시 정지</p></div><div className="maze-dpad" aria-label="터치 이동">{[0,3,2,1].map(d=><button key={d} className={`dir-${d}`} aria-label={['위로 이동','오른쪽 이동','아래로 이동','왼쪽 이동'][d]} disabled={run.paused||run.status!=='playing'} onPointerDown={e=>{e.preventDefault();if(held.current!==null)return;e.currentTarget.setPointerCapture(e.pointerId);held.current=d;run.move(d);lastMove.current=performance.now();refresh(v=>v+1);}} onPointerUp={()=>{held.current=null;}} onPointerCancel={()=>{held.current=null;}} onLostPointerCapture={()=>{held.current=null;}} onClick={e=>{if(e.detail===0)run.move(d);}}>{['↑','→','↓','←'][d]}</button>)}</div></div>
     </div>}

@@ -1,6 +1,7 @@
-import { NextGameActions, ScoreFeedback } from '../../platform/PlaySession';
+import { ScoreFeedback } from '../../shared/kit/nextGame';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AUTOFOCUS, GameDialog } from '../../shared/kit/GameDialog';
+import { GameDialog } from '../../shared/kit/GameDialog';
+import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { useAutoPause } from '../../shared/kit/useAutoPause';
 import { HelpDialog, shouldShowHelp } from '../../shared/kit/HelpDialog';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
@@ -157,14 +158,24 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
       {screen === 'playing' && snapshot.status === 'playing' && snapshot.pendingUpgrades > 0 && engine && <UpgradeDialog snapshot={snapshot} onChoose={key => engine.upgrade(key)} />}
       {screen === "dead" && result && (
         <GameDialog className="slither-result slither-session-dialog" labelledBy="slither-result-title" dismissible={false} onClose={handleMainMenu}>
-          {result.timedOut
-            ? <><span className="slither-kicker">TIME UP</span><h2 id="slither-result-title">3분 완주!</h2><p>끝까지 살아남았어요. 다음엔 더 길게 자라 볼까요?</p></>
-            : <><span className="slither-kicker">JOURNEY ENDED</span><h2 id="slither-result-title">조금 더 자란 오늘.</h2><p>{timed ? '3분 점수전이 끝났어요.' : '다음 정원에서는 더 멀리 가볼까요?'}</p></>}
-          {snapshot.death && <DeathReport death={snapshot.death}/>}
-          <div><span><strong>{result.score}</strong>최종 길이</span><span><strong>{result.kills}</strong>잡은 지렁이</span><span><strong>{formatTime(result.seconds)}</strong>생존 시간</span></div>
-          {timed
-            ? <><p>3분 점수전 최고 길이 {(rewards?.best ?? result.score).toLocaleString()} · LV {result.level}</p>{rewards && <ScoreFeedback score={result.score} previousBest={rewards.previousBest ?? 0} unit=""/>}</>
-            : <><p>내 최고 길이 {(rewards?.best ?? endlessBest).toLocaleString()} · LV {result.level}</p>{rewards && <ScoreFeedback score={result.score} previousBest={rewards.previousBest ?? 0} unit=""/>}</>}<RewardStrip rewards={rewards} audience="general"/><button {...AUTOFOCUS} className="slither-primary" onClick={() => handleStart()}>{timed ? '3분 점수전 다시' : '다시 출발'}</button><button onClick={handleMainMenu}>게임 메뉴</button><NextGameActions/>
+          <ResultPanel
+            titleId="slither-result-title"
+            eyebrow={<span className="slither-kicker">{result.timedOut ? 'TIME UP' : 'JOURNEY ENDED'}</span>}
+            headline={result.timedOut ? '3분 완주!' : '조금 더 자란 오늘.'}
+            summary={result.timedOut ? '끝까지 살아남았어요. 다음엔 더 길게 자라 볼까요?' : timed ? '3분 점수전이 끝났어요.' : '다음 정원에서는 더 멀리 가볼까요?'}
+            stats={[
+              { label: '최종 길이', value: result.score.toLocaleString() },
+              { label: '잡은 지렁이', value: result.kills },
+              { label: '생존 시간', value: formatTime(result.seconds) },
+              { label: '레벨', value: result.level },
+              { label: timed ? '3분 최고 길이' : '최고 길이', value: (rewards?.best ?? (timed ? result.score : endlessBest)).toLocaleString() },
+            ]}
+            rewards={rewards && <><ScoreFeedback score={result.score} previousBest={rewards.previousBest ?? 0} /><RewardStrip rewards={rewards} audience="general" /></>}
+            records={snapshot.death && <DeathReport death={snapshot.death} />}
+            primary={{ label: timed ? '3분 점수전 다시' : '다시 출발', onClick: () => handleStart() }}
+            secondary={[{ label: '게임 메뉴', onClick: handleMainMenu }]}
+            buttons={{ primary: 'slither-primary' }}
+          />
         </GameDialog>
       )}
     </div>

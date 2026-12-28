@@ -1,12 +1,12 @@
-import { NextGameActions } from '../../platform/PlaySession';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Camera, Pause, Play, Question, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { Fight, LADDER, WEAPONS, type LadderStep, type Move, type Weapon } from './engine';
-import { GameDialog, AUTOFOCUS, isKitDialogOpen } from '../../shared/kit/GameDialog';
+import { GameDialog, isKitDialogOpen } from '../../shared/kit/GameDialog';
+import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { useRecords } from '../../platform/meta/api';
 import { useMeta } from '../../platform/meta/store';
-import { RewardStrip } from '../../platform/meta/RewardStrip';
+import { RewardStrip, hasRewards } from '../../platform/meta/RewardStrip';
 import type { RunRewards } from '../../platform/meta/types';
 import { safeGetItem } from '../../shared/storage';
 import { photoKey, readCharacters, saveCharacterSettings, savePhoto, type Character } from './characters';
@@ -227,7 +227,15 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
           <div className="kf-hud">{characters.map((ch, i) => <div key={i} className={`kf-player-hud kf-player-${i}`}><div className="kf-hud-name"><strong>{ch.name || `선수 ${i + 1}`}</strong><span>{i === 1 && fight.current.mode === 'cpu' ? 'CPU' : `${i + 1}P`} · {WEAPONS[ch.weapon].short}</span></div><div className="kf-health" role="meter" aria-label={`${ch.name} 체력`} aria-valuenow={hud.hp[i]} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${hud.hp[i]}%` }} /></div><div className="kf-meter-row"><div className={`kf-gauge ${hud.gauge[i] === 100 ? 'full' : ''}`}><div style={{ width: `${hud.gauge[i]}%` }} /></div><span>{hud.gauge[i] === 100 ? '필살기 준비!' : `${hud.gauge[i]}%`}</span><span className="kf-wins">{[0, 1].map(n => <i className={hud.wins[i] > n ? 'won' : ''} key={n} />)}</span></div></div>)}<div className="kf-timer"><b>{hud.time}</b><small>ROUND {hud.round}</small></div></div>
           {hud.phase === 'ready' && <div className="kf-round-banner"><small>ROUND {hud.round}</small><strong>준비!</strong></div>}
           {hud.phase === 'roundover' && <div className="kf-round-banner"><strong>{hud.winner === null ? '무승부!' : 'K.O.'}</strong><small>{hud.winner === null ? '다시 한 판!' : `${characters[hud.winner].name} 라운드 승리`}</small></div>}
-          {hud.phase === 'matchover' && <GameDialog label="경기 결과" onClose={() => { pause(false); setScreen('setup'); }} className="kf-dialog"><div className="kf-result"><p>{ladder ? `CPU 사다리 ${ladder}단계 · ${LADDER[ladder].name}` : '오늘의 주방 챔피언'}</p><h2>{hud.winner === null ? '무승부' : characters[hud.winner].name}</h2><p>{hud.wins[0]} : {hud.wins[1]} · 밥상은 내가 접수한다!</p><RewardStrip rewards={rewards} audience="general"/>{ladder && hud.winner === 0 && ladder < 5 ? <button {...AUTOFOCUS} className="kf-primary" onClick={() => start((ladder + 1) as LadderStep)}>다음 단계 도전 · {LADDER[(ladder + 1) as LadderStep].name}</button> : <button {...AUTOFOCUS} className="kf-primary" onClick={() => start()}>한 판 더</button>}<button className="kf-secondary" onClick={() => { pause(false); setScreen('setup'); }}>캐릭터 선택</button><NextGameActions/></div></GameDialog>}
+          {hud.phase === 'matchover' && <GameDialog labelledBy="kf-result-title" onClose={() => { pause(false); setScreen('setup'); }} className="kf-result">
+            <ResultPanel titleId="kf-result-title" eyebrow={ladder ? `CPU 사다리 ${ladder}단계 · ${LADDER[ladder].name}` : '오늘의 주방 챔피언'}
+              headline={hud.winner === null ? '무승부' : characters[hud.winner].name} summary={`${hud.wins[0]} : ${hud.wins[1]} · 밥상은 내가 접수한다!`}
+              rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
+              primary={ladder && hud.winner === 0 && ladder < 5
+                ? { label: `다음 단계 도전 · ${LADDER[(ladder + 1) as LadderStep].name}`, onClick: () => start((ladder + 1) as LadderStep) }
+                : { label: '한 판 더', onClick: () => start() }}
+              secondary={[{ label: '캐릭터 선택', onClick: () => { pause(false); setScreen('setup'); } }]} buttons={{ primary: 'kf-primary' }} />
+          </GameDialog>}
           {paused && !help && hud.phase !== 'matchover' && <PauseDialog title="잠깐, 밥 먹고!" summary="경기가 일시정지되었습니다." onResume={() => { pause(false); audio.current?.unlock(); }} onRestart={() => start()} onHelp={() => setHelp(true)} onQuit={() => { pause(false); setScreen('setup'); }} quitLabel="캐릭터 선택" />}
         </>}
       </div>

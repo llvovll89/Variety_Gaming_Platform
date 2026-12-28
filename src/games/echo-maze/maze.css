@@ -84,7 +84,7 @@
 .maze-dialog::backdrop{backdrop-filter:blur(5px)}
 .maze-dialog h2{font-size:26px;letter-spacing:-1px;margin:18px 0;font-weight:700}
 .maze-dialog p{font-size:13px;color:var(--muted);line-height:1.8}
-.maze-dialog>button:last-child{margin-top:12px;min-height:44px}
+
 .maze-render-error{position:absolute;top:58px;left:16px;right:16px;padding:16px;background:#2c2620;border:1px solid #bf9562;border-radius:5px;color:#ffe0ac;font-size:13px;z-index:4;line-height:1.7}
 @media(max-width:1100px){.maze-setup{gap:24px;grid-template-columns:minmax(0,1fr) 340px}.maze-intro{padding:24px}.maze-config{padding:22px}.maze-play{grid-template-columns:minmax(0,1fr) 235px;gap:14px}.maze-bottom{padding:16px}.maze-run-stats{gap:8px}.maze-run-stats span{padding:5px}.maze-preview{height:320px}}
 @media(max-width:740px){

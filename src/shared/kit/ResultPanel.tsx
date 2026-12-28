@@ -8,6 +8,8 @@ export interface ResultPanelProps {
   titleId?: string;
   eyebrow?: ReactNode;
   headline: ReactNode;
+  /** A line under the headline, in the game's own voice. */
+  summary?: ReactNode;
   score?: { value: number; unit?: string; previousBest?: number };
   /** wide: a full-width row (lists, rankings) instead of a tile; the game styles [data-wide]. */
   stats?: { label: string; value: ReactNode; wide?: boolean }[];
@@ -25,11 +27,12 @@ export interface ResultPanelProps {
 }
 
 /** Content of a result dialog: the same order in every game, styled by the game's --kit-* values. */
-export function ResultPanel({ titleId, eyebrow, headline, score, stats, records, rewards, primary, secondary = [], showNext = true, layout = 'single', buttons }: ResultPanelProps) {
-  const summary = (
+export function ResultPanel({ titleId, eyebrow, headline, summary, score, stats, records, rewards, primary, secondary = [], showNext = true, layout = 'single', buttons }: ResultPanelProps) {
+  const top = (
     <div>
       {eyebrow && <p className="kit-eyebrow">{eyebrow}</p>}
       <h2 id={titleId} className="kit-title">{headline}</h2>
+      {summary && <p className="kit-summary">{summary}</p>}
       {score && <>
         <p className="kit-score">{score.value.toLocaleString()}{score.unit && <small>{score.unit}</small>}</p>
         {score.previousBest !== undefined && <ScoreFeedback score={score.value} previousBest={score.previousBest} unit={score.unit} />}
@@ -45,6 +48,6 @@ export function ResultPanel({ titleId, eyebrow, headline, score, stats, records,
     </div>
     {showNext && <NextGameActions />}
   </>;
-  if (layout === 'split') return <div className="kit-split"><div>{summary}{actions}</div>{records && <div>{records}</div>}</div>;
-  return <>{summary}{records && <div className="kit-section">{records}</div>}{actions}</>;
+  if (layout === 'split') return <div className="kit-split"><div>{top}{actions}</div>{records && <div>{records}</div>}</div>;
+  return <>{top}{records && <div className="kit-section">{records}</div>}{actions}</>;
 }
