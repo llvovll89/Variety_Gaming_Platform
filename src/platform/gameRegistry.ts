@@ -168,6 +168,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'fantasy-tactics',
     meta: FantasyTacticsMeta,
+    english: true,
     title: L('별빛 원정대', 'Starlight Expedition'),
     description: L('네 동료와 떠나는 6개 챕터의 전술 RPG · 전직과 지형 전술로 바다 건너 별빛까지', 'A 6-chapter tactical RPG with four companions · Class changes and terrain tactics take you across the sea to the starlight'),
     thumbnail: '/art/hub/fantasy-tactics.jpg',

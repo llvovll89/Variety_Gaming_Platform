@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { eventDuration, facing, motion, moveDuration } from './animation';
 import { sprite, spriteHit } from './art';
 import { Battle, HEIGHT, WIDTH, key, type Mode, type Point, type Role, type Tile, type Unit } from './game';
@@ -134,11 +135,11 @@ export function drawBattle(c: CanvasRenderingContext2D, b: Battle, mode: Mode, h
         if ((t.x + t.y + i) % 9 === 0) { c.fillStyle = '#f5e8b7'; c.fillRect(x, y - 2, 3, 2); }
       }
     } else { c.strokeStyle = b.stage===4?'#42322499':'#71898466'; c.beginPath(); c.moveTo(p.x - 21, p.y + 11); c.lineTo(p.x + 21, p.y - 11); c.stroke(); }
-    if(b.breakableBridges.some(v=>key(v)===key(t))&&t.terrain==='bridge'){c.strokeStyle='#813c32';c.lineWidth=3;c.beginPath();c.moveTo(p.x-12,p.y-8);c.lineTo(p.x+7,p.y+9);c.moveTo(p.x+9,p.y-9);c.lineTo(p.x-6,p.y+7);c.stroke();c.fillStyle='#fff0c4';c.font='10px sans-serif';c.fillText('낡은 다리',p.x-23,p.y-13);}
+    if(b.breakableBridges.some(v=>key(v)===key(t))&&t.terrain==='bridge'){c.strokeStyle='#813c32';c.lineWidth=3;c.beginPath();c.moveTo(p.x-12,p.y-8);c.lineTo(p.x+7,p.y+9);c.moveTo(p.x+9,p.y-9);c.lineTo(p.x-6,p.y+7);c.stroke();c.fillStyle='#fff0c4';c.font='10px sans-serif';c.fillText(L('낡은 다리', 'Old bridge'),p.x-23,p.y-13);}
     if(b.cutBridges.some(v=>key(v)===key(t))){c.strokeStyle='#c4a274';c.lineWidth=3;c.beginPath();c.moveTo(p.x-29,p.y-6);c.lineTo(p.x-17,p.y);c.moveTo(p.x+17,p.y);c.lineTo(p.x+29,p.y+6);c.stroke();}
-    if(b.traps.some(v=>key(v)===key(t))){c.fillStyle='#9bdc91';c.font='bold 15px sans-serif';c.fillText('덫',p.x-8,p.y+4);}
+    if(b.traps.some(v=>key(v)===key(t))){c.fillStyle='#9bdc91';c.font='bold 15px sans-serif';c.textAlign='center';c.fillText(L('덫', 'Trap'),p.x,p.y+4);c.textAlign='start';}
     const fire=b.burning.find(v=>key(v)===key(t));
-    if(fire){diamond(c,p.x,p.y,'#e46c3a99','#ffd49a');for(let i=0;i<3;i++){const x=p.x-12+i*12;polygon(c,[[x-7,p.y],[x-5,p.y-12],[x,p.y-29+i*4],[x+7,p.y-8],[x+5,p.y]],'#ef842e');polygon(c,[[x-4,p.y],[x,p.y-16],[x+4,p.y]],'#ffdf83');}c.font='bold 11px sans-serif';c.fillStyle='#ffe8ac';c.fillText(`불 ${fire.turns}회`,p.x-16,p.y+17);}
+    if(fire){diamond(c,p.x,p.y,'#e46c3a99','#ffd49a');for(let i=0;i<3;i++){const x=p.x-12+i*12;polygon(c,[[x-7,p.y],[x-5,p.y-12],[x,p.y-29+i*4],[x+7,p.y-8],[x+5,p.y]],'#ef842e');polygon(c,[[x-4,p.y],[x,p.y-16],[x+4,p.y]],'#ffdf83');}c.font='bold 11px sans-serif';c.fillStyle='#ffe8ac';c.fillText(L(`불 ${fire.turns}회`, `Fire ×${fire.turns}`),p.x-16,p.y+17);}
     const chest=b.treasures.find(v=>key(v)===key(t));
     if(chest) {
       const open=b.opened.includes(chest.id),x=p.x,y=p.y;
@@ -150,7 +151,7 @@ export function drawBattle(c: CanvasRenderingContext2D, b: Battle, mode: Mode, h
     }
     if (reachable.has(key(t))) diamond(c, p.x, p.y, '#54b8e744', '#b8eeff');
     if(b.bossWarning.some(v=>key(v)===key(t))){diamond(c,p.x,p.y,'#bd264c88','#ffb9c4');c.fillStyle='#fff1dc';c.font='bold 18px sans-serif';c.textAlign='center';c.fillText('!',p.x,p.y+6);c.textAlign='start';}
-    if(b.sideQuest){const person=b.civilians.find(v=>key(v)===key(t)&&!b.rescued.includes(v.id));if(person){c.fillStyle='#ffe0af';c.beginPath();c.arc(p.x,p.y-26,7,0,Math.PI*2);c.fill();polygon(c,[[p.x-8,p.y-18],[p.x+8,p.y-18],[p.x+11,p.y],[p.x-11,p.y]],'#f1d690','#6b5642');c.font='bold 12px sans-serif';c.textAlign='center';c.fillStyle='#fff5cd';c.fillText('구출',p.x,p.y-39);c.textAlign='start';}}
+    if(b.sideQuest){const person=b.civilians.find(v=>key(v)===key(t)&&!b.rescued.includes(v.id));if(person){c.fillStyle='#ffe0af';c.beginPath();c.arc(p.x,p.y-26,7,0,Math.PI*2);c.fill();polygon(c,[[p.x-8,p.y-18],[p.x+8,p.y-18],[p.x+11,p.y],[p.x-11,p.y]],'#f1d690','#6b5642');c.font='bold 12px sans-serif';c.textAlign='center';c.fillStyle='#fff5cd';c.fillText(L('구출', 'Rescue'),p.x,p.y-39);c.textAlign='start';}}
     if (targets.has(key(t))) diamond(c, p.x, p.y, '#ffd16a32', '#eddca16b');
     if (area.has(key(t))) diamond(c, p.x, p.y, b.skill(mode)?.effect === 'damage' || mode === 'attack' ? '#e65d6877' : '#93f2d477', '#ffefd0');
     if (hover && key(hover) === key(t)) { c.lineWidth = 2; diamond(c, p.x, p.y, '#ffffff18', '#fff5ce'); }
