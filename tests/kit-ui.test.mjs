@@ -61,9 +61,9 @@ test('pause offers resume first and only the optional rows a game asks for', () 
 
 test('a result panel shows score, stats, records and the next-game choice in a fixed order', () => {
   const session = { games: [], gameId: 'x', selectGame() {}, exit() {} };
-  const panel = h(kit.ResultPanel, { titleId: 't', eyebrow: '보통', headline: '멋져요', score: { value: 1200, unit: '점', previousBest: 1000 }, stats: [{ label: '최고 연속', value: '7번' }], records: h('ol', null, h('li', null, '1위')), primary: { label: '한 번 더', onClick() {} }, secondary: [{ label: '메뉴로', onClick() {} }] });
+  const panel = h(kit.ResultPanel, { titleId: 't', eyebrow: '보통', headline: '멋져요', summary: '한 줄 소감', score: { value: 1200, unit: '점', previousBest: 1000 }, stats: [{ label: '최고 연속', value: '7번' }], records: h('ol', null, h('li', null, '1위')), primary: { label: '한 번 더', onClick() {} }, secondary: [{ label: '메뉴로', onClick() {} }] });
   const html = render(h(kit.PlaySession.Provider, { value: session }, panel));
-  const order = ['보통', '멋져요', '1,200', '최고 연속', '1위', '한 번 더', '메뉴로', '게임 목록으로'].map(text => html.indexOf(text));
+  const order = ['보통', '멋져요', '한 줄 소감', '1,200', '최고 연속', '1위', '한 번 더', '메뉴로', '게임 목록으로'].map(text => html.indexOf(text));
   assert.ok(order.every(i => i >= 0), 'every part is shown');
   assert.deepEqual(order, [...order].sort((a, b) => a - b), 'in this order');
   assert.match(html, /<h2 id="t" class="kit-title">/);

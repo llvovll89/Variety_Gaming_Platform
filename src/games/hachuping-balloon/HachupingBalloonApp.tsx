@@ -1,4 +1,3 @@
-import { NextGameActions, ScoreFeedback } from '../../platform/PlaySession';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, PauseIcon, SpeakerHighIcon, SpeakerSlashIcon } from "@phosphor-icons/react";
 import GameCanvas from "./components/GameCanvas";
@@ -6,12 +5,13 @@ import HUD from "./components/HUD";
 import StartMenu from "./components/StartMenu";
 import { useUISnapshot } from "../../shared/hooks/useUISnapshot";
 import { AUTOFOCUS, GameDialog } from "../../shared/kit/GameDialog";
+import { ResultPanel } from "../../shared/kit/ResultPanel";
 import { HelpDialog, shouldShowHelp } from "../../shared/kit/HelpDialog";
 import { useAutoPause } from "../../shared/kit/useAutoPause";
 import { effectiveAudio, settingsStore, useSettingsValue } from "../../shared/kit/settings";
 import { useBest, useRecords } from "../../platform/meta/api";
 import { GAME_DURATION_SECONDS } from "./game/constants";
-import { RewardStrip } from "../../platform/meta/RewardStrip";
+import { RewardStrip, hasRewards } from "../../platform/meta/RewardStrip";
 import type { RunRewards } from "../../platform/meta/types";
 import { emptySnapshot } from "./game/uiStore";
 import type { GameProps } from "../../platform/types";
@@ -71,14 +71,19 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  </div> : <><StartMenu profile={profile} bestScore={best} onStart={start} /><button className="balloon-back" onClick={onExit}><ArrowLeftIcon size={18} />허브로</button></>}
  {/* 판이 끝났을 때는 Escape로 닫히지 않는다. 다음에 무엇을 할지는 골라야 한다. */}
  {help && <HelpDialog className="balloon-dialog" buttons={HELP_BUTTONS} firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
- {(paused || ended) && !help && <GameDialog className="balloon-dialog" labelledBy="balloon-dialog-title" dismissible={paused} onClose={() => engine?.resume()}>
- <h2 id="balloon-dialog-title">{paused ? "잠깐 쉬어가요" : "하늘 가득 팡팡!"}</h2>
- <p>{paused ? "풍선들도 기다리고 있어요." : "60초 동안 터뜨린 풍선"}</p>
+ {ended && !help && <GameDialog className="balloon-dialog" labelledBy="balloon-dialog-title" dismissible={false} onClose={menu}>
+ <ResultPanel titleId="balloon-dialog-title" headline="하늘 가득 팡팡!" summary="60초 동안 터뜨린 풍선"
+ score={{ value: snapshot.score, unit: "개", previousBest: rewards?.previousBest ?? 0 }} stats={[{ label: "내 최고 기록", value: `${best}개` }]}
+ rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="kids" /> : undefined}
+ primary={{ label: "한 번 더 놀기", onClick: start }} secondary={[{ label: "처음 화면으로", onClick: menu }]} buttons={{ primary: "balloon-primary", secondary: "balloon-secondary" }} />
+ </GameDialog>}
+ {paused && !help && <GameDialog className="balloon-dialog" labelledBy="balloon-dialog-title" onClose={() => engine?.resume()}>
+ <h2 id="balloon-dialog-title">잠깐 쉬어가요</h2>
+ <p>풍선들도 기다리고 있어요.</p>
  <strong className="balloon-result">{snapshot.score}<small>개</small></strong>
- {ended && <><p>내 최고 기록 {best}개</p><ScoreFeedback score={snapshot.score} previousBest={rewards?.previousBest ?? 0} unit="개"/><RewardStrip rewards={rewards} audience="kids"/></>}
- <button {...AUTOFOCUS} className="balloon-primary" onClick={paused ? () => engine?.resume() : start}>{paused ? "계속 놀기" : "한 번 더 놀기"}</button>
- {paused && <button className="balloon-secondary" onClick={() => setHelp(true)}>놀이 방법</button>}
- <button className="balloon-secondary" onClick={menu}>처음 화면으로</button>{ended && <NextGameActions/>}
+ <button {...AUTOFOCUS} className="balloon-primary" onClick={() => engine?.resume()}>계속 놀기</button>
+ <button className="balloon-secondary" onClick={() => setHelp(true)}>놀이 방법</button>
+ <button className="balloon-secondary" onClick={menu}>처음 화면으로</button>
  </GameDialog>}
  </div>;
 }
