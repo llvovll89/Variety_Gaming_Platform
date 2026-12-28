@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { ScoreFeedback } from '../../shared/kit/nextGame';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GameDialog } from '../../shared/kit/GameDialog';
@@ -36,12 +37,12 @@ const GAME_ID = "hachuping-slither";
 /** The kit's help and pause dialogs in this game's own colours. */
 const DIALOG_LOOK = "slither-session-dialog [--kit-surface:#152130] [--kit-ink:#ecf0dd] [--kit-accent:#b6d477] [--kit-radius:8px]";
 const HELP_PAGES = [{
-  title: "냠냠 먹고 길어져요",
+  title: L('냠냠 먹고 길어져요', 'Eat up and grow longer'),
   body: <ul className="mt-3 list-disc space-y-2 break-keep pl-5 text-left leading-relaxed">
-    <li>빛나는 먹이를 먹으면 몸이 길어져요.</li>
-    <li>마우스나 손가락이 있는 쪽으로 기어가요.</li>
-    <li>지렁이 몸이나 벽에 머리를 부딪히면 끝나요.</li>
-    <li>번개 단추를 꾹 누르면 빨라져요. 마우스도 꾹! 대신 몸이 조금 줄어요.</li>
+    <li>{L('빛나는 먹이를 먹으면 몸이 길어져요.', 'Eat glowing food to grow longer.')}</li>
+    <li>{L('마우스나 손가락이 있는 쪽으로 기어가요.', 'You crawl toward your mouse or finger.')}</li>
+    <li>{L('지렁이 몸이나 벽에 머리를 부딪히면 끝나요.', 'Hit a worm’s body or the wall with your head and it’s over.')}</li>
+    <li>{L('번개 단추를 꾹 누르면 빨라져요. 마우스도 꾹! 대신 몸이 조금 줄어요.', 'Hold the bolt button, or the mouse, to speed up. It costs a little length.')}</li>
   </ul>,
 }];
 const FALLBACK_SNAPSHOT = emptySnapshot();
@@ -126,7 +127,7 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
           <Leaderboard entries={snapshot.leaderboard} />
           <Minimap minimap={snapshot.minimap} />
           {(snapshot.status === "playing" || snapshot.status === "paused") && (
-            <button className="slither-pause" aria-label={isPaused ? '계속하기' : '일시정지'} onClick={handleTogglePause}>{isPaused ? <PlayIcon size={20} weight="fill" /> : <PauseIcon size={20} weight="fill" />}</button>
+            <button className="slither-pause" aria-label={isPaused ? L('계속하기', 'Continue') : L('일시정지', 'Pause')} onClick={handleTogglePause}>{isPaused ? <PlayIcon size={20} weight="fill" /> : <PauseIcon size={20} weight="fill" />}</button>
           )}
           {snapshot.status === "playing" && (
             <BoostButton engine={engine} canBoost={snapshot.canBoost} />
@@ -151,8 +152,8 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
       )}
       {/* The run stays paused under the help opened from here. */}
       {isPaused && !help && (
-        <PauseDialog className={DIALOG_LOOK} buttons={{ primary: "slither-primary" }} title="잠시 쉬어가기" summary={`길이 ${snapshot.score} · LV ${snapshot.level}`}
-          onResume={handleTogglePause} onRestart={() => handleStart()} onHelp={() => setHelp(true)} onQuit={handleMainMenu} quitLabel="게임 메뉴" />
+        <PauseDialog className={DIALOG_LOOK} buttons={{ primary: "slither-primary" }} title={L('잠시 쉬어가기', 'Taking a break')} summary={L(`길이 ${snapshot.score} · LV ${snapshot.level}`, `Length ${snapshot.score} · LV ${snapshot.level}`)}
+          onResume={handleTogglePause} onRestart={() => handleStart()} onHelp={() => setHelp(true)} onQuit={handleMainMenu} quitLabel={L('게임 메뉴', 'Game menu')} />
       )}
       {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} className={DIALOG_LOOK} buttons={{ primary: "slither-primary" }} />}
       {screen === 'playing' && snapshot.status === 'playing' && snapshot.pendingUpgrades > 0 && engine && <UpgradeDialog snapshot={snapshot} onChoose={key => engine.upgrade(key)} />}
@@ -161,19 +162,19 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
           <ResultPanel
             titleId="slither-result-title"
             eyebrow={<span className="slither-kicker">{result.timedOut ? 'TIME UP' : 'JOURNEY ENDED'}</span>}
-            headline={result.timedOut ? '3분 완주!' : '조금 더 자란 오늘.'}
-            summary={result.timedOut ? '끝까지 살아남았어요. 다음엔 더 길게 자라 볼까요?' : timed ? '3분 점수전이 끝났어요.' : '다음 정원에서는 더 멀리 가볼까요?'}
+            headline={result.timedOut ? L('3분 완주!', 'You made it to 3 minutes!') : L('조금 더 자란 오늘.', 'A little longer today.')}
+            summary={result.timedOut ? L('끝까지 살아남았어요. 다음엔 더 길게 자라 볼까요?', 'You survived to the end. Grow even longer next time?') : timed ? L('3분 점수전이 끝났어요.', 'The 3-minute score match is over.') : L('다음 정원에서는 더 멀리 가볼까요?', 'Go farther in the next garden?')}
             stats={[
-              { label: '최종 길이', value: result.score.toLocaleString() },
-              { label: '잡은 지렁이', value: result.kills },
-              { label: '생존 시간', value: formatTime(result.seconds) },
-              { label: '레벨', value: result.level },
-              { label: timed ? '3분 최고 길이' : '최고 길이', value: (rewards?.best ?? (timed ? result.score : endlessBest)).toLocaleString() },
+              { label: L('최종 길이', 'Final length'), value: result.score.toLocaleString() },
+              { label: L('잡은 지렁이', 'Worms caught'), value: result.kills },
+              { label: L('생존 시간', 'Survived'), value: formatTime(result.seconds) },
+              { label: L('레벨', 'Level'), value: result.level },
+              { label: timed ? L('3분 최고 길이', 'Best in 3 min') : L('최고 길이', 'Best length'), value: (rewards?.best ?? (timed ? result.score : endlessBest)).toLocaleString() },
             ]}
             rewards={rewards && <><ScoreFeedback score={result.score} previousBest={rewards.previousBest ?? 0} unit="" /><RewardStrip rewards={rewards} audience="general" /></>}
             records={snapshot.death && <DeathReport death={snapshot.death} />}
-            primary={{ label: timed ? '3분 점수전 다시' : '다시 출발', onClick: () => handleStart() }}
-            secondary={[{ label: '게임 메뉴', onClick: handleMainMenu }]}
+            primary={{ label: timed ? L('3분 점수전 다시', 'Play the 3-minute match again') : L('다시 출발', 'Go again'), onClick: () => handleStart() }}
+            secondary={[{ label: L('게임 메뉴', 'Game menu'), onClick: handleMainMenu }]}
             buttons={{ primary: 'slither-primary' }}
           />
         </GameDialog>

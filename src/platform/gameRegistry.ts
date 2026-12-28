@@ -182,6 +182,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "echo-maze",
     meta: EchoMazeMeta,
+    english: true,
     title: L("메아리 미로", "Echo Maze"),
     description: L("내 사진으로 떠나는 3D 미로 탐험 · 기억 닻과 시간 조각을 이용해 탈출하세요", "A 3D maze adventure with your own photo · Escape using memory anchors and time shards"),
     thumbnail: '/art/hub/echo-maze.jpg',
@@ -246,6 +247,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-slither",
     meta: HachupingSlitherMeta,
+    english: true,
     title: L("슬리더", "Slither"),
     description: L("별을 먹고 커지는 지렁이 게임", "A worm game where you eat stars and grow"),
     thumbnail: '/art/hub/hachuping-slither.jpg',
@@ -276,6 +278,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-jump",
     meta: HachupingJumpMeta,
+    english: true,
     title: L("점프", "Jump"),
     description: L("장애물 사이를 뚫고 날아가는 점프 게임", "A jumping game where you fly through the gaps between obstacles"),
     thumbnail: '/art/hub/hachuping-jump.jpg',
@@ -307,6 +310,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-whack-a-mole",
     meta: HachupingWhackAMoleMeta,
+    english: true,
     title: L("두더지 잡기", "Whack-a-Mole"),
     description: L("톡! 톡! 3D 두더지와 즐기는 30초 순발력 챌린지", "Tap! Tap! A 30-second reflex challenge with 3D moles"),
     thumbnail: '/art/hub/hachuping-whack-a-mole.jpg',

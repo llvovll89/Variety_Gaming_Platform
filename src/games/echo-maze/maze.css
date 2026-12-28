@@ -20,7 +20,7 @@
 .maze-preview canvas{width:100%;height:100%;display:block}
 .maze-preview>span{position:absolute;bottom:12px;left:16px;right:16px;color:#b7c7d2;font-size:11px;text-align:center;pointer-events:none}
 .maze-story{display:flex;gap:20px;align-items:baseline;padding-top:20px;margin-top:20px;border-top:1px solid #59707a80}
-.maze-story b{font-size:13px;color:var(--gold);white-space:nowrap}
+.maze-story b{flex-shrink:0;font-size:13px;color:var(--gold);white-space:nowrap}
 .maze-story p{font-size:12px;line-height:1.8;color:#c2d0d8;margin:0}
 .maze-config{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:26px}
 .maze-config-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}

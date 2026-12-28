@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 export interface BodyPalette {
   id: string;
   name: string;
@@ -7,12 +8,12 @@ export interface BodyPalette {
 }
 
 export const BODY_PALETTES: BodyPalette[] = [
-  { id: "classic", name: "클래식", colors: ["#d9dc68"] },
-  { id: "rainbow", name: "레인보우", colors: ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#4dabf7", "#9775fa"] },
-  { id: "mint-berry", name: "민트베리", colors: ["#6ee7b7", "#f472b6"] },
-  { id: "sunset", name: "선셋", colors: ["#ff9a76", "#ff6fa5", "#c084fc"] },
-  { id: "ocean", name: "오션", colors: ["#4fd8ff", "#3b82f6", "#22d3ee"] },
-  { id: "candy", name: "캔디", colors: ["#ff8fc2", "#ffd166", "#a5f3ff"] },
+  { id: "classic", name: L('클래식', 'Classic'), colors: ["#d9dc68"] },
+  { id: "rainbow", name: L('레인보우', 'Rainbow'), colors: ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#4dabf7", "#9775fa"] },
+  { id: "mint-berry", name: L('민트베리', 'Mint Berry'), colors: ["#6ee7b7", "#f472b6"] },
+  { id: "sunset", name: L('선셋', 'Sunset'), colors: ["#ff9a76", "#ff6fa5", "#c084fc"] },
+  { id: "ocean", name: L('오션', 'Ocean'), colors: ["#4fd8ff", "#3b82f6", "#22d3ee"] },
+  { id: "candy", name: L('캔디', 'Candy'), colors: ["#ff8fc2", "#ffd166", "#a5f3ff"] },
 ];
 
 export const DEFAULT_BODY_PALETTE_ID = BODY_PALETTES[0].id;

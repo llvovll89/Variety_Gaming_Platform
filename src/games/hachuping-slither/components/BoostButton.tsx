@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useCallback, useRef } from "react";
 import { LightningIcon } from "@phosphor-icons/react/dist/icons/Lightning";
 import type { GameEngine } from "../game/engine";
@@ -41,7 +42,7 @@ export default function BoostButton({ engine, canBoost }: BoostButtonProps) {
       onPointerCancel={end}
       onPointerLeave={end}
       onContextMenu={(e) => e.preventDefault()}
-      aria-label="부스트"
+      aria-label={L('부스트', 'Boost')}
       className="slither-touch-boost absolute z-10 flex h-14 w-14 touch-none select-none items-center justify-center rounded-full text-white transition active:scale-90"
       style={{
         background: canBoost

@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { BODY_PALETTES } from "../game/bodyPalettes";
 
 interface BodyColorPickerProps {
@@ -16,7 +17,7 @@ function swatchBackground(colors: string[]): string {
 export default function BodyColorPicker({ selectedId, onSelect }: BodyColorPickerProps) {
   return (
     <div className="flex w-full flex-col items-center gap-2">
-      <p className="text-xs font-semibold text-white/60">몸통 색상</p>
+      <p className="text-xs font-semibold text-white/60">{L('몸통 색상', 'Body color')}</p>
       <div className="flex w-full flex-wrap items-center justify-center gap-2.5">
         {BODY_PALETTES.map((p) => (
           <button

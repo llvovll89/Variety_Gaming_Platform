@@ -1,5 +1,5 @@
 /**
- * 영어가 빠진 한국어 문구를 찾는다(src/shared/lang.ts). 보는 곳: 영어가 되는 게임(펜스라인과 키즈 게임 넷), 허브(src/platform), 공용(src/shared).
+ * 영어가 빠진 한국어 문구를 찾는다(src/shared/lang.ts). 보는 곳: 영어가 되는 게임(아래 ROOTS), 허브(src/platform), 공용(src/shared).
  *   node scripts/dead-zone/lang-check.mjs [파일…]   인자가 없으면 위의 폴더 전체
  *
  * 규칙: 주석 밖의 한글은 L(…)의 첫 인자 안에 있어야 한다. 영어로 옮기지 않는 줄은 끝에 `// ko-only`를 단다
@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ROOTS = ['src/games/dead-zone', 'src/games/hachuping-balloon', 'src/games/hachuping-color-match', 'src/games/hachuping-memory', 'src/games/kids-rhythm', 'src/platform', 'src/shared', 'src/App.tsx', 'src/main.tsx'];
+const ROOTS = ['src/games/dead-zone', 'src/games/echo-maze', 'src/games/hachuping-balloon', 'src/games/hachuping-color-match', 'src/games/hachuping-jump', 'src/games/hachuping-memory', 'src/games/hachuping-slither', 'src/games/hachuping-whack-a-mole', 'src/games/kids-rhythm', 'src/platform', 'src/shared', 'src/App.tsx', 'src/main.tsx'];
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
 
 function walk(dir) {

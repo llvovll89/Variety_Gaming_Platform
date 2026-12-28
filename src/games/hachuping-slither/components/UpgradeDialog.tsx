@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useEffect, useState } from 'react';
 import { WindIcon } from '@phosphor-icons/react/dist/icons/Wind';
 import { MagnetIcon } from '@phosphor-icons/react/dist/icons/Magnet';
@@ -21,17 +22,17 @@ export default function UpgradeDialog({ snapshot, onChoose }: { snapshot: UISnap
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [onChoose]);
-  return <aside className="slither-upgrade-dock" data-expanded={expanded} aria-label="능력 강화">
+  return <aside className="slither-upgrade-dock" data-expanded={expanded} aria-label={L('능력 강화', 'Upgrades')}>
     <button className="slither-upgrade-toggle" aria-expanded={expanded} aria-controls="slither-upgrade-choices" onClick={() => setExpanded(value => !value)}>
-      <span>능력 강화 <b>+{snapshot.pendingUpgrades}</b></span><span>{expanded ? '접기' : '펼치기'}</span>
+      <span>{L('능력 강화', 'Upgrades')} <b>+{snapshot.pendingUpgrades}</b></span><span>{expanded ? L('접기', 'Hide') : L('펼치기', 'Show')}</span>
     </button>
-    <span className="slither-upgrade-hint" role="status">LV {snapshot.level} · 강화는 나중에 골라도 돼요</span>
+    <span className="slither-upgrade-hint" role="status">LV {snapshot.level} · {L('강화는 나중에 골라도 돼요', 'You can pick upgrades later')}</span>
     <div id="slither-upgrade-choices" hidden={!expanded}>
-      <p>플레이는 계속됩니다. 버튼 또는 숫자키로 선택하세요.</p>
+      <p>{L('플레이는 계속됩니다. 버튼 또는 숫자키로 선택하세요.', 'The game keeps going. Pick with a button or a number key.')}</p>
       {UPGRADE_KEYS.map((key, index) => {
       const Icon = ICONS[key], upgrade = UPGRADES[key];
       return <button key={key} onClick={() => onChoose(key)}>
-        <Icon size={20} /><span><strong>{upgrade.name} <small>{snapshot.upgrades[key] + 1}단계</small></strong><small>{upgrade.description}</small><small>{upgrade.detail}</small></span><kbd>{index + 1}</kbd>
+        <Icon size={20} /><span><strong>{upgrade.name} <small>{L(`${snapshot.upgrades[key] + 1}단계`, `Lv ${snapshot.upgrades[key] + 1}`)}</small></strong><small>{upgrade.description}</small><small>{upgrade.detail}</small></span><kbd>{index + 1}</kbd>
       </button>;
     })}</div>
   </aside>;

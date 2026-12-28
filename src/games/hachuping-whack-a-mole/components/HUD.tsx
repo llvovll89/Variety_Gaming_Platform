@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { TimerIcon } from '@phosphor-icons/react/dist/icons/Timer';
 import { comboMultiplier } from '../game/constants';
 import { useEffect, useRef, useState } from 'react';
@@ -7,11 +8,11 @@ import type { UISnapshot } from '../game/types';
 export default function HUD({uiSnapshot:s}:{uiSnapshot:UISnapshot}) {
   const seconds=Math.ceil(s.timeRemaining);
   return <div className="mole-hud">
-    <div className="mole-score"><span>내 점수</span><strong>{s.score.toLocaleString().padStart(3,'0')}</strong><small><TrophyIcon weight="fill"/> BEST {Math.max(s.bestScore,s.score)}</small></div>
-    <div className="mole-timer" data-urgent={seconds<=5}><div><TimerIcon size={20}/><strong>{seconds}</strong><span>초</span></div><progress max={30} value={s.timeRemaining} aria-label="남은 시간"/></div>
-    <div className="mole-combo" data-active={s.combo>1}><LightningIcon size={21} weight="fill"/><span>{s.combo>1?<><b>{s.combo}</b> COMBO{comboMultiplier(s.combo)>1&&<em className="mole-multiplier"> ×{comboMultiplier(s.combo)}</em>}</>:'보이면 바로 톡!'}</span></div>
+    <div className="mole-score"><span>{L('내 점수', 'My score')}</span><strong>{s.score.toLocaleString().padStart(3,'0')}</strong><small><TrophyIcon weight="fill"/> BEST {Math.max(s.bestScore,s.score)}</small></div>
+    <div className="mole-timer" data-urgent={seconds<=5}><div><TimerIcon size={20}/><strong>{seconds}</strong><span>{L('초', 's')}</span></div><progress max={30} value={s.timeRemaining} aria-label={L('남은 시간', 'Time left')}/></div>
+    <div className="mole-combo" data-active={s.combo>1}><LightningIcon size={21} weight="fill"/><span>{s.combo>1?<><b>{s.combo}</b> COMBO{comboMultiplier(s.combo)>1&&<em className="mole-multiplier"> ×{comboMultiplier(s.combo)}</em>}</>:L('보이면 바로 톡!', 'See it, tap it!')}</span></div>
     <RoundBanner round={s.round}/>
-    <div className="mole-bottom-stats"><span>잡은 두더지 <b>{s.totalMolesHit}</b></span><span>최고 콤보 <b>{s.bestCombo}</b></span><span className="mole-key-hint">Q W E · A S D · Z X C</span></div>
+    <div className="mole-bottom-stats"><span>{L('잡은 두더지', 'Moles whacked')} <b>{s.totalMolesHit}</b></span><span>{L('최고 콤보', 'Best combo')} <b>{s.bestCombo}</b></span><span className="mole-key-hint">Q W E · A S D · Z X C</span></div>
   </div>;
 }
 
@@ -29,7 +30,7 @@ function RoundBanner({round}:{round:number}) {
     return ()=>clearTimeout(timer);
   },[round]);
   return <>
-    <span className="sr-only" role="status">{shown?`${shown}라운드, 더 빨라져요`:''}</span>
-    {shown&&<div key={shown} className="mole-round" aria-hidden="true">{shown}라운드 · 더 빨라져요!</div>}
+    <span className="sr-only" role="status">{shown?L(`${shown}라운드, 더 빨라져요`, `Round ${shown}, getting faster`):''}</span>
+    {shown&&<div key={shown} className="mole-round" aria-hidden="true">{L(`${shown}라운드 · 더 빨라져요!`, `Round ${shown} · Faster!`)}</div>}
   </>;
 }

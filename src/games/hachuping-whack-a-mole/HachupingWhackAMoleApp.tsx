@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { useCallback, useEffect, useState } from 'react';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
 import { SpeakerHighIcon } from '@phosphor-icons/react/dist/icons/SpeakerHigh';
@@ -26,12 +27,12 @@ import './mole.css';
 const FALLBACK=emptySnapshot();
 const ID='hachuping-whack-a-mole';
 const HELP_PAGES=[{
-  title:'두더지가 나오면 톡!',
+  title:L('두더지가 나오면 톡!', 'Tap the moles!'),
   body:<ul className="mt-3 list-disc space-y-2 break-keep pl-5 text-left leading-relaxed">
-    <li>쏙 나온 두더지를 톡 눌러요.</li>
-    <li>30초 동안 많이 잡아요.</li>
-    <li>놓치지 않고 이어서 잡으면 점수가 더 커져요.</li>
-    <li>키보드는 구멍에 적힌 글자를 눌러요.</li>
+    <li>{L('쏙 나온 두더지를 톡 눌러요.', 'When a mole pops up, tap it.')}</li>
+    <li>{L('30초 동안 많이 잡아요.', 'Get as many as you can in 30 seconds.')}</li>
+    <li>{L('놓치지 않고 이어서 잡으면 점수가 더 커져요.', 'Hit them in a row without a miss to score more.')}</li>
+    <li>{L('키보드는 구멍에 적힌 글자를 눌러요.', 'On a keyboard, press the letter shown on the hole.')}</li>
   </ul>,
 }];
 export default function HachupingWhackAMoleApp({onExit}:GameProps) {
@@ -82,11 +83,11 @@ function DifficultySession({onExit,difficulty,onDifficultyChange,legacyBest,lega
   useAutoPause({active:!!engine&&screen==='playing'&&(s.status==='ready'||s.status==='playing'),onPause:()=>engine?.pauseGame()});
   return <div className="mole-game">
     {screen==='menu'?<StartMenu onStart={start} onExit={onExit} bestScore={best} difficulty={difficulty} onDifficultyChange={onDifficultyChange} legacyBest={legacyBest} legacyLeaderboard={legacyLeaderboard} focusDifficulty={focusDifficulty}/>:<>
-      <header className="mole-play-nav"><span><b>두더지 잡기</b><small>{DIFFICULTY_CONFIGS[difficulty].name} · 30초 챌린지</small></span><div><button className="mole-icon-button" onClick={onMutedChange} disabled={allMuted} title={allMuted?'모든 게임 소리가 꺼져 있어요 (허브 설정)':undefined} aria-label={allMuted?'모든 게임 소리가 꺼져 있어요':muted?'소리 켜기':'소리 끄기'} aria-pressed={muted}>{muted?<SpeakerSlashIcon size={21}/>:<SpeakerHighIcon size={21}/>}</button><button className="mole-icon-button" onClick={()=>engine?.pauseGame()} aria-label="일시정지" disabled={s.status==='game-over'}><PauseIcon size={21} weight="fill"/></button></div></header>
+      <header className="mole-play-nav"><span><b>{L('두더지 잡기', 'Whack-a-Mole')}</b><small>{DIFFICULTY_CONFIGS[difficulty].name} · {L('30초 챌린지', '30-second challenge')}</small></span><div><button className="mole-icon-button" onClick={onMutedChange} disabled={allMuted} title={allMuted?L('모든 게임 소리가 꺼져 있어요 (허브 설정)', 'All games are muted (hub settings)'):undefined} aria-label={allMuted?L('모든 게임 소리가 꺼져 있어요', 'All games are muted'):muted?L('소리 켜기', 'Turn sound on'):L('소리 끄기', 'Turn sound off')} aria-pressed={muted}>{muted?<SpeakerSlashIcon size={21}/>:<SpeakerHighIcon size={21}/>}</button><button className="mole-icon-button" onClick={()=>engine?.pauseGame()} aria-label={L('일시정지', 'Pause')} disabled={s.status==='game-over'}><PauseIcon size={21} weight="fill"/></button></div></header>
       <GameCanvas key={playKey} bestScore={best} onGameOver={finish} onReady={setEngine} difficulty={difficulty} engine={engine} activeMoles={s.activeMoles} onBack={menu}/>
       <HUD uiSnapshot={s}/>
-      {s.status==='ready'&&<div className="mole-countdown" role="status"><span>손가락 준비!</span><strong key={Math.ceil(s.countdown)}>{Math.max(1,Math.ceil(s.countdown))}</strong><p>두더지가 올라오면 톡!</p></div>}
-      {s.status==='paused'&&!help&&<GameDialog label="일시정지" onClose={()=>engine?.resumeGame()} className="mole-dialog"><div className="mole-pause-panel"><PauseIcon size={36} weight="fill"/><h2>잠깐, 숨 고르기.</h2><p>남은 시간 {Math.ceil(s.timeRemaining)}초 · 현재 {s.score}점</p><button {...AUTOFOCUS} className="mole-primary" onClick={()=>engine?.resumeGame()}><PlayIcon size={19} weight="fill"/> 계속하기</button><div className="flex"><button className="mole-quiet" onClick={start}>처음부터</button><button className="mole-quiet" onClick={()=>setHelp(true)}>게임 방법</button></div><button className="mole-quiet" onClick={menu}><ArrowLeftIcon size={18}/> 메뉴로 돌아가기</button><SettingsPanel compact gameId={ID} gameTitle="두더지 잡기"/></div></GameDialog>}
+      {s.status==='ready'&&<div className="mole-countdown" role="status"><span>{L('손가락 준비!', 'Fingers ready!')}</span><strong key={Math.ceil(s.countdown)}>{Math.max(1,Math.ceil(s.countdown))}</strong><p>{L('두더지가 올라오면 톡!', 'Tap when a mole comes up!')}</p></div>}
+      {s.status==='paused'&&!help&&<GameDialog label={L('일시정지', 'Pause')} onClose={()=>engine?.resumeGame()} className="mole-dialog"><div className="mole-pause-panel"><PauseIcon size={36} weight="fill"/><h2>{L('잠깐, 숨 고르기.', 'Take a breath.')}</h2><p>{L(`남은 시간 ${Math.ceil(s.timeRemaining)}초 · 현재 ${s.score}점`, `${Math.ceil(s.timeRemaining)}s left · ${s.score} pts so far`)}</p><button {...AUTOFOCUS} className="mole-primary" onClick={()=>engine?.resumeGame()}><PlayIcon size={19} weight="fill"/> {L('계속하기', 'Continue')}</button><div className="flex"><button className="mole-quiet" onClick={start}>{L('처음부터', 'Restart')}</button><button className="mole-quiet" onClick={()=>setHelp(true)}>{L('게임 방법', 'How to play')}</button></div><button className="mole-quiet" onClick={menu}><ArrowLeftIcon size={18}/> {L('메뉴로 돌아가기', 'Back to menu')}</button><SettingsPanel compact gameId={ID} gameTitle={L('두더지 잡기', 'Whack-a-Mole')}/></div></GameDialog>}
       {screen==='game-over'&&<GameOverWithLeaderboard difficulty={difficulty} previousBest={rewards?.previousBest??0} finalScore={s.finalScore??s.score} bestScore={best} leaderboard={leaderboard} playerRank={rank} onRestart={start} onMainMenu={menu} snapshot={s} rewards={<RewardStrip rewards={rewards} audience="kids"/>}/>}
     </>}
     {help&&<HelpDialog firstRunKey={ID} onClose={()=>setHelp(false)} pages={HELP_PAGES} buttons={{primary:'mole-primary'}}/>}
