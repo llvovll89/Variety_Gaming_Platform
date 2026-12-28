@@ -265,6 +265,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-dodge",
     meta: HachupingDodgeMeta,
+    english: true,
     title: L("룬 레인저", "Rune Ranger"),
     description: L("자동 사격과 레벨업으로 미니언 군단을 돌파하는 생존 액션 RPG", "A survival action RPG where you break through minion legions with auto-fire and level-ups"),
     thumbnail: '/art/hub/hachuping-dodge.jpg',

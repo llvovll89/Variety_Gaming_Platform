@@ -1,33 +1,34 @@
+import { L } from '../../../shared/lang';
 import { ADVANCE_LEVELS, MAX_LEVEL, levelExperience, HERO_STATS, PATHS, promotionOptions, type JobState } from './classes.ts';
 export const WIDTH = 1200, HEIGHT = 800;
 export const UNIT_SCALE = .65;
 export const PLAYER_RADIUS = 14 * UNIT_SCALE;
 export const DIFFICULTIES = {
-  easy: { name: '쉬움', description: '여유롭게 성장하는 원정', hp: 1, speed: 1, spawn: 1, damage: 1, projectile: 1, cooldown: 1, extraShots: 0 },
-  normal: { name: '보통', description: '더 자주 몰려오는 군단', hp: 1.2, speed: 1.15, spawn: .8, damage: 1.15, projectile: 1.1, cooldown: .9, extraShots: 2 },
-  hard: { name: '어려움', description: '빠른 추격과 촘촘한 탄막', hp: 1.55, speed: 1.35, spawn: .55, damage: 1.4, projectile: 1.3, cooldown: .8, extraShots: 4 },
-  nightmare: { name: '악몽', description: '끊임없는 증원과 치명적인 공격', hp: 2, speed: 1.55, spawn: .38, damage: 1.7, projectile: 1.5, cooldown: .65, extraShots: 8 },
+  easy: { name: L('쉬움', 'Easy'), description: L('여유롭게 성장하는 원정', 'A relaxed run to grow in'), hp: 1, speed: 1, spawn: 1, damage: 1, projectile: 1, cooldown: 1, extraShots: 0 },
+  normal: { name: L('보통', 'Normal'), description: L('더 자주 몰려오는 군단', 'Hordes come more often'), hp: 1.2, speed: 1.15, spawn: .8, damage: 1.15, projectile: 1.1, cooldown: .9, extraShots: 2 },
+  hard: { name: L('어려움', 'Hard'), description: L('빠른 추격과 촘촘한 탄막', 'Fast chases, dense fire'), hp: 1.55, speed: 1.35, spawn: .55, damage: 1.4, projectile: 1.3, cooldown: .8, extraShots: 4 },
+  nightmare: { name: L('악몽', 'Nightmare'), description: L('끊임없는 증원과 치명적인 공격', 'Endless waves, deadly hits'), hp: 2, speed: 1.55, spawn: .38, damage: 1.7, projectile: 1.5, cooldown: .65, extraShots: 8 },
 } as const;
 export type Difficulty = keyof typeof DIFFICULTIES;
 export function enemyShotCount(w: World, kind: Kind) {
   return kind === 'boss' ? 12 + DIFFICULTIES[w.difficulty].extraShots : kind === 'elite' ? 7 + DIFFICULTIES[w.difficulty].extraShots : 1;
 }
 export const STAGES = [
-  { name: '이끼빛 전초지', subtitle: '숲을 되찾아라', color: '#77cba3', floor: '#323039', boss: '가시왕 그룸' },
-  { name: '잿불의 성채', subtitle: '불타는 군단을 돌파하라', color: '#f4ad73', floor: '#302724', boss: '잿불 군주' },
-  { name: '서리의 협곡', subtitle: '얼어붙은 골렘을 돌파하라', color: '#91dce8', floor: '#20353c', boss: '빙하 거인' },
-  { name: '독안개의 늪', subtitle: '슬라임의 둥지를 정화하라', color: '#c3d979', floor: '#293323', boss: '늪의 포식자' },
-  { name: '수정 심연', subtitle: '어둠 속 날개를 추적하라', color: '#c2a0ed', floor: '#2c233c', boss: '심연의 군주' },
-  { name: '월식의 왕좌', subtitle: '마지막 수호자를 쓰러뜨려라', color: '#9ab9ef', floor: '#202a3b', boss: '월식의 파수꾼' },
+  { name: L('이끼빛 전초지', 'Mossy Outpost'), subtitle: L('숲을 되찾아라', 'Take back the forest'), color: '#77cba3', floor: '#323039', boss: L('가시왕 그룸', 'Groom the Thorn King') },
+  { name: L('잿불의 성채', 'Ember Citadel'), subtitle: L('불타는 군단을 돌파하라', 'Break through the burning legion'), color: '#f4ad73', floor: '#302724', boss: L('잿불 군주', 'Ember Lord') },
+  { name: L('서리의 협곡', 'Frost Canyon'), subtitle: L('얼어붙은 골렘을 돌파하라', 'Break through the frozen golems'), color: '#91dce8', floor: '#20353c', boss: L('빙하 거인', 'Glacier Giant') },
+  { name: L('독안개의 늪', 'Poison Mist Swamp'), subtitle: L('슬라임의 둥지를 정화하라', 'Cleanse the slime nest'), color: '#c3d979', floor: '#293323', boss: L('늪의 포식자', 'Swamp Devourer') },
+  { name: L('수정 심연', 'Crystal Abyss'), subtitle: L('어둠 속 날개를 추적하라', 'Track the wings in the dark'), color: '#c2a0ed', floor: '#2c233c', boss: L('심연의 군주', 'Lord of the Abyss') },
+  { name: L('월식의 왕좌', 'Eclipse Throne'), subtitle: L('마지막 수호자를 쓰러뜨려라', 'Defeat the last guardian'), color: '#9ab9ef', floor: '#202a3b', boss: L('월식의 파수꾼', 'Eclipse Sentinel') },
 ];
 export const WEAPONS = {
-  sword: { name: '룬 장검', description: '가까운 적들을 한 번에 베는 부채꼴 참격', range: 125, damage: 2.8, interval: 1.25 },
-  rifle: { name: '룬 소총', description: '멀리 있는 적을 빠르고 정확하게 사격', range: 560, damage: 1, interval: 1 },
-  laser: { name: '광자 레이저', description: '일직선의 모든 적을 관통하는 광선', range: 620, damage: 1.7, interval: 1.8 },
-  shotgun: { name: '산탄총', description: '다섯 발을 퍼뜨리는 강력한 근거리 사격', range: 300, damage: .65, interval: 1.65 },
+  sword: { name: L('룬 장검', 'Rune Longsword'), description: L('가까운 적들을 한 번에 베는 부채꼴 참격', 'A wide slash that cuts nearby enemies at once'), range: 125, damage: 2.8, interval: 1.25 },
+  rifle: { name: L('룬 소총', 'Rune Rifle'), description: L('멀리 있는 적을 빠르고 정확하게 사격', 'Fast, precise shots at distant enemies'), range: 560, damage: 1, interval: 1 },
+  laser: { name: L('광자 레이저', 'Photon Laser'), description: L('일직선의 모든 적을 관통하는 광선', 'A beam that pierces every enemy in line'), range: 620, damage: 1.7, interval: 1.8 },
+  shotgun: { name: L('산탄총', 'Shotgun'), description: L('다섯 발을 퍼뜨리는 강력한 근거리 사격', 'A strong close-range spread of five pellets'), range: 300, damage: .65, interval: 1.65 },
 } as const;
 export type Weapon = keyof typeof WEAPONS;
-export const HEROES = { ranger: '숲의 레인저', knight: '철갑 기사', witch: '별빛 마도사', robot: '룬 기계병', assassin: '월영 암살자', storm: '폭풍 창기사' } as const;
+export const HEROES = { ranger: L('숲의 레인저', 'Forest Ranger'), knight: L('철갑 기사', 'Iron Knight'), witch: L('별빛 마도사', 'Starlight Mage'), robot: L('룬 기계병', 'Rune Machine'), assassin: L('월영 암살자', 'Moonshade Assassin'), storm: L('폭풍 창기사', 'Storm Lancer') } as const;
 export type Hero = keyof typeof HEROES;
 export const TINTS = { mint: '#71bea5', gold: '#e5bd70', violet: '#b599e5', coral: '#e69083' } as const;
 export type Tint = keyof typeof TINTS;
@@ -39,12 +40,12 @@ export type Kind = 'soldier' | 'mage' | 'brute' | 'elite' | 'boss' | 'slime' | '
 export type Upgrade = 'damage' | 'haste' | 'vitality' | 'speed' | 'multishot' | 'magnet';
 export const MAX_DAMAGE_RUNES = 8;
 export const UPGRADES: Record<Upgrade, { name: string; description: string; symbol: string }> = {
-  damage: { name: '룬 강화', description: '기본 공격력의 +25% · 합산 적용 (최대 8)', symbol: 'ATK' },
-  haste: { name: '전투 가속', description: '공격 속도 +20%', symbol: 'SPD' },
-  vitality: { name: '수호자의 심장', description: '최대 체력 +30 · 체력 45 회복', symbol: 'HP' },
-  speed: { name: '바람의 발걸음', description: '이동 속도 +12% · 체력 15 회복', symbol: 'MOV' },
-  multishot: { name: '분열 룬', description: '공격 +1 · 칼은 범위와 위력 증가 (최대 5)', symbol: 'MULTI' },
-  magnet: { name: '영혼 수집가', description: '수집 범위 +45 · 경험치 획득 +15%', symbol: 'EXP' },
+  damage: { name: L('룬 강화', 'Rune Power'), description: L('기본 공격력의 +25% · 합산 적용 (최대 8)', '+25% of base attack · adds up (max 8)'), symbol: 'ATK' },
+  haste: { name: L('전투 가속', 'Battle Haste'), description: L('공격 속도 +20%', 'Attack speed +20%'), symbol: 'SPD' },
+  vitality: { name: L('수호자의 심장', 'Guardian’s Heart'), description: L('최대 체력 +30 · 체력 45 회복', 'Max HP +30 · heal 45 HP'), symbol: 'HP' },
+  speed: { name: L('바람의 발걸음', 'Wind Step'), description: L('이동 속도 +12% · 체력 15 회복', 'Move speed +12% · heal 15 HP'), symbol: 'MOV' },
+  multishot: { name: L('분열 룬', 'Split Rune'), description: L('공격 +1 · 칼은 범위와 위력 증가 (최대 5)', '+1 attack · swords gain reach and power (max 5)'), symbol: 'MULTI' },
+  magnet: { name: L('영혼 수집가', 'Soul Collector'), description: L('수집 범위 +45 · 경험치 획득 +15%', 'Pickup range +45 · XP +15%'), symbol: 'EXP' },
 };
 export interface Enemy { id: number; kind: Kind; x: number; y: number; hp: number; maxHp: number; radius: number; speed: number; cooldown: number; flash: number; angle: number; charge: number }
 export interface Shot { x: number; y: number; vx: number; vy: number; damage: number; life: number; hostile: boolean; radius: number; hero?:Hero }
