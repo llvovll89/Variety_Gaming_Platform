@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { keyOf } from '../../../shared/kit/keys';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
@@ -15,8 +16,8 @@ function FxLayer({ items }: { items: Fx[] }) {
       {items.map((item, index) => {
         let text = '';
         if (item.kind === 'damage') text = `${item.amount}`;
-        else if (item.kind === 'block') text = `방어 +${item.amount}`;
-        else if (item.kind === 'blocked') text = '막음';
+        else if (item.kind === 'block') text = L(`방어 +${item.amount}`, `+${item.amount} block`);
+        else if (item.kind === 'blocked') text = L('막음', 'Blocked');
         else if (item.kind === 'heal') text = `+${item.amount}`;
         else if (item.label) text = `${STATUS_INFO[item.label as StatusId]?.name ?? ''} ${item.amount}`;
         const big = item.kind === 'damage' && item.amount >= 15;
@@ -30,7 +31,7 @@ function FxLayer({ items }: { items: Fx[] }) {
 }
 
 type PileName = 'draw' | 'discard' | 'exhausted';
-const PILE_NAMES: Record<PileName, string> = { draw: '뽑을 더미', discard: '버린 더미', exhausted: '소멸한 카드' };
+const PILE_NAMES: Record<PileName, string> = { draw: L('뽑을 더미', 'Draw pile'), discard: L('버린 더미', 'Discard'), exhausted: L('소멸한 카드', 'Exhausted cards') };
 type Ribbon = { key: number; kind: 'player' | 'enemy' | 'win' | 'lose'; title: string; sub: string };
 type DragState = { uid: number; x0: number; y0: number; x: number; y: number; moved: boolean; originX: number; originY: number };
 
@@ -79,14 +80,14 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
     started.current = replayKey;
     setSelected(null);
     setReplay({ key: replayKey, step: -1 });
-    showRibbon({ key: replayKey, kind: 'enemy', title: '상대의 차례', sub: 'SHADOWS MOVE' });
+    showRibbon({ key: replayKey, kind: 'enemy', title: L('상대의 차례', 'Enemy turn'), sub: 'SHADOWS MOVE' });
   }, [replayKey]);
   useEffect(() => {
     if (!replay) return;
     const frames = combat.frames;
     if (replay.step >= frames.length) {
       setReplay(null);
-      if (!ending) showRibbon({ key: Date.now(), kind: 'player', title: `${combat.turn}번째 턴`, sub: 'YOUR MOVE' });
+      if (!ending) showRibbon({ key: Date.now(), kind: 'player', title: L(`${combat.turn}번째 턴`, `Turn ${combat.turn}`), sub: 'YOUR MOVE' });
       return;
     }
     const current = frames[replay.step];
@@ -103,7 +104,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   // ── Ending beat ──
   useEffect(() => {
     if (!ending || replaying) return;
-    showRibbon({ key: Date.now(), kind: ending, title: ending === 'win' ? '객차를 지켜 냈어요' : '열차가 멈춰 섭니다', sub: ending === 'win' ? 'VICTORY' : 'END OF THE LINE' });
+    showRibbon({ key: Date.now(), kind: ending, title: ending === 'win' ? L('객차를 지켜 냈어요', 'The car is safe') : L('열차가 멈춰 섭니다', 'The train comes to a stop'), sub: ending === 'win' ? 'VICTORY' : 'END OF THE LINE' });
     const timer = window.setTimeout(onEnded, ending === 'win' ? 1300 : 1800);
     return () => window.clearTimeout(timer);
   }, [ending, replaying, onEnded]);
@@ -169,7 +170,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   }, [combat.hand, alive, selected, focusTarget]);
   useEffect(() => { setHint(null); }, [combat.turn]);
   useEffect(() => {
-    if (snackNeedsTarget && aimSnack !== null) setHint({ text: `${SNACKS[run.snacks[aimSnack]].name}을(를) 줄 적을 고르세요. Esc로 취소.` });
+    if (snackNeedsTarget && aimSnack !== null) setHint({ text: L(`${SNACKS[run.snacks[aimSnack]].name}을(를) 줄 적을 고르세요. Esc로 취소.`, `Choose an enemy for ${SNACKS[run.snacks[aimSnack]].name}. Esc cancels.`) });
   }, [snackNeedsTarget, aimSnack, run.snacks]);
 
   const play = (card: CardInstance, target?: number) => {
@@ -184,16 +185,16 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
     if (busy) return;
     if (suppressClick.current) { suppressClick.current = false; return; }
     if (aimSnack !== null) onCancelSnack();
-    if (cardStats(card).cost > player.energy) { setSelected(card.uid); warn('증기가 부족해요. 턴을 마치면 다시 채워집니다.'); return; }
+    if (cardStats(card).cost > player.energy) { setSelected(card.uid); warn(L('증기가 부족해요. 턴을 마치면 다시 채워집니다.', 'Not enough steam. It refills when you end your turn.')); return; }
     if (selected !== card.uid) {
       setSelected(card.uid);
       sound.play('flick');
-      setHint({ text: needsTarget(card) && alive.length > 1 ? '어느 적에게 쓸까요? 적을 누르거나 카드를 끌어다 놓으세요.' : '한 번 더 누르거나 위로 끌어 올리면 사용합니다.' });
+      setHint({ text: needsTarget(card) && alive.length > 1 ? L('어느 적에게 쓸까요? 적을 누르거나 카드를 끌어다 놓으세요.', 'Which enemy? Press one or drag the card onto it.') : L('한 번 더 누르거나 위로 끌어 올리면 사용합니다.', 'Press again or drag up to play.') });
       return;
     }
     if (needsTarget(card) && alive.length > 1) {
       if (focusTarget !== null && alive.some(enemy => enemy.uid === focusTarget)) play(card, focusTarget);
-      else setHint({ text: '어느 적에게 쓸까요? 적을 눌러 주세요.' });
+      else setHint({ text: L('어느 적에게 쓸까요? 적을 눌러 주세요.', 'Which enemy? Press one.') });
       return;
     }
     play(card);
@@ -259,12 +260,12 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
     setDrag(null);
     const handTop = handRef.current?.getBoundingClientRect().top ?? window.innerHeight;
     const lifted = current.y < handTop - 24;
-    if (cardStats(card).cost > player.energy) { warn('증기가 부족해요. 턴을 마치면 다시 채워집니다.'); return; }
+    if (cardStats(card).cost > player.energy) { warn(L('증기가 부족해요. 턴을 마치면 다시 채워집니다.', 'Not enough steam. It refills when you end your turn.')); return; }
     if (needsTarget(card)) {
       const uid = enemyAt(current.x, current.y);
       if (uid !== undefined) play(card, uid);
       else if (lifted && alive.length === 1) play(card, alive[0].uid);
-      else setHint({ text: '적 위에 놓아야 써요.' });
+      else setHint({ text: L('적 위에 놓아야 써요.', 'Drop it on an enemy to play it.') });
     } else if (lifted) play(card);
   };
   const onPointerCancel = () => { dragRef.current = null; setDrag(null); };
@@ -321,13 +322,13 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
 
   let hintNode: ReactNode;
   if (hint) hintNode = hint.text;
-  else if (replaying) hintNode = '상대가 움직이는 중…';
+  else if (replaying) hintNode = L('상대가 움직이는 중…', 'The enemy is moving…');
   else if (ending) hintNode = '';
-  else if (incoming > 0) hintNode = <>이번 턴 받을 공격 <b>{incoming}</b>{player.block ? <> · 방어 {player.block} → 남는 피해 <b>{remaining}</b></> : null}</>;
-  else hintNode = '상대는 이번 턴에 공격하지 않아요. 힘을 모아 두세요.';
+  else if (incoming > 0) hintNode = <>{L('이번 턴 받을 공격', 'Incoming')} <b>{incoming}</b>{player.block ? <> · {L(`방어 ${player.block} → 남는 피해`, `block ${player.block} → you take`)} <b>{remaining}</b></> : null}</>;
+  else hintNode = L('상대는 이번 턴에 공격하지 않아요. 힘을 모아 두세요.', 'No attack is coming this turn. Build up your strength.');
 
   return (
-    <section ref={root} className={`nt-combat nt-combat-${combat.kind}`} aria-label="전투">
+    <section ref={root} className={`nt-combat nt-combat-${combat.kind}`} aria-label={L('전투', 'Battle')}>
       <div className="nt-carriage">
         <Carriage boss={combat.kind === 'boss'} />
         <div className={`nt-stage${bigHit ? ' is-shaking' : ''}`} key={bigHit ? `shake-${bigHit.id}` : 'stage'}>
@@ -339,8 +340,8 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
             </span>
             <FxLayer items={fxFor('player')} />
             <div className="nt-plate">
-              <span className="nt-plate-name">견습 차장<small>CONDUCTOR</small></span>
-              <HpBar hp={view.hp} max={run.maxHp} block={view.block} label="내 체력" />
+              <span className="nt-plate-name">{L('견습 차장', 'Apprentice')}<small>CONDUCTOR</small></span>
+              <HpBar hp={view.hp} max={run.maxHp} block={view.block} label={L('내 체력', 'Your HP')} />
               <StatusList statuses={view.statuses} />
             </div>
           </div>
@@ -357,7 +358,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
                   {!dead && <IntentTag enemy={enemy} damageTo={base => attackDamage(enemyHitBase(run, base), enemy.statuses, view.statuses)} />}
                   <button type="button" className="nt-enemy-button" disabled={dead || busy} data-enemy-uid={enemy.uid}
                     ref={el => { if (el) enemyRefs.current.set(enemy.uid, el); else enemyRefs.current.delete(enemy.uid); }}
-                    aria-label={`${def.name}, 체력 ${enemy.hp} / ${enemy.maxHp}${enemy.block ? `, 방어 ${enemy.block}` : ''}${wantsTarget ? '. 눌러서 대상으로 지정' : ''}`}
+                    aria-label={L(`${def.name}, 체력 ${enemy.hp} / ${enemy.maxHp}${enemy.block ? `, 방어 ${enemy.block}` : ''}${wantsTarget ? '. 눌러서 대상으로 지정' : ''}`, `${def.name}, HP ${enemy.hp} / ${enemy.maxHp}${enemy.block ? `, block ${enemy.block}` : ''}${wantsTarget ? '. Press to target' : ''}`)}
                     onClick={() => pressEnemy(enemy.uid)}>
                     <span className="nt-fighter-art" data-enemy-uid={enemy.uid}>
                       <span className="nt-body" key={`e-${enemy.uid}-${lastHit(enemy.uid) ?? 0}`} data-enemy-uid={enemy.uid}>
@@ -367,8 +368,8 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
                   </button>
                   <FxLayer items={fxFor(enemy.uid)} />
                   <div className="nt-plate" inert={dead}>
-                    <span className="nt-plate-name">{def.name}<small>{def.kind === 'boss' ? '종착역의 주인' : def.kind === 'elite' ? '강적' : ''}</small></span>
-                    <HpBar hp={enemy.hp} max={enemy.maxHp} block={enemy.block} label={`${def.name} 체력`} />
+                    <span className="nt-plate-name">{def.name}<small>{def.kind === 'boss' ? L('종착역의 주인', 'Master of the last stop') : def.kind === 'elite' ? L('강적', 'Elite') : ''}</small></span>
+                    <HpBar hp={enemy.hp} max={enemy.maxHp} block={enemy.block} label={L(`${def.name} 체력`, `${def.name} HP`)} />
                     <StatusList statuses={enemy.statuses} />
                   </div>
                 </div>
@@ -387,13 +388,13 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
       <div className="nt-table">
         <p className={`nt-hint${hint?.warn ? ' is-warn' : ''}`} role="status" aria-live="polite">{hintNode}</p>
         <div className="nt-table-left">
-          <div className={`nt-gauge${player.energy === 0 ? ' is-empty' : ''}`} role="img" aria-label={`증기 ${player.energy} / ${player.maxEnergy}`}>
+          <div className={`nt-gauge${player.energy === 0 ? ' is-empty' : ''}`} role="img" aria-label={L(`증기 ${player.energy} / ${player.maxEnergy}`, `Steam ${player.energy} / ${player.maxEnergy}`)}>
             <b>{player.energy}<span>/{player.maxEnergy}</span></b><small>STEAM</small>
           </div>
-          <button type="button" className="nt-pile" onClick={() => setPile('draw')} aria-label={`뽑을 더미 ${combat.draw.length}장 보기`}><Glyph name="deck" size={16} /><b>{combat.draw.length}</b><span>뽑을 더미</span></button>
+          <button type="button" className="nt-pile" onClick={() => setPile('draw')} aria-label={L(`뽑을 더미 ${combat.draw.length}장 보기`, `See draw pile, ${combat.draw.length} cards`)}><Glyph name="deck" size={16} /><b>{combat.draw.length}</b><span>{L('뽑을 더미', 'Draw')}</span></button>
         </div>
-        <div ref={handRef} className={`nt-hand${replaying || ending ? ' is-waiting' : ''}`} role="group" aria-label={`손패 ${combat.hand.length}장`} key={`hand-${combat.turn}`}>
-          {combat.hand.length === 0 && !ending && <p className="nt-empty-hand">손에 카드가 없어요. 턴을 마치세요.</p>}
+        <div ref={handRef} className={`nt-hand${replaying || ending ? ' is-waiting' : ''}`} role="group" aria-label={L(`손패 ${combat.hand.length}장`, `Hand, ${combat.hand.length} cards`)} key={`hand-${combat.turn}`}>
+          {combat.hand.length === 0 && !ending && <p className="nt-empty-hand">{L('손에 카드가 없어요. 턴을 마치세요.', 'Your hand is empty. End your turn.')}</p>}
           {combat.hand.map((card, index) => {
             const affordable = cardStats(card).cost <= player.energy;
             const isDragging = drag?.uid === card.uid && drag.moved;
@@ -412,10 +413,10 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
           })}
         </div>
         <div className="nt-table-right">
-          <button type="button" className="nt-pile" onClick={() => setPile('discard')} aria-label={`버린 더미 ${combat.discard.length}장 보기`}><Glyph name="discard" size={16} /><b>{combat.discard.length}</b><span>버린 더미</span></button>
-          {combat.exhausted.length > 0 && <button type="button" className="nt-pile" onClick={() => setPile('exhausted')} aria-label={`소멸한 카드 ${combat.exhausted.length}장 보기`}><Glyph name="ember" size={16} /><b>{combat.exhausted.length}</b><span>소멸</span></button>}
+          <button type="button" className="nt-pile" onClick={() => setPile('discard')} aria-label={L(`버린 더미 ${combat.discard.length}장 보기`, `See discard pile, ${combat.discard.length} cards`)}><Glyph name="discard" size={16} /><b>{combat.discard.length}</b><span>{L('버린 더미', 'Discard')}</span></button>
+          {combat.exhausted.length > 0 && <button type="button" className="nt-pile" onClick={() => setPile('exhausted')} aria-label={L(`소멸한 카드 ${combat.exhausted.length}장 보기`, `See exhausted cards, ${combat.exhausted.length}`)}><Glyph name="ember" size={16} /><b>{combat.exhausted.length}</b><span>{L('소멸', 'Exhausted')}</span></button>}
           <button type="button" className={`nt-end${playableCount === 0 && !busy ? ' is-ready' : ''}`} onClick={endTurn} disabled={busy}>
-            <b><Glyph name="hourglass" size={18} />턴 종료</b><small>E 키</small>
+            <b><Glyph name="hourglass" size={18} />{L('턴 종료', 'End turn')}</b><small>{L('E 키', 'E key')}</small>
           </button>
         </div>
       </div>
@@ -431,10 +432,10 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
 
       {pile && (
         <Modal label={PILE_NAMES[pile]} onClose={() => setPile(null)} wide>
-          <p className="nt-modal-kicker">{PILE_NAMES[pile]} · {pileCards.length}장</p>
-          <h2>{pile === 'draw' ? '아직 뽑지 않은 카드' : pile === 'discard' ? '이번 전투에서 쓴 카드' : '이번 전투에서는 돌아오지 않아요'}</h2>
-          {pile === 'draw' && <p>순서는 감춰 두고 이름순으로 보여 드려요.</p>}
-          <div className="nt-card-grid">{pileCards.length ? pileCards.map(card => <CardView key={card.uid} card={card} size="compact" />) : <p>비어 있어요.</p>}</div>
+          <p className="nt-modal-kicker">{PILE_NAMES[pile]} · {L(`${pileCards.length}장`, `${pileCards.length} card${pileCards.length === 1 ? '' : 's'}`)}</p>
+          <h2>{pile === 'draw' ? L('아직 뽑지 않은 카드', 'Cards you have not drawn yet') : pile === 'discard' ? L('이번 전투에서 쓴 카드', 'Cards used this battle') : L('이번 전투에서는 돌아오지 않아요', 'These won’t come back this battle')}</h2>
+          {pile === 'draw' && <p>{L('순서는 감춰 두고 이름순으로 보여 드려요.', 'Sorted, so the draw order stays hidden.')}</p>}
+          <div className="nt-card-grid">{pileCards.length ? pileCards.map(card => <CardView key={card.uid} card={card} size="compact" />) : <p>{L('비어 있어요.', 'Empty.')}</p>}</div>
         </Modal>
       )}
     </section>

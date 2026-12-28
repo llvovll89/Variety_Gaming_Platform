@@ -476,6 +476,7 @@
 .nt-card.is-compact { --w: 136px; }
 .nt-card.is-compact .nt-card-art { height: 34px; }
 .nt-card.is-large { --w: 178px; }
+.nt-card.is-large { height: auto; min-height: calc(var(--w) * 1.42); }
 .nt-card.is-large .nt-card-art { height: 58px; }
 .nt-card.is-large .nt-card-text { font-size: 13.5px; }
 .nt-card.is-large .nt-card-flavor { display: block; margin: 6px 10px 0; font: 400 11.5px/1.45 var(--display); color: var(--sepia-2); font-style: italic; }
@@ -576,7 +577,7 @@ button.nt-ledger-row:hover:not(:disabled) { background: #2b26200b; }
 /* ── Pause menu ("정차 중"): a ticket with the trip on top and actions below the perforation ── */
 .nt-pause { width: min(92vw, 420px); padding: 0; }
 .nt-pause-head { position: relative; padding: 24px 24px 0; }
-.nt-pause-stamp { position: absolute; top: 18px; right: 20px; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; border: 2px solid var(--signal); color: var(--signal); font: 850 13px/1.15 var(--display); text-align: center; transform: rotate(-12deg); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--signal); opacity: .92; }
+.nt-pause-stamp { white-space: pre-line; position: absolute; top: 18px; right: 20px; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; border: 2px solid var(--signal); color: var(--signal); font: 850 13px/1.15 var(--display); text-align: center; transform: rotate(-12deg); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--signal); opacity: .92; }
 .nt-pause-where { margin: 0 0 4px !important; font-size: 13px !important; font-weight: 700; color: var(--signal) !important; }
 .nt-pause h2 { margin: 0 0 18px; padding-right: 72px; font-size: 24px; }
 .nt-rail { position: relative; display: flex; align-items: center; justify-content: space-between; margin: 0 2px 18px; }
@@ -741,7 +742,7 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
   .nt-hand .nt-card-name { font-size: 13px; margin-top: 6px; }
   .nt-hand .nt-card-text { font-size: 11.5px; padding-top: 5px; }
   .nt-hand .nt-card-text b { font-size: 13px; }
-  .nt-hand .nt-card-foot { display: none; }
+  .nt-hand .nt-card-foot, .nt-hand .nt-card-band i { display: none; }
   .nt-card.is-compact { --w: 128px; }
   .nt-card.is-large { --w: 150px; }
   .nt-card-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 12px 8px; }
@@ -798,7 +799,7 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
 @media (max-width: 360px) {
   .nt-brand { display: none; }
   .nt-header .nt-hud { width: 100%; justify-content: space-between; }
-  .nt-header .nt-tool[aria-label='노선도 보기'] { display: none; }
+  .nt-header .nt-tool-map { display: none; }
   .nt-snack { width: 28px; height: 28px; }
   .nt-stat { padding: 0 4px; gap: 3px; }
   .nt-stat b { font-size: 14px; }
@@ -875,7 +876,8 @@ nav.nt-pause-section .nt-pause-link:first-child { border-top: 0; }
   .nt-hand .nt-card-text b { font-size: 11.5px; }
   .nt-hand .nt-card-foot { display: none; }
   .nt-map-layout { grid-template-columns: 260px minmax(0, 1fr); }
-  .nt-map-aside { position: static; }
+  /* The tablet rule splits this column in two, which cuts off the Board button here. */
+  .nt-map-aside { position: static; grid-template-columns: 1fr; }
   .nt-legend, .nt-board { display: none; }
   .nt-map-scroll { height: calc(100dvh - 100px); min-height: 0; }
   .nt-title { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 20px; padding: 6px 0 20px; }

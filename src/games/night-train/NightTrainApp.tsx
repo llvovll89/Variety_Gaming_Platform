@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { useRecords } from '../../platform/meta/api';
 import { RewardStrip } from '../../platform/meta/RewardStrip';
 import type { RunRewards } from '../../platform/meta/types';
@@ -63,27 +64,27 @@ const outroKey = (run: RunState) => `${run.path.length}:${run.phase}`;
 function HelpContent() {
   return (
     <div className="nt-help">
-      <p>새벽역까지 열세 개의 역을 지나는 카드 여행이에요. 노선도에서 다음 역을 고르고, 그림자 승객을 카드로 물리치며 덱을 키워 가세요. 체력이 0이 되면 여행이 끝나고, 다음 여행은 새로운 노선으로 출발해요.</p>
-      <h3>전투</h3>
+      <p>{L('새벽역까지 열세 개의 역을 지나는 카드 여행이에요. 노선도에서 다음 역을 고르고, 그림자 승객을 카드로 물리치며 덱을 키워 가세요. 체력이 0이 되면 여행이 끝나고, 다음 여행은 새로운 노선으로 출발해요.', 'A card journey through thirteen stations to Dawn Station. Pick the next stop on the route map, beat the shadow passengers with cards and grow your deck. At 0 HP the journey ends, and the next one takes a new route.')}</p>
+      <h3>{L('전투', 'Battle')}</h3>
       <ul>
-        <li>매 턴 증기 3과 카드 5장을 받아요. 카드 왼쪽 위 구멍의 숫자가 필요한 증기예요.</li>
-        <li>카드를 적에게 끌어다 놓거나, 한 번 눌러 고른 뒤 한 번 더 눌러 써요. 적이 여럿이면 고른 다음 적을 눌러요.</li>
-        <li>적 머리 위 꼬리표가 다음 행동이에요. 칼 표시 숫자만큼 공격하니 방어를 미리 쌓아 두세요.</li>
-        <li>방어는 내 다음 턴이 시작되면 사라지고, 남은 손패는 버린 더미로 가요.</li>
-        <li>간식은 증기 없이 언제든 먹을 수 있어요. 가방은 세 칸이에요.</li>
+        <li>{L('매 턴 증기 3과 카드 5장을 받아요. 카드 왼쪽 위 구멍의 숫자가 필요한 증기예요.', 'Each turn you get 3 steam and 5 cards. The number in the punched hole at the top left is the steam a card needs.')}</li>
+        <li>{L('카드를 적에게 끌어다 놓거나, 한 번 눌러 고른 뒤 한 번 더 눌러 써요. 적이 여럿이면 고른 다음 적을 눌러요.', 'Drag a card onto an enemy, or press it once to pick it and again to play it. With several enemies, pick the card and then press an enemy.')}</li>
+        <li>{L('적 머리 위 꼬리표가 다음 행동이에요. 칼 표시 숫자만큼 공격하니 방어를 미리 쌓아 두세요.', 'The tag above an enemy is its next move. It attacks for the number beside the sword, so build up block first.')}</li>
+        <li>{L('방어는 내 다음 턴이 시작되면 사라지고, 남은 손패는 버린 더미로 가요.', 'Block is gone when your next turn starts, and cards left in your hand go to the discard pile.')}</li>
+        <li>{L('간식은 증기 없이 언제든 먹을 수 있어요. 가방은 세 칸이에요.', 'Snacks cost no steam. Your bag holds three.')}</li>
       </ul>
-      <h3>상태</h3>
+      <h3>{L('상태', 'Status')}</h3>
       <ul className="nt-help-status">
         {(Object.keys(STATUS_INFO) as StatusId[]).map(id => <li key={id}><Glyph name={STATUS_GLYPH[id]} size={16} /><span><b>{STATUS_INFO[id].name}</b>{STATUS_INFO[id].desc}</span></li>)}
       </ul>
-      <h3>역</h3>
-      <p>강적 칸은 위험하지만 유물을 줘요. 침대칸에서는 회복하거나 카드를 강화하고, 매점칸에서는 카드·유물·간식을 사거나 카드를 덜어 낼 수 있어요. 덱이 얇을수록 좋은 카드를 자주 뽑아요.</p>
-      <h3>키보드</h3>
-      <p>1~9·0 카드 고르기 · Enter 사용 · ←/→ 대상 바꾸기 · E 턴 종료 · D 덱 보기 · Esc 메뉴</p>
-      <h3>만든 것들</h3>
-      <p>캐릭터·카드·아이콘·배경은 모두 이 게임을 위해 새로 그린 그림이에요. 진행 기록은 이 브라우저에만 저장되고 어디로도 보내지 않아요. 내 사진 캐릭터는 이 탭이 열려 있는 동안만 쓰이고 저장되지 않아요.</p>
-      <p>효과음과 기차 주행음은 녹음 파일 없이 브라우저에서 바로 합성해요. 화면을 처음 누르기 전에는 소리가 나지 않고, 상단의 스피커 단추와 메뉴에서 끌 수 있어요.</p>
-      <p>서체: Pretendard Variable © Kil Hyung-jin · SIL Open Font License 1.1 · <a href="/fonts/OFL-pretendard.txt" target="_blank" rel="noopener noreferrer">라이선스 전문</a></p>
+      <h3>{L('역', 'Stations')}</h3>
+      <p>{L('강적 칸은 위험하지만 유물을 줘요. 침대칸에서는 회복하거나 카드를 강화하고, 매점칸에서는 카드·유물·간식을 사거나 카드를 덜어 낼 수 있어요. 덱이 얇을수록 좋은 카드를 자주 뽑아요.', 'Elite cars are dangerous but give a relic. In the sleeper car you heal or upgrade a card. At the buffet you buy cards, relics and snacks or remove a card. A thin deck draws its good cards more often.')}</p>
+      <h3>{L('키보드', 'Keyboard')}</h3>
+      <p>{L('1~9·0 카드 고르기 · Enter 사용 · ←/→ 대상 바꾸기 · E 턴 종료 · D 덱 보기 · Esc 메뉴', '1–9, 0 pick a card · Enter play · ←/→ change target · E end turn · D deck · Esc menu')}</p>
+      <h3>{L('만든 것들', 'Credits')}</h3>
+      <p>{L('캐릭터·카드·아이콘·배경은 모두 이 게임을 위해 새로 그린 그림이에요. 진행 기록은 이 브라우저에만 저장되고 어디로도 보내지 않아요. 내 사진 캐릭터는 이 탭이 열려 있는 동안만 쓰이고 저장되지 않아요.', 'All characters, cards, icons and backgrounds were drawn for this game. Your progress is saved only in this browser and sent nowhere. A character made from your photo is used only while this tab is open and is not saved.')}</p>
+      <p>{L('효과음과 기차 주행음은 녹음 파일 없이 브라우저에서 바로 합성해요. 화면을 처음 누르기 전에는 소리가 나지 않고, 상단의 스피커 단추와 메뉴에서 끌 수 있어요.', 'Sound effects and train sounds are made in the browser, with no recordings. There is no sound until you first press the screen, and you can turn it off with the speaker button at the top or in the menu.')}</p>
+      <p>{L('서체', 'Font')}: Pretendard Variable © Kil Hyung-jin · SIL Open Font License 1.1 · <a href="/fonts/OFL-pretendard.txt" target="_blank" rel="noopener noreferrer">{L('라이선스 전문', 'Full license')}</a></p>
     </div>
   );
 }
@@ -102,12 +103,12 @@ function SnackBag({ run, onUse, onDrop, aiming, locked }: { run: RunState; onUse
   // 적 차례 리플레이나 전투 종료 연출 중에는 먹을 수 없다(연출이 잘린다).
   const usable = !locked && !!check && (check.ok || (snack?.target && run.phase === 'combat'));
   return (
-    <div className="nt-snacks" ref={wrap} role="group" aria-label={`간식 가방 ${run.snacks.length}/${SNACK_SLOTS}`}>
+    <div className="nt-snacks" ref={wrap} role="group" aria-label={L(`간식 가방 ${run.snacks.length}/${SNACK_SLOTS}`, `Snack bag ${run.snacks.length}/${SNACK_SLOTS}`)}>
       {Array.from({ length: SNACK_SLOTS }, (_, index) => {
         const id = run.snacks[index];
         return (
           <button key={index} type="button" className={`nt-snack${id ? ' is-filled' : ''}${aiming === index || open === index ? ' is-active' : ''}`} disabled={!id}
-            aria-label={id ? `${SNACKS[id].name}: ${SNACKS[id].desc}` : '빈 간식 칸'} onClick={() => setOpen(open === index ? null : index)}>
+            aria-label={id ? `${SNACKS[id].name}: ${SNACKS[id].desc}` : L('빈 간식 칸', 'Empty snack slot')} onClick={() => setOpen(open === index ? null : index)}>
             {id ? <Glyph name={SNACK_GLYPH[id]} size={18} /> : <Glyph name="bag" size={14} />}
           </button>
         );
@@ -117,8 +118,8 @@ function SnackBag({ run, onUse, onDrop, aiming, locked }: { run: RunState; onUse
           <h3>{snack.name}</h3>
           <p>{snack.desc}{!usable && check && !check.ok ? ` (${check.reason})` : ''}</p>
           <div className="nt-row">
-            <button type="button" className="nt-btn nt-btn-ink nt-btn-sm" disabled={!usable} onClick={() => { onUse(open); setOpen(null); }}>먹기</button>
-            <button type="button" className="nt-btn nt-btn-paper-line nt-btn-sm" onClick={() => { onDrop(open); setOpen(null); }}>버리기</button>
+            <button type="button" className="nt-btn nt-btn-ink nt-btn-sm" disabled={!usable} onClick={() => { onUse(open); setOpen(null); }}>{L('먹기', 'Eat')}</button>
+            <button type="button" className="nt-btn nt-btn-paper-line nt-btn-sm" onClick={() => { onDrop(open); setOpen(null); }}>{L('버리기', 'Drop')}</button>
           </div>
         </div>
       )}
@@ -310,80 +311,80 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
       <NightSky />
       <div className="nt-shell">
         <header className="nt-header">
-          <button type="button" className="nt-brand" onClick={() => (run && !finished ? setPanel('menu') : toTitle())} aria-label="별빛 야간열차 메뉴">
+          <button type="button" className="nt-brand" onClick={() => (run && !finished ? setPanel('menu') : toTitle())} aria-label={L('별빛 야간열차 메뉴', 'Starlight Night Train menu')}>
             <span className="nt-brand-mark"><Glyph name="locomotive" size={22} /></span>
-            <span className="nt-brand-text"><b>별빛 야간열차</b><small>NIGHT EXPRESS</small></span>
+            <span className="nt-brand-text"><b>{L('별빛 야간열차', 'Starlight Night Train')}</b><small>NIGHT EXPRESS</small></span>
           </button>
           {run && !finished ? (
             <div className="nt-hud">
-              <span className="nt-stat nt-stat-hp" role="img" aria-label={`체력 ${run.hp} / ${run.maxHp}`}>
+              <span className="nt-stat nt-stat-hp" role="img" aria-label={L(`체력 ${run.hp} / ${run.maxHp}`, `HP ${run.hp} / ${run.maxHp}`)}>
                 <Glyph name="heart" size={18} />
                 <span className="nt-stat-stack"><b>{run.hp}<small>/{run.maxHp}</small></b><span className="nt-hp-mini"><span style={{ width: `${(run.hp / run.maxHp) * 100}%` }} /></span></span>
               </span>
-              <span className="nt-stat nt-stat-gold" role="img" aria-label={`골드 ${run.gold}`}><Glyph name="coin" size={18} /><b>{run.gold}</b></span>
-              <span className="nt-stat nt-stat-floor" role="img" aria-label={`${Math.min(floor, BOSS_FLOOR + 1)}번째 역, ${region.name}`}>
+              <span className="nt-stat nt-stat-gold" role="img" aria-label={L(`골드 ${run.gold}`, `Gold ${run.gold}`)}><Glyph name="coin" size={18} /><b>{run.gold}</b></span>
+              <span className="nt-stat nt-stat-floor" role="img" aria-label={L(`${Math.min(floor, BOSS_FLOOR + 1)}번째 역, ${region.name}`, `Station ${Math.min(floor, BOSS_FLOOR + 1)}, ${region.name}`)}>
                 <Glyph name="route" size={18} />
                 <span className="nt-stat-stack"><b>{Math.min(floor, BOSS_FLOOR + 1)}<small>/{BOSS_FLOOR + 1}</small></b><small>{region.name}</small></span>
               </span>
               <SnackBag run={run} aiming={aimSnack} locked={combatBusy} onUse={eatSnack} onDrop={index => send({ t: 'dropSnack', index })} />
-              <button type="button" className="nt-relic-strip" onClick={() => setPanel('relics')} aria-label={`유물 ${run.relics.length}개 보기`}>
+              <button type="button" className="nt-relic-strip" onClick={() => setPanel('relics')} aria-label={L(`유물 ${run.relics.length}개 보기`, `See relics, ${run.relics.length}`)}>
                 {run.relics.slice(0, 5).map(id => <span key={id} title={`${RELICS[id].name}: ${RELICS[id].desc}`}><RelicIcon id={id} size={18} /></span>)}
                 {run.relics.length > 5 && <small>+{run.relics.length - 5}</small>}
               </button>
-              <button type="button" className="nt-tool" onClick={() => setPanel('deck')} aria-label={`덱 ${run.deck.length}장 보기`}><Glyph name="deck" size={18} /><span className="nt-tool-count">{run.deck.length}</span></button>
-              {run.phase !== 'map' && <button type="button" className="nt-tool" onClick={() => setPanel('map')} aria-label="노선도 보기"><Glyph name="route" size={18} /></button>}
-              <button type="button" className="nt-tool nt-tool-sound" onClick={toggleSfx} aria-pressed={soundSettings.sfx} aria-label={soundSettings.sfx ? '효과음 끄기' : '효과음 켜기'}><Glyph name={soundSettings.sfx ? 'sound' : 'mute'} size={18} /></button>
-              <button type="button" className="nt-tool" onClick={() => setPanel('menu')} aria-label="메뉴"><Glyph name="menu" size={18} /></button>
+              <button type="button" className="nt-tool" onClick={() => setPanel('deck')} aria-label={L(`덱 ${run.deck.length}장 보기`, `See deck, ${run.deck.length} cards`)}><Glyph name="deck" size={18} /><span className="nt-tool-count">{run.deck.length}</span></button>
+              {run.phase !== 'map' && <button type="button" className="nt-tool nt-tool-map" onClick={() => setPanel('map')} aria-label={L('노선도 보기', 'See the route map')}><Glyph name="route" size={18} /></button>}
+              <button type="button" className="nt-tool nt-tool-sound" onClick={toggleSfx} aria-pressed={soundSettings.sfx} aria-label={soundSettings.sfx ? L('효과음 끄기', 'Turn effects off') : L('효과음 켜기', 'Turn effects on')}><Glyph name={soundSettings.sfx ? 'sound' : 'mute'} size={18} /></button>
+              <button type="button" className="nt-tool" onClick={() => setPanel('menu')} aria-label={L('메뉴', 'Menu')}><Glyph name="menu" size={18} /></button>
             </div>
           ) : (
             <div className="nt-hud">
-              <button type="button" className="nt-tool" onClick={toggleSfx} aria-pressed={soundSettings.sfx} aria-label={soundSettings.sfx ? '효과음 끄기' : '효과음 켜기'}><Glyph name={soundSettings.sfx ? 'sound' : 'mute'} size={18} /></button>
-              <button type="button" className="nt-tool" onClick={() => setPanel('help')} aria-label="게임 방법"><Glyph name="book" size={18} /></button>
-              <button type="button" className="nt-tool" onClick={exit} aria-label="게임 목록으로"><Glyph name="home" size={18} /></button>
+              <button type="button" className="nt-tool" onClick={toggleSfx} aria-pressed={soundSettings.sfx} aria-label={soundSettings.sfx ? L('효과음 끄기', 'Turn effects off') : L('효과음 켜기', 'Turn effects on')}><Glyph name={soundSettings.sfx ? 'sound' : 'mute'} size={18} /></button>
+              <button type="button" className="nt-tool" onClick={() => setPanel('help')} aria-label={L('게임 방법', 'How to play')}><Glyph name="book" size={18} /></button>
+              <button type="button" className="nt-tool" onClick={exit} aria-label={L('게임 목록으로', 'All games')}><Glyph name="home" size={18} /></button>
             </div>
           )}
         </header>
-        {saveError && <p className="nt-banner" role="alert">이 브라우저에서는 저장이 막혀 있어요. 창을 닫으면 진행이 사라집니다.</p>}
+        {saveError && <p className="nt-banner" role="alert">{L('이 브라우저에서는 저장이 막혀 있어요. 창을 닫으면 진행이 사라집니다.', 'Saving is blocked in this browser. Your progress is lost when you close the window.')}</p>}
 
         {!run ? (
           <section className="nt-title" aria-labelledby="nt-title-heading">
             <div>
-              <div className="nt-timetable" aria-label="운행 정보">
-                <span>열차<b>별빛 7호</b></span><span>출발<b>23:58</b></span><span>종착<b>새벽역</b></span><span>정차<b>13개 역</b></span>
+              <div className="nt-timetable" aria-label={L('운행 정보', 'Service details')}>
+                <span>{L('열차', 'Train')}<b>{L('별빛 7호', 'Starlight 7')}</b></span><span>{L('출발', 'Departs')}<b>23:58</b></span><span>{L('종착', 'To')}<b>{L('새벽역', 'Dawn Station')}</b></span><span>{L('정차', 'Stops')}<b>{L('13개 역', '13')}</b></span>
               </div>
-              <h1 id="nt-title-heading">별빛<br /><em>야간</em>열차</h1>
-              <p className="nt-title-lead">그림자 승객이 몰래 올라탄 마지막 밤 열차. 견습 차장이 되어 카드 한 장 한 장으로 객차를 지키고, 새벽이 오기 전에 종착역에 닿으세요.</p>
+              <h1 id="nt-title-heading">{L('별빛', 'Starlight')}<br /><em>{L('야간', 'Night')}</em>{L('열차', ' Train')}</h1>
+              <p className="nt-title-lead">{L('그림자 승객이 몰래 올라탄 마지막 밤 열차. 견습 차장이 되어 카드 한 장 한 장으로 객차를 지키고, 새벽이 오기 전에 종착역에 닿으세요.', 'Shadow passengers have sneaked onto the last night train. As an apprentice conductor, guard the cars card by card and reach the last stop before dawn.')}</p>
               <div className="nt-pass">
                 <div className="nt-pass-main">
-                  <div className="nt-pass-head"><b>승차권</b><span>NIGHT EXPRESS · No.{String(records.runs + 1).padStart(4, '0')}</span></div>
-                  <div className="nt-fare" role="radiogroup" aria-label="좌석 등급(난이도)">
-                    <button type="button" role="radio" aria-checked={mode === 'normal'} onClick={() => setMode('normal')}><b>일반석</b><small>체력 70 · 정석 난이도</small></button>
-                    <button type="button" role="radio" aria-checked={mode === 'easy'} onClick={() => setMode('easy')}><b>침대석</b><small>체력 85 · 적 체력 -25%</small></button>
+                  <div className="nt-pass-head"><b>{L('승차권', 'Ticket')}</b><span>NIGHT EXPRESS · No.{String(records.runs + 1).padStart(4, '0')}</span></div>
+                  <div className="nt-fare" role="radiogroup" aria-label={L('좌석 등급(난이도)', 'Seat class (difficulty)')}>
+                    <button type="button" role="radio" aria-checked={mode === 'normal'} onClick={() => setMode('normal')}><b>{L('일반석', 'Standard')}</b><small>{L('체력 70 · 정석 난이도', 'HP 70 · normal difficulty')}</small></button>
+                    <button type="button" role="radio" aria-checked={mode === 'easy'} onClick={() => setMode('easy')}><b>{L('침대석', 'Sleeper')}</b><small>{L('체력 85 · 적 체력 -25%', 'HP 85 · enemy HP -25%')}</small></button>
                   </div>
-                  {mode === 'normal' && <div className="nt-tiers" role="radiogroup" aria-label="운행 등급">
+                  {mode === 'normal' && <div className="nt-tiers" role="radiogroup" aria-label={L('운행 등급', 'Tier')}>
                     {TIERS.map((t, i) => <button key={t.name} type="button" role="radio" aria-checked={pickedTier === i} disabled={i > tiersOpen} onClick={() => setTier(i)}>
-                      <b>{'★'.repeat(i) || '·'} {t.name}</b><small>{i > tiersOpen ? `${TIERS[i - 1].name} 완주 시 열림` : t.note}</small>
+                      <b>{'★'.repeat(i) || '·'} {t.name}</b><small>{i > tiersOpen ? L(`${TIERS[i - 1].name} 완주 시 열림`, `Finish ${TIERS[i - 1].name} to unlock`) : t.note}</small>
                     </button>)}
                   </div>}
                 </div>
                 <div className="nt-pass-stub">
-                  <small>{mode === 'easy' ? '침대석 · 여유' : `일반석 · ${TIERS[pickedTier].name}`}</small>
-                  <button type="button" className="nt-btn nt-btn-ink" onClick={() => (hasSave ? setConfirmNew({ mode, tier: pickedTier }) : start(mode, { tier: pickedTier }))}><Glyph name="play" size={16} />출발</button>
+                  <small>{mode === 'easy' ? L('침대석 · 여유', 'Sleeper · relaxed') : L(`일반석 · ${TIERS[pickedTier].name}`, `Standard · ${TIERS[pickedTier].name}`)}</small>
+                  <button type="button" className="nt-btn nt-btn-ink" onClick={() => (hasSave ? setConfirmNew({ mode, tier: pickedTier }) : start(mode, { tier: pickedTier }))}><Glyph name="play" size={16} />{L('출발', 'Depart')}</button>
                 </div>
               </div>
               <div className="nt-title-more">
-                {hasSave && <button type="button" className="nt-btn nt-btn-brass" onClick={resume}><Glyph name="retry" size={18} />이어서 타기</button>}
-                {today && <button type="button" className="nt-btn nt-btn-paper-line nt-daily" onClick={() => (hasSave ? setConfirmNew({ mode: 'normal', daily: today }) : start('normal', { daily: today }))}><Glyph name="play" size={16} />오늘의 노선<small>{today.label}</small></button>}
-                <button type="button" className="nt-text-btn" onClick={() => setPanel('help')}>게임 방법</button>
-                <button type="button" role="switch" aria-checked={soundSettings.ambient} className="nt-text-btn" onClick={toggleAmbient}>기차 주행음 {soundSettings.ambient ? '켬' : '끔'}</button>
+                {hasSave && <button type="button" className="nt-btn nt-btn-brass" onClick={resume}><Glyph name="retry" size={18} />{L('이어서 타기', 'Continue')}</button>}
+                {today && <button type="button" className="nt-btn nt-btn-paper-line nt-daily" onClick={() => (hasSave ? setConfirmNew({ mode: 'normal', daily: today }) : start('normal', { daily: today }))}><Glyph name="play" size={16} />{L('오늘의 노선', 'Today’s route')}<small>{today.label}</small></button>}
+                <button type="button" className="nt-text-btn" onClick={() => setPanel('help')}>{L('게임 방법', 'How to play')}</button>
+                <button type="button" role="switch" aria-checked={soundSettings.ambient} className="nt-text-btn" onClick={toggleAmbient}>{L('기차 주행음', 'Train sound')} {soundSettings.ambient ? L('켬', 'on') : L('끔', 'off')}</button>
               </div>
               <table className="nt-log">
-                <caption>운행 기록</caption>
+                <caption>{L('운행 기록', 'Travel log')}</caption>
                 <tbody>
-                  <tr><th scope="row">탑승</th><td>{records.runs}회</td></tr>
-                  <tr><th scope="row">새벽역 도착</th><td>{records.wins}회</td></tr>
-                  <tr><th scope="row">가장 멀리 간 역</th><td>{records.bestFloor ? `${records.bestFloor}번째 역` : '—'}</td></tr>
-                  <tr><th scope="row">최고 점수</th><td>{records.bestScore || '—'}</td></tr>
+                  <tr><th scope="row">{L('탑승', 'Trips')}</th><td>{L(`${records.runs}회`, `${records.runs}`)}</td></tr>
+                  <tr><th scope="row">{L('새벽역 도착', 'Reached Dawn Station')}</th><td>{L(`${records.wins}회`, `${records.wins}`)}</td></tr>
+                  <tr><th scope="row">{L('가장 멀리 간 역', 'Farthest station')}</th><td>{records.bestFloor ? L(`${records.bestFloor}번째 역`, `Station ${records.bestFloor}`) : '—'}</td></tr>
+                  <tr><th scope="row">{L('최고 점수', 'Best score')}</th><td>{records.bestScore || '—'}</td></tr>
                 </tbody>
               </table>
             </div>
@@ -398,7 +399,7 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
                   </div>
                 </div>
               </div>
-              <div className="nt-poster-caption"><span>별빛선 · STARLIGHT LINE</span><span>운행 23:58 — 05:12</span></div>
+              <div className="nt-poster-caption"><span>{L('별빛선 · ', '')}STARLIGHT LINE</span><span>{L('운행 23:58 — 05:12', '23:58 — 05:12')}</span></div>
               <div className="nt-poster-cards">
                 {(['lantern-flash', 'umbrella', 'shooting-star'] as const).map((id, index) => (
                   <span key={id} style={{ ['--r' as string]: `${(index - 1) * 8}deg` }}><CardView card={{ uid: -1 - index, id, up: false }} size="compact" /></span>
@@ -410,18 +411,18 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
           <CombatView run={run} onCommand={send} photo={photo} locked={panel !== null} ending={ending} onEnded={onEnded} onBusyChange={setCombatBusy}
             aimSnack={aimSnack} onCancelSnack={() => setAimSnack(null)} />
         ) : run.phase === 'map' ? (
-          <section className="nt-map-layout" aria-label="노선도">
+          <section className="nt-map-layout" aria-label={L('노선도', 'Route map')}>
             <div className="nt-map-aside">
               <div className="nt-board nt-sheet">
-                <p className="nt-board-where"><i style={{ background: region.color }} />{region.name} · {run.path.length === 0 ? '차고지 출발 대기' : `${stationNames(run.map, run.seed).get(run.path[run.path.length - 1])}역 정차 중`}</p>
-                <h1>다음 정차역을 고르세요</h1>
+                <p className="nt-board-where"><i style={{ background: region.color }} />{region.name} · {run.path.length === 0 ? L('차고지 출발 대기', 'Waiting at the depot') : L(`${stationNames(run.map, run.seed).get(run.path[run.path.length - 1])}역 정차 중`, `Stopped at ${stationNames(run.map, run.seed).get(run.path[run.path.length - 1])}`)}</p>
+                <h1>{L('다음 정차역을 고르세요', 'Choose the next stop')}</h1>
                 <div className="nt-next" aria-live="polite">
                   {shownStop ? (
                     <>
-                      <div className="nt-next-head"><Stamp glyph={NODE_GLYPH[shownStop.type]} size={20} /><span><small>{shownStop.floor === BOSS_FLOOR ? '종착역' : `${String(shownStop.floor + 1).padStart(2, '0')}번 역 · ${departureTime(shownStop.floor)}`}</small><b>{stationNames(run.map, run.seed).get(shownStop.id)} · {NODE_NAMES[shownStop.type]}</b></span></div>
+                      <div className="nt-next-head"><Stamp glyph={NODE_GLYPH[shownStop.type]} size={20} /><span><small>{shownStop.floor === BOSS_FLOOR ? L('종착역', 'Last stop') : L(`${String(shownStop.floor + 1).padStart(2, '0')}번 역 · ${departureTime(shownStop.floor)}`, `Station ${String(shownStop.floor + 1).padStart(2, '0')} · ${departureTime(shownStop.floor)}`)}</small><b>{stationNames(run.map, run.seed).get(shownStop.id)} · {NODE_NAMES[shownStop.type]}</b></span></div>
                       <p>{NODE_NOTES[shownStop.type]}</p>
                     </>
-                  ) : <p>{region.note}. 노선도의 역이나 아래 안내판을 눌러 출발하세요.</p>}
+                  ) : <p>{region.note}. {L('노선도의 역이나 아래 안내판을 눌러 출발하세요.', 'Press a station on the map or the board below to depart.')}</p>}
                 </div>
               </div>
               <DepartureBoard run={run} onCommand={send} onPeek={setPeek} peekId={peek?.id ?? null} locked={panel !== null} />
@@ -430,8 +431,8 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
             <div className="nt-map-sheet nt-sheet">
               <div className="nt-map-title">
                 <span className="nt-line-badge" aria-hidden="true"><Glyph name="star" size={16} strokeWidth={2.2} /></span>
-                <h2>별빛선<small>STARLIGHT LINE</small></h2>
-                <span className="nt-map-meta">새벽역 방면 · 13개 역 · {departureTime(0)} 출발</span>
+                <h2>{L('별빛선', 'Route')}<small>STARLIGHT LINE</small></h2>
+                <span className="nt-map-meta">{L(`새벽역 방면 · 13개 역 · ${departureTime(0)} 출발`, `For Dawn Station · 13 stops · departs ${departureTime(0)}`)}</span>
               </div>
               <MapView run={run} onCommand={send} locked={panel !== null} onPeek={setPeek} peekId={peek?.id ?? null} />
             </div>
@@ -445,38 +446,38 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
       </div>
 
       {finished && run && !inOutro && !panel && (
-        <Modal label={run.phase === 'victory' ? '새벽역 도착' : '여행 종료'}>
+        <Modal label={run.phase === 'victory' ? L('새벽역 도착', 'Reached Dawn Station') : L('여행 종료', 'Journey over')}>
           <div className="nt-result-art" aria-hidden="true">{run.phase === 'victory' ? <Conductor photo={photo} /> : ENEMY_ART['black-engine']()}</div>
-          <p className="nt-modal-kicker">{run.daily ? (today?.id === run.daily ? '오늘의 노선 · ' : '지난 노선 · ') : tierOf(run) ? `${TIERS[tierOf(run)].name} · ` : ''}{run.phase === 'victory' ? '종착역 · 새벽역 05:12' : `${floor}번째 역 · 운행 중단`}</p>
-          <h2>{run.phase === 'victory' ? '새벽이 밝았어요' : '열차가 멈춰 섰어요'}</h2>
-          <p>{run.phase === 'victory' ? '검은 기관차를 물리치고 모든 승객을 새벽역에 내려 줬어요.' : '다음 여행은 다른 노선, 다른 카드로 시작해요.'}</p>
+          <p className="nt-modal-kicker">{run.daily ? (today?.id === run.daily ? L('오늘의 노선 · ', 'Today’s route · ') : L('지난 노선 · ', 'Past route · ')) : tierOf(run) ? `${TIERS[tierOf(run)].name} · ` : ''}{run.phase === 'victory' ? L('종착역 · 새벽역 05:12', 'Last stop · Dawn Station 05:12') : L(`${floor}번째 역 · 운행 중단`, `Station ${floor} · service ended`)}</p>
+          <h2>{run.phase === 'victory' ? L('새벽이 밝았어요', 'Dawn has come') : L('열차가 멈춰 섰어요', 'The train has stopped')}</h2>
+          <p>{run.phase === 'victory' ? L('검은 기관차를 물리치고 모든 승객을 새벽역에 내려 줬어요.', 'You beat the black locomotive and brought every passenger to Dawn Station.') : L('다음 여행은 다른 노선, 다른 카드로 시작해요.', 'Your next journey starts with a new route and new cards.')}</p>
           <dl className="nt-result-stats">
-            <div><dt>점수</dt><dd>{runScore(run)}</dd></div>
-            <div><dt>이긴 전투</dt><dd>{run.stats.battles}</dd></div>
-            <div><dt>준 피해</dt><dd>{run.stats.damageDealt}</dd></div>
-            <div><dt>덱</dt><dd>{run.deck.length}장</dd></div>
+            <div><dt>{L('점수', 'Score')}</dt><dd>{runScore(run)}</dd></div>
+            <div><dt>{L('이긴 전투', 'Battles won')}</dt><dd>{run.stats.battles}</dd></div>
+            <div><dt>{L('준 피해', 'Damage dealt')}</dt><dd>{run.stats.damageDealt}</dd></div>
+            <div><dt>{L('덱', 'Deck')}</dt><dd>{L(`${run.deck.length}장`, `${run.deck.length} cards`)}</dd></div>
           </dl>
           <ScoreFeedback score={runScore(run)} previousBest={previousBest} />
           <RewardStrip rewards={rewards} audience="general" />
           <div className="nt-modal-actions">
-            <button type="button" className="nt-btn nt-btn-ink" onClick={() => (run.daily && today?.id === run.daily ? start('normal', { daily: today }) : start(run.mode, { tier: tierOf(run) }))}><Glyph name="retry" size={18} />{run.daily && today?.id === run.daily ? '오늘의 노선 다시 타기' : '새 승차권으로 출발'}</button>
-            <button type="button" className="nt-btn nt-btn-paper-line" onClick={() => setPanel('deck')}>마지막 덱 보기</button>
+            <button type="button" className="nt-btn nt-btn-ink" onClick={() => (run.daily && today?.id === run.daily ? start('normal', { daily: today }) : start(run.mode, { tier: tierOf(run) }))}><Glyph name="retry" size={18} />{run.daily && today?.id === run.daily ? L('오늘의 노선 다시 타기', 'Ride today’s route again') : L('새 승차권으로 출발', 'Depart with a new ticket')}</button>
+            <button type="button" className="nt-btn nt-btn-paper-line" onClick={() => setPanel('deck')}>{L('마지막 덱 보기', 'See your final deck')}</button>
           </div>
           <NextGameActions />
         </Modal>
       )}
 
-      {panel === 'help' && <Modal label="게임 방법" onClose={closeHelp} wide><p className="nt-modal-kicker">차장 수첩</p><h2>게임 방법</h2><HelpContent /></Modal>}
-      {panel === 'deck' && run && <DeckModal deck={run.deck} kicker={`내 덱 · ${run.deck.length}장`} title="지금 들고 있는 카드" onClose={() => setPanel(null)} />}
+      {panel === 'help' && <Modal label={L('게임 방법', 'How to play')} onClose={closeHelp} wide><p className="nt-modal-kicker">{L('차장 수첩', 'Conductor’s notebook')}</p><h2>{L('게임 방법', 'How to play')}</h2><HelpContent /></Modal>}
+      {panel === 'deck' && run && <DeckModal deck={run.deck} kicker={L(`내 덱 · ${run.deck.length}장`, `Your deck · ${run.deck.length} cards`)} title={L('지금 들고 있는 카드', 'Cards you carry')} onClose={() => setPanel(null)} />}
       {panel === 'map' && run && (
-        <Modal label="노선도" onClose={() => setPanel(null)} wide>
-          <p className="nt-modal-kicker">별빛선 노선도</p><h2>지나온 길과 남은 길</h2>
+        <Modal label={L('노선도', 'Route map')} onClose={() => setPanel(null)} wide>
+          <p className="nt-modal-kicker">{L('별빛선 노선도', 'Starlight Line map')}</p><h2>{L('지나온 길과 남은 길', 'The way so far and the way ahead')}</h2>
           <div className="nt-map-modal"><MapView run={run} readOnly /></div>
         </Modal>
       )}
       {panel === 'relics' && run && (
-        <Modal label="유물" onClose={() => setPanel(null)}>
-          <p className="nt-modal-kicker">유물 {run.relics.length}개</p><h2>가방 속 유물</h2>
+        <Modal label={L('유물', 'Relics')} onClose={() => setPanel(null)}>
+          <p className="nt-modal-kicker">{L(`유물 ${run.relics.length}개`, `Relics: ${run.relics.length}`)}</p><h2>{L('가방 속 유물', 'Relics in your bag')}</h2>
           <ul className="nt-relic-list">
             {run.relics.map(id => <li key={id}><RelicIcon id={id} size={24} /><span><b>{RELICS[id].name}</b><small>{RELICS[id].desc}</small></span></li>)}
           </ul>
@@ -487,13 +488,13 @@ export default function NightTrainApp({ onExit, launchIntent, profile }: GamePro
           onHelp={() => setPanel('help')} onMap={() => setPanel('map')} onRelics={() => setPanel('relics')} onTitle={toTitle} onExit={exit} />
       )}
       {confirmNew && (
-        <Modal label="새 여행 확인" onClose={() => setConfirmNew(null)}>
-          <p className="nt-modal-kicker">아직 쓰지 않은 승차권이 있어요</p>
-          <h2>{confirmNew.daily ? '오늘의 노선으로 출발할까요?' : '새로 출발할까요?'}</h2>
-          <p>지금 저장된 여행은 사라져요.</p>
+        <Modal label={L('새 여행 확인', 'Confirm new journey')} onClose={() => setConfirmNew(null)}>
+          <p className="nt-modal-kicker">{L('아직 쓰지 않은 승차권이 있어요', 'You still have an unused ticket')}</p>
+          <h2>{confirmNew.daily ? L('오늘의 노선으로 출발할까요?', 'Depart on today’s route?') : L('새로 출발할까요?', 'Start a new journey?')}</h2>
+          <p>{L('지금 저장된 여행은 사라져요.', 'Your saved journey will be lost.')}</p>
           <div className="nt-modal-actions">
-            <button type="button" className="nt-btn nt-btn-ink" onClick={() => start(confirmNew.mode, confirmNew)}>새로 출발</button>
-            <button type="button" className="nt-btn nt-btn-paper-line" onClick={() => { setConfirmNew(null); resume(); }}>이어서 타기</button>
+            <button type="button" className="nt-btn nt-btn-ink" onClick={() => start(confirmNew.mode, confirmNew)}>{L('새로 출발', 'Start new')}</button>
+            <button type="button" className="nt-btn nt-btn-paper-line" onClick={() => { setConfirmNew(null); resume(); }}>{L('이어서 타기', 'Continue')}</button>
           </div>
         </Modal>
       )}

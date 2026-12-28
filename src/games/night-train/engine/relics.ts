@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 export interface RelicDef {
   id: string;
   name: string;
@@ -7,18 +8,18 @@ export interface RelicDef {
 }
 
 export const RELICS: Record<string, RelicDef> = Object.fromEntries(([
-  { id: 'lantern', name: '작은 랜턴', desc: '전투 첫 턴에 카드를 1장 더 뽑습니다.', icon: 'lantern', starter: true },
-  { id: 'thermos', name: '따뜻한 보온병', desc: '전투에서 이기면 체력을 5 회복합니다.', icon: 'thermos' },
-  { id: 'gloves', name: '검은 가죽 장갑', desc: '전투 시작 시 힘 1을 얻습니다.', icon: 'glove' },
-  { id: 'candy', name: '별사탕 병', desc: '전투 시작 시 방어 10을 얻습니다.', icon: 'candy' },
-  { id: 'scarf', name: '붉은 목도리', desc: '전투 시작 시 모든 적에게 취약 1을 겁니다.', icon: 'scarf' },
-  { id: 'cap', name: '기관사 모자', desc: '얻을 때 최대 체력 +10, 체력 10 회복.', icon: 'cap' },
-  { id: 'bell', name: '고양이 방울', desc: '휴식칸에서 체력을 15 더 회복합니다.', icon: 'bell' },
-  { id: 'coal', name: '여분 석탄', desc: '전투 첫 턴에 증기 1을 더 얻습니다.', icon: 'coal' },
-  { id: 'flint', name: '부싯돌', desc: '적에게 거는 화상이 1 늘어납니다.', icon: 'flint' },
-  { id: 'compass', name: '고장 난 나침반', desc: '매점 가격이 25% 싸집니다.', icon: 'compass' },
-  { id: 'ticket', name: '금빛 정기권', desc: '전투 보상 골드가 10 늘어납니다.', icon: 'ticket' },
-  { id: 'watch', name: '회중시계', desc: '3번째 턴마다 카드를 2장 더 뽑습니다.', icon: 'watch' },
+  { id: 'lantern', name: L('작은 랜턴', 'Small Lantern'), desc: L('전투 첫 턴에 카드를 1장 더 뽑습니다.', 'Draw 1 more card on the first turn of battle.'), icon: 'lantern', starter: true },
+  { id: 'thermos', name: L('따뜻한 보온병', 'Warm Thermos'), desc: L('전투에서 이기면 체력을 5 회복합니다.', 'Heal 5 HP after winning a battle.'), icon: 'thermos' },
+  { id: 'gloves', name: L('검은 가죽 장갑', 'Black Leather Gloves'), desc: L('전투 시작 시 힘 1을 얻습니다.', 'Start battle with 1 Strength.'), icon: 'glove' },
+  { id: 'candy', name: L('별사탕 병', 'Star Candy Jar'), desc: L('전투 시작 시 방어 10을 얻습니다.', 'Start battle with 10 block.'), icon: 'candy' },
+  { id: 'scarf', name: L('붉은 목도리', 'Red Scarf'), desc: L('전투 시작 시 모든 적에게 취약 1을 겁니다.', 'Give all enemies 1 Vulnerable at the start of battle.'), icon: 'scarf' },
+  { id: 'cap', name: L('기관사 모자', 'Driver’s Cap'), desc: L('얻을 때 최대 체력 +10, 체력 10 회복.', 'When you get it: max HP +10 and heal 10 HP.'), icon: 'cap' },
+  { id: 'bell', name: L('고양이 방울', 'Cat Bell'), desc: L('휴식칸에서 체력을 15 더 회복합니다.', 'Heal 15 more HP in the sleeper car.'), icon: 'bell' },
+  { id: 'coal', name: L('여분 석탄', 'Spare Coal'), desc: L('전투 첫 턴에 증기 1을 더 얻습니다.', 'Gain 1 more steam on the first turn of battle.'), icon: 'coal' },
+  { id: 'flint', name: L('부싯돌', 'Flint'), desc: L('적에게 거는 화상이 1 늘어납니다.', 'Burn you give enemies goes up by 1.'), icon: 'flint' },
+  { id: 'compass', name: L('고장 난 나침반', 'Broken Compass'), desc: L('매점 가격이 25% 싸집니다.', 'Buffet prices are 25% lower.'), icon: 'compass' },
+  { id: 'ticket', name: L('금빛 정기권', 'Golden Pass'), desc: L('전투 보상 골드가 10 늘어납니다.', 'Get 10 more gold from battles.'), icon: 'ticket' },
+  { id: 'watch', name: L('회중시계', 'Pocket Watch'), desc: L('3번째 턴마다 카드를 2장 더 뽑습니다.', 'Draw 2 more cards every 3rd turn.'), icon: 'watch' },
 ] satisfies RelicDef[]).map(relic => [relic.id, relic]));
 
 export const RELIC_POOL = Object.values(RELICS).filter(relic => !relic.starter).map(relic => relic.id);

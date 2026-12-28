@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   BOSS_FLOOR, NODE_NAMES, REGIONS, availableNodes, departureTime, regionIndex, stationNames,
@@ -157,7 +158,7 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
           {edges.filter(e => e.state === 'open').map(e => <path key={`f-${e.key}`} d={e.d} className="nt-track-flow" />)}
           {/* depot */}
           <rect x={depot.x - 38} y={depot.y - 4} width="76" height="26" rx="13" className="nt-depot" />
-          <text x={depot.x} y={depot.y + 13} className="nt-depot-label" textAnchor="middle">출발 · 차고지</text>
+          <text x={depot.x} y={depot.y + 13} className="nt-depot-label" textAnchor="middle">{L('출발 · 차고지', 'Start · Depot')}</text>
         </svg>
 
         {/* zone tags */}
@@ -181,13 +182,13 @@ export default function MapView({ run, onCommand, locked, readOnly = false, onPe
               style={{ left: p.x, top: p.y, ['--line' as string]: color }}
               disabled={!isOpen || locked || !!moving}
               onMouseEnter={() => onPeek?.(node)} onMouseLeave={() => onPeek?.(null)} onFocus={() => onPeek?.(node)} onBlur={() => onPeek?.(null)}
-              aria-label={`${name}역, ${node.floor === BOSS_FLOOR ? '종착역' : `${node.floor + 1}번째 역`}, ${NODE_NAMES[node.type]}${isOpen ? ', 출발 가능' : isVisited ? ', 지나온 역' : ''}`}
+              aria-label={L(`${name}역, ${node.floor === BOSS_FLOOR ? '종착역' : `${node.floor + 1}번째 역`}, ${NODE_NAMES[node.type]}${isOpen ? ', 출발 가능' : isVisited ? ', 지나온 역' : ''}`, `${name}, ${node.floor === BOSS_FLOOR ? 'last stop' : `station ${node.floor + 1}`}, ${NODE_NAMES[node.type]}${isOpen ? ', can go here' : isVisited ? ', visited' : ''}`)}
               onClick={() => depart(node)}>
               <span className="nt-stop-mark" aria-hidden="true"><Glyph name={NODE_GLYPH[node.type]} size={node.type === 'boss' ? 24 : 14} strokeWidth={2} /></span>
               {showLabel && (
                 <span className={`nt-stop-label is-${side}`} aria-hidden="true">
                   <b>{name}</b>
-                  <small>{node.type === 'boss' ? '종착 · 검은 기관차' : `${String(node.floor + 1).padStart(2, '0')} · ${NODE_NAMES[node.type]}`}</small>
+                  <small>{node.type === 'boss' ? L('종착 · 검은 기관차', 'Last stop · Boss') : `${String(node.floor + 1).padStart(2, '0')} · ${NODE_NAMES[node.type]}`}</small>
                 </span>
               )}
             </button>
@@ -226,7 +227,7 @@ export function DepartureBoard({ run, onCommand, onPeek, peekId, locked }: {
   };
   return (
     <section className="nt-departures" aria-labelledby="nt-departures-title">
-      <header><span id="nt-departures-title">다음 열차</span><small>DEPARTURES · 새벽역 방면</small></header>
+      <header><span id="nt-departures-title">{L('다음 열차', 'Next trains')}</span><small>DEPARTURES · {L('새벽역 방면', 'for Dawn Station')}</small></header>
       <ol>
         {next.map((node, platform) => (
           <li key={node.id}>
@@ -236,7 +237,7 @@ export function DepartureBoard({ run, onCommand, onPeek, peekId, locked }: {
               style={{ ['--line' as string]: REGIONS[regionIndex(node.floor)].color }}>
               <span className="nt-departure-time">{departureTime(node.floor, platform)}</span>
               <span className="nt-departure-dest"><b>{names.get(node.id)}</b><small><Glyph name={NODE_GLYPH[node.type]} size={12} strokeWidth={2.2} />{NODE_NAMES[node.type]}</small></span>
-              <span className="nt-departure-go">{leaving === node.id ? '출발' : '탑승'}</span>
+              <span className="nt-departure-go">{leaving === node.id ? L('출발', 'Go') : L('탑승', 'Board')}</span>
             </button>
           </li>
         ))}
@@ -247,9 +248,9 @@ export function DepartureBoard({ run, onCommand, onPeek, peekId, locked }: {
 
 export function MapLegend() {
   return (
-    <div className="nt-legend nt-sheet" aria-label="노선도 범례">
+    <div className="nt-legend nt-sheet" aria-label={L('노선도 범례', 'Map legend')}>
       <ul className="nt-legend-lines">
-        {REGIONS.map((region, i) => <li key={region.name}><i style={{ background: region.color }} />{i < 3 ? `${i + 1}구간 ` : ''}{region.name}</li>)}
+        {REGIONS.map((region, i) => <li key={region.name}><i style={{ background: region.color }} />{i < 3 ? L(`${i + 1}구간 `, `${i + 1}. `) : ''}{region.name}</li>)}
       </ul>
       <ul className="nt-legend-stops">
         {LEGEND.map(type => <li key={type}><span className="nt-legend-mark"><Glyph name={NODE_GLYPH[type]} size={12} strokeWidth={2.2} /></span>{NODE_NAMES[type]}</li>)}
