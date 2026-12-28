@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * The engine owns the canvas, the camera, the selection and the authoritative GameState.
  *
@@ -96,7 +97,7 @@ export class GameEngine {
     try { this.renderer3d = new MapRenderer3D(canvas); }
     catch {
       this.ctx = canvas.getContext('2d');
-      if (!this.ctx) throw new Error('지도를 표시할 그래픽 컨텍스트를 만들 수 없습니다.');
+      if (!this.ctx) throw new Error(L('지도를 표시할 그래픽 컨텍스트를 만들 수 없습니다.', 'Could not create a graphics context for the map.'));
     }
     this.state = createGameState(playerFactionId, seed);
   }
@@ -343,7 +344,7 @@ export class GameEngine {
   private hexAt(p: Point): HexCoord {
     return this.renderer3d?.hexAt(p) ?? screenToHex(p, this.camera, this.view);
   }
-  viewMode(): string { return this.renderer3d ? '3D 전장' : '2D 호환 모드'; }
+  viewMode(): string { return this.renderer3d ? L('3D 전장', '3D field') : L('2D 호환 모드', '2D compatibility mode'); }
   rotateView(delta: number): void {
     if (this.renderer3d) this.renderer3d.yaw += delta;
     this.markDirty();
@@ -462,9 +463,9 @@ export class GameEngine {
    * rather than from a list.
    */
   startPlacement(cityId: string, type: FacilityType, officerIds: string[]): CommandResult {
-    if (this.state.phase !== "player") return { ok: false, reason: "지금은 지시할 수 없습니다." };
+    if (this.state.phase !== "player") return { ok: false, reason: L('지금은 지시할 수 없습니다.', 'You can’t give orders right now.') };
     const spots = buildableTiles(this.state, cityId, type);
-    if (spots.length === 0) return { ok: false, reason: "지을 자리가 없습니다." };
+    if (spots.length === 0) return { ok: false, reason: L('지을 자리가 없습니다.', 'There is nowhere to build.') };
     this.placement = { cityId, type, officerIds: [...officerIds], spots };
     this.markDirty();
     this.publish();
@@ -546,7 +547,7 @@ export class GameEngine {
   }
 
   sendOut(req: DispatchRequest): CommandResult {
-    if (this.state.phase !== "player") return { ok: false, reason: "지금은 출진할 수 없습니다." };
+    if (this.state.phase !== "player") return { ok: false, reason: L('지금은 출진할 수 없습니다.', 'You can’t march right now.') };
     const city = this.state.cities[req.cityId];
     const result = dispatch(this.state, req);
     if (result.ok && city) {
@@ -555,7 +556,7 @@ export class GameEngine {
         kind: "dispatch",
         cityId: city.id,
         at: city.coord,
-        leader: this.state.officers[req.officerIds[0]]?.name ?? "부대",
+        leader: this.state.officers[req.officerIds[0]]?.name ?? L('부대', 'Unit'),
         troops: req.troops,
       });
       // Select the new army straight away — it is what the player wants to look at next.
@@ -587,7 +588,7 @@ export class GameEngine {
   enterCity(unitId: number, cityId: string): CommandResult {
     const unit = this.state.units[unitId];
     const city = this.state.cities[cityId];
-    if (!unit || !city) return { ok: false, reason: "대상이 없습니다." };
+    if (!unit || !city) return { ok: false, reason: L('대상이 없습니다.', 'There is no target.') };
     const check = canCapture(this.state, unit, city);
     if (!check.ok) return check;
     for (const event of captureCity(this.state, unit, city)) { logEvent(this.state, event); cueEvent(event); }
@@ -683,7 +684,7 @@ export class GameEngine {
     buildAt?: HexCoord,
     buildType?: FacilityType,
   ): CommandResult {
-    if (this.state.phase !== "player") return { ok: false, reason: "지금은 지시할 수 없습니다." };
+    if (this.state.phase !== "player") return { ok: false, reason: L('지금은 지시할 수 없습니다.', 'You can’t give orders right now.') };
     const result = queueInternal(this.state, cityId, kind, officerIds, buildAt, buildType);
     if (result.ok) {
       cue('order');
@@ -694,7 +695,7 @@ export class GameEngine {
   }
 
   cancelOrder(index: number): CommandResult {
-    if (this.state.phase !== "player") return { ok: false, reason: "지금은 취소할 수 없습니다." };
+    if (this.state.phase !== "player") return { ok: false, reason: L('지금은 취소할 수 없습니다.', 'You can’t cancel right now.') };
     const result = cancelInternal(this.state, index);
     if (result.ok) {
       this.markDirty();

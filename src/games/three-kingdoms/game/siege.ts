@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Taking a city.
  *
@@ -20,17 +21,17 @@ export interface CaptureCheck {
 
 /** Is this city ready to fall to that unit? */
 export function canCapture(_state: GameState, unit: Unit, city: City): CaptureCheck {
-  if (city.faction === unit.faction) return { ok: false, reason: "이미 아군 도시입니다." };
+  if (city.faction === unit.faction) return { ok: false, reason: L('이미 아군 도시입니다.', 'This city is already yours.') };
   // The wall is the gate condition, exactly as in RTK11. Requiring the garrison to be
   // exterminated as well turned every siege into a ten-turn grind that killed the attacker
   // first; the garrison instead makes the wall harder to break while it lasts.
-  if (city.defense > 0) return { ok: false, reason: "성벽이 아직 버티고 있습니다." };
+  if (city.defense > 0) return { ok: false, reason: L('성벽이 아직 버티고 있습니다.', 'The walls still stand.') };
   const distance = Math.max(
     Math.abs(unit.coord.q - city.coord.q),
     Math.abs(unit.coord.r - city.coord.r),
     Math.abs(unit.coord.q + unit.coord.r - city.coord.q - city.coord.r),
   );
-  if (distance !== 1) return { ok: false, reason: "성에 인접해야 입성할 수 있습니다." };
+  if (distance !== 1) return { ok: false, reason: L('성에 인접해야 입성할 수 있습니다.', 'You must be next to the city to enter.') };
   // Deliberately NOT gated on movement. An assault zeroes the attacker's movement, so
   // requiring it here meant a unit could breach a wall and then never walk through the gap:
   // the wall healed before its next turn and the siege looped forever.
@@ -44,7 +45,7 @@ export function captureCity(state: GameState, unit: Unit, city: City): GameEvent
 
   const events: GameEvent[] = [];
   const loser = city.faction;
-  const loserName = loser ? state.factions[loser]?.name ?? "무소속" : "무소속";
+  const loserName = loser ? state.factions[loser]?.name ?? L('무소속', 'Neutral') : L('무소속', 'Neutral');
 
   // Move the unit onto the city hex.
   const from = tileAt(state.map, unit.coord);

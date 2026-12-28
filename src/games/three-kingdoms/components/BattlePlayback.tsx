@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import type { BattleReplay, BattleSide } from '../game/battleReplay';
@@ -75,7 +76,7 @@ function Battlefield({ report, instant, onProgress }: { report: BattleReplay; in
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); observer.disconnect(); disposeObject(scene); renderer?.dispose(); };
   }, [report, onProgress]);
-  return <div className="tk-battle-stage"><canvas ref={canvas} aria-label="전투 장면 재생" />{fallback && <p className="tk-stage-fallback">3D 표시를 사용할 수 없어 전투 경과와 결과를 표시합니다.</p>}</div>;
+  return <div className="tk-battle-stage"><canvas ref={canvas} aria-label={L('전투 장면 재생', 'Battle scene')} />{fallback && <p className="tk-stage-fallback">{L('3D 표시를 사용할 수 없어 전투 경과와 결과를 표시합니다.', '3D is not available, so only the course and result of the battle are shown.')}</p>}</div>;
 }
 
 export function BattlePlayback({ engine }: { engine: GameEngine }) {
@@ -89,15 +90,15 @@ export function BattlePlayback({ engine }: { engine: GameEngine }) {
   const report = scene.report;
   const close = () => engine.closeBattleScene();
   const fastForward = () => { setSkip(true); setProgress(1); };
-  const stage = finished ? '전투 종료' : progress < .3 ? '진군' : progress < .65 ? report.tactic ? TACTICS[report.tactic].label : '교전' : '전열 정비';
+  const stage = finished ? L('전투 종료', 'Battle over') : progress < .3 ? L('진군', 'Advance') : progress < .65 ? report.tactic ? TACTICS[report.tactic].label : L('교전', 'Clash') : L('전열 정비', 'Regroup');
   const side = (s: BattleSide, label: string) => {
     const fraction = Math.max(0, Math.min(1, (progress - .38) / .3));
     const troops = Math.round(s.before + (s.after - s.before) * fraction);
-    return <section className="tk-combatant">{s.officer&&<OfficerPortrait officer={s.officer} state={engine.getState()} size={64}/>}<small>{label} · {s.type === 'city' ? '도시 수비군' : UNIT_TYPES[s.type].label}</small><h3 title={s.name}>{s.name}</h3><strong>{troops.toLocaleString()} <small>명</small></strong><div className="tk-troop-track"><span style={{ width: `${troops / Math.max(1, s.before) * 100}%` }} /></div><p>{finished ? `전장 병력 감소 ${(s.before - s.after).toLocaleString()}` : `교전 전 ${s.before.toLocaleString()}`}{finished && s.after === 0 ? ' · 전장 이탈' : ''}</p>{s.wallBefore !== undefined && <p>성벽 {s.wallBefore.toLocaleString()} → {finished ? s.wallAfter?.toLocaleString() : '교전 중'}</p>}</section>;
+    return <section className="tk-combatant">{s.officer&&<OfficerPortrait officer={s.officer} state={engine.getState()} size={64}/>}<small>{label} · {s.type === 'city' ? L('도시 수비군', 'City garrison') : UNIT_TYPES[s.type].label}</small><h3 title={s.name}>{s.name}</h3><strong>{troops.toLocaleString()} <small>{L('명', 'troops')}</small></strong><div className="tk-troop-track"><span style={{ width: `${troops / Math.max(1, s.before) * 100}%` }} /></div><p>{finished ? L(`전장 병력 감소 ${(s.before - s.after).toLocaleString()}`, `Troops lost ${(s.before - s.after).toLocaleString()}`) : L(`교전 전 ${s.before.toLocaleString()}`, `Before battle ${s.before.toLocaleString()}`)}{finished && s.after === 0 ? L(' · 전장 이탈', ' · left the field') : ''}</p>{s.wallBefore !== undefined && <p>{L('성벽', 'Walls')} {s.wallBefore.toLocaleString()} → {finished ? s.wallAfter?.toLocaleString() : L('교전 중', 'in battle')}</p>}</section>;
   };
   return <dialog ref={dialog} className="tk-replay" aria-labelledby="tk-replay-title" onCancel={e => { e.preventDefault(); if (finished) close(); else fastForward(); }}>
-    <header><div><small>BATTLE</small><h2 id="tk-replay-title">{report.attacker.name} <span>대</span> {report.defender.name}</h2></div><span className="tk-battle-phase" role="status">{stage}</span></header>
-    <div className="tk-replay-body"><Battlefield report={report} instant={skip} onProgress={update} /><div className="tk-combatants">{side(report.attacker, '공격')}{side(report.defender, '방어')}</div><p className="tk-battle-description" aria-live="polite">{finished ? [report.tactic ? `${TACTICS[report.tactic].label} ${report.tacticLanded ? '성공' : '실패'}` : '일반 공격 완료', report.displaced ? '적 부대가 한 칸 밀려났습니다.' : '전투 결과가 지도에 반영되었습니다.'].join(' · ') : '전투가 진행 중입니다. 건너뛰어도 전투 결과는 같습니다.'}</p></div>
-    <footer>{engine.getState().phase !== 'player' && <button onClick={() => engine.skipPlayback()}>이번 턴 모두 건너뛰기</button>}{finished ? <button className="tk-primary" onClick={close}>전장으로 돌아가기</button> : <button className="tk-primary" onClick={fastForward}>전투 건너뛰기 · SKIP</button>}</footer>
+    <header><div><small>BATTLE</small><h2 id="tk-replay-title">{report.attacker.name} <span>{L('대', 'vs')}</span> {report.defender.name}</h2></div><span className="tk-battle-phase" role="status">{stage}</span></header>
+    <div className="tk-replay-body"><Battlefield report={report} instant={skip} onProgress={update} /><div className="tk-combatants">{side(report.attacker, L('공격', 'Attack'))}{side(report.defender, L('방어', 'Defense'))}</div><p className="tk-battle-description" aria-live="polite">{finished ? [report.tactic ? `${TACTICS[report.tactic].label} ${report.tacticLanded ? L('성공', 'succeeded') : L('실패', 'failed')}` : L('일반 공격 완료', 'Normal attack done'), report.displaced ? L('적 부대가 한 칸 밀려났습니다.', 'The enemy unit was pushed back one tile.') : L('전투 결과가 지도에 반영되었습니다.', 'The result is now on the map.')].join(' · ') : L('전투가 진행 중입니다. 건너뛰어도 전투 결과는 같습니다.', 'The battle is under way. Skipping does not change the result.')}</p></div>
+    <footer>{engine.getState().phase !== 'player' && <button onClick={() => engine.skipPlayback()}>{L('이번 턴 모두 건너뛰기', 'Skip all this turn')}</button>}{finished ? <button className="tk-primary" onClick={close}>{L('전장으로 돌아가기', 'Back to the field')}</button> : <button className="tk-primary" onClick={fastForward}>{L('전투 건너뛰기 · SKIP', 'Skip battle')}</button>}</footer>
   </dialog>;
 }

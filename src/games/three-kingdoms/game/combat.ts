@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Field battle and siege.
  *
@@ -433,7 +434,7 @@ export function settle(state: GameState, unit: Unit): GameEvent[] {
 }
 
 function leaderName(state: GameState, unit: Unit): string {
-  return state.officers[unit.officerIds[0]]?.name ?? "부대";
+  return state.officers[unit.officerIds[0]]?.name ?? L('부대', 'Unit');
 }
 
 /**

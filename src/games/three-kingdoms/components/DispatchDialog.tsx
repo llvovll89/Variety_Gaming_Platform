@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useMemo, useState } from "react";
 import { HANJA_FONT, UNIT_TYPES } from "../game/constants";
 import { UI_PALETTE as PALETTE } from '../game/uiPalette';
@@ -44,7 +45,7 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
   const send = (): void => {
     const result = engine.sendOut({ cityId: city.id, officerIds: picked, type, troops });
     if (result.ok) onClose();
-    else setProblem(result.reason ?? "출진할 수 없습니다.");
+    else setProblem(result.reason ?? L('출진할 수 없습니다.', 'The unit can’t march.'));
   };
 
   return (
@@ -53,7 +54,7 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label="출진 편성"
+      aria-label={L('출진 편성', 'Form a unit')}
       className="tk-dispatch fixed inset-0 z-50 flex items-end justify-center sm:items-center"
       style={{ background: "rgba(24,24,24,0.45)" }}
       onClick={onClose}
@@ -64,13 +65,13 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-1 text-base font-bold" style={{ fontFamily: HANJA_FONT }}>
-          {city.name} 출진
+          {L(`${city.name} 출진`, `March from ${city.name}`)}
         </h2>
         <p className="mb-3 text-[11px] opacity-60">
-          출진한 부대는 이동력 절반으로 나갑니다. 병량 {dispatchCost(1000).food}씩 1,000명당 들고 갑니다.
+          {L(`출진한 부대는 이동력 절반으로 나갑니다. 병량 ${dispatchCost(1000).food}씩 1,000명당 들고 갑니다.`, `A new unit starts with half its movement. It carries ${dispatchCost(1000).food} food per 1,000 troops.`)}
         </p>
 
-        <p className="mb-1 text-[11px] opacity-60">대장과 부장 (최대 3명, 첫 번째가 대장)</p>
+        <p className="mb-1 text-[11px] opacity-60">{L('대장과 부장 (최대 3명, 첫 번째가 대장)', 'Commander and deputies (up to 3, the first is the commander)')}</p>
         <div className="tk-dispatch-roster mb-3 flex flex-wrap gap-1.5">
           {roster.map((o) => {
             const on = picked.includes(o.id);
@@ -89,17 +90,17 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
               >
                 <OfficerPortrait officer={o} state={state} size={30} />
                 <span className="font-semibold">{o.name}</span>
-                {rank === 0 && <span className="text-[10px]" style={{ color: PALETTE.seal }}>대장</span>}
+                {rank === 0 && <span className="text-[10px]" style={{ color: PALETTE.seal }}>{L('대장', 'Chief')}</span>}
                 <span className="text-[10px] tabular-nums opacity-60">
-                  통{o.lead} 무{o.war} 지{o.int}
+                  {L('통', 'LD ')}{o.lead} {L('무', 'WR ')}{o.war} {L('지', 'IN ')}{o.int}
                 </span>
               </button>
             );
           })}
-          {roster.length === 0 && <span className="text-xs opacity-60">출진할 무장이 없습니다.</span>}
+          {roster.length === 0 && <span className="text-xs opacity-60">{L('출진할 무장이 없습니다.', 'No officers are free to march.')}</span>}
         </div>
 
-        <p className="mb-1 text-[11px] opacity-60">병종</p>
+        <p className="mb-1 text-[11px] opacity-60">{L('병종', 'Troop type')}</p>
         <div className="mb-3 grid grid-cols-3 gap-1.5">
           {TYPES.map((t) => {
             const spec = UNIT_TYPES[t];
@@ -119,7 +120,7 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
                 <span className="text-base font-bold" style={{ fontFamily: HANJA_FONT }}>{spec.hanja}</span>
                 <span className="font-semibold">{spec.label}</span>
                 <span className="text-[10px] opacity-60">
-                  이동 {spec.moves} · 사거리 {spec.range}
+                  {L('이동', 'Move')} {spec.moves} · {L('사거리', 'Range')} {spec.range}
                 </span>
               </button>
             );
@@ -127,7 +128,7 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
         </div>
 
         <label className="mb-1 flex items-center justify-between text-[11px] opacity-60">
-          <span>병력</span>
+          <span>{L('병력', 'Troops')}</span>
           <span className="tabular-nums" style={{ transition: "none" }}>
             {troops.toLocaleString()} / {city.troops.toLocaleString()}
           </span>
@@ -140,15 +141,15 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
           value={Math.min(troops, maxTroops)}
           onChange={(e) => setTroops(Number(e.target.value))}
           className="mb-3 w-full"
-          aria-label="출진 병력"
+          aria-label={L('출진 병력', 'Troops to march')}
         />
 
         <p className="mb-3 text-xs tabular-nums" style={{ transition: "none" }}>
-          비용 <span className="font-semibold">{cost.gold.toLocaleString()}금</span>
+          {L('비용', 'Cost')} <span className="font-semibold">{L(`${cost.gold.toLocaleString()}금`, `${cost.gold.toLocaleString()} gold`)}</span>
           {" · "}
-          <span className="font-semibold">병량 {cost.food.toLocaleString()}</span>
+          <span className="font-semibold">{L('병량', 'Food')} {cost.food.toLocaleString()}</span>
           <span className="opacity-55">
-            {" "}(보유 {city.gold.toLocaleString()}금 / {city.food.toLocaleString()})
+            {" "}{L(`(보유 ${city.gold.toLocaleString()}금 / ${city.food.toLocaleString()})`, `(have ${city.gold.toLocaleString()} / ${city.food.toLocaleString()})`)}
           </span>
         </p>
 
@@ -164,7 +165,7 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
             className="tk-primary flex-1 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-40"
             style={{ background: PALETTE.seal }}
           >
-            출진
+            {L('출진', 'March')}
           </button>
           <button
             type="button"
@@ -172,7 +173,7 @@ export function DispatchDialog({ engine, state, city, onClose }: Props) {
             className="rounded-lg border px-4 py-2 text-sm"
             style={{ borderColor: PALETTE.inkSoft }}
           >
-            취소
+            {L('취소', 'Cancel')}
           </button>
         </div>
       </div>

@@ -1,7 +1,8 @@
+import { L } from '../../../shared/lang';
 import { NextGameActions } from '../../../platform/PlaySession';
 import { RewardStrip } from '../../../platform/meta/RewardStrip';
 import type { RunRewards } from '../../../platform/meta/types';
-import { HANJA_FONT } from "../game/constants";
+import { dateLabel, HANJA_FONT } from "../game/constants";
 import { UI_PALETTE as PALETTE } from '../game/uiPalette';
 import type { UISnapshot } from "../game/types";
 
@@ -34,19 +35,19 @@ export function ResultScreen({ snapshot, rewards, onRestart, onExit }: Props) {
           {seal}
         </span>
         <h2 className="text-2xl font-bold" style={{ fontFamily: HANJA_FONT }}>
-          {won ? "천하통일" : "멸망"}
+          {won ? L('천하통일', 'All Under Heaven') : L('멸망', 'Fallen')}
         </h2>
         <p className="mt-2 text-sm leading-relaxed opacity-75">
           {won
-            ? `${snapshot.year}년 ${snapshot.month}월, ${months}개월 만에 중원의 모든 성이 ${snapshot.player?.name ?? ""}의 깃발 아래 들어왔다.`
-            : `${snapshot.year}년 ${snapshot.month}월, ${snapshot.player?.name ?? ""}는 마지막 성과 마지막 병사를 잃었다.`}
+            ? L(`${snapshot.year}년 ${snapshot.month}월, ${months}개월 만에 중원의 모든 성이 ${snapshot.player?.name ?? ""}의 깃발 아래 들어왔다.`, `${dateLabel(snapshot.year, snapshot.month)}: after ${months} months, every city in the Central Plains flies the banner of ${snapshot.player?.name ?? ""}.`)
+            : L(`${snapshot.year}년 ${snapshot.month}월, ${snapshot.player?.name ?? ""}는 마지막 성과 마지막 병사를 잃었다.`, `${dateLabel(snapshot.year, snapshot.month)}: ${snapshot.player?.name ?? ""} lost the last city and the last soldier.`)}
         </p>
 
         <dl className="mx-auto mt-4 grid max-w-xs grid-cols-3 gap-2 text-xs">
           {[
-            ["경과", `${months}개월`],
-            ["도시", String(snapshot.player?.cities ?? 0)],
-            ["무장", String(snapshot.player?.officers ?? 0)],
+            [L('경과', 'Time'), L(`${months}개월`, `${months} mo`)],
+            [L('도시', 'Cities'), String(snapshot.player?.cities ?? 0)],
+            [L('무장', 'Officers'), String(snapshot.player?.officers ?? 0)],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border py-2" style={{ borderColor: PALETTE.inkSoft }}>
               <dt className="opacity-55">{label}</dt>
@@ -62,7 +63,7 @@ export function ResultScreen({ snapshot, rewards, onRestart, onExit }: Props) {
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: f.color }} />
                 <span className="font-semibold">{f.name}</span>
                 <span className="ml-auto tabular-nums opacity-60" style={{ transition: "none" }}>
-                  성 {f.cities} · 병 {f.troops.toLocaleString()}
+                  {L('성', 'Cities')} {f.cities} · {L('병', 'Troops')} {f.troops.toLocaleString()}
                 </span>
               </li>
             ))}
@@ -76,7 +77,7 @@ export function ResultScreen({ snapshot, rewards, onRestart, onExit }: Props) {
             className="flex-1 rounded-lg px-3 py-2 text-sm font-semibold text-white"
             style={{ background: PALETTE.seal }}
           >
-            다시 시작
+            {L('다시 시작', 'Start again')}
           </button>
           <button
             type="button"
@@ -84,7 +85,7 @@ export function ResultScreen({ snapshot, rewards, onRestart, onExit }: Props) {
             className="rounded-lg border px-4 py-2 text-sm"
             style={{ borderColor: PALETTE.inkSoft }}
           >
-            나가기
+            {L('나가기', 'Leave')}
           </button>
         </div>
         <RewardStrip rewards={rewards} audience="general"/>

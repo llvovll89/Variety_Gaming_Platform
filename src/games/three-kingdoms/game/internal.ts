@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * 내정 — the monthly city economy.
  *
@@ -100,13 +101,13 @@ export function previewInternal(
   buildType?: FacilityType,
 ): OrderPreview {
   const city = state.cities[cityId];
-  const none: OrderPreview = { delta: 0, gold: 0, food: 0, problem: "도시가 없습니다." };
+  const none: OrderPreview = { delta: 0, gold: 0, food: 0, problem: L('도시가 없습니다.', 'There is no such city.') };
   if (!city) return none;
 
   const officers = officerIds.map((id) => state.officers[id]).filter(Boolean);
-  if (officers.length === 0) return { delta: 0, gold: 0, food: 0, problem: "무장을 배정하십시오." };
+  if (officers.length === 0) return { delta: 0, gold: 0, food: 0, problem: L('무장을 배정하십시오.', 'Assign an officer.') };
   if (officers.some((o) => o.duty !== "idle")) {
-    return { delta: 0, gold: 0, food: 0, problem: "이미 다른 일을 맡은 무장입니다." };
+    return { delta: 0, gold: 0, food: 0, problem: L('이미 다른 일을 맡은 무장입니다.', 'That officer already has a job.') };
   }
 
   const pol = weighted(officers, (o) => o.pol);
@@ -120,12 +121,12 @@ export function previewInternal(
       const delta = Math.min(Math.floor(pol / 8), Math.max(0, cap - current));
       return {
         delta, gold: 0, food: 0,
-        problem: delta === 0 ? `이미 상한(${cap})입니다. 시설을 지어야 합니다.` : null,
+        problem: delta === 0 ? L(`이미 상한(${cap})입니다. 시설을 지어야 합니다.`, `Already at the limit (${cap}). Build a facility.`) : null,
       };
     }
     case "order": {
       const delta = Math.min(Math.floor(cha / 6), 100 - city.order);
-      return { delta, gold: 0, food: 0, problem: delta === 0 ? "치안이 이미 최대입니다." : null };
+      return { delta, gold: 0, food: 0, problem: delta === 0 ? L('치안이 이미 최대입니다.', 'Order is already at its highest.') : null };
     }
     case "draft": {
       const cap = city.maxTroops + barracksBonus(state, city);
@@ -143,7 +144,7 @@ export function previewInternal(
         gold: Math.round(delta * BALANCE.draftGoldPerTroop),
         food: Math.round(delta * BALANCE.draftFoodPerTroop),
         problem: delta === 0
-          ? room === 0 ? "병사가 이미 가득합니다." : "금이나 병량이 모자랍니다."
+          ? room === 0 ? L('병사가 이미 가득합니다.', 'Troops are already full.') : L('금이나 병량이 모자랍니다.', 'Not enough gold or food.')
           : null,
       };
     }
@@ -152,7 +153,7 @@ export function previewInternal(
         delta: BALANCE.moraleTrainBonus,
         gold: BALANCE.trainGold,
         food: 0,
-        problem: city.gold < BALANCE.trainGold ? "금이 모자랍니다." : null,
+        problem: city.gold < BALANCE.trainGold ? L('금이 모자랍니다.', 'Not enough gold.') : null,
       };
     }
     case "repair": {
@@ -164,19 +165,19 @@ export function previewInternal(
         gold: Math.round(affordable * BALANCE.repairGoldPerPoint),
         food: 0,
         problem: affordable === 0
-          ? room === 0 ? "성벽이 온전합니다." : "금이 모자랍니다."
+          ? room === 0 ? L('성벽이 온전합니다.', 'The walls are whole.') : L('금이 모자랍니다.', 'Not enough gold.')
           : null,
       };
     }
     case "build": {
-      if (!buildType) return { delta: 0, gold: 0, food: 0, problem: "시설을 고르십시오." };
+      if (!buildType) return { delta: 0, gold: 0, food: 0, problem: L('시설을 고르십시오.', 'Choose a facility.') };
       const spec = FACILITIES[buildType];
       const turns = Math.ceil((spec.baseTurns * 100) / (50 + pol));
       return {
         delta: turns,
         gold: spec.gold,
         food: 0,
-        problem: city.gold < spec.gold ? "금이 모자랍니다." : null,
+        problem: city.gold < spec.gold ? L('금이 모자랍니다.', 'Not enough gold.') : null,
       };
     }
   }
@@ -196,15 +197,15 @@ export function canBuildAt(
 ): CommandResult {
   const city = state.cities[cityId];
   const tile = tileAt(state.map, at);
-  if (!city || !tile) return { ok: false, reason: "그런 자리는 없습니다." };
-  if (tile.domainOf !== cityId) return { ok: false, reason: "이 도시의 영역이 아닙니다." };
-  if (tile.cityId) return { ok: false, reason: "도시 위에는 지을 수 없습니다." };
-  if (tile.facility) return { ok: false, reason: "이미 시설이 있습니다." };
+  if (!city || !tile) return { ok: false, reason: L('그런 자리는 없습니다.', 'There is no such spot.') };
+  if (tile.domainOf !== cityId) return { ok: false, reason: L('이 도시의 영역이 아닙니다.', 'That is outside this city’s domain.') };
+  if (tile.cityId) return { ok: false, reason: L('도시 위에는 지을 수 없습니다.', 'You can’t build on a city.') };
+  if (tile.facility) return { ok: false, reason: L('이미 시설이 있습니다.', 'There is already a facility here.') };
   if (facilityCount(state, cityId) >= FACILITY_SLOTS) {
-    return { ok: false, reason: `시설은 도시마다 ${FACILITY_SLOTS}개까지입니다.` };
+    return { ok: false, reason: L(`시설은 도시마다 ${FACILITY_SLOTS}개까지입니다.`, `Each city holds up to ${FACILITY_SLOTS} facilities.`) };
   }
   if (!FACILITIES[type].terrain.includes(tile.terrain)) {
-    return { ok: false, reason: "이 지형에는 지을 수 없습니다." };
+    return { ok: false, reason: L('이 지형에는 지을 수 없습니다.', 'You can’t build on this terrain.') };
   }
   return { ok: true };
 }
@@ -218,20 +219,20 @@ export function queueInternal(
   buildType?: FacilityType,
 ): CommandResult {
   const city = state.cities[cityId];
-  if (!city) return { ok: false, reason: "도시가 없습니다." };
+  if (!city) return { ok: false, reason: L('도시가 없습니다.', 'There is no such city.') };
   if (officerIds.length < 1 || officerIds.length > 3) {
-    return { ok: false, reason: "무장은 1~3명까지 배정합니다." };
+    return { ok: false, reason: L('무장은 1~3명까지 배정합니다.', 'Assign 1 to 3 officers.') };
   }
   if (kind === "build") {
-    if (!buildAt || !buildType) return { ok: false, reason: "지을 자리를 고르십시오." };
+    if (!buildAt || !buildType) return { ok: false, reason: L('지을 자리를 고르십시오.', 'Choose where to build.') };
     const legal = canBuildAt(state, cityId, buildAt, buildType);
     if (!legal.ok) return legal;
   }
 
   const preview = previewInternal(state, cityId, kind, officerIds, buildType);
   if (preview.problem) return { ok: false, reason: preview.problem };
-  if (preview.gold > city.gold) return { ok: false, reason: "금이 모자랍니다." };
-  if (preview.food > city.food) return { ok: false, reason: "병량이 모자랍니다." };
+  if (preview.gold > city.gold) return { ok: false, reason: L('금이 모자랍니다.', 'Not enough gold.') };
+  if (preview.food > city.food) return { ok: false, reason: L('병량이 모자랍니다.', 'Not enough food.') };
 
   city.gold -= preview.gold;
   city.food -= preview.food;
@@ -247,7 +248,7 @@ export function queueInternal(
 /** Free undo inside the player's own phase: refunds the gold and releases the officers. */
 export function cancelInternal(state: GameState, index: number): CommandResult {
   const order = state.internalOrders[index];
-  if (!order) return { ok: false, reason: "그런 지시가 없습니다." };
+  if (!order) return { ok: false, reason: L('그런 지시가 없습니다.', 'There is no such order.') };
   const city = state.cities[order.cityId];
   if (city) {
     city.gold += order.goldSpent;

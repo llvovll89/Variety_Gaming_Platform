@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useCallback, useRef } from "react";
 import { useThreeKingdomsEngine } from "../hooks/useThreeKingdomsEngine";
 import type { GameEngine } from "../game/engine";
@@ -35,7 +36,7 @@ export function MapCanvas({ playerFactionId, onReady }: Props) {
     <canvas
       ref={canvasRef}
       className="h-full w-full touch-none select-none"
-      aria-label="중원 지도. 도시나 부대를 눌러 선택하고, 끌어서 이동하며, 두 손가락으로 확대합니다."
+      aria-label={L('중원 지도. 도시나 부대를 눌러 선택하고, 끌어서 이동하며, 두 손가락으로 확대합니다.', 'Map of the Central Plains. Press a city or unit to pick it, drag to move, and pinch to zoom.')}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         engineRef.current?.pointerDown(e.pointerId, local(e));

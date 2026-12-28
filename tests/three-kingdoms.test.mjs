@@ -1025,6 +1025,33 @@ test('PK save migration adds missing officers once and preserves edits and custo
   } finally { delete globalThis.localStorage; }
 });
 
+test('default names in a save follow the language, typed names stay', async () => {
+  globalThis.__dzLang = 'en';
+  let en;
+  try { en = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64') + '#en'); }
+  finally { delete globalThis.__dzLang; }
+  const memory = new Map();
+  globalThis.localStorage = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) };
+  try {
+    const s = createGameState('caocao');
+    s.officers.guanyu.name = '내 관우';
+    s.officers['custom-1'] = { ...structuredClone(s.officers.xiahoudun), id: 'custom-1', name: '조운' };
+    s.cities.chenliu.officerIds.push('custom-1');
+    saveGame(s);
+    const english = en.loadGame();
+    assert.equal(english.officers.zhaoyun.name, 'Zhao Yun');
+    assert.equal(english.cities.changan.name, 'Chang’an');
+    assert.equal(english.factions.lubu.name, 'Lu Bu');
+    assert.equal(english.officers.guanyu.name, '내 관우');
+    assert.equal(english.officers['custom-1'].name, '조운');
+    en.saveGame(english);
+    const korean = loadGame();
+    assert.equal(korean.officers.zhaoyun.name, '조운');
+    assert.equal(korean.cities.changan.name, '장안');
+    assert.equal(korean.factions.lubu.name, '여포');
+  } finally { delete globalThis.localStorage; }
+});
+
 test('save validation rejects missing data and broken references without changing the original', () => {
   const key = 'arcade:three-kingdoms:save';
   const memory = new Map();

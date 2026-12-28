@@ -236,6 +236,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "three-kingdoms",
     meta: ThreeKingdomsMeta,
+    english: true,
     title: L("삼국지 패업 PK", "Three Kingdoms Conquest PK"),
     description: L("3D 중원 전장 · 장수별 모델과 PK 편집 · 육각 턴제 전략", "3D Central Plains battlefield · Per-officer models and PK editing · Hex turn-based strategy"),
     thumbnail: '/art/hub/three-kingdoms.jpg',
