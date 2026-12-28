@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { z } from 'zod';
 import { CAMPS, CAMP_TOPICS, newCamp, type CampState, type CampTopic } from './camp';
 import { ALL_CHEST_IDS, GEAR, SLOTS, START_GEAR, TREASURES, type GearStats, type Loadout, type Slot } from './equipment';
@@ -22,36 +23,36 @@ export interface Unit extends Point {
 export interface Skill { name: string; cost: number; range: number; shape: 'single' | 'cross' | 'line'; effect: 'damage' | 'heal' | 'ward'; power: number; description: string; }
 export const SKILLS: Record<Role, Skill[]> = {
   sword: [
-    { name: '별가르기', cost: 4, range: 1, shape: 'line', effect: 'damage', power: 1.4, description: '앞으로 이어진 두 칸을 벤다.' },
-    { name: '수호의 맹세', cost: 3, range: 3, shape: 'single', effect: 'ward', power: 0, description: '동료의 받는 피해를 두 차례 동안 줄인다.' },
+    { name: L('별가르기', 'Star Cleave'), cost: 4, range: 1, shape: 'line', effect: 'damage', power: 1.4, description: L('앞으로 이어진 두 칸을 벤다.', 'Cuts two tiles in a line ahead.') },
+    { name: L('수호의 맹세', 'Guardian’s Oath'), cost: 3, range: 3, shape: 'single', effect: 'ward', power: 0, description: L('동료의 받는 피해를 두 차례 동안 줄인다.', 'An ally takes less damage for two rounds.') },
   ],
   spear: [
-    { name: '관통창', cost: 4, range: 1, shape: 'line', effect: 'damage', power: 1.5, description: '일직선 세 칸을 관통한다.' },
-    { name: '응급 처치', cost: 4, range: 1, shape: 'single', effect: 'heal', power: 18, description: '가까운 동료의 체력을 18 회복한다.' },
+    { name: L('관통창', 'Piercing Spear'), cost: 4, range: 1, shape: 'line', effect: 'damage', power: 1.5, description: L('일직선 세 칸을 관통한다.', 'Pierces three tiles in a line.') },
+    { name: L('응급 처치', 'First Aid'), cost: 4, range: 1, shape: 'single', effect: 'heal', power: 18, description: L('가까운 동료의 체력을 18 회복한다.', 'Restores 18 HP to an ally close by.') },
   ],
   mage: [
-    { name: '불꽃별', cost: 5, range: 4, shape: 'cross', effect: 'damage', power: 1.5, description: '대상과 상하좌우에 불꽃을 떨어뜨린다. 아군은 피해를 받지 않는다.' },
-    { name: '서리 화살', cost: 3, range: 5, shape: 'single', effect: 'damage', power: 1.2, description: '멀리 있는 적 하나를 공격한다.' },
+    { name: L('불꽃별', 'Flame Star'), cost: 5, range: 4, shape: 'cross', effect: 'damage', power: 1.5, description: L('대상과 상하좌우에 불꽃을 떨어뜨린다. 아군은 피해를 받지 않는다.', 'Drops flames on the target and the four tiles around it. Allies take no damage.') },
+    { name: L('서리 화살', 'Frost Arrow'), cost: 3, range: 5, shape: 'single', effect: 'damage', power: 1.2, description: L('멀리 있는 적 하나를 공격한다.', 'Hits one distant enemy.') },
   ],
   healer: [
-    { name: '치유의 빛', cost: 4, range: 4, shape: 'single', effect: 'heal', power: 26, description: '동료 한 명의 체력을 26 회복한다.' },
-    { name: '빛의 장막', cost: 5, range: 3, shape: 'cross', effect: 'ward', power: 0, description: '십자 범위의 동료가 받는 피해를 두 차례 동안 줄인다.' },
+    { name: L('치유의 빛', 'Healing Light'), cost: 4, range: 4, shape: 'single', effect: 'heal', power: 26, description: L('동료 한 명의 체력을 26 회복한다.', 'Restores 26 HP to one ally.') },
+    { name: L('빛의 장막', 'Veil of Light'), cost: 5, range: 3, shape: 'cross', effect: 'ward', power: 0, description: L('십자 범위의 동료가 받는 피해를 두 차례 동안 줄인다.', 'Allies in a cross-shaped area take less damage for two rounds.') },
   ],
-  ranger: [{name:'덫 설치',cost:4,range:3,shape:'single',effect:'ward',power:18,description:'빈 칸에 덫을 설치한다. 적이 밟으면 18 피해를 받고 행동을 마친다.'},{name:'정밀 사격',cost:3,range:5,shape:'single',effect:'damage',power:1.4,description:'멀리 있는 적을 정확히 맞힌다.'}],
-  rogue: [{name:'그림자 도약',cost:5,range:4,shape:'single',effect:'damage',power:1.5,description:'적의 등 뒤 빈 칸으로 이동해 공격한다. 착지할 곳이 있어야 한다.'},{name:'쌍검 베기',cost:3,range:1,shape:'single',effect:'damage',power:1.6,description:'인접한 적을 연속으로 벤다.'}],
+  ranger: [{name:L('덫 설치', 'Set Trap'),cost:4,range:3,shape:'single',effect:'ward',power:18,description:L('빈 칸에 덫을 설치한다. 적이 밟으면 18 피해를 받고 행동을 마친다.', 'Sets a trap on an empty tile. An enemy that steps on it takes 18 damage and ends its turn.')},{name:L('정밀 사격', 'Precise Shot'),cost:3,range:5,shape:'single',effect:'damage',power:1.4,description:L('멀리 있는 적을 정확히 맞힌다.', 'Hits a distant enemy exactly.')}],
+  rogue: [{name:L('그림자 도약', 'Shadow Leap'),cost:5,range:4,shape:'single',effect:'damage',power:1.5,description:L('적의 등 뒤 빈 칸으로 이동해 공격한다. 착지할 곳이 있어야 한다.', 'Leaps to the empty tile behind an enemy and strikes. Needs room to land.')},{name:L('쌍검 베기', 'Twin Blades'),cost:3,range:1,shape:'single',effect:'damage',power:1.6,description:L('인접한 적을 연속으로 벤다.', 'Slashes an enemy next to you again and again.')}],
   shield: [], watermage: [], shaman: [], goblin: [], archer: [], boss: [],
 };
-export const ROLE_LABEL: Record<Role, string> = { ranger:'숲의 궁수', rogue:'그림자 도적', shield:'방패병 · 정면 방어', watermage:'물 마법사 · 불길 진화', shaman:'주술사 · 부활 1회', sword: '별의 검사', spear: '왕국의 창병', mage: '불꽃 마법사', healer: '빛의 치유사', goblin: '숲의 약탈자', archer: '산적 궁수', boss: '검은 기사' };
+export const ROLE_LABEL: Record<Role, string> = { ranger:L('숲의 궁수', 'Forest Archer'), rogue:L('그림자 도적', 'Shadow Rogue'), shield:L('방패병 · 정면 방어', 'Shieldbearer · front guard'), watermage:L('물 마법사 · 불길 진화', 'Water Mage · douses fire'), shaman:L('주술사 · 부활 1회', 'Shaman · revives once'), sword: L('별의 검사', 'Star Swordsman'), spear: L('왕국의 창병', 'Royal Spearman'), mage: L('불꽃 마법사', 'Flame Mage'), healer: L('빛의 치유사', 'Light Healer'), goblin: L('숲의 약탈자', 'Forest Raider'), archer: L('산적 궁수', 'Bandit Archer'), boss: L('검은 기사', 'Black Knight') };
 export const STAGES = [
-  { name: '여울숲의 약속', place: '여울숲 · 오래된 나무다리', objective: '숲을 가로막은 적을 모두 물리치세요.', boss: false,
-    dialogue: [{ speaker: '리아', text: '저 다리만 건너면 별의 등대가 보여. 해가 지기 전에 도착할 수 있겠지?' }, { speaker: '테오', text: '잠깐. 다리 건너에 누가 있어… 여행자를 기다리는 얼굴은 아닌데.' }, { speaker: '아린', text: '모두 내 뒤로! 좁은 다리에서는 한꺼번에 달려들지 못할 거야.' }],
-    after: '숲길에 다시 고요가 찾아왔다. 네 사람은 오래된 다리를 건너 별의 등대로 향했다.' },
-  { name: '바람이 머무는 언덕', place: '바람 언덕 · 무너진 성벽', objective: '고지의 궁수를 포함한 적을 모두 물리치세요.', boss: false,
-    dialogue: [{ speaker: '노아', text: '언덕 위에 궁수들이 있어요. 높이 차이가 나면 공격이 더 아플 거예요.' }, { speaker: '테오', text: '내가 앞을 막을게. 리아, 저들이 모이는 순간을 노려.' }, { speaker: '리아', text: '좋아. 불꽃별 한 번이면 밤하늘처럼 반짝일 거야!' }],
-    after: '언덕 너머, 꺼진 등대가 모습을 드러냈다. 누군가 별빛을 가두고 있었다.' },
-  { name: '꺼지지 않는 별빛', place: '별의 등대 · 봉인된 뜰', objective: '검은 기사 모르덴을 물리치세요.', boss: true,
-    dialogue: [{ speaker: '모르덴', text: '이 빛이 꺼지면 왕국도 길을 잃는다. 너희 같은 아이들이 무엇을 바꿀 수 있지?' }, { speaker: '아린', text: '혼자라면 모르겠지만… 우리는 넷이야.' }, { speaker: '노아', text: '등대의 빛을 되찾아요. 돌아갈 길을 기다리는 사람들을 위해서.' }],
-    after: '등대에 별빛이 돌아왔다. 길을 잃었던 배들이 다시 항구를 향했다. 네 사람의 첫 원정은 끝났지만, 새로운 모험은 이제 시작이었다.' },
+  { name: L('여울숲의 약속', 'A Promise in Rapids Forest'), place: L('여울숲 · 오래된 나무다리', 'Rapids Forest · Old Wooden Bridge'), objective: L('숲을 가로막은 적을 모두 물리치세요.', 'Defeat all enemies blocking the forest.'), boss: false,
+    dialogue: [{ speaker: L('리아', 'Ria'), text: L('저 다리만 건너면 별의 등대가 보여. 해가 지기 전에 도착할 수 있겠지?', 'Once we cross that bridge we’ll see the Star Lighthouse. We’ll make it before sunset, right?') }, { speaker: L('테오', 'Theo'), text: L('잠깐. 다리 건너에 누가 있어… 여행자를 기다리는 얼굴은 아닌데.', 'Wait. Someone’s across the bridge… and they don’t look like they’re here to greet travelers.') }, { speaker: L('아린', 'Arin'), text: L('모두 내 뒤로! 좁은 다리에서는 한꺼번에 달려들지 못할 거야.', 'Everyone, behind me! They can’t all rush us on a narrow bridge.') }],
+    after: L('숲길에 다시 고요가 찾아왔다. 네 사람은 오래된 다리를 건너 별의 등대로 향했다.', 'Quiet returned to the forest road. The four crossed the old bridge and headed for the Star Lighthouse.') },
+  { name: L('바람이 머무는 언덕', 'The Hill Where the Wind Rests'), place: L('바람 언덕 · 무너진 성벽', 'Windy Hill · Fallen Wall'), objective: L('고지의 궁수를 포함한 적을 모두 물리치세요.', 'Defeat all enemies, including the archers on high ground.'), boss: false,
+    dialogue: [{ speaker: L('노아', 'Noah'), text: L('언덕 위에 궁수들이 있어요. 높이 차이가 나면 공격이 더 아플 거예요.', 'There are archers on the hill. Attacks from above will hurt more.') }, { speaker: L('테오', 'Theo'), text: L('내가 앞을 막을게. 리아, 저들이 모이는 순간을 노려.', 'I’ll hold the front. Ria, wait for the moment they bunch up.') }, { speaker: L('리아', 'Ria'), text: L('좋아. 불꽃별 한 번이면 밤하늘처럼 반짝일 거야!', 'Got it. One Flame Star and they’ll sparkle like the night sky!') }],
+    after: L('언덕 너머, 꺼진 등대가 모습을 드러냈다. 누군가 별빛을 가두고 있었다.', 'Beyond the hill the dark lighthouse came into view. Someone was holding the starlight captive.') },
+  { name: L('꺼지지 않는 별빛', 'Starlight That Never Fades'), place: L('별의 등대 · 봉인된 뜰', 'Star Lighthouse · Sealed Court'), objective: L('검은 기사 모르덴을 물리치세요.', 'Defeat the Black Knight Morden.'), boss: true,
+    dialogue: [{ speaker: L('모르덴', 'Morden'), text: L('이 빛이 꺼지면 왕국도 길을 잃는다. 너희 같은 아이들이 무엇을 바꿀 수 있지?', 'If this light goes out, the kingdom loses its way too. What could children like you change?') }, { speaker: L('아린', 'Arin'), text: L('혼자라면 모르겠지만… 우리는 넷이야.', 'Alone, maybe nothing… But there are four of us.') }, { speaker: L('노아', 'Noah'), text: L('등대의 빛을 되찾아요. 돌아갈 길을 기다리는 사람들을 위해서.', 'Let’s take back the light. For everyone waiting to find their way home.') }],
+    after: L('등대에 별빛이 돌아왔다. 길을 잃었던 배들이 다시 항구를 향했다. 네 사람의 첫 원정은 끝났지만, 새로운 모험은 이제 시작이었다.', 'Starlight returned to the lighthouse. Lost ships turned for the harbor again. The four had finished their first expedition, but a new adventure was only beginning.') },
   ...SEA_STAGES,
 ] as const;
 export const FINAL_STAGE = STAGES.length - 1;
@@ -69,13 +70,22 @@ export function makeMap(stage: number): Tile[] {
     return { x, y, height, terrain: bridge ? 'bridge' : river ? 'water' : stage === 2 && x >= 6 ? 'stone' : 'grass' };
   });
 }
-function createUnit(id: string, name: string, role: Role, team: Unit['team'], x: number, y: number, stage = 0): Unit {
+const HERO_NAMES: Record<string, string> = { arin: L('아린', 'Arin'), theo: L('테오', 'Theo'), ria: L('리아', 'Ria'), noah: L('노아', 'Noah'), sera: L('세라', 'Sera'), kai: L('카이', 'Kai') };
+/** Names follow the language, so a saved game gets them again on load. */
+function unitName(id: string, role: Role, stage: number): string {
+  if (HERO_NAMES[id]) return HERO_NAMES[id];
+  if (role === 'shield' || role === 'watermage' || role === 'shaman') return ROLE_LABEL[role];
+  if (role === 'boss') return stage === 4 ? L('레벤', 'Leven') : stage === 5 ? L('아스트라', 'Astra') : L('모르덴', 'Morden');
+  const kind = role === 'archer' ? stage >= 3 ? L('검은 돛 궁수', 'Black Sail Archer') : L('산적 궁수', 'Bandit Archer') : stage >= 3 ? L('별빛 약탈자', 'Starlight Raider') : L('숲 고블린', 'Forest Goblin');
+  return `${kind} ${Number(id.replace('enemy-', '')) + 1}`;
+}
+function createUnit(id: string, role: Role, team: Unit['team'], x: number, y: number, stage = 0): Unit {
   const stats: Record<Role, [number, number, number, number, number]> = {
     ranger:[44,22,18,4,4], rogue:[48,20,20,4,5], shield:[65,0,16,7,3], watermage:[42,12,16,3,3], shaman:[46,4,14,3,3], sword: [58, 16, 19, 6, 4], spear: [66, 16, 18, 8, 4], mage: [40, 28, 17, 3, 4], healer: [46, 26, 12, 5, 4],
     goblin: [32 + stage * 9, 0, 12 + stage * 2, 3, 3], archer: [28 + stage * 8, 0, 11 + stage * 2, 2, 3], boss: [stage>=3?148+(stage-3)*20:112, 0, 22, 9, 3],
   };
   const [hp, mp, attack, defense, move] = stats[role];
-  return { id, name, role, team, x, y, hp, maxHp: hp, mp, maxMp: mp, attack, defense, move, level: 1, xp: 0, moved: false, acted: false, ward: 0 };
+  return { id, name: unitName(id, role, stage), role, team, x, y, hp, maxHp: hp, mp, maxMp: mp, attack, defense, move, level: 1, xp: 0, moved: false, acted: false, ward: 0 };
 }
 const starts = [{ x: 2, y: 5 }, { x: 2, y: 6 }, { x: 1, y: 5 }, { x: 1, y: 6 }];
 export class Battle {
@@ -84,8 +94,8 @@ export class Battle {
   get roster() { return [...this.allies,...this.reserve]; }
   recruit(id: string) {
     if(this.phase!=='camp'||!(['sera','kai'].includes(id))||this.roster.some(u=>u.id===id)||this.stage<(id==='sera'?0:1))return false;
-    const u=createUnit(id,id==='sera'?'세라':'카이',id==='sera'?'ranger':'rogue','ally',1,5);
-    this.gainXp(u,(Math.max(1,Math.floor(this.roster.reduce((n,v)=>n+v.level,0)/this.roster.length))-1)*80);this.reserve.push(u);this.note(`${u.name}이 원정대에 합류했습니다! 출전 편성에서 교체하세요.`);return true;
+    const u=createUnit(id,id==='sera'?'ranger':'rogue','ally',1,5);
+    this.gainXp(u,(Math.max(1,Math.floor(this.roster.reduce((n,v)=>n+v.level,0)/this.roster.length))-1)*80);this.reserve.push(u);this.note(L(`${u.name}이 원정대에 합류했습니다! 출전 편성에서 교체하세요.`, `${u.name} joined the expedition! Swap companions in the party panel.`));return true;
   }
   swapParty(activeId:string,reserveId:string) {
     if(this.phase!=='camp')return false;const active=this.allies.find(u=>u.id===activeId),i=this.reserve.findIndex(u=>u.id===reserveId);if(!active||i<0)return false;
@@ -100,7 +110,7 @@ export class Battle {
   units: Unit[];
   tiles: Tile[];
   potions = 3;
-  log: string[] = ['네 사람의 첫 원정이 시작됩니다.'];
+  log: string[] = [L('네 사람의 첫 원정이 시작됩니다.', 'The four set out on their first expedition.')];
   routes: Record<string, Point[]> = {};
   get undo() { const path = this.routes[this.selected]; return path ? { id: this.selected, path } : null; }
   set undo(value: { id: string; path: Point[] } | null) { if (value) this.routes[value.id] = value.path; else delete this.routes[this.selected]; }
@@ -118,19 +128,19 @@ export class Battle {
   bossWarning: Point[] = [];
   cutBridges: Point[] = [];
   burning: {x:number;y:number;turns:number}[] = [];
-  get bossName() { return this.units.find(u=>u.role==='boss')?.name ?? '모르덴'; }
+  get bossName() { return this.units.find(u=>u.role==='boss')?.name ?? L('모르덴', 'Morden'); }
   get environmentEnabled() { return this.stage >= 3 && !this.sideQuest; }
   get breakableBridges() { return this.environmentEnabled && this.stage<=4 ? [{x:5,y:5}] : []; }
   canCut(p:Point) { return this.canAct()&&this.breakableBridges.some(v=>key(v)===key(p))&&this.tile(p).terrain==='bridge'&&distance(this.actor,p)<=1&&!this.at(p); }
   pushDestination(p:Point) { const u=this.actor;return {x:p.x+Math.sign(p.x-u.x),y:p.y+Math.sign(p.y-u.y)}; }
   pushPreview(p:Point) {
-    const v=this.at(p);if(!v||v.team!=='enemy'||distance(this.actor,p)!==1)return '인접한 적을 선택하세요';
-    if(v.role==='boss')return '보스 · 밀어내기 면역';
+    const v=this.at(p);if(!v||v.team!=='enemy'||distance(this.actor,p)!==1)return L('인접한 적을 선택하세요', 'Choose an enemy next to you');
+    if(v.role==='boss')return L('보스 · 밀어내기 면역', 'Boss · can’t be pushed');
     const dest=this.pushDestination(p);
-    if(this.inside(dest)&&this.at(dest))return '뒤쪽 칸이 막혀 있어요';
-    if(!this.inside(dest)||this.tile(dest).terrain==='water')return '바다·절벽 밖으로 추락 · 즉시 격파';
+    if(this.inside(dest)&&this.at(dest))return L('뒤쪽 칸이 막혀 있어요', 'The tile behind is blocked');
+    if(!this.inside(dest)||this.tile(dest).terrain==='water')return L('바다·절벽 밖으로 추락 · 즉시 격파', 'Falls into the sea · defeated at once');
     const fall=this.tile(v).height-this.tile(dest).height;
-    return `한 칸 밀기 · 피해 ${6+Math.max(0,fall)*10}${fall>0?' · 낙하':''}`;
+    return L(`한 칸 밀기 · 피해 ${6+Math.max(0,fall)*10}${fall>0?' · 낙하':''}`, `Push one tile · ${6+Math.max(0,fall)*10} damage${fall>0?' · fall':''}`);
   }
   environmentAction(p:Point,mode:Mode) {
     if(!this.environmentEnabled||!this.canAct()||!this.inside(p))return false;
@@ -138,11 +148,11 @@ export class Battle {
     if(mode==='cut'){
       if(!this.canCut(p))return false;this.cutBridges.push({x:p.x,y:p.y});this.tile(p).terrain='water';
       for(const [id,path] of Object.entries(this.routes))if(path.some(v=>key(v)===key(p)))delete this.routes[id];
-      this.note(`${u.name}이 낡은 다리를 끊었습니다. 남쪽의 튼튼한 다리로 우회할 수 있어요.`);this.lastEvent=null;
+      this.note(L(`${u.name}이 낡은 다리를 끊었습니다. 남쪽의 튼튼한 다리로 우회할 수 있어요.`, `${u.name} cut the old bridge. The sturdy south bridge still stands.`));this.lastEvent=null;
     }else if(mode==='ignite'){
       if(distance(u,p)>3||this.tile(p).terrain!=='grass'||this.burning.some(v=>key(v)===key(p)))return false;
-      this.burning.push({x:p.x,y:p.y,turns:2});this.note(`${u.name}이 풀밭에 불을 붙였습니다. 아군 차례 종료마다 8 피해 · 2회.`);
-      this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:p,kind:'damage',text:'점화',mode};
+      this.burning.push({x:p.x,y:p.y,turns:2});this.note(L(`${u.name}이 풀밭에 불을 붙였습니다. 아군 차례 종료마다 8 피해 · 2회.`, `${u.name} set the grass on fire. 8 damage at the end of your next 2 turns.`));
+      this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:p,kind:'damage',text:L('점화', 'Fire'),mode};
     }else if(mode==='push'){
       const v=this.at(p);if(!v||v.team!=='enemy'||v.role==='boss'||distance(u,v)!==1)return false;
       const dest=this.pushDestination(v);if(this.inside(dest)&&this.at(dest))return false;
@@ -150,29 +160,29 @@ export class Battle {
       const drowned=!this.inside(dest)||this.tile(dest).terrain==='water',amount=drowned?v.hp:6+fall*10;
       if(drowned)v.banished=true;v.hp=Math.max(0,v.hp-amount);if(!drowned){v.x=dest.x;v.y=dest.y;}
       this.facings[u.id]={x:from.x-u.x,y:from.y-u.y};
-      this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:from,kind:'damage',text:drowned?'추락':`−${amount}`,mode,hits:[{id:v.id,at:from,text:drowned?'추락':`−${amount}`}]};
-      this.note(`${u.name}이 ${v.name}을 밀었습니다.${drowned?' 추락으로 격파!':` 피해 ${amount}${fall?' · 낙하':''}`}`);this.gainXp(u,v.hp===0?35:15);
+      this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:from,kind:'damage',text:drowned?L('추락', 'Fell'):`−${amount}`,mode,hits:[{id:v.id,at:from,text:drowned?L('추락', 'Fell'):`−${amount}`}]};
+      this.note(L(`${u.name}이 ${v.name}을 밀었습니다.${drowned?' 추락으로 격파!':` 피해 ${amount}${fall?' · 낙하':''}`}`, `${u.name} pushed ${v.name}.${drowned?' It fell and was defeated!':` ${amount} damage${fall?' · fall':''}`}`));this.gainXp(u,v.hp===0?35:15);
     }else return false;
     u.acted=true;this.undo=null;this.checkResult();this.autoEnd();return true;
   }
   tickFire() {
     for(const fire of this.burning){
-      const v=this.at(fire);if(v){const amount=Math.round(8*(v.ward>0?0.65:1));v.hp=Math.max(0,v.hp-amount);if(v.hp===0)delete this.routes[v.id];this.note(`${v.name} · 불길 −${amount} HP${v.hp===0?' · 쓰러짐':''}`);}fire.turns--;
+      const v=this.at(fire);if(v){const amount=Math.round(8*(v.ward>0?0.65:1));v.hp=Math.max(0,v.hp-amount);if(v.hp===0)delete this.routes[v.id];this.note(L(`${v.name} · 불길 −${amount} HP${v.hp===0?' · 쓰러짐':''}`, `${v.name} · fire −${amount} HP${v.hp===0?' · down':''}`));}fire.turns--;
     }
     this.burning=this.burning.filter(f=>f.turns>0);this.checkResult();
   }
   continuePartTwo() { if(this.stage!==2||this.phase!=='ending')return false;this.phase='won';return this.enterCamp(); }
-  get civilians() { return [{ id: 'elder', name: '길 잃은 노인', x: 4, y: 3 }, { id: 'child', name: '숲의 아이', x: 8, y: 6 }, { id: 'traveler', name: '다친 여행자', x: 9, y: 3 }]; }
-  get objective() { return this.sideQuest ? `8턴 안에 주민 3명 구출 · ${this.rescued.length}/3 · 남은 ${Math.max(0, 9-this.round)}턴` : STAGES[this.stage].objective; }
-  get victoryText() { return this.sideQuest ? '주민들이 안전한 숲길로 돌아갔습니다. 야영지로 돌아가 새 힘을 정비하세요.' : STAGES[this.stage].after; }
+  get civilians() { return [{ id: 'elder', name: L('길 잃은 노인', 'Lost elder'), x: 4, y: 3 }, { id: 'child', name: L('숲의 아이', 'Forest child'), x: 8, y: 6 }, { id: 'traveler', name: L('다친 여행자', 'Hurt traveler'), x: 9, y: 3 }]; }
+  get objective() { return this.sideQuest ? L(`8턴 안에 주민 3명 구출 · ${this.rescued.length}/3 · 남은 ${Math.max(0, 9-this.round)}턴`, `Rescue 3 villagers in 8 rounds · ${this.rescued.length}/3 · rounds left: ${Math.max(0, 9-this.round)}`) : STAGES[this.stage].objective; }
+  get victoryText() { return this.sideQuest ? L('주민들이 안전한 숲길로 돌아갔습니다. 야영지로 돌아가 새 힘을 정비하세요.', 'The villagers are back on a safe road. Return to camp and get ready with your new strength.') : STAGES[this.stage].after; }
   promote(id: string, training: 'power' | 'reach') {
     const u = this.roster.find(v => v.id === id);
     if (this.phase !== 'camp' || !u || u.promoted || u.level < PROMOTION_LEVEL || !['power', 'reach'].includes(training)) return false;
     u.promoted = true; u.training = training;
-    this.note(`${u.name} · ${JOBS[u.role]!.promoted} 전직! 외형과 첫 기술이 강화됩니다.`); return true;
+    this.note(L(`${u.name} · ${JOBS[u.role]!.promoted} 전직! 외형과 첫 기술이 강화됩니다.`, `${u.name} is now a ${JOBS[u.role]!.promoted}! A new look and a stronger first skill.`)); return true;
   }
   skills(u = this.actor) {
-    const skills = SKILLS[u.role].map((s, i) => i === 0 && u.promoted ? { ...s, power: u.training === 'power' ? s.power * (s.effect === 'damage' ? 1.25 : 1.3) : s.power, range: s.range + (u.training === 'reach' && s.shape !== 'line' ? 1 : 0), description: `${s.description} · ${u.training === 'power' ? '위력 강화' : s.shape === 'line' ? '관통 한 칸 추가' : '사거리 +1'}` } : s);
+    const skills = SKILLS[u.role].map((s, i) => i === 0 && u.promoted ? { ...s, power: u.training === 'power' ? s.power * (s.effect === 'damage' ? 1.25 : 1.3) : s.power, range: s.range + (u.training === 'reach' && s.shape !== 'line' ? 1 : 0), description: `${s.description} · ${u.training === 'power' ? L('위력 강화', 'more power') : s.shape === 'line' ? L('관통 한 칸 추가', 'pierces one more tile') : L('사거리 +1', 'range +1')}` } : s);
     if (u.promoted && u.level >= HIDDEN_LEVEL && JOBS[u.role]) skills.push(JOBS[u.role]!.hidden);
     return skills;
   }
@@ -187,7 +197,7 @@ export class Battle {
     const p = this.civilians.find(v => v.id === id);
     if (!this.sideQuest || !this.canAct() || !p || this.rescued.includes(id) || distance(this.actor,p) > 1 || this.at(p)?.team === 'enemy') return false;
     this.rescued.push(id); this.actor.acted = true; this.undo = null; this.lastEvent = null;
-    this.note(`${this.actor.name}이 ${p.name}을 안전한 길로 안내했습니다.`); this.gainXp(this.actor,25); this.checkResult(); this.autoEnd(); return true;
+    this.note(L(`${this.actor.name}이 ${p.name}을 안전한 길로 안내했습니다.`, `${this.actor.name} led the ${p.name.toLowerCase()} to safety.`)); this.gainXp(this.actor,25); this.checkResult(); this.autoEnd(); return true;
   }
   returnFromSideQuest() {
     if (!this.sideQuest || !['won','lost'].includes(this.phase)) return null;
@@ -201,19 +211,19 @@ export class Battle {
     const target = this.allies.filter(u => u.hp > 0).sort((a,b) => distance(boss,a)-distance(boss,b))[0];
     if (!target) return;
     this.bossWarning = this.tiles.filter(t => distance(t,target) <= (this.bossPhase === 2 ? 2 : 1)).map(t => ({x:t.x,y:t.y}));
-    this.note(`${this.bossName} · ${this.bossPhase === 2 ? '암흑 폭풍' : '그림자 베기'} 예고! 붉은 칸에서 벗어나세요.`);
+    this.note(L(`${this.bossName} · ${this.bossPhase === 2 ? '암흑 폭풍' : '그림자 베기'} 예고! 붉은 칸에서 벗어나세요.`, `${this.bossName} is about to use ${this.bossPhase === 2 ? 'Dark Storm' : 'Shadow Slash'}! Get off the red tiles.`));
   }
 
   constructor(stage = 0, party?: Unit[]) {
     this.stage = stage; this.tiles = makeMap(stage);
     this.units = party ? party.map((u, i) => ({ ...u, ...starts[i], hp: u.maxHp, mp: u.maxMp, moved: false, acted: false, ward: 0 })) : [
-      createUnit('arin', '아린', 'sword', 'ally', 2, 5), createUnit('theo', '테오', 'spear', 'ally', 2, 6),
-      createUnit('ria', '리아', 'mage', 'ally', 1, 5), createUnit('noah', '노아', 'healer', 'ally', 1, 6),
+      createUnit('arin', 'sword', 'ally', 2, 5), createUnit('theo', 'spear', 'ally', 2, 6),
+      createUnit('ria', 'mage', 'ally', 1, 5), createUnit('noah', 'healer', 'ally', 1, 6),
     ];
     this.selected=this.allies[0].id;
     const enemies: [Role, number, number][] = stage>=3 ? SEA_ENEMIES[stage-3].map(v=>[...v] as [Role,number,number]) : stage === 0 ? [['goblin', 6, 5], ['goblin', 7, 6], ['archer', 9, 3], ['goblin', 9, 6]] : stage === 1 ? [['goblin', 5, 5], ['goblin', 6, 7], ['archer', 8, 3], ['archer', 9, 4], ['goblin', 9, 7]] : [['goblin', 5, 4], ['goblin', 6, 7], ['archer', 8, 2], ['archer', 9, 7], ['boss', 9, 4]];
     if(stage>=3){enemies.forEach((entry,i)=>{ const roles:Role[]=['shield','watermage','shaman'];if([0,1,5].includes(i)&&entry[0]!=='boss')entry[0]=roles[[0,1,5].indexOf(i)]; });}
-    this.units.push(...enemies.map(([role, x, y], i) => createUnit(`enemy-${i}`, ['shield','watermage','shaman'].includes(role)?ROLE_LABEL[role]:role === 'boss' ? stage===4?'레벤':stage===5?'아스트라':'모르덴' : `${role === 'archer' ? stage>=3?'검은 돛 궁수':'산적 궁수' : stage>=3?'별빛 약탈자':'숲 고블린'} ${i + 1}`, role, 'enemy', x, y, stage)));
+    this.units.push(...enemies.map(([role, x, y], i) => createUnit(`enemy-${i}`, role, 'enemy', x, y, stage)));
   }
   get actor() { return this.units.find(u => u.id === this.selected)!; }
   get allies() { return this.units.filter(u => u.team === 'ally'); }
@@ -235,7 +245,7 @@ export class Battle {
     if(!this.canOpen(id))return false;const t=this.treasures.find(v=>v.id===id)!;
     this.opened.push(id);this.inventory=[...new Set([...this.inventory,...t.items])];this.potions=Math.min(6,this.potions+t.potions);
     this.actor.acted=true;this.undo=null;this.lastEvent=null;
-    this.note(`${this.actor.name} · ${t.name} 개봉 · ${t.items.map(v=>GEAR[v].name).join(', ')}${t.potions?' · 회복약 +1':''}`);this.autoEnd();return true;
+    this.note(`${this.actor.name} · ${t.name} ${L('개봉', 'opened')} · ${t.items.map(v=>GEAR[v].name).join(', ')}${t.potions?L(' · 회복약 +1', ' · potion +1'):''}`);this.autoEnd();return true;
   }
   carryTo(next: Battle) { next.reserve=structuredClone(this.reserve);next.sideCompleted=[...this.sideCompleted];next.inventory=[...this.inventory];next.loadouts=structuredClone(this.loadouts);next.opened=[...this.opened];next.rewarded=[...this.rewarded];next.potions=Math.max(3,this.potions);return next; }
   retryStage() { if(this.sideQuest) { const base=this.carryTo(new Battle(this.stage,this.allies));base.phase='camp';return base.startSideQuest()!; } return this.carryTo(new Battle(this.stage,this.allies)); }
@@ -247,7 +257,7 @@ export class Battle {
   advanceDialogue() {
     if (this.phase !== 'intro') return;
     if (this.dialogue < STAGES[this.stage].dialogue.length - 1) this.dialogue++;
-    else { this.phase = 'player'; this.note('동료를 선택하고 파란 칸으로 이동하세요.'); this.prepareBossWarning(); }
+    else { this.phase = 'player'; this.note(L('동료를 선택하고 파란 칸으로 이동하세요.', 'Choose a companion and move to a blue tile.')); this.prepareBossWarning(); }
   }
   paths(u = this.actor): Map<string, Point[]> {
     const paths = new Map<string, Point[]>([[key(u), [{ x: u.x, y: u.y }]]]);
@@ -346,24 +356,24 @@ export class Battle {
     const u = this.actor, skill = this.skill(mode, u), affected = this.affected(p, mode);
     if ((mode === 'move' || mode === 'attack') && this.at(p)?.team === 'enemy') {
       const path = this.approachPath(p), v = this.at(p)!;
-      if (!path) return '공격 가능한 이동 칸이 없어요';
+      if (!path) return L('공격 가능한 이동 칸이 없어요', 'No tile to attack from');
       const projected: Battle = Object.assign(Object.create(Object.getPrototypeOf(this)), this, {routes:{...this.routes, ...(path.length>1?{[u.id]:path}:{})}});
       const from = {...u,...path.at(-1)!}, amount = projected.damage(from,v);
-      return `${path.length>1?`이동 ${path.length-1}칸 · `:''}${v.name} −${amount} HP · 남은 HP ${Math.max(0,v.hp-amount)}${projected.isDash(from,v)?' · 돌진':''} · MP 0`;
+      return L(`${path.length>1?`이동 ${path.length-1}칸 · `:''}${v.name} −${amount} HP · 남은 HP ${Math.max(0,v.hp-amount)}${projected.isDash(from,v)?' · 돌진':''} · MP 0`, `${path.length>1?`Move ${path.length-1} · `:''}${v.name} −${amount} HP · HP left ${Math.max(0,v.hp-amount)}${projected.isDash(from,v)?' · charge':''} · MP 0`);
     }
     if (mode === 'move') {
       const path = !u.moved && this.canAct() ? this.paths().get(key(p)) : null;
-      return path && path.length>1 ? `이동 ${path.length-1}칸 / ${this.stats(u).move}칸 · 높이 ${this.tile(p).height}${this.burning.some(t=>key(t)===key(p))?' · 불길 주의':''}${this.bossWarning.some(t=>key(t)===key(p))?' · 보스 공격 예고':''}` : '이동할 수 없는 칸';
+      return path && path.length>1 ? L(`이동 ${path.length-1}칸 / ${this.stats(u).move}칸 · 높이 ${this.tile(p).height}${this.burning.some(t=>key(t)===key(p))?' · 불길 주의':''}${this.bossWarning.some(t=>key(t)===key(p))?' · 보스 공격 예고':''}`, `Move ${path.length-1} / ${this.stats(u).move} · height ${this.tile(p).height}${this.burning.some(t=>key(t)===key(p))?' · on fire':''}${this.bossWarning.some(t=>key(t)===key(p))?' · boss will strike here':''}`) : L('이동할 수 없는 칸', 'Can’t move here');
     }
-    if(u.role==='ranger'&&mode==='skill0')return this.targets(mode).some(t=>key(t)===key(p))?'덫 설치 · 적에게 피해 + 행동 종료':'설치할 수 없는 칸';
-    if(u.role==='rogue'&&mode==='skill0'){const v=this.at(p),dest=v&&this.behind(v);return v&&dest&&this.targets(mode).some(t=>key(t)===key(p))?`뒤로 도약 · −${this.damage({...u,...dest},v,mode)} HP`:'착지할 뒤쪽 칸이 필요해요';}
+    if(u.role==='ranger'&&mode==='skill0')return this.targets(mode).some(t=>key(t)===key(p))?L('덫 설치 · 적에게 피해 + 행동 종료', 'Set trap · hurts an enemy and ends its turn'):L('설치할 수 없는 칸', 'Can’t set a trap here');
+    if(u.role==='rogue'&&mode==='skill0'){const v=this.at(p),dest=v&&this.behind(v);return v&&dest&&this.targets(mode).some(t=>key(t)===key(p))?L(`뒤로 도약 · −${this.damage({...u,...dest},v,mode)} HP`, `Leap behind · −${this.damage({...u,...dest},v,mode)} HP`):L('착지할 뒤쪽 칸이 필요해요', 'Needs an empty tile behind it');}
     if(mode==='push')return this.pushPreview(p);
-    if (!this.targets(mode).some(t => key(t) === key(p))) return '사거리 밖';
-    if(mode==='cut')return '다리 끊기 · 행동 1회 · 남쪽 다리는 유지';
-    if(mode==='ignite')return '점화 · 차례 종료마다 8 피해 · 아군도 피해 · 2회';
-    if(mode==='rescue')return this.civilians.find(v=>key(v)===key(p))?.name+' · 구출';
-    if(mode==='chest')return this.treasures.find(t=>key(t)===key(p))?.name??'보물상자가 없는 칸';
-    return affected.map(v => `${v.name} ${skill?.effect === 'heal' ? `+${Math.min(skill.power+this.stats(u).healing, v.maxHp - v.hp)} HP` : skill?.effect === 'ward' ? '보호' : `−${this.damage(u, v, mode)} HP${mode === 'attack' && this.isDash(u, v) ? ' · 돌진' : ''}`}`).join(' / ') || '대상이 없는 칸';
+    if (!this.targets(mode).some(t => key(t) === key(p))) return L('사거리 밖', 'Out of range');
+    if(mode==='cut')return L('다리 끊기 · 행동 1회 · 남쪽 다리는 유지', 'Cut the bridge · uses your action · south bridge stays');
+    if(mode==='ignite')return L('점화 · 차례 종료마다 8 피해 · 아군도 피해 · 2회', 'Set fire · 8 damage at the end of 2 turns · hurts allies too');
+    if(mode==='rescue')return this.civilians.find(v=>key(v)===key(p))?.name+L(' · 구출', ' · rescue');
+    if(mode==='chest')return this.treasures.find(t=>key(t)===key(p))?.name??L('보물상자가 없는 칸', 'No chest here');
+    return affected.map(v => `${v.name} ${skill?.effect === 'heal' ? `+${Math.min(skill.power+this.stats(u).healing, v.maxHp - v.hp)} HP` : skill?.effect === 'ward' ? L('보호', 'ward') : `−${this.damage(u, v, mode)} HP${mode === 'attack' && this.isDash(u, v) ? L(' · 돌진', ' · charge') : ''}`}`).join(' / ') || L('대상이 없는 칸', 'No target here');
   }
   act(p: Point, mode: Mode) {
     const u = this.actor;
@@ -372,7 +382,7 @@ export class Battle {
     if(mode==='rescue'){const v=this.civilians.find(v=>key(v)===key(p));return v?this.rescue(v.id):false;}
     if(mode==='chest') { const t=this.treasures.find(v=>key(v)===key(p));return t?this.openChest(t.id):false; }
     if (!this.canAct(u) || !this.inside(p) || !this.targets(mode).some(t => key(t) === key(p))) return false;
-    if(u.role==='ranger'&&mode==='skill0'){if(u.mp<this.skillCost(mode))return false;u.mp-=this.skillCost(mode);this.traps.push({x:p.x,y:p.y,ownerId:u.id,power:Math.round(this.skills(u)[0].power)});u.acted=true;this.undo=null;this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:p,text:'덫',kind:'ward',mode};this.note(`${u.name}이 덫을 설치했습니다.`);this.gainXp(u,10);this.autoEnd();return true;}
+    if(u.role==='ranger'&&mode==='skill0'){if(u.mp<this.skillCost(mode))return false;u.mp-=this.skillCost(mode);this.traps.push({x:p.x,y:p.y,ownerId:u.id,power:Math.round(this.skills(u)[0].power)});u.acted=true;this.undo=null;this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:p,text:L('덫', 'Trap'),kind:'ward',mode};this.note(L(`${u.name}이 덫을 설치했습니다.`, `${u.name} set a trap.`));this.gainXp(u,10);this.autoEnd();return true;}
     const skill = this.skill(mode, u), victims = this.affected(p, mode, u);
     if (!victims.length || (skill && u.mp < this.skillCost(mode))) return false;
     if (skill?.effect === 'heal' && victims.every(v => v.hp === v.maxHp)) return false;
@@ -386,15 +396,15 @@ export class Battle {
       if (skill?.effect === 'heal') {
         const amount = Math.min(Math.round(skill.power+this.stats(u).healing), v.maxHp - v.hp); v.hp += amount;
         if (amount > 0) xp += 15;
-        this.note(`${u.name}의 ${skill.name} → ${v.name} +${amount} HP`);
+        this.note(L(`${u.name}의 ${skill.name} → ${v.name} +${amount} HP`, `${u.name}: ${skill.name} → ${v.name} +${amount} HP`));
         this.lastEvent = { actorId: u.id, mode, from: { x: u.x, y: u.y }, to: p, text: `+${amount}`, kind: 'heal' };
       } else if (skill?.effect === 'ward') {
         if (v.ward < 2) xp += 10;
-        v.ward = 2; this.note(`${v.name}에게 빛의 보호가 깃듭니다.`);
-        this.lastEvent = { actorId: u.id, mode, from: { x: u.x, y: u.y }, to: p, text: '수호', kind: 'ward' };
+        v.ward = 2; this.note(L(`${v.name}에게 빛의 보호가 깃듭니다.`, `A ward of light protects ${v.name}.`));
+        this.lastEvent = { actorId: u.id, mode, from: { x: u.x, y: u.y }, to: p, text: L('수호', 'Ward'), kind: 'ward' };
       } else {
         const amount = this.damage(u, v, mode); v.hp = Math.max(0, v.hp - amount); xp += v.hp === 0 ? 35 : 15;
-        this.note(`${u.name}${mode === 'attack' && this.isDash(u, v) ? '의 돌진' : skill ? `의 ${skill.name}` : '의 공격'} → ${v.name} −${amount} HP${v.hp === 0 ? ' · 쓰러짐' : ''}`);
+        this.note(L(`${u.name}${mode === 'attack' && this.isDash(u, v) ? '의 돌진' : skill ? `의 ${skill.name}` : '의 공격'} → ${v.name} −${amount} HP${v.hp === 0 ? ' · 쓰러짐' : ''}`, `${u.name}: ${mode === 'attack' && this.isDash(u, v) ? 'charge' : skill ? skill.name : 'attack'} → ${v.name} −${amount} HP${v.hp === 0 ? ' · down' : ''}`));
         this.lastEvent = { actorId: u.id, mode, from: { x: u.x, y: u.y }, to: p, text: `−${amount}`, kind: 'damage' };
       }
       hits.push({ id: v.id, at: { x: v.x, y: v.y }, text: this.lastEvent!.text });
@@ -402,7 +412,7 @@ export class Battle {
     this.lastEvent!.hits = hits;
     if(this.environmentEnabled&&u.role==='mage'&&(mode==='skill0'||mode==='skill2')){
       for(const q of this.area(p,mode,u))if(this.tile(q).terrain==='grass'&&!this.burning.some(f=>key(f)===key(q)))this.burning.push({x:q.x,y:q.y,turns:2});
-      if(this.area(p,mode,u).some(q=>this.tile(q).terrain==='grass'))this.note('불꽃 마법이 풀밭을 태웠습니다. 아군도 불길을 피하세요.');
+      if(this.area(p,mode,u).some(q=>this.tile(q).terrain==='grass'))this.note(L('불꽃 마법이 풀밭을 태웠습니다. 아군도 불길을 피하세요.', 'Fire magic set the grass alight. Keep your allies out of it.'));
     }
     this.gainXp(u, xp); u.acted = true; this.undo = null; this.checkResult(); this.autoEnd(); return true;
   }
@@ -410,16 +420,16 @@ export class Battle {
     u.xp += amount;
     while (u.xp >= 80) {
       u.xp -= 80; u.level++; u.maxHp += 5; u.hp = Math.min(u.maxHp, u.hp + 5); u.maxMp += 2; u.mp = Math.min(u.maxMp, u.mp + 2); u.attack += 2; u.defense++;
-      this.note(`${u.name} 레벨 ${u.level}! 체력과 능력이 올랐습니다.`);
-      if(u.level===PROMOTION_LEVEL)this.note(`${u.name} · 야영지에서 전직 가능!`);
-      if(u.level===HIDDEN_LEVEL)this.note(`${u.name} · ${u.promoted ? JOBS[u.role]?.hidden.name+' 해금!' : '전직하면 히든스킬을 사용할 수 있어요.'}`);
+      this.note(L(`${u.name} 레벨 ${u.level}! 체력과 능력이 올랐습니다.`, `${u.name} reached level ${u.level}! HP and stats went up.`));
+      if(u.level===PROMOTION_LEVEL)this.note(L(`${u.name} · 야영지에서 전직 가능!`, `${u.name} can change class at camp!`));
+      if(u.level===HIDDEN_LEVEL)this.note(`${u.name} · ${u.promoted ? L(`${JOBS[u.role]?.hidden.name} 해금!`, `${JOBS[u.role]?.hidden.name} unlocked!`) : L('전직하면 히든스킬을 사용할 수 있어요.', 'Change class to use the hidden skill.')}`);
     }
   }
   potion() {
     const u = this.actor;
     if (!this.canAct(u) || this.potions === 0 || u.hp === u.maxHp) return false;
     const amount = Math.min(30, u.maxHp - u.hp); u.hp += amount; this.potions--; u.acted = true; this.undo = null;
-    this.note(`${u.name} 회복약 사용 · +${amount} HP`); this.lastEvent = { actorId: u.id, from: { x: u.x, y: u.y }, to: { x: u.x, y: u.y }, text: `+${amount}`, kind: 'heal' }; this.gainXp(u, 10); this.autoEnd(); return true;
+    this.note(L(`${u.name} 회복약 사용 · +${amount} HP`, `${u.name} used a potion · +${amount} HP`)); this.lastEvent = { actorId: u.id, from: { x: u.x, y: u.y }, to: { x: u.x, y: u.y }, text: `+${amount}`, kind: 'heal' }; this.gainXp(u, 10); this.autoEnd(); return true;
   }
   wait() { if (!this.canAct()) return false; this.actor.acted = true; this.undo = null; this.autoEnd(); return true; }
   autoEnd() { if (this.phase === 'player' && this.allies.every(u => u.hp === 0 || u.acted)) this.endTurn(); }
@@ -428,17 +438,17 @@ export class Battle {
     this.tickFire();if(this.phase!=='player')return true;
     this.routes = {}; this.phase = 'enemy';
     this.units.filter(u => u.team === 'enemy').forEach(u => { u.acted = false; u.moved = false; });
-    this.note('적의 차례입니다.'); return true;
+    this.note(L('적의 차례입니다.', 'Enemy turn.')); return true;
   }
   checkResult() {
     if(['won','camp','ending','lost'].includes(this.phase))return;
     const boss=this.units.find(u=>u.role==='boss');
-    if(!this.sideQuest&&boss&&boss.hp>0&&boss.hp<=boss.maxHp/2&&this.bossPhase===1){this.bossPhase=2;this.note(`${this.bossName} 2페이즈 · 봉인 해방! 다음 예고부터 범위와 피해가 커집니다.`);}
-    if (this.allies.every(u => u.hp === 0)) { this.phase = 'lost'; this.routes = {}; this.note('원정대가 쓰러졌습니다. 다시 도전할 수 있어요.'); }
+    if(!this.sideQuest&&boss&&boss.hp>0&&boss.hp<=boss.maxHp/2&&this.bossPhase===1){this.bossPhase=2;this.note(L(`${this.bossName} 2페이즈 · 봉인 해방! 다음 예고부터 범위와 피해가 커집니다.`, `${this.bossName} phase 2 · unsealed! The next warnings cover more tiles and hit harder.`));}
+    if (this.allies.every(u => u.hp === 0)) { this.phase = 'lost'; this.routes = {}; this.note(L('원정대가 쓰러졌습니다. 다시 도전할 수 있어요.', 'The party has fallen. You can try again.')); }
     else if (this.sideQuest ? this.rescued.length===3 : STAGES[this.stage].boss ? this.units.find(u => u.role === 'boss')?.hp === 0 : this.units.filter(u => u.team === 'enemy').every(u => u.hp === 0)) {
-      if(this.sideQuest){this.phase='won';this.routes={};if(!this.sideCompleted.includes(this.stage)){this.sideCompleted.push(this.stage);const reward=this.stage===0?120:160;this.roster.forEach(u=>this.gainXp(u,reward));this.note(`주민 구출 완료! 동료 모두 경험치 +${reward}.`);}return;}
-      this.phase = 'won'; this.routes = {}; this.roster.forEach(u => this.gainXp(u, 25)); this.note('전투 승리! 동료 모두 경험치 +25.');
-      if(!this.rewarded.includes(this.stage)){this.rewarded.push(this.stage);const id=this.stage===0?'acc-focus':this.stage===2?'armor-star':null;if(id){this.inventory=[...new Set([...this.inventory,id])];this.note(`승리 보상 · ${GEAR[id].name} 획득`);}}
+      if(this.sideQuest){this.phase='won';this.routes={};if(!this.sideCompleted.includes(this.stage)){this.sideCompleted.push(this.stage);const reward=this.stage===0?120:160;this.roster.forEach(u=>this.gainXp(u,reward));this.note(L(`주민 구출 완료! 동료 모두 경험치 +${reward}.`, `Villagers rescued! EXP +${reward} for everyone.`));}return;}
+      this.phase = 'won'; this.routes = {}; this.roster.forEach(u => this.gainXp(u, 25)); this.note(L('전투 승리! 동료 모두 경험치 +25.', 'Victory! EXP +25 for everyone.'));
+      if(!this.rewarded.includes(this.stage)){this.rewarded.push(this.stage);const id=this.stage===0?'acc-focus':this.stage===2?'armor-star':null;if(id){this.inventory=[...new Set([...this.inventory,id])];this.note(L(`승리 보상 · ${GEAR[id].name} 획득`, `Victory reward · ${GEAR[id].name}`));}}
     }
   }
   aiStep() {
@@ -446,23 +456,23 @@ export class Battle {
     const u = this.units.find(v => v.team === 'enemy' && v.hp > 0 && !v.acted);
     if (!u) {
       this.round++; this.phase = 'player'; this.allies.forEach(v => { v.moved = false; v.acted = false; v.ward = Math.max(0, v.ward - 1); });
-      if(this.sideQuest&&this.round>8){this.phase='lost';this.lastEvent=null;this.note('구출 시간이 지났습니다. 야영지에서 다시 도전하세요.');return false;}
+      if(this.sideQuest&&this.round>8){this.phase='lost';this.lastEvent=null;this.note(L('구출 시간이 지났습니다. 야영지에서 다시 도전하세요.', 'Out of time for the rescue. Try again from camp.'));return false;}
       this.prepareBossWarning();
-      this.selected = this.allies.find(v => v.hp > 0)!.id; this.note('아군의 차례입니다.'); this.lastEvent = null; return false;
+      this.selected = this.allies.find(v => v.hp > 0)!.id; this.note(L('아군의 차례입니다.', 'Your turn.')); this.lastEvent = null; return false;
     }
     if(u.role==='boss'&&!this.sideQuest){
       const victims=this.allies.filter(v=>v.hp>0&&this.bossWarning.some(p=>key(p)===key(v)));
       const hits=victims.map(v=>{const amount=Math.round((this.bossPhase===2?32:22)*(v.ward?0.65:1));v.hp=Math.max(0,v.hp-amount);return {id:v.id,at:{x:v.x,y:v.y},text:`−${amount}`};});
-      this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:this.bossWarning[0]??{x:u.x,y:u.y},kind:'damage',text:'암흑',hits};
-      this.note(`${this.bossName}의 예고 공격 · ${hits.length ? hits.length+'명 명중' : '원정대가 모두 피했습니다!'}`);this.bossWarning=[];u.acted=true;this.checkResult();return true;
+      this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:this.bossWarning[0]??{x:u.x,y:u.y},kind:'damage',text:L('암흑', 'Darkness'),hits};
+      this.note(L(`${this.bossName}의 예고 공격 · ${hits.length ? hits.length+'명 명중' : '원정대가 모두 피했습니다!'}`, `${this.bossName} strikes the red tiles · ${hits.length ? hits.length+' hit' : 'everyone got clear!'}`));this.bossWarning=[];u.acted=true;this.checkResult();return true;
     }
     const targets = this.allies.filter(v => v.hp > 0), paths = this.paths(u);
     if((u.role==='watermage'&&u.mp>=3)||(u.role==='shaman'&&u.mp>=4)){
       const options=u.role==='watermage'?this.burning:this.units.filter(v=>v.team==='enemy'&&v.hp===0&&!v.revived&&!v.banished&&v.role!=='boss'&&v.role!=='shaman'&&!this.at(v)&&this.tile(v).terrain!=='water');
       for(const goal of options){const path=[...paths.values()].filter(path=>distance(path[path.length-1],goal)<=3&&(u.role!=='shaman'||key(path[path.length-1])!==key(goal))).sort((a,b)=>a.length-b.length)[0];if(!path)continue;
         if(this.springTrap(u,path))return true;const from={x:u.x,y:u.y};Object.assign(u,path[path.length-1]);
-        if(u.role==='watermage'){this.burning=this.burning.filter(f=>distance(f,goal)>1);u.mp-=3;this.note('물 마법사가 불길을 껐습니다.');this.lastEvent={actorId:u.id,from,to:goal,path,kind:'ward',text:'진화'};}
-        else{const v=goal as Unit;v.hp=Math.ceil(v.maxHp/2);v.revived=true;v.acted=true;u.mp-=4;this.note('주술사가 '+v.name+'을 부활시켰습니다! 부활은 1회뿐입니다.');this.lastEvent={actorId:u.id,from,to:{x:v.x,y:v.y},path,kind:'heal',text:'부활'};}u.acted=true;return true;
+        if(u.role==='watermage'){this.burning=this.burning.filter(f=>distance(f,goal)>1);u.mp-=3;this.note(L('물 마법사가 불길을 껐습니다.', 'The Water Mage put out the fire.'));this.lastEvent={actorId:u.id,from,to:goal,path,kind:'ward',text:L('진화', 'Doused')};}
+        else{const v=goal as Unit;v.hp=Math.ceil(v.maxHp/2);v.revived=true;v.acted=true;u.mp-=4;this.note(L('주술사가 '+v.name+'을 부활시켰습니다! 부활은 1회뿐입니다.', 'The Shaman revived '+v.name+'! It only works once.'));this.lastEvent={actorId:u.id,from,to:{x:v.x,y:v.y},path,kind:'heal',text:L('부활', 'Revived')};}u.acted=true;return true;
       }
     }
     let best = { p: { x: u.x, y: u.y }, score: -Infinity };
@@ -477,23 +487,23 @@ export class Battle {
     const victim = targets.filter(v => distance(u, v) <= this.attackRange(u)).sort((a, b) => a.hp - b.hp)[0];
     if (victim) {
       const amount = this.damage(u, victim); victim.hp = Math.max(0, victim.hp - amount);
-      this.note(`${u.name}의 공격 → ${victim.name} −${amount} HP${victim.hp === 0 ? ' · 쓰러짐' : ''}`);
+      this.note(L(`${u.name}의 공격 → ${victim.name} −${amount} HP${victim.hp === 0 ? ' · 쓰러짐' : ''}`, `${u.name}: attack → ${victim.name} −${amount} HP${victim.hp === 0 ? ' · down' : ''}`));
       this.lastEvent = { actorId: u.id, path: paths.get(key(best.p)), mode: 'attack', from: { x: u.x, y: u.y }, to: { x: victim.x, y: victim.y }, text: `−${amount}`, kind: 'damage', hits: [{ id: victim.id, at: { x: victim.x, y: victim.y }, text: `−${amount}` }] };
       this.facings[u.id] = { x: victim.x - u.x, y: victim.y - u.y };
-    } else { this.note(`${u.name}이 다가옵니다.`); this.lastEvent = { actorId: u.id, path: paths.get(key(best.p)), from, to: best.p, text: '', kind: 'move' };
+    } else { this.note(L(`${u.name}이 다가옵니다.`, `${u.name} moves closer.`)); this.lastEvent = { actorId: u.id, path: paths.get(key(best.p)), from, to: best.p, text: '', kind: 'move' };
       const path = this.lastEvent.path!; const previous = path[Math.max(0,path.length-2)]; this.facings[u.id] = { x: u.x-previous.x, y: u.y-previous.y };
     }
     u.acted = true; this.checkResult(); return true;
   }
   springTrap(u:Unit,path:Point[]) {
-    const index=path.findIndex(p=>this.traps.some(t=>key(t)===key(p)));if(index<0)return false;const p=path[index],trap=this.traps.find(t=>key(t)===key(p))!;this.traps=this.traps.filter(t=>t!==trap);Object.assign(u,p,{acted:true});u.hp=Math.max(0,u.hp-trap.power);this.lastEvent={actorId:u.id,from:path[0],to:p,path:path.slice(0,index+1),kind:'damage',text:'덫',hits:[{id:u.id,at:p,text:'−'+trap.power}]};this.note(u.name+'이 덫에 걸렸습니다. 피해 '+trap.power+' · 행동 종료');this.checkResult();return true;
+    const index=path.findIndex(p=>this.traps.some(t=>key(t)===key(p)));if(index<0)return false;const p=path[index],trap=this.traps.find(t=>key(t)===key(p))!;this.traps=this.traps.filter(t=>t!==trap);Object.assign(u,p,{acted:true});u.hp=Math.max(0,u.hp-trap.power);this.lastEvent={actorId:u.id,from:path[0],to:p,path:path.slice(0,index+1),kind:'damage',text:L('덫', 'Trap'),hits:[{id:u.id,at:p,text:'−'+trap.power}]};this.note(L(u.name+'이 덫에 걸렸습니다. 피해 '+trap.power+' · 행동 종료', u.name+' stepped on a trap. '+trap.power+' damage · turn over'));this.checkResult();return true;
   }
   enterCamp() {
     if (this.phase !== 'won' || this.stage >= FINAL_STAGE) return false;
     this.phase = 'camp'; this.camp = newCamp(); this.routes = {}; this.lastEvent = null; this.potions = Math.max(3,this.potions);
     this.units.filter(u=>u.team==='enemy').forEach(u=>u.hp=0);this.bossWarning=[];this.burning=[];this.traps=[];this.reserve.forEach(u=>{u.hp=u.maxHp;u.mp=u.maxMp;});
     this.allies.forEach((u, i) => { Object.assign(u, starts[i], { hp: u.maxHp, mp: u.maxMp, ward: 0, moved: false, acted: false }); });
-    this.note('야영지에서 동료 모두 HP·MP를 회복하고 회복약을 보충했습니다.'); return true;
+    this.note(L('야영지에서 동료 모두 HP·MP를 회복하고 회복약을 보충했습니다.', 'Everyone rested at camp: HP and MP restored, potions restocked.')); return true;
   }
   talkCamp(topic: CampTopic) {
     if (this.phase !== 'camp' || !this.camp || !CAMP_TOPICS.includes(topic)) return false;
@@ -547,6 +557,7 @@ export function restore(raw: string): Battle | null {
     if(roster.length<4||new Set(roster.map(u=>u.id)).size!==roster.length||data.units.filter(u=>u.team==='ally').length!==4||roster.some(u=>u.team!=='ally'||heroRoles[u.id]!==u.role||u.id==='kai'&&data.stage<1)||['arin','theo','ria','noah'].some(id=>!roster.some(u=>u.id===id)))return null;
     if (!battle.units.filter(u=>u.team==='enemy').every(expected => data.units.some(u => u.id === expected.id && u.team==='enemy' && (u.role === expected.role || data.stage>=3&&['goblin','archer'].includes(u.role)&&['shield','watermage','shaman'].includes(expected.role))))) return null;
     if(new Set(data.traps.map(key)).size!==data.traps.length||data.traps.some(t=>!roster.some(u=>u.id===t.ownerId&&u.role==='ranger')||battle.tile(t).terrain==='water')||Object.keys(data.facings).some(id=>!data.units.some(u=>u.id===id)))return null;
+    for(const u of [...data.units,...data.reserve])u.name=unitName(u.id,u.role,data.stage);
     battle.reserve=data.reserve;battle.traps=data.traps;battle.facings=data.facings;
     if (!data.units.some(u => u.id === data.selected && u.team === 'ally')) return null;
     if(new Set(data.inventory).size!==data.inventory.length||data.inventory.some(id=>!GEAR[id])||new Set(data.opened).size!==data.opened.length||data.opened.some(id=>!ALL_CHEST_IDS.includes(id))||new Set(data.rewarded).size!==data.rewarded.length||data.rewarded.some(stage=>stage>data.stage))return null;
@@ -580,6 +591,6 @@ export function restore(raw: string): Battle | null {
     battle.round = data.round; battle.phase = data.phase; battle.dialogue = data.dialogue; battle.selected = data.selected; battle.potions = data.potions; battle.units = data.units;
     battle.routes = data.routes; battle.camp = data.camp;
     if(STAGES[data.stage].boss&&!('bossWarning' in source)&&['player','enemy'].includes(data.phase))battle.prepareBossWarning();
-    battle.note('저장한 원정을 이어갑니다.'); return battle;
+    battle.note(L('저장한 원정을 이어갑니다.', 'Continuing your saved expedition.')); return battle;
   } catch { return null; }
 }

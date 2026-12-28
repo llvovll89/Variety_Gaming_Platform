@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const ROOTS = ['src/games/dead-zone', 'src/games/echo-maze', 'src/games/hachuping-balloon', 'src/games/hachuping-color-match', 'src/games/hachuping-dodge', 'src/games/ghost-movers', 'src/games/hachuping-jump', 'src/games/hachuping-memory', 'src/games/hachuping-slither', 'src/games/hachuping-whack-a-mole', 'src/games/kids-rhythm', 'src/games/kitchen-fighter', 'src/games/ten-seconds', 'src/platform', 'src/shared', 'src/App.tsx', 'src/main.tsx'];
+const ROOTS = ['src/games/dead-zone', 'src/games/echo-maze', 'src/games/hachuping-balloon', 'src/games/hachuping-color-match', 'src/games/hachuping-dodge', 'src/games/fantasy-tactics', 'src/games/ghost-movers', 'src/games/hachuping-jump', 'src/games/hachuping-memory', 'src/games/hachuping-slither', 'src/games/hachuping-whack-a-mole', 'src/games/kids-rhythm', 'src/games/kitchen-fighter', 'src/games/ten-seconds', 'src/platform', 'src/shared', 'src/App.tsx', 'src/main.tsx'];
 const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
 
 function walk(dir) {

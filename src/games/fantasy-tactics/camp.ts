@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import type { Role } from './game';
 
 export const CAMP_TOPICS = ['arrival', 'arin', 'theo', 'ria', 'noah', 'route'] as const;
@@ -8,49 +9,49 @@ export const newCamp = (): CampState => ({ topic: 'arrival', line: 0, heard: [],
 const say = (speaker: string, role: Role, text: string): CampLine => ({ speaker, role, text });
 export const CAMPS: { title: string; location: string; route: string; advice: string; talks: Record<CampTopic, CampLine[]> }[] = [
   {
-    title: '다리 너머의 모닥불', location: '여울숲 야영지', route: '여울숲 → 바람 언덕 → 별의 등대',
-    advice: '언덕 위 궁수는 높은 곳에서 공격합니다. 테오를 앞에 세우고, 리아의 마법으로 모인 적을 노리세요.',
+    title: L('다리 너머의 모닥불', 'A Campfire Past the Bridge'), location: L('여울숲 야영지', 'Rapids Forest camp'), route: L('여울숲 → 바람 언덕 → 별의 등대', 'Rapids Forest → Windy Hill → Star Lighthouse'),
+    advice: L('언덕 위 궁수는 높은 곳에서 공격합니다. 테오를 앞에 세우고, 리아의 마법으로 모인 적을 노리세요.', 'The archers on the hill attack from high ground. Put Theo in front and hit grouped enemies with Ria’s magic.'),
     talks: {
-      arrival: [say('리아', 'mage', '봤지? 다리 위에서 내 불꽃이 딱 길을 열어 줬잖아!'), say('테오', 'spear', '봤어. 내 망토도 딱 타들어 갈 뻔했지.'), say('노아', 'healer', '두 분 다 이리 오세요. 망토보다 먼저 상처를 봐야겠어요.')],
-      arin: [say('아린', 'sword', '다리 앞에서는 검을 쥔 손에 힘이 너무 들어갔어. 너희가 내 뒤에 있다는 생각만 했거든.'), say('노아', 'healer', '뒤에서 따라가기만 한 건 아니에요. 저희도 아린을 지키고 있었어요.'), say('아린', 'sword', '…맞아. 다음엔 혼자 앞장서려고만 하지 않을게.')],
-      theo: [say('테오', 'spear', '창은 길어서 좋지만, 나무다리에선 발밑도 봐야 해. 누가 내 뒤에서 밀기라도 하면—'), say('리아', 'mage', '그래서 내가 “조심해!” 했잖아. 세 번이나.'), say('테오', 'spear', '알아. 내일도 세 번쯤 부탁할게.')],
-      ria: [say('리아', 'mage', '노아, 내 불꽃 어땠어? 조금만 더 연습하면 밤에도 등불이 필요 없을 거야.'), say('노아', 'healer', '불빛은 좋았어요. 그런데 우리 텐트는 남겨 주세요.'), say('리아', 'mage', '텐트는 안 태워! …적어도 오늘은.')],
-      noah: [say('노아', 'healer', '저희 집은 항구 근처예요. 등대가 꺼진 밤엔, 배가 돌아오는 소리를 모두 기다렸어요.'), say('아린', 'sword', '그래서 이 길을 함께 온 거구나.'), say('노아', 'healer', '네. 누군가 돌아갈 길을 밝히는 일이라면, 저도 돕고 싶어요.')],
-      route: [say('테오', 'spear', '다음은 바람 언덕이야. 무너진 성벽을 지나면 등대가 보여.'), say('리아', 'mage', '궁수가 위에서 기다린다고 했지? 한곳에 서 있으면 내가 길을 열게.')],
+      arrival: [say(L('리아', 'Ria'), 'mage', L('봤지? 다리 위에서 내 불꽃이 딱 길을 열어 줬잖아!', 'See that? My flames cleared the way right across the bridge!')), say(L('테오', 'Theo'), 'spear', L('봤어. 내 망토도 딱 타들어 갈 뻔했지.', 'I saw. They nearly cleared my cloak, too.')), say(L('노아', 'Noah'), 'healer', L('두 분 다 이리 오세요. 망토보다 먼저 상처를 봐야겠어요.', 'Come here, both of you. I’ll look at the wounds before the cloak.'))],
+      arin: [say(L('아린', 'Arin'), 'sword', L('다리 앞에서는 검을 쥔 손에 힘이 너무 들어갔어. 너희가 내 뒤에 있다는 생각만 했거든.', 'I was gripping my sword too hard at the bridge. All I could think was that you were behind me.')), say(L('노아', 'Noah'), 'healer', L('뒤에서 따라가기만 한 건 아니에요. 저희도 아린을 지키고 있었어요.', 'We weren’t only following. We were protecting you too, Arin.')), say(L('아린', 'Arin'), 'sword', L('…맞아. 다음엔 혼자 앞장서려고만 하지 않을게.', '…You’re right. Next time I won’t try to lead all alone.'))],
+      theo: [say(L('테오', 'Theo'), 'spear', L('창은 길어서 좋지만, 나무다리에선 발밑도 봐야 해. 누가 내 뒤에서 밀기라도 하면—', 'A spear’s reach is great, but on a wooden bridge you have to watch your feet. If someone bumped me from behind—')), say(L('리아', 'Ria'), 'mage', L('그래서 내가 “조심해!” 했잖아. 세 번이나.', 'That’s why I said “Careful!” Three times.')), say(L('테오', 'Theo'), 'spear', L('알아. 내일도 세 번쯤 부탁할게.', 'I know. Three more tomorrow, please.'))],
+      ria: [say(L('리아', 'Ria'), 'mage', L('노아, 내 불꽃 어땠어? 조금만 더 연습하면 밤에도 등불이 필요 없을 거야.', 'Noah, how were my flames? A little more practice and we won’t need lamps at night.')), say(L('노아', 'Noah'), 'healer', L('불빛은 좋았어요. 그런데 우리 텐트는 남겨 주세요.', 'The light was lovely. But please spare our tent.')), say(L('리아', 'Ria'), 'mage', L('텐트는 안 태워! …적어도 오늘은.', 'I won’t burn the tent! …Not today, at least.'))],
+      noah: [say(L('노아', 'Noah'), 'healer', L('저희 집은 항구 근처예요. 등대가 꺼진 밤엔, 배가 돌아오는 소리를 모두 기다렸어요.', 'My home is near the harbor. On nights when the lighthouse was dark, we all listened for the ships to come back.')), say(L('아린', 'Arin'), 'sword', L('그래서 이 길을 함께 온 거구나.', 'So that’s why you came with us.')), say(L('노아', 'Noah'), 'healer', L('네. 누군가 돌아갈 길을 밝히는 일이라면, 저도 돕고 싶어요.', 'Yes. If we can light someone’s way home, I want to help.'))],
+      route: [say(L('테오', 'Theo'), 'spear', L('다음은 바람 언덕이야. 무너진 성벽을 지나면 등대가 보여.', 'Windy Hill is next. Past the fallen wall you can see the lighthouse.')), say(L('리아', 'Ria'), 'mage', L('궁수가 위에서 기다린다고 했지? 한곳에 서 있으면 내가 길을 열게.', 'Archers waiting up there, right? If they stand together, I’ll open the way.'))],
     },
   },
   {
-    title: '등대가 보이는 밤', location: '바람 언덕 야영지', route: '바람 언덕 → 봉인된 뜰 → 별의 등대',
-    advice: '다음 전투의 목표는 검은 기사 모르덴 격파입니다. 노아의 보호와 치유로 전열을 유지하세요.',
+    title: L('등대가 보이는 밤', 'A Night in Sight of the Lighthouse'), location: L('바람 언덕 야영지', 'Windy Hill camp'), route: L('바람 언덕 → 봉인된 뜰 → 별의 등대', 'Windy Hill → Sealed Court → Star Lighthouse'),
+    advice: L('다음 전투의 목표는 검은 기사 모르덴 격파입니다. 노아의 보호와 치유로 전열을 유지하세요.', 'In the next battle you must defeat the Black Knight Morden. Hold the line with Noah’s wards and healing.'),
     talks: {
-      arrival: [say('아린', 'sword', '저기 보여? 구름 사이로 등대가 보이는데… 정말 불빛이 없어.'), say('노아', 'healer', '내일은 켜져 있을 거예요. 우리가 거기까지 갈 테니까요.'), say('테오', 'spear', '그럼 오늘은 제대로 쉬자. 마지막 오르막이 남았어.')],
-      arin: [say('아린', 'sword', '등대에 누가 있든, 먼저 이야기를 들어 보고 싶어. 왜 빛을 가뒀는지.'), say('테오', 'spear', '좋아. 대신 검을 놓지는 마. 네 이야기는 내가 옆에서 지켜 줄게.'), say('아린', 'sword', '고마워. 같이 가자.')],
-      theo: [say('테오', 'spear', '아까 언덕 위에선 바람 때문에 창끝이 자꾸 흔들렸어.'), say('리아', 'mage', '그러고도 그렇게 막아 준 거야? …망토는 내가 기워 줄게.'), say('테오', 'spear', '마법 말고 바늘로 해 주면 더 고맙겠네.')],
-      ria: [say('리아', 'mage', '이상해. 가까워질수록 등대 쪽에서 마법의 기운이 느껴져.'), say('노아', 'healer', '안에 아직 빛이 남아 있다는 뜻일까요?'), say('리아', 'mage', '응. 꺼진 게 아니라 갇힌 것 같아. 내일 확인해 보자.')],
-      noah: [say('노아', 'healer', '처음엔 따라올 수 있을지 걱정했어요. 지금은… 여러분이 다치면 제가 돕겠다는 생각이 먼저 들어요.'), say('아린', 'sword', '이미 여러 번 도와줬어. 내일도 부탁할게.'), say('노아', 'healer', '네. 모두 함께 돌아가요.')],
-      route: [say('테오', 'spear', '새벽에 능선을 따라 봉인된 뜰로 들어가자. 등대까지는 마지막 한 구간이야.'), say('노아', 'healer', '검은 기사를 쓰러뜨리면 길이 열릴 거예요. 제가 뒤에서 보호할게요.')],
+      arrival: [say(L('아린', 'Arin'), 'sword', L('저기 보여? 구름 사이로 등대가 보이는데… 정말 불빛이 없어.', 'See it? There’s the lighthouse, between the clouds… It really is dark.')), say(L('노아', 'Noah'), 'healer', L('내일은 켜져 있을 거예요. 우리가 거기까지 갈 테니까요.', 'It will be lit tomorrow. Because we’ll get there.')), say(L('테오', 'Theo'), 'spear', L('그럼 오늘은 제대로 쉬자. 마지막 오르막이 남았어.', 'Then let’s rest properly tonight. The last climb is still ahead.'))],
+      arin: [say(L('아린', 'Arin'), 'sword', L('등대에 누가 있든, 먼저 이야기를 들어 보고 싶어. 왜 빛을 가뒀는지.', 'Whoever is in the lighthouse, I want to hear them out first. Why they locked the light away.')), say(L('테오', 'Theo'), 'spear', L('좋아. 대신 검을 놓지는 마. 네 이야기는 내가 옆에서 지켜 줄게.', 'Fine. Just don’t let go of your sword. I’ll guard you while you talk.')), say(L('아린', 'Arin'), 'sword', L('고마워. 같이 가자.', 'Thanks. Let’s go together.'))],
+      theo: [say(L('테오', 'Theo'), 'spear', L('아까 언덕 위에선 바람 때문에 창끝이 자꾸 흔들렸어.', 'Up on the hill the wind kept shaking my spear tip.')), say(L('리아', 'Ria'), 'mage', L('그러고도 그렇게 막아 준 거야? …망토는 내가 기워 줄게.', 'And you still held them off like that? …I’ll mend your cloak.')), say(L('테오', 'Theo'), 'spear', L('마법 말고 바늘로 해 주면 더 고맙겠네.', 'I’d be even happier if you used a needle, not magic.'))],
+      ria: [say(L('리아', 'Ria'), 'mage', L('이상해. 가까워질수록 등대 쪽에서 마법의 기운이 느껴져.', 'Strange. The closer we get, the more magic I feel from the lighthouse.')), say(L('노아', 'Noah'), 'healer', L('안에 아직 빛이 남아 있다는 뜻일까요?', 'Does that mean there is still light inside?')), say(L('리아', 'Ria'), 'mage', L('응. 꺼진 게 아니라 갇힌 것 같아. 내일 확인해 보자.', 'Yes. I think it’s trapped, not gone out. Let’s find out tomorrow.'))],
+      noah: [say(L('노아', 'Noah'), 'healer', L('처음엔 따라올 수 있을지 걱정했어요. 지금은… 여러분이 다치면 제가 돕겠다는 생각이 먼저 들어요.', 'At first I worried I couldn’t keep up. Now… my first thought is that I’ll help if any of you get hurt.')), say(L('아린', 'Arin'), 'sword', L('이미 여러 번 도와줬어. 내일도 부탁할게.', 'You’ve helped us many times already. We’re counting on you tomorrow.')), say(L('노아', 'Noah'), 'healer', L('네. 모두 함께 돌아가요.', 'Yes. Let’s all go home together.'))],
+      route: [say(L('테오', 'Theo'), 'spear', L('새벽에 능선을 따라 봉인된 뜰로 들어가자. 등대까지는 마지막 한 구간이야.', 'At dawn we follow the ridge into the Sealed Court. It’s the last stretch to the lighthouse.')), say(L('노아', 'Noah'), 'healer', L('검은 기사를 쓰러뜨리면 길이 열릴 거예요. 제가 뒤에서 보호할게요.', 'The way will open once the Black Knight falls. I’ll shield you from behind.'))],
     },
   },
 ];
 
 const seaCamp = (title:string,location:string,route:string,advice:string,story:[string,string,string],thoughts:[string,string,string,string]):typeof CAMPS[number] => ({
   title,location,route,advice,talks:{
-    arrival:[say('아린','sword',story[0]),say('리아','mage',story[1]),say('노아','healer',story[2])],
-    arin:[say('아린','sword',thoughts[0]),say('테오','spear','아린, 앞만 보지 말고 옆도 봐. 우리가 함께 있잖아.'),say('아린','sword','응. 이번에도 넷이 함께 돌아가자.')],
-    theo:[say('테오','spear',thoughts[1]),say('리아','mage','그럼 내가 뒤에서 길을 밝혀 줄게.'),say('테오','spear','좋아. 서로의 발밑을 지켜 주자.')],
-    ria:[say('리아','mage',thoughts[2]),say('노아','healer','불빛이 길을 만들어도, 사람이 함께 걸어야 길이 되는 거겠죠.'),say('리아','mage','그 말, 마음에 들어. 다음 마법에도 기억할게.')],
-    noah:[say('노아','healer',thoughts[3]),say('아린','sword','네가 함께 있어서 멀리까지 올 수 있었어.'),say('노아','healer','그럼 다음 길도 함께 가요.')],
-    route:[say('테오','spear',route),say('리아','mage',advice)],
+    arrival:[say(L('아린', 'Arin'),'sword',story[0]),say(L('리아', 'Ria'),'mage',story[1]),say(L('노아', 'Noah'),'healer',story[2])],
+    arin:[say(L('아린', 'Arin'),'sword',thoughts[0]),say(L('테오', 'Theo'),'spear',L('아린, 앞만 보지 말고 옆도 봐. 우리가 함께 있잖아.', 'Arin, don’t just look ahead. Look beside you. We’re here.')),say(L('아린', 'Arin'),'sword',L('응. 이번에도 넷이 함께 돌아가자.', 'Yeah. Let’s all four come back this time too.'))],
+    theo:[say(L('테오', 'Theo'),'spear',thoughts[1]),say(L('리아', 'Ria'),'mage',L('그럼 내가 뒤에서 길을 밝혀 줄게.', 'Then I’ll light the way from behind.')),say(L('테오', 'Theo'),'spear',L('좋아. 서로의 발밑을 지켜 주자.', 'Good. Let’s watch each other’s step.'))],
+    ria:[say(L('리아', 'Ria'),'mage',thoughts[2]),say(L('노아', 'Noah'),'healer',L('불빛이 길을 만들어도, 사람이 함께 걸어야 길이 되는 거겠죠.', 'Light can show a road, but it takes people walking together to make it one.')),say(L('리아', 'Ria'),'mage',L('그 말, 마음에 들어. 다음 마법에도 기억할게.', 'I like that. I’ll remember it for my next spell.'))],
+    noah:[say(L('노아', 'Noah'),'healer',thoughts[3]),say(L('아린', 'Arin'),'sword',L('네가 함께 있어서 멀리까지 올 수 있었어.', 'We came this far because you were with us.')),say(L('노아', 'Noah'),'healer',L('그럼 다음 길도 함께 가요.', 'Then let’s take the next road together too.'))],
+    route:[say(L('테오', 'Theo'),'spear',route),say(L('리아', 'Ria'),'mage',advice)],
   },
 });
 CAMPS.push(
-  seaCamp('바다 건너에서 온 응답','별의 등대 전망대','별의 등대 → 루미아 항구 → 침묵의 바다','부두의 북쪽 다리는 끊을 수 있습니다. 남쪽 다리는 남습니다. 풀밭에 불을 붙이면 아군도 피해를 받으니 먼저 이동하세요.',
-    ['등대에 불을 켰더니 바다 건너에서 신호가 돌아왔어. 아직 길을 잃은 사람들이 있나 봐.','신호에 별의 마법이 섞여 있어. 누가 우리를 부르고 있는 걸까?','제 고향 항구로 가 봐요. 돌아온 배들이 이상하다는 이야기를 들었어요.'],
-    ['첫 원정이 끝나면 집으로 갈 줄 알았어. 그런데 저 신호를 그냥 지나칠 수는 없겠어.','모르덴과 싸우며 배운 건, 공격보다 발밑을 지키는 게 먼저라는 거야.','등대는 별빛을 비추는 거울 같아. 바다의 신호도 같은 빛을 품고 있어.','항구에는 가족들이 기다리고 있어요. 그곳의 길도 밝혀 주고 싶어요.']),
-  seaCamp('검은 돛을 따라','루미아 부두','루미아 항구 → 유령선 갑판 → 낙성섬','갑판 끝의 적은 밀어 바다에 떨어뜨릴 수 있습니다. 선장은 밀어내기 면역이며, 붉은 공격 예고를 피해야 합니다.',
-    ['부두는 되찾았지만 저 배가 혼자 움직이고 있어. 해가 뜨기 전에 따라가자.','배 안에 여러 개의 불빛이 갇혀 있어. 등대에서 느꼈던 마법이야.','사람들을 기다리는 불빛이라면, 우리가 풀어 줄 수 있을 거예요.'],
-    ['배 위에서는 검을 크게 휘두르기보다 한 걸음씩 위치를 잡으려고 해.','젖은 갑판 끝에 서지 마. 적을 밀 때도 뒤쪽에 바다가 있는지 확인하고.','이 배의 불빛은 뜨겁지 않아. 오래 기다려서 차가워진 걸까?','가족들이 무사한 걸 확인했어요. 이제 다른 사람들의 귀환도 도울 차례예요.']),
-  seaCamp('별이 가리키는 해변','유령선 선수','유령선 → 낙성섬 해변 → 별의 분화구','섬의 높은 지형에서 적을 아래로 밀면 낙하 피해가 커집니다. 불길과 보스의 넓어진 공격 예고에 대비하세요.',
-    ['풀려난 불빛들이 섬을 가리키고 있어. 이제 마지막 응답을 찾으러 가자.','저 섬의 분화구에서 별이 뛰는 소리가 들리는 것 같아.','별이 떨어져도 빛은 남는군요. 우리가 그 빛을 돌려줄 수 있으면 좋겠어요.'],
-    ['처음 다리를 건널 때보다 검이 가벼워졌어. 내가 강해진 건 너희 덕분이야.','절벽은 아래를 살펴야 해. 밀려날 자리에 동료가 있으면 서로 다칠 수 있어.','불꽃별을 처음 배웠을 때는 멋있기만 했어. 이제는 어디에 불을 놓을지도 생각해.','이번 일이 끝나면 항구에서 같이 식사해요. 네 사람 모두, 꼭이요.']),
+  seaCamp(L('바다 건너에서 온 응답', 'An Answer From Across the Sea'),L('별의 등대 전망대', 'Star Lighthouse lookout'),L('별의 등대 → 루미아 항구 → 침묵의 바다', 'Star Lighthouse → Lumia Harbor → Silent Sea'),L('부두의 북쪽 다리는 끊을 수 있습니다. 남쪽 다리는 남습니다. 풀밭에 불을 붙이면 아군도 피해를 받으니 먼저 이동하세요.', 'You can cut the north bridge at the docks. The south bridge stays. Fire on grass hurts allies too, so move first.'),
+    [L('등대에 불을 켰더니 바다 건너에서 신호가 돌아왔어. 아직 길을 잃은 사람들이 있나 봐.', 'We lit the lighthouse and a signal came back from across the sea. Some people must still be lost.'),L('신호에 별의 마법이 섞여 있어. 누가 우리를 부르고 있는 걸까?', 'There is star magic in that signal. Is someone calling us?'),L('제 고향 항구로 가 봐요. 돌아온 배들이 이상하다는 이야기를 들었어요.', 'Let’s go to my home harbor. I heard something is wrong with the ships that came back.')],
+    [L('첫 원정이 끝나면 집으로 갈 줄 알았어. 그런데 저 신호를 그냥 지나칠 수는 없겠어.', 'I thought I’d go home after our first expedition. But I can’t ignore that signal.'),L('모르덴과 싸우며 배운 건, 공격보다 발밑을 지키는 게 먼저라는 거야.', 'What I learned fighting Morden: guard your footing before you attack.'),L('등대는 별빛을 비추는 거울 같아. 바다의 신호도 같은 빛을 품고 있어.', 'The lighthouse is like a mirror for starlight. The signal from the sea holds the same light.'),L('항구에는 가족들이 기다리고 있어요. 그곳의 길도 밝혀 주고 싶어요.', 'My family is waiting at the harbor. I want to light the way there too.')]),
+  seaCamp(L('검은 돛을 따라', 'After the Black Sails'),L('루미아 부두', 'Lumia docks'),L('루미아 항구 → 유령선 갑판 → 낙성섬', 'Lumia Harbor → Ghost Ship deck → Starfall Island'),L('갑판 끝의 적은 밀어 바다에 떨어뜨릴 수 있습니다. 선장은 밀어내기 면역이며, 붉은 공격 예고를 피해야 합니다.', 'Enemies at the edge of the deck can be pushed into the sea. The captain can’t be pushed. Stay out of the red warning tiles.'),
+    [L('부두는 되찾았지만 저 배가 혼자 움직이고 있어. 해가 뜨기 전에 따라가자.', 'We have the docks back, but that ship is moving by itself. Let’s follow it before sunrise.'),L('배 안에 여러 개의 불빛이 갇혀 있어. 등대에서 느꼈던 마법이야.', 'Many lights are trapped in that ship. It’s the magic I felt at the lighthouse.'),L('사람들을 기다리는 불빛이라면, 우리가 풀어 줄 수 있을 거예요.', 'If those lights are waiting for people, we can set them free.')],
+    [L('배 위에서는 검을 크게 휘두르기보다 한 걸음씩 위치를 잡으려고 해.', 'On a ship I’d rather find my place step by step than swing wide.'),L('젖은 갑판 끝에 서지 마. 적을 밀 때도 뒤쪽에 바다가 있는지 확인하고.', 'Don’t stand at the edge of a wet deck. And when you push an enemy, check for the sea behind it.'),L('이 배의 불빛은 뜨겁지 않아. 오래 기다려서 차가워진 걸까?', 'The lights on this ship aren’t warm. Did they turn cold from waiting so long?'),L('가족들이 무사한 걸 확인했어요. 이제 다른 사람들의 귀환도 도울 차례예요.', 'My family is safe. Now it’s our turn to help the others come home.')]),
+  seaCamp(L('별이 가리키는 해변', 'The Shore the Stars Point To'),L('유령선 선수', 'Bow of the Ghost Ship'),L('유령선 → 낙성섬 해변 → 별의 분화구', 'Ghost Ship → Starfall Island shore → Star Crater'),L('섬의 높은 지형에서 적을 아래로 밀면 낙하 피해가 커집니다. 불길과 보스의 넓어진 공격 예고에 대비하세요.', 'Pushing enemies off the island’s high ground adds fall damage. Watch for fire and the boss’s wider warning tiles.'),
+    [L('풀려난 불빛들이 섬을 가리키고 있어. 이제 마지막 응답을 찾으러 가자.', 'The freed lights point to the island. Let’s go find the last answer.'),L('저 섬의 분화구에서 별이 뛰는 소리가 들리는 것 같아.', 'I think I can hear a star beating in the crater on that island.'),L('별이 떨어져도 빛은 남는군요. 우리가 그 빛을 돌려줄 수 있으면 좋겠어요.', 'Even a fallen star keeps its light. I hope we can give it back.')],
+    [L('처음 다리를 건널 때보다 검이 가벼워졌어. 내가 강해진 건 너희 덕분이야.', 'My sword feels lighter than when we crossed that first bridge. I got stronger thanks to you.'),L('절벽은 아래를 살펴야 해. 밀려날 자리에 동료가 있으면 서로 다칠 수 있어.', 'At a cliff, look down first. If a friend stands where something lands, both can get hurt.'),L('불꽃별을 처음 배웠을 때는 멋있기만 했어. 이제는 어디에 불을 놓을지도 생각해.', 'When I first learned Flame Star, it just looked cool. Now I think about where the fire goes.'),L('이번 일이 끝나면 항구에서 같이 식사해요. 네 사람 모두, 꼭이요.', 'When this is over, let’s eat together at the harbor. All four of us. Promise.')]),
 );

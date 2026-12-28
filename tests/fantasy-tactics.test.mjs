@@ -422,3 +422,16 @@ test('finishing part one and continuing does not end a second battle', () => {
   assert.ok(b.continuePartTwo());
   assert.equal(b.phase, 'camp', 'the battle settles in the camp, not back on a win');
 });
+
+test('names in a saved expedition follow the language', async () => {
+  const kept = new Battle(4), saved = serialize(kept);
+  globalThis.__dzLang = 'en';
+  try {
+    const english = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text + '\n// en').toString('base64'));
+    const names = english.restore(saved).units.map(u => u.name);
+    assert.deepEqual(names.slice(0, 4), ['Arin', 'Theo', 'Ria', 'Noah']);
+    assert.ok(names.includes('Leven'));
+    assert.deepEqual(names, new english.Battle(4).units.map(u => u.name));
+    assert.deepEqual(restore(english.serialize(new english.Battle(4))).units.map(u => u.name), kept.units.map(u => u.name));
+  } finally { delete globalThis.__dzLang; }
+});
