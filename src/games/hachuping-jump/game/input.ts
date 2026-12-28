@@ -34,6 +34,9 @@ export class FlapInputController {
     return true;
   }
 
+  /** A tap is waiting; does not consume it. */
+  hasFlap(): boolean { return this.pending; }
+
   requestFlap(): void { this.pending = true; }
 
   /** Drops any pending flap without applying it — used when pausing so a queued tap doesn't fire on resume. */

@@ -46,6 +46,8 @@ export interface UISnapshot {
   lastStageScore: number;
   /** Whole seconds left before the flight goes on after a pause; 0 when it is running. */
   resumeIn: number;
+  /** True from 계속하기 until the first tap after the countdown: the flight is still held. */
+  awaitingTap: boolean;
 }
 
 export interface PickupFx { x: number; y: number; text: string; color: string; life: number }

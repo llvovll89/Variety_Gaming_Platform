@@ -38,8 +38,9 @@ export function soundForAction(action: DemoAction, before: Outcome, next: Outcom
       const seen = new Set(before.battles.map(b => b.id));
       const fought = next.battles.filter(b => !seen.has(b.id));
       if (!fought.length) return 'confirm';
-      // 전군 출정 fights several battles at once: one victory is enough for the fanfare.
-      return fought.some(b => b.winner === 'ATTACKER') ? 'win' : 'lose';
+      // 전군 출정 fights several battles at once: the fanfare needs more wins than losses, the defeat sound no win at all.
+      const won = fought.filter(b => b.winner === 'ATTACKER').length;
+      return won * 2 > fought.length ? 'win' : won ? 'clash' : 'lose';
     }
     case 'challenge': return next.warRoom.lastReport?.winner === 'ATTACKER' ? 'win' : 'lose';
     case 'selectTroop': case 'setHeroFlag': return null;

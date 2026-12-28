@@ -118,7 +118,7 @@ export { isPlayable, documentTitle } from './src/platform/route.ts';`;
   const skipLazy = { name: 'skip-lazy', setup(b) { b.onResolve({ filter: /.*/ }, args => (args.kind === 'dynamic-import' ? { path: args.path, external: true } : null)); } };
   const out = await build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'import.meta.env.DEV': 'false' }, plugins: [skipLazy], logLevel: 'silent' });
   const { GAMES, isPlayable, documentTitle } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
-  return GAMES.filter(isPlayable).map(game => ({ id: game.id, name: game.title, title: documentTitle(game), description: game.description, image: game.cover ?? game.thumbnail }));
+  return GAMES.filter(isPlayable).map(game => ({ id: game.id, name: game.title, title: documentTitle(game), description: game.shareText ?? game.description, image: game.cover ?? game.thumbnail }));
 }
 
 async function main(dist) {

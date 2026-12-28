@@ -116,7 +116,10 @@ test('campaign and domain games choose a sound from what happened', () => {
   assert.equal(soundForAction({ type: 'draw' }, state(), state()), 'summon');
   assert.equal(soundForAction({ type: 'battle', targetId: 't' }, state([old]), state([won, old])), 'win');
   assert.equal(soundForAction({ type: 'battle', targetId: 't' }, state([old]), state([lost, old])), 'lose', 'an earlier victory does not count');
-  assert.equal(soundForAction({ type: 'battleAll', targetId: 't' }, state([old]), state([lost, won, old])), 'win');
+  const all = fought => soundForAction({ type: 'battleAll', targetId: 't' }, state([old]), state([...fought, old]));
+  assert.equal(all([won, { ...won, id: 'w2' }, lost]), 'win', 'more wins than losses');
+  assert.equal(all([won, lost]), 'clash', 'half is not a victory, nor a defeat');
+  assert.equal(all([lost]), 'lose');
   assert.equal(soundForAction({ type: 'challenge', mode: 'tower', level: 1 }, state(), state([], { winner: 'ATTACKER' })), 'win');
   assert.equal(soundForAction({ type: 'challenge', mode: 'daily', level: 1 }, state(), state([], { winner: 'DRAW' })), 'lose');
   assert.equal(soundForAction({ type: 'upgrade', building: 'FARM' }, state(), state()), 'confirm');

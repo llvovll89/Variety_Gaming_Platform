@@ -1,4 +1,4 @@
-import { audienceOf, type GameDefinition } from './types';
+import { audienceOf, type Audience, type GameDefinition } from './types';
 import { L } from '../shared/lang';
 
 export type TimeChoice = 'short' | 'medium' | 'long';
@@ -16,16 +16,22 @@ export function gamesForTime(games: readonly GameDefinition[], choice: TimeChoic
 }
 
 /**
- * "지금 한 판"이 처음 보여 줄 시간과 순서. 플레이 기록이 없는 사람에게는 모두를 위한 게임을 먼저 보여 준다
- * (등록 순서로는 짧은 게임이 전부 키즈 게임이라, 첫 추천이 늘 키즈 게임이었다). 기록이 있으면 예전 그대로다.
+ * "지금 한 판"이 누구를 위한 게임부터 보여 줄지. 가장 최근에 한 게임의 대상을 따르고, 기록이 없으면 모두를 위한 게임이다
+ * (등록 순서로는 짧은 게임이 전부 키즈 게임이라, 첫 추천이 늘 키즈 게임이었다).
  */
-export function firstVisitTime(games: readonly GameDefinition[]): TimeChoice {
-  return TIME_CHOICES.find(choice => gamesForTime(games, choice.id).some(g => audienceOf(g) === 'general'))?.id ?? 'short';
+export function quickAudience(recent: GameDefinition | undefined): Audience {
+  return recent ? audienceOf(recent) : 'general';
 }
 
-export function quickGamesFor(games: readonly GameDefinition[], choice: TimeChoice, hasHistory: boolean) {
+/** 처음 고를 시간: 그 대상의 게임이 있는 가장 짧은 시간대. */
+export function quickTimeFor(games: readonly GameDefinition[], audience: Audience): TimeChoice {
+  return TIME_CHOICES.find(choice => gamesForTime(games, choice.id).some(g => audienceOf(g) === audience))?.id ?? 'short';
+}
+
+/** 그 시간대의 게임들. 대상이 맞는 게임이 먼저고, 그 안에서는 등록 순서다. */
+export function quickGamesFor(games: readonly GameDefinition[], choice: TimeChoice, audience: Audience) {
   const list = gamesForTime(games, choice);
-  return hasHistory ? list : [...list.filter(g => audienceOf(g) === 'general'), ...list.filter(g => audienceOf(g) !== 'general')];
+  return [...list.filter(g => audienceOf(g) === audience), ...list.filter(g => audienceOf(g) !== audience)];
 }
 
 /**

@@ -22,6 +22,8 @@ export interface GameDefinition {
   id: string;
   title: string;
   description: string;
+  /** Short text for link previews (KakaoTalk, Slack, X), used when the description would be cut off there. */
+  shareText?: string;
   thumbnail: string;
   /** Larger version of the promotional cover art for the hub spotlight. */
   cover?: string;

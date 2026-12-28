@@ -3,7 +3,7 @@ import { ArrowRightIcon, ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon, Deskto
 import type { GameDefinition, GameGenre } from "./types";
 import { availableGames, comingSoonGames, filterHubGames, genreLabel, HUB_GENRES, HUB_THEME_KEY, readRecentGameIds } from "./hubCatalog";
 import { safeGetItem, safeSetItem } from "../shared/storage";
-import { TIME_CHOICES, firstVisitTime, quickGamesFor, type TimeChoice } from "./playExperience";
+import { TIME_CHOICES, quickAudience, quickGamesFor, quickTimeFor, type TimeChoice } from "./playExperience";
 import { savedProgressLabel } from "./savedProgress";
 import { GameDialog } from "../shared/kit/GameDialog";
 import { SettingsPanel } from "../shared/kit/SettingsPanel";
@@ -70,9 +70,9 @@ function dropDialogEntry() {
 }
 
 export default function Hub({ games, onSelect, profile }: HubProps) {
-  // 플레이 기록이 없는 사람에게는 모두를 위한 게임이 있는 시간대부터 보여 준다(playExperience.ts).
-  const [hasHistory] = useState(() => readRecentGameIds(games).length > 0);
-  const [timeChoice, setTimeChoice] = useState<TimeChoice>(() => hasHistory ? "short" : firstVisitTime(games));
+  // "지금 한 판"은 가장 최근에 한 게임과 대상(키즈/모두)이 같은 게임부터 보여 준다(playExperience.ts).
+  const [audience] = useState(() => { const last = readRecentGameIds(games)[0]; return quickAudience(games.find(game => game.id === last)); });
+  const [timeChoice, setTimeChoice] = useState<TimeChoice>(() => quickTimeFor(games, audience));
   const [quickIndex, setQuickIndex] = useState(0);
   const [saves, setSaves] = useState<Record<string, string>>({});
   const [savesLoading, setSavesLoading] = useState(true);
@@ -95,7 +95,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
   const upcoming = useMemo(() => comingSoonGames(games), [games]);
   const recent = useMemo(() => readRecentGameIds(games).map(id => games.find(game => game.id === id))
     .filter((game): game is GameDefinition => Boolean(game)), [games]);
-  const quickGames = quickGamesFor(games, timeChoice, hasHistory);
+  const quickGames = quickGamesFor(games, timeChoice, audience);
   const quickGame = quickGames[quickIndex % (quickGames.length || 1)];
   const resumable = [...recent, ...playableAll.filter(game => !recent.some(item => item.id === game.id))].filter(game => saves[game.id]);
   useEffect(() => {
