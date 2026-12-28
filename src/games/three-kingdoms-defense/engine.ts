@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import {
   ALLOWANCE, AWAKEN_ATK, AWAKEN_CHANCE, BENCH, BOSS_GOLD, BOSS_LEAK, bossesOf, bossLoot, CASTLE_D, CLASS_ORDER, counterOf, DIFFICULTIES, DRAW_COST, DRAW_WEIGHTS, ENEMIES, enemyKindOf, ENEMY_TIERS, COLS, EVENTS, FIELD_MAX, FLAT_ALLOWANCE_WAVES,
   BOSS_CC, CLEAR_WAVE, FORMATIONS, HOLD_WAVE, GENERAL_GRADE, isEdge, generalsOf, GRADE_ATK, GRADE_HASTE, GRADE_SPEED, GRADES, isTroop, LAP, MAX_GRADE, MERGE_COUNT, MERGE_STEP, MYTH_ATK, MYTH_COUNT, MYTH_GRADE, MYTH_RANGE, baseGrade, upgradePrice, MERGE_COST, HOST_ATK, synergyGold, SKILL_GOLD_CAP, BOONS, BOON_BY_ID, BOON_CHOICES, TRAIT_FROM, TRAIT_GOLD, WAVE_TRAITS, type WaveTrait, pathPoint, hpScale, ROLES, ROWS, SELL_VALUE, SKILL_UNIT, SPAWN_LEAD, skillCd, skillOf, skillTrigger, statPower, keyStat, synergyAmount, SYNERGY_MIN, UNIFY_MIN,
@@ -265,7 +266,7 @@ export function formMyths(s: RunState): Unit[] {
     if (s.phase === 'battle' && at.kind === 'grid') warmUp(s, myth, 0.5);
     s.stats.bestGrade = Math.max(s.stats.bestGrade, MYTH_GRADE);
     const name = UNIT_BY_ID[id].name;
-    s.notes.push(`신화 탄생! ${name} 셋이 ★7 신화 ${name}${subjectParticle(name)} 되었어요`);
+    s.notes.push(L(`신화 탄생! ${name} 셋이 ★7 신화 ${name}${subjectParticle(name)} 되었어요`, `A myth is born! Three of ${name} became one ★7 Mythic ${name}`));
     made.push(myth);
   }
 }
@@ -600,10 +601,10 @@ const finalWave = (s: RunState) => s.wave >= s.waves && !s.endless;
 function openWave(s: RunState) {
   // 1웨이브 몫은 판을 열 때(START_GOLD) 받았다.
   const income = s.wave >= 2 ? Math.round(waveIncome(s.wave) * (s.risks?.includes('famine') ? RISK_INCOME : 1)) : 0;
-  if (income > 0) { s.gold += income; s.notes.push(`${s.wave}웨이브 군자금 +${income}`); }
+  if (income > 0) { s.gold += income; s.notes.push(L(`${s.wave}웨이브 군자금 +${income}`, `Wave ${s.wave} gold +${income}`)); }
   // 관문은 웨이브가 열릴 때마다 다시 선다(무너졌으면 새로, 깎였으면 가득).
   if (s.gate) {
-    if (s.gate.hp <= 0 && s.wave > 1) s.notes.push(`${gateOf(s)?.name ?? '관문'}을 다시 세웠어요`);
+    if (s.gate.hp <= 0 && s.wave > 1) s.notes.push(L(`${gateOf(s)?.name ?? '관문'}을 다시 세웠어요`, `${gateOf(s)?.name ?? 'The gate'} stands again`));
     s.gate.hp = s.gate.maxHp;
   }
   const spawns = makeWave(s, s.wave);
@@ -690,7 +691,7 @@ function betrayal(s: RunState, a: Analysis): boolean {
   const worth = unitValue(s.grid[i]!);
   s.grid[i] = null;
   s.gold += worth;
-  s.notes.push(`여포가 동탁을 베었습니다! 동탁의 재산 금 +${worth}`);
+  s.notes.push(L(`여포가 동탁을 베었습니다! 동탁의 재산 금 +${worth}`, `Lu Bu cut down Dong Zhuo! Dong Zhuo’s fortune: gold +${worth}`));
   return true;
 }
 
@@ -793,7 +794,8 @@ function damage(s: RunState, enemy: Enemy, amount: number, flash = true, by?: st
     if (wave < s.waves || s.endless) {
       gold += BOSS_GOLD;
       offerBoons(s);
-      s.notes.push(`${info.name} 격파! 전리품 ${loot(s, wave)} · 금 +${gold}`);
+      const spoils = loot(s, wave);
+      s.notes.push(L(`${info.name} 격파! 전리품 ${spoils} · 금 +${gold}`, `${info.name} defeated! Spoils: ${spoils} · Gold +${gold}`));
     }
   }
   // 쓰러뜨린 장수가 제 각성 확률로 각성한다(참고 게임과 같다). 사건 기술(여럿이 나눈 피해)로는 각성하지 않는다.
@@ -815,7 +817,7 @@ function loot(s: RunState, wave: number): string {
   const free = s.bench.indexOf(null);
   if (free >= 0) { s.bench[free] = unit; formMyths(s); return name; }
   s.gold += unitValue(unit);
-  return `${name}(대기열이 꽉 차 금 +${unitValue(unit)})`;
+  return L(`${name}(대기열이 꽉 차 금 +${unitValue(unit)})`, `${name} (bench full, gold +${unitValue(unit)} instead)`);
 }
 
 /** 책략 셋을 골라 내놓는다(서로 다른 것). */
@@ -839,7 +841,7 @@ export function chooseBoon(s: RunState, i: number) {
     const unit = makeUnit(s, boon.recruit);
     const free = s.bench.indexOf(null);
     if (free >= 0) { s.bench[free] = unit; formMyths(s); } else s.gold += unitValue(unit);
-    s.notes.push(free >= 0 ? `${gradedName(unit)}${subjectParticle(UNIT_BY_ID[unit.id].name)} 찾아왔어요` : `${gradedName(unit)}(대기열이 꽉 차 금 +${unitValue(unit)})`);
+    s.notes.push(free >= 0 ? L(`${gradedName(unit)}${subjectParticle(UNIT_BY_ID[unit.id].name)} 찾아왔어요`, `${gradedName(unit)} has joined you`) : L(`${gradedName(unit)}(대기열이 꽉 차 금 +${unitValue(unit)})`, `${gradedName(unit)} (bench full, gold +${unitValue(unit)} instead)`));
   }
   return boon;
 }
@@ -1080,7 +1082,7 @@ function tick(s: RunState, dt: number, a: Analysis, team: Attacker[]) {
   if (pound > 0 && s.gate) {
     s.gate.hp = Math.max(0, s.gate.hp - pound * dt);
     s.gate.hitAt = s.time;
-    if (s.gate.hp <= 0) s.notes.push(`${gateOf(s)?.name ?? '관문'}이 무너졌어요! 다음 웨이브에 다시 세워요`);
+    if (s.gate.hp <= 0) s.notes.push(L(`${gateOf(s)?.name ?? '관문'}이 무너졌어요! 다음 웨이브에 다시 세워요`, `${gateOf(s)?.name ?? 'The gate'} has fallen! It will be rebuilt next wave`));
   }
   const pos: Pos = new Map(s.enemies.map(e => [e, pathPoint(e.d)]));
   const boosted = s.boosts.length ? boostMap(s) : null;
@@ -1218,7 +1220,7 @@ export const EMPEROR_GOLD = 3;
 function markClear(s: RunState) {
   if (s.cleared || s.waves < CLEAR_WAVE || clearedOf(s) < CLEAR_WAVE) return;
   s.cleared = true;
-  if (!s.endless) s.notes.push(`${CLEAR_WAVE}웨이브 돌파! 클리어로 기록돼요. ${s.waves}웨이브 맹획까지 이어서 싸워요`);
+  if (!s.endless) s.notes.push(L(`${CLEAR_WAVE}웨이브 돌파! 클리어로 기록돼요. ${s.waves}웨이브 맹획까지 이어서 싸워요`, `Past wave ${CLEAR_WAVE}! This counts as a clear. Fight on to Meng Huo at wave ${s.waves}`));
 }
 
 /** 웨이브를 마친다. 마지막 웨이브를 다 쓰러뜨렸으면 평정, 아니면 곧바로 다음 웨이브(남은 적은 그대로 겹친다). */
@@ -1228,9 +1230,9 @@ function endWave(s: RunState, a: Analysis) {
 }
 
 function nextWave(s: RunState, a: Analysis) {
-  if (a.events.includes('emperor')) { s.gold += EMPEROR_GOLD; s.notes.push(`협천자 금 +${EMPEROR_GOLD}`); }
+  if (a.events.includes('emperor')) { s.gold += EMPEROR_GOLD; s.notes.push(L(`협천자 금 +${EMPEROR_GOLD}`, `Emperor in Hand: gold +${EMPEROR_GOLD}`)); }
   const synGold = synergyGold(a.goldChance);
-  if (synGold > 0) { s.gold += synGold; s.notes.push(`군웅 금 +${synGold}`); }
+  if (synGold > 0) { s.gold += synGold; s.notes.push(L(`군웅 금 +${synGold}`, `Warlords: gold +${synGold}`)); }
   s.wave++;
   s.phase = 'battle';
   openWave(s);

@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 // 삼국 진형 디펜스 장수 도감. 처음 열 때 받아 온다(판 화면이 lazy로 부른다).
 import { useId, useState, type CSSProperties } from 'react';
 import { XIcon } from '@phosphor-icons/react/dist/icons/X';
@@ -30,11 +31,11 @@ export function Codex({ onClose }: { onClose: () => void }) {
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="td-codex">
       <div className="td-codex-head">
-        <h2 id={titleId} className="kit-title">장수 도감 <small>수집 {UNITS.filter(u => has(u.id)).length}/{UNITS.length}</small></h2>
-        <button type="button" className="td-icon" onClick={onClose} aria-label="도감 닫기"><XIcon size={18} weight="bold" /></button>
+        <h2 id={titleId} className="kit-title">{L('장수 도감', 'Officer Codex')} <small>{L('수집', 'Collected')} {UNITS.filter(u => has(u.id)).length}/{UNITS.length}</small></h2>
+        <button type="button" className="td-icon" onClick={onClose} aria-label={L('도감 닫기', 'Close codex')}><XIcon size={18} weight="bold" /></button>
       </div>
-      <div className="td-codex-factions" role="group" aria-label="세력으로 거르기">
-        <button type="button" aria-pressed={faction === 'all'} onClick={() => setFaction('all')}>전체</button>
+      <div className="td-codex-factions" role="group" aria-label={L('세력으로 거르기', 'Filter by faction')}>
+        <button type="button" aria-pressed={faction === 'all'} onClick={() => setFaction('all')}>{L('전체', 'All')}</button>
         {ALL_FACTIONS.map(f => (
           <button key={f} type="button" aria-pressed={faction === f} onClick={() => { setFaction(f); if (UNIT_BY_ID[id].faction !== f) setId(UNITS.find(u => u.faction === f)!.id); }}>
             <Seal k={f} />{FACTIONS[f].name}
@@ -42,7 +43,7 @@ export function Codex({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <div className="td-codex-body">
-        <ul className="td-codex-list" aria-label="장수">
+        <ul className="td-codex-list" aria-label={L('장수', 'Officers')}>
           {list.map(u => (
             <li key={u.id}>
               <button type="button" aria-pressed={u.id === id} data-missing={!has(u.id) || undefined} onClick={() => setId(u.id)} style={{ '--td-faction': unitColor(u.id), '--td-grade': GRADES[u.grade].color } as CSSProperties}>
@@ -58,34 +59,34 @@ export function Codex({ onClose }: { onClose: () => void }) {
             <Hero id={id} star={lookStar(def.grade)} className="td-codex-figure" />
           </div>
           <div className="td-codex-info">
-            <h3 id={`${titleId}-name`} className="td-codex-name">{def.name}<GradeTag grade={def.grade} />{!has(id) && <small className="td-codex-missing">아직 못 얻음</small>}</h3>
+            <h3 id={`${titleId}-name`} className="td-codex-name">{def.name}<GradeTag grade={def.grade} />{!has(id) && <small className="td-codex-missing">{L('아직 못 얻음', 'Not yet owned')}</small>}</h3>
             <p className="td-tip-bio"><b>{BIOS[id][0]}</b> {BIOS[id][1]}</p>
             <p className="td-tip-tags"><Seal k={faction0} />{FACTIONS[faction0].name}<Seal k={def.role} />{ROLES[def.role].name}</p>
-            <p className="td-tip-attrs"><span data-key={keyStatOf(def.role) === 'might' || undefined}>무력 <b>{def.might}</b></span><span data-key={keyStatOf(def.role) === 'wit' || undefined}>지력 <b>{def.wit}</b></span></p>
+            <p className="td-tip-attrs"><span data-key={keyStatOf(def.role) === 'might' || undefined}>{L('무력', 'Might')} <b>{def.might}</b></span><span data-key={keyStatOf(def.role) === 'wit' || undefined}>{L('지력', 'Intellect')} <b>{def.wit}</b></span></p>
             <CounterLine role={def.role} />
             <dl className="td-tip-stats">
-              <div><dt>공격력</dt><dd>{Math.round(st.power)}</dd></div>
-              <div><dt>한 대 피해</dt><dd>{Math.round(st.dmg)}</dd></div>
-              <div><dt>공격 간격</dt><dd>{st.interval.toFixed(2)}초</dd></div>
-              <div><dt>사거리</dt><dd>{rangeText(def.role, st.range)}</dd></div>
+              <div><dt>{L('공격력', 'Attack')}</dt><dd>{Math.round(st.power)}</dd></div>
+              <div><dt>{L('한 대 피해', 'Per hit')}</dt><dd>{Math.round(st.dmg)}</dd></div>
+              <div><dt>{L('공격 간격', 'Interval')}</dt><dd>{st.interval.toFixed(2)}{L('초', ' s')}</dd></div>
+              <div><dt>{L('사거리', 'Range')}</dt><dd>{rangeText(def.role, st.range)}</dd></div>
             </dl>
             <div className="td-tip-skill">
               <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{sk.hanja}</span><b>{sk.name}</b><small>{describeTrigger(skillTrigger(id))}</small></p>
               <p className="td-tip-skill-text">{describeSkill(sk)}</p>
-              <p className="td-tip-lore">「{sk.lore}」</p>
+              <p className="td-tip-lore">{L(`「${sk.lore}」`, `“${sk.lore}”`)}</p>
             </div>
             <div className="td-tip-skill td-tip-ult" data-on={def.grade >= ULT_GRADE || undefined}>
-              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{def.grade >= ULT_GRADE ? '특급' : '각성하면 특급'} · {describeTrigger({ kind: 'cd', cd: ult.cd })}</small></p>
+              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{ult.hanja}</span><b>{ult.name}</b><small>{def.grade >= ULT_GRADE ? L('특급', 'Top-tier') : L('각성하면 특급', 'Top-tier once awakened')} · {describeTrigger({ kind: 'cd', cd: ult.cd })}</small></p>
               <p className="td-tip-skill-text">{describeSkill(ult)}</p>
             </div>
             <div className="td-tip-skill td-codex-awaken">
-              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{aw.hanja}</span><b>{aw.weapon}</b><small>각성 무기</small></p>
-              <p className="td-tip-skill-text">공격력 +{Math.round(AWAKEN_ATK[def.grade] * 100)}%, 「{sk.name}」 강화: {describeSkill(skillOf(id, true))}</p>
-              <p className="td-tip-lore">「{aw.lore}」</p>
+              <p className="td-tip-skill-head"><span className="td-tip-hanja" lang="zh-Hant">{aw.hanja}</span><b>{aw.weapon}</b><small>{L('각성 무기', 'Awakened weapon')}</small></p>
+              <p className="td-tip-skill-text">{L(`공격력 +${Math.round(AWAKEN_ATK[def.grade] * 100)}%, 「${sk.name}」 강화: ${describeSkill(skillOf(id, true))}`, `Attack +${Math.round(AWAKEN_ATK[def.grade] * 100)}%, stronger “${sk.name}”: ${describeSkill(skillOf(id, true))}`)}</p>
+              <p className="td-tip-lore">{L(`「${aw.lore}」`, `“${aw.lore}”`)}</p>
             </div>
             <section className="td-codex-events">
-              <h4>함께 일으키는 연의 사건</h4>
-              {events.length === 0 ? <p className="td-empty">이 장수가 끼는 사건은 없어요. 세력 시너지로 힘을 받아요.</p> : (
+              <h4>{L('함께 일으키는 연의 사건', 'Romance events they join')}</h4>
+              {events.length === 0 ? <p className="td-empty">{L('이 장수가 끼는 사건은 없어요. 세력 시너지로 힘을 받아요.', 'This officer joins no event. Faction synergy is what makes them stronger.')}</p> : (
                 <ul>{events.map(e => (
                   <li key={e.id} className="td-row td-event" data-risky={e.risky || undefined}>
                     <Seal k={e.risky ? 'risky' : 'event'} glyph={SEAL[e.id]} />

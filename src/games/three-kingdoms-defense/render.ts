@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { CASTLE_D, COLS, ENEMIES, ENEMY_TIERS, EVENTS, GENERAL_GRADE, GRADES, LAP, lookStar, MAX_GRADE, pathPoint, ROLES, ROWS, SKILLS, skillOf, skillTrigger, ULTIMATES, unitColor, UNIT_BY_ID, type Role, type SkillDef } from './data';
 import { enemyPos, FX_SKILL_LIFE, gateOf, gridIndex, onRiver, riverOf, isAwake, type Analysis, type Enemy, type RunState, type Unit } from './engine';
 import { enemyLook, enemyStar, LOOKS, type Look } from './looks';
@@ -655,8 +656,9 @@ function drawFallen(ctx: Ctx, v: View, f: Fallen, age: number) {
   ctx.restore();
 }
 
-/** 피해 숫자: 만 단위는 「1.2만」처럼 줄인다. */
-const dmgText = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}만` : String(n));
+/** 피해 숫자: 만 단위는 「1.2만」처럼 줄인다. 영어는 「12.3K」·「1.2M」. */
+const dmgText = (n: number) => (n < 10000 ? String(n)
+  : L(`${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}만`, n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}K`));
 
 /** 적 등급 고리: 발밑 타원을 도트로 두르고, 한 점이 돌며 반짝인다. */
 function tierRing(ctx: Ctx, cx: number, feet: number, k: number, color: string, t: number) {
@@ -1022,7 +1024,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     if (f.kind === 'shot' && f.dmg !== undefined && age < (f.crit ? 0.8 : 0.45)) {
       const ox = ((f.uid * 7) % 9) - 4, rise = input.calm ? 0 : age * (f.crit ? 16 : 22);
       const x = gx(v, f.tx) + ox, y = gy(v, f.ty) - 14 - rise;
-      if (f.crit) texts.push({ x, y: y - 4, text: `회심 ${dmgText(f.dmg)}`, color: TEXT_TONE.crit, age, life: 0.8 });
+      if (f.crit) texts.push({ x, y: y - 4, text: L(`회심 ${dmgText(f.dmg)}`, `Crit ${dmgText(f.dmg)}`), color: TEXT_TONE.crit, age, life: 0.8 });
       else texts.push({ x, y, text: dmgText(f.dmg), color: '#f4eee0', age, life: 0.45, small: true });
     }
     if (f.kind === 'shot' && age < 0.25) {
@@ -1182,7 +1184,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     const bw = Math.round(Math.max(84, Math.min(170, v.scale * 44))), bh = Math.round(Math.max(13, Math.min(20, v.scale * 5)));
     const cx = Math.max(bw / 2 + 8, sx(v, (cb.left + cb.right) / 2)), cy = Math.max(bh, sy(v, cb.top) - bh * 0.2);
     const hurt = bt - lastLeak < 0.3 && !plan;
-    hpPill(cx, cy, bw, bh, k, hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e', `성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`);
+    hpPill(cx, cy, bw, bh, k, hurt ? '#ffffff' : k > 0.5 ? '#c8463a' : k > 0.2 ? '#d9822b' : '#e8402e', L(`성 ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`, `Castle ${Math.max(0, Math.ceil(s.hp))} / ${s.maxHp}`));
   }
   // 관문 체력: 누각 왼쪽, 길 위 목책 자리(누각 위는 화면 위 끝에 붙어 자리가 없다). 무너지면 빈 막대에 「무너짐」.
   const gateDef = gateOf(s);
@@ -1191,7 +1193,7 @@ export function draw(screen: Ctx, v: View, input: DrawInput) {
     const bw = Math.round(Math.max(76, Math.min(130, v.scale * 32))), bh = Math.round(Math.max(12, Math.min(17, v.scale * 4.2)));
     const cx = sx(v, gx(v, gp.x) - 14) - bw / 2, cy = Math.max(bh, sy(v, gy(v, gp.y - 0.5) - 9));
     const hit = s.gate.hitAt !== undefined && bt - s.gate.hitAt < 0.12;
-    hpPill(cx, cy, bw, bh, k, hit ? '#fff3c4' : '#c9a54a', k > 0 ? `${gateDef.name} ${Math.ceil(s.gate.hp)} / ${s.gate.maxHp}` : `${gateDef.name} 무너짐`);
+    hpPill(cx, cy, bw, bh, k, hit ? '#fff3c4' : '#c9a54a', k > 0 ? `${gateDef.name} ${Math.ceil(s.gate.hp)} / ${s.gate.maxHp}` : L(`${gateDef.name} 무너짐`, `${gateDef.name} fallen`));
   }
   // 장수 이름: 발밑, 등급 빛깔 글자에 어두운 테.
   const tfs = Math.max(9, Math.round(v.scale * 3.3));

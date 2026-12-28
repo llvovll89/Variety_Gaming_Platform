@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/icons/ArrowLeft';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
@@ -107,7 +108,7 @@ const meleeBlocked = (s: RunState, from: Loc, to: Loc) => {
   const a = unitAt(s, from), b = unitAt(s, to);
   return (!!a && !canStand(a.id, to)) || (!!b && !canStand(b.id, from));
 };
-const MELEE_ONLY_EDGE = '검병·창병은 길에 닿는 가장자리 칸에만 설 수 있어요.';
+const MELEE_ONLY_EDGE = L('검병·창병은 길에 닿는 가장자리 칸에만 설 수 있어요.', 'Swordsmen and spearmen can only stand on edge tiles by the road.');
 const sameLoc = (a: Loc | null, b: Loc | null) => !!a && !!b && a.kind === b.kind && (a.kind === 'grid' ? b.kind === 'grid' && a.r === b.r && a.c === b.c : b.kind === 'bench' && a.i === b.i);
 
 /**
@@ -352,7 +353,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur?.daily || cur.endless || goalSaid.current === cur || clearedOf(cur) < cur.daily.goal) return;
     goalSaid.current = cur;
-    say('목표 달성! 이 판을 끝까지 치르면 기록돼요');
+    say(L('목표 달성! 이 판을 끝까지 치르면 기록돼요', 'Goal reached! Finish this run to record it'));
   });
   useEffect(() => {
     if (!toast) return;
@@ -623,7 +624,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       if (!move(cur, selected!, loc)) {
         cue('deny');
         if (meleeBlocked(cur, selected!, loc)) say(MELEE_ONLY_EDGE);
-        else if (fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
+        else if (fieldFull(cur)) say(L(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`, `The grid holds up to ${FIELD_MAX} units.`));
       } else { cue('place'); pop('land', loc, 0); }
       refresh();
     }
@@ -740,7 +741,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       else {
         cue('deny');
         if (meleeBlocked(cur, from, to)) say(MELEE_ONLY_EDGE);
-        else if (fieldFull(cur)) say(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`);
+        else if (fieldFull(cur)) say(L(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`, `The grid holds up to ${FIELD_MAX} units.`));
       }
     }
     setSelected(null);
@@ -805,7 +806,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     }
     const left = items.length - moved, full = cur.bench.indexOf(null) < 0;
     if (moved) cue('place'); else cue('deny');
-    say(moved ? `${moved}명 병영으로${left > 0 ? ` · ${full ? '대기열이 모자라 ' : ''}${left}명은 그대로` : ''}` : full ? '대기열이 꽉 찼어요.' : '병영으로 보낼 수 없어요.');
+    say(moved ? L(`${moved}명 병영으로${left > 0 ? ` · ${full ? '대기열이 모자라 ' : ''}${left}명은 그대로` : ''}`, `${moved} moved to the bench${left > 0 ? ` · ${left} stayed${full ? ' (bench full)' : ''}` : ''}`) : full ? L('대기열이 꽉 찼어요.', 'The bench is full.') : L('병영으로 보낼 수 없어요.', 'They can’t go to the bench.'));
     setGroup([]);
     refresh();
   };
@@ -814,12 +815,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur || !canManage(cur)) return;
     const items = groupLocs(cur), sellable = items.filter(x => !x.unit.keep);
-    if (sellable.some(x => x.unit.grade >= GENERAL_GRADE) && !groupSellArmed) { setGroupSellArmed(true); say('장수가 섞여 있어요 · 한 번 더 누르면 팔아요'); return; }
+    if (sellable.some(x => x.unit.grade >= GENERAL_GRADE) && !groupSellArmed) { setGroupSellArmed(true); say(L('장수가 섞여 있어요 · 한 번 더 누르면 팔아요', 'This includes officers · Press again to sell')); return; }
     let gold = 0;
     for (const { unit, loc } of sellable) { const value = unitValue(unit); if (sell(cur, loc)) gold += value; }
     const kept = items.length - sellable.length;
     if (gold) { cue('draw'); showGold(gold); }
-    say(`${sellable.length}명 판매 · 금 +${gold}${kept ? ` · 잠근 ${kept}명은 남김` : ''}`);
+    say(L(`${sellable.length}명 판매 · 금 +${gold}${kept ? ` · 잠근 ${kept}명은 남김` : ''}`, `${sellable.length} sold · Gold +${gold}${kept ? ` · ${kept} locked kept` : ''}`));
     setGroup([]); setGroupSellArmed(false);
     refresh();
   };
@@ -977,9 +978,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const doDraw = useCallback(() => {
     const cur = run.current;
     if (!cur || !canManage(cur)) return;
-    if (cur.gold < DRAW_COST) { cue('deny'); say('금이 모자라요.'); return; }
+    if (cur.gold < DRAW_COST) { cue('deny'); say(L('금이 모자라요.', 'Not enough gold.')); return; }
     const unit = drawUnit(cur);
-    if (!unit) { cue('deny'); say('대기열이 꽉 찼어요. 격자에 세우거나 합성·판매해 주세요.'); return; }
+    if (!unit) { cue('deny'); say(L('대기열이 꽉 찼어요. 격자에 세우거나 합성·판매해 주세요.', 'The bench is full. Place, merge or sell units.')); return; }
     cue('draw');
     showGold(-DRAW_COST);
     const i = cur.bench.findIndex(u => u?.uid === unit.uid);
@@ -1010,7 +1011,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const boon = cur ? chooseBoon(cur, i) : null;
     if (!boon) return;
     cue('merge');
-    say(`책략 「${boon.name}」 · ${boon.text}`);
+    say(L(`책략 「${boon.name}」 · ${boon.text}`, `Stratagem “${boon.name}” · ${boon.text}`));
     refresh();
   }, [refresh, say]);
 
@@ -1020,11 +1021,11 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const unit = unitAt(cur, selected);
     if (unit && unit.grade >= GENERAL_GRADE && !(sellArmed?.uid === unit.uid && sellArmed.at === selected) && canManage(cur)) {
       setSellArmed({ uid: unit.uid, at: selected });
-      say(`${gradedName(unit)} · 한 번 더 누르면 팔아요`);
+      say(L(`${gradedName(unit)} · 한 번 더 누르면 팔아요`, `${gradedName(unit)} · Press again to sell`));
       return;
     }
     const value = unit ? unitValue(unit) : 0;
-    if (unit && sell(cur, selected)) { say(`${unitName(unit)} 판매 · 금 +${value}`); showGold(value); setTip(null); }
+    if (unit && sell(cur, selected)) { say(L(`${unitName(unit)} 판매 · 금 +${value}`, `${unitName(unit)} sold · Gold +${value}`)); showGold(value); setTip(null); }
     setSelected(null);
     refresh();
   }, [selected, sellArmed, refresh, say, showGold]);
@@ -1034,10 +1035,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur || !selected || selected.kind !== 'grid' || !canManage(cur)) return;
     const free = cur.bench.indexOf(null);
-    if (free < 0) { say('대기열이 꽉 찼어요.'); return; }
+    if (free < 0) { say(L('대기열이 꽉 찼어요.', 'The bench is full.')); return; }
     const unit = unitAt(cur, selected);
     if (!unit || !move(cur, selected, { kind: 'bench', i: free })) return;
-    say(`${unitName(unit)} 병영으로`);
+    say(L(`${unitName(unit)} 병영으로`, `${unitName(unit)} moved to the bench`));
     setSelected({ kind: 'bench', i: free });
     refresh();
   }, [selected, refresh, say]);
@@ -1051,12 +1052,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const jump = made.grade - unit.grade;
     // 근접 병과가 안쪽 칸에서 나오면 엔진이 가까운 가장자리(없으면 대기열)로 보낸다.
     const at = locOf(cur!, made) ?? loc;
-    const moved = sameLoc(at, loc) ? '' : at.kind === 'bench' ? ' · 가장자리가 꽉 차 대기열로 갔어요' : ' · 근접 병과라 가까운 가장자리 칸으로 갔어요';
+    const moved = sameLoc(at, loc) ? '' : at.kind === 'bench' ? L(' · 가장자리가 꽉 차 대기열로 갔어요', ' · Edge is full, so it went to the bench') : L(' · 근접 병과라 가까운 가장자리 칸으로 갔어요', ' · Melee class, so it moved to the nearest edge tile');
     cue('merge');
     setCoachMerged(true);
     pop('rise', at, made.grade);
     if (made.grade === MYTH_GRADE) setArrive({ id: made.id, grade: made.grade, n: made.uid });
-    else say(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${moved}`);
+    else say(L(`합성! ${gradedName(made)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${moved}`, `Merged! ${gradedName(made)}${jump > 1 ? ` · ${jump} grades up!` : ''}${moved}`));
     setTip(null);
     refresh();
     return at;
@@ -1068,10 +1069,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     if (!cur || !selected) return;
     const unit = unitAt(cur, selected);
     if (!unit || !canManage(cur)) return;
-    if (unit.grade >= MAX_GRADE) { say(unit.grade > MAX_GRADE ? '신화는 가장 높은 등급이에요.' : `고대는 합성하지 않아요. 같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요.`); return; }
-    if (unit.keep) { say('잠근 유닛은 합성할 수 없어요. 잠금을 풀어 주세요.'); return; }
+    if (unit.grade >= MAX_GRADE) { say(unit.grade > MAX_GRADE ? L('신화는 가장 높은 등급이에요.', 'Mythic is the highest grade.') : L(`고대는 합성하지 않아요. 같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요.`, `Ancient units don’t merge. ${MYTH_COUNT} of the same officer become a Mythic.`)); return; }
+    if (unit.keep) { say(L('잠근 유닛은 합성할 수 없어요. 잠금을 풀어 주세요.', 'Locked units can’t be merged. Unlock it first.')); return; }
     const at = mergeAt(selected);
-    if (!at) say(`같은 ${GRADES[unit.grade].name} 등급 유닛이 ${MERGE_COUNT}명 있어야 해요(잠근 유닛은 빼고).`);
+    if (!at) say(L(`같은 ${GRADES[unit.grade].name} 등급 유닛이 ${MERGE_COUNT}명 있어야 해요(잠근 유닛은 빼고).`, `You need ${MERGE_COUNT} ${GRADES[unit.grade].name} units (not counting locked ones).`));
     else if (!sameLoc(at, selected)) setSelected(at);
   }, [selected, mergeAt, say]);
 
@@ -1087,7 +1088,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     cue('merge');
     setCoachMerged(true);
     for (const u of made) pop('rise', locOf(cur, u), u.grade);
-    say(`${made.length === 1 ? '합성!' : `합성 ${made.length}번!`} ${made.length === 1 ? '' : '가장 높은 것은 '}${gradedName(best)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${benched ? ` · ${benched}명은 대기열에` : ''}`);
+    say(L(`${made.length === 1 ? '합성!' : `합성 ${made.length}번!`} ${made.length === 1 ? '' : '가장 높은 것은 '}${gradedName(best)}${jump > 1 ? ` · ${jump}단계 위!` : ''}${benched ? ` · ${benched}명은 대기열에` : ''}`,
+      `${made.length === 1 ? 'Merged!' : `Merged ${made.length} times! Best:`} ${gradedName(best)}${jump > 1 ? ` · ${jump} grades up!` : ''}${benched ? ` · ${benched} on the bench` : ''}`));
     const myth = made.find(u => u.grade === MYTH_GRADE);
     if (myth) setArrive({ id: myth.id, grade: myth.grade, n: myth.uid });
     setMergeHover(null);
@@ -1101,10 +1103,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const cur = run.current;
     if (!cur || !canManage(cur)) return;
     const cost = upgradeCost(cur, group);
-    if (!upgrade(cur, group)) { cue('deny'); say('금이 모자라요.'); return; }
+    if (!upgrade(cur, group)) { cue('deny'); say(L('금이 모자라요.', 'Not enough gold.')); return; }
     cue('upgrade');
     showGold(-cost);
-    say(`${UPGRADE_GROUPS[group].name} 강화 ${cur.upgrades[group]}단계 · 공격력 +${Math.round(UPGRADE_ATK * cur.upgrades[group] * 100)}%`);
+    say(L(`${UPGRADE_GROUPS[group].name} 강화 ${cur.upgrades[group]}단계 · 공격력 +${Math.round(UPGRADE_ATK * cur.upgrades[group] * 100)}%`, `${UPGRADE_GROUPS[group].name} upgraded to level ${cur.upgrades[group]} · Attack +${Math.round(UPGRADE_ATK * cur.upgrades[group] * 100)}%`));
     refresh();
   }, [refresh, say, showGold]);
 
@@ -1115,7 +1117,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const back = upgradeRefund(cur, group);
     if (back === null || !undoUpgrade(cur, group)) return;
     showGold(back);
-    say(`${UPGRADE_GROUPS[group].name} 강화 되돌림 · ${cur.upgrades[group]}단계 · 금 +${back}`);
+    say(L(`${UPGRADE_GROUPS[group].name} 강화 되돌림 · ${cur.upgrades[group]}단계 · 금 +${back}`, `${UPGRADE_GROUPS[group].name} upgrade undone · Level ${cur.upgrades[group]} · Gold +${back}`));
     refresh();
   }, [refresh, say, showGold]);
 
@@ -1133,14 +1135,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     const before = mythsBefore.current;
     const born = [...cur.grid, ...cur.bench].find(u => u && u.grade === MYTH_GRADE && !before.has(u.uid));
     if (born) setArrive({ id: born.id, grade: born.grade, n: born.uid });
-    else say(now?.keep ? '잠금 · 합성 재료로 쓰지 않아요' : '잠금 풀림');
+    else say(now?.keep ? L('잠금 · 합성 재료로 쓰지 않아요', 'Locked · Never used in merges') : L('잠금 풀림', 'Unlocked'));
     refresh();
   }, [selected, refresh, say]);
 
   const doBattle = useCallback(() => {
     const cur = run.current;
     if (!cur || cur.phase !== 'plan') return;
-    if (onGrid(cur).length === 0) { say('격자에 장수를 한 명 이상 세워 주세요.'); return; }
+    if (onGrid(cur).length === 0) { say(L('격자에 장수를 한 명 이상 세워 주세요.', 'Place at least one unit on the grid.')); return; }
     openedAt.current = performance.now();
     startBattle(cur);
     setSelected(null);
@@ -1274,53 +1276,54 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     return (
       <div className="td-root td-root-menu td-premium" style={KIT_THEME}>
         <header className="td-top">
-          <button type="button" className="td-icon" onClick={onExit} aria-label="게임 목록"><ArrowLeftIcon size={20} weight="bold" /></button>
+          <button type="button" className="td-icon" onClick={onExit} aria-label={L('게임 목록', 'Game list')}><ArrowLeftIcon size={20} weight="bold" /></button>
           <span />
           <div className="td-top-right">
-            <button type="button" className="td-icon" onClick={() => setCodex(true)} aria-label="장수 도감" title="장수 도감"><BookOpenIcon size={20} /></button>
-            <button type="button" className="td-icon" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
+            <button type="button" className="td-icon" onClick={() => setCodex(true)} aria-label={L('장수 도감', 'Officer codex')} title={L('장수 도감', 'Officer codex')}><BookOpenIcon size={20} /></button>
+            <button type="button" className="td-icon" onClick={() => setHelp(true)} aria-label={L('게임 방법', 'How to play')}><QuestionIcon size={20} /></button>
           </div>
         </header>
         <main className="td-menu">
           <MenuScene />
           <section className="td-hero">
             {/* 장 고르기. 닫힌 장도 눌러서 무엇이 오는지, 어떻게 여는지 볼 수 있다(출진만 막는다). */}
-            <div className="td-chapters" role="group" aria-label="장 고르기">
+            <div className="td-chapters" role="group" aria-label={L('장 고르기', 'Choose a chapter')}>
               {CHAPTER_IDS.map(id => {
                 const c = CHAPTERS[id], locked = !c.ready || !chapterOpen(id, career?.peaks);
                 return (
-                  <button key={id} type="button" className="td-chapter" aria-pressed={chapter === id} data-locked={locked || undefined} onClick={() => setChapter(id)} title={`제${id}장 ${c.name}`}
-                    aria-label={`제${id}장 ${c.name}${locked ? ' · 아직 출진할 수 없어요' : ''}`}>
-                    <span lang="zh-Hant" aria-hidden="true">{c.hanja}</span><b><i className="td-chapter-je">제</i>{id}장<i className="td-chapter-name"> {c.name}</i></b>
+                  <button key={id} type="button" className="td-chapter" aria-pressed={chapter === id} data-locked={locked || undefined} onClick={() => setChapter(id)} title={L(`제${id}장 ${c.name}`, `Chapter ${id}: ${c.name}`)}
+                    aria-label={L(`제${id}장 ${c.name}${locked ? ' · 아직 출진할 수 없어요' : ''}`, `Chapter ${id}: ${c.name}${locked ? ' · Not open yet' : ''}`)}>
+                    <span lang="zh-Hant" aria-hidden="true">{c.hanja}</span><b><i className="td-chapter-je">{L('제', '')}</i>{L(`${id}장`, `Ch. ${id}`)}<i className="td-chapter-name"> {c.name}</i></b>
                     {locked && <LockSimpleIcon size={13} weight="bold" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
-            <h1 className="td-title"><span>삼국</span><span>진형 디펜스</span></h1>
-            <p className="td-lead">{ch.lead ?? <>뽑고 합성해 병사를 장수로 키워 진형을 짜고,<br />{mode.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.</>}</p>
+            <h1 className="td-title"><span>{L('삼국', 'Three Kingdoms')}</span><span>{L('진형 디펜스', 'Formation Defense')}</span></h1>
+            <p className="td-lead">{ch.lead ?? <>{L('뽑고 합성해 병사를 장수로 키워 진형을 짜고,', 'Draw and merge soldiers into officers, set your formation,')}<br />{L(`${mode.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.`, `and hold the castle through ${mode.waves} waves of enemies.`)}</>}</p>
           </section>
           <section className="td-pick">
             {!live && (
               <div className="td-sealed" role="status">
                 <span className="td-sealed-seal" lang="zh-Hant" aria-hidden="true">{ch.hanja}</span>
                 <p>
-                  <b>{open ? '준비 중이에요' : `제${ch.after}장을 평정하면 열려요`}</b>
-                  <span>{open ? `제${ch.after}장을 평정했어요. ${ch.name}은 다음 업데이트에서 열려요.`
-                    : `${ch.after === 1 ? `제1장을 ${modeOf('easy', 1).waves}웨이브까지 지키면 열려요(단판은 평정 뒤 추가 웨이브로 ${modeOf('easy', 1).waves}웨이브까지).` : `제${ch.after}장 마지막 웨이브의 ${lastBoss}${objectParticle(lastBoss)} 쉬움이나 어려움으로 쓰러뜨리면 열려요(단판은 들지 않아요).`}${ch.ready ? '' : ' 지금은 준비 중이에요.'}`}</span>
+                  <b>{open ? L('준비 중이에요', 'Coming soon') : L(`제${ch.after}장을 평정하면 열려요`, `Pacify Chapter ${ch.after} to unlock`)}</b>
+                  <span>{open ? L(`제${ch.after}장을 평정했어요. ${ch.name}은 다음 업데이트에서 열려요.`, `Chapter ${ch.after} is pacified. ${ch.name} opens in a coming update.`)
+                    : L(`${ch.after === 1 ? `제1장을 ${modeOf('easy', 1).waves}웨이브까지 지키면 열려요(단판은 평정 뒤 추가 웨이브로 ${modeOf('easy', 1).waves}웨이브까지).` : `제${ch.after}장 마지막 웨이브의 ${lastBoss}${objectParticle(lastBoss)} 쉬움이나 어려움으로 쓰러뜨리면 열려요(단판은 들지 않아요).`}${ch.ready ? '' : ' 지금은 준비 중이에요.'}`,
+                      `${ch.after === 1 ? `Hold Chapter 1 through wave ${modeOf('easy', 1).waves} to unlock it (in Quick, fight on in extra waves up to wave ${modeOf('easy', 1).waves}).` : `Defeat ${lastBoss} in the last wave of Chapter ${ch.after} on Easy or Hard to unlock it (Quick doesn’t count).`}${ch.ready ? '' : ' It is still being made.'}`)}</span>
                 </p>
               </div>
             )}
             {/* 공용 DifficultyPicker는 단추마다 글 한 줄과 작은 메모만 받는다. 易·難 인장과 설명이 있는 카드라 직접 짠다. */}
-            {live && <fieldset className="td-diffs" aria-label="난이도">
+            {live && <fieldset className="td-diffs" aria-label={L('난이도', 'Difficulty')}>
               <legend>
-                난이도
+                {L('난이도', 'Difficulty')}
                 {/* 위험 조건: 평정해 본 사람에게만. 「난이도」 줄 오른쪽 끝에 작게 둔다(메뉴 높이를 늘리지 않게). 켠 것이 있으면 수와 점수 배수. */}
                 {riskOpen && (
                   <button type="button" className="td-risk-open" data-on={risks.length > 0 || undefined} onClick={() => setRiskPick(true)}
-                    aria-label={risks.length ? `위험 조건 ${risks.map(r => RISKS[r].name).join(', ')}, 점수 ${riskMultText(risks)}. 바꾸기` : '위험 조건 켜기'}>
+                    aria-label={risks.length ? L(`위험 조건 ${risks.map(r => RISKS[r].name).join(', ')}, 점수 ${riskMultText(risks)}. 바꾸기`, `Risks: ${risks.map(r => RISKS[r].name).join(', ')}, score ${riskMultText(risks)}. Change`) : L('위험 조건 켜기', 'Turn on risks')}>
                     <span lang="zh-Hant" aria-hidden="true">險</span>
-                    {risks.length ? <>위험 {risks.length} <b>{riskMultText(risks)}</b></> : '위험 조건'}
+                    {risks.length ? <>{L('위험', 'Risk')} {risks.length} <b>{riskMultText(risks)}</b></> : L('위험 조건', 'Risks')}
                   </button>
                 )}
               </legend>
@@ -1336,29 +1339,29 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               {/* 고른 난이도의 설명 한 줄(타일에는 이름만 둔다). */}
               <p className="td-diff-note" aria-live="polite">{mode.text}</p>
             </fieldset>}
-            {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>이어하기<small>{savedText(saved.run)}</small></button>}
-            {live && <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? '새로 출진' : '출진'}</button>}
+            {saved && <button type="button" className="td-secondary td-continue" onClick={resume}>{L('이어하기', 'Continue')}<small>{savedText(saved.run)}</small></button>}
+            {live && <button type="button" className="td-primary td-start" onClick={() => start()}>{saved ? L('새로 출진', 'New sortie') : L('출진', 'March')}</button>}
             {today && (
               <button type="button" className="td-secondary td-daily" data-done={todayEntry?.done || undefined}
                 // 오늘의 출진 판을 저장해 두었으면 이어 한다. 메뉴를 연 채 자정을 넘길 수 있어 누를 때 도전을 다시 읽는다.
                 onClick={() => (todaySaved ? resume() : saved && !dailyArmed ? setDailyArmed(true) : start(records.daily() ?? undefined))}>
                 <CalendarCheckIcon size={22} weight={todayEntry?.done ? 'fill' : 'regular'} aria-hidden="true" />
                 <span>
-                  <b>{todaySaved ? '오늘의 출진 이어하기' : '오늘의 출진'}{todayEntry?.done && <small className="td-daily-done">완료</small>}</b>
+                  <b>{todaySaved ? L('오늘의 출진 이어하기', 'Continue today’s sortie') : L('오늘의 출진', 'Today’s sortie')}{todayEntry?.done && <small className="td-daily-done">{L('완료', 'Done')}</small>}</b>
                   <small>{today.label}</small>
-                  {saved && !todaySaved && <small className="td-daily-warn" aria-live="polite">{dailyArmed ? '한 번 더 누르면 하던 판을 지우고 시작해요' : '하던 판은 지워져요'}</small>}
-                  {todayEntry?.best != null && <small>오늘 최고 {todayEntry.best}웨이브</small>}
+                  {saved && !todaySaved && <small className="td-daily-warn" aria-live="polite">{dailyArmed ? L('한 번 더 누르면 하던 판을 지우고 시작해요', 'Press again to erase your current run and start') : L('하던 판은 지워져요', 'Erases your current run')}</small>}
+                  {todayEntry?.best != null && <small>{L(`오늘 최고 ${todayEntry.best}웨이브`, `Today’s best: wave ${todayEntry.best}`)}</small>}
                 </span>
               </button>
             )}
-            {live && <p className="td-note">{best === null ? `${chosen.name} · 한 판은 ${mode.minutes}분쯤 걸려요.` : `${chosen.name} 최고 ${best.toLocaleString()}점`}</p>}
-            {artLeft > 0 && <p className="td-note td-loading" role="status">전장 그림을 불러오고 있어요. 바로 출진해도 돼요.</p>}
+            {live && <p className="td-note">{best === null ? L(`${chosen.name} · 한 판은 ${mode.minutes}분쯤 걸려요.`, `${chosen.name} · A run takes about ${mode.minutes} min.`) : L(`${chosen.name} 최고 ${best.toLocaleString()}점`, `${chosen.name} best: ${best.toLocaleString()} pts`)}</p>}
+            {artLeft > 0 && <p className="td-note td-loading" role="status">{L('전장 그림을 불러오고 있어요. 바로 출진해도 돼요.', 'Loading battlefield art. You can march right away.')}</p>}
             {career && career.runs > 0 && (
-              <dl className="td-career" aria-label="나의 전적">
-                <div><dt>도감</dt><dd>{UNITS.filter(u => career.progress[collectKey(u.id)] === 1).length}/{UNITS.length}</dd></div>
-                <div><dt>최고 웨이브</dt><dd>{career.peaks.waves ?? 0}</dd></div>
-                <div><dt>클리어</dt><dd>{career.wins}회</dd></div>
-                <div><dt>처치</dt><dd>{(career.totals.kills ?? 0).toLocaleString()}</dd></div>
+              <dl className="td-career" aria-label={L('나의 전적', 'My record')}>
+                <div><dt>{L('도감', 'Codex')}</dt><dd>{UNITS.filter(u => career.progress[collectKey(u.id)] === 1).length}/{UNITS.length}</dd></div>
+                <div><dt>{L('최고 웨이브', 'Best wave')}</dt><dd>{career.peaks.waves ?? 0}</dd></div>
+                <div><dt>{L('클리어', 'Clears')}</dt><dd>{career.wins}{L('회', '')}</dd></div>
+                <div><dt>{L('처치', 'Kills')}</dt><dd>{(career.totals.kills ?? 0).toLocaleString()}</dd></div>
               </dl>
             )}
           </section>
@@ -1386,7 +1389,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const nextBoss = nextCls !== null && bossesOf(nextWave, s.difficulty, s.chapter).length > 0;
   // 자정을 넘겨 끝난 오늘의 출진 판이면 「다시 출진」은 그 판이 아니라 오늘 도전을 연다. 이름으로 알려 준다.
   const todayCh = s.daily ? records.daily() : null;
-  const againLabel = !s.daily || s.daily.id === todayCh?.id ? '다시 출진' : todayCh ? '오늘의 출진 시작' : '새로 출진';
+  const againLabel = !s.daily || s.daily.id === todayCh?.id ? L('다시 출진', 'March again') : todayCh ? L('오늘의 출진 시작', 'Start today’s sortie') : L('새로 출진', 'New sortie');
   const manage = canManage(s);
   const selUnit = selected ? unitAt(s, selected) : null;
   const selDef = selUnit ? UNIT_BY_ID[selUnit.id] : null;
@@ -1410,15 +1413,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   // 같은 장수가 몇 명 모였나(셋이면 신화).
   const selTwins = selUnit && !selTroop && selUnit.grade <= MAX_GRADE ? [...s.grid, ...s.bench].filter(u => u && !u.keep && u.id === selUnit.id && u.grade === selUnit.grade).length : 0;
   const selGrow = !selUnit ? '' : [
-    selLv ? `강화 +${Math.round(UPGRADE_ATK * selLv * 100)}%` : '강화 전',
+    selLv ? L(`강화 +${Math.round(UPGRADE_ATK * selLv * 100)}%`, `Upgrade +${Math.round(UPGRADE_ATK * selLv * 100)}%`) : L('강화 전', 'Not upgraded'),
     !manage ? null
-      : selUnit.grade > MAX_GRADE ? '가장 높은 등급'
-      : selUnit.keep ? '잠금 · 합성 재료로 쓰지 않아요'
+      : selUnit.grade > MAX_GRADE ? L('가장 높은 등급', 'Highest grade')
+      : selUnit.keep ? L('잠금 · 합성 재료로 쓰지 않아요', 'Locked · Never used in merges')
       : selUnit.grade === MAX_GRADE ? null
-      : selMerge ? `합성 가능 · ${GRADES[selUnit.grade + 1].name} 이상으로${selCost ? ` · 금 ${selCost}` : ''}`
-      : selCost && selSame >= MERGE_COUNT ? `합성에 금 ${selCost} 필요(${selCost - s.gold} 모자라요)`
-      : `합성 ${Math.min(selSame, MERGE_COUNT)}/${MERGE_COUNT}명`,
-    manage && selTwins > 0 && !selUnit.keep ? `같은 장수 ${selTwins}/${MYTH_COUNT}명이면 신화` : null,
+      : selMerge ? L(`합성 가능 · ${GRADES[selUnit.grade + 1].name} 이상으로${selCost ? ` · 금 ${selCost}` : ''}`, `Can merge · to ${GRADES[selUnit.grade + 1].name} or higher${selCost ? ` · ${selCost} gold` : ''}`)
+      : selCost && selSame >= MERGE_COUNT ? L(`합성에 금 ${selCost} 필요(${selCost - s.gold} 모자라요)`, `Merging needs ${selCost} gold (${selCost - s.gold} short)`)
+      : L(`합성 ${Math.min(selSame, MERGE_COUNT)}/${MERGE_COUNT}명`, `Merge ${Math.min(selSame, MERGE_COUNT)}/${MERGE_COUNT}`),
+    manage && selTwins > 0 && !selUnit.keep ? L(`같은 장수 ${selTwins}/${MYTH_COUNT}명이면 신화`, `Same officer ${selTwins}/${MYTH_COUNT} for a Mythic`) : null,
   ].filter(Boolean).join(' · ');
   // 진형 안에 서 있으면 그 진형이 올려 주는 몫을 상태창에 적는다(사거리가 왜 늘었는지 보이게).
   const selForms = selected?.kind === 'grid' ? analysis.formations.filter(f => f.cells.some(([r, c]) => r === selected.r && c === selected.c)) : [];
@@ -1437,7 +1440,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const benchFull = !s.bench.includes(null);
   // 격자가 비어 있으면 다음에 할 일을 전장 아래에 띄우고, 대기열 유닛을 반짝인다.
   const fieldEmpty = onGrid(s).length === 0;
-  const hint = !manage || !fieldEmpty ? null : s.bench.some(Boolean) ? '대기열의 유닛을 격자로 끌어다 놓으세요' : canDraw(s) ? '「뽑기」로 유닛을 뽑으세요' : null;
+  const hint = !manage || !fieldEmpty ? null : s.bench.some(Boolean) ? L('대기열의 유닛을 격자로 끌어다 놓으세요', 'Drag a unit from the bench to the grid') : canDraw(s) ? L('「뽑기」로 유닛을 뽑으세요', 'Press “Draw” to get units') : null;
   // 첫 판 안내의 지금 단계(끝났으면 COACH_STEPS + 1). 판의 상태에서 바로 읽는다: 손이 앞서 가면 단계도 따라 넘어간다.
   const coachOn = !coachOff && !s.daily && !over && (meta.games[GAME_ID]?.runs ?? 0) === 0;
   const owned = onGrid(s).length + s.bench.filter(Boolean).length;
@@ -1447,10 +1450,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     : !coachMerged && s.wave <= 6 ? 3
     : s.upgrades.every(n => n === 0) && s.wave <= 9 ? 4
     : COACH_STEPS + 1;
-  const coachText = coachStep === 1 ? `「뽑기」를 눌러 병사를 모으세요. 한 번에 금 ${DRAW_COST}이에요.`
-    : coachStep === 2 ? '대기열의 유닛을 격자로 끌어다 놓으세요. 눌러 고른 뒤 빈 칸을 눌러도 돼요.'
-    : coachStep === 3 ? (mergeOpts.length > 0 ? '같은 등급 3명이 모였어요. 대기열 위 「합성」의 금테 단추를 누르세요.' : `같은 등급 ${MERGE_COUNT}명이 모이면 한 등급 위로 합성돼요. 더 뽑아 보세요.`)
-    : coachStep === 4 ? '금이 남으면 「강화」로 그 묶음 유닛의 공격력을 올리세요. 싸우는 중에도 돼요.'
+  const coachText = coachStep === 1 ? L(`「뽑기」를 눌러 병사를 모으세요. 한 번에 금 ${DRAW_COST}이에요.`, `Press “Draw” to gather soldiers. Each draw costs ${DRAW_COST} gold.`)
+    : coachStep === 2 ? L('대기열의 유닛을 격자로 끌어다 놓으세요. 눌러 고른 뒤 빈 칸을 눌러도 돼요.', 'Drag a unit from the bench to the grid. You can also tap it, then tap an empty tile.')
+    : coachStep === 3 ? (mergeOpts.length > 0 ? L('같은 등급 3명이 모였어요. 대기열 위 「합성」의 금테 단추를 누르세요.', 'You have 3 of the same grade. Press the gold-rimmed button under “Merge” above the bench.') : L(`같은 등급 ${MERGE_COUNT}명이 모이면 한 등급 위로 합성돼요. 더 뽑아 보세요.`, `${MERGE_COUNT} of the same grade merge into the next grade. Draw some more.`))
+    : coachStep === 4 ? L('금이 남으면 「강화」로 그 묶음 유닛의 공격력을 올리세요. 싸우는 중에도 돼요.', 'With spare gold, use “Upgrade” to raise a group’s attack. You can do it during battle too.')
     : null;
   // 고른 책략 가운데 늘 붙는 것(버프)만 왼쪽 줄에 보인다. 한 번 받고 끝난 것은 알림으로 지나갔다.
   const ownedBoons = Object.entries(s.boons ?? {}).map(([id, n]) => [BOON_BY_ID[id], n] as const).filter(([b]) => b?.buff);
@@ -1472,8 +1475,9 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const nextTrait = nextCls ? waveTrait(s, nextWave) : null;
   const nowTrait = battling ? waveTrait(s, s.wave) : null;
   const nextChip = (cls: string) => nextCls && against && (
-    <p className={`td-next ${cls}`} data-cls={nextCls} title={`${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join('·')}이 ${nextBoss ? '우두머리에게 2.2배' : '1.6배'}, ${against.weak.map(r => ROLES[r].name).join('·')}은 ${nextBoss ? '0.2배' : '0.6배'}`}>
-      <span className="td-next-label">{plan ? '이번' : '다음'} 웨이브</span>
+    <p className={`td-next ${cls}`} data-cls={nextCls} title={L(`${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join('·')}이 ${nextBoss ? '우두머리에게 2.2배' : '1.6배'}, ${against.weak.map(r => ROLES[r].name).join('·')}은 ${nextBoss ? '0.2배' : '0.6배'}`,
+      `${ENEMY_CLASSES[nextCls].text}. ${against.strong.map(r => ROLES[r].name).join(' & ')}: ${nextBoss ? '2.2× against the boss' : '1.6×'}, ${against.weak.map(r => ROLES[r].name).join(' & ')}: ${nextBoss ? '0.2×' : '0.6×'}`)}>
+      <span className="td-next-label">{plan ? L('이번 웨이브', 'This wave') : L('다음 웨이브', 'Next wave')}</span>
       <b>{ENEMY_CLASSES[nextCls].name}</b>
       <small className="td-next-up">{against.strong.map(r => ROLES[r].name).join('·')}▲</small>
       <small className="td-next-down">{against.weak.map(r => ROLES[r].name).join('·')}▼</small>
@@ -1485,21 +1489,21 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const cmdButtons = selUnit && manage ? (
     <>
       <button type="button" className="td-pop-merge" onClick={doMerge} disabled={!selMerge}
-        aria-label={selMerge ? `합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로` : undefined}
-        title={selMerge ? `같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로` : selUnit.grade > MAX_GRADE ? '가장 높은 등급' : selUnit.grade === MAX_GRADE ? `같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요` : selUnit.keep ? '잠근 유닛은 합성하지 않아요' : `같은 등급이 ${MERGE_COUNT}명 있어야 해요`}>
-        <ArrowsMergeIcon size={18} weight="bold" aria-hidden="true" />합성<kbd className="td-key">C</kbd>
+        aria-label={selMerge ? L(`합성, ${GRADES[selUnit.grade].name} ${MERGE_COUNT}명을 ${GRADES[selUnit.grade + 1].name} 이상으로`, `Merge ${MERGE_COUNT} ${GRADES[selUnit.grade].name} into ${GRADES[selUnit.grade + 1].name} or higher`) : undefined}
+        title={selMerge ? L(`같은 등급 둘과 합쳐 ${GRADES[selUnit.grade + 1].name} 이상으로`, `Merge with two of the same grade into ${GRADES[selUnit.grade + 1].name} or higher`) : selUnit.grade > MAX_GRADE ? L('가장 높은 등급', 'Highest grade') : selUnit.grade === MAX_GRADE ? L(`같은 장수 ${MYTH_COUNT}명이 모이면 신화가 돼요`, `${MYTH_COUNT} of the same officer become a Mythic`) : selUnit.keep ? L('잠근 유닛은 합성하지 않아요', 'Locked units don’t merge') : L(`같은 등급이 ${MERGE_COUNT}명 있어야 해요`, `You need ${MERGE_COUNT} of the same grade`)}>
+        <ArrowsMergeIcon size={18} weight="bold" aria-hidden="true" />{L('합성', 'Merge')}<kbd className="td-key">C</kbd>
       </button>
-      <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? '잠금 풀기' : '잠그기: 합성 재료로 쓰지 않게'}>
-        {selUnit.keep ? <LockSimpleOpenIcon size={18} weight="bold" aria-hidden="true" /> : <LockSimpleIcon size={18} weight="bold" aria-hidden="true" />}{selUnit.keep ? '잠금 풀기' : '잠금'}<kbd className="td-key">L</kbd>
+      <button type="button" aria-pressed={!!selUnit.keep} onClick={doKeep} title={selUnit.keep ? L('잠금 풀기', 'Unlock') : L('잠그기: 합성 재료로 쓰지 않게', 'Lock: never use it in merges')}>
+        {selUnit.keep ? <LockSimpleOpenIcon size={18} weight="bold" aria-hidden="true" /> : <LockSimpleIcon size={18} weight="bold" aria-hidden="true" />}{selUnit.keep ? L('잠금 풀기', 'Unlock') : L('잠금', 'Lock')}<kbd className="td-key">L</kbd>
       </button>
       {selected?.kind === 'grid' && (
-        <button type="button" onClick={doToBench} disabled={benchFull} title={benchFull ? '대기열이 꽉 찼어요' : '대기열 빈칸으로 내리기'}>
-          <TentIcon size={18} weight="bold" aria-hidden="true" />병영으로<kbd className="td-key">B</kbd>
+        <button type="button" onClick={doToBench} disabled={benchFull} title={benchFull ? L('대기열이 꽉 찼어요', 'The bench is full') : L('대기열 빈칸으로 내리기', 'Move to a free bench slot')}>
+          <TentIcon size={18} weight="bold" aria-hidden="true" />{L('병영으로', 'To bench')}<kbd className="td-key">B</kbd>
         </button>
       )}
       <button type="button" className="td-pop-sell" data-armed={selArmed || undefined} onClick={doSell}
-        aria-label={selArmed ? `정말 판매, 금 +${unitValue(selUnit)}` : `판매, 금 +${unitValue(selUnit)}${selUnit.grade >= GENERAL_GRADE ? ', 한 번 더 눌러야 팔려요' : ''}`}>
-        <CoinsIcon size={18} weight="bold" aria-hidden="true" />{selArmed ? '정말 판매' : '판매'} +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
+        aria-label={selArmed ? L(`정말 판매, 금 +${unitValue(selUnit)}`, `Confirm sale, gold +${unitValue(selUnit)}`) : L(`판매, 금 +${unitValue(selUnit)}${selUnit.grade >= GENERAL_GRADE ? ', 한 번 더 눌러야 팔려요' : ''}`, `Sell, gold +${unitValue(selUnit)}${selUnit.grade >= GENERAL_GRADE ? ', needs a second press' : ''}`)}>
+        <CoinsIcon size={18} weight="bold" aria-hidden="true" />{selArmed ? L('정말 판매', 'Really sell') : L('판매', 'Sell')} +{unitValue(selUnit)}<kbd className="td-key">X</kbd>
       </button>
     </>
   ) : null;
@@ -1509,33 +1513,33 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       {/* 위: 왼쪽 자원 판, 가운데 웨이브 현판, 오른쪽 빠르기·도움말·멈춤. */}
       <header className="td-top td-top-play">
         <div className="td-top-left" role="status">
-          <button type="button" className="td-icon td-back" onClick={() => setPaused(true)} aria-label="잠시 멈추고 메뉴 보기"><ArrowLeftIcon size={20} weight="bold" /></button>
+          <button type="button" className="td-icon td-back" onClick={() => setPaused(true)} aria-label={L('잠시 멈추고 메뉴 보기', 'Pause and open the menu')}><ArrowLeftIcon size={20} weight="bold" /></button>
           <span className="td-res td-res-hp" data-low={s.hp <= s.maxHp * 0.2 || undefined} data-warn={(s.hp > s.maxHp * 0.2 && s.hp <= s.maxHp * 0.5) || undefined}>
             <span className="td-res-emblem" aria-hidden="true"><CastleTurretIcon size={18} weight="fill" /></span>
-            <span className="td-chip-label">성</span>
+            <span className="td-chip-label">{L('성', 'Castle')}</span>
             <b>{s.hp}</b><small>/{s.maxHp}</small>
             {/* 성벽 막대: 뒤의 옅은 막대(lag)가 한 박자 늦게 줄어, 방금 잃은 체력이 잠깐 보인다. */}
             <span className="td-hpbar" aria-hidden="true"><i className="td-hpbar-lag" style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /><i style={{ width: `${Math.min(1, s.hp / s.maxHp) * 100}%` }} /></span>
           </span>
-          <span className="td-res td-res-gold" title={`뽑기 한 번에 금 ${DRAW_COST}`}><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">금</span><b>{s.gold}</b>
-            <em className="td-res-sub">뽑기 {Math.floor(s.gold / DRAW_COST)}번</em>
+          <span className="td-res td-res-gold" title={L(`뽑기 한 번에 금 ${DRAW_COST}`, `Each draw costs ${DRAW_COST} gold`)}><i className="td-ico td-ico-coin" aria-hidden="true" /><span className="td-chip-label">{L('금', 'Gold')}</span><b>{s.gold}</b>
+            <em className="td-res-sub">{L(`뽑기 ${Math.floor(s.gold / DRAW_COST)}번`, `Draws: ${Math.floor(s.gold / DRAW_COST)}`)}</em>
             {goldDelta && <small key={goldDelta.key} className="td-gold-delta" data-up={goldDelta.d > 0 || undefined} aria-hidden="true">{goldDelta.d > 0 ? '+' : '−'}{Math.abs(goldDelta.d)}</small>}
           </span>
-          <span className="td-res td-res-units" data-full={onGrid(s).length >= FIELD_MAX || undefined} title={`격자에 ${FIELD_MAX}명까지`}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">배치</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small>
+          <span className="td-res td-res-units" data-full={onGrid(s).length >= FIELD_MAX || undefined} title={L(`격자에 ${FIELD_MAX}명까지`, `Up to ${FIELD_MAX} units on the grid`)}><i className="td-ico td-ico-flag" aria-hidden="true" /><span className="td-chip-label">{L('배치', 'Units')}</span><b>{onGrid(s).length}</b><small>/{FIELD_MAX}</small>
             <span className="td-capbar" aria-hidden="true"><i style={{ width: `${(onGrid(s).length / FIELD_MAX) * 100}%` }} /></span>
           </span>
           {s.daily && (
-            <span className="td-res td-res-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={`${dailyName(s.daily)} 목표. 판이 끝나야 기록돼요`}>
+            <span className="td-res td-res-daily" data-done={clearedOf(s) >= s.daily.goal || undefined} title={L(`${dailyName(s.daily)} 목표. 판이 끝나야 기록돼요`, `${dailyName(s.daily)} goal. Recorded when the run ends`)}>
               <CalendarCheckIcon size={14} weight={clearedOf(s) >= s.daily.goal ? 'fill' : 'regular'} aria-hidden="true" />
-              <span className="td-chip-label">목표</span><b>{clearedOf(s)}</b><small>/{s.daily.goal}</small>
+              <span className="td-chip-label">{L('목표', 'Goal')}</span><b>{clearedOf(s)}</b><small>/{s.daily.goal}</small>
             </span>
           )}
-          {s.awakened.length > 0 && <span className="td-res td-res-awake" title="각성한 장수"><span className="td-chip-label">각성</span><b>{s.awakened.length}</b></span>}
+          {s.awakened.length > 0 && <span className="td-res td-res-awake" title={L('각성한 장수', 'Awakened officers')}><span className="td-chip-label">{L('각성', 'Awakened')}</span><b>{s.awakened.length}</b></span>}
         </div>
 
         <div className="td-wave" data-faction={factionOf(s.wave, s.chapter).id} data-phase={battling ? 'battle' : 'plan'}>
           {inExtra(s)
-            ? <h1 data-endless=""><small>추가</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty, s.chapter)}</span></h1>
+            ? <h1 data-endless=""><small>{L('추가', 'Extra')}</small><b>{s.wave - s.waves}</b> <span>{waveName(s.wave, s.difficulty, s.chapter)}</span></h1>
             : <h1><b key={s.wave} className="td-wave-n">{s.wave}</b><small> / {s.waves}</small> <span>{waveName(s.wave, s.difficulty, s.chapter)}</span>{nowTrait && <em className="td-wave-trait" title={nowTrait.text}>{nowTrait.name}</em>}</h1>}
           {/* 판이 길어(110웨이브) 지금 웨이브가 든 열 칸(다음 우두머리까지)만 보여 준다. */}
           <ol className="td-scroll" aria-hidden="true" style={{ '--td-march': ((inExtra(s) ? s.wave - s.waves - 1 : s.wave - 1) % BOSS_EVERY) / (BOSS_EVERY - 1) } as CSSProperties}>
@@ -1549,78 +1553,78 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             <p className="td-gauge td-gauge-plan" data-soon={planLeft <= 5 || undefined} aria-live="off">
               <i style={{ width: `${Math.min(1, s.planLeft / PREP_TIME) * 100}%` }} />
               {planLeft === 0 && fieldEmpty
-                ? <span className="td-gauge-note">장수를 세우면 바로 출진해요</span>
-                : <><span className="td-gauge-label"><HourglassMediumIcon size={12} weight="fill" aria-hidden="true" />출진까지</span><span className="td-gauge-value"><b>{planLeft}</b>초</span></>}
+                ? <span className="td-gauge-note">{L('장수를 세우면 바로 출진해요', 'Place a unit to march')}</span>
+                : <><span className="td-gauge-label"><HourglassMediumIcon size={12} weight="fill" aria-hidden="true" />{L('출진까지', 'March in')}</span><span className="td-gauge-value"><b>{planLeft}</b>{L('초', ' s')}</span></>}
             </p>
           )}
           {battling && (
             <p className="td-gauge" aria-live="off">
               <i style={{ width: `${(remaining / remainingOf) * 100}%` }} />
-              <span className="td-gauge-label"><SkullIcon size={12} weight="fill" aria-hidden="true" />남은 적</span><span className="td-gauge-value"><b>{remaining}</b></span>
+              <span className="td-gauge-label"><SkullIcon size={12} weight="fill" aria-hidden="true" />{L('남은 적', 'Enemies left')}</span><span className="td-gauge-value"><b>{remaining}</b></span>
             </p>
           )}
           {/* 빈 줄이어도 늘 둔다. 출진할 때 현판 높이가 바뀌면 전장이 줄며 판이 다시 맞춰져 흔들린다. */}
           <p className="td-timer" data-soon={(timed && !advancing && !lastWave && waveLeft <= 5) || undefined} aria-live="off">
             {!battling ? null
-              : lastWave ? '마지막 웨이브예요. 남은 적을 모두 쓰러뜨리면 평정'
-              : s.wave === HOLD_WAVE && !timed ? '시간 제한 없음. 적을 모두 쓰러뜨려야 넘어가요'
+              : lastWave ? L('마지막 웨이브예요. 남은 적을 모두 쓰러뜨리면 평정', 'Last wave. Defeat every enemy to pacify the land')
+              : s.wave === HOLD_WAVE && !timed ? L('시간 제한 없음. 적을 모두 쓰러뜨려야 넘어가요', 'No time limit. Defeat every enemy to go on')
               : !timed ? null
-              : advancing ? <span>모두 물리쳤어요! <b>{waveLeft}</b>초 뒤 다음 웨이브</span>
-              : <span>다음 웨이브까지 <b>{waveLeft}</b>초</span>}
+              : advancing ? <span>{L('모두 물리쳤어요!', 'All beaten! Next wave in')} <b>{waveLeft}</b>{L('초 뒤 다음 웨이브', ' s')}</span>
+              : <span>{L('다음 웨이브까지', 'Next wave in')} <b>{waveLeft}</b>{L('초', ' s')}</span>}
             {battling && timed && !lastWave && <span className="td-clockbar" aria-hidden="true"><i style={{ width: `${Math.min(1, (s.waveLeft ?? 0) / ROUND_TIME) * 100}%` }} /></span>}
           </p>
         </div>
 
         <div className="td-top-right">
-          <button type="button" className="td-icon td-speed" aria-pressed={speed > 1} onClick={cycleSpeed} aria-label={`빠르기 ×${speed}, 눌러서 바꾸기${offer && speed > 1 ? '. 책략을 고르는 동안은 ×1' : ''}`} title={offer && speed > 1 ? '책략을 고르는 동안은 ×1로 돌아요' : '빠르기 (F)'} data-held={(offer && speed > 1) || undefined}>
-            <FastForwardIcon size={16} weight={speed > 1 ? 'fill' : 'regular'} /><small><span className="td-speed-x">×</span>{speed}<span className="td-speed-word">배속</span></small>
+          <button type="button" className="td-icon td-speed" aria-pressed={speed > 1} onClick={cycleSpeed} aria-label={L(`빠르기 ×${speed}, 눌러서 바꾸기${offer && speed > 1 ? '. 책략을 고르는 동안은 ×1' : ''}`, `Speed ×${speed}, press to change${offer && speed > 1 ? '. ×1 while you choose a stratagem' : ''}`)} title={offer && speed > 1 ? L('책략을 고르는 동안은 ×1로 돌아요', 'Runs at ×1 while you choose a stratagem') : L('빠르기 (F)', 'Speed (F)')} data-held={(offer && speed > 1) || undefined}>
+            <FastForwardIcon size={16} weight={speed > 1 ? 'fill' : 'regular'} /><small><span className="td-speed-x">×</span>{speed}<span className="td-speed-word">{L('배속', '')}</span></small>
           </button>
-          <button type="button" className="td-icon td-help-btn" onClick={() => setHelp(true)} aria-label="게임 방법"><QuestionIcon size={20} /></button>
-          <button type="button" className="td-icon" onClick={() => setPaused(true)} aria-label="잠시 멈추기" title="잠시 멈추기 (P)"><PauseIcon size={20} weight="fill" /></button>
+          <button type="button" className="td-icon td-help-btn" onClick={() => setHelp(true)} aria-label={L('게임 방법', 'How to play')}><QuestionIcon size={20} /></button>
+          <button type="button" className="td-icon" onClick={() => setPaused(true)} aria-label={L('잠시 멈추기', 'Pause')} title={L('잠시 멈추기 (P)', 'Pause (P)')}><PauseIcon size={20} weight="fill" /></button>
         </div>
       </header>
 
       <main className="td-play">
         <div className="td-arena" data-danger={(battling && s.hp <= s.maxHp * 0.2) || undefined}>
-          <canvas ref={canvas} className="td-canvas" data-dragging={dragging || undefined} aria-label="성문 앞 격자와 전장"
+          <canvas ref={canvas} className="td-canvas" data-dragging={dragging || undefined} aria-label={L('성문 앞 격자와 전장', 'Grid and battlefield before the gate')}
             onPointerDown={onCanvasDown} onPointerMove={onCanvasMove} onPointerUp={onCanvasUp} onPointerCancel={onCanvasCancel} onPointerLeave={onCanvasLeave} onContextMenu={onCanvasMenu} />
-          <div className="td-zoom" role="group" aria-label="전장 확대·축소">
-            <button type="button" onClick={() => zoomBy(ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} aria-label="확대" title="확대 (+)">+</button>
-            <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label="축소" title="축소 (−)">−</button>
-            <button type="button" className="td-zoom-fit" onClick={resetZoom} disabled={zoom === 1 && cam.current.panX === 0 && cam.current.panY === 0} aria-label="판에 맞추기" title="판에 맞추기 (0)">{Math.round(zoom * 100)}%</button>
+          <div className="td-zoom" role="group" aria-label={L('전장 확대·축소', 'Zoom the battlefield')}>
+            <button type="button" onClick={() => zoomBy(ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} aria-label={L('확대', 'Zoom in')} title={L('확대 (+)', 'Zoom in (+)')}>+</button>
+            <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} aria-label={L('축소', 'Zoom out')} title={L('축소 (−)', 'Zoom out (−)')}>−</button>
+            <button type="button" className="td-zoom-fit" onClick={resetZoom} disabled={zoom === 1 && cam.current.panX === 0 && cam.current.panY === 0} aria-label={L('판에 맞추기', 'Fit to view')} title={L('판에 맞추기 (0)', 'Fit to view (0)')}>{Math.round(zoom * 100)}%</button>
           </div>
           {toast && <p key={toast.key} className="td-toast" role="status" data-grade={toast.grade ?? undefined}
             style={toast.grade !== undefined ? { '--td-grade': GRADES[toast.grade].color } as CSSProperties : undefined}>{toast.text}</p>}
           {coachText && manage ? !dragging && (
             <div className="td-hint td-coach" role="status">
-              <b aria-label={`안내 ${coachStep}단계, 모두 ${COACH_STEPS}단계`}>{coachStep}/{COACH_STEPS}</b>
+              <b aria-label={L(`안내 ${coachStep}단계, 모두 ${COACH_STEPS}단계`, `Guide step ${coachStep} of ${COACH_STEPS}`)}>{coachStep}/{COACH_STEPS}</b>
               <span>{coachText}</span>
-              <button type="button" onClick={endCoach}>안내 끄기</button>
+              <button type="button" onClick={endCoach}>{L('안내 끄기', 'Hide guide')}</button>
             </div>
           ) : hint && !dragging && <p className="td-hint">{hint}</p>}
           {waveCall !== null && (
             <WaveCall key={waveCall} wave={waveCall} cls={ENEMY_CLASSES[waveClass(s, waveCall)].name} bosses={bossesOf(waveCall, s.difficulty, s.chapter).map(k => ENEMIES[k].name)}
-              trait={(t => (t ? `전황 「${t.name}」 · ${t.text}` : undefined))(waveTrait(s, waveCall))}
+              trait={(t => (t ? L(`전황 「${t.name}」 · ${t.text}`, `War condition “${t.name}” · ${t.text}`) : undefined))(waveTrait(s, waveCall))}
               hold={paused || help || awakenQueue.length > 0 || arrive !== null} onDone={endWaveCall} />
           )}
           {advancing && waveCall === null && !lastWave && !paused && !help && awakenQueue.length === 0 && (
             <div key={`clear${s.wave}`} className="td-wavecall" data-clear="" role="status">
               <span className="td-wavecall-seal" lang="zh-Hant" aria-hidden="true">擊退</span>
-              <b>{s.wave}웨이브 격퇴</b>
-              <span className="td-wavecall-sub">곧 다음 웨이브가 옵니다</span>
+              <b>{L(`${s.wave}웨이브 격퇴`, `Wave ${s.wave} beaten`)}</b>
+              <span className="td-wavecall-sub">{L('곧 다음 웨이브가 옵니다', 'The next wave is coming')}</span>
             </div>
           )}
           {/* 책략 고르기: 우두머리를 쓰러뜨리면 전장 위쪽에 셋이 뜬다. 싸움은 멈추지 않고, 고를 때까지 기다린다. */}
           {offer && !paused && !help && (
-            <section className="td-boons" aria-label="책략 고르기">
-              <p><b>책략을 고르세요</b>{s.offers!.length > 1 && <small>뒤에 {s.offers!.length - 1}번 더</small>}</p>
+            <section className="td-boons" aria-label={L('책략 고르기', 'Choose a stratagem')}>
+              <p><b>{L('책략을 고르세요', 'Choose a stratagem')}</b>{s.offers!.length > 1 && <small>{L(`뒤에 ${s.offers!.length - 1}번 더`, `${s.offers!.length - 1} more after this`)}</small>}</p>
               <div>
                 {offer.map((id, i) => {
                   const b = BOON_BY_ID[id];
                   return (
                     <button key={id} type="button" onClick={() => doBoon(i)} data-kind={b.buff ? 'buff' : 'once'}>
                       <span className="td-boon-seal" lang="zh-Hant" aria-hidden="true">{b.hanja}</span>
-                      <span className="td-boon-text"><b>{b.name}{b.buff && s.boons?.[id] ? <small> ×{s.boons[id]} 보유</small> : null}</b><small>{b.text}</small></span>
+                      <span className="td-boon-text"><b>{b.name}{b.buff && s.boons?.[id] ? <small> {L(`×${s.boons[id]} 보유`, `×${s.boons[id]} owned`)}</small> : null}</b><small>{b.text}</small></span>
                     </button>
                   );
                 })}
@@ -1641,65 +1645,65 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             const value = items.filter(x => !x.unit.keep).reduce((n, x) => n + unitValue(x.unit), 0);
             const generals = items.filter(x => x.unit.grade >= GENERAL_GRADE).length;
             return (
-              <section className="td-group" aria-label={`${items.length}명 고름`}>
-                <p><b>{items.length}명</b> 고름{generals ? ` · 장수 ${generals}` : ''} <span>판매가 금 {value}</span></p>
+              <section className="td-group" aria-label={L(`${items.length}명 고름`, `${items.length} selected`)}>
+                <p><b>{L(`${items.length}명`, String(items.length))}</b> {L('고름', 'selected')}{generals ? L(` · 장수 ${generals}`, ` · officers ${generals}`) : ''} <span>{L(`판매가 금 ${value}`, `Worth ${value} gold`)}</span></p>
                 <div>
-                  <button type="button" onClick={groupToBench}>병영으로</button>
-                  <button type="button" data-armed={groupSellArmed || undefined} onClick={groupSell}>{groupSellArmed ? '정말 팔기' : '모두 팔기'}</button>
-                  <button type="button" onClick={() => setGroup([])} aria-label="고르기 풀기">해제</button>
+                  <button type="button" onClick={groupToBench}>{L('병영으로', 'To bench')}</button>
+                  <button type="button" data-armed={groupSellArmed || undefined} onClick={groupSell}>{groupSellArmed ? L('정말 팔기', 'Really sell') : L('모두 팔기', 'Sell all')}</button>
+                  <button type="button" onClick={() => setGroup([])} aria-label={L('고르기 풀기', 'Clear selection')}>{L('해제', 'Clear')}</button>
                 </div>
               </section>
             );
           })()}
           {/* 고른 유닛의 상태: 전장 왼쪽 아래. 이름·등급·강화 단계 → 세력·병종 → 능력치 → 스킬 → 소개 순. 명령은 오른쪽 단추(터치는 길게 누르기) 창에 있다. 좁은 화면에서는 하단 시트. */}
           {selUnit && selDef && selStats && selBase && !dragging && (
-            <section className="td-info" data-more={infoMore || undefined} aria-label={`${gradedName(selUnit)} 정보`} style={{ '--td-faction': unitColor(selUnit.id), '--td-grade': GRADES[selUnit.grade].color } as CSSProperties}>
+            <section className="td-info" data-more={infoMore || undefined} aria-label={L(`${gradedName(selUnit)} 정보`, `${gradedName(selUnit)} details`)} style={{ '--td-faction': unitColor(selUnit.id), '--td-grade': GRADES[selUnit.grade].color } as CSSProperties}>
               <Portrait id={selUnit.id} star={lookStar(selUnit.grade)} className="td-info-face" />
               <div className="td-info-body">
                 <p className="td-info-name">
                   <b>{selDef.name}</b>
                   <GradeTag grade={selUnit.grade} />
-                  {selLv !== null && <span className="td-info-lv" title={`${UPGRADE_GROUPS[upgradeGroupOf(baseGrade(selUnit))].name} 강화 단계`}>Lv.{selLv}</span>}
-                  {selUnit.keep && <LockSimpleIcon className="td-info-keep" size={13} weight="fill" aria-label="잠금" />}
+                  {selLv !== null && <span className="td-info-lv" title={L(`${UPGRADE_GROUPS[upgradeGroupOf(baseGrade(selUnit))].name} 강화 단계`, `${UPGRADE_GROUPS[upgradeGroupOf(baseGrade(selUnit))].name} upgrade level`)}>Lv.{selLv}</span>}
+                  {selUnit.keep && <LockSimpleIcon className="td-info-keep" size={13} weight="fill" aria-label={L('잠금', 'Locked')} />}
                 </p>
                 <p className="td-info-tags">
                   {selDef.faction && <span><Seal k={selDef.faction} plain />{FACTIONS[selDef.faction].name}</span>}
                   <span><Seal k={selDef.role} plain />{ROLES[selDef.role].name}</span>
-                  {!selTroop && <span className="td-info-attr">{keyStatOf(selDef.role) === 'wit' ? `지력 ${selDef.wit}` : `무력 ${selDef.might}`}</span>}
+                  {!selTroop && <span className="td-info-attr">{keyStatOf(selDef.role) === 'wit' ? L(`지력 ${selDef.wit}`, `Intellect ${selDef.wit}`) : L(`무력 ${selDef.might}`, `Might ${selDef.might}`)}</span>}
                 </p>
                 <dl className="td-info-stats">
-                  <div><dt><SwordIcon size={12} weight="fill" aria-hidden="true" />공격력</dt><dd data-up={upOf(selStats.power, selBase.power)}>{Math.round(selStats.power)}</dd></div>
-                  <div><dt><HandFistIcon size={12} weight="fill" aria-hidden="true" />한 대 피해</dt><dd data-up={upOf(selStats.dmg, selBase.dmg)}>{Math.round(selStats.dmg)}</dd></div>
-                  <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />공격 간격</dt><dd data-up={upOf(selStats.interval, selBase.interval)}>{selStats.interval.toFixed(2)}초</dd></div>
-                  <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />사거리</dt><dd data-up={upOf(selStats.range, selBase.range)}>{rangeText(selDef.role, selStats.range)}</dd></div>
+                  <div><dt><SwordIcon size={12} weight="fill" aria-hidden="true" />{L('공격력', 'Attack')}</dt><dd data-up={upOf(selStats.power, selBase.power)}>{Math.round(selStats.power)}</dd></div>
+                  <div><dt><HandFistIcon size={12} weight="fill" aria-hidden="true" />{L('한 대 피해', 'Per hit')}</dt><dd data-up={upOf(selStats.dmg, selBase.dmg)}>{Math.round(selStats.dmg)}</dd></div>
+                  <div><dt><TimerIcon size={12} weight="fill" aria-hidden="true" />{L('공격 간격', 'Interval')}</dt><dd data-up={upOf(selStats.interval, selBase.interval)}>{selStats.interval.toFixed(2)}{L('초', ' s')}</dd></div>
+                  <div><dt><CrosshairIcon size={12} weight="bold" aria-hidden="true" />{L('사거리', 'Range')}</dt><dd data-up={upOf(selStats.range, selBase.range)}>{rangeText(selDef.role, selStats.range)}</dd></div>
                 </dl>
                 {selForms.map(f => <p key={f.id} className="td-info-form"><Seal k="formation" plain /><b>{f.name}</b> {FORMATIONS.find(x => x.id === f.id)!.text.split(' · ').at(-1)}</p>)}
-                {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b>{selAwake ? '각성 ' : ''}{selSkill.name}</b> {describeSkill(selSkill)}</p>}
-                {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b>특급 {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
+                {selSkill && <p className="td-info-skill" data-awake={selAwake || undefined}><b>{selAwake ? L('각성 ', 'Awakened ') : ''}{selSkill.name}</b> {describeSkill(selSkill)}</p>}
+                {ultOpen(selUnit.id, selUnit.grade, selAwake) && <p className="td-info-skill td-info-ult"><b>{L('특급', 'Top-tier')} {ULTIMATES[selUnit.id].name}</b> {describeSkill(ULTIMATES[selUnit.id])}</p>}
                 <p className="td-info-grow" data-ready={selMerge || undefined}>{selGrow}</p>
-                {selShare !== null && battling && <p className="td-info-share"><span aria-hidden="true"><i style={{ width: `${selShare}%` }} /></span>이번 웨이브 피해의 <b>{selShare}%</b></p>}
+                {selShare !== null && battling && <p className="td-info-share"><span aria-hidden="true"><i style={{ width: `${selShare}%` }} /></span>{L('이번 웨이브 피해의', 'Share of this wave’s damage:')} <b>{selShare}%</b></p>}
                 {selTroop
-                  ? <p className="td-info-bio">이름 없는 병사예요. 같은 등급 {MERGE_COUNT}명을 합성하면 위 등급, 희귀부터는 장수가 나와요.</p>
+                  ? <p className="td-info-bio">{L(`이름 없는 병사예요. 같은 등급 ${MERGE_COUNT}명을 합성하면 위 등급, 희귀부터는 장수가 나와요.`, `A nameless soldier. Merge ${MERGE_COUNT} of a grade for the next one; from Rare on, you get officers.`)}</p>
                   : <p className="td-info-bio" title={BIOS[selUnit.id][1]}><b>{BIOS[selUnit.id][0]}</b> {BIOS[selUnit.id][1]}</p>}
-                {cmdButtons && <div className="td-info-cmds" role="group" aria-label={`${gradedName(selUnit)} 명령`}>{cmdButtons}</div>}
-                {manage && <p className="td-info-hint"><span className="td-hint-mouse">오른쪽 클릭: 합성·잠금·판매 · 끌어서 옮기기</span><span className="td-hint-touch">길게 누르면 합성·잠금·판매 · 끌어서 옮기기</span></p>}
+                {cmdButtons && <div className="td-info-cmds" role="group" aria-label={L(`${gradedName(selUnit)} 명령`, `${gradedName(selUnit)} commands`)}>{cmdButtons}</div>}
+                {manage && <p className="td-info-hint"><span className="td-hint-mouse">{L('오른쪽 클릭: 합성·잠금·판매 · 끌어서 옮기기', 'Right-click: merge, lock, sell · Drag to move')}</span><span className="td-hint-touch">{L('길게 누르면 합성·잠금·판매 · 끌어서 옮기기', 'Long-press: merge, lock, sell · Drag to move')}</span></p>}
               </div>
               <button type="button" className="td-info-more" onClick={() => setInfoMoreUid(infoMore ? null : selUnit.uid)} aria-expanded={infoMore}>
-                {infoMore ? '접기' : '자세히'}<CaretUpIcon size={12} weight="bold" aria-hidden="true" />
+                {infoMore ? L('접기', 'Less') : L('자세히', 'More')}<CaretUpIcon size={12} weight="bold" aria-hidden="true" />
               </button>
-              <button type="button" className="td-info-close" onClick={() => setSelected(null)} aria-label="정보 닫기" title="닫기 (Esc)"><XIcon size={14} weight="bold" aria-hidden="true" /></button>
+              <button type="button" className="td-info-close" onClick={() => setSelected(null)} aria-label={L('정보 닫기', 'Close details')} title={L('닫기 (Esc)', 'Close (Esc)')}><XIcon size={14} weight="bold" aria-hidden="true" /></button>
             </section>
           )}
         </div>
 
         {/* 왼쪽: 시너지·진형·사건 인장 줄과 전공. 넓은 화면은 성 위에 띄우고, 좁은 화면은 전장 아래 한 줄로 민다. */}
-        <aside className="td-side" aria-label="시너지와 전공">
+        <aside className="td-side" aria-label={L('시너지와 전공', 'Synergy and damage')}>
           {nextChip('td-next-strip')}
           {analysis.events.length + analysis.formations.length + activeSyn.length + ownedBoons.length === 0
-            ? <p className="td-empty">장수를 세우면 세력 시너지가 보여요.</p>
+            ? <p className="td-empty">{L('장수를 세우면 세력 시너지가 보여요.', 'Place officers to see faction synergy.')}</p>
             : (
               <ul className="td-sigs">
-                {onGrid(s).length > 0 && <li className="td-sig td-host" data-on=""><Seal k="host" plain /><b>군세 {onGrid(s).length}명</b><em>모든 유닛 공격력 +{Math.round(analysis.host * 100)}%</em></li>}
+                {onGrid(s).length > 0 && <li className="td-sig td-host" data-on=""><Seal k="host" plain /><b>{L(`군세 ${onGrid(s).length}명`, `Army of ${onGrid(s).length}`)}</b><em>{L(`모든 유닛 공격력 +${Math.round(analysis.host * 100)}%`, `All units: attack +${Math.round(analysis.host * 100)}%`)}</em></li>}
                 {ownedBoons.map(([b, n]) => <li key={b.id} className="td-sig td-boon"><Seal k={b.id} plain /><b>{b.name}{n > 1 ? ` ×${n}` : ''}</b><em>{b.text}</em></li>)}
                 {analysis.events.map(id => {
                   const e = EVENTS.find(x => x.id === id)!;
@@ -1712,10 +1716,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   return (
                     <li key={x.key} className="td-sig td-syn" data-on={on || undefined}>
                       <Seal k={x.key} on={on} plain />
-                      <b>{x.name}{x.unified ? ' 통일' : ''}</b>
-                      <span className="td-pips" aria-label={`${x.count}/${goal}명`}>{Array.from({ length: goal }, (_, i) => <i key={i} data-on={i < x.count || undefined} />)}</span>
+                      <b>{x.name}{x.unified ? L(' 통일', ' unified') : ''}</b>
+                      <span className="td-pips" aria-label={`${x.count}/${goal}`}>{Array.from({ length: goal }, (_, i) => <i key={i} data-on={i < x.count || undefined} />)}</span>
                       <small className="td-sig-n" aria-hidden="true">{x.count}/{goal}</small>
-                      <em>{on ? describeSynergy(x.stat, x.amount) : `${x.next}명이면 ${describeSynergy(x.stat, synergyAmount(x.next!))}`}</em>
+                      <em>{on ? describeSynergy(x.stat, x.amount) : L(`${x.next}명이면 ${describeSynergy(x.stat, synergyAmount(x.next!))}`, `With ${x.next}: ${describeSynergy(x.stat, synergyAmount(x.next!))}`)}</em>
                     </li>
                   );
                 })}
@@ -1725,14 +1729,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         </aside>
 
         {/* 오른쪽 위: 다음 웨이브 예고. */}
-        <aside className="td-intel" aria-label="예고">
+        <aside className="td-intel" aria-label={L('예고', 'Preview')}>
           {nextChip('td-next-side')}
-          {bosses.length > 0 && <p className="td-boss" data-now={bossWave === s.wave || undefined}>{bossWave === s.wave ? '이번 웨이브' : `${bossWave - s.wave}웨이브 뒤(${bossWave})`} 우두머리 <b>{bosses.map(k => ENEMIES[k].name).join('·')}</b></p>}
+          {bosses.length > 0 && <p className="td-boss" data-now={bossWave === s.wave || undefined}>{bossWave === s.wave ? L('이번 웨이브 우두머리', 'Boss this wave:') : L(`${bossWave - s.wave}웨이브 뒤(${bossWave}) 우두머리`, `Boss at wave ${bossWave} (in ${bossWave - s.wave}):`)} <b>{bosses.map(k => ENEMIES[k].name).join(L('·', ' & '))}</b></p>}
         </aside>
 
         {/* 아래 군막: 강화 | 대기열 | 다음 웨이브 | 募 인장. 화면에서 가장 큰 강조는 뽑기 인장 하나. */}
-        <section className="td-dock" aria-label="정비">
-          <div className="td-ups" role="group" aria-label="강화" data-coach={coachStep === 4 || undefined}>
+        <section className="td-dock" aria-label={L('정비', 'Preparation')}>
+          <div className="td-ups" role="group" aria-label={L('강화', 'Upgrade')} data-coach={coachStep === 4 || undefined}>
             {UPGRADE_GROUPS.map((g, i) => {
               const cost = upgradeCost(s, i), lv = s.upgrades[i], now = Math.round(UPGRADE_ATK * lv * 100), step = Math.round(UPGRADE_ATK * 100);
               const back = upgradeRefund(s, i);
@@ -1741,16 +1745,16 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               return (
                 <div key={g.name} className="td-upwrap">
                 <button type="button" className="td-up" data-none={standing === 0 || undefined} data-ok={(canUpgrade(s, i) && standing > 0) || undefined} disabled={!canUpgrade(s, i)} onClick={() => doUpgrade(i)}
-                  title={`${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`}
-                  aria-label={`${g.name} 강화 ${lv}단계, 공격력 +${now}%, 금 ${cost}`}>
-                  <b>{g.name}<span className="td-up-what"> 강화</span><i className="td-up-n" title="이 강화를 받는 격자 유닛">{standing}명</i></b>
+                  title={L(`${g.name} 공격력 +${now}%에서 +${now + step}%로${s.gold < cost ? `. 금 ${cost - s.gold} 모자라요` : ''}`, `${g.name}: attack +${now}% to +${now + step}%${s.gold < cost ? `. ${cost - s.gold} gold short` : ''}`)}
+                  aria-label={L(`${g.name} 강화 ${lv}단계, 공격력 +${now}%, 금 ${cost}`, `${g.name} upgrade, level ${lv}, attack +${now}%, ${cost} gold`)}>
+                  <b>{g.name}<span className="td-up-what">{L(' 강화', '')}</span><i className="td-up-n" title={L('이 강화를 받는 격자 유닛', 'Units on the grid that get this upgrade')}>{standing}{L('명', '')}</i></b>
                   {lv > 0 && <em>+{now}%</em>}
                   <small><span className="td-up-lv">Lv.{lv}</span> <i className="td-ico td-ico-coin td-ico-sm" aria-hidden="true" />{cost}</small>
                   <kbd className="td-key">{i + 1}</kbd>
                 </button>
                 {back !== null && (
                   <button type="button" className="td-up-undo" disabled={!manage} onClick={() => doUndoUpgrade(i)}
-                    aria-label={`${g.name} 강화 되돌리기, 금 +${back}`} title={`한 단계 되돌리고 금 +${back} (Shift+${i + 1})`}>
+                    aria-label={L(`${g.name} 강화 되돌리기, 금 +${back}`, `Undo ${g.name} upgrade, gold +${back}`)} title={L(`한 단계 되돌리고 금 +${back} (Shift+${i + 1})`, `Undo one level for gold +${back} (Shift+${i + 1})`)}>
                     <ArrowCounterClockwiseIcon size={12} weight="bold" aria-hidden="true" />
                   </button>
                 )}
@@ -1759,31 +1763,32 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             })}
           </div>
 
-          <div className="td-bench" role="group" aria-label="대기열" data-holding={((selUnit || dragging) && manage) || undefined}>
+          <div className="td-bench" role="group" aria-label={L('대기열', 'Bench')} data-holding={((selUnit || dragging) && manage) || undefined}>
             {/* 대기열이 몇 칸 찼는지(꽉 차면 뽑지 못한다). 넓은 화면은 대기열 왼쪽 위에, 휴대폰 세로는 다섯 칸 두 줄의 남는 열째 칸에 적는다. */}
-            <span className="td-bench-count" data-full={benchFull || undefined} aria-hidden="true"><span>대기열</span> <b>{s.bench.filter(Boolean).length}</b><small>/{BENCH}</small></span>
+            <span className="td-bench-count" data-full={benchFull || undefined} aria-hidden="true"><span>{L('대기열', 'Bench')}</span> <b>{s.bench.filter(Boolean).length}</b><small>/{BENCH}</small></span>
             {/* 합성대: 재료가 모이는 대기열 바로 위에 늘 붙어 있다. 모이면 단추가 켜지고, 아니면 규칙과 가장 가까운 등급을 적는다. */}
             {manage && (
-              <div className="td-mergebar" role="group" aria-label="합성" data-coach={(coachStep === 3 && readyOpts.length > 0) || undefined} data-ready={readyOpts.length > 0 || undefined} data-hide={dragging || undefined}>
-                <span className="td-mergebar-title"><ArrowsMergeIcon size={14} weight="bold" aria-hidden="true" />합성</span>
+              <div className="td-mergebar" role="group" aria-label={L('합성', 'Merge')} data-coach={(coachStep === 3 && readyOpts.length > 0) || undefined} data-ready={readyOpts.length > 0 || undefined} data-hide={dragging || undefined}>
+                <span className="td-mergebar-title"><ArrowsMergeIcon size={14} weight="bold" aria-hidden="true" />{L('합성', 'Merge')}</span>
                 {mergeOpts.length === 0 && (
-                  <span className="td-mergebar-rule">같은 등급 {MERGE_COUNT}명을 모으면 한 등급 위로{mergeNear !== null && <b style={{ color: GRADES[mergeNear].color }}>{GRADES[mergeNear].name} {MERGE_COUNT - 1}/{MERGE_COUNT}</b>}</span>
+                  <span className="td-mergebar-rule">{L(`같은 등급 ${MERGE_COUNT}명을 모으면 한 등급 위로`, `${MERGE_COUNT} of a grade make the next one`)}{mergeNear !== null && <b style={{ color: GRADES[mergeNear].color }}>{GRADES[mergeNear].name} {MERGE_COUNT - 1}/{MERGE_COUNT}</b>}</span>
                 )}
                 {mergeOpts.map(o => (
                   <button key={o.grade} type="button" className="td-mergeopt" disabled={o.short}
-                    title={o.short ? `금 ${o.cost - s.gold} 모자라요(장수 합성은 금 ${o.cost})` : undefined}
+                    title={o.short ? L(`금 ${o.cost - s.gold} 모자라요(장수 합성은 금 ${o.cost})`, `${o.cost - s.gold} gold short (merging officers costs ${o.cost})`) : undefined}
                     style={{ '--td-grade': GRADES[o.grade].color, '--td-next': GRADES[o.grade + 1].color } as CSSProperties}
                     onClick={() => doMergeOption(o.grade)}
                     onPointerEnter={event => { if (event.pointerType === 'mouse') setMergeHover(mergeAllUses(s, o.grade)); }} onPointerLeave={() => setMergeHover(null)}
                     onFocus={event => { if (event.target.matches(':focus-visible')) setMergeHover(mergeAllUses(s, o.grade)); }} onBlur={() => setMergeHover(null)}
-                    aria-label={`${GRADES[o.grade].name} ${MERGE_COUNT}명씩 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.cost > 0 ? `, 한 번에 금 ${o.cost}` : ''}${o.times > 1 ? `, 한꺼번에 ${o.times}번` : ''}`}>
+                    aria-label={L(`${GRADES[o.grade].name} ${MERGE_COUNT}명씩 합성해 ${GRADES[o.grade + 1].name} 이상으로${o.cost > 0 ? `, 한 번에 금 ${o.cost}` : ''}${o.times > 1 ? `, 한꺼번에 ${o.times}번` : ''}`,
+                      `Merge ${MERGE_COUNT} ${GRADES[o.grade].name} into ${GRADES[o.grade + 1].name} or higher${o.cost > 0 ? `, ${o.cost} gold each` : ''}${o.times > 1 ? `, ${o.times} times at once` : ''}`)}>
                     <span className="td-mergeopt-text"><b className="td-mergeopt-from">{GRADES[o.grade].name}</b><small>×{MERGE_COUNT}</small><i aria-hidden="true">→</i><b className="td-mergeopt-to">{GRADES[o.grade + 1].name}</b></span>
                     {o.cost > 0 && <small className="td-mergeopt-cost" aria-hidden="true"><i className="td-ico td-ico-coin td-ico-sm" />{o.cost}</small>}
-                    {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">{o.times}번</small>}
+                    {o.times > 1 && <small className="td-mergeopt-n" aria-hidden="true">{L(`${o.times}번`, `×${o.times}`)}</small>}
                   </button>
                 ))}
                 {mergeOpts.length > 0 && <kbd className="td-key td-mergebar-key">C</kbd>}
-                <button type="button" className="td-mergeauto" aria-pressed={autoMerge} onClick={toggleAuto} title="뽑을 때마다 같은 등급 병사 셋을 알아서 합쳐요(장수와 잠근 유닛은 빼고)">자동</button>
+                <button type="button" className="td-mergeauto" aria-pressed={autoMerge} onClick={toggleAuto} title={L('뽑을 때마다 같은 등급 병사 셋을 알아서 합쳐요(장수와 잠근 유닛은 빼고)', 'Merges three soldiers of a grade whenever you draw (never officers or locked units)')}>{L('자동', 'Auto')}</button>
               </div>
             )}
             {Array.from({ length: BENCH }, (_, i) => {
@@ -1815,7 +1820,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                   {...(unit ? tipFor(`bench-${i}`, unit) : {})}
                   aria-describedby={unit && tip?.src === `bench-${i}` ? tipId : undefined}
                   style={unit ? { '--td-faction': unitColor(unit.id), '--td-grade': GRADES[unit.grade].color } as CSSProperties : undefined}
-                  aria-label={unit ? `대기열 ${i + 1}: ${gradedName(unit)}${unit.keep ? ', 잠금' : mergeOpts.some(o => o.grade === unit.grade) ? ', 합성할 수 있어요' : ''}` : `대기열 ${i + 1}: 빈 자리`}>
+                  aria-label={unit ? L(`대기열 ${i + 1}: ${gradedName(unit)}${unit.keep ? ', 잠금' : mergeOpts.some(o => o.grade === unit.grade) ? ', 합성할 수 있어요' : ''}`, `Bench ${i + 1}: ${gradedName(unit)}${unit.keep ? ', locked' : mergeOpts.some(o => o.grade === unit.grade) ? ', can merge' : ''}`) : L(`대기열 ${i + 1}: 빈 자리`, `Bench ${i + 1}: empty`)}>
                   {unit && <Fragment key={unit.uid}>
                     {fresh && <span className="td-slot-burst" aria-hidden="true" />}
                     <Portrait id={unit.id} star={lookStar(unit.grade)} />
@@ -1823,7 +1828,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
                     {s.upgrades[upgradeGroupOf(baseGrade(unit))] > 0 && <span className="td-slot-lv" aria-hidden="true">Lv.{s.upgrades[upgradeGroupOf(baseGrade(unit))]}</span>}
                     <span className="td-slot-label"><b>{UNIT_BY_ID[unit.id].name}</b><small>{GRADES[unit.grade].name}</small></span>
                     {unit.keep && <span className="td-slot-keep" aria-hidden="true"><LockSimpleIcon size={10} weight="fill" /></span>}
-                    {!unit.keep && readyOpts.some(o => o.grade === unit.grade) && <span className="td-slot-ready" aria-hidden="true">합성</span>}
+                    {!unit.keep && readyOpts.some(o => o.grade === unit.grade) && <span className="td-slot-ready" aria-hidden="true">{L('합성', 'Merge')}</span>}
                   </Fragment>}
                 </button>
               );
@@ -1832,25 +1837,25 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
           <div className="td-actions">
             {plan || !battling
-              ? <button type="button" className="td-go" disabled={!plan} onClick={doBattle} aria-label={plan ? '지금 출진 (정비 시간이 끝나면 저절로 출진)' : undefined}>
-                <b>출진</b>
-                {plan && <small aria-hidden="true">{planLeft}초<span className="td-go-long"> 뒤 저절로</span></small>}
+              ? <button type="button" className="td-go" disabled={!plan} onClick={doBattle} aria-label={plan ? L('지금 출진 (정비 시간이 끝나면 저절로 출진)', 'March now (or automatically when preparation ends)') : undefined}>
+                <b>{L('출진', 'March')}</b>
+                {plan && <small aria-hidden="true">{planLeft}{L('초', ' s')}<span className="td-go-long">{L(' 뒤 저절로', ' to auto-start')}</span></small>}
                 {plan && <kbd className="td-key">Space</kbd>}
               </button>
               : <button type="button" className="td-go" data-call="" disabled={!callable} onClick={doCall}
-                aria-label={callable ? '다음 웨이브 지금 부르기' : lastWave ? '마지막 웨이브' : '웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요'}>
-                <b>{lastWave ? '마지막' : '다음 웨이브'}</b>
-                {timed && !lastWave && <small className="td-go-left" aria-hidden="true">{waveLeft}초 뒤 저절로</small>}
+                aria-label={callable ? L('다음 웨이브 지금 부르기', 'Call the next wave now') : lastWave ? L('마지막 웨이브', 'Last wave') : L('웨이브가 막 열렸어요. 잠시 뒤에 부를 수 있어요', 'This wave just began. You can call the next one shortly')}>
+                <b>{lastWave ? L('마지막', 'Last wave') : L('다음 웨이브', 'Next wave')}</b>
+                {timed && !lastWave && <small className="td-go-left" aria-hidden="true">{L(`${waveLeft}초 뒤 저절로`, `auto in ${waveLeft} s`)}</small>}
                 {callable && <kbd className="td-key">Space</kbd>}
               </button>}
           </div>
 
           <button type="button" className="td-draw-btn" data-coach={coachStep === 1 || (coachStep === 3 && mergeOpts.length === 0) || undefined} disabled={!canDraw(s)} onClick={doDraw} data-short={(manage && !benchFull && s.gold < DRAW_COST) || undefined}
-            title={`등급 확률: ${DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(', ')}`}
-            aria-label={`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`}>
-            <b className="td-draw-seal" aria-hidden="true">뽑기</b>
+            title={L(`등급 확률: ${DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(', ')}`, `Grade chances: ${DRAW_WEIGHTS.map((w, i) => `${GRADES[i].name} ${w}%`).join(', ')}`)}
+            aria-label={L(`뽑기, 금 ${DRAW_COST}${benchFull ? ', 대기열이 꽉 찼어요' : s.gold < DRAW_COST ? ', 금이 모자라요' : ''}`, `Draw, ${DRAW_COST} gold${benchFull ? ', bench full' : s.gold < DRAW_COST ? ', not enough gold' : ''}`)}>
+            <b className="td-draw-seal" aria-hidden="true">{L('뽑기', 'Draw')}</b>
             <span className="td-draw-text" aria-hidden="true"><i className="td-ico td-ico-coin td-ico-sm" />{DRAW_COST}</span>
-            {(benchFull || s.gold < DRAW_COST) && <small className="td-draw-why" aria-hidden="true">{benchFull ? '대기열 꽉 참' : `${DRAW_COST - s.gold}금 모자라요`}</small>}
+            {(benchFull || s.gold < DRAW_COST) && <small className="td-draw-why" aria-hidden="true">{benchFull ? L('대기열 꽉 참', 'Bench full') : L(`${DRAW_COST - s.gold}금 모자라요`, `${DRAW_COST - s.gold} gold short`)}</small>}
             <kbd className="td-key td-draw-key">D</kbd>
           </button>
         </section>
@@ -1858,7 +1863,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
 
       {/* 고른 유닛 곁 명령 창. 자리는 그리기 고리가 판·대기열 칸을 따라 맞춘다. */}
       {selUnit && manage && !dragging && sameLoc(menuAt, selected) && (
-        <div ref={popRef} className="td-pop" role="group" aria-label={`${gradedName(selUnit)} 명령`} style={{ left: -9999, top: 0 }}>
+        <div ref={popRef} className="td-pop" role="group" aria-label={L(`${gradedName(selUnit)} 명령`, `${gradedName(selUnit)} commands`)} style={{ left: -9999, top: 0 }}>
           {cmdButtons}
         </div>
       )}
@@ -1868,14 +1873,14 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
 
       {paused && !over && (
-        <PauseDialog title="군막에서 잠시" summary={`${s.wave}웨이브 · 성 HP ${s.hp}`} onResume={() => setPaused(false)} onQuit={toMenu}
-          onHelp={() => { setPaused(false); setHelp(true); }} quitLabel="저장하고 나가기" showSettings={false}>
+        <PauseDialog title={L('군막에서 잠시', 'A pause in the tent')} summary={L(`${s.wave}웨이브 · 성 HP ${s.hp}`, `Wave ${s.wave} · Castle HP ${s.hp}`)} onResume={() => setPaused(false)} onQuit={toMenu}
+          onHelp={() => { setPaused(false); setHelp(true); }} quitLabel={L('저장하고 나가기', 'Save and quit')} showSettings={false}>
           {/* 공용 소리 설정(효과음·배경음 함께) 아래에 배경음만의 음량. */}
           <div className="kit-section">
             <SettingsPanel compact gameId={GAME_ID} />
-            <div className="kit-settings" role="group" aria-label="배경음">
+            <div className="kit-settings" role="group" aria-label={L('배경음', 'Music')}>
               <label className="kit-setting">
-                <span>배경음 음량<small>{Math.round(bgm * 100)}%</small></span>
+                <span>{L('배경음 음량', 'Music volume')}<small>{Math.round(bgm * 100)}%</small></span>
                 <input type="range" min={0} max={1} step={0.05} value={bgm} disabled={soundMuted} onChange={event => setBgmLevel(Number(event.target.value))} />
               </label>
             </div>
@@ -1887,26 +1892,26 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         <GameDialog labelledBy={resultTitle} onClose={toMenu} className={s.phase === 'won' ? 'td-result' : s.endless ? 'td-result td-result-end' : 'td-result td-result-lose'}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · 제${chapterOf(s).id}장 ${chapterOf(s).name}${s.risks?.length ? ` · 위험 ${s.risks.length}` : ''}`}
+            eyebrow={`${s.daily ? `${dailyName(s.daily)} · ` : ''}${DIFFICULTIES[s.difficulty].name} · ${L(`제${chapterOf(s).id}장`, `Chapter ${chapterOf(s).id}:`)} ${chapterOf(s).name}${s.risks?.length ? L(` · 위험 ${s.risks.length}`, ` · Risk ${s.risks.length}`) : ''}`}
             headline={s.phase === 'won' ? chapterOf(s).win[s.difficulty === 'quick' ? 'quick' : 'full']
-              : s.endless ? `추가 ${extraOf(s)}웨이브까지 버텼습니다`
-              : s.cleared ? `${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다` : `${s.wave}웨이브에서 성문이 뚫렸습니다`}
-            score={{ value: scoreOf(s), unit: '점' }}
+              : s.endless ? L(`추가 ${extraOf(s)}웨이브까지 버텼습니다`, `You held out to extra wave ${extraOf(s)}`)
+              : s.cleared ? L(`${CLEAR_WAVE}웨이브 클리어! ${s.wave}웨이브에서 성문이 뚫렸습니다`, `Wave ${CLEAR_WAVE} cleared! The gate fell at wave ${s.wave}`) : L(`${s.wave}웨이브에서 성문이 뚫렸습니다`, `The gate fell at wave ${s.wave}`)}
+            score={{ value: scoreOf(s), unit: L('점', ' pts') }}
             stats={[
-              { label: '넘긴 웨이브', value: s.endless ? `${s.waves} + 추가 ${extraOf(s)}` : `${clearedOf(s)}/${s.waves}` },
-              ...(s.daily && !s.endless ? [{ label: '오늘의 목표', value: `${clearedOf(s)}/${s.daily.goal}${clearedOf(s) >= s.daily.goal ? ' 달성' : ''}` }] : []),
-              { label: '물리친 적', value: <>{s.stats.kills.toLocaleString()}<small>우두머리 {s.stats.bosses}</small></> },
-              { label: '가장 높은 등급', value: <span style={{ color: GRADES[s.stats.bestGrade].color }}>{GRADES[s.stats.bestGrade].name}</span> },
-              { label: '전공', wide: true, value: <ResultRanks s={s} /> },
-              { label: '각성 장수', wide: true, value: <ResultChips items={s.awakened.map(id => UNIT_BY_ID[id].name)} /> },
-              { label: '연의 사건', wide: true, value: <ResultChips items={s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name)} /> },
-              { label: '펼친 진형', wide: true, value: <ResultChips items={s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name)} /> },
-              ...(s.risks?.length ? [{ label: `위험 조건 · 점수 ${riskMultText(s.risks)}`, wide: true, value: <ResultChips items={s.risks.map(r => RISKS[r].name)} /> }] : []),
-              { label: '고른 책략', wide: true, value: <ResultChips items={Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`)} /> },
+              { label: L('넘긴 웨이브', 'Waves cleared'), value: s.endless ? L(`${s.waves} + 추가 ${extraOf(s)}`, `${s.waves} + ${extraOf(s)} extra`) : `${clearedOf(s)}/${s.waves}` },
+              ...(s.daily && !s.endless ? [{ label: L('오늘의 목표', 'Today’s goal'), value: `${clearedOf(s)}/${s.daily.goal}${clearedOf(s) >= s.daily.goal ? L(' 달성', ' reached') : ''}` }] : []),
+              { label: L('물리친 적', 'Enemies defeated'), value: <>{s.stats.kills.toLocaleString()}<small>{L(`우두머리 ${s.stats.bosses}`, `Bosses ${s.stats.bosses}`)}</small></> },
+              { label: L('가장 높은 등급', 'Highest grade'), value: <span style={{ color: GRADES[s.stats.bestGrade].color }}>{GRADES[s.stats.bestGrade].name}</span> },
+              { label: L('전공', 'Damage'), wide: true, value: <ResultRanks s={s} /> },
+              { label: L('각성 장수', 'Awakened officers'), wide: true, value: <ResultChips items={s.awakened.map(id => UNIT_BY_ID[id].name)} /> },
+              { label: L('연의 사건', 'Romance events'), wide: true, value: <ResultChips items={s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name)} /> },
+              { label: L('펼친 진형', 'Formations used'), wide: true, value: <ResultChips items={s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name)} /> },
+              ...(s.risks?.length ? [{ label: L(`위험 조건 · 점수 ${riskMultText(s.risks)}`, `Risks · Score ${riskMultText(s.risks)}`), wide: true, value: <ResultChips items={s.risks.map(r => RISKS[r].name)} /> }] : []),
+              { label: L('고른 책략', 'Stratagems'), wide: true, value: <ResultChips items={Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`)} /> },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
-            primary={s.phase === 'won' ? { label: '추가 웨이브 이어 싸우기', onClick: doEndless } : { label: againLabel, onClick: again }}
-            secondary={s.phase === 'won' ? [{ label: againLabel, onClick: again }, { label: '난이도 다시 고르기', onClick: toMenu }] : [{ label: '난이도 다시 고르기', onClick: toMenu }]}
+            primary={s.phase === 'won' ? { label: L('추가 웨이브 이어 싸우기', 'Fight on in extra waves'), onClick: doEndless } : { label: againLabel, onClick: again }}
+            secondary={s.phase === 'won' ? [{ label: againLabel, onClick: again }, { label: L('난이도 다시 고르기', 'Change difficulty'), onClick: toMenu }] : [{ label: L('난이도 다시 고르기', 'Change difficulty'), onClick: toMenu }]}
           />
         </GameDialog>
       )}
