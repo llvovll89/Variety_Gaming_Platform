@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Canvas map renderer.
  *
@@ -272,7 +273,7 @@ export class MapRenderer {
           mapLabel(
             ctx,
             { x: c.x, y: c.y - size * 0.62 },
-            `${spec.label} ${f.buildTurnsLeft}달`,
+            L(`${spec.label} ${f.buildTurnsLeft}달`, `${spec.label} ${f.buildTurnsLeft}`),
             Math.max(9, size * 0.24),
             PALETTE.seal,
           );
@@ -516,7 +517,7 @@ export class MapRenderer {
   }
 
   private troopText(troops: number): string {
-    return troops >= 1000 ? `${(troops / 1000).toFixed(1)}천` : String(troops);
+    return troops >= 1000 ? L(`${(troops / 1000).toFixed(1)}천`, `${(troops / 1000).toFixed(1)}k`) : String(troops);
   }
 
   /** Compact corner marker for an army inside a friendly city. */

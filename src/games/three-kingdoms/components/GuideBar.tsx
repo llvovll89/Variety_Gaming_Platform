@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useState } from "react";
 import { adviceFor, currentObjective, type Advice } from "../game/advice";
 import { UI_PALETTE as PALETTE } from '../game/uiPalette';
@@ -12,10 +13,10 @@ interface Props {
 }
 
 const TONE: Record<Advice["tone"], { color: string; mark: string }> = {
-  danger: { color: "#a33226", mark: "급" },
-  action: { color: "#1f4e79", mark: "행" },
-  growth: { color: "#1f5c3a", mark: "정" },
-  done: { color: "#6b6357", mark: "완" },
+  danger: { color: "#a33226", mark: L('급', '!') },
+  action: { color: "#1f4e79", mark: L('행', '▶') },
+  growth: { color: "#1f5c3a", mark: L('정', '＋') },
+  done: { color: "#6b6357", mark: L('완', '✓') },
 };
 
 /**
@@ -53,7 +54,7 @@ export function GuideBar({ state, onFocus, revision }: Props) {
           {top.text}
         </button>
         <span className="shrink-0 tabular-nums opacity-55" style={{ transition: "none" }}>
-          성 {objective.owned}/{objective.total}
+          {L('성', 'Cities')} {objective.owned}/{objective.total}
         </span>
         {advice.length > 1 && (
           <button
@@ -63,7 +64,7 @@ export function GuideBar({ state, onFocus, revision }: Props) {
             className="shrink-0 rounded border px-1.5 py-0.5 text-[10px]"
             style={{ borderColor: PALETTE.inkSoft }}
           >
-            {open ? "접기" : `할 일 ${advice.length}`}
+            {open ? L('접기', 'Less') : L(`할 일 ${advice.length}`, `To do ${advice.length}`)}
           </button>
         )}
       </div>

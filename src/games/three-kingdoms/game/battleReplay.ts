@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import type { City, GameState, Officer, TacticId, Unit } from './types';
 import type { GameEvent } from './events';
 
@@ -21,7 +22,7 @@ export interface BattleReplay {
 export function battleSide(state: GameState, unit: Unit | null, city: City | null): BattleSide {
   const officer = unit ? state.officers[unit.officerIds[0]] : city ? state.officers[city.officerIds[0]] : null;
   return {
-    name: unit ? officer?.name ?? '부대' : city?.name ?? '수비군',
+    name: unit ? officer?.name ?? L('부대', 'Unit') : city?.name ?? L('수비군', 'Garrison'),
     faction: unit?.faction ?? city?.faction ?? null,
     officer: officer ? structuredClone(officer) : null,
     type: unit?.type ?? 'city', before: unit?.troops ?? city?.troops ?? 0, after: unit?.troops ?? city?.troops ?? 0,

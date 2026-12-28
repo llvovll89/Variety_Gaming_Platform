@@ -8,7 +8,8 @@
 import { gameStorageKey, safeGetItem, safeSetItem } from "../../../shared/storage";
 import { GAME_ID } from "./constants";
 import type { GameState } from "./types";
-import { createOfficers, PK_ROSTER_VERSION } from './officers';
+import { createOfficers, localizeOfficers, PK_ROSTER_VERSION } from './officers';
+import { localizePlaces } from './scenario';
 import { savedStateSchema, validSaveReferences } from './saveValidation';
 
 const KEY = gameStorageKey(GAME_ID, "save");
@@ -61,6 +62,8 @@ export function readSave(): SaveReadResult {
       }
       state.pkRosterVersion = PK_ROSTER_VERSION;
     }
+    localizeOfficers(state.officers);
+    localizePlaces(state.cities, state.factions);
     return validSaveReferences(state) ? { status: 'valid', state } : invalid;
   } catch {
     return invalid;

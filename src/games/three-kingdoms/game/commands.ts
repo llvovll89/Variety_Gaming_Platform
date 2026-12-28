@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Unit commands: 출진, 이동, 귀환, and razing.
  *
@@ -69,24 +70,24 @@ export interface DispatchRequest {
 
 export function validateDispatch(state: GameState, req: DispatchRequest): CommandResult {
   const city = state.cities[req.cityId];
-  if (!city) return { ok: false, reason: "도시가 없습니다." };
-  if (!city.faction) return { ok: false, reason: "무소속 도시는 출진할 수 없습니다." };
+  if (!city) return { ok: false, reason: L('도시가 없습니다.', 'There is no such city.') };
+  if (!city.faction) return { ok: false, reason: L('무소속 도시는 출진할 수 없습니다.', 'Neutral cities can’t send units.') };
   if (req.officerIds.length < 1 || req.officerIds.length > 3) {
-    return { ok: false, reason: "무장은 1~3명까지 편성합니다." };
+    return { ok: false, reason: L('무장은 1~3명까지 편성합니다.', 'A unit takes 1 to 3 officers.') };
   }
   for (const id of req.officerIds) {
     const officer = state.officers[id];
-    if (!officer) return { ok: false, reason: "없는 무장입니다." };
-    if (officer.cityId !== req.cityId) return { ok: false, reason: "이 도시의 무장이 아닙니다." };
-    if (officer.duty !== "idle") return { ok: false, reason: "이미 다른 일을 맡은 무장입니다." };
+    if (!officer) return { ok: false, reason: L('없는 무장입니다.', 'There is no such officer.') };
+    if (officer.cityId !== req.cityId) return { ok: false, reason: L('이 도시의 무장이 아닙니다.', 'That officer is not in this city.') };
+    if (officer.duty !== "idle") return { ok: false, reason: L('이미 다른 일을 맡은 무장입니다.', 'That officer already has a job.') };
   }
-  if (req.troops < 1000) return { ok: false, reason: "1,000명 미만으로는 출진할 수 없습니다." };
-  if (req.troops > city.troops) return { ok: false, reason: "병사가 모자랍니다." };
+  if (req.troops < 1000) return { ok: false, reason: L('1,000명 미만으로는 출진할 수 없습니다.', 'You need at least 1,000 troops to march.') };
+  if (req.troops > city.troops) return { ok: false, reason: L('병사가 모자랍니다.', 'Not enough troops.') };
 
   const cost = dispatchCost(req.troops);
-  if (cost.gold > city.gold) return { ok: false, reason: "금이 모자랍니다." };
-  if (cost.food > city.food) return { ok: false, reason: "병량이 모자랍니다." };
-  if (!dispatchSpot(state, req.cityId)) return { ok: false, reason: "부대를 세울 자리가 없습니다." };
+  if (cost.gold > city.gold) return { ok: false, reason: L('금이 모자랍니다.', 'Not enough gold.') };
+  if (cost.food > city.food) return { ok: false, reason: L('병량이 모자랍니다.', 'Not enough food.') };
+  if (!dispatchSpot(state, req.cityId)) return { ok: false, reason: L('부대를 세울 자리가 없습니다.', 'There is no room to place the unit.') };
   return OK;
 }
 
@@ -140,15 +141,15 @@ export function dispatch(state: GameState, req: DispatchRequest): CommandResult 
 /** Move along the cheapest path to `target`, spending movement points. */
 export function moveUnit(state: GameState, unitId: UnitId, target: HexCoord): CommandResult {
   const unit = state.units[unitId];
-  if (!unit) return { ok: false, reason: "부대가 없습니다." };
-  if (unit.status.confused > 0) return { ok: false, reason: "혼란에 빠져 움직일 수 없습니다." };
-  if (hexEquals(unit.coord, target)) return { ok: false, reason: "이미 그 자리입니다." };
+  if (!unit) return { ok: false, reason: L('부대가 없습니다.', 'There is no such unit.') };
+  if (unit.status.confused > 0) return { ok: false, reason: L('혼란에 빠져 움직일 수 없습니다.', 'The unit is confused and can’t move.') };
+  if (hexEquals(unit.coord, target)) return { ok: false, reason: L('이미 그 자리입니다.', 'The unit is already there.') };
 
   const reach = reachable(state, unit);
   const entry = reach.get(hexKey(target));
-  if (!entry) return { ok: false, reason: "이번 순에는 거기까지 갈 수 없습니다." };
+  if (!entry) return { ok: false, reason: L('이번 순에는 거기까지 갈 수 없습니다.', 'You can’t get that far this turn.') };
   const path = pathFrom(reach, target);
-  if (!path || path.length === 0) return { ok: false, reason: "길이 없습니다." };
+  if (!path || path.length === 0) return { ok: false, reason: L('길이 없습니다.', 'There is no way there.') };
 
   const startMoves = unit.movesLeft;
   const events: GameEvent[] = [];
@@ -194,11 +195,11 @@ function razeAlong(state: GameState, unit: Unit, path: HexCoord[]): GameEvent | 
 /** Fold a unit back into a friendly city: troops, grain and officers all come home. */
 export function returnToCity(state: GameState, unitId: UnitId): CommandResult {
   const unit = state.units[unitId];
-  if (!unit) return { ok: false, reason: "부대가 없습니다." };
+  if (!unit) return { ok: false, reason: L('부대가 없습니다.', 'There is no such unit.') };
   const tile = tileAt(state.map, unit.coord);
   const city = tile?.cityId ? state.cities[tile.cityId] : null;
   if (!city || city.faction !== unit.faction) {
-    return { ok: false, reason: "아군 도시 위에서만 귀환할 수 있습니다." };
+    return { ok: false, reason: L('아군 도시 위에서만 귀환할 수 있습니다.', 'You can only return on one of your own cities.') };
   }
   absorbUnit(state, unit, city.id);
   return OK;

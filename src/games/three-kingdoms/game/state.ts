@@ -1,10 +1,11 @@
+import { L } from '../../../shared/lang';
 /**
  * Game state construction and read-only selectors. Everything here is pure and DOM-free
  * so the whole rules layer can be exercised from the Node test runner.
  */
 import { hexDistance, type HexCoord } from "./hex";
 import { tileAt } from "./map";
-import { SCENARIO_START } from "./constants";
+import { dateLabel, SCENARIO_START } from "./constants";
 import { createOfficers, PK_ROSTER_VERSION } from "./officers";
 import { createCities, createFactions, createScenarioMap, DEFAULT_FACTION } from "./scenario";
 import type {
@@ -51,7 +52,7 @@ export function createGameState(
     log: [
       {
         turn: 1,
-        text: `${SCENARIO_START.year}년 ${SCENARIO_START.month}월, ${player.name}. 중원의 패권을 다툰다.`,
+        text: L(`${SCENARIO_START.year}년 ${SCENARIO_START.month}월, ${player.name}. 중원의 패권을 다툰다.`, `${dateLabel(SCENARIO_START.year, SCENARIO_START.month)}, ${player.name}. The struggle for the Central Plains begins.`),
         focus: null,
         kind: "info",
       },

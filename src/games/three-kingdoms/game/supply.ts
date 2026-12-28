@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * 병량 보급.
  *
@@ -114,7 +115,7 @@ export function resolveSupply(state: GameState): GameEvent[] {
       kind: "starve",
       unitId: unit.id,
       at: unit.coord,
-      leader: state.officers[unit.officerIds[0]]?.name ?? "부대",
+      leader: state.officers[unit.officerIds[0]]?.name ?? L('부대', 'Unit'),
       lost,
     });
     events.push(...settle(state, unit));

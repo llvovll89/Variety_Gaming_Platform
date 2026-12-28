@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Every tunable number lives in this file so balancing is a single-file edit.
  * The headless AI-vs-AI simulation in the test suite is the instrument these are
@@ -61,7 +62,7 @@ export const TERRAIN_FILL: Record<TerrainType, string> = {
  * mobile platform ships at least one of these, so nothing is downloaded.
  */
 export const HANJA_FONT =
-  "'Noto Serif KR', 'Nanum Myeongjo', 'Batang', '바탕', 'Songti SC', 'SimSun', serif";
+  "'Noto Serif KR', 'Nanum Myeongjo', 'Batang', '바탕', 'Songti SC', 'SimSun', serif"; // ko-only
 
 // --- Terrain -----------------------------------------------------------------
 
@@ -95,13 +96,13 @@ export const TERRAIN_ATTACK: Partial<Record<TerrainType, Partial<Record<UnitType
 };
 
 export const TERRAIN_LABEL: Record<TerrainType, string> = {
-  plain: "평지",
-  wasteland: "황무지",
-  forest: "삼림",
-  hill: "구릉",
-  mountain: "산지",
-  water: "하천",
-  road: "가도",
+  plain: L('평지', 'Plain'),
+  wasteland: L('황무지', 'Wasteland'),
+  forest: L('삼림', 'Forest'),
+  hill: L('구릉', 'Hill'),
+  mountain: L('산지', 'Mountain'),
+  water: L('하천', 'River'),
+  road: L('가도', 'Road'),
 };
 
 // --- Unit types --------------------------------------------------------------
@@ -116,9 +117,9 @@ export interface UnitTypeSpec {
 }
 
 export const UNIT_TYPES: Record<UnitType, UnitTypeSpec> = {
-  spear: { label: "창병", hanja: "槍", moves: 8, range: 1, counterRate: 0.6, siegeMult: 1.0 },
-  cavalry: { label: "기병", hanja: "騎", moves: 12, range: 1, counterRate: 0.55, siegeMult: 0.6 },
-  archer: { label: "궁병", hanja: "弓", moves: 8, range: 2, counterRate: 0.35, siegeMult: 0.8 },
+  spear: { label: L('창병', 'Spears'), hanja: "槍", moves: 8, range: 1, counterRate: 0.6, siegeMult: 1.0 },
+  cavalry: { label: L('기병', 'Cavalry'), hanja: "騎", moves: 12, range: 1, counterRate: 0.55, siegeMult: 0.6 },
+  archer: { label: L('궁병', 'Archers'), hanja: "弓", moves: 8, range: 2, counterRate: 0.35, siegeMult: 0.8 },
 };
 
 /** 병종 상성: 창 > 기 > 궁 > 창. Indexed [attacker][defender]. */
@@ -147,28 +148,28 @@ export interface TacticSpec {
 
 export const TACTICS: Record<TacticId, TacticSpec> = {
   charge: {
-    label: "돌격", hanja: "突擊", unitType: "cavalry", energy: 40, damageMult: 1.6,
-    desc: "반격 없이 적을 한 칸 밀어낸다. 막히면 충돌 피해 20%",
+    label: L('돌격', 'Charge'), hanja: "突擊", unitType: "cavalry", energy: 40, damageMult: 1.6,
+    desc: L('반격 없이 적을 한 칸 밀어낸다. 막히면 충돌 피해 20%', 'Pushes the enemy back one tile with no counterattack. 20% impact damage if blocked'),
   },
   pike: {
-    label: "돌출", hanja: "突出", unitType: "spear", energy: 35, damageMult: 1.4,
-    desc: "사기 -8, 적을 한 칸 밀어낸다. 막히면 충돌 피해 20%",
+    label: L('돌출', 'Thrust'), hanja: "突出", unitType: "spear", energy: 35, damageMult: 1.4,
+    desc: L('사기 -8, 적을 한 칸 밀어낸다. 막히면 충돌 피해 20%', 'Morale -8 and pushes the enemy back one tile. 20% impact damage if blocked'),
   },
   volley: {
-    label: "화시", hanja: "火矢", unitType: "archer", energy: 35, damageMult: 1.3,
-    desc: "지형 방어를 무시한다",
+    label: L('화시', 'Fire Arrows'), hanja: "火矢", unitType: "archer", energy: 35, damageMult: 1.3,
+    desc: L('지형 방어를 무시한다', 'Ignores terrain defense'),
   },
   fire: {
-    label: "화계", hanja: "火計", unitType: null, energy: 50, damageMult: 1.0,
-    minInt: 70, contested: true, desc: "삼림·황무지에서 위력 1.5배",
+    label: L('화계', 'Fire Attack'), hanja: "火計", unitType: null, energy: 50, damageMult: 1.0,
+    minInt: 70, contested: true, desc: L('삼림·황무지에서 위력 1.5배', '1.5× power in forest and wasteland'),
   },
   confuse: {
-    label: "혼란", hanja: "混亂", unitType: null, energy: 45, damageMult: 0,
-    minInt: 75, contested: true, desc: "1~2턴 행동 불가",
+    label: L('혼란', 'Confuse'), hanja: "混亂", unitType: null, energy: 45, damageMult: 0,
+    minInt: 75, contested: true, desc: L('1~2턴 행동 불가', 'Can’t act for 1–2 turns'),
   },
   rally: {
-    label: "고무", hanja: "鼓舞", unitType: null, energy: 30, damageMult: 0,
-    minCha: 70, desc: "자신과 인접 아군 사기 +20",
+    label: L('고무', 'Rally'), hanja: "鼓舞", unitType: null, energy: 30, damageMult: 0,
+    minCha: 70, desc: L('자신과 인접 아군 사기 +20', 'Morale +20 for itself and allies next to it'),
   },
 };
 
@@ -185,25 +186,25 @@ export interface FacilitySpec {
 
 export const FACILITIES: Record<FacilityType, FacilitySpec> = {
   farm: {
-    label: "농지", hanja: "農", gold: 300, baseTurns: 3,
-    terrain: ["plain", "wasteland"], desc: "농업 상한 +8",
+    label: L('농지', 'Farm'), hanja: "農", gold: 300, baseTurns: 3,
+    terrain: ["plain", "wasteland"], desc: L('농업 상한 +8', 'Farming limit +8'),
   },
   market: {
-    label: "시장", hanja: "市", gold: 400, baseTurns: 3,
-    terrain: ["plain"], desc: "상업 상한 +8",
+    label: L('시장', 'Market'), hanja: "市", gold: 400, baseTurns: 3,
+    terrain: ["plain"], desc: L('상업 상한 +8', 'Trade limit +8'),
   },
   barracks: {
-    label: "병영", hanja: "兵", gold: 500, baseTurns: 4,
-    terrain: ["plain", "hill"], desc: "최대 병력 +500, 영역 내 사기 +5",
+    label: L('병영', 'Barracks'), hanja: "兵", gold: 500, baseTurns: 4,
+    terrain: ["plain", "hill"], desc: L('최대 병력 +500, 영역 내 사기 +5', 'Max troops +500, morale +5 in the domain'),
   },
   fort: {
-    label: "진지", hanja: "陣", gold: 200, baseTurns: 2,
+    label: L('진지', 'Camp'), hanja: "陣", gold: 200, baseTurns: 2,
     terrain: ["plain", "wasteland", "forest", "hill", "mountain", "road"],
-    desc: "방어 1.3배, 기력 회복 +15, 적 보급 차단",
+    desc: L('방어 1.3배, 기력 회복 +15, 적 보급 차단', '1.3× defense, energy recovery +15, cuts enemy supply'),
   },
   tower: {
-    label: "궁노대", hanja: "弩", gold: 450, baseTurns: 3,
-    terrain: ["plain", "hill"], desc: "매 턴 인접 적을 사격",
+    label: L('궁노대', 'Ballista'), hanja: "弩", gold: 450, baseTurns: 3,
+    terrain: ["plain", "hill"], desc: L('매 턴 인접 적을 사격', 'Shoots enemies next to it every turn'),
   },
 };
 
@@ -322,3 +323,6 @@ export const ANIM = {
   /** Hard cap on how long one AI turn may spend animating before it fast-forwards. */
   aiBudgetMs: 4000,
 } as const;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const dateLabel = (year: number, month: number) => L(`${year}년 ${month}월`, `${MONTHS[month - 1]} ${year}`);

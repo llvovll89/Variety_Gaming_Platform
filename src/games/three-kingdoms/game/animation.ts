@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Turn playback.
  *
@@ -95,7 +96,7 @@ export function present(event: GameEvent, now: number): Presentation {
 
     case "siege": {
       const fx: Fx[] = [
-        { at: event.at, text: `성벽 -${event.dealt.toLocaleString()}`, color: "#7a2020", born: now, ms: 1000 },
+        { at: event.at, text: L(`성벽 -${event.dealt.toLocaleString()}`, `Walls -${event.dealt.toLocaleString()}`), color: "#7a2020", born: now, ms: 1000 },
       ];
       return { blocking: { kind: "beat", at: event.at, ms: ANIM.attackMs }, fx, focus: event.at };
     }
@@ -103,14 +104,14 @@ export function present(event: GameEvent, now: number): Presentation {
     case "tactic":
       return {
         blocking: { kind: "beat", at: event.at, ms: ANIM.attackMs * 0.6 },
-        fx: [{ at: event.at, text: "전법!", color: "#1f4e79", born: now, ms: 800 }],
+        fx: [{ at: event.at, text: L('전법!', 'Tactic!'), color: "#1f4e79", born: now, ms: 800 }],
         focus: event.at,
       };
 
     case "capture":
       return {
         blocking: { kind: "beat", at: event.at, ms: ANIM.captureMs },
-        fx: [{ at: event.at, text: "함락", color: "#a33226", born: now, ms: 1400 }],
+        fx: [{ at: event.at, text: L('함락', 'Captured'), color: "#a33226", born: now, ms: 1400 }],
         focus: event.at,
       };
 
@@ -118,26 +119,26 @@ export function present(event: GameEvent, now: number): Presentation {
     case "destroy":
       return {
         blocking: { kind: "beat", at: event.at, ms: ANIM.attackMs * 0.7 },
-        fx: [{ at: event.at, text: event.kind === "rout" ? "퇴각" : "궤멸", color: "#6b4a2f", born: now, ms: 1100 }],
+        fx: [{ at: event.at, text: event.kind === "rout" ? L('퇴각', 'Retreat') : L('궤멸', 'Destroyed'), color: "#6b4a2f", born: now, ms: 1100 }],
         focus: event.at,
       };
 
     case "starve":
       return {
         blocking: null,
-        fx: [{ at: event.at, text: `굶주림 -${event.lost.toLocaleString()}`, color: "#8a6d2f", born: now, ms: 1100 }],
+        fx: [{ at: event.at, text: L(`굶주림 -${event.lost.toLocaleString()}`, `Hunger -${event.lost.toLocaleString()}`), color: "#8a6d2f", born: now, ms: 1100 }],
         focus: null,
       };
 
     case "raze":
       return {
         blocking: { kind: "beat", at: event.at, ms: ANIM.attackMs * 0.6 },
-        fx: [{ at: event.at, text: "소실", color: "#a33226", born: now, ms: 1000 }],
+        fx: [{ at: event.at, text: L('소실', 'Burned'), color: "#a33226", born: now, ms: 1000 }],
         focus: event.at,
       };
 
     case "dispatch":
-      return { blocking: null, fx: [{ at: event.at, text: "출진", color: "#1f5c3a", born: now, ms: 900 }], focus: null };
+      return { blocking: null, fx: [{ at: event.at, text: L('출진', 'March'), color: "#1f5c3a", born: now, ms: 900 }], focus: null };
 
     default:
       return none;

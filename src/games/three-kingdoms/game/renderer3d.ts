@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import * as T from 'three';
 import { axialToPixel, pixelToAxial, hexKey, type HexCoord, type Point } from './hex';
 import { HEX_SIZE, UNIT_TYPES } from './constants';
@@ -102,7 +103,7 @@ export class MapRenderer3D {
       g.userData.hex = city.coord;
       this.objects.add(g);
       if (!Object.values(state.units).some(unit => hexKey(unit.coord) === hexKey(city.coord))) {
-        const label = this.label(`${city.name}  ${Math.round(city.troops / 100) / 10}천`, color, 78);
+        const label = this.label(L(`${city.name}  ${Math.round(city.troops / 100) / 10}천`, `${city.name}  ${Math.round(city.troops / 100) / 10}k`), color, 78);
         label.position.set(p.x, this.elevation(p.x, p.y) + 55, p.y); label.userData.hex = city.coord; this.objects.add(label);
       }
     }

@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useEffect, useRef } from 'react';
 import { resolveAttack } from '../game/combat';
 import { TACTICS } from '../game/constants';
@@ -25,12 +26,12 @@ export function BattlePreview({ engine, snapshot }: { engine: GameEngine; snapsh
   const attackingOfficer=state.officers[attacker.officerIds[0]];
   const defendingOfficer=defender?state.officers[defender.officerIds[0]]:city?state.officers[city.officerIds[0]]:null;
   return <dialog ref={dialog} className="tk-battle-dialog" onCancel={e => { e.preventDefault(); engine.cancelAttack(); }}>
-    <small>전투 명령 확인</small><h2>{state.officers[attacker.officerIds[0]]?.name} → {defender ? state.officers[defender.officerIds[0]]?.name : city?.name}</h2>
-    <div className="tk-battle-portraits">{attackingOfficer&&<OfficerPortrait officer={attackingOfficer} state={state} size={80} showName/>}<span>對</span>{defendingOfficer?<OfficerPortrait officer={defendingOfficer} state={state} size={80} showName/>:<strong>{city?.name} 수비군</strong>}</div>
-    <h3>{snapshot.pendingTactic ? TACTICS[snapshot.pendingTactic].label : '일반 공격'}</h3>
-    <div className="tk-battle-numbers"><span>{city ? '성벽 / 수비 피해' : '적 병력 피해'}<strong>{dealt.toLocaleString()}</strong></span><span>아군 피해<strong>{taken.toLocaleString()}</strong></span></div>
-    <p>{snapshot.pendingTactic ? TACTICS[snapshot.pendingTactic].desc : '공격 후 이번 턴의 행동과 이동이 종료됩니다.'}</p>
-    {displaced && <p>적 부대가 뒤쪽 한 칸으로 밀려납니다.</p>}
-    <footer><button onClick={() => engine.cancelAttack()}>취소</button><button onClick={() => engine.confirmAttack(true)}>즉시 결과</button><button className="tk-primary" onClick={() => engine.confirmAttack()}>전투 보기</button></footer>
+    <small>{L('전투 명령 확인', 'Confirm battle')}</small><h2>{state.officers[attacker.officerIds[0]]?.name} → {defender ? state.officers[defender.officerIds[0]]?.name : city?.name}</h2>
+    <div className="tk-battle-portraits">{attackingOfficer&&<OfficerPortrait officer={attackingOfficer} state={state} size={80} showName/>}<span>對</span>{defendingOfficer?<OfficerPortrait officer={defendingOfficer} state={state} size={80} showName/>:<strong>{L(`${city?.name} 수비군`, `${city?.name} garrison`)}</strong>}</div>
+    <h3>{snapshot.pendingTactic ? TACTICS[snapshot.pendingTactic].label : L('일반 공격', 'Normal attack')}</h3>
+    <div className="tk-battle-numbers"><span>{city ? L('성벽 / 수비 피해', 'Wall / garrison loss') : L('적 병력 피해', 'Enemy loss')}<strong>{dealt.toLocaleString()}</strong></span><span>{L('아군 피해', 'Our loss')}<strong>{taken.toLocaleString()}</strong></span></div>
+    <p>{snapshot.pendingTactic ? TACTICS[snapshot.pendingTactic].desc : L('공격 후 이번 턴의 행동과 이동이 종료됩니다.', 'Attacking ends this unit’s action and movement for the turn.')}</p>
+    {displaced && <p>{L('적 부대가 뒤쪽 한 칸으로 밀려납니다.', 'The enemy unit is pushed back one tile.')}</p>}
+    <footer><button onClick={() => engine.cancelAttack()}>{L('취소', 'Cancel')}</button><button onClick={() => engine.confirmAttack(true)}>{L('즉시 결과', 'Result only')}</button><button className="tk-primary" onClick={() => engine.confirmAttack()}>{L('전투 보기', 'Watch battle')}</button></footer>
   </dialog>;
 }

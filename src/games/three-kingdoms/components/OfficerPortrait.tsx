@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { officerPortraitStyle } from '../game/officerPortraits';
 import { HANJA_FONT, PALETTE } from "../game/constants";
 import type { GameState, Officer } from "../game/types";
@@ -21,7 +22,7 @@ export function OfficerPortrait({ officer, state, size = 56, showName = false }:
         className="tk-portrait-art"
         style={{ ...officerPortraitStyle(officer.id), width: size, height: size, borderColor:color }}
         role="img"
-        aria-label={`${officer.name} 초상`}
+        aria-label={L(`${officer.name} 초상`, `Portrait of ${officer.name}`)}
       />
       {showName && (
         <span className="text-[10px] font-semibold leading-none" style={{ fontFamily: HANJA_FONT }}>

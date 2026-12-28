@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 /**
  * Turn resolution, as a STEP MACHINE rather than one big function.
  *
@@ -81,7 +82,7 @@ function executeAi(state: GameState, command: AiCommand): GameEvent[] {
       const city = state.cities[command.cityId];
       const result = dispatch(state, command);
       if (!result.ok || !city) return [];
-      const leader = state.officers[command.officerIds[0]]?.name ?? "부대";
+      const leader = state.officers[command.officerIds[0]]?.name ?? L('부대', 'Unit');
       return [{
         kind: "dispatch", cityId: city.id, at: city.coord, leader, troops: command.troops,
       }];

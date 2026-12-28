@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useEffect, useRef, useState } from "react";
 import { UI_PALETTE as PALETTE } from '../game/uiPalette';
 import type { LogEntry } from "../game/types";
@@ -39,11 +40,11 @@ export function LogStrip({ log, onFocus }: Props) {
         aria-expanded={open}
         className="flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-black/5"
       >
-        <span className="shrink-0">軍報 · 군보</span>
+        <span className="shrink-0">{L('軍報 · 군보', '軍報 · Reports')}</span>
         <span className="min-w-0 flex-1 truncate" style={{ color: latest ? KIND_COLOR[latest.kind] : undefined }}>
-          {latest?.text ?? "새로운 군보를 기다립니다."}
+          {latest?.text ?? L('새로운 군보를 기다립니다.', 'Waiting for news.')}
         </span>
-        <span className="shrink-0 opacity-45">{open ? "닫기" : "펼치기"}</span>
+        <span className="shrink-0 opacity-45">{open ? L('닫기', 'Close') : L('펼치기', 'Open')}</span>
       </button>
 
       {open && (
