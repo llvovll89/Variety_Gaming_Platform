@@ -61,6 +61,7 @@
 /* Kit dialogs keep the existing result card look. */
 
 .kf-result::backdrop{background:#0008}
+.kf-result .kf-primary{white-space:normal}
 .kf-ladder{display:grid;gap:8px;margin-top:14px}
 .kf-ladder p{margin:0;font-size:13px}
 .kf-ladder ol{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;padding:0;list-style:none}
