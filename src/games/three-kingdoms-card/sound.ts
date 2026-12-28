@@ -25,7 +25,7 @@ const sound = createGameSound<CardSoundId>('three-kingdoms-card', recipes);
 /** Play one sound. Called from click handlers, which is also what browsers need to start audio. */
 export const cue = (id: CardSoundId | null): void => { if (id) sound.play(id); };
 
-type Outcome = { battles: Pick<DemoState['battles'][number], 'id' | 'winner'>[]; warRoom: { lastReport: { winner: string } | null } };
+type Outcome = { battles: Pick<DemoState['battles'][number], 'id' | 'winner' | 'defenderRemaining'>[]; warRoom: { lastReport: { winner: string } | null } };
 
 /**
  * The sound for an action that went through. Battles sound like their result; small switches that
@@ -38,8 +38,11 @@ export function soundForAction(action: DemoAction, before: Outcome, next: Outcom
       const seen = new Set(before.battles.map(b => b.id));
       const fought = next.battles.filter(b => !seen.has(b.id));
       if (!fought.length) return 'confirm';
-      // 전군 출정 fights several battles at once: one victory is enough for the fanfare.
-      return fought.some(b => b.winner === 'ATTACKER') ? 'win' : 'lose';
+      // 전군 출정 wears one target down troop by troop: taking it is a victory however many were lost on the way.
+      // Otherwise the fanfare needs more wins than losses, and the defeat sound no win at all.
+      const wins = fought.filter(b => b.winner === 'ATTACKER'), won = wins.length;
+      if (wins.some(b => b.defenderRemaining === 0)) return 'win';
+      return won * 2 > fought.length ? 'win' : won ? 'clash' : 'lose';
     }
     case 'challenge': return next.warRoom.lastReport?.winner === 'ATTACKER' ? 'win' : 'lose';
     case 'selectTroop': case 'setHeroFlag': return null;

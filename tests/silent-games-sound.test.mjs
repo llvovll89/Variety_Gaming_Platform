@@ -112,11 +112,15 @@ test('campaign and domain games choose a sound from what happened', () => {
 
   const { soundForAction } = G.card;
   const state = (battles = [], lastReport = null) => ({ battles, warRoom: { lastReport } });
-  const won = { id: 'b2', winner: 'ATTACKER' }, lost = { id: 'b3', winner: 'DEFENDER' }, old = { id: 'b1', winner: 'ATTACKER' };
+  const won = { id: 'b2', winner: 'ATTACKER', defenderRemaining: 40 }, lost = { id: 'b3', winner: 'DEFENDER', defenderRemaining: 90 }, old = { id: 'b1', winner: 'ATTACKER', defenderRemaining: 0 };
   assert.equal(soundForAction({ type: 'draw' }, state(), state()), 'summon');
   assert.equal(soundForAction({ type: 'battle', targetId: 't' }, state([old]), state([won, old])), 'win');
   assert.equal(soundForAction({ type: 'battle', targetId: 't' }, state([old]), state([lost, old])), 'lose', 'an earlier victory does not count');
-  assert.equal(soundForAction({ type: 'battleAll', targetId: 't' }, state([old]), state([lost, won, old])), 'win');
+  const all = fought => soundForAction({ type: 'battleAll', targetId: 't' }, state([old]), state([...fought, old]));
+  assert.equal(all([won, { ...won, id: 'w2' }, lost]), 'win', 'more wins than losses');
+  assert.equal(all([won, lost]), 'clash', 'half is not a victory, nor a defeat');
+  assert.equal(all([{ ...won, defenderRemaining: 0 }, lost, { ...lost, id: 'l2' }]), 'win', 'the target fell, whatever it cost');
+  assert.equal(all([lost]), 'lose');
   assert.equal(soundForAction({ type: 'challenge', mode: 'tower', level: 1 }, state(), state([], { winner: 'ATTACKER' })), 'win');
   assert.equal(soundForAction({ type: 'challenge', mode: 'daily', level: 1 }, state(), state([], { winner: 'DRAW' })), 'lose');
   assert.equal(soundForAction({ type: 'upgrade', building: 'FARM' }, state(), state()), 'confirm');

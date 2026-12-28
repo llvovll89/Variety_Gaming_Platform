@@ -58,6 +58,8 @@ export class JumpEngine {
   private wasAlive = true;
   private paused = false;
   private resumeTime = 0;
+  /** After the countdown the flight still holds until the first tap, so nobody drops before their hand is back. */
+  private awaitingTap = false;
   private practice: FlightPractice | null;
   private bestScoreAtStart: number;
   private onDeath: (finalScore: number, cleared: boolean, stage: number) => void;
@@ -137,7 +139,8 @@ export class JumpEngine {
     if (!this.paused) return;
     this.paused = false;
     // Only mid-flight: the intro and checkpoint cards already hold the flight, and practice has nothing to lose.
-    this.resumeTime = !this.practice && this.journey.phase === 'playing' ? RESUME_COUNTDOWN : 0;
+    this.awaitingTap = !this.practice && this.journey.phase === 'playing';
+    this.resumeTime = this.awaitingTap ? RESUME_COUNTDOWN : 0;
     this.lastTime = null;
     this.input.reset();
     this.uiStore.publish(this.buildSnapshot());
@@ -164,6 +167,14 @@ export class JumpEngine {
       this.input.reset(); // a tap during the countdown must not fire when it ends
       if (Math.ceil(this.resumeTime) !== shown) this.uiStore.publish(this.buildSnapshot());
       return;
+    }
+    if (this.awaitingTap) {
+      if (!this.input.hasFlap()) return;
+      this.awaitingTap = false;
+      // The tap only lets go. A full flap here would hit a pillar just above, and the old fall speed one just below.
+      this.input.reset();
+      this.player.vy = Math.min(this.player.vy, 0);
+      this.uiStore.publish(this.buildSnapshot());
     }
 
     if (this.practice) {
@@ -314,6 +325,7 @@ export class JumpEngine {
       phaseTime: this.journey.phaseTime,
       lastStageScore: this.lastStageScore,
       resumeIn: Math.ceil(this.resumeTime),
+      awaitingTap: this.awaitingTap,
       bestScore: Math.max(this.bestScoreAtStart, this.rewards.score),
       finalScore: this.player.alive && !this.journey.completed ? null : this.rewards.score,
     };

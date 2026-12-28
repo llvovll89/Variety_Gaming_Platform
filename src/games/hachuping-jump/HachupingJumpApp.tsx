@@ -46,7 +46,7 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
 
   const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK_SNAPSHOT);
 
-  const playClock = usePlayClock((screen === "playing") && snapshot.status === "playing" && snapshot.journeyPhase === "playing" && snapshot.resumeIn === 0);
+  const playClock = usePlayClock((screen === "playing") && snapshot.status === "playing" && snapshot.journeyPhase === "playing" && !snapshot.awaitingTap);
   // Remember a newly reached world as soon as it starts, even if the player leaves from the pause menu.
   useEffect(() => {
     if (screen !== "playing" || snapshot.stage + 1 <= worldsReached) return;
