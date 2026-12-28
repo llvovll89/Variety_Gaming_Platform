@@ -144,7 +144,8 @@ export function GameDialog({ open = true, label, labelledBy, describedBy, onClos
         if (event.key === 'Escape' && event.repeat) event.preventDefault();
         if (loopFocus) loopTab(event);
       }}
-      onCancel={event => { event.preventDefault(); if (dismissible) latest.current.onClose(); }}
+      // A file input inside the dialog also fires a bubbling cancel, when its picker is dismissed: not ours.
+      onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (dismissible) latest.current.onClose(); }}
       onClick={closeOnBackdrop ? event => { if (outsideBox(event)) latest.current.onClose(); } : undefined}
     >
       {children}
