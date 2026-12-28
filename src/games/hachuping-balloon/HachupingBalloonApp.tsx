@@ -66,7 +66,7 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  return <div className="balloon-app relative h-full w-full">
  {playing ? <div className="absolute inset-0" inert={paused || ended}><GameCanvas key={playKey} characterImageUrl={profile.characterImage} bestScore={best} onReady={setEngine} />
  <HUD snapshot={snapshot} /><div className="balloon-tools">
- <button aria-label={allMuted ? L("허브 설정에서 모든 게임 음소거 중", "All games are muted in the hub settings") : muted ? L("소리 켜기", "Sound on") : L("소리 끄기", "Sound off")} title={allMuted ? L("허브 설정에서 모든 게임 음소거 중", "All games are muted in the hub settings") : undefined} aria-pressed={muted} disabled={allMuted} onClick={toggleMuted}>{muted ? <SpeakerSlashIcon size={23} /> : <SpeakerHighIcon size={23} />}</button>
+ <button aria-label={allMuted ? L("허브 설정에서 모든 게임 음소거 중", "All games are muted in the hub settings") : muted ? L("소리 켜기", "Turn sound on") : L("소리 끄기", "Turn sound off")} title={allMuted ? L("허브 설정에서 모든 게임 음소거 중", "All games are muted in the hub settings") : undefined} aria-pressed={muted} disabled={allMuted} onClick={toggleMuted}>{muted ? <SpeakerSlashIcon size={23} /> : <SpeakerHighIcon size={23} />}</button>
  <button aria-label={L("잠깐 쉬기", "Take a break")} onClick={() => engine?.pause()}><PauseIcon size={23} weight="fill" /></button></div>
  {snapshot.score === 0 && !paused && !ended && <p className="balloon-help">{L('떠오르는 풍선을 눌러보세요!', 'Tap the balloons as they rise!')}</p>}
  </div> : <><StartMenu profile={profile} bestScore={best} onStart={start} /><button className="balloon-back" onClick={onExit}><ArrowLeftIcon size={18} />{L("허브로", "Hub")}</button></>}

@@ -54,7 +54,7 @@ export default function PlayField({ snapshot, patterns, muted, onToggleMute, onP
           <div className="cm-clock-track"><i style={{ transform: `scaleX(${snapshot.timeRemaining / snapshot.duration})` }} /></div>
           <b className="cm-num">{L(`${seconds}초`, `${seconds}s`)}</b>
         </div>
-        <button className="cm-icon" onClick={onToggleMute} aria-label={muted ? L("소리 켜기", "Sound on") : L("소리 끄기", "Sound off")} aria-pressed={muted}>
+        <button className="cm-icon" onClick={onToggleMute} aria-label={muted ? L("소리 켜기", "Turn sound on") : L("소리 끄기", "Turn sound off")} aria-pressed={muted}>
           {muted ? <SpeakerSlashIcon size={20} /> : <SpeakerHighIcon size={20} />}
         </button>
       </div>
