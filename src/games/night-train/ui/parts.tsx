@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { GameDialog } from '../../../shared/kit/GameDialog';
 import {
@@ -11,7 +12,7 @@ export function Modal({ label, onClose, children, wide = false, hideClose = fals
   return (
     <GameDialog className={`nt-modal${wide ? ' nt-modal-wide' : ''}${className ? ` ${className}` : ''}`} label={label}
       dismissible={!!onClose} onClose={() => onClose?.()}>
-      {onClose && !hideClose && <button type="button" className="nt-modal-close" aria-label="닫기" onClick={onClose}><Glyph name="close" size={18} /></button>}
+      {onClose && !hideClose && <button type="button" className="nt-modal-close" aria-label={L('닫기', 'Close')} onClick={onClose}><Glyph name="close" size={18} /></button>}
       {children}
     </GameDialog>
   );
@@ -19,7 +20,7 @@ export function Modal({ label, onClose, children, wide = false, hideClose = fals
 
 const SERIAL = Object.fromEntries(Object.keys(CARDS).map((id, index) => [id, String(index + 1).padStart(3, '0')]));
 const RARITY_PIPS = { starter: 0, common: 1, uncommon: 2, rare: 3 } as const;
-const TYPE_LABEL = { attack: '공격', skill: '기술', power: '능력' } as const;
+const TYPE_LABEL = { attack: L('공격', 'Attack'), skill: L('기술', 'Skill'), power: L('능력', 'Power') } as const;
 
 /** Splits a rule line so numbers can be set in the display face and coloured when modified. */
 function RuleLine({ text, base }: { text: string; base: string }) {
@@ -27,7 +28,7 @@ function RuleLine({ text, base }: { text: string; base: string }) {
   const nums = text.match(/\d+/g)?.map(Number) ?? [];
   const baseNums = base.match(/\d+/g)?.map(Number) ?? [];
   const tone = nums[0] !== undefined && baseNums[0] !== undefined && nums[0] !== baseNums[0] ? (nums[0] > baseNums[0] ? ' is-boosted' : ' is-reduced') : '';
-  const keyword = text === '소멸' || text === '전투 내내 유지';
+  const keyword = text === L('소멸', 'Exhaust') || text === L('전투 내내 유지', 'All battle');
   return <span className={`${tone}${keyword ? ' is-keyword' : ''}`}>{parts.map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}</span>;
 }
 
@@ -63,7 +64,7 @@ export function CardView({ card, ctx, selected, disabled, onClick, label, size, 
     </>
   );
   const classes = `nt-card nt-card-${def.type} nt-rarity-${def.rarity}${selected ? ' is-selected' : ''}${shown.up ? ' is-up' : ''}${size ? ` is-${size}` : ''} ${className}`;
-  const aria = label ?? `${def.name}${shown.up ? '+' : ''}, 비용 ${stats.cost}, ${TYPE_NAMES[def.type]}. ${lines.join(', ')}`;
+  const aria = label ?? `${def.name}${shown.up ? '+' : ''}, ${L('비용', 'cost')} ${stats.cost}, ${TYPE_NAMES[def.type]}. ${lines.join(', ')}`;
   if (!onClick) return <div className={classes} role="img" aria-label={aria}>{body}</div>;
   return <button type="button" className={classes} aria-label={aria} aria-pressed={selected} disabled={disabled} onClick={onClick}>{body}</button>;
 }
@@ -100,7 +101,7 @@ export function StatusList({ statuses }: { statuses: Statuses }) {
   const entries = (Object.entries(statuses) as [StatusId, number][]).filter(([, value]) => value);
   const note = useNote<StatusId>();
   return (
-    <ul className="nt-statuses" aria-label="상태" ref={el => { note.root.current = el; }}>
+    <ul className="nt-statuses" aria-label={L('상태', 'Status')} ref={el => { note.root.current = el; }}>
       {entries.map(([id, value]) => {
         const info = STATUS_INFO[id];
         const text = `${info.name} ${value}: ${info.desc}`;
@@ -126,10 +127,10 @@ export function intentSummary(enemy: Pick<EnemyState, 'defId' | 'intent'>, damag
     if (effect.k === 'attack') {
       damage = damageTo(effect.n);
       hits = effect.times ?? 1;
-      parts.push(hits > 1 ? `${damage}×${hits} 공격` : `${damage} 공격`);
-    } else if (effect.k === 'block' || effect.k === 'blockAll') parts.push(`방어 ${effect.n}`);
+      parts.push(hits > 1 ? L(`${damage}×${hits} 공격`, `Attack ${damage}×${hits}`) : L(`${damage} 공격`, `Attack ${damage}`));
+    } else if (effect.k === 'block' || effect.k === 'blockAll') parts.push(L(`방어 ${effect.n}`, `Block ${effect.n}`));
     else if (effect.k === 'buff' || effect.k === 'buffAll') parts.push(`${STATUS_INFO[effect.status].name} +${effect.n}`);
-    else if (effect.k === 'debuff') parts.push(`${STATUS_INFO[effect.status].name} ${effect.n} 걸기`);
+    else if (effect.k === 'debuff') parts.push(`${STATUS_INFO[effect.status].name} ${effect.n}${L(' 걸기', '')}`);
   }
   return { move, damage, hits, text: parts.join(', ') };
 }
@@ -155,7 +156,7 @@ export function IntentTag({ enemy, damageTo }: { enemy: Pick<EnemyState, 'defId'
       <span className="nt-tag-string" aria-hidden="true" />
       {/* The tag is clipped to its shape, so a see-through button over it takes the tap and the focus. */}
       <span className="nt-tag-touch" ref={el => { note.root.current = el; }}>
-        <button type="button" title={`${move.name}: ${text}`} aria-label={`다음 행동 ${move.name}: ${text}`} {...note.trigger(true)} />
+        <button type="button" title={`${move.name}: ${text}`} aria-label={L(`다음 행동 ${move.name}: ${text}`, `Next move ${move.name}: ${text}`)} {...note.trigger(true)} />
         {note.open && <span className="nt-note" role="tooltip">{move.name}: {text}</span>}
       </span>
     </>
@@ -170,7 +171,7 @@ export function HpBar({ hp, max, block = 0, label }: { hp: number; max: number; 
   const ratio = `${Math.max(0, Math.min(1, hp / max)) * 100}%`;
   return (
     <div className={`nt-hp${block > 0 ? ' has-block' : ''}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={hp}
-      aria-valuetext={`${hp} / ${max}${block ? `, 방어 ${block}` : ''}`}>
+      aria-valuetext={`${hp} / ${max}${block ? L(`, 방어 ${block}`, `, block ${block}`) : ''}`}>
       <span className="nt-hp-lag" style={{ width: `calc(${ratio} - 2px)` }} />
       <span className="nt-hp-fill" style={{ width: `calc(${ratio} - 2px)` }} />
       <span className="nt-hp-text">{hp} / {max}</span>

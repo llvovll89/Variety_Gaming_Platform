@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import type { RunState } from './types';
 
 /**
@@ -5,10 +6,10 @@ import type { RunState } from './types';
  * 새벽역 도착 보너스 점수가 커진다.
  */
 export const TIERS = [
-  { name: '정규 운행', note: '기본 난이도' },
-  { name: '심야 급행', note: '적 체력 +15% · 공격 +1' },
-  { name: '폭풍 노선', note: '적 체력 +30% · 공격 +2' },
-  { name: '그믐 운행', note: '적 체력 +45% · 공격 +3' },
+  { name: L('정규 운행', 'Regular'), note: L('기본 난이도', 'Standard difficulty') },
+  { name: L('심야 급행', 'Midnight Express'), note: L('적 체력 +15% · 공격 +1', 'Enemy HP +15% · attack +1') },
+  { name: L('폭풍 노선', 'Storm Line'), note: L('적 체력 +30% · 공격 +2', 'Enemy HP +30% · attack +2') },
+  { name: L('그믐 운행', 'Moonless Run'), note: L('적 체력 +45% · 공격 +3', 'Enemy HP +45% · attack +3') },
 ] as const;
 export const MAX_TIER = TIERS.length - 1;
 export const tierOf = (run: Pick<RunState, 'tier'>) => Math.max(0, Math.min(MAX_TIER, run.tier ?? 0));

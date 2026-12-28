@@ -65,6 +65,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'night-train',
     meta: NightTrainMeta,
+    english: true,
     title: L('별빛 야간열차', 'Starlight Night Train'),
     description: L('카드로 덱을 키워 새벽역까지 달리는 로그라이크 덱빌딩 · 매번 달라지는 13개 역', 'A roguelike deckbuilder where you grow your deck and ride to Dawn Station · 13 stations that change every run'),
     thumbnail: '/art/hub/night-train.jpg',

@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { enemyHitBase, tierOf } from './tiers';
 import { cardName, cardStats, needsTarget } from './cards';
 import { ENEMIES } from './enemies';
@@ -69,14 +70,14 @@ function damageEnemy(run: RunState, combat: CombatState, enemy: EnemyState, amou
   if (enemy.hp <= 0) {
     enemy.hp = 0;
     enemy.block = 0;
-    log(combat, `${enemyName(enemy)}을(를) 물리쳤습니다.`);
+    log(combat, L(`${enemyName(enemy)}을(를) 물리쳤습니다.`, `${enemyName(enemy)} is defeated.`));
     return;
   }
   const def = ENEMIES[enemy.defId];
   if (def.kind === 'boss' && !enemy.enraged && enemy.hp <= enemy.maxHp / 2) {
     enemy.enraged = true;
     enemy.intent = 'rampage';
-    log(combat, `${def.name}이(가) 폭주하기 시작합니다!`);
+    log(combat, L(`${def.name}이(가) 폭주하기 시작합니다!`, `${def.name} goes on a rampage!`));
   }
 }
 
@@ -142,7 +143,7 @@ export function startCombat(run: RunState, enemyIds: readonly string[], kind: Co
   for (const enemy of enemies) rollIntent(run, enemy);
   if (run.relics.includes('gloves')) addStatus(combat.player.statuses, 'strength', 1);
   if (run.relics.includes('scarf')) for (const enemy of enemies) applyToEnemy(run, combat, enemy, 'vulnerable', 1);
-  log(combat, kind === 'boss' ? '종착역을 가로막은 기관차가 나타났습니다!' : `${enemies.map(enemyName).join(', ')}이(가) 길을 막습니다.`);
+  log(combat, kind === 'boss' ? L('종착역을 가로막은 기관차가 나타났습니다!', 'The locomotive blocking the last stop appears!') : L(`${enemies.map(enemyName).join(', ')}이(가) 길을 막습니다.`, `In your way: ${enemies.map(enemyName).join(', ')}.`));
   startPlayerTurn(run, combat);
 }
 
@@ -155,7 +156,7 @@ function startPlayerTurn(run: RunState, combat: CombatState) {
   if (burn > 0) {
     damagePlayer(run, combat, burn, true);
     addStatus(player.statuses, 'burn', -1);
-    log(combat, `화상으로 체력 ${burn}을 잃었습니다.`);
+    log(combat, L(`화상으로 체력 ${burn}을 잃었습니다.`, `You lose ${burn} HP to Burn.`));
     if (run.hp <= 0) return lose(run);
   }
   const kindle = player.statuses.kindle ?? 0;
@@ -226,16 +227,16 @@ function resolveTarget(combat: CombatState, wantsTarget: boolean, target?: numbe
   if (!wantsTarget) return { ok: true, target: undefined };
   const alive = aliveEnemies(combat);
   if (target === undefined && alive.length === 1) return { ok: true, target: alive[0].uid };
-  if (target === undefined || !alive.some(enemy => enemy.uid === target)) return { ok: false, reason: '대상을 골라 주세요.' };
+  if (target === undefined || !alive.some(enemy => enemy.uid === target)) return { ok: false, reason: L('대상을 골라 주세요.', 'Choose a target.') };
   return { ok: true, target };
 }
 
 export function checkPlay(run: RunState, uid: number, target?: number): PlayCheck {
   const combat = run.combat;
-  if (run.phase !== 'combat' || !combat) return { ok: false, reason: '전투 중이 아닙니다.' };
+  if (run.phase !== 'combat' || !combat) return { ok: false, reason: L('전투 중이 아닙니다.', 'You are not in a battle.') };
   const card = combat.hand.find(c => c.uid === uid);
-  if (!card) return { ok: false, reason: '손에 없는 카드입니다.' };
-  if (cardStats(card).cost > combat.player.energy) return { ok: false, reason: '증기가 부족해요. 턴을 마치면 다시 채워집니다.' };
+  if (!card) return { ok: false, reason: L('손에 없는 카드입니다.', 'That card is not in your hand.') };
+  if (cardStats(card).cost > combat.player.energy) return { ok: false, reason: L('증기가 부족해요. 턴을 마치면 다시 채워집니다.', 'Not enough steam. It refills when you end your turn.') };
   return resolveTarget(combat, needsTarget(card), target);
 }
 
@@ -252,7 +253,7 @@ export function playCard(run: RunState, uid: number, requested?: number) {
   if (stats.type === 'attack') combat.attacksPlayed += 1;
   combat.lastPlayed = { seq: run.stats.cardsPlayed, card, target: check.target };
   const target = check.target === undefined ? undefined : combat.enemies.find(enemy => enemy.uid === check.target);
-  log(combat, `${cardName(card)} 사용`);
+  log(combat, L(`${cardName(card)} 사용`, `Played ${cardName(card)}`));
   resolveEffects(run, combat, stats.effects, target);
   if (stats.exhaust || stats.type === 'power') combat.exhausted.push(card);
   else combat.discard.push(card);
@@ -261,10 +262,10 @@ export function playCard(run: RunState, uid: number, requested?: number) {
 export function checkSnack(run: RunState, index: number, target?: number): PlayCheck {
   const id = run.snacks[index];
   const snack = id ? SNACKS[id] : undefined;
-  if (!snack) return { ok: false, reason: '간식이 없습니다.' };
+  if (!snack) return { ok: false, reason: L('간식이 없습니다.', 'No snack there.') };
   if (run.phase !== 'combat' || !run.combat) {
-    if (!snack.anywhere || run.phase === 'victory' || run.phase === 'defeat') return { ok: false, reason: '전투 중에만 먹을 수 있어요.' };
-    return run.hp < run.maxHp ? { ok: true, target: undefined } : { ok: false, reason: '체력이 이미 가득해요.' };
+    if (!snack.anywhere || run.phase === 'victory' || run.phase === 'defeat') return { ok: false, reason: L('전투 중에만 먹을 수 있어요.', 'You can only eat this in battle.') };
+    return run.hp < run.maxHp ? { ok: true, target: undefined } : { ok: false, reason: L('체력이 이미 가득해요.', 'Your HP is already full.') };
   }
   return resolveTarget(run.combat, snack.target, target);
 }
@@ -282,7 +283,7 @@ export function useSnack(run: RunState, index: number, requested?: number) {
   const combat = run.combat;
   combat.frames = [];
   combat.lastPlayed = null;
-  log(combat, `${snack.name} 사용`);
+  log(combat, L(`${snack.name} 사용`, `Used ${snack.name}`));
   const target = check.target === undefined ? undefined : combat.enemies.find(enemy => enemy.uid === check.target);
   resolveEffects(run, combat, snack.effects, target);
 }
@@ -298,7 +299,7 @@ function enemyAct(run: RunState, combat: CombatState, enemy: EnemyState, round: 
   if (burn > 0) {
     damageEnemy(run, combat, enemy, burn, true);
     addStatus(enemy.statuses, 'burn', -1);
-    if (enemy.hp <= 0) return '화상';
+    if (enemy.hp <= 0) return L('화상', 'Burn');
   }
   enemy.history.push(move.id);
   log(combat, `${def.name}: ${move.name}`);
@@ -360,7 +361,7 @@ export function endTurn(run: RunState) {
   let since = combat.fx.length;
   if (player.statuses.plating) {
     gainBlock(run, combat, player.statuses.plating);
-    frame(run, combat, 'player', '철갑 외투', since);
+    frame(run, combat, 'player', L('철갑 외투', 'Iron Coat'), since);
   }
   const before = { weak: player.statuses.weak ?? 0, vulnerable: player.statuses.vulnerable ?? 0 };
 
@@ -382,5 +383,5 @@ export function endTurn(run: RunState) {
   for (const status of DECAYING) if (before[status] > 0) addStatus(player.statuses, status, -1);
   since = combat.fx.length;
   startPlayerTurn(run, combat);
-  if (combat.fx.length > since) frame(run, combat, 'player', `${combat.turn}번째 턴`, since);
+  if (combat.fx.length > since) frame(run, combat, 'player', L(`${combat.turn}번째 턴`, `Turn ${combat.turn}`), since);
 }
