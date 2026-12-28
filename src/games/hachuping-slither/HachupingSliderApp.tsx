@@ -170,7 +170,7 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
               { label: '레벨', value: result.level },
               { label: timed ? '3분 최고 길이' : '최고 길이', value: (rewards?.best ?? (timed ? result.score : endlessBest)).toLocaleString() },
             ]}
-            rewards={rewards && <><ScoreFeedback score={result.score} previousBest={rewards.previousBest ?? 0} /><RewardStrip rewards={rewards} audience="general" /></>}
+            rewards={rewards && <><ScoreFeedback score={result.score} previousBest={rewards.previousBest ?? 0} unit="" /><RewardStrip rewards={rewards} audience="general" /></>}
             records={snapshot.death && <DeathReport death={snapshot.death} />}
             primary={{ label: timed ? '3분 점수전 다시' : '다시 출발', onClick: () => handleStart() }}
             secondary={[{ label: '게임 메뉴', onClick: handleMainMenu }]}
