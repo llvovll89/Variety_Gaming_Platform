@@ -112,5 +112,5 @@
 .jump-worlds>p{margin:0;font-size:13px;font-weight:700}
 .jump-worlds small{font-weight:500;opacity:.75}
 .jump-worlds>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-.jump-worlds .jump-button{justify-content:flex-start;gap:8px;font-size:13px}
+.jump-worlds .jump-button{justify-content:flex-start;gap:8px;padding:8px 12px;font-size:13px;white-space:normal;text-align:left;line-height:1.25}
 .jump-worlds .jump-button b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff8;flex-shrink:0}
