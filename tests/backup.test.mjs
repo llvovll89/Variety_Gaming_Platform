@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { loadBundle } from './bundle.mjs';
 
-const { collectBackup, parseBackup, restoreBackup, isBackupKey, backupFileName, BACKUP_VERSION } = await loadBundle(`export * from './src/platform/backup';`);
+const { collectBackup, parseBackup, restoreBackup, isBackupKey, backupFileName, openSlotsForExport, BACKUP_VERSION } = await loadBundle(`export * from './src/platform/backup';`);
 
 /** limit: 저장할 수 있는 글자 수. 넘으면 브라우저처럼 던진다. */
 function storage(initial = {}, limit = Infinity) {
@@ -43,6 +43,23 @@ test('펜스라인 저장을 넣을 수 없는 브라우저면 아무것도 바�
 
 test('펜스라인 저장을 읽지 못하면 빠진 채로 내보내지 않는다', async () => {
   await assert.rejects(collectBackup(storage({ 'arcade:lang': 'ko' }), { read: async () => { throw new Error('막힘'); }, replace: async () => {} }));
+});
+
+test('되돌리기까지 실패하면 다른 쪽은 살리고, 원래 기록을 파일로 건넨다', async () => {
+  const before = { 'arcade:meta:v1': 'old' }, store = storage(before, 20), dead = slots({ main: { day: 1 }, backup: null });
+  let writes = 0; const replace = dead.replace;
+  dead.replace = async function (next) { if (++writes > 1) throw new Error('막힘'); return replace.call(this, next); };
+  const file = parseBackup(JSON.stringify({ app: 'gh-arcade', v: 1, local: { 'arcade:big': 'x'.repeat(50) }, deadZone: { main: { day: 9 } } }));
+  const error = await restoreBackup(file, store, dead).then(() => null, e => e);
+  assert.deepEqual(store.dump(), before);
+  assert.deepEqual(error.rescue.local, before); assert.deepEqual(error.rescue.deadZone.main, { day: 1 });
+  assert.deepEqual(parseBackup(JSON.stringify(error.rescue)).local, before, '건넨 파일은 다시 가져올 수 있다');
+});
+
+test('펜스라인 저장소를 열지 못하면, 한 적이 있을 때는 내보내기를 멈춘다', async () => {
+  const fail = async () => { throw new Error('응답 없음'); };
+  assert.equal(await openSlotsForExport(storage({ 'arcade:lang': 'ko' }), fail), null);
+  await assert.rejects(openSlotsForExport(storage({ 'arcade:dead-zone:save': '{}' }), fail));
 });
 
 test('다른 파일, 더 새 버전, 빈 파일은 받지 않고, 아케이드의 글자 값만 읽는다', () => {

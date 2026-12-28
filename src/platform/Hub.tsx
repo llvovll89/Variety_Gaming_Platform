@@ -123,7 +123,11 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
     if (!onDialogEntry()) window.history.pushState({ arcade: HUB_DIALOG }, "");
     open(true);
   };
-  const closeDialogs = () => { setSettingsOpen(false); setProfileOpen(false); dropDialogEntry(); };
+  // 기록을 옮기는 동안에는 설정 창을 닫지 않는다(BackupPanel).
+  const [movingRecords, setMovingRecords] = useState(false);
+  const movingRef = useRef(false);
+  const onMovingRecords = (busy: boolean) => { movingRef.current = busy; setMovingRecords(busy); };
+  const closeDialogs = () => { if (movingRef.current) return; setSettingsOpen(false); setProfileOpen(false); dropDialogEntry(); };
   useEffect(() => {
     // 창이 없는데 창 항목 위에 있으면(창을 연 채 새로고침, 앞으로 가기) 그 항목을 내려서 헛도는 뒤로 가기를 남기지 않는다.
     const onPop = () => {
@@ -131,6 +135,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
       const reopen = openAfterLeave;
       openAfterLeave = null;
       if (reopen) { reopen(); return; }
+      if (movingRef.current) { window.history.pushState({ arcade: HUB_DIALOG }, ""); return; }
       setSettingsOpen(false); setProfileOpen(false); dropDialogEntry();
     };
     // 허브가 내려간 사이에 끝난 back()은 이 리스너가 못 본다: 다시 올라올 때 남은 표시를 지운다.
@@ -235,14 +240,14 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
       </section>}
     </main>
     {profileOpen && <ProfileSheet games={playableAll} name={profile.name} onClose={closeDialogs} />}
-    {settingsOpen && <GameDialog label={L("설정", "Settings")} onClose={closeDialogs} closeOnBackdrop className="hub-settings">
+    {settingsOpen && <GameDialog label={L("설정", "Settings")} onClose={closeDialogs} dismissible={!movingRecords} closeOnBackdrop className="hub-settings">
       <h2 className="kit-title">{L('설정', 'Settings')}</h2>
       <p className="kit-summary">{L('모든 게임에 함께 적용돼요.', 'Applies to all games.')}</p>
       <SettingsPanel />
       {/* 언어를 바꾸면 페이지를 다시 불러온다. 그래서 게임도 함께 쓰는 SettingsPanel이 아니라 허브의 창에만 둔다. */}
       <div className="kit-setting hub-settings-lang"><span>{L('언어', 'Language')}<small>{L('바꾸면 화면을 다시 불러와요', 'Changing it reloads the page')}</small></span><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div></div>
-      <BackupPanel />
-      <div className="kit-actions"><button type="button" className="kit-btn kit-btn-primary" onClick={closeDialogs}>{L('닫기', 'Close')}</button></div>
+      <BackupPanel onBusy={onMovingRecords} />
+      <div className="kit-actions"><button type="button" className="kit-btn kit-btn-primary" disabled={movingRecords} onClick={closeDialogs}>{L('닫기', 'Close')}</button></div>
     </GameDialog>}
     <footer className="hub-foot"><span className="hub-logo">GH ARCADE</span><p>{L(`지금 할 수 있는 게임 ${playableAll.length}개${upcoming.length > 0 ? `, 준비 중인 게임 ${upcoming.length}개` : ''}`, `${playableAll.length} games to play now${upcoming.length > 0 ? `, ${upcoming.length} coming soon` : ''}`)}</p><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div><button type="button" onClick={jumpToSearch}>{L('게임 찾기', 'Find games')}<ArrowRightIcon size={16} /></button></footer>
   </div>;

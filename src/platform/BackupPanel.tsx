@@ -1,12 +1,23 @@
 import { useRef, useState } from 'react';
 import { L, LANG } from '../shared/lang';
-import { settingsStore } from '../shared/kit/settings';
-import { BackupError, MAX_BACKUP_BYTES, backupFileName, collectBackup, openDeadZoneSlots, parseBackup, restoreBackup, type Backup } from './backup';
+import { SETTINGS_KEY, settingsStore } from '../shared/kit/settings';
+import { BackupError, MAX_BACKUP_BYTES, backupFileName, collectBackup, openDeadZoneSlots, openSlotsForExport, parseBackup, restoreBackup, type Backup } from './backup';
+import { META_KEY, metaStore } from './meta/store';
 
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString(LANG === 'ko' ? 'ko-KR' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
-/** 허브 설정 창의 "기록 옮기기": 모든 게임의 기록을 파일로 내보내고, 그 파일로 되돌린다. */
-export function BackupPanel() {
+function download(backup: Backup) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url; link.download = backupFileName(); link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/**
+ * 허브 설정 창의 "기록 옮기기": 모든 게임의 기록을 파일로 내보내고, 그 파일로 되돌린다.
+ * onBusy: 옮기는 동안에는 창을 닫지 못하게 알린다. 닫고 게임을 열면 그 게임이 가져온 기록 위에 예전 것을 쓴다.
+ */
+export function BackupPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -14,19 +25,19 @@ export function BackupPanel() {
 
   const run = async (task: () => Promise<void>, failed: string) => {
     if (busy) return;
-    setBusy(true); setMessage(null);
+    setBusy(true); onBusy(true); setMessage(null);
     try { await task(); } catch (error) {
+      if (error instanceof BackupError && error.rescue) download(error.rescue);
       setMessage({ text: error instanceof BackupError ? error.message : failed, error: true });
-    } finally { setBusy(false); }
+    } finally { setBusy(false); onBusy(false); }
   };
 
   const save = () => run(async () => {
-    settingsStore.flush(); // 방금 바꾼 설정은 아직 저장 전일 수 있다
-    const backup = await collectBackup(localStorage, await openDeadZoneSlots());
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = backupFileName(); link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const backup = await collectBackup(localStorage, await openSlotsForExport(localStorage));
+    // 저장 공간이 차면 새 기록이 화면에만 있고 저장되지 않는다. 그런 때일수록 내보내기가 필요하니 화면의 것을 담는다.
+    backup.local[SETTINGS_KEY] = JSON.stringify(settingsStore.get());
+    if (metaStore.writeFailed()) backup.local[META_KEY] = JSON.stringify(metaStore.get());
+    download(backup);
     setMessage({ text: L('기록 파일을 내려받았어요. 잃어버리지 않게 보관해 주세요.', 'Record file downloaded. Keep it somewhere safe.'), error: false });
   }, L('기록을 읽지 못해 내보내지 못했어요. 잠시 뒤 다시 해 보세요.', 'Could not read your records, so nothing was exported. Try again in a moment.'));
 
@@ -42,6 +53,7 @@ export function BackupPanel() {
     await restoreBackup(incoming, localStorage, await openDeadZoneSlots());
     settingsStore.reload(); // 페이지를 떠날 때 예전 설정을 덮어쓰지 않게 한다
     window.location.reload();
+    await new Promise(() => {}); // 새로고침될 때까지 창을 잠가 둔다
   }, L('가져오지 못했어요. 잠시 뒤 다시 해 보세요.', 'Import failed. Try again in a moment.'));
 
   return (

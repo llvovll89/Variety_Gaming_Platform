@@ -1,4 +1,5 @@
 import { L } from '../shared/lang';
+import { RESUME_KEY as DEAD_ZONE_MARKER } from '../games/dead-zone/resume';
 
 /**
  * 기록 내보내기·가져오기. 기록이 이 브라우저에만 있어, 브라우저 데이터를 지우거나 기기를 바꾸면 사라진다.
@@ -51,7 +52,11 @@ export async function collectBackup(store: LocalStore, slots: DeadZoneSlots | nu
 export const backupFileName = (now = new Date()): string =>
   `gh-arcade-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
 
-export class BackupError extends Error {}
+/** 사용자에게 그대로 보여 줄 이유. rescue가 있으면 원래 기록을 되돌리지 못한 것이니 파일로 건네야 한다. */
+export class BackupError extends Error {
+  readonly rescue?: Backup;
+  constructor(message: string, options?: ErrorOptions & { rescue?: Backup }) { super(message, options); this.rescue = options?.rescue; }
+}
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 파일의 글을 검사해 읽는다. 쓸 수 없는 파일이면 사람이 읽을 이유와 함께 BackupError를 던진다. */
@@ -86,17 +91,28 @@ export async function restoreBackup(backup: Backup, store: LocalStore, slots: De
     await slots?.replace(backup.deadZone ?? { main: null, backup: null });
     replaceLocal(store, backup.local);
   } catch (error) {
-    replaceLocal(store, before);
-    if (slots && slotsBefore) await slots.replace(slotsBefore);
+    // 두 저장소를 따로 되돌린다: 한쪽이 실패해도 다른 쪽은 살린다.
+    let undone = true;
+    try { replaceLocal(store, before); } catch { undone = false; }
+    try { if (slots && slotsBefore) await slots.replace(slotsBefore); } catch { undone = false; }
+    if (!undone) {
+      const rescue: Backup = { app: APP, v: BACKUP_VERSION, createdAt: new Date().toISOString(), local: before, deadZone: slotsBefore };
+      throw new BackupError(L('가져오다가 실패했고, 원래 기록도 일부 되돌리지 못했어요. 원래 기록을 파일로 내려받았으니 저장 공간을 비운 뒤 그 파일을 가져와 주세요.', 'The import failed and some of your original records could not be put back. They were downloaded as a file: free up some storage, then import that file.'), { cause: error, rescue });
+    }
     throw new BackupError(L('저장 공간이 모자라거나 막혀 있어 가져오지 못했어요. 지금 기록은 그대로예요.', 'Storage is full or blocked, so nothing was imported. Your current records are unchanged.'), { cause: error });
   }
 }
 
-/** 이 브라우저의 펜스라인 저장 칸. IndexedDB를 못 쓰면 null(그때 펜스라인은 localStorage에 저장한다). */
+/**
+ * 이 브라우저의 펜스라인 저장 칸. IndexedDB가 아예 없으면 null(그때 펜스라인은 localStorage에 저장한다).
+ * 있는데 열지 못하면 던진다: 저장이 있는지 모르는 채로 "다 내보냈다", "다 바꿨다"고 하지 않는다.
+ */
 export async function openDeadZoneSlots(): Promise<DeadZoneSlots | null> {
+  if (typeof indexedDB === 'undefined') return null;
   const { openIdbBackend } = await import('../games/dead-zone/saveStore');
-  const backend = await openIdbBackend().catch(() => null);
-  if (!backend) return null;
+  const backend = await openIdbBackend().catch(cause => {
+    throw new BackupError(L('펜스라인 저장을 열지 못해 멈췄어요. 다른 탭의 게임을 닫고 다시 해 보세요.', 'Stopped because the Fenceline save could not be opened. Close the game in other tabs and try again.'), { cause });
+  });
   return {
     read: async () => ({ main: await backend.get('main'), backup: await backend.get('backup') }),
     async replace(saves) {
@@ -106,4 +122,12 @@ export async function openDeadZoneSlots(): Promise<DeadZoneSlots | null> {
       if (empty.length) await backend.remove(empty);
     },
   };
+}
+
+/** 내보낼 때: 열지 못해도 펜스라인을 한 적이 없으면(요약이 없으면) 빠질 것이 없으니 그대로 내보낸다. */
+export async function openSlotsForExport(store: LocalStore, open = openDeadZoneSlots): Promise<DeadZoneSlots | null> {
+  try { return await open(); } catch (error) {
+    if (store.getItem(DEAD_ZONE_MARKER) !== null) throw error;
+    return null;
+  }
 }
