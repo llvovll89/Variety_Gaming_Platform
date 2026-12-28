@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { safeGetItem, safeSetItem } from '../../shared/storage';
 import { WEAPONS, type Weapon } from './engine';
 
@@ -15,8 +16,8 @@ const validPhoto = (value: unknown) => typeof value === 'string' && value.starts
 
 export function readCharacters(name: string): [Character, Character] {
   const defaults: [Character, Character] = [
-    { name: name || '주걱 고수', weapon: 'spatula', photo: '', zoom: 1, x: 0, y: 0 },
-    { name: '동네 챔피언', weapon: 'swatter', photo: '', zoom: 1, x: 0, y: 0 },
+    { name: name || L('주걱 고수', 'Spatula Ace'), weapon: 'spatula', photo: '', zoom: 1, x: 0, y: 0 },
+    { name: L('동네 챔피언', 'Local Champ'), weapon: 'swatter', photo: '', zoom: 1, x: 0, y: 0 },
   ];
   try {
     const saved = JSON.parse(safeGetItem(CHARACTERS_KEY) || 'null');

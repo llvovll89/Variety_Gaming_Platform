@@ -82,6 +82,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'kitchen-fighter',
     meta: KitchenFighterMeta,
+    english: true,
     title: L('밥상 대격돌', 'Kitchen Clash'),
     description: L('주걱·파리채·골프채를 들고 주방에서 붙는 3D 격투. 사이드스텝, 대시, 띄우기 콤보까지.', 'A 3D fighter fought in the kitchen with rice paddles, fly swatters and golf clubs. Sidesteps, dashes and launcher combos too.'),
     thumbnail: '/art/hub/kitchen-fighter.jpg',
@@ -115,6 +116,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'ten-seconds',
     meta: TenSecondsMeta,
+    english: true,
     title: L('텐 세컨즈 · 시간의 잔상', 'Ten Seconds · Echoes of Time'),
     description: L('10초 전의 나와 협동하는 3D 시간 퍼즐 · 과거의 발걸음으로 다음 순간을 열어 보세요', 'A 3D time puzzle where you team up with yourself from 10 seconds ago · Open the next moment with your past footsteps'),
     thumbnail: '/art/hub/ten-seconds.jpg',
