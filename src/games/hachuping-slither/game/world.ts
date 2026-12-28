@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import {
   BOT_GROWTH_AMOUNT_MAX,
   BOT_GROWTH_AMOUNT_MIN,
@@ -64,7 +65,7 @@ export class World {
   constructor(playerName: string, playerBodyPalette: string[] = []) {
     this.player = createSnake(
       true,
-      playerName || "플레이어",
+      playerName || L('플레이어', 'Player'),
       0,
       0,
       330,

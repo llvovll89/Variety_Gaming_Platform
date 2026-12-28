@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { useEffect, useRef } from 'react';
 import { drawCrystal, drawWorm } from '../game/models';
 import { getBodyPaletteById } from '../game/bodyPalettes';
@@ -35,5 +36,5 @@ export default function WormPreview({ paletteId, imageUrl }: { paletteId: string
     image.onload = refresh; refresh();
     return () => { cancelAnimationFrame(frame); observer.disconnect(); image.onload = null; };
   }, [paletteId, imageUrl, calm]);
-  return <canvas ref={ref} className="slither-preview" role="img" aria-label="선택한 색상과 캐릭터가 적용된 입체 지렁이 미리보기" />;
+  return <canvas ref={ref} className="slither-preview" role="img" aria-label={L('선택한 색상과 캐릭터가 적용된 입체 지렁이 미리보기', '3D preview of your worm in the chosen color and character')} />;
 }

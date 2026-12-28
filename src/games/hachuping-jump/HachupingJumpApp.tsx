@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import { NextGameActions, ScoreFeedback } from '../../platform/PlaySession';
 import { useCallback, useState, useRef, useEffect } from "react";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/icons/ArrowLeft";
@@ -141,7 +142,7 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
         <>
           {screen!=='practice' && <HUD snapshot={snapshot} />}
           {snapshot.status === "playing" && (
-            <button className="jump-pause" aria-label="일시정지" onClick={handleTogglePause}><PauseIcon size={22} weight="fill"/></button>
+            <button className="jump-pause" aria-label={L('일시정지', 'Pause')} onClick={handleTogglePause}><PauseIcon size={22} weight="fill"/></button>
           )}
         </>
       )}
@@ -153,17 +154,17 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
             className="jump-exit"
           >
             <ArrowLeftIcon size={14} weight="bold" />
-            허브로
+            {L('허브로', 'Hub')}
           </button>
           <StartMenu profile={profile} bestScore={best} onStart={() => handleStart(0)} onPractice={startPractice} worldsReached={worldsReached} onStartWorld={handleStart} />
         </>
       )}
       {isPaused && (
-        <GameDialog className="jump-dialog" labelledBy="jump-pause-title" onClose={handleTogglePause}><CloudIcon size={48} weight="duotone"/><h2 id="jump-pause-title">구름 위에서 잠깐 쉬어요</h2><p className="jump-final-score">{snapshot.score.toLocaleString()}<small> 점</small></p><button {...AUTOFOCUS} className="jump-button jump-button-primary" onClick={handleTogglePause}>계속하기</button><button className="jump-button" onClick={handleMainMenu}>메인 메뉴</button><NextGameActions/></GameDialog>
+        <GameDialog className="jump-dialog" labelledBy="jump-pause-title" onClose={handleTogglePause}><CloudIcon size={48} weight="duotone"/><h2 id="jump-pause-title">{L('구름 위에서 잠깐 쉬어요', 'Resting on a cloud')}</h2><p className="jump-final-score">{snapshot.score.toLocaleString()}<small>{L(' 점', ' pts')}</small></p><button {...AUTOFOCUS} className="jump-button jump-button-primary" onClick={handleTogglePause}>{L('계속하기', 'Continue')}</button><button className="jump-button" onClick={handleMainMenu}>{L('메인 메뉴', 'Main menu')}</button><NextGameActions/></GameDialog>
       )}
       {screen === "won" && <Victory previousBest={rewards?.previousBest ?? 0} score={finalScore ?? 0} onRestart={() => handleRestart(0)} onMenu={handleMainMenu} fromWorld={startStage + 1} rewards={<RewardStrip rewards={rewards} audience="general"/>} />}
       {screen === "dead" && finalScore !== null && (
-        <GameDialog className="jump-dialog" labelledBy="jump-end-title" dismissible={false} onClose={handleMainMenu}><CloudIcon size={48} weight="duotone"/><h2 id="jump-end-title">잠깐, 구름에 쉬어가요!</h2><p>다시 날아오르면 더 멀리 갈 수 있어요.</p><p className="jump-final-score">{finalScore.toLocaleString()}<small> 점</small></p><p>최고 기록 {best.toLocaleString()}점</p>{startStage === 0 && <ScoreFeedback score={finalScore} previousBest={rewards?.previousBest ?? 0}/>}<RewardStrip rewards={rewards} audience="general"/>{deathStage > 0 && <button {...AUTOFOCUS} className="jump-button jump-button-primary" onClick={() => handleRestart(deathStage)}>{deathStage + 1}번째 세계부터 다시</button>}<button {...(deathStage === 0 ? AUTOFOCUS : {})} className={deathStage > 0 ? "jump-button" : "jump-button jump-button-primary"} onClick={() => handleRestart(0)}>처음부터 다시</button><button className="jump-button" onClick={handleMainMenu}>메인 메뉴</button><NextGameActions/></GameDialog>
+        <GameDialog className="jump-dialog" labelledBy="jump-end-title" dismissible={false} onClose={handleMainMenu}><CloudIcon size={48} weight="duotone"/><h2 id="jump-end-title">{L('잠깐, 구름에 쉬어가요!', 'Time to rest on a cloud!')}</h2><p>{L('다시 날아오르면 더 멀리 갈 수 있어요.', 'Take off again and you can go farther.')}</p><p className="jump-final-score">{finalScore.toLocaleString()}<small>{L(' 점', ' pts')}</small></p><p>{L(`최고 기록 ${best.toLocaleString()}점`, `Best ${best.toLocaleString()} pts`)}</p>{startStage === 0 && <ScoreFeedback score={finalScore} previousBest={rewards?.previousBest ?? 0}/>}<RewardStrip rewards={rewards} audience="general"/>{deathStage > 0 && <button {...AUTOFOCUS} className="jump-button jump-button-primary" onClick={() => handleRestart(deathStage)}>{L(`${deathStage + 1}번째 세계부터 다시`, `Again from world ${deathStage + 1}`)}</button>}<button {...(deathStage === 0 ? AUTOFOCUS : {})} className={deathStage > 0 ? "jump-button" : "jump-button jump-button-primary"} onClick={() => handleRestart(0)}>{L('처음부터 다시', 'Start over')}</button><button className="jump-button" onClick={handleMainMenu}>{L('메인 메뉴', 'Main menu')}</button><NextGameActions/></GameDialog>
       )}
     </div>
   );

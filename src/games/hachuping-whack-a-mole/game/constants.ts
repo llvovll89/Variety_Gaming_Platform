@@ -1,4 +1,5 @@
-﻿export type DifficultyLevel = 'easy' | 'normal' | 'hard';
+﻿import { L } from '../../../shared/lang';
+export type DifficultyLevel = 'easy' | 'normal' | 'hard';
 export const LOGICAL_WIDTH = 400;
 export const LOGICAL_HEIGHT = 360;
 export const MOLE_GRID_COLS = 3;
@@ -24,8 +25,8 @@ export function roundFor(timeRemaining: number): 1 | 2 | 3 {
 export const HIT_FLASH_DURATION = .45;
 export const DEFAULT_DIFFICULTY: DifficultyLevel = 'normal';
 export const DIFFICULTY_CONFIGS = {
-  easy: { name: '쉬움', activeMoleCount: 1, moleActiveDurationMin: 1.1, moleActiveDurationMax: 1.6, moleInactiveDurationMin: .65, moleInactiveDurationMax: 1.3 },
-  normal: { name: '보통', activeMoleCount: 2, moleActiveDurationMin: .75, moleActiveDurationMax: 1.15, moleInactiveDurationMin: .45, moleInactiveDurationMax: .95 },
-  hard: { name: '어려움', activeMoleCount: 3, moleActiveDurationMin: .5, moleActiveDurationMax: .85, moleInactiveDurationMin: .3, moleInactiveDurationMax: .7 },
+  easy: { name: L('쉬움', 'Easy'), activeMoleCount: 1, moleActiveDurationMin: 1.1, moleActiveDurationMax: 1.6, moleInactiveDurationMin: .65, moleInactiveDurationMax: 1.3 },
+  normal: { name: L('보통', 'Normal'), activeMoleCount: 2, moleActiveDurationMin: .75, moleActiveDurationMax: 1.15, moleInactiveDurationMin: .45, moleInactiveDurationMax: .95 },
+  hard: { name: L('어려움', 'Hard'), activeMoleCount: 3, moleActiveDurationMin: .5, moleActiveDurationMax: .85, moleInactiveDurationMin: .3, moleInactiveDurationMax: .7 },
 };
 export const MOLE_KEYS = ['q', 'w', 'e', 'a', 's', 'd', 'z', 'x', 'c'];

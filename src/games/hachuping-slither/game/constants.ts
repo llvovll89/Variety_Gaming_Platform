@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 // World
 export const WORLD_SIZE = 9000; // world is a WORLD_SIZE x WORLD_SIZE square, centered at (0,0)
 export const WORLD_HALF = WORLD_SIZE / 2;
@@ -87,19 +88,19 @@ export const HEX_TILE_SIZE = 64; // background floor hex radius, world units
 export const PLAYER_HEAD_IMAGE_SCALE = 1.5;
 
 export const SNAKE_NAME_POOL = [
-  "핑크봇",
-  "구름이",
-  "별사탕",
-  "하트링",
-  "몽글이",
-  "솜사탕",
-  "복숭아",
-  "젤리곰",
-  "달콤이",
-  "포롱이",
-  "꼬물이",
-  "방울이",
-  "나비핑",
-  "새콤이",
-  "토닥이",
+  L('핑크봇', 'Pinkbot'),
+  L('구름이', 'Cloudy'),
+  L('별사탕', 'Starcandy'),
+  L('하트링', 'Heartring'),
+  L('몽글이', 'Puffy'),
+  L('솜사탕', 'Cottoncandy'),
+  L('복숭아', 'Peach'),
+  L('젤리곰', 'Gummybear'),
+  L('달콤이', 'Sweetie'),
+  L('포롱이', 'Flutter'),
+  L('꼬물이', 'Wiggly'),
+  L('방울이', 'Jingle'),
+  L('나비핑', 'Butterfly'),
+  L('새콤이', 'Zesty'),
+  L('토닥이', 'Patpat'),
 ];

@@ -1,3 +1,4 @@
+import { L } from '../../shared/lang';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -84,7 +85,7 @@ export class MazeScene {
     for (const side of [-1, 1]) { add(new T.BoxGeometry(.15, .22, .15), mat('#6e756f'), side * .64, .11, .12, this.exit); add(new T.OctahedronGeometry(.075), new T.MeshBasicMaterial({ color: '#ffda8b' }), side * .64, .31, .12, this.exit); }
     const portalLight = new T.PointLight('#73dce2', 2.5, 4, 2); portalLight.position.set(0, .8, .35); this.exit.add(portalLight);
     const labelCanvas = document.createElement('canvas'); labelCanvas.width = 256; labelCanvas.height = 96;
-    const ctx = labelCanvas.getContext('2d')!; ctx.fillStyle = '#101d2bea'; ctx.fillRect(0, 0, 256, 96); ctx.fillStyle = '#b7ffff'; ctx.font = '600 42px Pretendard,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('출구', 128, 49);
+    const ctx = labelCanvas.getContext('2d')!; ctx.fillStyle = '#101d2bea'; ctx.fillRect(0, 0, 256, 96); ctx.fillStyle = '#b7ffff'; ctx.font = '600 42px Pretendard,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(L('출구', 'EXIT'), 128, 49);
     const labelTexture = new T.CanvasTexture(labelCanvas); labelTexture.colorSpace = T.SRGBColorSpace;
     const label = new T.Sprite(new T.SpriteMaterial({ map: labelTexture, depthTest: false })); label.position.y = 1.6; label.scale.set(.95, .356, 1); label.renderOrder = 6; this.exit.add(label);
     this.exit.position.set(run.exit.x - center, 0, run.exit.y - center); this.scene.add(this.exit);
