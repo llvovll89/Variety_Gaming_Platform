@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { createUIStore, type UIStore } from "./uiStore";
 import type { GameState, MemoryCard, AnimalType } from "./types";
 import { GAME_CONFIG, ANIMALS, SPEEDS, type MemorySpeed } from "./constants";
@@ -23,7 +24,7 @@ export class MemoryGameEngine {
       gameOver: false,
       score: 0,
       highScore: Number.isFinite(bestScore) && bestScore >= 0 ? Math.floor(bestScore) : 0,
-      message: "시작하세요!",
+      message: L("시작하세요!", "Go ahead!"),
       status: "idle",
     };
     this.uiStore = createUIStore(this.state);
@@ -84,11 +85,11 @@ export class MemoryGameEngine {
     
     this.addToSequence();
     const messages = [
-      "🐱 패턴을 잘 봐요...",
-      "🐰 집중해봐요!",
-      "🐻 준비됐어?",
-      "🦊 다음이 뭘까?",
-      "🐼 눈을 떠 봐요!",
+      L("🐱 패턴을 잘 봐요...", "🐱 Watch closely..."),
+      L("🐰 집중해봐요!", "🐰 Eyes on the cards!"),
+      L("🐻 준비됐어?", "🐻 Ready?"),
+      L("🦊 다음이 뭘까?", "🦊 What comes next?"),
+      L("🐼 눈을 떠 봐요!", "🐼 Eyes wide open!"),
     ];
     this.state.message = messages[Math.floor(Math.random() * messages.length)];
     this.uiStore.publish(this.state);
@@ -125,10 +126,10 @@ export class MemoryGameEngine {
     this.state.isPlayerTurn = true;
     this.state.playerSequence = [];
     const turnMessages = [
-      "👉 너의 차례! 따라해봐 🎵",
-      "✋ 눌러 봐! 🎮",
-      "🎯 정확하게 따라해!",
-      "⚡ 빠르게 따라해!",
+      L("👉 너의 차례! 따라해봐 🎵", "👉 Your turn! Copy it 🎵"),
+      L("✋ 눌러 봐! 🎮", "✋ Tap away! 🎮"),
+      L("🎯 정확하게 따라해!", "🎯 Copy it exactly!"),
+      L("⚡ 빠르게 따라해!", "⚡ Copy it fast!"),
     ];
     this.state.message = turnMessages[Math.floor(Math.random() * turnMessages.length)];
     this.uiStore.publish(this.state);
@@ -172,10 +173,10 @@ export class MemoryGameEngine {
     if (this.state.playerSequence.length === this.state.sequence.length) {
       this.state.isPlayerTurn = false;
       const winMessages = [
-        "🎉 완벽해! 다음 라운드!",
-        "⭐ 정답! 잘했어!",
-        "🌟 우와! 다시 해봐!",
-        "🏆 대단해! 계속해봐!",
+        L("🎉 완벽해! 다음 라운드!", "🎉 Perfect! Next round!"),
+        L("⭐ 정답! 잘했어!", "⭐ Correct! Well done!"),
+        L("🌟 우와! 다시 해봐!", "🌟 Wow! Go again!"),
+        L("🏆 대단해! 계속해봐!", "🏆 Amazing! Keep going!"),
       ];
       this.state.message = winMessages[Math.floor(Math.random() * winMessages.length)];
       playCorrect();
@@ -195,10 +196,10 @@ export class MemoryGameEngine {
       this.state.stage++;
       this.state.cards = this.generateCards(GAME_CONFIG.cardCounts[this.state.stage - 1]);
       this.state.sequence = [];
-      this.state.message = `🎉 ${this.state.stage}단계 시작!`;
+      this.state.message = L(`🎉 ${this.state.stage}단계 시작!`, `🎉 Stage ${this.state.stage}!`);
       playStage();
     } else {
-      this.state.message = "다음 패턴...";
+      this.state.message = L("다음 패턴...", "Next pattern...");
     }
 
     this.uiStore.publish(this.state);
@@ -211,11 +212,11 @@ export class MemoryGameEngine {
     this.state.gameOver = true;
     this.state.isPlayerTurn = false;
     this.state.isPlayingSequence = false;
-    let endMessage = `게임 끝! ${this.state.score}점을 얻었어! 🎮`;
+    let endMessage = L(`게임 끝! ${this.state.score}점을 얻었어! 🎮`, `Game over! You got ${this.state.score} pts! 🎮`);
     if (this.state.score >= 10) {
-      endMessage = `대단해! ${this.state.score}점! 🏆🌟`;
+      endMessage = L(`대단해! ${this.state.score}점! 🏆🌟`, `Amazing! ${this.state.score} pts! 🏆🌟`);
     } else if (this.state.score >= 5) {
-      endMessage = `좋아! ${this.state.score}점! 👏`;
+      endMessage = L(`좋아! ${this.state.score}점! 👏`, `Nice! ${this.state.score} pts! 👏`);
     }
     this.state.message = endMessage;
     this.state.status = "game-over";
@@ -236,10 +237,10 @@ export class MemoryGameEngine {
         task.remaining = Math.max(0, task.remaining - (Date.now() - task.startedAt));
       }
       this.state.status = "paused";
-      this.state.message = "⏸️ 일시정지 중...";
+      this.state.message = L("⏸️ 일시정지 중...", "⏸️ Paused...");
     } else if (this.state.status === "paused") {
       this.state.status = "playing";
-      this.state.message = "▶️ 다시 시작!";
+      this.state.message = L("▶️ 다시 시작!", "▶️ Here we go!");
       for (const task of this.tasks) this.arm(task);
     } else return;
     this.uiStore.publish(this.state);

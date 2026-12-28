@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 export type PatternId = "dots" | "stripes" | "grid" | "waves" | "rings" | "zigzag" | "diamonds" | "plain" | "cross";
 
 export interface ColorDef {
@@ -12,15 +13,15 @@ export interface ColorDef {
 
 // Nine clearly distinguishable paint colors.
 export const COLOR_PALETTE: ColorDef[] = [
-  { id: "red", name: "빨강", hex: "#e5383b", ink: "#ffffff", pattern: "dots" },
-  { id: "blue", name: "파랑", hex: "#2f6fe4", ink: "#ffffff", pattern: "stripes" },
-  { id: "yellow", name: "노랑", hex: "#ffc928", ink: "#3b2a00", pattern: "grid" },
-  { id: "green", name: "초록", hex: "#22a45d", ink: "#ffffff", pattern: "waves" },
-  { id: "purple", name: "보라", hex: "#8e4ad8", ink: "#ffffff", pattern: "rings" },
-  { id: "orange", name: "주황", hex: "#f7772b", ink: "#ffffff", pattern: "zigzag" },
-  { id: "pink", name: "분홍", hex: "#f45fa6", ink: "#ffffff", pattern: "diamonds" },
-  { id: "sky", name: "하늘", hex: "#36bde3", ink: "#06303d", pattern: "plain" },
-  { id: "brown", name: "갈색", hex: "#8a5a35", ink: "#ffffff", pattern: "cross" },
+  { id: "red", name: L("빨강", "Red"), hex: "#e5383b", ink: "#ffffff", pattern: "dots" },
+  { id: "blue", name: L("파랑", "Blue"), hex: "#2f6fe4", ink: "#ffffff", pattern: "stripes" },
+  { id: "yellow", name: L("노랑", "Yellow"), hex: "#ffc928", ink: "#3b2a00", pattern: "grid" },
+  { id: "green", name: L("초록", "Green"), hex: "#22a45d", ink: "#ffffff", pattern: "waves" },
+  { id: "purple", name: L("보라", "Purple"), hex: "#8e4ad8", ink: "#ffffff", pattern: "rings" },
+  { id: "orange", name: L("주황", "Orange"), hex: "#f7772b", ink: "#ffffff", pattern: "zigzag" },
+  { id: "pink", name: L("분홍", "Pink"), hex: "#f45fa6", ink: "#ffffff", pattern: "diamonds" },
+  { id: "sky", name: L("하늘", "Sky"), hex: "#36bde3", ink: "#06303d", pattern: "plain" },
+  { id: "brown", name: L("갈색", "Brown"), hex: "#8a5a35", ink: "#ffffff", pattern: "cross" },
 ];
 
 export type DifficultyLevel = "easy" | "normal" | "hard";
@@ -34,9 +35,9 @@ export interface DifficultyConfig {
 }
 
 export const DIFFICULTY_CONFIGS: Record<DifficultyLevel, DifficultyConfig> = {
-  easy: { name: "쉬움", duration: 30, optionCount: 3, maxOptionCount: 4, answerTimeLimit: 3.2 },
-  normal: { name: "보통", duration: 30, optionCount: 4, maxOptionCount: 5, answerTimeLimit: 2.4 },
-  hard: { name: "어려움", duration: 30, optionCount: 5, maxOptionCount: 6, answerTimeLimit: 1.8 },
+  easy: { name: L("쉬움", "Easy"), duration: 30, optionCount: 3, maxOptionCount: 4, answerTimeLimit: 3.2 },
+  normal: { name: L("보통", "Normal"), duration: 30, optionCount: 4, maxOptionCount: 5, answerTimeLimit: 2.4 },
+  hard: { name: L("어려움", "Hard"), duration: 30, optionCount: 5, maxOptionCount: 6, answerTimeLimit: 1.8 },
 };
 
 export const DEFAULT_DIFFICULTY: DifficultyLevel = "normal";

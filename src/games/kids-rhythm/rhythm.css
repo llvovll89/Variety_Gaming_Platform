@@ -70,7 +70,7 @@
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 440px);
-  align-content: center;
+  align-content: safe center;
   justify-content: center;
   gap: 22px;
   min-height: 0;

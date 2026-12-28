@@ -132,6 +132,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'kids-rhythm',
     meta: KidsRhythmMeta,
+    english: true,
     title: L('숲속 리듬단', 'Forest Rhythm Band'),
     description: L('동물 친구와 박자에 맞춰 손뼉 치는 리듬 놀이 · 놓쳐도 노래는 끝까지 가요', 'A rhythm game where you clap to the beat with animal friends · Miss a note and the song still plays to the end'),
     thumbnail: '/art/hub/kids-rhythm.jpg',
@@ -290,6 +291,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-memory",
     meta: HachupingMemoryMeta,
+    english: true,
     title: L("동물 친구 기억력", "Animal Friends Memory"),
     description: L("패턴을 보고 따라하는 7세 두뇌 발달 게임", "A brain-building game for 7-year-olds: watch the pattern and repeat it"),
     thumbnail: '/art/hub/hachuping-memory.jpg',
@@ -320,6 +322,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-color-match",
     meta: HachupingColorMatchMeta,
+    english: true,
     title: L("색깔 맞추기", "Color Match"),
     description: L("물감 방울과 같은 색 물감 통을 고르는 30초 게임 · 5개마다 레벨 업, 무늬로도 구별 가능", "A 30-second game: pick the paint can that matches the paint drop · Level up every 5, patterns also tell colors apart"),
     thumbnail: '/art/hub/hachuping-color-match.jpg',
@@ -335,6 +338,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-balloon",
     meta: HachupingBalloonMeta,
+    english: true,
     title: L("풍선 터뜨리기", "Balloon Pop"),
     description: L("반짝이는 풍선과 별, 하트를 톡! 60초 동안 즐기는 하늘 위 풍선 축제.", "Tap sparkling balloons, stars and hearts! A 60-second balloon festival up in the sky."),
     thumbnail: '/art/hub/hachuping-balloon.jpg',

@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import type { GameState, MemoryCard } from "./types";
 import { ANIMAL_EMOJIS } from "./constants";
 import { cardAt, cardPosition, layoutBoard, type BoardLayout } from "./layout";
@@ -94,14 +95,14 @@ export class MemoryGameRenderer {
     this.ctx.font = `bold ${layout.stageFont}px sans-serif`;
     this.ctx.textAlign = "center";
     this.ctx.textBaseline = "top";
-    this.fillHeaderText(`${state.stage}단계`, layout.headerPad);
+    this.fillHeaderText(L(`${state.stage}단계`, `Stage ${state.stage}`), layout.headerPad);
 
     // 점수 (하단)
     this.ctx.font = `bold ${layout.scoreFont}px sans-serif`;
     this.ctx.fillStyle = "#777";
     this.ctx.textBaseline = "bottom";
     this.fillHeaderText(
-      `점수: ${state.score} ⭐  |  최고: ${state.highScore} 🏆`,
+      L(`점수: ${state.score} ⭐  |  최고: ${state.highScore} 🏆`, `Score: ${state.score} ⭐  |  Best: ${state.highScore} 🏆`),
       headerHeight - layout.headerPad
     );
   }

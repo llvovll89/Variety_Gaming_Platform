@@ -7,7 +7,7 @@
  * 고르는 순서: 사람이 고른 값(이 브라우저에 저장) → 브라우저 언어(한국어가 아니면 영어). 브라우저 밖(node 시험)에서는 한국어다.
  * 시험은 불러오기 전에 globalThis.__dzLang = 'en'으로 영어를 고를 수 있다.
  *
- * 허브(src/platform)와 공용 부품(src/shared), 펜스라인(src/games/dead-zone)이 함께 쓴다. 다른 게임은 아직 한국어뿐이다.
+ * 허브(src/platform)와 공용 부품(src/shared), 영어가 되는 게임(gameRegistry.ts의 english)이 함께 쓴다. 다른 게임은 아직 한국어뿐이다.
  * 한국어 문구에 영어를 빼먹지 않았는지는 tests/dead-zone-lang.test.mjs가 소스를 훑어 확인한다.
  */
 export type Lang = 'ko' | 'en';

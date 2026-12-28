@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { DifficultyPicker } from '../../../shared/kit/DifficultyPicker';
 import { SPEEDS, type MemorySpeed } from '../game/constants';
 import { useCallback, useState } from "react";
@@ -29,7 +30,7 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
           letterSpacing: "-0.02em",
         }}
       >
-        🐱 동물 친구 기억력 🐰
+        {L('🐱 동물 친구 기억력 🐰', '🐱 Animal Friends Memory 🐰')}
       </h1>
       
       {/* 부제 */}
@@ -42,7 +43,7 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
           maxWidth: "320px",
         }}
       >
-        패턴을 따라하는 재미있는 게임!
+        {L('패턴을 따라하는 재미있는 게임!', 'Watch the pattern and copy it!')}
       </p>
 
       {/* 최고 점수 */}
@@ -54,7 +55,7 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
           }}
         >
           <p style={{ color: "#666", fontSize: "0.9rem", fontWeight: "600", marginBottom: "6px" }}>
-            🏆 최고 점수
+            {L('🏆 최고 점수', '🏆 Best score')}
           </p>
           <p
             className="memory-menu-score"
@@ -63,13 +64,13 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
               color: "#cc2f70",
             }}
           >
-            {highScore}점
+            {L(`${highScore}점`, `${highScore} pts`)}
           </p>
         </div>
       )}
 
       <DifficultyPicker
-        legend="빠르기"
+        legend={L("빠르기", "Speed")}
         className="memory-speed"
         value={speed}
         onChange={onSpeedChange}
@@ -97,7 +98,7 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
           letterSpacing: "0.01em",
         }}
       >
-        게임 시작! 🎮
+        {L('게임 시작! 🎮', 'Start! 🎮')}
       </button>
 
       {/* 규칙 설명 */}
@@ -112,8 +113,8 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
           fontWeight: "500",
         }}
       >
-        <p style={{ marginBottom: "8px" }}>💡 동물 패턴을 보고</p>
-        <p style={{ marginBottom: "0" }}>똑같이 따라 눌러 보세요!</p>
+        <p style={{ marginBottom: "8px" }}>{L('💡 동물 패턴을 보고', '💡 Watch the animal pattern,')}</p>
+        <p style={{ marginBottom: "0" }}>{L('똑같이 따라 눌러 보세요!', 'then tap the same cards!')}</p>
       </div>
     </div>
   );
