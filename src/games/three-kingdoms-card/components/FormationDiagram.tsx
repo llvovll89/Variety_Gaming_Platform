@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { FORMATIONS, type Formation } from "../lib/tactics";
 
 const POINTS: Record<Formation, readonly (readonly [number, number])[]> = {
@@ -11,7 +12,7 @@ const POINTS: Record<Formation, readonly (readonly [number, number])[]> = {
   eight: [[50, 48], [50, 15], [25, 25], [16, 48], [25, 72], [50, 82], [75, 72], [84, 48], [75, 25]],
 };
 export default function FormationDiagram({ formation }: { formation: Formation }) {
-  return <svg viewBox="0 0 100 96" className="formation-diagram" role="img" aria-label={`${FORMATIONS[formation].name} 배치도`}>
+  return <svg viewBox="0 0 100 96" className="formation-diagram" role="img" aria-label={L(`${FORMATIONS[formation].name} 배치도`, `${FORMATIONS[formation].name} layout`)}>
     <path d="M10 88H90 M50 4V10 M46 8L50 4L54 8" fill="none" stroke="currentColor" opacity=".3" />
     {POINTS[formation].map(([x, y], i) => <g key={i}><rect x={x - 7} y={y - 7} width={14} height={14} rx={2} className={i === 0 ? "diagram-commander" : "diagram-soldier"} />{i === 0 && <text x={x} y={y + 3} textAnchor="middle" fontSize={9}>主</text>}</g>)}
   </svg>;

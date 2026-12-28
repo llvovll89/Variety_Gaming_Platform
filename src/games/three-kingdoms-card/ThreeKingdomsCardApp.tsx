@@ -4,6 +4,7 @@ import type { GameProps } from "../../platform/types";
 import GameDemo from "./components/GameDemo";
 import { KitStyles } from "../../shared/kit/KitStyles";
 import { useReducedMotion } from "../../shared/kit/settings";
+import { LANG } from "../../shared/lang";
 import styles from "./three-kingdoms-card.css?inline";
 // Font faces belong to the document; they are available inside the game's shadow root.
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -25,7 +26,7 @@ export default function ThreeKingdomsCardApp({ onExit }: GameProps) {
         <>
           <KitStyles />
           <style>{styles}</style>
-          <div className={reduceMotion ? "tkw-root kit-motion-reduce" : "tkw-root"}>
+          <div className={`tkw-root${reduceMotion ? " kit-motion-reduce" : ""}${LANG === "en" ? " lang-en" : ""}`}>
             <GameDemo onExit={onExit} />
           </div>
         </>,

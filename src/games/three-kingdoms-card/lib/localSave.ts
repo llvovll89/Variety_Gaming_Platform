@@ -1,3 +1,4 @@
+import { L } from '../../../shared/lang';
 import { demoSchema, STORAGE_KEY, type DemoState } from "./demoGame";
 
 export const BACKUP_KEY = `${STORAGE_KEY}-previous`;
@@ -43,7 +44,7 @@ export class LocalSave {
 export function browserSave(initial: string | null) {
   return new LocalSave(localStorage, initial, work => {
     // Without atomic cross-tab exclusion, keep progress in memory and offer file backup.
-    if (!navigator.locks) return Promise.reject(new Error("이 브라우저는 안전한 탭 간 저장을 지원하지 않습니다."));
+    if (!navigator.locks) return Promise.reject(new Error(L('이 브라우저는 안전한 탭 간 저장을 지원하지 않습니다.', 'This browser does not support safe saving across tabs.')));
     return navigator.locks.request(STORAGE_KEY, work);
   });
 }
