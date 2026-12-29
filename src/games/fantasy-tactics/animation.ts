@@ -3,6 +3,9 @@ import type { BattleEvent, Point } from './game';
 export type Facing = 'se' | 'sw' | 'ne' | 'nw';
 export const STEP_MS = 130;
 export const ACTION_MS = 620;
+/** The breath between two enemies, after the first one's animation has ended. Without motion there is only this to read the board by. */
+export const ENEMY_GAP_MS = 350;
+export const STILL_GAP_MS = 650;
 export function facing(from: Point, to: Point): Facing {
   const dx = to.x - from.x, dy = to.y - from.y;
   return Math.abs(dx) >= Math.abs(dy) ? dx >= 0 ? 'se' : 'nw' : dy >= 0 ? 'sw' : 'ne';

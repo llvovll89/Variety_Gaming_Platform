@@ -125,6 +125,8 @@ export class Battle {
   get undo() { const path = this.routes[this.selected]; return path ? { id: this.selected, path } : null; }
   set undo(value: { id: string; path: Point[] } | null) { if (value) this.routes[value.id] = value.path; else delete this.routes[this.selected]; }
   lastEvent: BattleEvent | null = null;
+  /** Everyone's HP as the enemy turn began. Not saved: a battle loaded in the middle of one does not know it. */
+  hpBeforeEnemies: Map<string, number> | null = null;
   facings: Record<string, Point> = {};
   camp: CampState | null = null;
   inventory = [...START_GEAR];
@@ -517,7 +519,7 @@ export class Battle {
   endTurn() {
     if (this.phase !== 'player') return false;
     this.tickFire();if(this.phase!=='player')return true;
-    this.routes = {}; this.phase = 'enemy';
+    this.routes = {}; this.phase = 'enemy'; this.hpBeforeEnemies = new Map(this.allies.map(u => [u.id, u.hp]));
     this.units.filter(u => u.team === 'enemy').forEach(u => { u.acted = false; u.moved = false; });
     this.note(L('적의 차례입니다.', 'Enemy turn.')); return true;
   }
@@ -534,6 +536,12 @@ export class Battle {
       this.phase = 'won'; this.routes = {}; this.roster.forEach(u => this.gainXp(u, 25)); this.note(L('전투 승리! 동료 모두 경험치 +25.', 'Victory! EXP +25 for everyone.'));
       if(!this.rewarded.includes(this.stage)){this.rewarded.push(this.stage);const id=this.stage===0?'acc-focus':this.stage===2?'armor-star':null;if(id){this.inventory=[...new Set([...this.inventory,id])];this.note(L(`승리 보상 · ${GEAR[id].name} 획득`, `Victory reward · ${GEAR[id].name}`));}}
     }
+  }
+  /** 건너뛰기: plays the rest of the enemy turn at once. Returns what the whole turn, watched part included, cost each companion; null if unknown. */
+  finishEnemyTurn() {
+    const before = this.phase === 'enemy' ? this.hpBeforeEnemies : null;
+    for (let i = 0; i < 200 && this.phase === 'enemy'; i++) this.aiStep();
+    return before && this.allies.flatMap(u => { const lost = (before.get(u.id) ?? u.hp) - u.hp; return lost > 0 ? [{ name: u.name, lost, down: u.hp === 0 }] : []; });
   }
   aiStep() {
     if (this.phase !== 'enemy') return false;

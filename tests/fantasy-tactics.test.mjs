@@ -435,3 +435,26 @@ test('names in a saved expedition follow the language', async () => {
     assert.deepEqual(restore(english.serialize(new english.Battle(4))).units.map(u => u.name), kept.units.map(u => u.name));
   } finally { delete globalThis.__dzLang; }
 });
+test('skipping the enemy turn plays out exactly what watching it would, and says who was hurt', () => {
+  for (const stage of [0, 1, 2]) {
+    const save = serialize(playing(stage)), watched = restore(save), skipped = restore(save);
+    for (let round = 0; round < 12 && watched.phase === 'player'; round++) {
+      const before = new Map(skipped.allies.map(u => [u.name, u.hp]));
+      watched.endTurn(); skipped.endTurn();
+      for (let i = 0; i < 200 && watched.phase === 'enemy'; i++) watched.aiStep();
+      // Whoever was hurt while the player was still watching counts too.
+      for (let i = 0; i < round % 4 && skipped.phase === 'enemy'; i++) skipped.aiStep();
+      const over = skipped.phase !== 'enemy', hurt = skipped.finishEnemyTurn();
+      assert.equal(serialize(skipped), serialize(watched));
+      if (over) { assert.equal(hurt, null); continue; }
+      for (const u of skipped.allies) {
+        const line = hurt.find(h => h.name === u.name), lost = (before.get(u.name) ?? u.hp) - u.hp;
+        assert.equal(line?.lost ?? 0, lost); if (line) assert.equal(line.down, u.hp === 0);
+      }
+    }
+    assert.notEqual(watched.phase, 'enemy');
+    const at = serialize(skipped); assert.equal(skipped.finishEnemyTurn(), null); assert.equal(serialize(skipped), at, 'nothing to skip outside the enemy turn');
+    const midway = restore(save); midway.endTurn(); midway.aiStep();
+    assert.equal(restore(serialize(midway)).finishEnemyTurn(), null, 'a battle loaded mid-turn does not claim to know');
+  }
+});

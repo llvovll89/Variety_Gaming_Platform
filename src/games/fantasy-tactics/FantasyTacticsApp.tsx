@@ -2,13 +2,13 @@ import { L } from '../../shared/lang';
 import { NextGameActions } from '../../platform/PlaySession';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowCounterClockwise, Sword, Footprints, Sparkle, Hourglass, Flask, Pause, GridFour, Shield, FloppyDisk, TreasureChest } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowCounterClockwise, Sword, Footprints, Sparkle, Hourglass, Flask, Pause, GridFour, FastForward, Shield, FloppyDisk, TreasureChest } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { Battle, FINAL_STAGE, ROLE_LABEL, key, restore, serialize, type Mode, type Point, type Unit } from './game';
 import { VIEW_H, VIEW_W, clampCursor, drawBattle, pickTile, pickUnit, project } from './render';
 import { artReady } from './art';
 import { Portrait } from './Portrait';
-import { eventDuration } from './animation';
+import { ENEMY_GAP_MS, STILL_GAP_MS, eventDuration } from './animation';
 import { CampScreen } from './CampScreen';
 import { StarMapScreen } from './StarMapScreen';
 import { GEAR } from './equipment';
@@ -22,6 +22,7 @@ import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { prefersReducedMotion, settingsStore } from '../../shared/kit/settings';
 import { shouldShowHelp } from '../../shared/kit/HelpDialog';
+import { FAST_RATE, useFastTurns } from '../../shared/kit/useFastTurns';
 import type { RunRewards } from '../../platform/meta/types';
 import { hearBattle, unlockTacticsSound } from './sound';
 import './tactics.css';
@@ -47,6 +48,10 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   const closeHelp = () => { settingsStore.markHelpSeen(GAME_ID); setHelp(false); };
   const [storageMessage, setStorageMessage] = useState(''), [hint, setHint] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fast, toggleFast] = useFastTurns(GAME_ID);
+  const enemyRate = fast ? FAST_RATE : 1;
+  /** The pace of the action on screen. It is set when the action starts, so 빠르게 takes effect from the next enemy and never makes a move jump. */
+  const [pace, setPace] = useState(1);
   const [mobilePanel, setMobilePanel] = useState<'unit' | 'log' | null>(null);
   const unitPanel = useRef<HTMLElement>(null), logPanel = useRef<HTMLElement>(null);
   const unitToggle = useRef<HTMLButtonElement>(null), logToggle = useRef<HTMLButtonElement>(null);
@@ -98,7 +103,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   }, [mobilePanel, overlay]);
   const update = () => setRevision(n => n + 1);
   // Sound follows the battle itself: every new event, chest, turn and result is heard once.
-  useEffect(() => { if (screen === 'battle') hearBattle(battle); }, [battle, revision, screen]);
+  useEffect(() => { if (screen === 'battle') hearBattle(battle, pace); }, [battle, revision, screen, pace]);
   useEffect(() => { setPending(null); }, [battle, revision, mode, overlay]);
   const resetMode = () => { setMode('move'); setHover(null); setHint(''); };
   const start = (resume = false) => {
@@ -117,12 +122,24 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
   }, [battle, revision, screen]);
   useEffect(() => {
     if (screen !== 'battle' || battle.phase !== 'enemy' || paused || help || gearOpen || busy) return;
-    const timer = setTimeout(() => { battle.aiStep(); if (battle.lastEvent) lockBriefly(); update(); }, Math.max(650, eventDuration(battle.lastEvent) + 80));
+    const timer = setTimeout(() => { battle.aiStep(); if (battle.lastEvent) lockBriefly(enemyRate); update(); }, (prefersReducedMotion() ? STILL_GAP_MS : ENEMY_GAP_MS) / enemyRate);
     return () => clearTimeout(timer);
   // lockBriefly는 ref와 battle.lastEvent만 본다. 의존성에 넣으면 렌더마다 적 차례 타이머가
   // 새로 걸려 연출 간격이 흔들린다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [battle, revision, screen, paused, help, gearOpen, busy]);
+  }, [battle, revision, screen, paused, help, gearOpen, busy, enemyRate]);
+  const skipEnemyTurn = (byKey: boolean) => {
+    if (battle.phase !== 'enemy' || overlay) return;
+    const hurt = battle.finishEnemyTurn();
+    if (busyTimer.current) clearTimeout(busyTimer.current);
+    setBusy(false); resetMode();
+    // A turn that ended the battle still shows its last blow before the result.
+    if (battle.lastEvent) lockBriefly(enemyRate);
+    if (hurt) setHint(hurt.length ? L(`적 차례 결과 · ${hurt.map(u => u.down ? `${u.name} 쓰러짐` : `${u.name} −${u.lost}`).join(', ')}`, `Enemy turn · ${hurt.map(u => u.down ? `${u.name} down` : `${u.name} −${u.lost}`).join(', ')}`) : L('적 차례 결과 · 아무도 다치지 않았어요', 'Enemy turn · nobody was hurt'));
+    update();
+    // The button is about to vanish; a keyboard player goes on from the board.
+    if (byKey) board.current?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     const stop = () => { if (screen === 'battle' && ['player', 'enemy'].includes(battle.phase)) setPaused(true); };
     const visibility = () => { if (document.hidden) stop(); };
@@ -137,9 +154,10 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
     if (u.team !== 'ally' || u.hp === 0 || battle.phase !== 'player' || busy || overlay) return;
     battle.selected = u.id; resetMode(); setHover({ x: u.x, y: u.y }); update();
   };
-  const lockBriefly = () => {
-    setBusy(true); if (busyTimer.current) clearTimeout(busyTimer.current);
-    busyTimer.current = setTimeout(() => { setBusy(false); }, prefersReducedMotion() ? 80 : Math.max(120, eventDuration(battle.lastEvent)));
+  /** Player actions keep their own pace (1); only what the enemy does is hurried. */
+  const lockBriefly = (at = 1) => {
+    setPace(at); setBusy(true); if (busyTimer.current) clearTimeout(busyTimer.current);
+    busyTimer.current = setTimeout(() => { setBusy(false); }, prefersReducedMotion() ? 80 : Math.max(120, eventDuration(battle.lastEvent) / at));
   };
   const actAt = (p: Point, confirmed = false) => {
     if (overlay || busy || screen !== 'battle' || battle.phase !== 'player') return;
@@ -153,6 +171,12 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
     if (((mode === 'move' || mode === 'attack') && u?.team === 'enemy') ? battle.approachAttack(p) : battle.act(p, mode)) { lockBriefly(); setHint(''); if (mode !== 'move') setMode('move'); update(); }
     else setHint(u?.team === 'enemy' && (mode === 'move' || mode === 'attack') ? L('공격 가능한 이동 칸이 없어요. 다른 동료나 대상을 선택하세요.', 'No tile to attack from. Choose another companion or target.') : mode === 'chest' ? L('상자의 인접 칸으로 이동하세요. 적이 서 있는 상자는 열 수 없어요.', 'Move next to the chest. You can’t open one with an enemy on it.') : mode === 'move' ? L('파란 이동 칸을 선택하고 미리보기에서 확인하세요.', 'Choose a blue tile, then confirm in the preview.') : L('사거리, 마나와 대상의 상태를 확인하세요.', 'Check the range, your MP and the target.'));
   };
+  // Shown above the map on phones and above 아군 차례 마치기 on wide screens, never on the end-turn button itself:
+  // a double press there must not skip, or end the next turn.
+  const paceButtons = screen === 'battle' && battle.phase === 'enemy' && <div className="ft-pace" role="group" aria-label={L('적 차례 보기', 'Enemy turn playback')}>
+    <button aria-pressed={fast} disabled={!!overlay} onClick={toggleFast}>{L('빠르게', 'Fast')} ×{FAST_RATE}</button>
+    <button disabled={!!overlay} onClick={e => skipEnemyTurn(e.detail === 0)}>{L('건너뛰기', 'Skip')}<FastForward size={14} weight="fill" /></button>
+  </div>;
   const actor = battle.actor, actorStats = battle.stats(battle.actor), skill = battle.skill(mode), canAct = screen === 'battle' && battle.canAct() && !busy && !overlay;
   const targetTeam = skill?.effect === 'heal' || skill?.effect === 'ward' ? 'ally' : 'enemy';
   const placingTrap=actor.role==='ranger'&&mode==='skill0';
@@ -171,8 +195,8 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
       <div className="ft-chapter"><div><span>{screen === 'title' ? L('별의 등대를 찾아서', 'In search of the Star Lighthouse') : battle.sideQuest ? L('외전 · 별빛 구출 작전', 'Side story · Starlight Rescue') : trialName ? trialName : L(`${battle.stage>=3?'2부':'1부'} · 제${battle.stage + 1}장 · ${stage.place}`, `Part ${battle.stage>=3?2:1} · Chapter ${battle.stage + 1} · ${stage.place}`)}</span><h1>{screen === 'title' ? L('별빛 원정대', 'Starlight Expedition') : battle.sideQuest ? L('숲길의 작은 영웅들', 'Little Heroes of the Forest Road') : stage.name}</h1></div>{screen === 'battle' && <div className={`ft-turn ${battle.phase === 'enemy' ? 'is-enemy' : ''}`}><b>{battle.round}</b><span>{L('번째 차례', 'Round')}<strong>{battle.phase === 'enemy' ? L('적이 움직입니다', 'Enemy turn') : battle.phase === 'player' ? L('아군의 차례', 'Your turn') : L('별빛 원정대', 'Starlight Expedition')}</strong></span></div>}</div>
       <div className={`ft-layout ${screen === 'title' ? 'ft-title-layout' : ''}`}>
         <section className="ft-field" aria-label={L(`${stage.place} 전장`, `Battlefield: ${stage.place}`)}>
-          <div className="ft-map-caption"><span>{screen === 'title' ? L('여울숲의 오래된 다리', 'The old bridge in Rapids Forest') : battle.objective}</span><button onClick={() => setGrid(v => !v)} aria-pressed={grid} aria-label={L('격자와 높이 표시', 'Show grid and height')}><GridFour size={18} /></button></div>
-          <div className="ft-map-viewport"><BattleCanvas battle={battle} mode={screen === 'title' ? 'move' : mode} hover={pending??hover} grid={grid} revision={revision} canvasRef={board} interactive={screen === 'battle' && !overlay && !busy && battle.phase === 'player'}
+          <div className="ft-map-caption"><span>{screen === 'title' ? L('여울숲의 오래된 다리', 'The old bridge in Rapids Forest') : battle.objective}</span>{paceButtons}<button onClick={() => setGrid(v => !v)} aria-pressed={grid} aria-label={L('격자와 높이 표시', 'Show grid and height')}><GridFour size={18} /></button></div>
+          <div className="ft-map-viewport"><BattleCanvas battle={battle} mode={screen === 'title' ? 'move' : mode} hover={pending??hover} grid={grid} revision={revision} rate={pace} canvasRef={board} interactive={screen === 'battle' && !overlay && !busy && battle.phase === 'player'}
             onHover={p=>{if(!pending)setHover(p);}} onCell={actAt} onCancel={() => { if(pending){setPending(null);setHover(null);return;} resetMode(); if (battle.undoMove()) update(); }} /></div>
           <div className="ft-field-side">
           {screen === 'battle' && (pending || hover) && !overlay && !busy && battle.canAct() && <div ref={previewPanel} className="ft-action-preview" aria-label={L('행동 미리보기', 'Action preview')}><div role="status"><b>{pending?L('실행 전 확인', 'Confirm'):L('미리보기', 'Preview')} · {L(`${(pending??hover)!.x+1}열 ${(pending??hover)!.y+1}행`, `col ${(pending??hover)!.x+1}, row ${(pending??hover)!.y+1}`)}</b><p>{battle.preview((pending??hover)!,mode)}</p>{skill&&<small>{L(`MP ${battle.skillCost(mode)} 사용 · 남은 MP ${Math.max(0,actor.mp-battle.skillCost(mode))}`, `Uses ${battle.skillCost(mode)} MP · ${Math.max(0,actor.mp-battle.skillCost(mode))} MP left`)}</small>}</div>{pending&&<div className="ft-preview-buttons"><button onClick={()=>actAt(pending,true)}>{L('확인', 'Confirm')} · {battle.at(pending)?.team==='enemy'?L('공격', 'attack'):L('이동', 'move')}</button><button onClick={()=>{setPending(null);setHover(null);}}>{L('취소', 'Cancel')}</button></div>}</div>}
@@ -218,7 +242,7 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
           {placingTrap&&<div className="ft-targets" aria-label={L('덫 설치 위치', 'Trap tiles')}>{battle.targets(mode).map(p=><button key={key(p)} disabled={!canAct} onClick={()=>actAt(p)}>({p.x+1}, {p.y+1})<small>{L('덫 설치', 'Set trap')}</small></button>)}</div>}
           {nativeTargets.length > 0 && <div className="ft-targets" aria-label={L('대상 선택', 'Targets')}>{nativeTargets.map(u => <button key={u.id} disabled={!canAct || !(mode === 'attack' ? battle.approachPath(u) : battle.targets(mode).some(t => key(t) === key(u))) || (skill?.effect === 'heal' && u.hp === u.maxHp)} onClick={() => actAt(u)} onMouseEnter={() => setHover(u)}>{u.name}<small>{battle.preview(u, mode)}</small></button>)}</div>}
           {battle.sideQuest&&<div className="ft-rescue-list" aria-label={L('주민 구출', 'Rescue')}>{battle.civilians.map(v=><button key={v.id} disabled={!canAct||battle.rescued.includes(v.id)} onClick={()=>{if(battle.rescue(v.id)){resetMode();update();}else setHint(L('주민의 인접 칸으로 이동하세요. 구출은 행동 1회를 사용합니다.', 'Move next to the villager. A rescue uses your action.'));}}>{v.name}<small>{battle.rescued.includes(v.id)?L('구출 완료', 'Rescued'):L('인접 칸에서 구출', 'Rescue from next to them')}</small></button>)}</div>}<div className="ft-chest-list" aria-label={L('전장의 보물상자', 'Chests on the map')}>{battle.treasures.map(t=><button key={t.id} disabled={!canAct||!battle.canOpen(t.id)} onClick={()=>{if(battle.openChest(t.id)){resetMode();update();}}}>{t.name}<small>{battle.isOpened(t.id)?L('개봉 완료', 'Opened'):battle.canOpen(t.id)?L('열기', 'Open'):L('가까이 이동', 'Move closer')}</small></button>)}</div>
-          <div className="ft-action-bottom"><button disabled={!canAct || !battle.canUndo()} onClick={() => { battle.undoMove(); resetMode(); update(); }}><ArrowCounterClockwise size={16} />{L('이동 취소', 'Undo move')}</button><span>EXP {actor.xp} / 80</span></div>
+          <div className="ft-action-bottom">{paceButtons || <><button disabled={!canAct || !battle.canUndo()} onClick={() => { battle.undoMove(); resetMode(); update(); }}><ArrowCounterClockwise size={16} />{L('이동 취소', 'Undo move')}</button><span>EXP {actor.xp} / 80</span></>}</div>
           <button className="ft-primary" disabled={battle.phase !== 'player' || !!overlay || busy} onClick={() => { battle.endTurn(); resetMode(); update(); }}>{L('아군 차례 마치기', 'End your turn')}</button>
         </aside>}
       </div>
@@ -244,8 +268,8 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
 function Meter({ label, value, max, mana = false }: { label: string; value: number; max: number; mana?: boolean }) {
   return <div className={`ft-meter ${mana ? 'ft-mana' : ''}`}><div><span>{label}</span><b>{value} <small>/ {max}</small></b></div><div className="ft-meter-track"><i style={{ width: `${value / Math.max(1, max) * 100}%` }} /></div></div>;
 }
-function BattleCanvas({ battle, mode, hover, grid, revision, canvasRef, interactive, onHover, onCell, onCancel }: {
-  battle: Battle; mode: Mode; hover: Point | null; grid: boolean; revision: number; canvasRef: React.RefObject<HTMLCanvasElement | null>; interactive: boolean;
+function BattleCanvas({ battle, mode, hover, grid, revision, rate, canvasRef, interactive, onHover, onCell, onCancel }: {
+  battle: Battle; mode: Mode; hover: Point | null; grid: boolean; revision: number; rate: number; canvasRef: React.RefObject<HTMLCanvasElement | null>; interactive: boolean;
   onHover: (p: Point | null) => void; onCell: (p: Point) => void; onCancel: () => void;
 }) {
   const eventTime = useRef(0), lastEvent = useRef<Battle['lastEvent']>(null), cursor = useRef<Point>({ x: 2, y: 5 });
@@ -261,12 +285,12 @@ function BattleCanvas({ battle, mode, hover, grid, revision, canvasRef, interact
     let frame = 0;
     const reduce = prefersReducedMotion();
     const draw = (now: number) => {
-      const elapsed = reduce ? Infinity : now - eventTime.current;
+      const elapsed = reduce ? Infinity : (now - eventTime.current) * rate;
       drawBattle(c, battle, mode, hover, grid, elapsed);
       if (battle.lastEvent && elapsed < eventDuration(battle.lastEvent)) frame = requestAnimationFrame(draw);
     };
     let active = true; draw(performance.now()); void artReady.then(() => { if (active) draw(performance.now()); }); return () => { active = false; cancelAnimationFrame(frame); };
-  }, [battle, mode, hover, grid, revision, canvasRef]);
+  }, [battle, mode, hover, grid, revision, rate, canvasRef]);
   const position = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const bounds = e.currentTarget.getBoundingClientRect(); return { x: (e.clientX - bounds.left) / bounds.width * VIEW_W, y: (e.clientY - bounds.top) / bounds.height * VIEW_H };
   };
