@@ -1215,6 +1215,23 @@ export const chapterWinStat = (chapter: ChapterId) => `chapter${chapter}`;
  */
 export const chapterCleared = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) =>
   chapter === 1 ? (peaks?.waves ?? 0) >= DIFFICULTIES.easy.waves : (peaks?.[chapterWinStat(chapter)] ?? 0) >= 1;
+/**
+ * 장마다 모으는 평정 도장: 평정, 어려움 평정, 위험 조건을 켜고 평정(가장 많이 켠 수).
+ * 1장의 평정은 넘긴 웨이브로 보고(chapterCleared), 나머지는 단판·오늘의 출진·추가 웨이브를 세지 않는다(pacifyStats). 어려움·위험은 2026-12-29부터 남기므로 그 전에 이긴 판은 알 수 없다.
+ */
+export interface ChapterSeals { won: boolean; hard: boolean; risk: number }
+export const chapterSeals = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined): ChapterSeals =>
+  ({ won: chapterCleared(chapter, peaks), hard: (peaks?.[`hard${chapter}`] ?? 0) >= 1, risk: peaks?.[`risk${chapter}`] ?? 0 });
+/** 평정한 판이 기록에 남기는 값(chapterCleared·chapterSeals가 peaks로 읽는다). 평정으로 세지 않는 판이면 비어 있다. */
+export function pacifyStats(run: { chapter?: ChapterId; difficulty: Difficulty; phase: string; risks?: readonly RiskId[]; daily?: unknown; endless?: boolean }): Record<string, number> {
+  if (run.phase !== 'won' || run.daily || run.endless || run.difficulty === 'quick') return {};
+  const chapter = run.chapter ?? 1;
+  return {
+    ...(chapter > 1 ? { [chapterWinStat(chapter)]: 1 } : {}), // 1장은 넘긴 웨이브로 본다
+    ...(run.difficulty === 'hard' ? { [`hard${chapter}`]: 1 } : {}),
+    ...(run.risks?.length ? { [`risk${chapter}`]: run.risks.length } : {}),
+  };
+}
 /** 그 장에 들어갈 수 있나(앞 장을 평정했나). */
 export const chapterOpen = (chapter: ChapterId, peaks: Readonly<Record<string, number>> | undefined) => {
   const after = CHAPTERS[chapter].after;

@@ -900,6 +900,21 @@ test('chapters: chapter 2 opens after clearing all 110 waves of chapter 1, keeps
   assert.equal(D.chapterOpen(3, { waves: 110 }), false);
   assert.equal(D.chapterOpen(3, { waves: 60, [D.chapterWinStat(2)]: 0 }), false);
   assert.equal(D.chapterOpen(3, { waves: 60, [D.chapterWinStat(2)]: 1 }), true);
+  // 평정한 판이 남기는 값: 장 열기·업적·도장이 함께 본다. 단판·오늘의 출진·추가 웨이브·진 판은 남기지 않는다.
+  const won = { chapter: 2, difficulty: 'hard', phase: 'won', risks: ['armor', 'ruin'] };
+  assert.deepEqual(D.pacifyStats(won), { chapter2: 1, hard2: 1, risk2: 2 });
+  assert.deepEqual(D.pacifyStats({ chapter: 3, difficulty: 'easy', phase: 'won' }), { chapter3: 1 });
+  assert.deepEqual(D.pacifyStats({ difficulty: 'hard', phase: 'won', risks: [] }), { hard1: 1 }, 'a run saved before chapters');
+  for (const not of [{ difficulty: 'quick' }, { daily: { id: 'x' } }, { endless: true }, { phase: 'lost' }]) assert.deepEqual(D.pacifyStats({ ...won, ...not }), {}, JSON.stringify(not));
+  assert.deepEqual(D.chapterSeals(2, undefined), { won: false, hard: false, risk: 0 });
+  assert.deepEqual(D.chapterSeals(2, { waves: 110, hard1: 1, risk1: 4 }), { won: false, hard: false, risk: 0 }, 'chapter 1 seals stay in chapter 1');
+  assert.deepEqual(D.chapterSeals(1, { waves: 110, hard1: 1, risk1: 4 }), { won: true, hard: true, risk: 4 });
+  assert.deepEqual(D.chapterSeals(2, D.pacifyStats(won)), { won: true, hard: true, risk: 2 });
+  const { meta } = await load('src/games/three-kingdoms-defense/meta.ts');
+  for (const id of D.CHAPTER_IDS.filter(id => id > 1)) {
+    const a = meta.achievements.find(x => x.id === D.chapterWinStat(id));
+    assert.deepEqual(a?.rule, { kind: 'peak', stat: D.chapterWinStat(id), atLeast: 1 }, `chapter ${id} has its achievement`);
+  }
   // 1장은 예전 기록 이름을 그대로 쓰고, 2장은 따로 남는다.
   assert.equal(D.chapterMode(1, 'campaign'), 'campaign');
   assert.equal(D.chapterMode(1, 'endless'), 'endless');

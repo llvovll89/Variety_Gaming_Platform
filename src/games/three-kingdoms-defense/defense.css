@@ -910,6 +910,11 @@
   .td-slot[data-hint] { outline: 2px solid var(--td-gold-hi); outline-offset: 1px; }
   .td-clockbar i, .td-gauge-plan i { transition: none; }
 }
+/* 게임 안 설정의 「움직임 줄이기」도 같게. */
+:root[data-kit-motion='reduce'] :is(.td-info, .td-gold-delta, .td-slot[data-new] .td-portrait, .td-toast, .td-awaken, .td-slot[data-hint], .td-mergeopt) { animation: none; }
+:root[data-kit-motion='reduce'] .td-slot-burst { animation: none; display: none; }
+:root[data-kit-motion='reduce'] .td-slot[data-hint] { outline: 2px solid var(--td-gold-hi); outline-offset: 1px; }
+:root[data-kit-motion='reduce'] :is(.td-clockbar i, .td-gauge-plan i) { transition: none; }
 
 /* 터치 화면: 위 오른쪽 빠르기·멈춤 단추를 손가락 크기(40px 이상)로. 세로·가로 모두 HUD 높이 안에 들어간다. */
 @media (pointer: coarse) {
