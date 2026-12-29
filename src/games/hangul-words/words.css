@@ -212,6 +212,24 @@
 .hw-help { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 14px; }
 .hw-help li + li { margin-top: 5px; }
 
+/* 내 기록: 숫자 넷과 1~6번 막대. */
+.hw-record { width: 100%; margin-top: 6px; }
+.hw-record dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; text-align: center; }
+.hw-record dt { font-size: 12px; font-weight: 600; color: var(--hw-muted); }
+.hw-record dd { margin: 2px 0 0; font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.hw-record dd small { margin-left: 1px; font-size: 12px; font-weight: 600; }
+.hw-record ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.hw-record li { position: relative; display: grid; grid-template-columns: 12px 1fr 24px; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hw-record li b { text-align: right; font-weight: 700; }
+.hw-bar { height: 12px; border-radius: 4px; background: #efe9df; overflow: hidden; }
+.hw-bar i { display: block; height: 100%; border-radius: 4px; background: var(--hw-miss); }
+.hw-record li[data-mark] { color: var(--hw-hit); }
+.hw-record li[data-mark] .hw-bar i { background: var(--hw-hit); }
+.hw-next { margin: 12px 0 0; text-align: center; font-size: 13px; color: var(--hw-muted); }
+.hw-next b { color: var(--hw-ink); font-variant-numeric: tabular-nums; }
+.hw-shared { margin: 8px 0 0; text-align: center; font-size: 13px; font-weight: 600; }
+.hw-shared:empty { display: none; }
+
 /* 가로로 누운 휴대폰: 게임판과 입력이 나란히 서야 여섯 줄이 다 보인다. */
 @media (orientation: landscape) and (max-height: 500px) {
   .hw-play {

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/icons/ArrowLeft';
 import { PauseIcon } from '@phosphor-icons/react/dist/icons/Pause';
 import { QuestionIcon } from '@phosphor-icons/react/dist/icons/Question';
 import { useRecords } from '../../platform/meta/api';
-import { hashSeed, localDateKey } from '../../platform/meta/daily';
+import { localDateKey } from '../../platform/meta/daily';
 import { hasRewards, RewardStrip } from '../../platform/meta/RewardStrip';
-import type { RunRewards } from '../../platform/meta/types';
+import type { DailyChallenge, RunRewards } from '../../platform/meta/types';
 import type { GameProps } from '../../platform/types';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { HelpDialog } from '../../shared/kit/HelpDialog';
@@ -15,7 +15,10 @@ import { useAutoPause } from '../../shared/kit/useAutoPause';
 import { usePlayClock } from '../../shared/kit/usePlayClock';
 import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { gameStorageKey, safeGetItem, safeSetItem } from '../../shared/storage';
-import { guess as applyGuess, isComplete, learned, MAX_GUESSES, newBoard, randomWord, wordForSeed, type Board } from './engine';
+import { guess as applyGuess, isComplete, learned, MAX_GUESSES, newBoard, randomWord, type Board } from './engine';
+import { dailyWord } from './daily';
+import { addDay, readDays, saveDays, shareText, summarize, type Days } from './days';
+import { DayRecord, NextWord } from './DayRecord';
 import { wordSound } from './sound';
 import './words.css';
 
@@ -41,6 +44,7 @@ const HELP_PAGES = [
     title: '오늘의 낱말과 연습',
     body: <ul className="hw-help">
       <li>오늘의 낱말은 하루에 하나, 모두에게 같은 낱말이에요.</li>
+      <li>날마다 이어서 맞히면 연속 기록이 쌓여요. 하루를 거르거나 못 맞히면 처음부터 다시 세요.</li>
       <li>더 풀고 싶으면 연습 낱말을 고르세요. 얼마든지 다시 할 수 있어요.</li>
     </ul>,
   },
@@ -76,20 +80,54 @@ function replay(answer: string, words: readonly string[]): Board {
   return words.reduce<Board>((board, word) => applyGuess(board, word), newBoard(answer));
 }
 
+/** 저장된 기록. 기록 기능이 생기기 전에 오늘 푼 낱말도 넣어 준다. */
+function loadDays(date: string): Days {
+  const days = readDays(), board = replay(dailyWord(date), readToday(date));
+  if (board.status === 'playing') return days;
+  const next = addDay(days, date, board.status === 'won' ? board.rows.length : 0);
+  if (next !== days) saveDays(next);
+  return next;
+}
+
+/** 오늘 날짜. 켜 둔 채 자정을 넘기거나 다음 날 돌아와도 따라 바뀐다. */
+function useToday(): string {
+  const [today, setToday] = useState(() => localDateKey());
+  useEffect(() => {
+    const check = () => setToday(localDateKey());
+    const timer = window.setInterval(check, 10_000);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, []);
+  return today;
+}
+
+/** 휴대폰은 공유 창, 없으면 복사. 돌려주는 글은 화면에 보일 말이고, 공유 창을 쓴 때는 비어 있다. */
+async function share(text: string): Promise<string> {
+  try {
+    if (navigator.share) { await navigator.share({ text }); return ''; }
+    await navigator.clipboard.writeText(text);
+    return '결과를 복사했어요. 붙여 넣어 보내세요.';
+  } catch (error) {
+    // 공유 창을 그냥 닫은 것은 실패가 아니다.
+    return error instanceof DOMException && error.name === 'AbortError' ? '' : '공유하지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+  }
+}
+
 export default function HangulWordsApp({ onExit }: GameProps) {
   const records = useRecords();
-  const today = localDateKey();
-  // 허브의 오늘의 도전과 같은 시드를 써서, 서버 없이 모두가 같은 낱말을 푼다.
-  const todayWord = useMemo(() => wordForSeed(hashSeed(`${today}:${GAME_ID}`)), [today]);
+  const today = useToday();
 
   const [screen, setScreen] = useState<'menu' | 'playing'>('menu');
   const [mode, setMode] = useState<Mode>('daily');
-  const [board, setBoard] = useState<Board>(() => newBoard(todayWord));
+  const [board, setBoard] = useState<Board>(() => newBoard(dailyWord(today)));
+  /** 이 판을 시작한 날과 그날의 도전. 자정을 넘겨 끝내도 시작한 날의 판으로 남는다. */
+  const [begun, setBegun] = useState<{ date: string; challenge: DailyChallenge | null }>({ date: today, challenge: null });
   const [draft, setDraft] = useState('');
   const [hint, setHint] = useState('');
   const [paused, setPaused] = useState(false);
   const [help, setHelp] = useState(false);
   const [rewards, setRewards] = useState<RunRewards | null>(null);
+  const [shared, setShared] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const resultTitle = useId();
   const boardLabel = useId();
@@ -99,20 +137,24 @@ export default function HangulWordsApp({ onExit }: GameProps) {
   const play = usePlayReport(clock, records, playing);
   const counted = useRef<Board | null>(null);
 
-  // 오늘의 낱말을 끝낸 날짜. 이번에 막 풀었을 때도 메뉴와 결과 단추가 바로 바뀌도록 상태로 둔다.
-  const [doneDate, setDoneDate] = useState(() => replay(todayWord, readToday(today)).status !== 'playing' ? today : null);
-  const todayDone = doneDate === today;
+  const [days, setDays] = useState(() => loadDays(today));
+  const todayDone = Object.hasOwn(days, today);
 
   const open = useCallback((next: Mode) => {
     play.reset();
-    setRewards(null); setHint(''); setDraft(''); setPaused(false);
+    setRewards(null); setHint(''); setDraft(''); setPaused(false); setShared('');
     setMode(next);
-    const opened = next === 'daily' ? replay(todayWord, readToday(today)) : newBoard(randomWord(Math.random, todayWord));
+    // 화면이 자정을 아직 모를 수 있으니 날짜를 새로 읽는다.
+    const date = localDateKey(), word = dailyWord(date);
+    setBegun({ date, challenge: records.daily() });
+    // 다른 탭에서 이미 풀었을 수 있다.
+    setDays(loadDays(date));
+    const opened = next === 'daily' ? replay(word, readToday(date)) : newBoard(randomWord(Math.random, word));
     // 이미 끝낸 오늘의 낱말을 다시 보는 것은 새 판이 아니니 보고하지 않는다.
     if (opened.status !== 'playing') counted.current = opened;
     setBoard(opened);
     setScreen('playing');
-  }, [play, today, todayWord]);
+  }, [play, records]);
 
   const toMenu = useCallback(() => { play.flush(); setScreen('menu'); setPaused(false); setHint(''); }, [play]);
 
@@ -124,16 +166,22 @@ export default function HangulWordsApp({ onExit }: GameProps) {
     counted.current = board;
     const won = board.status === 'won';
     wordSound.play(won ? 'win' : 'lose');
-    const challenge = records.daily();
-    setRewards(records.reportRun({
+    const earned = records.reportRun({
       mode,
       score: won ? board.rows.length : undefined,
       durationMs: clock.elapsed(), reportedMs: play.reportedMs(),
       outcome: won ? 'win' : 'lose',
       stats: { guesses: board.rows.length, solved: won ? 1 : 0 },
-      dailyId: challenge?.mode === mode ? challenge.id : undefined,
-    }));
-  }, [screen, board, mode, records, clock, play]);
+      // 모드가 달라도 넘긴다. 비워 두면 자정을 넘긴 판이 다음 날의 도전으로 쳐진다.
+      dailyId: begun.challenge?.id,
+    });
+    const streaks = mode === 'daily' ? records.reportProgress('streak', summarize(days, begun.date).best) : [];
+    setRewards({ ...earned, unlocked: [...earned.unlocked, ...streaks] });
+  }, [screen, board, mode, begun, days, records, clock, play]);
+
+  // 창이 으뜸 단추에 초점을 주면서 아래로 밀린다. 결과부터 보이게 맨 위로 되돌린다.
+  const resultOpen = screen === 'playing' && board.status !== 'playing' && !paused && !help;
+  useEffect(() => { if (resultOpen) document.getElementById(resultTitle)?.closest('dialog')?.scrollTo(0, 0); }, [resultOpen, resultTitle]);
 
   function submit() {
     if (board.status !== 'playing') return;
@@ -144,8 +192,18 @@ export default function HangulWordsApp({ onExit }: GameProps) {
     const row = next.rows.at(-1)!;
     wordSound.play(row.every(t => t.state === 'hit') ? 'hit' : row.some(t => t.state !== 'miss') ? 'move' : 'miss');
     setBoard(next); setDraft(''); setHint('');
-    if (mode === 'daily' && next.status !== 'playing') setDoneDate(today);
-    if (mode === 'daily') safeSetItem(TODAY_KEY, JSON.stringify({ date: today, words: next.rows.map(r => r.map(t => t.syllable).join('')) } satisfies TodaySave));
+    if (mode !== 'daily') return;
+    if (next.status !== 'playing') {
+      // 다른 탭에서 쌓인 기록을 덮지 않게 저장된 것과 합친다.
+      const all = addDay({ ...days, ...readDays() }, begun.date, next.status === 'won' ? next.rows.length : 0);
+      setDays(all); saveDays(all);
+    }
+    safeSetItem(TODAY_KEY, JSON.stringify({ date: begun.date, words: next.rows.map(r => r.map(t => t.syllable).join('')) } satisfies TodaySave));
+  }
+
+  async function shareResult() {
+    const text = shareText(begun.date, board.rows, board.status === 'won', summarize(days, begun.date).current);
+    setShared(await share(`${text}\n${location.origin}/play/${GAME_ID}`));
   }
 
   const known = learned(board.rows);
@@ -173,10 +231,11 @@ export default function HangulWordsApp({ onExit }: GameProps) {
           <button type="button" className="hw-secondary" onClick={() => open('free')}>
             연습 낱말<small>얼마든지 다시 도전할 수 있어요</small>
           </button>
+          <DayRecord days={days} today={today} mark={days[today]} />
         </main>
       ) : (
         <main className="hw-play">
-          <p className="hw-mode">{mode === 'daily' ? `오늘의 낱말 · ${today}` : '연습 낱말'}</p>
+          <p className="hw-mode">{mode === 'daily' ? `오늘의 낱말 · ${begun.date}` : '연습 낱말'}</p>
           <ol className="hw-board" aria-label="추측한 낱말" aria-describedby={boardLabel}>
             {rows.map((row, i) => (
               <li key={i} className="hw-row">
@@ -219,19 +278,26 @@ export default function HangulWordsApp({ onExit }: GameProps) {
 
       {paused && <PauseDialog title="잠깐 멈췄어요" summary={`${board.rows.length}번 써 봤어요`} onResume={() => setPaused(false)} onQuit={toMenu} onHelp={() => { setPaused(false); setHelp(true); }} quitLabel="처음 화면으로" />}
 
-      {screen === 'playing' && board.status !== 'playing' && !paused && !help && (
+      {resultOpen && (
         <GameDialog labelledBy={resultTitle} onClose={toMenu}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={mode === 'daily' ? '오늘의 낱말' : '연습 낱말'}
-            headline={board.status === 'won' ? '맞혔어요!' : `정답은 ${board.answer}`}
+            eyebrow={mode === 'daily' ? `오늘의 낱말 · ${begun.date}` : '연습 낱말'}
+            headline={board.status === 'won' ? (mode === 'daily' ? `${board.answer}, 맞혔어요!` : '맞혔어요!') : `정답은 ${board.answer}`}
             score={board.status === 'won' ? { value: board.rows.length, unit: '번' } : undefined}
-            stats={[{ label: '낱말', value: board.answer }, { label: '쓴 횟수', value: `${board.rows.length}번` }]}
+            stats={mode === 'daily' ? undefined : [{ label: '낱말', value: board.answer }, { label: '쓴 횟수', value: `${board.rows.length}번` }]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}
-            primary={mode === 'daily' && todayDone
-              ? { label: '연습 낱말 풀기', onClick: () => open('free') }
-              : { label: '한 번 더', onClick: () => open('free') }}
-            secondary={[{ label: '처음 화면으로', onClick: toMenu }]}
+            records={mode === 'daily' ? <>
+              <DayRecord days={days} today={begun.date} mark={days[begun.date]} />
+              {todayDone && <NextWord />}
+              <p className="hw-shared" role="status">{shared}</p>
+            </> : undefined}
+            primary={mode === 'daily' ? { label: '결과 공유', onClick: () => void shareResult() } : { label: '한 번 더', onClick: () => open('free') }}
+            secondary={[
+              // 풀지 않은 오늘의 낱말이 있으면(자정을 넘겨 어제 판을 끝낸 때) 그것부터 권한다.
+              ...(mode === 'daily' ? [todayDone ? { label: '연습 낱말 풀기', onClick: () => open('free') } : { label: '오늘의 낱말 풀기', onClick: () => open('daily') }] : []),
+              { label: '처음 화면으로', onClick: toMenu },
+            ]}
           />
         </GameDialog>
       )}
