@@ -265,7 +265,7 @@ export const GAMES: GameDefinition[] = [
     accentColor: "#72bd85",
     genres: ["액션", "캐주얼"], // ko-only
     tags: [L("성장", "growth"), L("지렁이", "worm"), L("아케이드", "arcade"), L("점수", "score")],
-    play: { duration: L('약 5분 / 도전', 'About 5 min / try'), minutes: 5, controls: L('터치 · 마우스', 'Touch · Mouse'), experience: L('성장 · 생존', 'Growth · Survival'), save: L('한 판씩 플레이', 'One round at a time') },
+    play: { duration: L('약 5분 / 도전', 'About 5 min / try'), minutes: 5, controls: L('터치 · 마우스 · 키보드', 'Touch · Mouse · Keyboard'), experience: L('성장 · 생존', 'Growth · Survival'), save: L('한 판씩 플레이', 'One round at a time') },
     Component: HachupingSliderApp,
   },
   {

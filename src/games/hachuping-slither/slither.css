@@ -55,3 +55,8 @@
 @media(max-width:767px){.slither-timed{max-width:none}}
 /* Kit pieces (reward badges) read these: light text on the dark dialogs. */
 .slither{--kit-surface:#152130;--kit-ink:#e5e9f0;--kit-muted:#a6b3c5;--kit-accent:#b6d477;--kit-on-accent:#182317}
+
+/* Touch stick: a ring where the finger landed. It only shows; the canvas reads the finger. */
+.slither-stick{position:absolute;left:-66px;top:-66px;width:132px;height:132px;display:grid;place-items:center;border:2px solid #d8e6c066;border-radius:50%;background:#17223040;pointer-events:none}
+.slither-stick[hidden]{display:none}
+.slither-stick>i{width:52px;height:52px;border-radius:50%;background:#d8e6c0a6;box-shadow:0 2px 8px #080d1566}

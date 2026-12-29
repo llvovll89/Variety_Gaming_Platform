@@ -51,6 +51,16 @@ radiusForScore(score) = R_MIN + GROWTH_K * sqrt(score)
 
 경험치 곡선은 `40 + 20(L-1) + 4(L-1)²`로 초반이 빠르고 후반이 가파르다. 강화가 쌓일수록 한 판의 힘이 커지니 레벨 간격도 같이 벌린다.
 
+## 조작
+
+`game/input.ts`가 세 가지 입력을 방향 하나와 부스트로 바꾼다. 손을 떼면 가던 방향으로 계속 간다.
+
+- **터치:** 누른 자리에 조이스틱이 뜨고 민 방향으로 간다. 손가락이 지렁이를 가리지 않는다. 셈은 룬 레인저의
+  `stick.ts`와 같다. 방향을 잡는 손가락은 부스트를 켜지 않는다(번개 단추가 따로 있다).
+- **마우스:** 커서 쪽으로 가고, 누르고 있으면 부스트다.
+- **키보드:** 방향키나 WASD, 부스트는 Space. 방향키를 누르는 동안에는 마우스가 방향을 바꾸지 않는다.
+  멈췄을 때는 키를 받지 않아서 일시정지 창의 단추를 Space로 누를 수 있다.
+
 ## 구성
 
 | 파일 | 하는 일 |
@@ -61,6 +71,7 @@ radiusForScore(score) = R_MIN + GROWTH_K * sqrt(score)
 | `game/spatialGrid.ts` | 공간 해시 격자 |
 | `game/botAI.ts` | 봇의 목표 선택과 회피 |
 | `game/progression.ts` | 레벨과 강화 |
+| `game/input.ts` | 마우스·터치·키보드를 방향과 부스트로 |
 | `game/world.ts` | 별 보충, 봇 생성·부활 |
 | `hooks/useGameEngine.ts` | React 연결 |
 
