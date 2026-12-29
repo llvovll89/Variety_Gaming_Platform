@@ -16,8 +16,14 @@ export function useWhackAMoleEngine(canvasRef: RefObject<HTMLCanvasElement | nul
     const resize=()=> {const rect=canvas.getBoundingClientRect(); view.resize(rect.width,rect.height); view.render(engine.getGameState(),engine.getMoleHitFlashAlpha,0); setTargets(view.targets());};
     const observer=new ResizeObserver(resize); observer.observe(canvas); resize();
     let frame=0;
-    const draw=(time:number)=> {view.render(engine.getGameState(),engine.getMoleHitFlashAlpha,time/1000); frame=requestAnimationFrame(draw);};
-    frame=requestAnimationFrame(draw);
+    // Nothing moves while the game is paused or over, so the board is drawn once more and then left alone.
+    const running=()=> {const {status}=engine.getGameState(); return status==='ready'||status==='playing';};
+    const draw=(time:number)=> {frame=0; view.render(engine.getGameState(),engine.getMoleHitFlashAlpha,time/1000); if(running()) wake();};
+    const wake=()=> {if(!frame) frame=requestAnimationFrame(draw);};
+    const unsubscribe=engine.uiStore.subscribe(()=> {if(running()) wake();});
+    // A phone may drop the picture while the tab is away.
+    canvas.addEventListener('webglcontextrestored',wake);
+    wake();
     const key=(e:KeyboardEvent)=> {
       if(e.repeat || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof HTMLElement && ['INPUT','TEXTAREA'].includes(e.target.tagName))) return;
       const id=MOLE_KEYS.indexOf(keyOf(e));
@@ -26,7 +32,7 @@ export function useWhackAMoleEngine(canvasRef: RefObject<HTMLCanvasElement | nul
     // Pausing (Escape, P, looking away) is handled by the kit's useAutoPause in the app.
     window.addEventListener('keydown',key);
     onReady(engine);
-    return ()=> {observer.disconnect(); cancelAnimationFrame(frame); view.dispose(); engine.destroy(); window.removeEventListener('keydown',key);};
+    return ()=> {observer.disconnect(); unsubscribe(); canvas.removeEventListener('webglcontextrestored',wake); cancelAnimationFrame(frame); view.dispose(); engine.destroy(); window.removeEventListener('keydown',key);};
     // A keyed canvas owns one session, including its initial score and callbacks.
   },[]);
   return {targets,error};

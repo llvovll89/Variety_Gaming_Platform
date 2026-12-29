@@ -121,3 +121,10 @@ test('the menu shows the best score of the selected difficulty, apart from older
   assert.match(html,/난이도 구분 전 기록 · 최고 <b class="cm-num">300<\/b>/);
   assert.match(html,/2위 · <b class="cm-num">250<\/b>/,'older TOP 10 stays visible');
 });
+test('the screen is told about ten times a second, but a new question is shown at once',()=>withEngine('easy',({e,state,step,snap})=>{
+  let count=0;const stop=e.uiStore.subscribe(()=>count++);
+  step(1);assert.ok(count>=8&&count<=11,`${count} updates in a second`);stop();
+  // 문제가 바뀐 바로 그 프레임에 화면도 새 문제여야, 사라진 문제의 통을 누르는 일이 없다.
+  while(state().round===1)step(.016);
+  assert.equal(snap().round,2);assert.equal(snap().targetColorId,state().targetColorId);
+}));

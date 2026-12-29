@@ -57,7 +57,7 @@ export class ColorMatchEngine {
   private bestScoreAtStart: number;
   private onGameOver: (finalScore: number) => void;
   private uiTimer = 0;
-  private UI_PUBLISH_INTERVAL = 0.016; // ~60fps
+  private UI_PUBLISH_INTERVAL = 0.1; // only the two clocks move between taps, and CSS glides them from one step to the next
   private difficulty: PlayMode = DEFAULT_DIFFICULTY;
   private praiseTimer = 0; // 배우기: time left before the next question
   private colorsToAsk: string[] = []; // 배우기: colors not asked yet, so ten questions cover them all
@@ -272,6 +272,7 @@ export class ColorMatchEngine {
         if (this.praiseTimer <= 0) {
           if (this.gameState.totalCorrect >= LEARN_QUESTIONS) { this.endGame(); return; }
           this.startNewRound();
+          this.updateUI();
         }
       }
     } else {
@@ -289,6 +290,7 @@ export class ColorMatchEngine {
         this.emit({ kind: "timeout" });
         playTimeoutSound();
         this.startNewRound();
+        this.updateUI(); // at once: a tap must never land on a question that is already gone
       }
     }
 

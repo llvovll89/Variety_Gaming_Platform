@@ -62,6 +62,10 @@ export class MovingScene {
   routeMarkers=new T.Group();
   objects=new Map<string,T.Group>();tiles=new Map<string,T.Mesh>();gates:T.Group[]=[];root=new T.Group();ghost=ghostModel();halo=new T.Group();arrow=new T.Group();
   targets=new Map<string,T.Vector3>();state:State;zoom=1;frame=0;lastTime=0;activeName:T.Sprite;onSelect:(id:string)=>void;resizeObserver:ResizeObserver;pointer:{x:number;y:number}|null=null;reduced=prefersReducedMotion();
+  /** Off screen the room is not drawn at all. Behind a dialog, or with motion reduced, it is drawn only until the last change settles.
+   *  That is counted in frames drawn, not in time: a tab that was away has not drawn anything yet. */
+  visible=true;still=false;framesLeft=0;
+  viewObserver=new IntersectionObserver(entries=>{this.visible=entries[entries.length-1].isIntersecting;if(this.visible)this.wake();});
   constructor(public host:HTMLElement,state:State,onSelect:(id:string)=>void,public onPoint:(p:Point)=>void=()=>{},public onCargo:(id:string)=>void=()=>{}) {
     this.state=state;this.onSelect=onSelect;const l=LEVELS[state.levelIndex];this.scene.background=new T.Color('#17243d');this.scene.fog=new T.Fog('#17243d',29,48);this.scene.add(this.root);this.root.add(this.routeMarkers);
     this.renderer=new T.WebGLRenderer({antialias:true,alpha:false});this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.3;host.append(this.renderer.domElement);
@@ -85,12 +89,15 @@ export class MovingScene {
     ring(this.halo,.52,'#b5fae0');this.root.add(this.halo);const point=mesh(this.arrow,new T.ConeGeometry(.12,.28,3),mat('#dbffe9',.6),[0,.09,.68]);point.rotation.x=Math.PI/2;this.root.add(this.arrow);this.root.add(this.ghost);this.activeName=label(L('빙의 중', 'Possessed'),'#e9fff6','#284e58');this.root.add(this.activeName);
     // Decorative plants stay on the outside rim and never occupy a playable tile.
     for(const x of [1-l.width/2-.3,l.width/2-1.3]){cylinder(this.root,.16,.27,[x,.06,l.height/2-.7],'#d59690');for(const a of [-.5,0,.5]){const leaf=sphere(this.root,.13,[x+a*.18,.34+Math.abs(a)*.1,l.height/2-.7],'#77a496');leaf.scale.set(.6,1.7,.7);}}
-    this.sync(state,true);this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();host.addEventListener('pointerdown',this.down);host.addEventListener('pointerup',this.up);host.addEventListener('pointercancel',this.cancel);this.frame=requestAnimationFrame(this.animate);
+    this.sync(state,true);this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);this.resize();host.addEventListener('pointerdown',this.down);host.addEventListener('pointerup',this.up);host.addEventListener('pointercancel',this.cancel);this.viewObserver.observe(host);this.renderer.domElement.addEventListener('webglcontextrestored',this.wake);this.wake();
   }
+  wake=()=>{this.framesLeft=24;this.run();};
+  run(){if(!this.frame&&this.visible)this.frame=requestAnimationFrame(this.animate);}
+  setStill(still:boolean){if(this.still===still)return;this.still=still;this.wake();}
   world(p:Point){const l=LEVELS[this.state.levelIndex];return new T.Vector3(p.x-l.width/2,0,p.y-l.height/2);}
   resize(){
     const {width,height}=this.host.getBoundingClientRect();if(!width||!height)return;
-    this.renderer.setSize(width,height,false);
+    this.renderer.setSize(width,height,false);this.wake();
     const l=LEVELS[this.state.levelIndex],aspect=width/height;
     this.camera.updateMatrixWorld();
     let horizontal=0,vertical=0;
@@ -102,7 +109,7 @@ export class MovingScene {
     this.camera.left=-extent*aspect;this.camera.right=extent*aspect;this.camera.top=extent;this.camera.bottom=-extent;this.camera.near=.1;this.camera.far=100;this.camera.updateProjectionMatrix();
   }
   sync(state:State,instant=false) {
-    this.state=state;const active=state.furniture.find(f=>f.id===state.active);
+    this.state=state;this.wake();const active=state.furniture.find(f=>f.id===state.active);
     for(const f of state.furniture){const o=this.objects.get(f.id)!;const target=this.world(f);this.targets.set(f.id,target);if(instant)o.position.copy(target);o.userData.direction=f.direction;if(f.kind==='lamp'){const bulb=o.userData.bulb as T.Mesh;(bulb.material as T.MeshStandardMaterial).emissiveIntensity=state.powered?1.5:0;}}
     for(const c of state.cargo){const o=this.objects.get(c.id)!;o.visible=!c.delivered;const target=this.world(c);if(state.carry?.cargoId===c.id){target.y=.55;o.userData.furnitureId=state.carry.furnitureId;}else delete o.userData.furnitureId;if(state.effect?.kind==='jump'&&this.targets.get(c.id)?.distanceTo(target)){o.userData.jumpStart=performance.now();}this.targets.set(c.id,target);if(instant)o.position.copy(target);}
     for(const [id,tile] of this.tiles){const l=LEVELS[state.levelIndex],goal=l.goals.find(g=>key(g)===id);(tile.material as T.MeshStandardMaterial).color.set(state.ice.includes(id)?'#99d9e8':goal?'#c5dab8':(Number(id.split(',')[0])+Number(id.split(',')[1]))%2?'#edceb0':'#e2bf9b');}
@@ -111,7 +118,7 @@ export class MovingScene {
   }
   showRoute(path:Point[]) {
     this.routeMarkers.traverse(object=>{const mesh=object as T.Mesh;if(mesh.geometry)mesh.geometry.dispose();if(mesh.material)for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])material.dispose();});
-    this.routeMarkers.clear();
+    this.routeMarkers.clear();this.wake();
     if(!path.length)return;
     const positions=path.map(p=>this.world(p).setY(.065));
     const line=new T.Line(new T.BufferGeometry().setFromPoints(positions),new T.LineBasicMaterial({color:'#b9ecda'}));this.routeMarkers.add(line);
@@ -123,11 +130,11 @@ export class MovingScene {
   }
   down=(e:PointerEvent)=>{this.pointer={x:e.clientX,y:e.clientY};};cancel=()=>{this.pointer=null;};
   up=(e:PointerEvent)=>{const down=this.pointer;this.pointer=null;if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>10)return;const rect=this.host.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),this.camera);const hit=ray.intersectObjects([...this.objects.values()].filter(object=>object.visible),true)[0];if(hit){let o:T.Object3D|null=hit.object;while(o&&!o.userData.furnitureId&&!o.userData.cargoId)o=o.parent;if(o?.userData.furnitureId){this.onSelect(o.userData.furnitureId);return;}if(o?.userData.cargoId){this.onCargo(o.userData.cargoId);return;}}const floor=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());if(floor){const l=LEVELS[this.state.levelIndex],point={x:Math.round(floor.x+l.width/2),y:Math.round(floor.z+l.height/2)};if(point.x>0&&point.y>0&&point.x<l.width-1&&point.y<l.height-1)this.onPoint(point);}};
-  animate=(now:number)=>{this.frame=requestAnimationFrame(this.animate);if(document.hidden||now-this.lastTime<30)return;const dt=Math.min((now-this.lastTime)/1000,.1);this.lastTime=now;
+  animate=(now:number)=>{this.frame=0;if((this.still||this.reduced)&&this.framesLeft<=0)return;this.run();if(document.hidden||now-this.lastTime<30)return;this.framesLeft--;const dt=Math.min((now-this.lastTime)/1000,.1);this.lastTime=now;
     const active=this.state.furniture.find(f=>f.id===this.state.active);
     for(const [id,o] of this.objects){const target=this.targets.get(id);if(target)o.position.lerp(target,this.reduced?1:1-Math.exp(-dt*18));if(o.userData.jumpStart&&!this.reduced){const phase=Math.min(1,(now-o.userData.jumpStart)/380);o.position.y=Math.sin(phase*Math.PI)*.8;if(phase>=1)delete o.userData.jumpStart;}if(o.userData.direction!==undefined){const angle=[Math.PI,Math.PI/2,0,-Math.PI/2][o.userData.direction];o.rotation.y=angle;}if(o.userData.blades&&!this.reduced)o.userData.blades.rotation.z+=dt*(active?.id===id?9:1);}
     const pos=active?this.objects.get(active.id)!.position:this.world(this.state.ghost);this.ghost.position.set(pos.x,active?1.58:.5,pos.z);if(!this.reduced)this.ghost.position.y+=Math.sin(now*.0025)*.045;this.ghost.rotation.y=.58;this.halo.position.set(pos.x,0,pos.z);this.arrow.position.set(pos.x,0,pos.z);this.arrow.rotation.y=active?[Math.PI,Math.PI/2,0,-Math.PI/2][active.direction]:0;this.activeName.position.set(pos.x,1.28,pos.z);
     this.renderer.render(this.scene,this.camera);
   };
-  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();this.host.removeEventListener('pointerdown',this.down);this.host.removeEventListener('pointerup',this.up);this.host.removeEventListener('pointercancel',this.cancel);const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();this.scene.traverse(o=>{const m=o as T.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)for(const material of Array.isArray(m.material)?m.material:[m.material]){materials.add(material);const map=(material as T.MeshStandardMaterial).map;if(map)textures.add(map);}});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();}
+  dispose(){cancelAnimationFrame(this.frame);this.resizeObserver.disconnect();this.viewObserver.disconnect();this.renderer.domElement.removeEventListener('webglcontextrestored',this.wake);this.host.removeEventListener('pointerdown',this.down);this.host.removeEventListener('pointerup',this.up);this.host.removeEventListener('pointercancel',this.cancel);const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();this.scene.traverse(o=>{const m=o as T.Mesh;if(m.geometry)geometries.add(m.geometry);if(m.material)for(const material of Array.isArray(m.material)?m.material:[m.material]){materials.add(material);const map=(material as T.MeshStandardMaterial).map;if(map)textures.add(map);}});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();for(const t of textures)t.dispose();this.renderer.dispose();this.renderer.forceContextLoss();this.renderer.domElement.remove();}
 }
