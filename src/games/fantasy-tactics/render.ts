@@ -79,6 +79,15 @@ function seaBackdrop(c:CanvasRenderingContext2D,stage:number) {
     c.strokeStyle='#b6ecdc';c.lineWidth=2;for(let i=0;i<3;i++){c.beginPath();c.ellipse(960,135,22+i*9,9+i*3,0,0,Math.PI*2);c.stroke();}
   }
 }
+/** 마지막 전투의 배경: 별이 가득한 밤하늘과 여섯 장을 잇는 별자리. */
+function starBackdrop(c: CanvasRenderingContext2D) {
+  c.fillStyle='#0d1130';c.fillRect(0,0,VIEW_W,VIEW_H);
+  for(let i=0;i<9;i++){c.fillStyle=i%2?'#2a235a33':'#1d3a6633';c.beginPath();c.ellipse(120+i*115,520-i*48,230,58,-.4,0,Math.PI*2);c.fill();}
+  for(let i=0;i<230;i++){const r=i%17===0?3:i%4===0?2:1;c.fillStyle=['#dfe7ff','#9fb0e6','#f6e6b0'][i%3];c.fillRect((i*193+i*i*7)%VIEW_W,(i*89+i*i*3)%VIEW_H,r,r);}
+  const signs=[[90,150],[185,75],[290,120],[830,60],[930,130],[1040,80]];
+  c.strokeStyle='#f4d98388';c.lineWidth=1.5;c.beginPath();signs.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();
+  for(const [x,y] of signs)polygon(c,[[x,y-9],[x+3,y-3],[x+9,y],[x+3,y+3],[x,y+9],[x-3,y+3],[x-9,y],[x-3,y-3]],'#fbe9a6');
+}
 export function drawBattle(c: CanvasRenderingContext2D, b: Battle, mode: Mode, hover: Point | null, grid: boolean, elapsed = Infinity) {
   c.clearRect(0, 0, VIEW_W, VIEW_H);
   c.fillStyle = '#40553b'; c.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -87,7 +96,8 @@ export function drawBattle(c: CanvasRenderingContext2D, b: Battle, mode: Mode, h
     const x = (i * 137 + i * i * 7) % VIEW_W, y = (i * 71 + i * i * 3) % VIEW_H;
     c.fillStyle = ['#536448', '#354b35', '#68734d', '#3d5037'][i % 4]; c.fillRect(x, y, 2 + i % 5, 1 + i % 3);
   }
-  if(b.stage>=3&&!b.sideQuest)seaBackdrop(c,b.stage);else{
+  const finale=!!b.trial?.finale;
+  if(finale)starBackdrop(c);else if(b.stage>=3&&!b.sideQuest)seaBackdrop(c,b.stage);else{
     for (let i = 0; i < 17; i++) tree(c, 55 + i * 67, 80 + (i % 4) * 25, .8 + i % 3 * .14);
     for (let i = 0; i < 6; i++) { tree(c, 45 + i * 23, 210 + i * 42, 1); tree(c, 1070 - i * 18, 225 + i * 37, 1.05); }
   }
@@ -97,12 +107,14 @@ export function drawBattle(c: CanvasRenderingContext2D, b: Battle, mode: Mode, h
   const previewPath = hover && b.canAct() && (mode==='move'||mode==='attack') ? (b.at(hover)?.team==='enemy' ? b.approachPath(hover) : mode==='move'&&!b.actor.moved ? b.paths().get(key(hover)) : null) : null;
   const order = [...b.tiles].sort((a, d) => a.x + a.y - d.x - d.y || a.y - d.y);
   for (const t of order) {
+    // 밤하늘의 제단에서는 물 칸이 허공이다. 뒤의 별이 보이도록 칸을 그리지 않는다.
+    if(finale&&t.terrain==='water'){if(hover&&key(hover)===key(t)){const p=project(t);diamond(c,p.x,p.y,'#ffffff14','#8f9fc9');}continue;}
     const p = project(t, t.height), depth = 14 + t.height * 19;
-    const left = t.terrain === 'water' ? '#468c97' : t.terrain === 'stone' ? '#657878' : '#74885a';
+    const left = t.terrain === 'water' ? '#468c97' : finale ? '#484a80' : t.terrain === 'stone' ? '#657878' : '#74885a';
     polygon(c, [[p.x - 43, p.y], [p.x, p.y + 23], [p.x, p.y + 23 + depth], [p.x - 43, p.y + depth]], left);
-    polygon(c, [[p.x, p.y + 23], [p.x + 43, p.y], [p.x + 43, p.y + depth], [p.x, p.y + 23 + depth]], t.terrain === 'water' ? '#327386' : t.terrain === 'stone' ? '#4d656b' : '#536f52');
+    polygon(c, [[p.x, p.y + 23], [p.x + 43, p.y], [p.x + 43, p.y + depth], [p.x, p.y + 23 + depth]], t.terrain === 'water' ? '#327386' : finale ? '#363765' : t.terrain === 'stone' ? '#4d656b' : '#536f52');
     const tint = (t.x * 13 + t.y * 7) % 4;
-    const top = t.terrain === 'water' ? b.stage>=3?'#37657d':'#65afbb' : t.terrain === 'bridge' ? '#c4a274' : t.terrain === 'stone' ? b.stage===4?['#806447','#8e7150','#836b4e','#967955'][tint]:['#a1b3ab', '#9ba9a3', '#a6b5aa', '#93a89f'][tint] : ['#7b9256', '#84995d', '#899c60', '#809358'][tint];
+    const top = t.terrain === 'water' ? b.stage>=3?'#37657d':'#65afbb' : t.terrain === 'bridge' ? '#c4a274' : t.terrain === 'stone' ? finale?['#8583b4','#7d7bad','#8e8bbb','#7875a6'][tint]:b.stage===4?['#806447','#8e7150','#836b4e','#967955'][tint]:['#a1b3ab', '#9ba9a3', '#a6b5aa', '#93a89f'][tint] : ['#7b9256', '#84995d', '#899c60', '#809358'][tint];
     diamond(c, p.x, p.y, top, grid ? '#c5d1a555' : undefined);
     c.save(); c.beginPath(); c.moveTo(p.x,p.y-23); c.lineTo(p.x+43,p.y); c.lineTo(p.x,p.y+23); c.lineTo(p.x-43,p.y); c.closePath(); c.clip();
     if (t.terrain === 'grass' || t.terrain === 'stone') {
@@ -142,7 +154,7 @@ export function drawBattle(c: CanvasRenderingContext2D, b: Battle, mode: Mode, h
     if(fire){diamond(c,p.x,p.y,'#e46c3a99','#ffd49a');for(let i=0;i<3;i++){const x=p.x-12+i*12;polygon(c,[[x-7,p.y],[x-5,p.y-12],[x,p.y-29+i*4],[x+7,p.y-8],[x+5,p.y]],'#ef842e');polygon(c,[[x-4,p.y],[x,p.y-16],[x+4,p.y]],'#ffdf83');}c.font='bold 11px sans-serif';c.fillStyle='#ffe8ac';c.fillText(L(`불 ${fire.turns}회`, `Fire ×${fire.turns}`),p.x-16,p.y+17);}
     const chest=b.treasures.find(v=>key(v)===key(t));
     if(chest) {
-      const open=b.opened.includes(chest.id),x=p.x,y=p.y;
+      const open=b.isOpened(chest.id),x=p.x,y=p.y;
       polygon(c,[[x-15,y-7],[x,y+1],[x+15,y-7],[x,y-15]],open?'#473e30':'#ad7938','#e0c27c');
       polygon(c,[[x-15,y-7],[x,y+1],[x,y+13],[x-15,y+5]],'#704a29','#c6a25b');
       polygon(c,[[x,y+1],[x+15,y-7],[x+15,y+5],[x,y+13]],'#483326','#c6a25b');
@@ -231,8 +243,10 @@ function drawUnit(c: CanvasRenderingContext2D, b: Battle, u: Unit, elapsed: numb
     polygon(c,[[p.x,p.y-113],[p.x-6,p.y-122],[p.x+6,p.y-122]],'#fff0a5');
   }
   c.save();
-  if(b.stage===4&&u.team==='enemy'){c.filter='saturate(0.5) hue-rotate(130deg)';c.globalAlpha=.85;}
-  if(b.stage===5&&u.role==='boss'){c.filter='hue-rotate(135deg) brightness(1.25)';c.strokeStyle='#b6ecdc';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y-42,38,49,0,0,Math.PI*2);c.stroke();}
+  // 마지막 전투의 모습은 저마다 싸웠던 장을 따른다: 레벤은 유령 빛, 아스트라는 별빛.
+  const look=!b.trial?.finale?b.stage:u.role!=='boss'?-1:u.id==='enemy-1'?4:u.id==='enemy-2'?5:-1;
+  if(look===4&&u.team==='enemy'){c.filter='saturate(0.5) hue-rotate(130deg)';c.globalAlpha=.85;}
+  if(look===5&&u.role==='boss'&&(b.trial?.finale||u===b.lead)){c.filter='hue-rotate(135deg) brightness(1.25)';c.strokeStyle='#b6ecdc';c.lineWidth=2;c.beginPath();c.ellipse(p.x,p.y-42,38,49,0,0,Math.PI*2);c.stroke();}
   if(u.hp===0)c.globalAlpha=Math.max(0,1-Math.max(0,impact-230)/390);
   else if(u.acted && u.team==='ally' && b.phase==='player' && !active)c.globalAlpha=.63;
   if(!sprite(c,u.role,p.x,p.y,1.05,direction,pose,elapsed,u.team==='enemy'||!!u.promoted))drawCharacter(c,u.role,p.x,p.y,1.05,u.team==='enemy');

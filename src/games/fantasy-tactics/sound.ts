@@ -29,8 +29,8 @@ export const unlockTacticsSound = () => sound.unlock();
 
 /** The parts of a battle that have a sound. */
 export interface TacticsHeard { event: BattleEvent | null; phase: Phase; opened: number }
-type Hearable = Pick<Battle, 'lastEvent' | 'phase' | 'opened'>;
-export const heardOf = (battle: Hearable): TacticsHeard => ({ event: battle.lastEvent, phase: battle.phase, opened: battle.opened.length });
+type Hearable = Pick<Battle, 'lastEvent' | 'phase' | 'opened'> & Partial<Pick<Battle, 'trial'>>;
+export const heardOf = (battle: Hearable): TacticsHeard => ({ event: battle.lastEvent, phase: battle.phase, opened: battle.trial ? battle.trial.found.length : battle.opened.length });
 
 /** When in the strike animation the blow lands (the attack pose runs from 90 to 380 ms). */
 const IMPACT_MS = 220;

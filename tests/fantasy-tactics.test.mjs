@@ -280,8 +280,8 @@ test('all five camps complete all conversations safely and reset camp history on
   }
 });
 
-test('24 distinct equipment items are obtainable and all eighteen chest positions are reachable',()=>{
-  assert.equal(EQUIPMENT.length,24);assert.equal(new Set(EQUIPMENT.map(g=>g.id)).size,24);
+test('24 campaign items and 3 star rewards are obtainable and all eighteen chest positions are reachable',()=>{
+  assert.equal(EQUIPMENT.length,27);assert.equal(new Set(EQUIPMENT.map(g=>g.id)).size,27);
   assert.equal(EQUIPMENT.filter(g=>g.slot==='weapon').length,12);assert.equal(EQUIPMENT.filter(g=>g.slot==='armor').length,6);
   const obtainable=new Set([...START_GEAR,...TREASURES.flat().flatMap(t=>t.items),'acc-focus','armor-star']);assert.equal(obtainable.size,24);
   for(let stage=0;stage<STAGES.length;stage++){
