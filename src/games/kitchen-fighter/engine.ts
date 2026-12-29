@@ -32,7 +32,7 @@ export type Fighter = {
   vx: number; push: number; gait: number; dashTime: number; dashDir: number; sideTime: number; sideDir: number; jumping: boolean; lastJump: boolean;
   tap: { direction: number; time: number }; buffer: { move: Move; expires: number } | null;
 };
-export type HitEvent = { x: number; z: number; y: number; text: string; kind: 'hit' | 'block' | 'super'; weapon: Weapon; life: number };
+export type HitEvent = { x: number; z: number; y: number; text: string; kind: 'hit' | 'block' | 'super'; weapon: Weapon; life: number; by: number; move: Move; damage: number };
 /**
  * The CPU ladder: five opponents from gentle to sharp. 'easy' and 'normal' (the setup screen's
  * choice) are steps 2 and 4, with the same values they always had.
@@ -179,7 +179,7 @@ export class Fight {
             if (hook) other.push = Math.sign(f.x - other.x) * Math.max(0, Math.abs(f.x - other.x) - HOOK_DISTANCE) * 12;
             if (shield) f.push = -f.facing * LID_SHOVE;
             if (!block) { other.stun = spec.launch ? .7 : action.move === 'heavy' ? .32 : .21; other.action = null; other.dashTime = 0; if (spec.launch) { other.air = 1; other.vy = spec.launch * 2.2; other.jumping = false; } f.combo++; f.comboTime = 1.25; }
-            const e: HitEvent = { x: other.x - f.facing * 24, z: other.z, y: other.air + (spec.level === 'low' ? 60 : 190), text: shield ? L('튕겨냈다!', 'Deflected!') : block ? L('가드!', 'Guard!') : action.move === 'ultimate' ? weapon.ultimate : f.combo > 1 ? L(`${f.combo}연타!`, `${f.combo} hits!`) : '', kind: block ? 'block' : action.move === 'ultimate' ? 'super' : 'hit', weapon: f.weapon, life: .4 };
+            const e: HitEvent = { x: other.x - f.facing * 24, z: other.z, y: other.air + (spec.level === 'low' ? 60 : 190), text: shield ? L('튕겨냈다!', 'Deflected!') : block ? L('가드!', 'Guard!') : action.move === 'ultimate' ? weapon.ultimate : f.combo > 1 ? L(`${f.combo}연타!`, `${f.combo} hits!`) : '', kind: block ? 'block' : action.move === 'ultimate' ? 'super' : 'hit', weapon: f.weapon, life: .4, by: index, move: action.move, damage };
             this.effects.push(e); this.sounds.push(e); this.hitstop = Math.max(this.hitstop, block ? .025 : action.move === 'ultimate' ? .16 : .065);
           });
         }

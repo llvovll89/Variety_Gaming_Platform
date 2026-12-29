@@ -79,6 +79,17 @@ export const meta: GameMeta = {
         "key": "arenas",
         "atLeast": 4
       }
+    },
+    {
+      "id": "basics8",
+      "title": L("기본기 졸업", "Basics graduate"),
+      "description": L("연습장의 기술 과제 여덟 개 모두 해내기", "Finish all eight practice tasks"),
+      "tier": 1,
+      "rule": {
+        "kind": "progress",
+        "key": "basics",
+        "atLeast": 8
+      }
     }
   ],
   /**
