@@ -22,7 +22,7 @@ import ChallengesTab, { type ChallengeView } from "./tabs/ChallengesTab";
 import { useRecords } from "../../../platform/meta/api";
 import { RewardStrip, hasRewards } from "../../../platform/meta/RewardStrip";
 import type { RunRewards, UnlockedAchievement } from "../../../platform/meta/types";
-import { cue, soundForAction } from "../sound";
+import { cue, soundForAction, soundForScheme } from "../sound";
 
 
 const BATTLE_VIEWS: Record<"sortie" | ChallengeView, string> = { sortie: L("토벌", "Strongholds"), tower: L("연무탑", "Training Tower"), daily: L("요일 전장", "Daily battlefield"), shop: L("교환소", "Exchange") };
@@ -211,7 +211,9 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
     try {
       const result = actDemo(current.current, action, Date.now(), Math.random, crypto.randomUUID());
       const earned = report(action, current.current, result.state);
-      cue(soundForAction(action, current.current, result.state));
+      const opening = soundForScheme(action, result.state), outcome = soundForAction(action, current.current, result.state);
+      cue(opening);
+      if (opening) setTimeout(() => cue(outcome), 320); else cue(outcome);
       persist(result.state); setMessage(result.message); setError(false);
       setRewardNote(earned ? { message: result.message, rewards: earned } : null);
       if (action.type === "draw") {

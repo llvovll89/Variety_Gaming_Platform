@@ -7,7 +7,7 @@ import type { DemoAction, DemoState } from './lib/demoGame';
  * Every change goes through one place (GameDemo's act), so that is where a sound is chosen:
  * one per action, by what the action did.
  */
-export type CardSoundId = 'confirm' | 'summon' | 'clash' | 'win' | 'lose' | 'deny';
+export type CardSoundId = 'confirm' | 'summon' | 'clash' | 'win' | 'lose' | 'deny' | 'scheme' | 'schemeFail';
 
 const recipes: Record<CardSoundId, Recipe> = {
   // A seal pressed on an order: a low wooden knock.
@@ -17,6 +17,9 @@ const recipes: Record<CardSoundId, Recipe> = {
   clash: [{ kind: 'noise', dur: 0.08, filter: 'bandpass', freq: 3000, sweepTo: 1300, gain: 0.1 }, { f: 160, to: 80, dur: 0.14, gain: 0.12 }],
   win: [{ f: 98, dur: 0.12, gain: 0.15 }, { f: 392, dur: 0.13, at: 0.1, type: 'triangle', gain: 0.1 }, { f: 523.25, dur: 0.13, at: 0.22, type: 'triangle', gain: 0.1 }, { f: 783.99, dur: 0.4, at: 0.34, type: 'triangle', gain: 0.12 }],
   lose: [{ f: 293.66, to: 146.83, dur: 0.55, type: 'triangle', gain: 0.1 }, { f: 73.42, dur: 0.5, at: 0.1, gain: 0.11 }],
+  // The scheme lands: a quick rush upward. Seen through: the same rush falling flat.
+  scheme: [{ kind: 'noise', dur: 0.22, filter: 'bandpass', freq: 500, sweepTo: 3200, gain: 0.09 }, { f: 330, to: 660, dur: 0.2, type: 'triangle', gain: 0.08 }],
+  schemeFail: [{ kind: 'noise', dur: 0.2, filter: 'bandpass', freq: 1800, sweepTo: 350, gain: 0.08 }, { f: 260, to: 130, dur: 0.22, type: 'triangle', gain: 0.09 }],
   deny: [{ f: 180, dur: 0.08, type: 'triangle', gain: 0.09 }, { f: 140, dur: 0.11, at: 0.08, type: 'triangle', gain: 0.09 }],
 };
 
@@ -26,6 +29,13 @@ const sound = createGameSound<CardSoundId>('three-kingdoms-card', recipes);
 export const cue = (id: CardSoundId | null): void => { if (id) sound.play(id); };
 
 type Outcome = { battles: Pick<DemoState['battles'][number], 'id' | 'winner' | 'defenderRemaining'>[]; warRoom: { lastReport: { winner: string } | null } };
+
+type Planned = { battles: Pick<DemoState['battles'][number], 'scheme'>[]; warRoom: { lastReport: Pick<DemoState['battles'][number], 'scheme'> | null } };
+/** The scheme opens the battle, so its sound comes just before the result. */
+export function soundForScheme(action: DemoAction, next: Planned): CardSoundId | null {
+  const used = action.type === 'battle' ? next.battles[0]?.scheme : action.type === 'challenge' ? next.warRoom.lastReport?.scheme : undefined;
+  return used ? used.fit === 'bad' ? 'schemeFail' : 'scheme' : null;
+}
 
 /**
  * The sound for an action that went through. Battles sound like their result; small switches that

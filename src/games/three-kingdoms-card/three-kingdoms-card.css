@@ -1183,3 +1183,25 @@ meter::-webkit-meter-optimum-value { border-radius: 3px; background: var(--rarit
 .lang-en .faction-tabs button { flex: 0 1 auto; }
 .lang-en .battlefield-calendar > div { grid-template-columns: 32px 160px minmax(0, 1fr); }
 @media (max-width: 760px) { .lang-en .battlefield-calendar > div { grid-template-columns: 32px minmax(0, 1fr); } }
+
+/* 출정 계략 */
+.sortie-order { flex-wrap: wrap; }
+.sortie-order > div:first-child { flex: 1 1 320px; min-width: 0; }
+.scheme-picker { min-width: 0; margin: 14px 0; }
+.challenge-opponent .scheme-picker { grid-area: 2 / 1 / auto / -1; margin: 0; }
+@media (max-width: 1000px) { .challenge-opponent .scheme-picker { grid-area: auto; } }
+.scheme-stance { font-size: 13px; margin: 0 0 10px; }
+.scheme-stance strong { color: var(--bronze-soft); }
+.scheme-stance span { color: var(--silk-dim); }
+.scheme-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.scheme-options button { display: flex; flex-direction: column; gap: 5px; min-height: 44px; padding: 12px; border: 1px solid var(--line); background: var(--raised); text-align: left; }
+.scheme-options button[aria-pressed=true] { border-color: #b2bccb; background: #2f323a; box-shadow: inset 0 0 0 1px #b2bccb; }
+.scheme-options strong { font-size: 14px; }
+.scheme-options small { font-size: 12px; line-height: 1.45; color: var(--silk-dim); }
+.scheme-fit { font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fit-good { color: #9ac5b1; }
+.fit-even { color: var(--silk-dim); }
+.fit-bad { color: #e0a79f; }
+.scheme-result { display: inline-block; margin: 4px 0; font-size: 12px; font-weight: 600; }
+@media (max-width: 900px) { .scheme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .scheme-options button { padding: 10px; } .sortie-order .order-actions { flex-wrap: wrap; } .order-actions button { flex: 1 1 40%; } }

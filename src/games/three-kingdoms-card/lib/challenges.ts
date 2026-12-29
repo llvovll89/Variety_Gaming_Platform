@@ -4,6 +4,7 @@ import { baseStats, catalogHero } from "./heroCatalog";
 import { heroSkillEffects } from "./heroSkills";
 import { FORMATIONS, FORMATION_KEYS, UNITS, UNIT_KEYS, type Unit } from "./tactics";
 import type { SkillEffect } from "./skills";
+import { stanceOf, withScheme, type SchemeKey } from "./schemes";
 
 export const TOWER_FLOORS = 30;
 export const DAILY_CHALLENGE_LIMIT = 3;
@@ -51,13 +52,16 @@ function seededRandom(seed: string) {
   for (const c of seed) value = Math.imul(value ^ c.charCodeAt(0), 16777619) >>> 0;
   return () => { value = (Math.imul(value, 1664525) + 1013904223) >>> 0; return value / 4294967296; };
 }
-export function runChallenge(player: BattleTroop, mode: "tower" | "daily", level: number, now: number, date: string) {
+/** 연무탑은 층마다, 요일 전장은 날짜와 단계마다 적의 움직임이 정해져 있다. */
+export function challengeStance(mode: "tower" | "daily", level: number, date: string) { return stanceOf(mode === "tower" ? `tower-${level}` : `${date}-${level}`, TRAINING_TROOPS); }
+export function runChallenge(player: BattleTroop, mode: "tower" | "daily", level: number, now: number, date: string, schemeKey?: SchemeKey) {
   const enemy = challengeOpponent(mode, level, now);
   const attacker = structuredClone(player); attacker.currentTroops = TRAINING_TROOPS;
   if (mode === "daily") {
     const field = battlefield(now);
     for (const army of [attacker, enemy]) if (!field.unit || army.unit === field.unit) army.commander.skills = [...(army.commander.skills ?? []), field.effect];
   }
-  const result = simulateBattle(attacker, enemy, seededRandom(mode === "tower" ? `tower-${level}` : `${date}-${level}`));
-  return { result, enemy, reward: mode === "tower" ? towerReward(level) : dailyWarReward(level) };
+  const planned = withScheme(attacker, schemeKey, challengeStance(mode, level, date));
+  const result = simulateBattle(planned.troop, enemy, seededRandom(mode === "tower" ? `tower-${level}` : `${date}-${level}`), planned.opening);
+  return { result, scheme: planned.scheme, enemy, reward: mode === "tower" ? towerReward(level) : dailyWarReward(level) };
 }

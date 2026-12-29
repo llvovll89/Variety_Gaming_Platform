@@ -46,8 +46,13 @@ export function aggregateSkills(troop: BattleTroop) {
   return totals;
 }
 
+/** 상한이 있는 두 값. 계략을 고르는 화면도 같은 식으로 실제 이득을 보여 준다. */
+export const schemeChance = (intelligence: number, tactics: number) => Math.min(1, intelligence / 300 + tactics);
+export const guardRate = (guard: number) => Math.min(0.5, guard);
+
 // RNG is explicit: no clock, database, input mutation, or hidden randomness.
-export function simulateBattle(attacker: BattleTroop, defender: BattleTroop, random: () => number): BattleResult {
+// opening은 싸움을 여는 한 줄(출정 계략)이다. 기록에만 남고 계산에는 쓰지 않는다.
+export function simulateBattle(attacker: BattleTroop, defender: BattleTroop, random: () => number, opening?: string): BattleResult {
   if (attacker.id === defender.id) throw new Error(L('같은 부대끼리 전투할 수 없습니다.', 'A squad can’t fight itself.'));
   const roll = () => {
     const value = random();
@@ -56,8 +61,8 @@ export function simulateBattle(attacker: BattleTroop, defender: BattleTroop, ran
   };
   const a = { troop: attacker, stats: aggregateStats(attacker), skills: aggregateSkills(attacker), soldiers: attacker.currentTroops, start: attacker.currentTroops };
   const d = { troop: defender, stats: aggregateStats(defender), skills: aggregateSkills(defender), soldiers: defender.currentTroops, start: defender.currentTroops };
-  const logs: string[] = [];
-  const frames: BattleFrame[] = [{ turn: 0, attacker: a.soldiers, defender: d.soldiers, message: L('양군이 전장에 도착했습니다.', 'Both armies reach the field.') }];
+  const logs: string[] = opening ? [opening] : [];
+  const frames: BattleFrame[] = [{ turn: 0, attacker: a.soldiers, defender: d.soldiers, message: opening ?? L('양군이 전장에 도착했습니다.', 'Both armies reach the field.') }];
   let turns = 0;
   if (a.soldiers > 0 && d.soldiers > 0) {
     const aLead = a.stats.leadership + a.skills.initiative; const dLead = d.stats.leadership + d.skills.initiative;
@@ -72,11 +77,11 @@ export function simulateBattle(attacker: BattleTroop, defender: BattleTroop, ran
       }
       for (const [source, target] of [[first, second], [second, first]]) {
         if (source.soldiers <= 0 || target.soldiers <= 0) break;
-        const skill = roll() < Math.min(1, source.stats.intelligence / 300 + source.skills.tactics);
+        const skill = roll() < schemeChance(source.stats.intelligence, source.skills.tactics);
         const base = source.stats.strength * 0.5 + source.soldiers * 0.4 - target.stats.strength * 0.1;
         const morale = 1 - Math.min(0.2 + target.skills.awe * 0.2, target.stats.charm / 1500 * (1 + target.skills.awe));
         const fury = source.skills.fury > 0 && roll() < source.skills.fury;
-        const multiplier = (1 + source.skills.attack) * (1 - Math.min(0.5, target.skills.guard)) * (fury ? 1.5 : 1)
+        const multiplier = (1 + source.skills.attack) * (1 - guardRate(target.skills.guard)) * (fury ? 1.5 : 1)
           * unitMultiplier(source.troop.unit, target.troop.unit) * (turn === 1 ? 1 + source.skills.ambush : 1) * (source.soldiers <= source.start / 2 ? 1 + source.skills.desperate : 1);
         const damage = Math.min(target.soldiers, Math.max(10, Math.floor(base * (skill ? 1.5 + source.skills.fire : 1) * morale * multiplier)));
         if (fury) logs.push(L(`${turn}턴: 주장 [${source.troop.commander.name}]의 맹장 일격!`, `Turn ${turn}: a fierce blow from chief [${source.troop.commander.name}]!`));
