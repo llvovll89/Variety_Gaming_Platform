@@ -187,11 +187,18 @@
 .ft-pace{display:flex;gap:6px;margin-block:-4px;margin-left:auto;flex-shrink:0}
 .ft-action-bottom .ft-pace{flex:1}
 .ft-action-bottom .ft-pace button{flex:1;justify-content:center}
-.ft-map-caption .ft-pace{display:none}
-@media(max-width:760px),(orientation:landscape) and (max-height:500px){
+.ft-map-caption .ft-pace,.ft-mobile-controls .ft-pace{display:none}
+/* 가로로 든 휴대폰: 목표와 함께 둘 자리가 없어, 목표는 아군 차례에 다시 나온다. */
+@media(orientation:landscape) and (max-height:500px){
   .ft-map-caption .ft-pace{display:flex}
-  /* No room for both on a small phone: the goal comes back with the player's turn. */
   .ft-map-caption:has(.ft-pace)>span{display:none}
+}
+/* 세로로 든 휴대폰: 적 차례에 잠기는 동료·행동 고르기 자리에 겹친다. 늦게 눌러도 고르기 창이 열릴 뿐이다. */
+@media(max-width:760px) and (min-height:501px),(max-width:760px) and (orientation:portrait){
+  .ft-mobile-controls .ft-pace{display:flex;grid-area:1/1/2/-1;z-index:1;margin:0;align-items:end}
+  .ft-mobile-controls .ft-pace button{flex:1;justify-content:center;min-height:44px;font-size:14px}
+  .ft-mobile-controls:has(.ft-pace)>label{visibility:hidden;grid-area:1/1}
+  .ft-mobile-controls:has(.ft-pace)>label+label{grid-area:1/2}
 }
 .ft-pace button{display:flex;align-items:center;gap:5px;white-space:nowrap;padding:4px 10px;border:1px solid #9299b2;border-radius:4px;background:#24356a;color:#eef0fa;font-size:12px}
 .ft-pace button[aria-pressed=true]{background:#e5c88c;border-color:#f4d983;color:#18244e;font-weight:700}
