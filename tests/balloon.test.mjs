@@ -61,3 +61,25 @@ test('every screen width gets the same number of balloons to pop',()=>{
  });
  assert.ok(counts[0]>0);assert.deepEqual(counts,[counts[0],counts[0],counts[0]]);
 });
+test('the loop rests while paused and once the round is over, and wakes for resume, 그만 놀기 and a resize',()=>{
+ const frames=new Map();let next=0,now=0;
+ const oldRequest=globalThis.requestAnimationFrame,oldCancel=globalThis.cancelAnimationFrame;
+ globalThis.requestAnimationFrame=fn=>{frames.set(++next,fn);return next;};globalThis.cancelAnimationFrame=id=>frames.delete(id);
+ const frame=()=>{now+=1000/30;const [entry]=frames;if(!entry)return;frames.delete(entry[0]);entry[1](now);};
+ const settle=()=>{for(let i=0;i<60;i++)frame();return frames.size;};
+ try{
+  const e=engine();let draws=0,aim=0;const draw=e.draw.bind(e);e.draw=()=>{draws++;aim=e.keyboardPoint?.x;draw();};
+  e.start();e.start();assert.equal(frames.size,1);frame();frame();assert.equal(draws,2);
+  e.pause();assert.equal(settle(),0,'nothing left to draw behind the pause dialog');
+  e.keyboardPoint={x:99999,y:1};draws=0;e.resize(844,390,1);assert.equal(draws,1,'a turned phone does not leave the paused sky blank');
+  assert.ok(aim<99999);assert.equal(aim,e.keyboardPoint.x,'the aim is drawn where it ends up');
+  e.resume();e.resume();assert.equal(frames.size,1);frame();assert.equal(frames.size,1);
+  e.popEffects=[{x:1,y:1,hue:0,age:0}];e.timeRemaining=.01;frame();frame();
+  assert.equal(e.uiStore.getSnapshot().status,'gameover');assert.equal(frames.size,1,'the last pop still fades out');
+  assert.equal(settle(),0);assert.equal(e.popEffects.length,0);
+  draws=0;e.resize(390,844,1);assert.equal(draws,1);e.stop();
+  const free=engine();free.free=true;free.start();frame();free.pause();settle();free.popEffects=[{x:1,y:1,hue:0,age:0}];
+  free.finish();assert.equal(frames.size,1);assert.equal(settle(),0);
+  free.stop();free.paused=true;free.resume();assert.equal(frames.size,0,'a stopped engine stays stopped');
+ }finally{globalThis.requestAnimationFrame=oldRequest;globalThis.cancelAnimationFrame=oldCancel;}
+});

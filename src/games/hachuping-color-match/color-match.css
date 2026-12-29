@@ -52,7 +52,7 @@
 .cm-icon{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--cm-line);border-radius:14px;background:var(--cm-card)}
 .cm-clock{display:flex;align-items:center;gap:10px;min-width:0}
 .cm-clock-track{flex:1;height:12px;border-radius:99px;background:#dde1ee;overflow:hidden}
-.cm-clock-track>i{display:block;height:100%;border-radius:inherit;background:var(--cm-ink);transform-origin:left;transition:background .2s}
+.cm-clock-track>i{display:block;height:100%;border-radius:inherit;background:var(--cm-ink);transform-origin:left;transition:background .2s,transform .1s linear}
 .cm-clock.low .cm-clock-track>i{background:var(--cm-danger)}
 .cm-clock b{min-width:44px;text-align:right;font-size:18px}
 .cm-clock.low b{color:var(--cm-danger)}
@@ -73,7 +73,7 @@
 .cm-ring{transform:rotate(-90deg);transform-origin:50% 50%}
 .cm-ring circle{fill:none;stroke-width:5}
 .cm-ring .track{stroke:#dde1ee}
-.cm-ring .left{stroke:var(--cm-ink);stroke-linecap:round;transition:stroke .2s}
+.cm-ring .left{stroke:var(--cm-ink);stroke-linecap:round;transition:stroke .2s,stroke-dashoffset .1s linear}
 .cm-ring.low .left{stroke:var(--cm-danger)}
 .cm-blob{width:78%!important;height:78%!important;inset:11%!important;filter:drop-shadow(0 10px 14px #20243f33)}
 .cm-pots{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:10px 8px;width:min(100%,520px);justify-self:center;align-content:end}

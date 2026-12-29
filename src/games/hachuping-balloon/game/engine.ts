@@ -49,6 +49,7 @@ export class BalloonEngine {
   private decorTime = 0;
 
   private rafId: number | null = null;
+  private active = false;
   private lastTime: number | null = null;
   private uiTimer = 0;
   private paused = false;
@@ -98,19 +99,31 @@ export class BalloonEngine {
       this.keyboardPoint.x = Math.min(width, this.keyboardPoint.x);
       this.keyboardPoint.y = Math.min(height, this.keyboardPoint.y);
     }
+    // Resizing wipes the canvas, and no frame is coming while the loop rests.
+    if (this.paused || this.ended) this.draw();
   }
 
   start(): void {
-    if (this.rafId !== null) return;
+    if (this.active) return;
+    this.active = true;
     this.lastTime = null;
-    const loop = (now: number): void => {
-      this.rafId = requestAnimationFrame(loop);
-      this.tick(now);
-    };
-    this.rafId = requestAnimationFrame(loop);
+    this.wake();
   }
 
+  /** Runs the loop again if it was resting. */
+  private wake(): void {
+    if (this.active && this.rafId === null) this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private loop = (now: number): void => {
+    this.rafId = null;
+    this.tick(now);
+    // Paused, or over with the last pop faded: nothing moves behind the dialog, so stop drawing.
+    if (!this.paused && !(this.ended && this.popEffects.length === 0)) this.wake();
+  };
+
   stop(): void {
+    this.active = false;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.rafId = null;
     this.popSound.destroy();
@@ -127,6 +140,7 @@ export class BalloonEngine {
     this.paused = false;
     this.lastTime = null;
     this.uiStore.publish(this.buildSnapshot());
+    this.wake();
   }
 
   /** 그만 놀기: ends free play, also while paused. A timed round only ends with its clock. */
@@ -135,6 +149,7 @@ export class BalloonEngine {
     this.ended = true;
     this.paused = false;
     this.uiStore.publish(this.buildSnapshot());
+    this.wake();
   }
 
   togglePause(): void {
@@ -195,7 +210,16 @@ export class BalloonEngine {
       }
     }
     this.advancePopEffects(dt);
+    this.draw();
 
+    this.uiTimer -= dt;
+    if (this.uiTimer <= 0) {
+      this.uiTimer = UI_PUBLISH_INTERVAL;
+      this.uiStore.publish(this.buildSnapshot());
+    }
+  }
+
+  private draw(): void {
     const reducedMotion = prefersReducedMotion();
     renderBalloons(this.ctx, this.transform, this.balloons, this.popEffects, this.mascotImage, reducedMotion ? 0 : this.decorTime, reducedMotion);
     if (this.keyboardPoint) {
@@ -204,12 +228,6 @@ export class BalloonEngine {
       this.ctx.beginPath(); this.ctx.arc(x, y, 15, 0, Math.PI * 2); this.ctx.stroke();
       this.ctx.beginPath(); this.ctx.moveTo(x - 22, y); this.ctx.lineTo(x + 22, y);
       this.ctx.moveTo(x, y - 22); this.ctx.lineTo(x, y + 22); this.ctx.stroke();
-    }
-
-    this.uiTimer -= dt;
-    if (this.uiTimer <= 0) {
-      this.uiTimer = UI_PUBLISH_INTERVAL;
-      this.uiStore.publish(this.buildSnapshot());
     }
   }
 

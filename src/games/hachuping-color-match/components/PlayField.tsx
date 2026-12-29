@@ -117,7 +117,7 @@ export default function PlayField({ snapshot, learning, patterns, muted, onToggl
           <p className="cm-ask">{L('이 색을 찾아요', 'Find this color')}</p>
         )}
         <div className="cm-target" role="img" aria-label={L(`찾을 색: ${target.name}`, `Color to find: ${target.name}`)}>
-          {!learning && <svg viewBox="0 0 100 100" className={`cm-ring ${snapshot.answerProgress < 0.3 ? "low" : ""}`} aria-hidden="true">
+          {!learning && <svg key={`ring-${snapshot.round}`} viewBox="0 0 100 100" className={`cm-ring ${snapshot.answerProgress < 0.3 ? "low" : ""}`} aria-hidden="true">
             <circle className="track" cx="50" cy="50" r={RING_R} />
             <circle className="left" cx="50" cy="50" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - snapshot.answerProgress)} />
           </svg>}
