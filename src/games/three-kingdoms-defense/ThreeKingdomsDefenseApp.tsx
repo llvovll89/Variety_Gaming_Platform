@@ -24,7 +24,7 @@ import { HourglassMediumIcon } from '@phosphor-icons/react/dist/icons/HourglassM
 import { useRecords } from '../../platform/meta/api';
 import { hasRewards, RewardStrip } from '../../platform/meta/RewardStrip';
 import { useMeta } from '../../platform/meta/store';
-import type { DailyChallenge, RunRewards } from '../../platform/meta/types';
+import type { DailyChallenge, RunRewards, UnlockedAchievement } from '../../platform/meta/types';
 import type { GameProps } from '../../platform/types';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { HelpDialog } from '../../shared/kit/HelpDialog';
@@ -44,7 +44,7 @@ import {
   COLS, BENCH, BIOS, bossesOf, CLASS_ORDER, enemyKindOf, factionOf, TROOPS, DRAW_COST, DRAW_WEIGHTS, ENEMIES, ENEMY_CLASSES, describeSkill, DIFFICULTIES, EVENTS, FACTIONS, FIELD_MAX, FORMATIONS,
   BOSS_EVERY, CLEAR_WAVE, GENERAL_GRADE, HOLD_WAVE, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MERGE_COUNT, MYTH_COUNT, ROLES, skillOf, describeSynergy, synergyAmount, UNIFY_MIN, ULTIMATES,
   UNIT_BY_ID, UNITS, unitColor, UPGRADE_ATK, UPGRADE_GROUPS, BOON_BY_ID, MYTH_GRADE, baseGrade, upgradeGroupOf, waveName, type Difficulty, type EnemyKind, type Grade,
-  CHAPTERS, CHAPTER_IDS, chapterMode, chapterWinStat, chapterOf, chapterOpen, modeOf, type ChapterId, RISK_IDS, RISKS, riskMultText, type RiskId,
+  CHAPTERS, CHAPTER_IDS, chapterCleared, chapterMode, chapterSeals, chapterWinStat, chapterOf, chapterOpen, modeOf, pacifyStats, type ChapterId, RISK_IDS, RISKS, riskMultText, type RiskId,
 } from './data';
 import { objectParticle } from '../../shared/korean';
 import {
@@ -56,7 +56,7 @@ import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
 import { allSheetIds, enemySheetId, onPreload, preloadLeft, preloadSheets } from './art';
 import { cellAt, cellBox, draw, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
-import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, EventCall, BOSS_AHEAD, GradeTag, Meter, Portrait, ResultChips, ResultRanks, Seal, Tip, UnitTip, WaveCall, rangeText, rolesAgainst } from './hudParts';
+import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, EventCall, BOSS_AHEAD, ChapterSealRow, GradeTag, Meter, Portrait, ResultChips, sealNames, ResultRanks, Seal, Tip, UnitTip, WaveCall, rangeText, rolesAgainst } from './hudParts';
 import { HELP_PAGES } from './helpPages';
 /** 도감은 처음 열 때 받아 온다(메뉴·판을 그리는 데는 필요 없다). */
 const Codex = lazy(() => import('./Codex').then(m => ({ default: m.Codex })));
@@ -253,6 +253,15 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [goldDelta, setGoldDelta] = useState<{ d: number; key: number } | null>(null);
   const showGold = useCallback((d: number) => { if (d) setGoldDelta({ d, key: Date.now() }); }, []);
   const [rewards, setRewards] = useState<RunRewards | null>(null);
+  /** 이번 판에서 새로 찍은 평정 도장(결과 창). */
+  const [newSeals, setNewSeals] = useState<string[]>([]);
+  /** 업적이 생기기 전에 평정한 장의 업적. 게임을 열 때 주고, 메뉴에서 출진할 때까지 알린다. */
+  const [lateAwards, setLateAwards] = useState<UnlockedAchievement[]>([]);
+  useEffect(() => {
+    const peaks = records.record()?.peaks;
+    const got = CHAPTER_IDS.filter(id => id > 1 && chapterCleared(id, peaks)).flatMap(id => records.unlock(chapterWinStat(id)));
+    if (got.length) setLateAwards(got);
+  }, [records]);
   const [tip, setTip] = useState<Tip | null>(null);
   const [dragging, setDragging] = useState(false);
   /** 마우스·포커스가 올라간 전장 위 합성 단추가 써 버릴 유닛 자리(일괄 합성 재료): 미리 깜빡인다. */
@@ -382,11 +391,12 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       safeSetItem(RISK_KEY, risks.join(','));
     }
     setDailyArmed(false);
+    if (screen === 'menu') setLateAwards([]);
     setSelected(null); setPaused(false); setRewards(null); setSpeed(1); setAwakenQueue([]); setEventQueue([]); eventsSeen.current = run.current?.stats.events.length ?? 0;
     cam.current = NO_CAMERA; setZoom(1);
     setScreen('playing');
     refresh();
-  }, [difficulty, chapter, risks, riskOpen, play, refresh]);
+  }, [screen, difficulty, chapter, risks, riskOpen, play, refresh]);
   /** 결과 창의 「다시 출진」: 오늘의 출진이었으면 오늘의 판을 처음부터. */
   const again = useCallback(() => start(run.current?.daily ? records.daily() ?? undefined : undefined), [start, records]);
 
@@ -1242,6 +1252,8 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
     reported.current = { run: cur, endless };
     // 오늘의 출진은 'daily'로 따로 남긴다(본편 최고 점수와 섞지 않는다). 평정 뒤 추가 웨이브는 어느 판이든 'endless'.
     const daily = endless ? undefined : cur.daily;
+    const sealsNow = () => sealNames(chapterSeals(cur.chapter ?? 1, records.record()?.peaks));
+    const had = sealsNow();
     setRewards(records.reportRun({
       mode: daily ? 'daily' : chapterMode(cur.chapter ?? 1, endless ? 'endless' : 'campaign'), difficulty: cur.difficulty, dailyId: daily?.id,
       score: scoreOf(cur),
@@ -1251,10 +1263,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
       stats: {
         waves: clearedOf(cur), kills: cur.stats.kills, grade: cur.stats.bestGrade, events: cur.stats.events.length, formations: cur.stats.formations.length,
         awakened: cur.awakened.length, bosses: cur.stats.bosses, extra: extraOf(cur), cleared: cur.cleared ? 1 : 0,
-        // 2장부터: 쉬움·어려움으로 그 장을 평정하면 다음 장이 열린다(chapterCleared).
-        ...((cur.chapter ?? 1) > 1 && !daily && !endless && cur.difficulty !== 'quick' && cur.phase === 'won' ? { [chapterWinStat(cur.chapter!)]: 1 } : {}),
+        ...pacifyStats(cur), // 장 평정과 도장(다음 장 열기·업적도 이 값을 본다)
       },
     }));
+    setNewSeals(sealsNow().filter(name => !had.includes(name)));
     persistRef.current(true); // 이제 평정 판을 둔다(새로고침해도 추가 웨이브를 고를 수 있게)
   }, [over, records, clock, play]);
 
@@ -1301,8 +1313,13 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
             </div>
             <h1 className="td-title"><span>{L('삼국', 'Three Kingdoms')}</span><span>{L('진형 디펜스', 'Formation Defense')}</span></h1>
             <p className="td-lead">{ch.lead ?? <>{L('뽑고 합성해 병사를 장수로 키워 진형을 짜고,', 'Draw and merge soldiers into officers, set your formation,')}<br />{L(`${mode.waves}차례 몰려오는 난세의 적에게서 성을 지켜요.`, `and hold the castle through ${mode.waves} waves of enemies.`)}</>}</p>
+            {/* 평정 도장: 한 판이라도 끝내 본 사람에게만(처음 하는 사람의 메뉴는 그대로). */}
+            {open && career && career.runs > 0 && <ChapterSealRow seals={chapterSeals(chapter, career.peaks)} />}
           </section>
           <section className="td-pick">
+            <div role="status" className="td-late">
+              {lateAwards.map(a => <p key={a.id}><b>{L('업적 달성', 'Achievement unlocked')} · {a.title}</b><span>{L('전에 평정해 둔 장의 업적이에요.', 'For a chapter you had already pacified.')}</span></p>)}
+            </div>
             {!live && (
               <div className="td-sealed" role="status">
                 <span className="td-sealed-seal" lang="zh-Hant" aria-hidden="true">{ch.hanja}</span>
@@ -1907,6 +1924,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
               { label: L('연의 사건', 'Romance events'), wide: true, value: <ResultChips items={s.stats.events.map(id => EVENTS.find(e => e.id === id)!.name)} /> },
               { label: L('펼친 진형', 'Formations used'), wide: true, value: <ResultChips items={s.stats.formations.map(id => FORMATIONS.find(f => f.id === id)!.name)} /> },
               ...(s.risks?.length ? [{ label: L(`위험 조건 · 점수 ${riskMultText(s.risks)}`, `Risks · Score ${riskMultText(s.risks)}`), wide: true, value: <ResultChips items={s.risks.map(r => RISKS[r].name)} /> }] : []),
+              ...(newSeals.length ? [{ label: L('새 평정 도장', 'New seals'), wide: true, value: <ResultChips items={newSeals} /> }] : []),
               { label: L('고른 책략', 'Stratagems'), wide: true, value: <ResultChips items={Object.entries(s.boons ?? {}).map(([id, n]) => `${BOON_BY_ID[id]?.name ?? id}${n > 1 ? ` ×${n}` : ''}`)} /> },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="general" /> : undefined}

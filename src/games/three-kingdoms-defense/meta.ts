@@ -26,5 +26,8 @@ export const meta: GameMeta = {
     { id: 'events', title: L('연의 재현', 'Romance relived'), description: L('한 판에 연의 사건 세 가지 일으키기', 'Trigger three Romance events in one run'), tier: 2, rule: { kind: 'peak', stat: 'events', atLeast: 3 } },
     // 이긴 판(wins)에는 90웨이브 클리어도 든다(참고 게임과 같다). 평정은 110웨이브를 모두 넘긴 판(맹획을 쓰러뜨린 판)으로 센다.
     { id: 'clear', title: L('난세 평정', 'Chaos pacified'), description: L('맹획을 쓰러뜨리고 1장 평정', 'Defeat Meng Huo and pacify chapter 1'), tier: 3, rule: { kind: 'peak', stat: 'waves', atLeast: 110 } },
+    // 2·3장은 다음 장이 열리는 조건(data.ts chapterCleared)과 같은 값을 본다. id도 그 값의 이름과 같다.
+    { id: 'chapter2', title: L('반동탁 연합', 'The Coalition'), description: L('쉬움이나 어려움으로 동탁을 쓰러뜨리고 2장 평정', 'Defeat Dong Zhuo on Easy or Hard and pacify chapter 2'), tier: 3, rule: { kind: 'peak', stat: 'chapter2', atLeast: 1 } },
+    { id: 'chapter3', title: L('적벽의 불길', 'Red Cliffs Ablaze'), description: L('쉬움이나 어려움으로 조조를 물리치고 3장 평정', 'Drive back Cao Cao on Easy or Hard and pacify chapter 3'), tier: 3, rule: { kind: 'peak', stat: 'chapter3', atLeast: 1 } },
   ],
 };

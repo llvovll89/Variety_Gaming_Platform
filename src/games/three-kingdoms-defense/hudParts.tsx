@@ -7,7 +7,7 @@ import { HandFistIcon } from '@phosphor-icons/react/dist/icons/HandFist';
 import { TimerIcon } from '@phosphor-icons/react/dist/icons/Timer';
 import { CrosshairIcon } from '@phosphor-icons/react/dist/icons/Crosshair';
 import {
-  AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BIOS, COUNTER, EVENTS, ENEMY_CLASSES, describeSkill, FACTIONS, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MYTH_COUNT, ROLES, ROLE_CYCLE, skillOf, skillTrigger,
+  AWAKEN, AWAKEN_ATK, AWAKEN_CHANCE, BIOS, type ChapterSeals, COUNTER, EVENTS, ENEMY_CLASSES, describeSkill, FACTIONS, GRADES, isTroop, keyStatOf, lookStar, MAX_GRADE, MYTH_COUNT, ROLES, ROLE_CYCLE, skillOf, skillTrigger,
   describeTrigger, ULT_GRADE, ULTIMATES, UNIT_BY_ID, unitColor, MYTH_ATK, MYTH_RANGE, MYTH_GRADE, type Buff, type EnemyClass, type Grade, type Role,
 } from './data';
 import { dealtRanking, NO_BUFF, statsOf, ultOpen, unitValue, type Dealt, type RunState } from './engine';
@@ -189,6 +189,29 @@ export function ResultRanks({ s }: { s: RunState }) {
     </ol>
   );
 }
+/** 찍은 평정 도장의 이름. 위험은 켠 수가 늘면 새 이름이 되어 결과 창에 다시 알린다. */
+export function sealNames({ won, hard, risk }: ChapterSeals): string[] {
+  return [...(won ? [L('평정', 'Pacified')] : []), ...(hard ? [L('어려움 평정', 'Hard')] : []), ...(risk ? [L(`위험 ${risk} 평정`, `Risk ${risk}`)] : [])];
+}
+/** 메뉴의 고른 장 아래: 평정 도장 셋. 못 찍은 것은 점선 테로 비워 둔다. */
+export function ChapterSealRow({ seals }: { seals: ChapterSeals }) {
+  const rows = [
+    { on: seals.won, mark: '平', name: L('평정', 'Pacified'), how: L('쉬움이나 어려움으로 이 장을 평정', 'Pacify this chapter on Easy or Hard') },
+    { on: seals.hard, mark: '難', name: L('어려움', 'Hard'), how: L('어려움으로 평정', 'Pacify it on Hard') },
+    { on: seals.risk > 0, mark: '險', name: seals.risk ? L(`위험 ${seals.risk}`, `Risk ${seals.risk}`) : L('위험', 'Risk'), how: L('위험 조건을 켜고 평정(가장 많이 켠 수)', 'Pacify it with risks on (your most at once)') },
+  ];
+  return (
+    <ul className="td-seals" aria-label={L('평정 도장', 'Chapter seals')}>
+      {rows.map(r => (
+        <li key={r.mark} data-on={r.on || undefined} title={r.how}>
+          <span lang="zh-Hant" aria-hidden="true">{r.mark}</span>{r.name}
+          <i className="td-sr">{r.on ? L('받음', 'earned') : L('아직 없음', 'not yet')}. {r.how}</i>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** 결과 화면의 이름 줄(각성·사건·진형·책략): 꼬리표로 늘어놓고, 없으면 「없음」. */
 export function ResultChips({ items }: { items: string[] }) {
   if (items.length === 0) return <span className="td-res-none">{L('없음', 'None')}</span>;
