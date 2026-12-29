@@ -54,7 +54,7 @@ export const meta: GameMeta = {
     {
       "id": "all",
       "title": L("연구소 탈출", "Lab escape"),
-      "description": L("방 9개 모두 탈출", "Escape all 9 rooms"),
+      "description": L("방 9개 탈출", "Escape 9 rooms"),
       "tier": 3,
       "rule": {
         "kind": "progress",
@@ -65,12 +65,34 @@ export const meta: GameMeta = {
     {
       "id": "stars27",
       "title": L("시간의 달인", "Master of time"),
-      "description": L("별 27개 모두 모으기", "Collect all 27 stars"),
+      "description": L("별 27개 모으기", "Collect 27 stars"),
       "tier": 3,
       "rule": {
         "kind": "progress",
         "key": "stars",
         "atLeast": 27
+      }
+    },
+    {
+      "id": "rooms15",
+      "title": L("열한 번째 초", "The eleventh second"),
+      "description": L("방 15개 모두 탈출", "Escape all 15 rooms"),
+      "tier": 3,
+      "rule": {
+        "kind": "progress",
+        "key": "cleared",
+        "atLeast": 15
+      }
+    },
+    {
+      "id": "stars45",
+      "title": L("시간의 연구원", "Time researcher"),
+      "description": L("별 45개 모두 모으기", "Collect all 45 stars"),
+      "tier": 3,
+      "rule": {
+        "kind": "progress",
+        "key": "stars",
+        "atLeast": 45
       }
     }
   ],
@@ -83,7 +105,7 @@ export const meta: GameMeta = {
     read(get, parse) {
       const p = parse.json(get('ten-seconds-progress-v1')) as { best?: Record<string, unknown> } | null;
       // Same checks as the game's own loader: whole-number level keys, 1 to 3 stars.
-      const stars = Object.entries(p?.best ?? {}).filter(([i]) => /^\d+$/.test(i) && Number(i) < 9)
+      const stars = Object.entries(p?.best ?? {}).filter(([i]) => /^\d+$/.test(i) && Number(i) < 15)
         .map(([, v]) => (v as { stars?: unknown })?.stars).filter((n): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 3);
       return { progress: { cleared: stars.length, stars: stars.reduce((a, b) => a + b, 0) } };
     },

@@ -1,4 +1,5 @@
 import { L } from '../../shared/lang';
+import { ACT2 } from './act2';
 export const TICK_RATE = 60;
 export const LOOP_TICKS = TICK_RATE * 10;
 export const MAX_ECHOES = 4;
@@ -8,15 +9,21 @@ export type Point = { x: number; y: number };
 export type Direction = 0 | 1 | 2 | 3;
 export type Frame = Point & { direction: Direction };
 export type Plate = Point & { id: string; color: string; echoOnly?:boolean; pulse?:number };
-export type Gate = Point & { plates: string[]; crystal?: string; window?:[number,number]; blockedBy?:string[] };
-export type Laser = { cells: Point[]; period: number; active: number; offset: number };
+export type Gate = Point & { plates: string[]; crystal?: string; window?:[number,number]; blockedBy?:string[]; switch?:SwitchRule };
+/** 밟을 때마다 켜짐과 꺼짐이 바뀐다. 잔상이 밟은 것도 세고, 되감으면 꺼짐에서 다시 시작한다. */
+export type Switch = Point & { id: string };
+export type SwitchRule = { id: string; on: boolean };
+/** `cells`는 등에서 가까운 칸부터 적는다. `shade`면 잔상이 선 칸에서 빛이 끊긴다. */
+export type Laser = { cells: Point[]; period: number; active: number; offset: number; shade?: boolean; switch?: SwitchRule };
 export type Crystal = Point & { id: string; volatile?:boolean };
 export type Level = {
   name: string; subtitle: string; story: string; hint: string; start: Point; exit: Point;
-  walls: Point[]; plates: Plate[]; gates: Gate[]; lasers: Laser[]; crystals: Crystal[]; par: number; echoLimit?:number; briefing?:string; memory?:string;
+  walls: Point[]; plates: Plate[]; gates: Gate[]; lasers: Laser[]; crystals: Crystal[]; par: number; switches?: Switch[]; echoLimit?:number; briefing?:string; memory?:string;
 };
 export const DIRECTIONS: Point[] = [{x:0,y:-1},{x:1,y:0},{x:0,y:1},{x:-1,y:0}];
 export const COLORS = ['#73ddd1','#b4a0ff','#ffbf78','#9dd886'];
+/** 스위치의 지금 색. 같은 색 문이 열려 있다. */
+export const SWITCH_COLORS = { on: '#a6e06f', off: '#ff8e79' };
 export const key = (p: Point) => `${p.x},${p.y}`;
 export const same = (a:Point,b:Point) => a.x===b.x&&a.y===b.y;
 const partition = (x:number,door:number):Point[] => Array.from({length:7},(_,i)=>({x,y:i+1})).filter(p=>p.y!==door);
@@ -48,6 +55,19 @@ LEVELS.push(
 );
 LEVELS[7].plates.find(p=>p.id==='B')!.x=3;
 LEVELS[7].plates.find(p=>p.id==='B')!.color='#ff8e79';
+/** 1막의 마지막 방(9번). 2막은 그다음 방부터다. */
+export const ACT1_LAST = LEVELS.length-1;
+LEVELS.push(...ACT2);
+
+/** 기록에서 스위치를 새로 밟은 틱. 기록은 다 만든 뒤에 바뀌지 않으므로 한 번만 센다. */
+const pressCache=new WeakMap<Frame[],Map<string,number[]>>();
+function pressTicks(trace:Frame[],s:Switch){
+  let known=pressCache.get(trace);
+  if(!known)pressCache.set(trace,known=new Map());
+  let ticks=known.get(s.id);
+  if(!ticks)known.set(s.id,ticks=trace.flatMap((f,i)=>same(f,s)&&(i===0||!same(trace[i-1],s))?[i]:[]));
+  return ticks;
+}
 
 export class TimeRun {
   readonly level:Level;
@@ -61,6 +81,8 @@ export class TimeRun {
   echoes:Frame[][]=[];
   recording:Frame[]=[];
   collected:string[]=[];
+  /** 이번 10초에 내가 스위치를 밟은 횟수. */
+  pressed:Record<string,number>={};
   loops=0;
   deaths=0;
   hintsUsed=0;
@@ -70,7 +92,8 @@ export class TimeRun {
   constructor(readonly levelIndex=0) {
     if(!Number.isInteger(levelIndex)||!LEVELS[levelIndex])throw new Error('Unknown time room');
     this.level=LEVELS[levelIndex];this.player={...this.level.start,direction:0};
-    this.notice=this.level.hint;
+    // 풀이는 힌트를 열어야 보인다. 규칙 안내가 있는 방은 그것부터 보여 준다.
+    this.notice=this.level.briefing??this.level.hint;
   }
   get secondsLeft(){return (LOOP_TICKS-this.tick)/TICK_RATE;}
   get echoLimit(){return this.level.echoLimit??MAX_ECHOES;}
@@ -80,8 +103,39 @@ export class TimeRun {
     this.echoes.forEach(trace=>{const index=Math.min(this.tick,trace.length-1);if(!trace[index]||!same(trace[index],p))return;if(!p.pulse){remaining=Infinity;return;}let duration=1;for(let i=index-1;i>=0&&duration<=p.pulse&&same(trace[i],p);i--)duration++;remaining=Math.max(remaining,Math.max(0,p.pulse-duration+1));});return remaining;
   }
   get occupiedPlates(){return this.level.plates.filter(p=>this.plateRemaining(p)>0).map(p=>p.id);}
-  gateOpen(g:Gate){return g.plates.every(id=>this.occupiedPlates.includes(id))&&!(g.blockedBy??[]).some(id=>this.occupiedPlates.includes(id))&&(!g.crystal||this.collected.includes(g.crystal))&&(!g.window||this.tick>=g.window[0]&&this.tick<g.window[1]);}
-  laserActive(l:Laser){return (this.tick+l.offset)%l.period<l.active;}
+  gateOpen(g:Gate){return g.plates.every(id=>this.occupiedPlates.includes(id))&&!(g.blockedBy??[]).some(id=>this.occupiedPlates.includes(id))&&(!g.crystal||this.collected.includes(g.crystal))&&(!g.window||this.tick>=g.window[0]&&this.tick<g.window[1])&&this.switchMatches(g.switch);}
+  presses(s:Switch){return (this.pressed[s.id]??0)+this.echoes.reduce((n,trace)=>n+pressTicks(trace,s).filter(t=>t<=this.tick).length,0);}
+  get clicks(){return (this.level.switches??[]).reduce((n,s)=>n+this.presses(s),0);}
+  switchOn(id:string){const s=this.level.switches?.find(s=>s.id===id);return !!s&&this.presses(s)%2===1;}
+  private switchMatches(rule?:SwitchRule){return !rule||this.switchOn(rule.id)===rule.on;}
+  /** 닫힌 문 앞에서 자동 이동이 무엇을 기다리는지. */
+  private waitNotice(g:Gate){
+    if(g.window&&this.tick<g.window[0])return L('문 앞에서 기다리는 중이에요. 문이 열리는 시각이 되면 자동으로 이어서 이동합니다.', 'Waiting at the gate. You will move on by yourself when its opening time comes.');
+    if(!this.switchMatches(g.switch))return L('문 앞에서 기다리는 중이에요. 유령이 스위치를 바꾸면 자동으로 이어서 이동합니다.', 'Waiting at the gate. You will move on by yourself once an echo flips the switch.');
+    return L('문 앞에서 기다리는 중이에요. 유령이 발판을 밟으면 자동으로 이어서 이동합니다.', 'Waiting at the gate. You will move on by yourself once an echo steps on the plate.');
+  }
+  /** 누른 칸으로 갈 수 없을 때의 안내. 이 방에 있는 장치만 말한다. */
+  get unreachableNotice(){
+    const {plates,switches}=this.level;
+    const ways=switches?.length?(plates.length?L('닫힌 문은 스위치를 바꾸고 발판에 유령을 남겨 열어야 해요.', 'Closed gates need the switch flipped and an echo on their plate.'):L('닫힌 문은 스위치를 밟아 바꿔야 열려요.', 'Closed gates open when the switch is flipped.'))
+      :plates.length?L('닫힌 문은 발판에 유령을 남겨 열어야 해요.', 'Closed gates open when an echo stands on their plate.'):L('빛은 잔상으로 막아야 지나갈 수 있어요.', 'You can pass the light only when an echo blocks it.');
+    return `${L('갈 수 있는 바닥 칸을 눌러 주세요.', 'Tap a floor tile you can reach.')} ${ways}`;
+  }
+  /** 지금은 닫혔지만 잔상이 이번 10초 안에 열어 줄 수 있는 문인가. 자동 이동이 그 앞에서 기다린다. */
+  private mayOpen(g:Gate){
+    if(g.crystal&&!this.collected.includes(g.crystal))return false;
+    if(!g.plates.every(id=>{const p=this.level.plates.find(p=>p.id===id);return !!p&&this.echoes.some(trace=>trace.some(frame=>same(frame,p)));}))return false;
+    const s=g.switch&&this.level.switches?.find(s=>s.id===g.switch!.id);
+    return !s||this.switchMatches(g.switch)||this.echoes.some(trace=>pressTicks(trace,s).some(t=>t>this.tick));
+  }
+  laserActive(l:Laser){return (this.tick+l.offset)%l.period<l.active&&this.switchMatches(l.switch);}
+  /** 지금 빛이 닿는 칸. 잔상이 막고 선 칸과 그 뒤쪽은 빠진다. */
+  litCells(l:Laser):Point[]{
+    if(!this.laserActive(l))return [];
+    if(!l.shade)return l.cells;
+    const ghosts=this.ghostFrames,shade=l.cells.findIndex(c=>ghosts.some(g=>same(g,c)));
+    return shade<0?l.cells:l.cells.slice(0,shade);
+  }
   get exitOpen(){return this.level.crystals.every(c=>this.collected.includes(c.id));}
   get stars(){return this.deaths===0&&this.loops<=this.level.par&&this.hintsUsed===0?3:this.deaths<=2&&this.loops<=this.level.par+2?2:1;}
   walkable(p:Point){return p.x>=1&&p.x<=11&&p.y>=1&&p.y<=7&&!this.level.walls.some(w=>same(w,p))&&!this.level.gates.some(g=>same(g,p)&&!this.gateOpen(g));}
@@ -89,10 +143,13 @@ export class TimeRun {
   pause(){if(this.status==='playing')this.status='paused';}
   navigateTo(target:Point){
     if(this.status!=='playing'||!Number.isInteger(target.x)||!Number.isInteger(target.y)||!this.walkable(target))return false;
-    const canReach=(p:Point)=>p.x>=1&&p.x<=11&&p.y>=1&&p.y<=7&&!this.level.walls.some(w=>same(w,p))&&!this.level.gates.some(g=>same(g,p)&&!this.gateOpen(g)&&!( (!g.crystal||this.collected.includes(g.crystal))&&g.plates.every(id=>{const plate=this.level.plates.find(p=>p.id===id);return !!plate&&this.echoes.some(trace=>trace.some(frame=>same(frame,plate)));}) ));
+    const canReach=(p:Point)=>p.x>=1&&p.x<=11&&p.y>=1&&p.y<=7&&!this.level.walls.some(w=>same(w,p))&&!this.level.gates.some(g=>same(g,p)&&!this.gateOpen(g)&&!this.mayOpen(g))
+      // 지나가다 스위치를 밟으면 문이 바뀐다. 누른 칸이 스위치일 때만 밟는다.
+      &&(same(p,target)||!this.level.switches?.some(s=>same(s,p)));
+    const lit=this.level.lasers.flatMap(l=>this.litCells(l));
     const queue=[{p:{x:this.player.x,y:this.player.y},path:[] as Direction[]}],seen=new Set<string>();
     for(let i=0;i<queue.length;i++){const {p,path}=queue[i];if(same(p,target)){this.route=path;return true;}if(seen.has(key(p)))continue;seen.add(key(p));
-      DIRECTIONS.forEach((d,index)=>{const next={x:p.x+d.x,y:p.y+d.y};if(canReach(next)&&!seen.has(key(next))&&!this.level.lasers.some(l=>this.laserActive(l)&&l.cells.some(c=>same(c,next))))queue.push({p:next,path:[...path,index as Direction]});});
+      DIRECTIONS.forEach((d,index)=>{const next={x:p.x+d.x,y:p.y+d.y};if(canReach(next)&&!seen.has(key(next))&&!lit.some(c=>same(c,next)))queue.push({p:next,path:[...path,index as Direction]});});
     }
     this.route=[];return false;
   }
@@ -100,10 +157,18 @@ export class TimeRun {
     if(this.status!=='playing'||this.cooldown>0||!DIRECTIONS[direction])return false;
     const d=DIRECTIONS[direction],p={x:this.player.x+d.x,y:this.player.y+d.y};this.player.direction=direction;
     if(!this.walkable(p))return false;
-    Object.assign(this.player,p);this.cooldown=MOVE_TICKS;this.checkPosition();return true;
+    Object.assign(this.player,p);this.cooldown=MOVE_TICKS;
+    const lever=this.level.switches?.find(s=>same(s,p));if(lever)this.pressed[lever.id]=(this.pressed[lever.id]??0)+1;
+    this.checkPosition();return true;
   }
   checkPosition(){
-    if(this.level.lasers.some(l=>this.laserActive(l)&&l.cells.some(p=>same(p,this.player)))){this.deaths++;this.resetLoop();this.notice=this.level.crystals.some(c=>c.volatile)?L('레이저에 닿았어요. 잔상은 유지되지만 불안정 결정은 초기화됩니다. 빛이 꺼진 뒤 건너세요.', 'You touched a laser. Echoes stay, but unstable crystals reset. Cross after the light goes out.'):L('레이저에 닿았어요. 잔상과 결정은 유지됩니다. 빛이 꺼진 뒤 건너세요.', 'You touched a laser. Echoes and crystals stay. Cross after the light goes out.');return;}
+    const hit=this.level.lasers.find(l=>this.litCells(l).some(p=>same(p,this.player)));
+    if(hit){
+      this.deaths++;this.resetLoop();
+      const kept=this.level.crystals.some(c=>c.volatile)?L('레이저에 닿았어요. 잔상은 유지되지만 불안정 결정은 초기화됩니다.', 'You touched a laser. Echoes stay, but unstable crystals reset.'):L('레이저에 닿았어요. 잔상과 결정은 유지됩니다.', 'You touched a laser. Echoes and crystals stay.');
+      const advice=hit.shade?L('등 가까이에 잔상을 세워 빛을 막고, 그 뒤로 지나가세요.', 'Leave an echo near the lamp to block the light, then pass behind it.'):L('빛이 꺼진 뒤 건너세요.', 'Cross after the light goes out.');
+      this.notice=`${kept} ${advice}`;return;
+    }
     for(const c of this.level.crystals)if(same(c,this.player)&&!this.collected.includes(c.id)){this.collected.push(c.id);this.notice=c.volatile?L('불안정 결정 수집! 이번 10초 안에 탈출해야 해요. 되감거나 레이저에 닿으면 사라집니다.', 'Unstable crystal taken! Escape within these 10 seconds. It is lost if you rewind or touch a laser.'):L('기억 결정 수집! 되감아도 이 기억은 남아요.', 'Memory crystal taken! It stays with you after a rewind.');this.event++;}
     if(same(this.player,this.level.exit)&&this.exitOpen){this.status='won';this.notice=L('시간의 연결이 완성되었습니다.', 'The link in time is complete.');this.event++;}
   }
@@ -113,7 +178,7 @@ export class TimeRun {
     this.accumulator+=Math.min(seconds,0.1)*TICK_RATE;
     while(this.accumulator>=1&&this.status==='playing'){
       this.accumulator--;this.cooldown=Math.max(0,this.cooldown-1);
-      if(direction!==undefined){this.route=[];this.move(direction);}else if(this.route.length&&this.cooldown===0){const next=this.route[0];if(this.move(next))this.route.shift();else{const d=DIRECTIONS[next],p={x:this.player.x+d.x,y:this.player.y+d.y};if(this.level.gates.some(g=>same(g,p)&&!this.gateOpen(g)))this.notice=L('문 앞에서 기다리는 중이에요. 유령이 발판을 밟으면 자동으로 이어서 이동합니다.', 'Waiting at the gate. You will move on by yourself once an echo steps on the plate.');else this.route=[];}}
+      if(direction!==undefined){this.route=[];this.move(direction);}else if(this.route.length&&this.cooldown===0){const next=this.route[0];if(this.move(next))this.route.shift();else{const d=DIRECTIONS[next],p={x:this.player.x+d.x,y:this.player.y+d.y};const gate=this.level.gates.find(g=>same(g,p)&&!this.gateOpen(g));if(gate)this.notice=this.waitNotice(gate);else this.route=[];}}
       if(this.status!=='playing')break;
       this.checkPosition();
       if(this.status!=='playing')break;
@@ -121,7 +186,7 @@ export class TimeRun {
       if(this.tick>=LOOP_TICKS){if(this.practice)this.tick=LOOP_TICKS-1;else this.rewind();}
     }
   }
-  resetLoop(){this.tick=0;this.collected=this.collected.filter(id=>!this.level.crystals.some(c=>c.id===id&&c.volatile));this.recording=[];this.route=[];this.cooldown=0;this.player={...this.level.start,direction:0};this.event++;}
+  resetLoop(){this.tick=0;this.pressed={};this.collected=this.collected.filter(id=>!this.level.crystals.some(c=>c.id===id&&c.volatile));this.recording=[];this.route=[];this.cooldown=0;this.player={...this.level.start,direction:0};this.event++;}
   rewind(){
     if(this.status!=='playing'||this.tick===0&&this.recording.length===0&&same(this.player,this.level.start))return false;
     if(this.echoes.length>=this.echoLimit){this.pause();this.notice=L(`이 방의 잔상 ${this.echoLimit}개가 가득 찼어요. 마지막 잔상을 지우거나 방을 다시 시작하세요.`, `This room is full at ${this.echoLimit} echoes. Remove the last echo or restart the room.`);return false;}
@@ -140,7 +205,7 @@ export const emptyProgress=():Progress=>({unlocked:0,best:{}});
 export function loadProgress(raw:string|null):Progress {
   if(!raw)return emptyProgress();
   try{const p=JSON.parse(raw);if(!Number.isInteger(p.unlocked)||p.unlocked<0||p.unlocked>=LEVELS.length||!p.best||typeof p.best!=='object'||Array.isArray(p.best))return emptyProgress();
-    const best:Progress['best']={};for(const [id,v] of Object.entries(p.best)){const score=v as Progress['best'][string];if(!/^\d+$/.test(id)||Number(id)>=LEVELS.length||!score||![score.stars,score.loops,score.deaths].every(Number.isInteger)||score.stars<1||score.stars>3||score.loops<0||score.deaths<0)return emptyProgress();best[id]={stars:score.stars,loops:score.loops,deaths:score.deaths};}return{unlocked:p.unlocked===5&&best[5]?6:p.unlocked,best};
+    const best:Progress['best']={};for(const [id,v] of Object.entries(p.best)){const score=v as Progress['best'][string];if(!/^\d+$/.test(id)||Number(id)>=LEVELS.length||!score||![score.stars,score.loops,score.deaths].every(Number.isInteger)||score.stars<1||score.stars>3||score.loops<0||score.deaths<0)return emptyProgress();best[id]={stars:score.stars,loops:score.loops,deaths:score.deaths};}return{unlocked:best[p.unlocked]&&(p.unlocked===5||p.unlocked===ACT1_LAST)?p.unlocked+1:p.unlocked,best};
   }catch{return emptyProgress();}
 }
 export function completeRoom(progress:Progress,run:TimeRun):Progress {

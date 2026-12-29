@@ -128,7 +128,7 @@ export const GAMES: GameDefinition[] = [
     accentColor: '#9acbbb',
     genres: ['전략', '캐주얼'], // ko-only
     tags: ['3D', L('퍼즐', 'puzzle'), L('시간 루프', 'time loop'), L('협동', 'co-op'), L('잔상', 'echo')],
-    featuredText: L('혼자서는 열 수 없는 문. 10초의 기억을 남기고 과거의 나와 함께 아홉 개의 시간 연구실을 탈출하세요. 짧게 켜지는 발판과 시간 문을 연결하는 고급 실험에 도전하세요.', "A door you can't open alone. Leave 10 seconds of memory and escape nine time labs together with your past self. Take on advanced experiments that link briefly lit plates and time doors."),
+    featuredText: L('혼자서는 열 수 없는 문. 10초의 기억을 남기고 과거의 나와 함께 열다섯 개의 시간 연구실을 탈출하세요. 2막에서는 잔상으로 빛을 가리고, 밟을 때마다 바뀌는 스위치의 박자를 맞춥니다.', "A door you can't open alone. Leave 10 seconds of memory and escape fifteen time labs together with your past self. In act 2, block the light with your echo and time a switch that flips with every step."),
     play: { duration: L('약 5분 / 퍼즐', 'About 5 min / puzzle'), minutes: 5, controls: L('터치 · 키보드', 'Touch · Keyboard'), experience: L('시간 협동 퍼즐', 'Time co-op puzzles'), save: L('완료한 방 저장', 'Finished rooms saved') },
     resume: { key: 'ten-seconds-progress-v1', label: () => import('../games/ten-seconds/resume').then(m => m.resumeLabel()) },
     Component: TenSecondsApp,

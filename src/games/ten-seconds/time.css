@@ -66,3 +66,9 @@
   .ts-world-label,.ts-erase{font-size:12px!important}
   .ts-brand small,.ts-eyebrow,.ts-modal-heading .ts-eyebrow,.ts-scene-caption>span,.ts-stage-top,.ts-board-legend,.ts-countdown small,.ts-panel-label,.ts-plate-list>div,.ts-plate-list span,.ts-mission-badges>span:first-child,.ts-tutorial-guide>span,.ts-echoes>div,.ts-crystal-count,.ts-result-stats span,.ts-room-grid small,.ts-gate-times p,.ts-floating-tag,.ts-timeline-lanes>div>b,.ts-timeline-ruler{font-size:11px}
 }
+/* 2막: 지도의 막 제목, 힌트를 열기 전의 확인 */
+.ts-room-act{grid-column:1/-1;margin:6px 0 0;font-size:13px;font-weight:600;color:var(--ts-ink)}
+.ts-hint-ask{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:10px}
+.ts-hint-ask p{margin:0}
+.ts-hint-ask .ts-secondary{min-height:44px;padding:8px 14px;font-size:12px}
+.ts-app .ts-world-label.is-compact{min-height:26px;padding:3px 6px}
