@@ -59,12 +59,12 @@ export function tacticsCues(prev: TacticsHeard, now: TacticsHeard): { id: Tactic
 
 const heard = new WeakMap<object, TacticsHeard>();
 
-/** Call after every change. A battle seen for the first time (new, next chapter, loaded) is only listened to. */
-export function hearBattle(battle: Hearable): void {
+/** Call after every change; `rate` is how fast the board is playing. A battle seen for the first time (new, next chapter, loaded) is only listened to. */
+export function hearBattle(battle: Hearable, rate = 1): void {
   const prev = heard.get(battle), now = heardOf(battle);
   heard.set(battle, now);
   if (!prev) return;
   // With reduced motion the board jumps to the result, so the sounds do not wait for an animation either.
   const still = prefersReducedMotion();
-  for (const cue of tacticsCues(prev, now)) sound.play(cue.id, { delay: still ? 0 : cue.delay / 1000 });
+  for (const cue of tacticsCues(prev, now)) sound.play(cue.id, { delay: still ? 0 : cue.delay / 1000 / rate });
 }

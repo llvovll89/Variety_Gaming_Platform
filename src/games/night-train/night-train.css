@@ -399,6 +399,15 @@
 @keyframes nt-ribbon { 0% { opacity: 0; transform: translate(-50%, -50%) scaleX(.4); } 18% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -62%); } }
 @keyframes nt-ribbon-in { 0% { opacity: 0; transform: translate(-50%, -50%) scaleX(.4); } 100% { opacity: 1; transform: translate(-50%, -50%) scaleX(1); } }
 
+/* 상대 차례 동안만 보이는 빠르게·건너뛰기 */
+.nt-pace { position: absolute; z-index: 9; top: 10px; right: 12px; display: flex; gap: 6px; }
+.nt-pace button { display: flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 6px; background: #0e1120d9; color: var(--cream); font: 700 13px var(--sans); }
+.nt-pace button:hover { background: var(--ink-600); }
+.nt-pace button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
+.nt-combat.is-fast .nt-fx { animation-duration: .7s; }
+.nt-combat.is-fast .nt-ribbon.is-enemy { animation-duration: .6s; }
+.nt-combat.is-fast .is-acting .nt-body { animation-duration: .3s; }
+
 /* Card in flight + targeting arrow */
 .nt-flying { position: absolute; z-index: 9; pointer-events: none; left: 50%; bottom: 130px; animation: nt-fly .52s cubic-bezier(.3, .7, .3, 1) forwards; }
 @keyframes nt-fly { 0% { opacity: 1; transform: translate(-50%, 0) scale(.95); } 55% { opacity: 1; transform: translate(calc(-50% + var(--fly-x, 0px)), var(--fly-y, -160px)) scale(.62) rotate(-8deg); } 100% { opacity: 0; transform: translate(calc(-50% + var(--fly-x, 0px)), var(--fly-y, -160px)) scale(.3) rotate(-14deg); } }

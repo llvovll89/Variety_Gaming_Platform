@@ -1,5 +1,6 @@
 import { L } from '../../../shared/lang';
 import { keyOf } from '../../../shared/kit/keys';
+import { FAST_RATE, useFastTurns } from '../../../shared/kit/useFastTurns';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   ENEMIES, SNACKS, STATUS_INFO, aliveEnemies, attackDamage, enemyHitBase, cardStats, checkPlay, checkSnack, cuesForFx, endTurnBlock, needsTarget,
@@ -10,7 +11,7 @@ import { Carriage, Conductor, ENEMY_ART } from './art';
 import { Glyph } from './glyphs';
 import { CardView, HpBar, IntentTag, Modal, StatusList } from './parts';
 
-function FxLayer({ items }: { items: Fx[] }) {
+function FxLayer({ items, rate }: { items: Fx[]; rate: number }) {
   return (
     <span className="nt-fx-layer" aria-hidden="true">
       {items.map((item, index) => {
@@ -24,7 +25,7 @@ function FxLayer({ items }: { items: Fx[] }) {
         const big = item.kind === 'damage' && item.amount >= 15;
         return (
           <span key={item.id} className={`nt-fx nt-fx-${item.kind}${big ? ' is-big' : ''}`}
-            style={{ animationDelay: `${index * 120}ms`, top: `${(index % 3) * 26}px`, ['--fx-shift' as string]: `${(index % 2 ? 1 : -1) * (8 + (index % 3) * 8)}px` }}>{text}</span>
+            style={{ animationDelay: `${index * 120 / rate}ms`, top: `${(index % 3) * 26}px`, ['--fx-shift' as string]: `${(index % 2 ? 1 : -1) * (8 + (index % 3) * 8)}px` }}>{text}</span>
         );
       })}
     </span>
@@ -37,6 +38,7 @@ type Ribbon = { key: number; kind: 'player' | 'enemy' | 'win' | 'lose'; title: s
 type DragState = { uid: number; x0: number; y0: number; x: number; y: number; moved: boolean; originX: number; originY: number };
 
 const FRAME_MS = { player: 620, enemy: 820 };
+const RIBBON_MS = 700;
 
 export default function CombatView({ run, onCommand, photo, locked, ending, onEnded, aimSnack, onCancelSnack, onBusyChange }: {
   run: RunState;
@@ -56,6 +58,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   const [focusTarget, setFocusTarget] = useState<number | null>(null);
   const [pile, setPile] = useState<PileName | null>(null);
   const [hint, setHint] = useState<{ text: string; warn?: boolean } | null>(null);
+  const [fast, toggleFast] = useFastTurns('night-train');
   const [replay, setReplay] = useState<{ key: number; step: number } | null>(null);
   const [ribbon, setRibbon] = useState<Ribbon | null>(null);
   const [flying, setFlying] = useState<{ seq: number; card: CardInstance; x: number; y: number } | null>(null);
@@ -92,11 +95,14 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
       return;
     }
     const current = frames[replay.step];
-    const wait = replay.step < 0 ? 700 : current.actor === 'player' ? FRAME_MS.player : FRAME_MS.enemy;
+    const wait = (replay.step < 0 ? RIBBON_MS : current.actor === 'player' ? FRAME_MS.player : FRAME_MS.enemy) / (fast ? FAST_RATE : 1);
     const timer = window.setTimeout(() => setReplay(r => (r && r.key === replay.key ? { ...r, step: r.step + 1 } : r)), wait);
     return () => window.clearTimeout(timer);
-  }, [replay, combat.frames, combat.turn, ending]);
+  }, [replay, combat.frames, combat.turn, ending, fast]);
   const replaying = replay !== null;
+  /** The turn is already decided; skipping only drops the beats that are left to show. */
+  const skipReplay = () => setReplay(r => (r ? { ...r, step: combat.frames.length } : r));
+  const rate = replaying && fast ? FAST_RATE : 1;
   const animating = replaying || !!ending;
   useEffect(() => { onBusyChange?.(animating); }, [animating, onBusyChange]);
   useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
@@ -147,7 +153,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   const fxKey = view.fx.length ? `${view.fx[0].id}:${view.fx.length}` : '';
   useEffect(() => {
     if (!fxKey) return;
-    for (const event of cuesForFx(view.fx)) sound.play(event.cue, event.intensity, event.delay + 0.08);
+    for (const event of cuesForFx(view.fx)) sound.play(event.cue, event.intensity, event.delay / rate + 0.08);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fxKey]);
   const enragedCount = combat.enemies.filter(e => e.enraged).length;
@@ -286,6 +292,11 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
         if (aimSnack !== null) onCancelSnack();
         return;
       }
+      if (replaying && !event.repeat && (key === 's' || key === 'f')) {
+        event.preventDefault();
+        if (key === 's') skipReplay(); else toggleFast();
+        return;
+      }
       if (busy) return;
       if (/^[0-9]$/.test(key)) {
         const card = combat.hand[key === '0' ? 9 : Number(key) - 1];
@@ -329,7 +340,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
   else hintNode = L('상대는 이번 턴에 공격하지 않아요. 힘을 모아 두세요.', 'No attack is coming this turn. Build up your strength.');
 
   return (
-    <section ref={root} className={`nt-combat nt-combat-${combat.kind}${run.act === 2 ? ' is-sunrise' : ''}`} aria-label={L('전투', 'Battle')}>
+    <section ref={root} className={`nt-combat nt-combat-${combat.kind}${run.act === 2 ? ' is-sunrise' : ''}${rate > 1 ? ' is-fast' : ''}`} aria-label={L('전투', 'Battle')}>
       <div className="nt-carriage">
         <Carriage boss={combat.kind === 'boss'} snow={run.act === 2} />
         <div className={`nt-stage${bigHit ? ' is-shaking' : ''}`} key={bigHit ? `shake-${bigHit.id}` : 'stage'}>
@@ -339,7 +350,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
                 <span className={lastHit('player') ? 'nt-hit' : ''}><Conductor photo={photo} /></span>
               </span>
             </span>
-            <FxLayer items={fxFor('player')} />
+            <FxLayer items={fxFor('player')} rate={rate} />
             <div className="nt-plate">
               <span className="nt-plate-name">{L('견습 차장', 'Apprentice')}<small>CONDUCTOR</small></span>
               <HpBar hp={view.hp} max={run.maxHp} block={view.block} label={L('내 체력', 'Your HP')} />
@@ -367,7 +378,7 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
                       </span>
                     </span>
                   </button>
-                  <FxLayer items={fxFor(enemy.uid)} />
+                  <FxLayer items={fxFor(enemy.uid)} rate={rate} />
                   <div className="nt-plate" inert={dead}>
                     <span className="nt-plate-name">{def.name}<small>{def.kind === 'boss' ? L('종착역의 주인', 'Master of the last stop') : def.kind === 'elite' ? L('강적', 'Elite') : ''}</small></span>
                     <HpBar hp={enemy.hp} max={enemy.maxHp} block={enemy.block} label={L(`${def.name} 체력`, `${def.name} HP`)} />
@@ -381,6 +392,13 @@ export default function CombatView({ run, onCommand, photo, locked, ending, onEn
         {ribbon && (
           <div key={ribbon.key} className={`nt-ribbon is-${ribbon.kind}`} role="status" onAnimationEnd={() => { if (ribbon.kind === 'player' || ribbon.kind === 'enemy') setRibbon(null); }}>
             <small>{ribbon.sub}</small><b>{ribbon.title}</b>
+          </div>
+        )}
+        {/* Kept away from 턴 종료: a double press there must not skip, or end the next turn. */}
+        {replaying && (
+          <div className="nt-pace" role="group" aria-label={L('상대 차례 보기', 'Enemy turn playback')}>
+            <button type="button" aria-pressed={fast} aria-keyshortcuts="F" onClick={toggleFast}>{L('빠르게', 'Fast')} ×{FAST_RATE}</button>
+            <button type="button" aria-keyshortcuts="S" onClick={skipReplay}>{L('건너뛰기', 'Skip')}<Glyph name="arrow" size={14} /></button>
           </div>
         )}
         {flying && <div key={flying.seq} className="nt-flying" style={{ ['--fly-x' as string]: `${flying.x}px`, ['--fly-y' as string]: `${flying.y}px` }} aria-hidden="true"><CardView card={flying.card} /></div>}
