@@ -3,6 +3,7 @@ import { z } from "zod";
 import { simulateBattle, type BattleTroop, type BattleResult } from "./battleEngine";
 import { gainExperience } from "./progression";
 import { aggregateSkills } from "./battleEngine";
+import { SCHEME_FITS, SCHEME_KEYS, stanceOf, withScheme, type SchemeKey } from "./schemes";
 import { heroSkillEffects } from "./heroSkills";
 import { troopBonds, troopSynergy } from "./synergy";
 import { aptitude, formationResonates, FORMATION_RESONANCE, FORMATION_KEYS, FORMATIONS, UNIT_KEYS, UNITS, type Formation, type Unit } from "./tactics";
@@ -54,6 +55,7 @@ const battleSchema = z.object({
   logs: z.array(z.string()), attackerRemaining: count, defenderRemaining: count,
   experienceReward: count, goldReward: count, id: z.string(), targetName: z.string(), createdAt: z.string(),
   materialReward: count.int().optional(),
+  scheme: z.object({ key: z.enum(SCHEME_KEYS), fit: z.enum(SCHEME_FITS) }).optional(),
   replay: z.object({ attackerName: z.string(), defenderName: z.string(), frames: z.array(z.object({ turn: count.int().max(10), attacker: count.int(), defender: count.int(), message: z.string() })).min(1).max(21) }).optional(),
 });
 const freshWarRoom = () => ({ towerFloor: 0, medals: 0, dailyDate: "", dailyAttempts: 0, dailyBest: 0, shopCounts: [0, 0, 0] as [number, number, number], lastReport: null });
@@ -321,7 +323,7 @@ export type DemoAction =
   | { type: "dismiss"; heroId: string }
   | { type: "selectTroop"; index: number }
   | { type: "claimDaily"; index: number }
-  | { type: "battle"; targetId: string }
+  | { type: "battle"; targetId: string; scheme?: SchemeKey }
   | { type: "battleAll"; targetId: string }
   | { type: "sweep" }
   | { type: "setUnit"; unit: Unit }
@@ -333,7 +335,7 @@ export type DemoAction =
   | { type: "sendExpedition"; heroId: string; route: RouteKey }
   | { type: "claimExpedition"; expeditionId: string }
   | { type: "claimMilestone"; milestoneId: string }
-  | { type: "challenge"; mode: "tower" | "daily"; level: number }
+  | { type: "challenge"; mode: "tower" | "daily"; level: number; scheme?: SchemeKey }
   | { type: "warShop"; item: WarShopItem; heroId?: string; officerKey?: string }
   | { type: "savePreset"; slot: number; name: string }
   | { type: "loadPreset"; slot: number }
@@ -367,9 +369,10 @@ export function actDemo(original: DemoState, action: DemoAction, now: number, ra
     });
   };
   /** index 부대로 target을 공격합니다. 전투 기록·보상·단계 진행까지 처리합니다. */
-  const fight = (index: number, target: DemoState["targets"][number], battleId: string) => {
+  const fight = (index: number, target: DemoState["targets"][number], battleId: string, schemeKey?: SchemeKey) => {
     const attacker = state.troops[index];
-    const result: BattleResult = simulateBattle(playerTroop(state, index), withSynergy(target), random);
+    const planned = withScheme(playerTroop(state, index), schemeKey, stanceOf(target.id, target.currentTroops));
+    const result: BattleResult = simulateBattle(planned.troop, withSynergy(target), random, planned.opening);
     const won = result.winner === "ATTACKER";
     const plunder = 1 + aggregateSkills(playerTroop(state, index)).plunder;
     const goldReward = won ? Math.min(Math.floor(target.goldReward * plunder), Math.floor(1e9 - state.castle.gold)) : 0;
@@ -383,7 +386,7 @@ export function actDemo(original: DemoState, action: DemoAction, now: number, ra
     const cleared = won && state.targets.every(t => t.currentTroops <= 0);
     if (cleared) { state.recruitmentTickets = Math.min(999, state.recruitmentTickets + 2); Object.assign(state, advanceStage(state)); }
     state.forge.materials = Math.min(1e9, state.forge.materials + materialReward);
-    state.battles.unshift({ ...result, experienceReward: experience, goldReward, materialReward, id: battleId, targetName: `${target.name} (${attacker.name})`, createdAt: new Date(now).toISOString() });
+    state.battles.unshift({ ...result, ...(planned.scheme && { scheme: planned.scheme }), experienceReward: experience, goldReward, materialReward, id: battleId, targetName: `${target.name} (${attacker.name})`, createdAt: new Date(now).toISOString() });
     state.battles = state.battles.slice(0, 10);
     return { result, won, cleared, goldReward };
   };
@@ -431,7 +434,7 @@ export function actDemo(original: DemoState, action: DemoAction, now: number, ra
       if (!["tower", "daily"].includes(action.mode)) throw new Error(L('없는 도전전입니다.', 'No such challenge.'));
       if (action.mode === "tower" && action.level > state.warRoom.towerFloor + 1) throw new Error(L('앞 층을 먼저 돌파하세요.', 'Clear the floor below first.'));
       if (action.mode === "daily" && state.warRoom.dailyAttempts >= DAILY_CHALLENGE_LIMIT) throw new Error(L('오늘의 전장 도전을 모두 사용했습니다.', 'You have used all of today’s battlefield tries.'));
-      const { result, enemy, reward } = runChallenge(playerTroop(state), action.mode, action.level, now, dayKey(now));
+      const { result, enemy, reward, scheme } = runChallenge(playerTroop(state), action.mode, action.level, now, dayKey(now), action.scheme);
       const won = result.winner === "ATTACKER";
       const firstClear = action.mode === "daily" || action.level > state.warRoom.towerFloor;
       const rewarded = won && firstClear;
@@ -446,7 +449,7 @@ export function actDemo(original: DemoState, action: DemoAction, now: number, ra
         grantExperience(selectedHeroes(state), reward.experience);
         state.forge.materials = Math.min(1e9, state.forge.materials + materialReward);
       }
-      state.warRoom.lastReport = { ...result, id, targetName: enemy.name, createdAt: new Date(now).toISOString(), goldReward: goldAward,
+      state.warRoom.lastReport = { ...result, ...(scheme && { scheme }), id, targetName: enemy.name, createdAt: new Date(now).toISOString(), goldReward: goldAward,
         experienceReward: rewarded ? reward.experience : 0, mode: action.mode, medals: medalAward, rewarded, materialReward };
       message = won ? L(`${enemy.name} 승리!${rewarded ? ` 전공 ${medalAward}, 금 ${goldAward}, 경험치 ${reward.experience} 획득.` : " 이미 돌파한 층은 추가 보상이 없습니다."}`, `${enemy.name}: victory!${rewarded ? ` You earned ${medalAward} merit, ${goldAward} gold and ${reward.experience} XP.` : " Cleared floors give no more rewards."}`) : L(`${enemy.name} ${result.winner === "DRAW" ? "무승부" : "패배"}. 실제 병력은 감소하지 않았습니다. 병종·진형을 바꿔 도전하세요.`, `${enemy.name}: ${result.winner === "DRAW" ? "draw" : "defeat"}. You lost no real troops. Try another troop type or formation.`);
       break;
@@ -705,7 +708,7 @@ export function actDemo(original: DemoState, action: DemoAction, now: number, ra
       const target = state.targets.find(t => t.id === action.targetId);
       if (!target || target.currentTroops <= 0) throw new Error(L('이미 토벌했거나 없는 대상입니다.', 'This target is already beaten or does not exist.'));
       if (troop.currentTroops <= 0) throw new Error(L('먼저 부대에 병력을 보충하세요.', 'Reinforce this squad first.'));
-      const { result, won, cleared, goldReward } = fight(state.activeTroop, target, id);
+      const { result, won, cleared, goldReward } = fight(state.activeTroop, target, id, action.scheme);
       message = won ? L(`${target.name} 토벌 승리! 금 ${goldReward}, 초빙장 1장을 얻었습니다.${cleared ? ` ${state.stage}단계가 열렸습니다! (초빙장 +2)` : ""}`, `${target.name}: victory! You got ${goldReward} gold and 1 invitation.${cleared ? ` Stage ${state.stage} is open! (+2 invitations)` : ""}`) : result.winner === "DRAW" ? L('무승부입니다. 병력을 보충하고 다시 도전하세요.', 'A draw. Reinforce and try again.') : L('패배했습니다. 장수 편성과 병력을 점검하세요.', 'Defeat. Check your squad and troops.');
       break;
     }
