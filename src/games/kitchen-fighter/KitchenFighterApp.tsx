@@ -15,6 +15,10 @@ import { ARENA_IDS, ARENAS, LADDER_ARENAS, readArena, saveArena, type ArenaId } 
 import { KitchenScene, type Portrait } from './scene';
 import { FightAudio } from './audio';
 import { canPlayLocal, isHardwareKey, movementInput } from './controls';
+import { keyName } from './pad';
+import { usePad } from './usePad';
+import { nextTask, PracticeFight, readTasks, saveTasks, TASK_IDS } from './practice';
+import { DrillStrip, drillView, PracticePanel, type DrillView } from './PracticePanel';
 import { effectiveAudio, settingsStore, useSettingsValue } from '../../shared/kit/settings';
 import { HelpDialog, shouldShowHelp } from '../../shared/kit/HelpDialog';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
@@ -42,11 +46,13 @@ const HELP_PAGES = [{
     <li>{L('한 판은 60초예요. 상대 체력을 먼저 바닥내거나, 시간이 끝났을 때 체력이 더 많으면 그 판을 이겨요.', 'A round lasts 60 seconds. Empty the other fighter’s health, or have more left when time runs out.')}</li>
     <li>{L('A/D 이동, W 점프, S 앉기, Shift 가드. 뒤로 걸어도 가드가 돼요.', 'A/D move, W jump, S crouch, Shift guard. Walking backward guards too.')}</li>
     <li>{L('J 약공격, K 강공격, L 하단, U 띄우기. 게이지가 100%가 되면 I로 필살기!', 'J light, K heavy, L low, U launcher. At 100% gauge, press I for your super!')}</li>
+    <li>{L('게임패드도 돼요. 왼쪽 스틱으로 움직이고 X·Y·A·B로 공격, RT로 필살기, LB로 가드해요.', 'Gamepads work too: left stick to move, X·Y·A·B to attack, RT for your super, LB to guard.')}</li>
+    <li>{L('기술이 어렵다면 시작 단추 옆 연습장에서 하나씩 익혀 보세요.', 'New to the moves? Learn them one by one in practice, next to the start button.')}</li>
     <li>{L('휴대폰에서는 화면 아래 단추로 움직이고 공격해요.', 'On a phone, move and attack with the buttons at the bottom.')}</li>
     <li>{L("더 많은 기술은 화면 아래 '기술과 조작법'에 있어요.", 'More moves are under “Moves and controls” at the bottom.')}</li>
   </ul>,
 }];
-const moveLabels: [Move, string, string][] = [['jab', L('찰싹', 'Slap'), 'J'], ['heavy', L('강타', 'Heavy'), 'K'], ['low', L('하단', 'Low'), 'L'], ['skill', L('띄우기', 'Launch'), 'U'], ['ultimate', L('필살기', 'Super'), 'I']];
+const moveLabels: [Move, string, string][] = [['jab', L('찰싹', 'Slap'), 'KeyJ'], ['heavy', L('강타', 'Heavy'), 'KeyK'], ['low', L('하단', 'Low'), 'KeyL'], ['skill', L('띄우기', 'Launch'), 'KeyU'], ['ultimate', L('필살기', 'Super'), 'KeyI']];
 
 export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const [characters, setCharacters] = useState<[Character, Character]>(() => readCharacters(profile.name));
@@ -59,7 +65,18 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     const seen = (event: KeyboardEvent) => { if (isHardwareKey(event)) setKeyPressed(true); };
     window.addEventListener('keydown', seen); return () => window.removeEventListener('keydown', seen);
   }, [touchOnly, keyPressed]);
-  const localReady = canPlayLocal(touchOnly, keyPressed);
+  const [screen, setScreen] = useState<'setup' | 'battle'>('setup');
+  const fight = useRef(new Fight('cpu', ['spatula', 'swatter']));
+  const root = useRef<HTMLElement>(null), pauseRef = useRef(false);
+  const [padLost, setPadLost] = useState(false);
+  const pads = usePad({
+    root, mode: () => fight.current.mode,
+    state: () => screen === 'setup' ? 'menu' : pauseRef.current || fight.current.phase === 'matchover' ? 'wait' : 'fight',
+    grace: () => fight.current.phase === 'matchover' ? 1000 : 250,
+    press: code => pressCode(code), pause: () => pause(true), lost: () => { pause(true); setPadLost(true); },
+  });
+  // Two pads are enough for two players without a keyboard.
+  const localReady = canPlayLocal(touchOnly, keyPressed || pads.count >= 2);
   // A local choice that cannot be played here falls back to the CPU instead of starting a match where 2P cannot move.
   const mode = chosenMode === 'local' && !localReady ? 'cpu' : chosenMode;
   const [difficulty, setDifficulty] = useState<'easy' | 'normal'>('normal');
@@ -70,13 +87,15 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const [arena, setArena] = useState<ArenaId>(readArena);
   const [rewards, setRewards] = useState<RunRewards | null>(null);
   const reportedMatch = useRef<Fight | null>(null);
-  const [screen, setScreen] = useState<'setup' | 'battle'>('setup');
+  /** The practice room's state while it is open; null in every real match. */
+  const [drill, setDrill] = useState<DrillView | null>(null);
+  const [tasksDone, setTasksDone] = useState(readTasks);
   // Ladder opponents fight on home ground; every other match uses the arena picked on the setup screen.
   const shownArena = screen === 'battle' && ladder ? LADDER_ARENAS[ladder] : arena;
   const arenaNow = useRef(shownArena); useEffect(() => { arenaNow.current = shownArena; }, [shownArena]);
   // The start button can sit below the fold; the match must still open at the top of the arena.
-  const root = useRef<HTMLElement>(null); useEffect(() => { root.current?.scrollTo(0, 0); }, [screen]);
-  const [paused, setPaused] = useState(false); const pauseRef = useRef(false);
+  useEffect(() => { root.current?.scrollTo(0, 0); }, [screen]);
+  const [paused, setPaused] = useState(false);
   // Shown once on the first visit, before the first match; the header's help button opens it again.
   const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
   const muted = useSettingsValue(s => effectiveAudio(s, 'kitchen-fighter').muted);
@@ -86,7 +105,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const [loading, setLoading] = useState<number | null>(null);
   const [activeControls, setActiveControls] = useState<string[]>([]);
   const [hud, setHud] = useState({ hp: [100, 100], gauge: [0, 0], wins: [0, 0], time: 60, phase: 'ready', round: 1, winner: null as number | null });
-  const canvas = useRef<HTMLCanvasElement>(null), fight = useRef(new Fight('cpu', ['spatula', 'swatter']));
+  const canvas = useRef<HTMLCanvasElement>(null);
   const photoSources = useRef<[string, string]>(['', '']), photoImages = useRef<[HTMLImageElement | null, HTMLImageElement | null]>([null, null]);
   const portraits = useRef<[Portrait, Portrait]>([{ image: null, zoom: 1, x: 0, y: 0 }, { image: null, zoom: 1, x: 0, y: 0 }]);
   const keys = useRef(new Set<string>()), touch = useRef(new Set<string>()), audio = useRef<FightAudio | null>(null);
@@ -112,13 +131,26 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     setPhotoWarning(results.includes(false));
   }, [photo0, photo1]);
   useEffect(() => { const a = new FightAudio(); audio.current = a; return () => { a.dispose(); audio.current = null; }; }, []);
-  function pause(value: boolean) { pauseRef.current = value; setPaused(value); keys.current.clear(); touch.current.clear(); }
+  function pause(value: boolean) { pauseRef.current = value; setPaused(value); setPadLost(false); keys.current.clear(); touch.current.clear(); }
   function perform(index: number, move: Move) {
     if (pauseRef.current || (index === 1 && fight.current.mode === 'cpu')) return;
     audio.current?.unlock();
     if (index === 0 && move === 'jab' && direction.current?.forward && fight.current.elapsed - direction.current.time < .55) move = 'skill';
     fight.current.attack(index, move, true);
   }
+  /** What a key does the moment it goes down. Pads send the same codes (pad.ts). */
+  function pressCode(code: string) {
+    const f = fight.current, soloArrow = f.mode === 'cpu';
+    if (code === 'KeyA' || code === 'KeyD') f.tapDirection(0, code === 'KeyA' ? -1 : 1);
+    if (code === 'KeyQ' || code === 'KeyE') f.sidestep(0, code === 'KeyQ' ? -1 : 1);
+    if (!soloArrow && (code === 'Home' || code === 'End')) f.sidestep(1, code === 'Home' ? -1 : 1);
+    if (code === 'ArrowLeft' || code === 'ArrowRight') f.tapDirection(soloArrow ? 0 : 1, code === 'ArrowLeft' ? -1 : 1);
+    if (code === 'KeyS' || (soloArrow && code === 'ArrowDown')) direction.current = { time: f.elapsed, forward: false };
+    const facingRight = f.fighters[0].facing > 0;
+    if ((code === (facingRight ? 'KeyD' : 'KeyA') || (soloArrow && code === (facingRight ? 'ArrowRight' : 'ArrowLeft'))) && direction.current && f.elapsed - direction.current.time < .4) direction.current.forward = true;
+    if (attacks[code]) perform(...attacks[code]);
+  }
+  const pressLatest = useRef(pressCode); useEffect(() => { pressLatest.current = pressCode; });
   useEffect(() => {
     if (screen !== 'battle') return;
     const down = (event: KeyboardEvent) => {
@@ -128,20 +160,23 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
       if (event.repeat) return;
       if (pauseRef.current) return;
       keys.current.add(event.code);
-      const soloArrow = fight.current.mode === 'cpu';
-      if (event.code === 'KeyA' || event.code === 'KeyD') fight.current.tapDirection(0, event.code === 'KeyA' ? -1 : 1);
-      if (event.code === 'KeyQ' || event.code === 'KeyE') fight.current.sidestep(0, event.code === 'KeyQ' ? -1 : 1);
-      if (!soloArrow && (event.code === 'Home' || event.code === 'End')) fight.current.sidestep(1, event.code === 'Home' ? -1 : 1);
-      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') fight.current.tapDirection(soloArrow ? 0 : 1, event.code === 'ArrowLeft' ? -1 : 1);
-      if (event.code === 'KeyS' || (soloArrow && event.code === 'ArrowDown')) direction.current = { time: fight.current.elapsed, forward: false };
-      const facingRight = fight.current.fighters[0].facing > 0;
-      if ((event.code === (facingRight ? 'KeyD' : 'KeyA') || (soloArrow && event.code === (facingRight ? 'ArrowRight' : 'ArrowLeft'))) && direction.current && fight.current.elapsed - direction.current.time < .4) direction.current.forward = true;
-      if (attacks[event.code]) perform(...attacks[event.code]);
+      pressLatest.current(event.code);
     };
     const up = (event: KeyboardEvent) => keys.current.delete(event.code);
     window.addEventListener('keydown', down); window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, [screen]);
+  /** A practice task was just done: keep it, count it for the achievement, and line up the next one. */
+  function taskFinished(f: PracticeFight) {
+    const id = f.takeFinished(); if (!id) return;
+    const isNew = !tasksDone.includes(id), done = TASK_IDS.filter(t => t === id || tasksDone.includes(t));
+    // Doing one again after finishing them all stays on it.
+    f.after = nextTask(done, id) ?? (isNew ? null : id);
+    setTasksDone(done); saveTasks(done);
+    const unlocked = records.reportProgress('basics', done.length);
+    if (unlocked.length) setRewards({ newBest: false, previousBest: null, best: null, unlocked, streak: { days: 0, extendedToday: false } });
+  }
+  const finishedLatest = useRef(taskFinished); useEffect(() => { finishedLatest.current = taskFinished; });
   // Escape, P or looking away pauses the match (the kit's rule, the same in every game).
   useAutoPause({ active: screen === 'battle' && !paused && hud.phase !== 'matchover', onPause: () => { if (fight.current.phase !== 'matchover') pause(true); } });
   useEffect(() => {
@@ -153,13 +188,15 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     setRenderReady(true);
     const frame = (now: number) => {
       const dt = previous ? Math.min((now - previous) / 1000, .05) : 0; previous = now;
-      const f = fight.current, pressed = (code: string) => keys.current.has(code) || touch.current.has(code);
+      const f = fight.current, pressed = (code: string) => keys.current.has(code) || touch.current.has(code) || pads.codes.current.has(code);
       if (screen === 'battle' && !pauseRef.current) {
         f.fighters[0].input = movementInput(pressed, f.mode, 0);
         if (f.mode === 'local') f.fighters[1].input = movementInput(pressed, f.mode, 1);
         f.step(dt); while (f.sounds.length) audio.current?.play(f.sounds.shift()!);
+        if (f instanceof PracticeFight) finishedLatest.current(f);
         uiTime += dt;
-        if (uiTime > .06) { uiTime = 0; setHud({ hp: f.fighters.map(p => p.hp), gauge: f.fighters.map(p => p.gauge), wins: f.fighters.map(p => p.wins), time: Math.ceil(f.time), phase: f.phase, round: f.round, winner: f.winner });
+        if (uiTime > .06) { uiTime = 0; if (f instanceof PracticeFight) setDrill(drillView(f));
+          setHud({ hp: f.fighters.map(p => Math.round(p.hp)), gauge: f.fighters.map(p => p.gauge), wins: f.fighters.map(p => p.wins), time: Math.ceil(f.time), phase: f.phase, round: f.round, winner: f.winner });
           const input = f.fighters[0].input; setActiveControls([...(input.x < 0 ? ['KeyA'] : input.x > 0 ? ['KeyD'] : []), ...(input.z < 0 ? ['KeyQ'] : input.z > 0 ? ['KeyE'] : []), ...(input.guard ? ['ShiftLeft'] : []), ...(input.crouch ? ['KeyS'] : []), ...(input.jump ? ['KeyW'] : [])]); }
       } else if (screen === 'setup') f.elapsed += dt;
       el.dataset.playerOneX = f.fighters[0].x.toFixed(2); el.dataset.playerOneZ = f.fighters[0].z.toFixed(2); el.dataset.playerTwoX = f.fighters[1].x.toFixed(2);
@@ -168,7 +205,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame); return () => { cancelAnimationFrame(raf); scene.dispose(); };
-  }, [screen]);
+  }, [screen, pads.codes]);
   function update(index: number, patch: Partial<Character>) { setCharacters(old => old.map((ch, i) => i === index ? { ...ch, ...patch } : ch) as [Character, Character]); }
   async function upload(index: number, file?: File) {
     if (!file) return; setError('');
@@ -227,12 +264,28 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
 
   function start(step: LadderStep | null = ladder) {
     if (!renderReady) return;
-    setLadder(step); setRewards(null);
-    fight.current = new Fight(step ? 'cpu' : mode, characters.map(ch => ch.weapon) as [Weapon, Weapon], step ?? difficulty);
+    setLadder(step); setRewards(null); setDrill(null);
+    // A rematch keeps its mode even if a pad has dropped out since.
+    fight.current = new Fight(step ? 'cpu' : screen === 'battle' ? fight.current.mode : mode, characters.map(ch => ch.weapon) as [Weapon, Weapon], step ?? difficulty);
     direction.current = null; pause(false); audio.current?.unlock(); setHud({ hp: [100, 100], gauge: [0, 0], wins: [0, 0], time: 60, phase: 'ready', round: 1, winner: null }); setScreen('battle');
   }
-  const holdButton = (code: string, label: string, keyLabel: string, place = '') => <button key={code} className={`kf-touch ${place} ${activeControls.includes(code) ? 'held' : ''}`} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); touch.current.add(code); } }} onKeyUp={() => touch.current.delete(code)} onBlur={() => touch.current.delete(code)} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); touch.current.add(code); audio.current?.unlock(); if (code === 'KeyQ' || code === 'KeyE') fight.current.sidestep(0, code === 'KeyQ' ? -1 : 1); if (code === 'KeyA' || code === 'KeyD') fight.current.tapDirection(0, code === 'KeyA' ? -1 : 1); }} onPointerUp={() => touch.current.delete(code)} onPointerCancel={() => touch.current.delete(code)} onLostPointerCapture={() => touch.current.delete(code)}><kbd>{keyLabel}</kbd>{label}</button>;
-  return <main className="kf-app" ref={root}>
+  function startPractice() {
+    if (!renderReady) return;
+    const f = new PracticeFight(characters.map(ch => ch.weapon) as [Weapon, Weapon], difficulty);
+    f.pick(nextTask(tasksDone, null));
+    fight.current = f; setLadder(null); setRewards(null); setDrill(drillView(f));
+    direction.current = null; pause(false); audio.current?.unlock(); setHud({ hp: [100, 100], gauge: [0, 0], wins: [0, 0], time: 60, phase: 'fight', round: 1, winner: null }); setScreen('battle');
+  }
+  /** Changes the practice room; picking a task or an opponent from the pause dialog also goes back to the fight. */
+  function adjust(change: (f: PracticeFight) => void, resume = false) {
+    const f = fight.current; if (!(f instanceof PracticeFight)) return;
+    change(f); setDrill(drillView(f)); if (resume && pauseRef.current) pause(false);
+  }
+  const practicePanel = () => drill && <PracticePanel view={drill} done={tasksDone} onTask={id => adjust(f => f.pick(id), true)} onDummy={dummy => adjust(f => f.setDummy(dummy), true)} onGauge={() => adjust(f => { f.fullGauge = !f.fullGauge; })} onHome={() => adjust(f => f.home())} />;
+  // Hints show pad buttons only while a pad is what moves 1P, whose keys these are.
+  const padHints = pads.on && pads.leads;
+  const holdButton = (code: string, label: string, place = '') => <button key={code} className={`kf-touch ${place} ${activeControls.includes(code) ? 'held' : ''}`} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); touch.current.add(code); } }} onKeyUp={() => touch.current.delete(code)} onBlur={() => touch.current.delete(code)} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); touch.current.add(code); audio.current?.unlock(); if (code === 'KeyQ' || code === 'KeyE') fight.current.sidestep(0, code === 'KeyQ' ? -1 : 1); if (code === 'KeyA' || code === 'KeyD') fight.current.tapDirection(0, code === 'KeyA' ? -1 : 1); }} onPointerUp={() => touch.current.delete(code)} onPointerCancel={() => touch.current.delete(code)} onLostPointerCapture={() => touch.current.delete(code)}><kbd>{keyName(code, padHints)}</kbd>{label}</button>;
+  return <main className="kf-app" ref={root} data-pad={pads.on || undefined}>
     <header className="kf-header"><button className="kf-back" onClick={onExit}><ArrowLeft size={19} /> {L('게임 허브', 'Game hub')}</button><span className="kf-brand">{L('밥상 대격돌', 'Kitchen Clash')} {LANG === 'ko' && <small>Kitchen Fighter</small>}</span><div className="kf-header-actions">
       {screen === 'battle' && <button aria-label={L('일시정지', 'Pause')} onClick={() => pause(!paused)}><Pause size={20} /></button>}
       <button aria-label={L('게임 방법', 'How to play')} onClick={() => { if (screen === 'battle' && hud.phase !== 'matchover') pause(true); setHelp(true); }}><Question size={21} /></button>
@@ -241,10 +294,12 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     {renderError && <p className="kf-error" role="alert">{renderError}</p>}
     <div className={`kf-content ${screen === 'setup' ? 'kf-setup' : 'kf-battle'}`}>
       {screen === 'setup' && <div className="kf-intro"><h1>{L('선수 선택', 'Choose your fighter')}</h1><p>{L('주걱부터 대파까지 무기 여섯 개. 오늘은 뭘 들고 어디서 붙을까요?', 'Six weapons, from spatula to green onion. What will you fight with, and where?')}</p></div>}
+      {screen === 'battle' && drill && <><DrillStrip view={drill} done={tasksDone.length} pad={padHints} />{hasRewards(rewards) && <div className="kf-drill-reward"><RewardStrip rewards={rewards} audience="general" /></div>}</>}
       <div className={`kf-arena ${screen === 'setup' ? 'kf-preview' : ''}`}>
         <canvas ref={canvas} aria-label={L(`사진 캐릭터가 대결하는 격투 경기장: ${ARENAS[shownArena].name}`, `Arena where photo characters fight: ${ARENAS[shownArena].name}`)} />
         {screen === 'setup' ? <div className="kf-preview-label"><span>1P · {characters[0].name || L('선수 1', 'Fighter 1')}</span><b>VS</b><span>2P · {characters[1].name || L('선수 2', 'Fighter 2')}</span></div> : <>
-          <div className="kf-hud">{characters.map((ch, i) => <div key={i} className={`kf-player-hud kf-player-${i}`}><div className="kf-hud-name"><strong>{ch.name || L(`선수 ${i + 1}`, `Fighter ${i + 1}`)}</strong><span>{i === 1 && fight.current.mode === 'cpu' ? 'CPU' : `${i + 1}P`} · {WEAPONS[ch.weapon].short}</span></div><div className="kf-health" role="meter" aria-label={L(`${ch.name} 체력`, `${ch.name} health`)} aria-valuenow={hud.hp[i]} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${hud.hp[i]}%` }} /></div><div className="kf-meter-row"><div className={`kf-gauge ${hud.gauge[i] === 100 ? 'full' : ''}`}><div style={{ width: `${hud.gauge[i]}%` }} /></div><span>{hud.gauge[i] === 100 ? L('필살기 준비!', 'Super ready!') : `${hud.gauge[i]}%`}</span><span className="kf-wins">{[0, 1].map(n => <i className={hud.wins[i] > n ? 'won' : ''} key={n} />)}</span></div></div>)}<div className="kf-timer"><b>{hud.time}</b><small>ROUND {hud.round}</small></div></div>
+          <div className="kf-hud">{characters.map((ch, i) => <div key={i} className={`kf-player-hud kf-player-${i}`}><div className="kf-hud-name"><strong>{ch.name || L(`선수 ${i + 1}`, `Fighter ${i + 1}`)}</strong><span>{i === 1 && drill ? L('연습 상대', 'Partner') : i === 1 && fight.current.mode === 'cpu' ? 'CPU' : `${i + 1}P`} · {WEAPONS[ch.weapon].short}</span></div><div className="kf-health" role="meter" aria-label={L(`${ch.name} 체력`, `${ch.name} health`)} aria-valuenow={hud.hp[i]} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${hud.hp[i]}%` }} /></div><div className="kf-meter-row"><div className={`kf-gauge ${hud.gauge[i] === 100 ? 'full' : ''}`}><div style={{ width: `${hud.gauge[i]}%` }} /></div><span>{hud.gauge[i] === 100 ? L('필살기 준비!', 'Super ready!') : `${hud.gauge[i]}%`}</span>{!drill && <span className="kf-wins">{[0, 1].map(n => <i className={hud.wins[i] > n ? 'won' : ''} key={n} />)}</span>}</div></div>)}{drill ? <div className="kf-timer"><b aria-label={L('시간 제한 없음', 'No time limit')}>∞</b><small>{L('연습', 'PRACTICE')}</small></div> : <div className="kf-timer"><b>{hud.time}</b><small>ROUND {hud.round}</small></div>}</div>
+          {drill?.cue && <div className="kf-cue" aria-hidden="true">{L('곧 공격!', 'Incoming!')}</div>}
           {hud.phase === 'ready' && <div className="kf-round-banner"><small>ROUND {hud.round}</small><strong>{L('준비!', 'Ready!')}</strong></div>}
           {hud.phase === 'roundover' && <div className="kf-round-banner"><strong>{hud.winner === null ? L('무승부!', 'Draw!') : 'K.O.'}</strong><small>{hud.winner === null ? L('다시 한 판!', 'One more round!') : L(`${characters[hud.winner].name} 라운드 승리`, `${characters[hud.winner].name} wins the round`)}</small></div>}
           {hud.phase === 'matchover' && <GameDialog labelledBy="kf-result-title" onClose={() => { pause(false); setScreen('setup'); }} className="kf-result">
@@ -256,11 +311,11 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
                 : { label: L('한 판 더', 'Rematch'), onClick: () => start() }}
               secondary={[{ label: L('캐릭터 선택', 'Choose characters'), onClick: () => { pause(false); setScreen('setup'); } }]} buttons={{ primary: 'kf-primary' }} />
           </GameDialog>}
-          {paused && !help && hud.phase !== 'matchover' && <PauseDialog title={L('잠깐, 밥 먹고!', 'Hold on, lunch break!')} summary={L('경기가 일시정지되었습니다.', 'The match is paused.')} onResume={() => { pause(false); audio.current?.unlock(); }} onRestart={() => start()} onHelp={() => setHelp(true)} onQuit={() => { pause(false); setScreen('setup'); }} quitLabel={L('캐릭터 선택', 'Choose characters')} />}
+          {paused && !help && hud.phase !== 'matchover' && <PauseDialog title={L('잠깐, 밥 먹고!', 'Hold on, lunch break!')} summary={padLost ? L('게임패드 연결이 끊겨서 멈췄어요. 다시 연결하거나 키보드로 이어서 하세요.', 'Paused because a gamepad was disconnected. Reconnect it, or carry on with the keyboard.') : drill ? L('연습을 잠깐 멈췄습니다.', 'Practice is paused.') : L('경기가 일시정지되었습니다.', 'The match is paused.')} onResume={() => { pause(false); audio.current?.unlock(); }} onRestart={drill ? undefined : () => start()} onHelp={() => setHelp(true)} onQuit={() => { pause(false); setScreen('setup'); }} quitLabel={L('캐릭터 선택', 'Choose characters')}>{practicePanel()}</PauseDialog>}
         </>}
       </div>
       {screen === 'setup' && <div className="kf-arenas" role="group" aria-label={L('경기장 고르기', 'Pick an arena')}>{ARENA_IDS.map(id => <button key={id} type="button" className={`kf-arena-${id}`} aria-pressed={arena === id} onClick={() => { setArena(id); saveArena(id); }}><i aria-hidden="true" /><b>{ARENAS[id].name}</b><small>{ARENAS[id].hint}</small></button>)}</div>}
-      <div className="kf-keyguide"><span><kbd>A</kbd><kbd>D</kbd> {L('이동', 'Move')}</span><span><kbd>Q</kbd><kbd>E</kbd> {L('사이드스텝', 'Sidestep')}</span><span><kbd>W</kbd> {L('점프', 'Jump')}</span><span><kbd>S</kbd> {L('앉기', 'Crouch')}</span><span><kbd>Shift</kbd> {L('가드', 'Guard')}</span><span><kbd>A A</kbd><kbd>D D</kbd> {L('대시', 'Dash')}</span></div>
+      <div className="kf-keyguide">{([[['KeyA', 'KeyD'], L('이동', 'Move')], [['KeyQ', 'KeyE'], L('사이드스텝', 'Sidestep')], [['KeyW'], L('점프', 'Jump')], [['KeyS'], L('앉기', 'Crouch')], [['ShiftLeft'], L('가드', 'Guard')]] as const).map(([codes, label]) => <span key={label}>{codes.map(code => <kbd key={code}>{keyName(code, padHints)}</kbd>)} {label}</span>)}<span>{['KeyA', 'KeyD'].map(code => <kbd key={code}>{keyName(code, padHints)} {keyName(code, padHints)}</kbd>)} {L('대시', 'Dash')}</span></div>
       {screen === 'setup' ? <>
         <div className="kf-selection">{characters.map((ch, i) => <section className={`kf-character kf-character-${i}`} key={i}><div className="kf-character-heading"><span>{i + 1}P</span><input aria-label={L(`${i + 1}P 이름`, `${i + 1}P name`)} value={ch.name} maxLength={14} onChange={e => update(i, { name: e.target.value })} /><label className="kf-upload"><Camera size={18} />{loading === i ? L('읽는 중…', 'Reading…') : ch.photo ? L('사진 바꾸기', 'Change photo') : L('내 사진 넣기', 'Add my photo')}<input type="file" accept="image/*" disabled={loading !== null} onChange={e => { void upload(i, e.target.files?.[0]); e.target.value = ''; }} /></label></div>
           <div className="kf-weapons">{WEAPON_IDS.map(weapon => <button key={weapon} className={ch.weapon === weapon ? 'selected' : ''} aria-pressed={ch.weapon === weapon} onClick={() => update(i, { weapon })}><span>{WEAPONS[weapon].short}</span><small>{WEAPON_HINTS[weapon]}</small></button>)}</div>
@@ -270,11 +325,12 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
         </section>)}</div>
         {error && <p className="kf-error" role="alert">{error}</p>}
         {photoWarning && <p className="kf-error" role="status">{L('사진이 커서 브라우저에 저장하지 못했어요. 이번 게임에서는 그대로 쓰이지만, 새로고침하면 사라집니다.', 'The photo is too big for the browser to save. You can use it now, but it will be gone after a refresh.')}</p>}
-        <div className="kf-start-row"><div className="kf-mode"><button aria-pressed={mode === 'cpu'} className={mode === 'cpu' ? 'selected' : ''} onClick={() => setMode('cpu')}>{L('혼자 · CPU 대전', 'Solo · vs CPU')}</button><button aria-pressed={mode === 'local'} className={mode === 'local' ? 'selected' : ''} disabled={!localReady} aria-describedby={localReady ? undefined : 'kf-mode-note'} onClick={() => setMode('local')}>{L('둘이 · 같은 키보드', 'Two players · one keyboard')}</button></div>{!localReady && <p id="kf-mode-note" className="kf-mode-note">{L('둘이 대전은 키보드가 있어야 해요. 키보드를 연결하고 아무 키나 누르면 고를 수 있어요.', 'Two-player matches need a keyboard. Connect one and press any key to unlock this.')}</p>}{mode === 'cpu' && <select aria-label={L('CPU 난이도', 'CPU difficulty')} value={difficulty} onChange={e => setDifficulty(e.target.value as 'easy' | 'normal')}><option value="easy">{L('CPU 쉬움', 'CPU Easy')}</option><option value="normal">{L('CPU 보통', 'CPU Normal')}</option></select>}<button className="kf-primary kf-start" disabled={loading !== null || !renderReady} onClick={() => start(null)}>{L('한 판 붙기', 'Fight')} <Play weight="fill" /></button></div>
+        <div className="kf-start-row"><div className="kf-mode"><button aria-pressed={mode === 'cpu'} className={mode === 'cpu' ? 'selected' : ''} onClick={() => setMode('cpu')}>{L('혼자 · CPU 대전', 'Solo · vs CPU')}</button><button aria-pressed={mode === 'local'} className={mode === 'local' ? 'selected' : ''} disabled={!localReady} aria-describedby={localReady ? undefined : 'kf-mode-note'} onClick={() => setMode('local')}>{L('둘이 · 한 화면', 'Two players · one screen')}</button></div>{!localReady && <p id="kf-mode-note" className="kf-mode-note">{L('둘이 대전은 키보드나 게임패드 두 개가 있어야 해요. 연결하고 아무 키나 누르면 고를 수 있어요.', 'Two-player matches need a keyboard or two gamepads. Connect them and press any key to unlock this.')}</p>}{mode === 'local' && pads.count > 0 && <p className="kf-mode-note" role="status">{pads.count === 1 ? L('1P는 키보드, 2P는 게임패드로 움직여요.', '1P uses the keyboard, 2P the gamepad.') : L('먼저 연결된 게임패드가 1P, 다음이 2P예요. 키보드도 그대로 쓸 수 있어요.', 'The first gamepad is 1P and the next is 2P. The keyboard still works too.')}</p>}{mode === 'cpu' && <select aria-label={L('CPU 난이도', 'CPU difficulty')} value={difficulty} onChange={e => setDifficulty(e.target.value as 'easy' | 'normal')}><option value="easy">{L('CPU 쉬움', 'CPU Easy')}</option><option value="normal">{L('CPU 보통', 'CPU Normal')}</option></select>}<button className="kf-primary kf-start" data-kit-autofocus="" disabled={loading !== null || !renderReady} onClick={() => start(null)}>{L('한 판 붙기', 'Fight')} <Play weight="fill" /></button><button className="kf-practice-start" disabled={loading !== null || !renderReady} onClick={startPractice}>{L('연습장', 'Practice')} <small>{tasksDone.length === TASK_IDS.length ? L('과제를 모두 끝냈어요', 'All tasks done') : L(`기술 과제 ${tasksDone.length}/${TASK_IDS.length}`, `Tasks ${tasksDone.length}/${TASK_IDS.length}`)}</small></button></div>
         <div className="kf-ladder" role="group" aria-label={L('CPU 사다리', 'CPU ladder')}><p><b>{L('CPU 사다리', 'CPU ladder')}</b> {L('다섯 상대를 차례로 이겨 보세요', 'Beat five opponents, one after another')} · {L(`${ladderCleared}/5 돌파`, `${ladderCleared}/5 cleared`)}</p><ol>{([1, 2, 3, 4, 5] as LadderStep[]).map(step => <li key={step}><button type="button" disabled={step > ladderCleared + 1 || loading !== null || !renderReady} aria-label={L(`${step}단계 ${LADDER[step].name}${step <= ladderCleared ? ' (돌파)' : step > ladderCleared + 1 ? ' (잠김)' : ''}`, `Step ${step} ${LADDER[step].name}${step <= ladderCleared ? ' (cleared)' : step > ladderCleared + 1 ? ' (locked)' : ''}`)} onClick={() => start(step)} data-cleared={step <= ladderCleared}><b>{step}</b><small>{LADDER[step].name}</small></button></li>)}</ol></div>
         <p className="kf-privacy">{L('사진 전체를 자르지 않고 사용합니다. 전신 사진이나 배경이 투명한 PNG를 넣으면 더 자연스럽습니다. 사진은 이 브라우저에만 저장됩니다.', 'The whole photo is used without cropping. A full-body photo or a PNG with a transparent background looks best. Photos are stored only in this browser.')}</p>
-      </> : <div className="kf-touch-controls" data-idle={paused || hud.phase === 'matchover'}><div className="kf-move-pad" role="group" aria-label={L('이동', 'Move')}>{holdButton('KeyQ', L('안쪽', 'In'), 'Q', 'kf-pad-in')}{holdButton('KeyA', L('왼쪽', 'Left'), 'A', 'kf-pad-left')}{holdButton('KeyD', L('오른쪽', 'Right'), 'D', 'kf-pad-right')}{holdButton('KeyE', L('바깥쪽', 'Out'), 'E', 'kf-pad-out')}</div><div className="kf-action-pad"><div className="kf-stance" role="group" aria-label={L('자세', 'Stance')}>{holdButton('KeyW', L('점프', 'Jump'), 'W')}{holdButton('ShiftLeft', L('가드', 'Guard'), 'Shift')}{holdButton('KeyS', L('앉기', 'Crouch'), 'S')}</div><div className="kf-attack-buttons" role="group" aria-label={L('공격', 'Attack')}>{moveLabels.map(([move, label, letter]) => <button key={move} className={move === 'ultimate' ? 'kf-super' : ''} disabled={paused || hud.phase !== 'fight' || (move === 'ultimate' && hud.gauge[0] < 100)} onClick={e => { if (e.detail === 0) perform(0, move); }} onPointerDown={e => { e.preventDefault(); perform(0, move); }}><kbd>{letter}</kbd>{label}</button>)}</div></div></div>}
-      <details className="kf-help"><summary>{L('기술과 조작법', 'Moves and controls')} <span>{L('60초, 2선승', '60s, first to 2')}</span></summary><div className="kf-help-grid"><p><b>1P</b> {L('A/D 이동, W 점프, S 앉기', 'A/D move, W jump, S crouch')}<br />{L('Q/E 톡 치면 사이드스텝, 누르고 있으면 옆걸음', 'Tap Q/E to sidestep, hold to walk sideways')}<br />{L('Shift 또는 Space 가드. 뒤로 걸어도 자동 가드.', 'Shift or Space to guard. Walking backward guards too.')}<br />{L('J 약공격, K 강공격, L 하단, U 띄우기, I 필살기', 'J light, K heavy, L low, U launcher, I super')}<br />{L('CPU 대전에서는 방향키 좌우 이동, ↑ 점프, ↓ 앉기.', 'Against the CPU, arrow keys also move, ↑ jumps and ↓ crouches.')}</p><p><b>{L('연결 기술', 'Combos')}</b> {L('A A / D D 빠르게 입력하면 백대시 / 대시.', 'Tap A A / D D quickly to backdash / dash.')}<br />{L('S → 상대 방향(A/D) → J: 띄우기.', 'S → toward the opponent (A/D) → J: launcher.')}<br />{L('공격이 끝나기 직전에 다음 공격을 입력하면 연결됩니다.', 'Press the next attack just before one ends to chain them.')}<br />{L('S + Shift 하단 가드. 게이지 100%에서 I.', 'S + Shift guards low. Press I at 100% gauge.')}</p><p><b>{fight.current.mode === 'local' ? '2P' : L('모바일', 'Mobile')}</b>{fight.current.mode === 'local' ? <><br />{L('←/→ 이동, ↑ 점프, ↓ 앉기, Home/End 옆걸음', '←/→ move, ↑ jump, ↓ crouch, Home/End walk sideways')}<br />{L('1/2/3 공격, 4 띄우기, 5 필살기, 0 가드', '1/2/3 attack, 4 launcher, 5 super, 0 guard')}</> : <><br />{L('버튼을 누르고 있으면 이동·가드·앉기.', 'Hold a button to move, guard or crouch.')}<br />{L('여러 버튼을 함께 눌러도 됩니다.', 'You can press several buttons at once.')}</>}<br />{L('Esc 일시정지', 'Esc to pause')}</p></div></details>
+      </> : <div className="kf-touch-controls" data-idle={paused || hud.phase === 'matchover'}><div className="kf-move-pad" role="group" aria-label={L('이동', 'Move')}>{holdButton('KeyQ', L('안쪽', 'In'), 'kf-pad-in')}{holdButton('KeyA', L('왼쪽', 'Left'), 'kf-pad-left')}{holdButton('KeyD', L('오른쪽', 'Right'), 'kf-pad-right')}{holdButton('KeyE', L('바깥쪽', 'Out'), 'kf-pad-out')}</div><div className="kf-action-pad"><div className="kf-stance" role="group" aria-label={L('자세', 'Stance')}>{holdButton('KeyW', L('점프', 'Jump'))}{holdButton('ShiftLeft', L('가드', 'Guard'))}{holdButton('KeyS', L('앉기', 'Crouch'))}</div><div className="kf-attack-buttons" role="group" aria-label={L('공격', 'Attack')}>{moveLabels.map(([move, label, code]) => <button key={move} className={move === 'ultimate' ? 'kf-super' : ''} disabled={paused || hud.phase !== 'fight' || (move === 'ultimate' && hud.gauge[0] < 100)} onClick={e => { if (e.detail === 0) perform(0, move); }} onPointerDown={e => { e.preventDefault(); perform(0, move); }}><kbd>{keyName(code, padHints)}</kbd>{label}</button>)}</div></div></div>}
+      {screen === 'battle' && !paused && practicePanel()}
+      <details className="kf-help"><summary>{L('기술과 조작법', 'Moves and controls')} <span>{L('60초, 2선승', '60s, first to 2')}</span></summary><div className="kf-help-grid"><p><b>1P</b> {L('A/D 이동, W 점프, S 앉기', 'A/D move, W jump, S crouch')}<br />{L('Q/E 톡 치면 사이드스텝, 누르고 있으면 옆걸음', 'Tap Q/E to sidestep, hold to walk sideways')}<br />{L('Shift 또는 Space 가드. 뒤로 걸어도 자동 가드.', 'Shift or Space to guard. Walking backward guards too.')}<br />{L('J 약공격, K 강공격, L 하단, U 띄우기, I 필살기', 'J light, K heavy, L low, U launcher, I super')}<br />{L('CPU 대전에서는 방향키 좌우 이동, ↑ 점프, ↓ 앉기.', 'Against the CPU, arrow keys also move, ↑ jumps and ↓ crouches.')}</p><p><b>{L('연결 기술', 'Combos')}</b> {L('A A / D D 빠르게 입력하면 백대시 / 대시.', 'Tap A A / D D quickly to backdash / dash.')}<br />{L('S → 상대 방향(A/D) → J: 띄우기.', 'S → toward the opponent (A/D) → J: launcher.')}<br />{L('공격이 끝나기 직전에 다음 공격을 입력하면 연결됩니다.', 'Press the next attack just before one ends to chain them.')}<br />{L('S + Shift 하단 가드. 게이지 100%에서 I.', 'S + Shift guards low. Press I at 100% gauge.')}</p><p><b>{fight.current.mode === 'local' ? '2P' : L('모바일', 'Mobile')}</b>{fight.current.mode === 'local' ? <><br />{L('←/→ 이동, ↑ 점프, ↓ 앉기, Home/End 옆걸음', '←/→ move, ↑ jump, ↓ crouch, Home/End walk sideways')}<br />{L('1/2/3 공격, 4 띄우기, 5 필살기, 0 가드', '1/2/3 attack, 4 launcher, 5 super, 0 guard')}</> : <><br />{L('버튼을 누르고 있으면 이동·가드·앉기.', 'Hold a button to move, guard or crouch.')}<br />{L('여러 버튼을 함께 눌러도 됩니다.', 'You can press several buttons at once.')}</>}<br />{L('Esc 일시정지', 'Esc to pause')}</p><p><b>{L('게임패드', 'Gamepad')}</b><br />{L('왼쪽 스틱이나 십자로 이동·점프·앉기, 두 번 밀면 대시', 'Left stick or d-pad to move, jump and crouch; push twice to dash')}<br />{L('오른쪽 스틱 위·아래로 사이드스텝, LB·LT 가드', 'Right stick up/down to sidestep, LB or LT to guard')}<br />{L('X 약공격, Y 강공격, A 하단, B 띄우기, RT 필살기', 'X light, Y heavy, A low, B launcher, RT super')}<br />{L('Menu 일시정지. 메뉴에서는 십자로 고르고 A로 눌러요.', 'Menu to pause. In menus, move with the d-pad and press A.')}</p></div></details>
     </div>
     {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
   </main>;
