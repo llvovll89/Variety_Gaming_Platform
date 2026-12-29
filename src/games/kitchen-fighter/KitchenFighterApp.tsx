@@ -2,7 +2,7 @@ import { L, LANG } from '../../shared/lang';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, Camera, Pause, Play, Question, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
-import { Fight, LADDER, WEAPONS, type LadderStep, type Move, type Weapon } from './engine';
+import { Fight, LADDER, TRAITS, WEAPONS, type LadderStep, type Move, type Weapon } from './engine';
 import { GameDialog, isKitDialogOpen } from '../../shared/kit/GameDialog';
 import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { useRecords } from '../../platform/meta/api';
@@ -11,6 +11,7 @@ import { RewardStrip, hasRewards } from '../../platform/meta/RewardStrip';
 import type { RunRewards } from '../../platform/meta/types';
 import { safeGetItem } from '../../shared/storage';
 import { photoKey, readCharacters, saveCharacterSettings, savePhoto, type Character } from './characters';
+import { ARENA_IDS, ARENAS, LADDER_ARENAS, readArena, saveArena, type ArenaId } from './arenas';
 import { KitchenScene, type Portrait } from './scene';
 import { FightAudio } from './audio';
 import { canPlayLocal, isHardwareKey, movementInput } from './controls';
@@ -28,6 +29,11 @@ const attacks: Record<string, [number, Move]> = {
   Numpad1: [1, 'jab'], Numpad2: [1, 'heavy'], Numpad3: [1, 'low'], Numpad4: [1, 'skill'], Numpad5: [1, 'ultimate'],
 };
 const GAME_ID = 'kitchen-fighter';
+const WEAPON_IDS = Object.keys(WEAPONS) as Weapon[];
+const WEAPON_HINTS: Record<Weapon, string> = {
+  spatula: L('균형 잡힌 찰싹', 'Balanced slaps'), swatter: L('빠른 연속 타격', 'Fast combos'), golf: L('묵직한 긴 사거리', 'Heavy, long reach'),
+  lid: L('짧고 단단한 방패', 'Short, solid shield'), ladle: L('끌어당기는 갈고리', 'Hooks them in'), leek: L('빨리 차는 게이지', 'Quick super gauge'),
+};
 const helpList: CSSProperties = { margin: '12px 0 0', paddingLeft: 20, listStyle: 'disc', lineHeight: 1.7 };
 // First visit (and the header's help button): the short version of the "기술과 조작법" panel below the arena.
 const HELP_PAGES = [{
@@ -61,9 +67,15 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
   const records = useRecords();
   const ladderCleared = Math.min(5, useMeta().games['kitchen-fighter']?.progress.ladder ?? 0);
   const [ladder, setLadder] = useState<LadderStep | null>(null);
+  const [arena, setArena] = useState<ArenaId>(readArena);
   const [rewards, setRewards] = useState<RunRewards | null>(null);
   const reportedMatch = useRef<Fight | null>(null);
   const [screen, setScreen] = useState<'setup' | 'battle'>('setup');
+  // Ladder opponents fight on home ground; every other match uses the arena picked on the setup screen.
+  const shownArena = screen === 'battle' && ladder ? LADDER_ARENAS[ladder] : arena;
+  const arenaNow = useRef(shownArena); useEffect(() => { arenaNow.current = shownArena; }, [shownArena]);
+  // The start button can sit below the fold; the match must still open at the top of the arena.
+  const root = useRef<HTMLElement>(null); useEffect(() => { root.current?.scrollTo(0, 0); }, [screen]);
   const [paused, setPaused] = useState(false); const pauseRef = useRef(false);
   // Shown once on the first visit, before the first match; the header's help button opens it again.
   const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
@@ -152,7 +164,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
       } else if (screen === 'setup') f.elapsed += dt;
       el.dataset.playerOneX = f.fighters[0].x.toFixed(2); el.dataset.playerOneZ = f.fighters[0].z.toFixed(2); el.dataset.playerTwoX = f.fighters[1].x.toFixed(2);
       el.dataset.playerOneGuard = String(f.fighters[0].input.guard); el.dataset.playerOneCrouch = String(f.fighters[0].input.crouch); el.dataset.playerOneAir = f.fighters[0].air.toFixed(2); el.dataset.phase = f.phase;
-      scene.render(f, portraits.current);
+      scene.setArena(arenaNow.current); scene.render(f, portraits.current);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame); return () => { cancelAnimationFrame(raf); scene.dispose(); };
@@ -196,15 +208,22 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     reportedMatch.current = fight.current;
     const vsCpu = fight.current.mode === 'cpu';
     const won = hud.winner === 0;
-    if (ladder && won) records.reportProgress('ladder', ladder);
-    setRewards(records.reportRun({
+    const climbed = ladder && won ? records.reportProgress('ladder', ladder) : [];
+    const earned = records.reportRun({
       mode: ladder ? `ladder-${ladder}` : vsCpu ? `cpu-${difficulty}` : 'local',
       // Two players at one keyboard: nobody "wins" against the game, so the match is just complete.
       outcome: vsCpu ? (won ? 'win' : 'lose') : 'complete',
       durationMs: Math.round(fight.current.elapsed * 1000), // the fight clock stops while paused
-      stats: { rounds: hud.wins[0] + hud.wins[1], [`weapon-${characters[0].weapon}`]: 1, ...(vsCpu && won ? { cpuWins: 1, [`win-${characters[0].weapon}`]: 1 } : {}) },
-    }));
-  }, [screen, hud.phase, hud.winner, hud.wins, ladder, difficulty, records, characters]);
+      stats: { rounds: hud.wins[0] + hud.wins[1], [`arena-${shownArena}`]: 1, [`weapon-${characters[0].weapon}`]: 1, ...(vsCpu && won ? { cpuWins: 1, [`win-${characters[0].weapon}`]: 1 } : {}) },
+    });
+    // Totals already hold this match, so these count every weapon won with and every arena visited so far.
+    const totals = records.record()?.totals ?? {};
+    const collected = [
+      ...records.reportProgress('weapons', WEAPON_IDS.filter(id => totals[`win-${id}`]).length),
+      ...records.reportProgress('arenas', ARENA_IDS.filter(id => totals[`arena-${id}`]).length),
+    ];
+    setRewards({ ...earned, unlocked: [...climbed, ...earned.unlocked, ...collected] });
+  }, [screen, hud.phase, hud.winner, hud.wins, ladder, shownArena, difficulty, records, characters]);
 
   function start(step: LadderStep | null = ladder) {
     if (!renderReady) return;
@@ -213,7 +232,7 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     direction.current = null; pause(false); audio.current?.unlock(); setHud({ hp: [100, 100], gauge: [0, 0], wins: [0, 0], time: 60, phase: 'ready', round: 1, winner: null }); setScreen('battle');
   }
   const holdButton = (code: string, label: string, keyLabel: string, place = '') => <button key={code} className={`kf-touch ${place} ${activeControls.includes(code) ? 'held' : ''}`} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); touch.current.add(code); } }} onKeyUp={() => touch.current.delete(code)} onBlur={() => touch.current.delete(code)} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); touch.current.add(code); audio.current?.unlock(); if (code === 'KeyQ' || code === 'KeyE') fight.current.sidestep(0, code === 'KeyQ' ? -1 : 1); if (code === 'KeyA' || code === 'KeyD') fight.current.tapDirection(0, code === 'KeyA' ? -1 : 1); }} onPointerUp={() => touch.current.delete(code)} onPointerCancel={() => touch.current.delete(code)} onLostPointerCapture={() => touch.current.delete(code)}><kbd>{keyLabel}</kbd>{label}</button>;
-  return <main className="kf-app">
+  return <main className="kf-app" ref={root}>
     <header className="kf-header"><button className="kf-back" onClick={onExit}><ArrowLeft size={19} /> {L('게임 허브', 'Game hub')}</button><span className="kf-brand">{L('밥상 대격돌', 'Kitchen Clash')} {LANG === 'ko' && <small>Kitchen Fighter</small>}</span><div className="kf-header-actions">
       {screen === 'battle' && <button aria-label={L('일시정지', 'Pause')} onClick={() => pause(!paused)}><Pause size={20} /></button>}
       <button aria-label={L('게임 방법', 'How to play')} onClick={() => { if (screen === 'battle' && hud.phase !== 'matchover') pause(true); setHelp(true); }}><Question size={21} /></button>
@@ -221,9 +240,9 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
     </div></header>
     {renderError && <p className="kf-error" role="alert">{renderError}</p>}
     <div className={`kf-content ${screen === 'setup' ? 'kf-setup' : 'kf-battle'}`}>
-      {screen === 'setup' && <div className="kf-intro"><h1>{L('선수 선택', 'Choose your fighter')}</h1><p>{L('주걱, 파리채, 골프채. 오늘은 뭘 들고 붙을까요?', 'Spatula, swatter or golf club. What will you fight with today?')}</p></div>}
+      {screen === 'setup' && <div className="kf-intro"><h1>{L('선수 선택', 'Choose your fighter')}</h1><p>{L('주걱부터 대파까지 무기 여섯 개. 오늘은 뭘 들고 어디서 붙을까요?', 'Six weapons, from spatula to green onion. What will you fight with, and where?')}</p></div>}
       <div className={`kf-arena ${screen === 'setup' ? 'kf-preview' : ''}`}>
-        <canvas ref={canvas} aria-label={L('사진 캐릭터가 주방에서 대결하는 격투 경기장', 'Arena where photo characters fight in a kitchen')} />
+        <canvas ref={canvas} aria-label={L(`사진 캐릭터가 대결하는 격투 경기장: ${ARENAS[shownArena].name}`, `Arena where photo characters fight: ${ARENAS[shownArena].name}`)} />
         {screen === 'setup' ? <div className="kf-preview-label"><span>1P · {characters[0].name || L('선수 1', 'Fighter 1')}</span><b>VS</b><span>2P · {characters[1].name || L('선수 2', 'Fighter 2')}</span></div> : <>
           <div className="kf-hud">{characters.map((ch, i) => <div key={i} className={`kf-player-hud kf-player-${i}`}><div className="kf-hud-name"><strong>{ch.name || L(`선수 ${i + 1}`, `Fighter ${i + 1}`)}</strong><span>{i === 1 && fight.current.mode === 'cpu' ? 'CPU' : `${i + 1}P`} · {WEAPONS[ch.weapon].short}</span></div><div className="kf-health" role="meter" aria-label={L(`${ch.name} 체력`, `${ch.name} health`)} aria-valuenow={hud.hp[i]} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${hud.hp[i]}%` }} /></div><div className="kf-meter-row"><div className={`kf-gauge ${hud.gauge[i] === 100 ? 'full' : ''}`}><div style={{ width: `${hud.gauge[i]}%` }} /></div><span>{hud.gauge[i] === 100 ? L('필살기 준비!', 'Super ready!') : `${hud.gauge[i]}%`}</span><span className="kf-wins">{[0, 1].map(n => <i className={hud.wins[i] > n ? 'won' : ''} key={n} />)}</span></div></div>)}<div className="kf-timer"><b>{hud.time}</b><small>ROUND {hud.round}</small></div></div>
           {hud.phase === 'ready' && <div className="kf-round-banner"><small>ROUND {hud.round}</small><strong>{L('준비!', 'Ready!')}</strong></div>}
@@ -240,11 +259,12 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
           {paused && !help && hud.phase !== 'matchover' && <PauseDialog title={L('잠깐, 밥 먹고!', 'Hold on, lunch break!')} summary={L('경기가 일시정지되었습니다.', 'The match is paused.')} onResume={() => { pause(false); audio.current?.unlock(); }} onRestart={() => start()} onHelp={() => setHelp(true)} onQuit={() => { pause(false); setScreen('setup'); }} quitLabel={L('캐릭터 선택', 'Choose characters')} />}
         </>}
       </div>
+      {screen === 'setup' && <div className="kf-arenas" role="group" aria-label={L('경기장 고르기', 'Pick an arena')}>{ARENA_IDS.map(id => <button key={id} type="button" className={`kf-arena-${id}`} aria-pressed={arena === id} onClick={() => { setArena(id); saveArena(id); }}><i aria-hidden="true" /><b>{ARENAS[id].name}</b><small>{ARENAS[id].hint}</small></button>)}</div>}
       <div className="kf-keyguide"><span><kbd>A</kbd><kbd>D</kbd> {L('이동', 'Move')}</span><span><kbd>Q</kbd><kbd>E</kbd> {L('사이드스텝', 'Sidestep')}</span><span><kbd>W</kbd> {L('점프', 'Jump')}</span><span><kbd>S</kbd> {L('앉기', 'Crouch')}</span><span><kbd>Shift</kbd> {L('가드', 'Guard')}</span><span><kbd>A A</kbd><kbd>D D</kbd> {L('대시', 'Dash')}</span></div>
       {screen === 'setup' ? <>
         <div className="kf-selection">{characters.map((ch, i) => <section className={`kf-character kf-character-${i}`} key={i}><div className="kf-character-heading"><span>{i + 1}P</span><input aria-label={L(`${i + 1}P 이름`, `${i + 1}P name`)} value={ch.name} maxLength={14} onChange={e => update(i, { name: e.target.value })} /><label className="kf-upload"><Camera size={18} />{loading === i ? L('읽는 중…', 'Reading…') : ch.photo ? L('사진 바꾸기', 'Change photo') : L('내 사진 넣기', 'Add my photo')}<input type="file" accept="image/*" disabled={loading !== null} onChange={e => { void upload(i, e.target.files?.[0]); e.target.value = ''; }} /></label></div>
-          <div className="kf-weapons">{(Object.keys(WEAPONS) as Weapon[]).map(weapon => <button key={weapon} className={ch.weapon === weapon ? 'selected' : ''} aria-pressed={ch.weapon === weapon} onClick={() => update(i, { weapon })}><span>{WEAPONS[weapon].short}</span><small>{weapon === 'spatula' ? L('균형 잡힌 찰싹', 'Balanced slaps') : weapon === 'swatter' ? L('빠른 연속 타격', 'Fast combos') : L('묵직한 긴 사거리', 'Heavy, long reach')}</small></button>)}</div>
-          <p className="kf-skill-note">{L('띄우기', 'Launcher')}: {WEAPONS[ch.weapon].skill} <span>{L('필살기', 'Super')}: {WEAPONS[ch.weapon].ultimate}</span></p>
+          <div className="kf-weapons">{WEAPON_IDS.map(weapon => <button key={weapon} className={ch.weapon === weapon ? 'selected' : ''} aria-pressed={ch.weapon === weapon} onClick={() => update(i, { weapon })}><span>{WEAPONS[weapon].short}</span><small>{WEAPON_HINTS[weapon]}</small></button>)}</div>
+          <p className="kf-skill-note">{L('띄우기', 'Launcher')}: {WEAPONS[ch.weapon].skill} <span>{L('필살기', 'Super')}: {WEAPONS[ch.weapon].ultimate}</span>{TRAITS[ch.weapon] && <span className="kf-trait">{L('특기', 'Trait')}: {TRAITS[ch.weapon]}</span>}</p>
           {!ch.photo && <div className="kf-photo-adjust"><button disabled={loading !== null} onClick={() => void pickChef(i)}>{L('사진이 없다면 실사 셰프로 나가기', 'No photo? Play as a real chef')}</button></div>}
           {ch.photo && <div className="kf-photo-adjust"><label>{L('크기', 'Size')}<input type="range" min=".5" max="2" step=".05" value={ch.zoom} onChange={e => update(i, { zoom: Number(e.target.value) })} /></label><label>{L('좌우', 'Left/right')}<input type="range" min="-2" max="2" step=".05" value={ch.x} onChange={e => update(i, { x: Number(e.target.value) })} /></label><label>{L('상하', 'Up/down')}<input type="range" min="-2" max="2" step=".05" value={ch.y} onChange={e => update(i, { y: Number(e.target.value) })} /></label><button onClick={() => update(i, { photo: '', zoom: 1, x: 0, y: 0 })}>{L('사진 지우기', 'Remove photo')}</button></div>}
         </section>)}</div>

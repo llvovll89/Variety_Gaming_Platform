@@ -1,6 +1,6 @@
 import { MOVES, WEAPONS, type Fighter, type Move } from './engine';
 export type Point = [number, number, number];
-export const WEAPON_LENGTH = { spatula: 86, swatter: 100, golf: 149 };
+export const WEAPON_LENGTH = { spatula: 86, swatter: 100, golf: 149, lid: 74, ladle: 108, leek: 98 };
 export const BODY = { upperArm: 44, forearm: 42, thigh: 60, shin: 58, shoulder: 72 };
 export function photoSize(width: number, height: number, zoom = 1) {
   const factor = Math.min(180 / Math.max(1, width), 280 / Math.max(1, height)) * zoom;
