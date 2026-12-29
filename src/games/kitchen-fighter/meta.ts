@@ -57,6 +57,28 @@ export const meta: GameMeta = {
         "key": "ladder",
         "atLeast": 5
       }
+    },
+    {
+      "id": "weapons6",
+      "title": L("여섯 가지 손맛", "Six ways to swing"),
+      "description": L("무기 여섯 개로 한 번씩 CPU 이기기", "Beat the CPU once with each of the six weapons"),
+      "tier": 3,
+      "rule": {
+        "kind": "progress",
+        "key": "weapons",
+        "atLeast": 6
+      }
+    },
+    {
+      "id": "arenas4",
+      "title": L("동네 한 바퀴", "Around the block"),
+      "description": L("경기장 네 곳에서 한 번씩 경기하기", "Fight once in each of the four arenas"),
+      "tier": 2,
+      "rule": {
+        "kind": "progress",
+        "key": "arenas",
+        "atLeast": 4
+      }
     }
   ],
   /**

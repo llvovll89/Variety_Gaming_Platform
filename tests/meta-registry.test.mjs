@@ -100,7 +100,7 @@ const REPORTED = {
   'ghost-movers': { modes: ['daily'], difficulties: [], stats: ['steps', 'stars', 'undos'] },
   'ten-seconds': { modes: ['daily', 'practice'], difficulties: [], stats: ['loops', 'deaths', 'stars'] },
   'night-train': { modes: ['daily', 'easy'], difficulties: ['tier1', 'tier2', 'tier3'], stats: ['score', 'station', 'battles', 'elites', 'damage'] },
-  'kitchen-fighter': { modes: ['ladder-1', 'ladder-2', 'ladder-3', 'ladder-4', 'ladder-5', 'cpu-easy', 'cpu-normal', 'local'], difficulties: [], stats: ['rounds', 'cpuWins', 'weapon-spatula', 'weapon-swatter', 'weapon-golf', 'win-spatula', 'win-swatter', 'win-golf'] },
+  'kitchen-fighter': { modes: ['ladder-1', 'ladder-2', 'ladder-3', 'ladder-4', 'ladder-5', 'cpu-easy', 'cpu-normal', 'local'], difficulties: [], stats: ['rounds', 'cpuWins', 'weapon-spatula', 'weapon-swatter', 'weapon-golf', 'weapon-lid', 'weapon-ladle', 'weapon-leek', 'win-spatula', 'win-swatter', 'win-golf', 'win-lid', 'win-ladle', 'win-leek', 'arena-kitchen', 'arena-pocha', 'arena-rooftop', 'arena-sauna'] },
   'fantasy-tactics': { modes: ['stage', 'side'], difficulties: [], stats: ['rounds', 'survivors', 'chests'] },
   'hangul-words': { modes: ['daily', 'free'], difficulties: [], stats: ['score', 'guesses', 'solved'] },
   'kids-rhythm': { modes: ['daily', 'twinkle', 'butterfly', 'lullaby', 'jingle'], difficulties: ['easy', 'normal'], stats: ['score', 'hits', 'perfect', 'combo'] },

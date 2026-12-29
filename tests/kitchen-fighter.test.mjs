@@ -110,7 +110,7 @@ test('W jumps once per press and jumping avoids a grounded low attack', () => {
   advance(f, 1); assert.equal(f.fighters[1].air, 0); advance(f, .3); assert.equal(f.fighters[1].air, 0);
 });
 test('weapon is attached to the hand and its contact pose matches combat range', () => {
-  for (const weapon of ['spatula', 'swatter', 'golf']) for (const move of ['jab', 'heavy', 'low', 'skill', 'ultimate']) {
+  for (const weapon of Object.keys(WEAPONS)) for (const move of ['jab', 'heavy', 'low', 'skill', 'ultimate']) {
     const f = battle(weapon).fighters[0]; f.action = { move, elapsed: MOVES[move].startup * WEAPONS[weapon].speed, hit: true };
     const p = fighterPose(f); assert.equal(p.strike, 1);
     const tipX = p.hand[0] - Math.sin(p.weaponAngle) * WEAPON_LENGTH[weapon];

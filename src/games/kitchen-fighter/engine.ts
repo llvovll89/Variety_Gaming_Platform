@@ -1,12 +1,23 @@
 import { L } from '../../shared/lang';
-export type Weapon = 'spatula' | 'swatter' | 'golf';
+export type Weapon = 'spatula' | 'swatter' | 'golf' | 'lid' | 'ladle' | 'leek';
 export type Move = 'jab' | 'heavy' | 'low' | 'skill' | 'ultimate';
 export type Input = { x: number; z: number; guard: boolean; crouch: boolean; jump?: boolean };
 export const WEAPONS = {
   spatula: { name: L('밥심 주걱', 'Rice-Power Spatula'), short: L('주걱', 'Spatula'), skill: L('밥상 뒤집기', 'Table Flip'), ultimate: L('천하제일 볶음밥', 'World’s Best Fried Rice'), range: 150, speed: 1, damage: 1 },
   swatter: { name: L('전설의 파리채', 'Legendary Swatter'), short: L('파리채', 'Swatter'), skill: L('모기 사냥', 'Mosquito Hunt'), ultimate: L('여름밤 100연타', 'Summer Night 100 Hits'), range: 165, speed: .78, damage: .82 },
   golf: { name: L('분노의 골프채', 'Golf Club of Fury'), short: L('골프채', 'Golf club'), skill: L('벙커 탈출', 'Bunker Escape'), ultimate: L('인생 한 방, 홀인원', 'One Shot, Hole in One'), range: 205, speed: 1.24, damage: 1.22 },
+  lid: { name: L('무쇠 냄비 뚜껑', 'Cast-Iron Pot Lid'), short: L('뚜껑', 'Lid'), skill: L('김 빼기', 'Let Off Steam'), ultimate: L('뚜껑 열린다!', 'Blow Your Lid'), range: 140, speed: .95, damage: 1.04 },
+  ladle: { name: L('대왕 국자', 'Giant Ladle'), short: L('국자', 'Ladle'), skill: L('건더기 건지기', 'Scoop the Good Bits'), ultimate: L('국물도 없다', 'No Soup for You'), range: 174, speed: 1.02, damage: 1.04 },
+  leek: { name: L('싱싱한 대파', 'Fresh Green Onion'), short: L('대파', 'Green onion'), skill: L('뿌리째 뽑기', 'Pulled by the Roots'), ultimate: L('파 송송 연타', 'Chop-Chop Flurry'), range: 162, speed: .85, damage: .74 },
 } as const;
+/** What makes the newer weapons play differently. The first three differ only by the numbers above. */
+export const TRAITS: Partial<Record<Weapon, string>> = {
+  lid: L('가드하면 피해가 0이고 상대를 밀어내요', 'Guarding takes no damage and shoves the attacker back'),
+  ladle: L('강공격이 맞으면 상대를 앞으로 끌어와요', 'A heavy hit pulls the opponent toward you'),
+  leek: L('맞힐 때 필살기 게이지가 더 빨리 차요', 'Hits fill the super gauge faster'),
+};
+/** Lid: how hard a guarded attacker is shoved. Ladle: how close a hooked opponent ends up. Leek: gauge per clean hit (12 for the rest). */
+export const LID_SHOVE = 420, HOOK_DISTANCE = 96, LEEK_GAUGE = 20;
 export const MOVES = {
   jab: { startup: .10, duration: .34, damage: 6, reach: 0, level: 'high', launch: 0 },
   heavy: { startup: .25, duration: .65, damage: 13, reach: 15, level: 'mid', launch: 0 },
@@ -157,13 +168,18 @@ export class Fight {
           action.elapsed = spec.startup * weapon.speed;
           const retreatGuard = other.input.x * other.facing < 0;
           const block = (other.input.guard || retreatGuard) && !other.action && other.stun === 0 && !other.air && (spec.level === 'low' ? other.input.crouch : !other.input.crouch);
-          const damage = Math.round(spec.damage * weapon.damage * (block ? .12 : Math.max(.45, 1 - f.combo * .12)));
+          const shield = block && other.weapon === 'lid', hook = !block && f.weapon === 'ladle' && action.move === 'heavy';
+          const damage = shield ? 0 : Math.round(spec.damage * weapon.damage * (block ? .12 : Math.max(.45, 1 - f.combo * .12)));
           impacts.push(() => {
             other.hp = Math.max(0, other.hp - damage); other.gauge = Math.min(100, other.gauge + (block ? 4 : 11));
-            f.gauge = Math.min(100, f.gauge + (block ? 4 : 12));
+            f.gauge = Math.min(100, f.gauge + (block ? 4 : f.weapon === 'leek' ? LEEK_GAUGE : 12));
             other.push = f.facing * (block ? 130 : action.move === 'ultimate' ? 780 : action.move === 'heavy' ? 340 : 264);
+            // A push travels push / 12 before it dies out, so this stops right in front of the ladle.
+            // The side comes from the positions: facing is locked during a swing, and the hit may land behind.
+            if (hook) other.push = Math.sign(f.x - other.x) * Math.max(0, Math.abs(f.x - other.x) - HOOK_DISTANCE) * 12;
+            if (shield) f.push = -f.facing * LID_SHOVE;
             if (!block) { other.stun = spec.launch ? .7 : action.move === 'heavy' ? .32 : .21; other.action = null; other.dashTime = 0; if (spec.launch) { other.air = 1; other.vy = spec.launch * 2.2; other.jumping = false; } f.combo++; f.comboTime = 1.25; }
-            const e: HitEvent = { x: other.x - f.facing * 24, z: other.z, y: other.air + (spec.level === 'low' ? 60 : 190), text: block ? L('가드!', 'Guard!') : action.move === 'ultimate' ? weapon.ultimate : f.combo > 1 ? L(`${f.combo}연타!`, `${f.combo} hits!`) : '', kind: block ? 'block' : action.move === 'ultimate' ? 'super' : 'hit', weapon: f.weapon, life: .4 };
+            const e: HitEvent = { x: other.x - f.facing * 24, z: other.z, y: other.air + (spec.level === 'low' ? 60 : 190), text: shield ? L('튕겨냈다!', 'Deflected!') : block ? L('가드!', 'Guard!') : action.move === 'ultimate' ? weapon.ultimate : f.combo > 1 ? L(`${f.combo}연타!`, `${f.combo} hits!`) : '', kind: block ? 'block' : action.move === 'ultimate' ? 'super' : 'hit', weapon: f.weapon, life: .4 };
             this.effects.push(e); this.sounds.push(e); this.hitstop = Math.max(this.hitstop, block ? .025 : action.move === 'ultimate' ? .16 : .065);
           });
         }
