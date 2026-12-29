@@ -1,13 +1,15 @@
 import { L } from '../../shared/lang';
 import { z } from 'zod';
 import { CAMPS, CAMP_TOPICS, newCamp, type CampState, type CampTopic } from './camp';
-import { ALL_CHEST_IDS, GEAR, SLOTS, START_GEAR, TREASURES, type GearStats, type Loadout, type Slot } from './equipment';
+import { ALL_CHEST_IDS, EQUIPMENT, GEAR, SLOTS, START_GEAR, TREASURES, type GearStats, type Loadout, type Slot } from './equipment';
 import { HIDDEN_LEVEL, JOBS, PROMOTION_LEVEL } from './progression';
 import { SEA_ENEMIES, SEA_STAGES, seaTile } from './sea-campaign';
+import { AMBUSH, BLAZE, ESCORT, FINALE, FINALE_ENEMIES, FINALE_STARS, finaleTile, firstClearXp, STAR_GEAR, TRIAL_RULES, trialFire, trialInfo, trialScale, trialStrike, type RuleId, type StageInfo, type Tier, type TrialSetup } from './trials';
 
 export type Point = { x: number; y: number };
 export type Role = 'sword' | 'spear' | 'mage' | 'healer' | 'ranger' | 'rogue' | 'shield' | 'watermage' | 'shaman' | 'goblin' | 'archer' | 'boss';
-export type Phase = 'intro' | 'player' | 'enemy' | 'won' | 'camp' | 'lost' | 'ending';
+/** stars는 2부 엔딩 뒤의 별자리 지도다. 야영지처럼 쉬면서 장비와 편성을 바꾼다. */
+export type Phase = 'intro' | 'player' | 'enemy' | 'won' | 'camp' | 'lost' | 'ending' | 'stars';
 export type Mode = 'move' | 'attack' | 'skill0' | 'skill1' | 'skill2' | 'chest' | 'rescue' | 'push' | 'cut' | 'ignite';
 export interface Tile extends Point { height: number; terrain: 'grass' | 'water' | 'bridge' | 'stone'; }
 export interface BattleEvent {
@@ -60,9 +62,10 @@ export const WIDTH = 12, HEIGHT = 10;
 export const key = (p: Point) => `${p.x},${p.y}`;
 export const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const directions = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
-export function makeMap(stage: number): Tile[] {
+export function makeMap(stage: number, finale = false): Tile[] {
   return Array.from({ length: WIDTH * HEIGHT }, (_, i) => {
     const x = i % WIDTH, y = Math.floor(i / WIDTH);
+    if(finale)return finaleTile({x,y});
     if(stage>=3)return seaTile(stage,{x,y});
     const river = stage === 0 && x === 5;
     const bridge = river && (y === 5 || y === 6);
@@ -72,9 +75,11 @@ export function makeMap(stage: number): Tile[] {
 }
 const HERO_NAMES: Record<string, string> = { arin: L('아린', 'Arin'), theo: L('테오', 'Theo'), ria: L('리아', 'Ria'), noah: L('노아', 'Noah'), sera: L('세라', 'Sera'), kai: L('카이', 'Kai') };
 /** Names follow the language, so a saved game gets them again on load. */
-function unitName(id: string, role: Role, stage: number): string {
+function unitName(id: string, role: Role, stage: number, finale = false): string {
   if (HERO_NAMES[id]) return HERO_NAMES[id];
   if (role === 'shield' || role === 'watermage' || role === 'shaman') return ROLE_LABEL[role];
+  if (role === 'boss' && finale) return [L('모르덴', 'Morden'), L('레벤', 'Leven'), L('아스트라', 'Astra')][Number(id.replace('enemy-', ''))];
+  if (role === 'boss' && stage === 5 && id === 'enemy-6') return L('별의 기사', 'Star Knight');
   if (role === 'boss') return stage === 4 ? L('레벤', 'Leven') : stage === 5 ? L('아스트라', 'Astra') : L('모르덴', 'Morden');
   const kind = role === 'archer' ? stage >= 3 ? L('검은 돛 궁수', 'Black Sail Archer') : L('산적 궁수', 'Bandit Archer') : stage >= 3 ? L('별빛 약탈자', 'Starlight Raider') : L('숲 고블린', 'Forest Goblin');
   return `${kind} ${Number(id.replace('enemy-', '')) + 1}`;
@@ -88,17 +93,22 @@ function createUnit(id: string, role: Role, team: Unit['team'], x: number, y: nu
   return { id, name: unitName(id, role, stage), role, team, x, y, hp, maxHp: hp, mp, maxMp: mp, attack, defense, move, level: 1, xp: 0, moved: false, acted: false, ward: 0 };
 }
 const starts = [{ x: 2, y: 5 }, { x: 2, y: 6 }, { x: 1, y: 5 }, { x: 1, y: 6 }];
+/** 별자리 원정 한 판의 상태. 본편에서는 null이다. found는 이 판에서 연 상자, reward는 이 판에서 받은 것이다. */
+export interface Trial extends TrialSetup { arrived: boolean; found: string[]; reward: { xp: number; gear: string[] } | null }
 export class Battle {
+  trial: Trial | null = null;
+  stars: number[] = STAGES.map(() => 0);
+  finaleWon = false;
   reserve: Unit[] = [];
   traps: {x:number;y:number;ownerId:string;power:number}[] = [];
   get roster() { return [...this.allies,...this.reserve]; }
   recruit(id: string) {
-    if(this.phase!=='camp'||!(['sera','kai'].includes(id))||this.roster.some(u=>u.id===id)||this.stage<(id==='sera'?0:1))return false;
+    if(!this.resting||!(['sera','kai'].includes(id))||this.roster.some(u=>u.id===id)||this.stage<(id==='sera'?0:1))return false;
     const u=createUnit(id,id==='sera'?'ranger':'rogue','ally',1,5);
     this.gainXp(u,(Math.max(1,Math.floor(this.roster.reduce((n,v)=>n+v.level,0)/this.roster.length))-1)*80);this.reserve.push(u);this.note(L(`${u.name}이 원정대에 합류했습니다! 출전 편성에서 교체하세요.`, `${u.name} joined the expedition! Swap companions in the party panel.`));return true;
   }
   swapParty(activeId:string,reserveId:string) {
-    if(this.phase!=='camp')return false;const active=this.allies.find(u=>u.id===activeId),i=this.reserve.findIndex(u=>u.id===reserveId);if(!active||i<0)return false;
+    if(!this.resting)return false;const active=this.allies.find(u=>u.id===activeId),i=this.reserve.findIndex(u=>u.id===reserveId);if(!active||i<0)return false;
     const incoming=this.reserve[i];Object.assign(incoming,{x:active.x,y:active.y,hp:incoming.maxHp,mp:incoming.maxMp,moved:false,acted:false,ward:0});this.units[this.units.indexOf(active)]=incoming;this.reserve[i]=active;this.selected=this.allies[0].id;return true;
   }
   behind(v:Unit) { const f=this.facings[v.id]??{x:-1,y:0};const dx=Math.abs(f.x)>=Math.abs(f.y)?Math.sign(f.x)||-1:0,dy=dx?0:Math.sign(f.y)||1;const p={x:v.x-dx,y:v.y-dy};return this.inside(p)&&this.tile(p).terrain!=='water'&&!this.at(p)?p:null; }
@@ -128,7 +138,15 @@ export class Battle {
   bossWarning: Point[] = [];
   cutBridges: Point[] = [];
   burning: {x:number;y:number;turns:number}[] = [];
-  get bossName() { return this.units.find(u=>u.role==='boss')?.name ?? L('모르덴', 'Morden'); }
+  get resting() { return this.phase === 'camp' || this.phase === 'stars'; }
+  /** 이 전투의 이름, 목표, 대화. 원정이면 본편의 장을 바꿔 쓴다. */
+  get info(): StageInfo { return !this.trial ? STAGES[this.stage] : this.trial.finale ? FINALE : trialInfo(STAGES[this.stage], this.stage, this.trial.tier); }
+  get rule(): RuleId | null { return this.trial && !this.trial.finale && this.trial.tier >= 2 ? TRIAL_RULES[this.stage].id : null; }
+  get starTotal() { return this.stars.reduce((sum, n) => sum + n, 0); }
+  get fireDamage() { return this.trial ? trialFire(this.trial.level) : 8; }
+  /** 예고 공격을 하는 보스. 마지막 전투에서는 살아 있는 첫 보스가 이어받고, 나머지는 직접 다가와 싸운다. */
+  get lead() { const bosses = this.units.filter(u => u.role === 'boss'); return this.trial?.finale ? bosses.find(u => u.hp > 0) ?? bosses.at(-1) : bosses[0]; }
+  get bossName() { return this.lead?.name ?? L('모르덴', 'Morden'); }
   get environmentEnabled() { return this.stage >= 3 && !this.sideQuest; }
   get breakableBridges() { return this.environmentEnabled && this.stage<=4 ? [{x:5,y:5}] : []; }
   canCut(p:Point) { return this.canAct()&&this.breakableBridges.some(v=>key(v)===key(p))&&this.tile(p).terrain==='bridge'&&distance(this.actor,p)<=1&&!this.at(p); }
@@ -151,7 +169,7 @@ export class Battle {
       this.note(L(`${u.name}이 낡은 다리를 끊었습니다. 남쪽의 튼튼한 다리로 우회할 수 있어요.`, `${u.name} cut the old bridge. The sturdy south bridge still stands.`));this.lastEvent=null;
     }else if(mode==='ignite'){
       if(distance(u,p)>3||this.tile(p).terrain!=='grass'||this.burning.some(v=>key(v)===key(p)))return false;
-      this.burning.push({x:p.x,y:p.y,turns:2});this.note(L(`${u.name}이 풀밭에 불을 붙였습니다. 아군 차례 종료마다 8 피해 · 2회.`, `${u.name} set the grass on fire. 8 damage at the end of your next 2 turns.`));
+      this.burning.push({x:p.x,y:p.y,turns:2});this.note(L(`${u.name}이 풀밭에 불을 붙였습니다. 아군 차례 종료마다 ${this.fireDamage} 피해 · 2회.`, `${u.name} set the grass on fire. ${this.fireDamage} damage at the end of your next 2 turns.`));
       this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:p,kind:'damage',text:L('점화', 'Fire'),mode};
     }else if(mode==='push'){
       const v=this.at(p);if(!v||v.team!=='enemy'||v.role==='boss'||distance(u,v)!==1)return false;
@@ -167,17 +185,17 @@ export class Battle {
   }
   tickFire() {
     for(const fire of this.burning){
-      const v=this.at(fire);if(v){const amount=Math.round(8*(v.ward>0?0.65:1));v.hp=Math.max(0,v.hp-amount);if(v.hp===0)delete this.routes[v.id];this.note(L(`${v.name} · 불길 −${amount} HP${v.hp===0?' · 쓰러짐':''}`, `${v.name} · fire −${amount} HP${v.hp===0?' · down':''}`));}fire.turns--;
+      const v=this.at(fire);if(v){const amount=Math.round(this.fireDamage*(v.ward>0?0.65:1));v.hp=Math.max(0,v.hp-amount);if(v.hp===0)delete this.routes[v.id];this.note(L(`${v.name} · 불길 −${amount} HP${v.hp===0?' · 쓰러짐':''}`, `${v.name} · fire −${amount} HP${v.hp===0?' · down':''}`));}fire.turns--;
     }
     this.burning=this.burning.filter(f=>f.turns>0);this.checkResult();
   }
   continuePartTwo() { if(this.stage!==2||this.phase!=='ending')return false;this.phase='won';return this.enterCamp(); }
   get civilians() { return [{ id: 'elder', name: L('길 잃은 노인', 'Lost elder'), x: 4, y: 3 }, { id: 'child', name: L('숲의 아이', 'Forest child'), x: 8, y: 6 }, { id: 'traveler', name: L('다친 여행자', 'Hurt traveler'), x: 9, y: 3 }]; }
-  get objective() { return this.sideQuest ? L(`8턴 안에 주민 3명 구출 · ${this.rescued.length}/3 · 남은 ${Math.max(0, 9-this.round)}턴`, `Rescue 3 villagers in 8 rounds · ${this.rescued.length}/3 · rounds left: ${Math.max(0, 9-this.round)}`) : STAGES[this.stage].objective; }
-  get victoryText() { return this.sideQuest ? L('주민들이 안전한 숲길로 돌아갔습니다. 야영지로 돌아가 새 힘을 정비하세요.', 'The villagers are back on a safe road. Return to camp and get ready with your new strength.') : STAGES[this.stage].after; }
+  get objective() { return this.sideQuest ? L(`8턴 안에 주민 3명 구출 · ${this.rescued.length}/3 · 남은 ${Math.max(0, 9-this.round)}턴`, `Rescue 3 villagers in 8 rounds · ${this.rescued.length}/3 · rounds left: ${Math.max(0, 9-this.round)}`) : this.info.objective; }
+  get victoryText() { return this.sideQuest ? L('주민들이 안전한 숲길로 돌아갔습니다. 야영지로 돌아가 새 힘을 정비하세요.', 'The villagers are back on a safe road. Return to camp and get ready with your new strength.') : this.info.after; }
   promote(id: string, training: 'power' | 'reach') {
     const u = this.roster.find(v => v.id === id);
-    if (this.phase !== 'camp' || !u || u.promoted || u.level < PROMOTION_LEVEL || !['power', 'reach'].includes(training)) return false;
+    if (!this.resting || !u || u.promoted || u.level < PROMOTION_LEVEL || !['power', 'reach'].includes(training)) return false;
     u.promoted = true; u.training = training;
     this.note(L(`${u.name} · ${JOBS[u.role]!.promoted} 전직! 외형과 첫 기술이 강화됩니다.`, `${u.name} is now a ${JOBS[u.role]!.promoted}! A new look and a stronger first skill.`)); return true;
   }
@@ -206,24 +224,46 @@ export class Battle {
     next.phase = 'won'; next.enterCamp(); return next;
   }
   prepareBossWarning() {
-    const boss = this.units.find(u => u.role === 'boss' && u.hp > 0);
-    if (!boss || this.sideQuest) { this.bossWarning = []; return; }
-    const target = this.allies.filter(u => u.hp > 0).sort((a,b) => distance(boss,a)-distance(boss,b))[0];
-    if (!target) return;
-    this.bossWarning = this.tiles.filter(t => distance(t,target) <= (this.bossPhase === 2 ? 2 : 1)).map(t => ({x:t.x,y:t.y}));
+    const boss = this.lead;
+    if (!boss || boss.hp === 0 || this.sideQuest) { this.bossWarning = []; return; }
+    const near = this.allies.filter(u => u.hp > 0).sort((a,b) => distance(boss,a)-distance(boss,b));
+    if (!near.length) return;
+    // 마지막 전투는 살아 있는 보스 수만큼, 그림자가 갈라진 모르덴은 가장 가까운 동료와 가장 먼 동료를 노린다.
+    const aimed = this.trial?.finale ? near.slice(0, this.units.filter(u => u.role === 'boss' && u.hp > 0).length) : this.rule === 'twin' ? [near[0], near.at(-1)!] : [near[0]];
+    this.bossWarning = this.tiles.filter(t => aimed.some(target => distance(t,target) <= (this.bossPhase === 2 ? 2 : 1))).map(t => ({x:t.x,y:t.y}));
     this.note(L(`${this.bossName} · ${this.bossPhase === 2 ? '암흑 폭풍' : '그림자 베기'} 예고! 붉은 칸에서 벗어나세요.`, `${this.bossName} is about to use ${this.bossPhase === 2 ? 'Dark Storm' : 'Shadow Slash'}! Get off the red tiles.`));
   }
 
-  constructor(stage = 0, party?: Unit[]) {
-    this.stage = stage; this.tiles = makeMap(stage);
+  constructor(stage = 0, party?: Unit[], setup?: TrialSetup) {
+    this.stage = stage; this.tiles = makeMap(stage, setup?.finale);
+    if (setup) this.trial = { ...setup, arrived: false, found: [], reward: null };
     this.units = party ? party.map((u, i) => ({ ...u, ...starts[i], hp: u.maxHp, mp: u.maxMp, moved: false, acted: false, ward: 0 })) : [
       createUnit('arin', 'sword', 'ally', 2, 5), createUnit('theo', 'spear', 'ally', 2, 6),
       createUnit('ria', 'mage', 'ally', 1, 5), createUnit('noah', 'healer', 'ally', 1, 6),
     ];
     this.selected=this.allies[0].id;
-    const enemies: [Role, number, number][] = stage>=3 ? SEA_ENEMIES[stage-3].map(v=>[...v] as [Role,number,number]) : stage === 0 ? [['goblin', 6, 5], ['goblin', 7, 6], ['archer', 9, 3], ['goblin', 9, 6]] : stage === 1 ? [['goblin', 5, 5], ['goblin', 6, 7], ['archer', 8, 3], ['archer', 9, 4], ['goblin', 9, 7]] : [['goblin', 5, 4], ['goblin', 6, 7], ['archer', 8, 2], ['archer', 9, 7], ['boss', 9, 4]];
-    if(stage>=3){enemies.forEach((entry,i)=>{ const roles:Role[]=['shield','watermage','shaman'];if([0,1,5].includes(i)&&entry[0]!=='boss')entry[0]=roles[[0,1,5].indexOf(i)]; });}
-    this.units.push(...enemies.map(([role, x, y], i) => createUnit(`enemy-${i}`, role, 'enemy', x, y, stage)));
+    const enemies: [Role, number, number][] = setup?.finale ? FINALE_ENEMIES.map(v=>[...v] as [Role,number,number]) : stage>=3 ? SEA_ENEMIES[stage-3].map(v=>[...v] as [Role,number,number]) : stage === 0 ? [['goblin', 6, 5], ['goblin', 7, 6], ['archer', 9, 3], ['goblin', 9, 6]] : stage === 1 ? [['goblin', 5, 5], ['goblin', 6, 7], ['archer', 8, 3], ['archer', 9, 4], ['goblin', 9, 7]] : [['goblin', 5, 4], ['goblin', 6, 7], ['archer', 8, 2], ['archer', 9, 7], ['boss', 9, 4]];
+    if(stage>=3&&!setup?.finale){enemies.forEach((entry,i)=>{ const roles:Role[]=['shield','watermage','shaman'];if([0,1,5].includes(i)&&entry[0]!=='boss')entry[0]=roles[[0,1,5].indexOf(i)]; });}
+    if (this.rule === 'escort') enemies.push([...ESCORT]);
+    this.units.push(...enemies.map(([role, x, y], i) => this.createEnemy(i, role, x, y)));
+    if (this.rule === 'severed') { this.cutBridges = this.breakableBridges.map(p => ({ ...p })); this.cutBridges.forEach(p => { this.tile(p).terrain = 'water'; }); }
+    if (this.rule === 'blaze') this.burning = BLAZE.filter(p => !this.at(p)).map(p => ({ ...p, turns: 4 }));
+  }
+  private createEnemy(i: number, role: Role, x: number, y: number): Unit {
+    const u = createUnit(`enemy-${i}`, role, 'enemy', x, y, this.stage);
+    if (!this.trial) return u;
+    const { hp, attack } = trialScale(this.stage, this.trial, { hp: u.maxHp, attack: u.attack });
+    return { ...u, name: unitName(u.id, role, this.stage, this.trial.finale), hp, maxHp: hp, attack };
+  }
+  /** 1장 원정의 증원. 동쪽 끝의 빈칸에 나타나고, 적 차례 도중에 왔으면 다음 적 차례부터 움직인다. */
+  arrive() {
+    if (this.rule !== 'ambush' || !this.trial || this.trial.arrived) return false;
+    this.trial.arrived = true;
+    for (const [role, x, y] of AMBUSH) {
+      const p = this.tiles.filter(t => t.x >= 6 && t.terrain !== 'water' && !this.at(t)).sort((a, b) => distance(a, { x, y }) - distance(b, { x, y }))[0];
+      this.units.push({ ...this.createEnemy(this.units.filter(u => u.team === 'enemy').length, role, p.x, p.y), acted: true });
+    }
+    this.note(L('숲에서 적 셋이 더 나타났습니다!', 'Three more enemies come out of the forest!')); return true;
   }
   get actor() { return this.units.find(u => u.id === this.selected)!; }
   get allies() { return this.units.filter(u => u.team === 'ally'); }
@@ -235,20 +275,56 @@ export class Battle {
   skillCost(mode: Mode, u=this.actor) { const skill=this.skill(mode,u);return skill?Math.max(1,skill.cost-this.stats(u).mpDiscount):0; }
   equip(id: string, slot: Slot, gear: string | null) {
     const u=this.roster.find(v=>v.id===id);
-    if(this.phase!=='camp'||!u||!SLOTS.includes(slot))return false;
+    if(!this.resting||!u||!SLOTS.includes(slot))return false;
     if(gear && (!this.inventory.includes(gear)||GEAR[gear]?.slot!==slot||!GEAR[gear].roles.includes(u.role)||Object.entries(this.loadouts).some(([owner,slots])=>owner!==id&&Object.values(slots).includes(gear))))return false;
     this.loadouts[id]??={};if(gear)this.loadouts[id][slot]=gear;else delete this.loadouts[id][slot];return true;
   }
-  get treasures() { return this.sideQuest ? [] : TREASURES[this.stage]; }
-  canOpen(id: string) { const t=this.treasures.find(v=>v.id===id);return !!t&&this.canAct()&&!this.opened.includes(id)&&distance(this.actor,t)<=1&&this.at(t)?.team!=='enemy'; }
+  isOpened(id: string) { return (this.trial ? this.trial.found : this.opened).includes(id); }
+  get treasures() { return this.sideQuest || this.trial?.finale ? [] : TREASURES[this.stage]; }
+  canOpen(id: string) { const t=this.treasures.find(v=>v.id===id);return !!t&&this.canAct()&&!this.isOpened(id)&&distance(this.actor,t)<=1&&this.at(t)?.team!=='enemy'; }
   openChest(id: string) {
     if(!this.canOpen(id))return false;const t=this.treasures.find(v=>v.id===id)!;
+    // 원정에서는 상자가 다시 채워진다. 이미 가진 장비뿐이면 회복약을 대신 준다.
+    if(this.trial){
+      const fresh=t.items.filter(v=>!this.inventory.includes(v)),potions=Math.max(t.potions,fresh.length?0:1);
+      this.trial.found.push(id);if(!this.opened.includes(id))this.opened.push(id);this.inventory.push(...fresh);this.potions=Math.min(6,this.potions+potions);
+      this.actor.acted=true;this.undo=null;this.lastEvent=null;
+      this.note(`${this.actor.name} · ${t.name} ${L('개봉', 'opened')}${fresh.length?` · ${fresh.map(v=>GEAR[v].name).join(', ')}`:''}${potions?L(' · 회복약 +1', ' · potion +1'):''}`);this.autoEnd();return true;
+    }
     this.opened.push(id);this.inventory=[...new Set([...this.inventory,...t.items])];this.potions=Math.min(6,this.potions+t.potions);
     this.actor.acted=true;this.undo=null;this.lastEvent=null;
     this.note(`${this.actor.name} · ${t.name} ${L('개봉', 'opened')} · ${t.items.map(v=>GEAR[v].name).join(', ')}${t.potions?L(' · 회복약 +1', ' · potion +1'):''}`);this.autoEnd();return true;
   }
-  carryTo(next: Battle) { next.reserve=structuredClone(this.reserve);next.sideCompleted=[...this.sideCompleted];next.inventory=[...this.inventory];next.loadouts=structuredClone(this.loadouts);next.opened=[...this.opened];next.rewarded=[...this.rewarded];next.potions=Math.max(3,this.potions);return next; }
-  retryStage() { if(this.sideQuest) { const base=this.carryTo(new Battle(this.stage,this.allies));base.phase='camp';return base.startSideQuest()!; } return this.carryTo(new Battle(this.stage,this.allies)); }
+  carryTo(next: Battle) { next.reserve=structuredClone(this.reserve);next.sideCompleted=[...this.sideCompleted];next.inventory=[...this.inventory];next.loadouts=structuredClone(this.loadouts);next.opened=[...this.opened];next.rewarded=[...this.rewarded];next.stars=[...this.stars];next.finaleWon=this.finaleWon;next.potions=Math.max(3,this.potions);return next; }
+  retryStage() { if(this.sideQuest) { const base=this.carryTo(new Battle(this.stage,this.allies));base.phase='camp';return base.startSideQuest()!; } return this.carryTo(new Battle(this.stage,this.allies,this.trial?this.setup(this.trial.tier,this.trial.finale):undefined)); }
+  /** 적의 기준 레벨은 동료 가운데 높은 네 명의 평균이다. 낮은 동료를 앞세워 적을 약하게 만들 수 없다. */
+  private setup(tier: Tier, finale = false): TrialSetup {
+    const top = this.roster.map(u => u.level).sort((a, b) => b - a).slice(0, 4);
+    return { tier, finale, level: Math.round(top.reduce((sum, n) => sum + n, 0) / top.length) };
+  }
+  get canOpenStars() { return !!this.trial || this.phase === 'stars' || !this.sideQuest && this.stage === FINAL_STAGE && ['won', 'ending'].includes(this.phase); }
+  /** 별자리 지도로 간다. 엔딩 뒤, 원정이 끝난 뒤, 원정을 포기할 때 쓴다. 모두 회복한다. */
+  openStarMap(): Battle | null {
+    if (!this.canOpenStars) return null;
+    const next = this.carryTo(new Battle(FINAL_STAGE, this.allies));
+    next.units.filter(u => u.team === 'enemy').forEach(u => { u.hp = 0; });
+    next.reserve.forEach(u => { u.hp = u.maxHp; u.mp = u.maxMp; });
+    next.phase = 'stars'; next.note(L('별자리 지도에서 다음 원정을 고르세요.', 'Choose your next trial on the star map.')); return next;
+  }
+  startTrial(stage: number, tier: Tier): Battle | null {
+    if (this.phase !== 'stars' || !Number.isInteger(stage) || stage < 0 || stage > FINAL_STAGE || ![1, 2, 3].includes(tier) || tier > this.stars[stage] + 1) return null;
+    return this.carryTo(new Battle(stage, this.allies, this.setup(tier)));
+  }
+  startFinale(): Battle | null { return this.phase === 'stars' && this.starTotal >= FINALE_STARS ? this.carryTo(new Battle(FINAL_STAGE, this.allies, this.setup(3, true))) : null; }
+  private winTrial(trial: Trial) {
+    const first = trial.finale ? !this.finaleWon : this.stars[this.stage] < trial.tier;
+    if (trial.finale) this.finaleWon = true; else this.stars[this.stage] = Math.max(this.stars[this.stage], trial.tier);
+    const gear = STAR_GEAR.filter(r => this.starTotal >= r.stars && !this.inventory.includes(r.gear)).map(r => r.gear);
+    this.inventory.push(...gear);
+    trial.reward = { xp: 25 + (first ? firstClearXp(trial.tier, trial.finale) : 0), gear };
+    this.roster.forEach(u => this.gainXp(u, trial.reward!.xp));
+    this.note(L(`원정 승리! 동료 모두 경험치 +${trial.reward.xp}.`, `Trial won! EXP +${trial.reward.xp} for everyone.`));
+  }
   tile(p: Point) { return this.tiles[p.y * WIDTH + p.x]; }
   inside(p: Point) { return Number.isInteger(p.x) && Number.isInteger(p.y) && p.x >= 0 && p.y >= 0 && p.x < WIDTH && p.y < HEIGHT; }
   at(p: Point) { return this.units.find(u => u.hp > 0 && u.x === p.x && u.y === p.y); }
@@ -256,7 +332,7 @@ export class Battle {
   canAct(u = this.actor) { return this.phase === 'player' && u.team === 'ally' && u.hp > 0 && !u.acted; }
   advanceDialogue() {
     if (this.phase !== 'intro') return;
-    if (this.dialogue < STAGES[this.stage].dialogue.length - 1) this.dialogue++;
+    if (this.dialogue < this.info.dialogue.length - 1) this.dialogue++;
     else { this.phase = 'player'; this.note(L('동료를 선택하고 파란 칸으로 이동하세요.', 'Choose a companion and move to a blue tile.')); this.prepareBossWarning(); }
   }
   paths(u = this.actor): Map<string, Point[]> {
@@ -312,7 +388,7 @@ export class Battle {
   }
   canUndo() { return this.canAct() && !!this.undo && !this.at(this.undo.path[0]); }
   skill(mode: Mode, u = this.actor) { return mode.startsWith('skill') ? this.skills(u)[Number(mode.slice(5))] : undefined; }
-  attackRange(u: Unit) { return ['archer','ranger','watermage','shaman'].includes(u.role) ? 4 : u.role === 'spear' ? 2 : 1; }
+  attackRange(u: Unit) { return u.role === 'archer' && this.rule === 'longbow' ? 5 : ['archer','ranger','watermage','shaman'].includes(u.role) ? 4 : u.role === 'spear' ? 2 : 1; }
   area(p: Point, mode: Mode, u = this.actor): Point[] {
     const skill = this.skill(mode, u);
     if (!skill || skill.shape === 'single') return [p];
@@ -327,7 +403,7 @@ export class Battle {
     if(mode==='push')return this.environmentEnabled?this.units.filter(v=>v.team==='enemy'&&v.hp>0&&v.role!=='boss'&&distance(u,v)===1).filter(v=>{const dest={x:v.x+Math.sign(v.x-u.x),y:v.y+Math.sign(v.y-u.y)};return !this.inside(dest)||!this.at(dest);}).map(v=>this.tile(v)):[];
     if(mode==='rescue')return this.sideQuest ? this.civilians.filter(v=>!this.rescued.includes(v.id)&&distance(u,v)<=1).map(v=>this.tile(v)) : [];
     if(mode.startsWith('skill')&&!this.skill(mode,u))return [];
-    if(mode==='chest')return this.treasures.filter(t=>!this.opened.includes(t.id)&&distance(u,t)<=1).map(t=>this.tile(t));
+    if(mode==='chest')return this.treasures.filter(t=>!this.isOpened(t.id)&&distance(u,t)<=1).map(t=>this.tile(t));
     if (mode === 'move') return this.tiles.filter(t => this.paths(u).has(key(t)) && key(t) !== key(u));
     const skill = this.skill(mode, u);
     const range = skill?.range ?? this.attackRange(u);
@@ -370,7 +446,7 @@ export class Battle {
     if(mode==='push')return this.pushPreview(p);
     if (!this.targets(mode).some(t => key(t) === key(p))) return L('사거리 밖', 'Out of range');
     if(mode==='cut')return L('다리 끊기 · 행동 1회 · 남쪽 다리는 유지', 'Cut the bridge · uses your action · south bridge stays');
-    if(mode==='ignite')return L('점화 · 차례 종료마다 8 피해 · 아군도 피해 · 2회', 'Set fire · 8 damage at the end of 2 turns · hurts allies too');
+    if(mode==='ignite')return L(`점화 · 차례 종료마다 ${this.fireDamage} 피해 · 아군도 피해 · 2회`, `Set fire · ${this.fireDamage} damage at the end of 2 turns · hurts allies too`);
     if(mode==='rescue')return this.civilians.find(v=>key(v)===key(p))?.name+L(' · 구출', ' · rescue');
     if(mode==='chest')return this.treasures.find(t=>key(t)===key(p))?.name??L('보물상자가 없는 칸', 'No chest here');
     return affected.map(v => `${v.name} ${skill?.effect === 'heal' ? `+${Math.min(skill.power+this.stats(u).healing, v.maxHp - v.hp)} HP` : skill?.effect === 'ward' ? L('보호', 'ward') : `−${this.damage(u, v, mode)} HP${mode === 'attack' && this.isDash(u, v) ? L(' · 돌진', ' · charge') : ''}`}`).join(' / ') || L('대상이 없는 칸', 'No target here');
@@ -418,12 +494,17 @@ export class Battle {
   }
   gainXp(u: Unit, amount: number) {
     u.xp += amount;
-    while (u.xp >= 80) {
-      u.xp -= 80; u.level++; u.maxHp += 5; u.hp = Math.min(u.maxHp, u.hp + 5); u.maxMp += 2; u.mp = Math.min(u.maxMp, u.mp + 2); u.attack += 2; u.defense++;
+    // 저장은 100레벨까지만 받는다. 원정을 되풀이하면 닿을 수 있어 여기서 멈춘다.
+    while (u.xp >= 80 && u.level < MAX_LEVEL) {
+      u.xp -= 80; u.level++; u.maxHp += 5;
+      // 쓰러진 동료는 승리 경험치로 레벨이 올라도 일어나지 않는다. 그 칸에 다른 동료가 서 있을 수 있다.
+      if (u.hp > 0) u.hp = Math.min(u.maxHp, u.hp + 5);
+      u.maxMp += 2; u.mp = Math.min(u.maxMp, u.mp + 2); u.attack += 2; u.defense++;
       this.note(L(`${u.name} 레벨 ${u.level}! 체력과 능력이 올랐습니다.`, `${u.name} reached level ${u.level}! HP and stats went up.`));
       if(u.level===PROMOTION_LEVEL)this.note(L(`${u.name} · 야영지에서 전직 가능!`, `${u.name} can change class at camp!`));
       if(u.level===HIDDEN_LEVEL)this.note(`${u.name} · ${u.promoted ? L(`${JOBS[u.role]?.hidden.name} 해금!`, `${JOBS[u.role]?.hidden.name} unlocked!`) : L('전직하면 히든스킬을 사용할 수 있어요.', 'Change class to use the hidden skill.')}`);
     }
+    if (u.level >= MAX_LEVEL) u.xp = Math.min(u.xp, 79);
   }
   potion() {
     const u = this.actor;
@@ -442,11 +523,14 @@ export class Battle {
   }
   checkResult() {
     if(['won','camp','ending','lost'].includes(this.phase))return;
-    const boss=this.units.find(u=>u.role==='boss');
+    const boss=this.lead, finale=!!this.trial?.finale;
+    if(finale&&boss&&boss.hp>boss.maxHp/2)this.bossPhase=1;
     if(!this.sideQuest&&boss&&boss.hp>0&&boss.hp<=boss.maxHp/2&&this.bossPhase===1){this.bossPhase=2;this.note(L(`${this.bossName} 2페이즈 · 봉인 해방! 다음 예고부터 범위와 피해가 커집니다.`, `${this.bossName} phase 2 · unsealed! The next warnings cover more tiles and hit harder.`));}
     if (this.allies.every(u => u.hp === 0)) { this.phase = 'lost'; this.routes = {}; this.note(L('원정대가 쓰러졌습니다. 다시 도전할 수 있어요.', 'The party has fallen. You can try again.')); }
-    else if (this.sideQuest ? this.rescued.length===3 : STAGES[this.stage].boss ? this.units.find(u => u.role === 'boss')?.hp === 0 : this.units.filter(u => u.team === 'enemy').every(u => u.hp === 0)) {
+    else if (this.sideQuest ? this.rescued.length===3 : STAGES[this.stage].boss ? boss?.hp === 0 : this.units.filter(u => u.team === 'enemy').every(u => u.hp === 0)) {
+      if(this.arrive())return;
       if(this.sideQuest){this.phase='won';this.routes={};if(!this.sideCompleted.includes(this.stage)){this.sideCompleted.push(this.stage);const reward=this.stage===0?120:160;this.roster.forEach(u=>this.gainXp(u,reward));this.note(L(`주민 구출 완료! 동료 모두 경험치 +${reward}.`, `Villagers rescued! EXP +${reward} for everyone.`));}return;}
+      if(this.trial){this.phase='won';this.routes={};this.bossWarning=[];this.winTrial(this.trial);return;}
       this.phase = 'won'; this.routes = {}; this.roster.forEach(u => this.gainXp(u, 25)); this.note(L('전투 승리! 동료 모두 경험치 +25.', 'Victory! EXP +25 for everyone.'));
       if(!this.rewarded.includes(this.stage)){this.rewarded.push(this.stage);const id=this.stage===0?'acc-focus':this.stage===2?'armor-star':null;if(id){this.inventory=[...new Set([...this.inventory,id])];this.note(L(`승리 보상 · ${GEAR[id].name} 획득`, `Victory reward · ${GEAR[id].name}`));}}
     }
@@ -457,12 +541,14 @@ export class Battle {
     if (!u) {
       this.round++; this.phase = 'player'; this.allies.forEach(v => { v.moved = false; v.acted = false; v.ward = Math.max(0, v.ward - 1); });
       if(this.sideQuest&&this.round>8){this.phase='lost';this.lastEvent=null;this.note(L('구출 시간이 지났습니다. 야영지에서 다시 도전하세요.', 'Out of time for the rescue. Try again from camp.'));return false;}
+      if(this.round>=3)this.arrive();
       this.prepareBossWarning();
       this.selected = this.allies.find(v => v.hp > 0)!.id; this.note(L('아군의 차례입니다.', 'Your turn.')); this.lastEvent = null; return false;
     }
-    if(u.role==='boss'&&!this.sideQuest){
+    if(u===this.lead&&!this.sideQuest){
+      const strike=this.trial?trialStrike(this.trial,this.bossPhase===2?32:22):this.bossPhase===2?32:22;
       const victims=this.allies.filter(v=>v.hp>0&&this.bossWarning.some(p=>key(p)===key(v)));
-      const hits=victims.map(v=>{const amount=Math.round((this.bossPhase===2?32:22)*(v.ward?0.65:1));v.hp=Math.max(0,v.hp-amount);return {id:v.id,at:{x:v.x,y:v.y},text:`−${amount}`};});
+      const hits=victims.map(v=>{const amount=Math.round(strike*(v.ward?0.65:1));v.hp=Math.max(0,v.hp-amount);return {id:v.id,at:{x:v.x,y:v.y},text:`−${amount}`};});
       this.lastEvent={actorId:u.id,from:{x:u.x,y:u.y},to:this.bossWarning[0]??{x:u.x,y:u.y},kind:'damage',text:L('암흑', 'Darkness'),hits};
       this.note(L(`${this.bossName}의 예고 공격 · ${hits.length ? hits.length+'명 명중' : '원정대가 모두 피했습니다!'}`, `${this.bossName} strikes the red tiles · ${hits.length ? hits.length+' hit' : 'everyone got clear!'}`));this.bossWarning=[];u.acted=true;this.checkResult();return true;
     }
@@ -521,25 +607,36 @@ export class Battle {
   nextStage() { return this.phase === 'camp' && this.stage < STAGES.length - 1 ? this.carryTo(new Battle(this.stage + 1, this.allies)) : null; }
 }
 
+export const MAX_LEVEL = 100;
 const unitSchema = z.object({
   id: z.string(), name: z.string(), role: z.enum(['sword', 'spear', 'mage', 'healer', 'ranger','rogue','shield','watermage','shaman','goblin', 'archer', 'boss']), team: z.enum(['ally', 'enemy']),
-  x: z.number().int().min(0).max(WIDTH - 1), y: z.number().int().min(0).max(HEIGHT - 1), hp: z.number().int().min(0).max(999), maxHp: z.number().int().positive().max(999), mp: z.number().int().min(0).max(999), maxMp: z.number().int().min(0).max(999),
+  x: z.number().int().min(0).max(WIDTH - 1), y: z.number().int().min(0).max(HEIGHT - 1), hp: z.number().int().min(0).max(99999), maxHp: z.number().int().positive().max(99999), mp: z.number().int().min(0).max(999), maxMp: z.number().int().min(0).max(999),
   attack: z.number().int().positive().max(999), defense: z.number().int().min(0).max(999), move: z.number().int().min(1).max(6), level: z.number().int().min(1).max(100), xp: z.number().int().min(0).max(79), moved: z.boolean(), acted: z.boolean(), ward: z.number().int().min(0).max(2),
   revived:z.boolean().optional(),banished:z.boolean().optional(), promoted: z.boolean().default(false), training: z.enum(['power','reach']).optional(),
 }).refine(u => u.hp <= u.maxHp && u.mp <= u.maxMp && (!u.promoted || (u.team==='ally' && u.level>=3 && !!u.training)) && (u.promoted || !u.training));
 const pointSchema = z.object({ x: z.number().int().min(0).max(WIDTH - 1), y: z.number().int().min(0).max(HEIGHT - 1) });
 const pathSchema = z.array(pointSchema).min(2).max(7);
 const campSchema = z.object({ topic: z.enum(CAMP_TOPICS).nullable(), line: z.number().int().min(0).max(2), heard: z.array(z.enum(CAMP_TOPICS)).max(6), mapSeen: z.boolean() });
-const gearFields = { inventory: z.array(z.string()).max(24).default(()=>[...START_GEAR]), loadouts: z.record(z.string(),z.object({weapon:z.string().optional(),armor:z.string().optional(),accessory:z.string().optional()}).strict()).default({arin:{weapon:'sword-start'},theo:{weapon:'spear-start'},ria:{weapon:'mage-start'},noah:{weapon:'healer-start'}}), opened: z.array(z.string()).max(ALL_CHEST_IDS.length).default([]), rewarded: z.array(z.number().int().min(0).max(FINAL_STAGE)).max(STAGES.length).default([]) };
-const saveSchema = z.object({ ...gearFields, reserve:z.array(unitSchema).max(2).default([]), facings:z.record(z.string(),z.object({x:z.number().int().min(-11).max(11),y:z.number().int().min(-9).max(9)})).default({}), traps:z.array(pointSchema.extend({ownerId:z.string(),power:z.number().int().min(1).max(100)})).max(120).default([]), version: z.literal(1), stage: z.number().int().min(0).max(FINAL_STAGE), round: z.number().int().min(1).max(9999), phase: z.enum(['intro', 'player', 'enemy', 'won', 'camp', 'lost', 'ending']), dialogue: z.number().int().min(0).max(2), selected: z.string(), potions: z.number().int().min(0).max(6), units: z.array(unitSchema).min(8).max(10), camp: campSchema.nullable().default(null), routes: z.record(z.string(), pathSchema).default({}), undo: z.object({ id: z.string(), path: pathSchema }).nullable().default(null) });
-const adventureSchema = z.object({sideQuest:z.boolean().default(false),sideCompleted:z.array(z.number().int().min(0).max(1)).max(2).default([]),rescued:z.array(z.enum(['elder','child','traveler'])).max(3).default([]),bossPhase:z.number().int().min(1).max(2).default(1),bossWarning:z.array(pointSchema).max(13).default([])});
-const environmentSchema=z.object({cutBridges:z.array(pointSchema).max(1).default([]),burning:z.array(pointSchema.extend({turns:z.number().int().min(1).max(2)})).max(WIDTH*HEIGHT).default([])});
-export function serialize(b: Battle) { return JSON.stringify({reserve:b.reserve,facings:b.facings,traps:b.traps,cutBridges:b.cutBridges,burning:b.burning, sideQuest:b.sideQuest,sideCompleted:b.sideCompleted,rescued:b.rescued,bossPhase:b.bossPhase,bossWarning:b.bossWarning,version: 1, stage: b.stage, round: b.round, phase: b.phase, dialogue: b.dialogue, selected: b.selected, potions: b.potions, units: b.units, routes: b.routes, camp: b.camp, inventory:b.inventory, loadouts:b.loadouts, opened:b.opened, rewarded:b.rewarded }); }
+const gearFields = { inventory: z.array(z.string()).max(EQUIPMENT.length).default(()=>[...START_GEAR]), loadouts: z.record(z.string(),z.object({weapon:z.string().optional(),armor:z.string().optional(),accessory:z.string().optional()}).strict()).default({arin:{weapon:'sword-start'},theo:{weapon:'spear-start'},ria:{weapon:'mage-start'},noah:{weapon:'healer-start'}}), opened: z.array(z.string()).max(ALL_CHEST_IDS.length).default([]), rewarded: z.array(z.number().int().min(0).max(FINAL_STAGE)).max(STAGES.length).default([]) };
+const saveSchema = z.object({ ...gearFields, reserve:z.array(unitSchema).max(2).default([]), facings:z.record(z.string(),z.object({x:z.number().int().min(-11).max(11),y:z.number().int().min(-9).max(9)})).default({}), traps:z.array(pointSchema.extend({ownerId:z.string(),power:z.number().int().min(1).max(100)})).max(120).default([]), version: z.literal(1), stage: z.number().int().min(0).max(FINAL_STAGE), round: z.number().int().min(1).max(9999), phase: z.enum(['intro', 'player', 'enemy', 'won', 'camp', 'lost', 'ending', 'stars']), dialogue: z.number().int().min(0).max(2), selected: z.string(), potions: z.number().int().min(0).max(6), units: z.array(unitSchema).min(8).max(12), camp: campSchema.nullable().default(null), routes: z.record(z.string(), pathSchema).default({}), undo: z.object({ id: z.string(), path: pathSchema }).nullable().default(null) });
+const adventureSchema = z.object({sideQuest:z.boolean().default(false),sideCompleted:z.array(z.number().int().min(0).max(1)).max(2).default([]),rescued:z.array(z.enum(['elder','child','traveler'])).max(3).default([]),bossPhase:z.number().int().min(1).max(2).default(1),bossWarning:z.array(pointSchema).max(39).default([])});
+const environmentSchema=z.object({cutBridges:z.array(pointSchema).max(1).default([]),burning:z.array(pointSchema.extend({turns:z.number().int().min(1).max(4)})).max(WIDTH*HEIGHT).default([])});
+const trialSchema = z.object({
+  trial: z.object({ tier: z.union([z.literal(1), z.literal(2), z.literal(3)]), level: z.number().int().min(1).max(MAX_LEVEL), finale: z.boolean(), arrived: z.boolean(), found: z.array(z.enum(ALL_CHEST_IDS as [string, ...string[]])).max(3), reward: z.object({ xp: z.number().int().min(0).max(999), gear: z.array(z.string()).max(STAR_GEAR.length) }).nullable() }).nullable().default(null),
+  stars: z.array(z.number().int().min(0).max(3)).length(STAGES.length).default(() => STAGES.map(() => 0)), finaleWon: z.boolean().default(false),
+});
+export function serialize(b: Battle) { return JSON.stringify({trial:b.trial,stars:b.stars,finaleWon:b.finaleWon,reserve:b.reserve,facings:b.facings,traps:b.traps,cutBridges:b.cutBridges,burning:b.burning, sideQuest:b.sideQuest,sideCompleted:b.sideCompleted,rescued:b.rescued,bossPhase:b.bossPhase,bossWarning:b.bossWarning,version: 1, stage: b.stage, round: b.round, phase: b.phase, dialogue: b.dialogue, selected: b.selected, potions: b.potions, units: b.units, routes: b.routes, camp: b.camp, inventory:b.inventory, loadouts:b.loadouts, opened:b.opened, rewarded:b.rewarded }); }
 export function restore(raw: string): Battle | null {
   try {
-    const source=JSON.parse(raw); const data = saveSchema.parse(source), battle = new Battle(data.stage);
+    const source=JSON.parse(raw); const data = saveSchema.parse(source), {trial,stars,finaleWon} = trialSchema.parse(source);
+    if(trial&&(source.sideQuest||trial.finale&&data.stage!==FINAL_STAGE||['camp','stars'].includes(data.phase)||data.phase==='ending'&&!trial.finale))return null;
+    const battle = new Battle(data.stage, undefined, trial??undefined);
+    if(trial?.arrived&&!battle.arrive())return null;
+    battle.trial=trial;battle.stars=stars;battle.finaleWon=finaleWon;battle.cutBridges=[];
+    // 원정과 별자리 지도에는 2부까지 끝낸 원정대가 온다. 앞 장에 있어도 그때까지 얻은 것을 모두 인정한다.
+    const reached=trial||data.phase==='stars'?FINAL_STAGE:data.stage;
     const adventure=adventureSchema.parse(source);
-    if(new Set(adventure.rescued).size!==adventure.rescued.length||new Set(adventure.sideCompleted).size!==adventure.sideCompleted.length||adventure.sideCompleted.some(s=>s>data.stage))return null;
+    if(new Set(adventure.rescued).size!==adventure.rescued.length||new Set(adventure.sideCompleted).size!==adventure.sideCompleted.length||adventure.sideCompleted.some(s=>s>reached))return null;
     if(adventure.sideQuest&&(data.stage>=2||['camp','ending'].includes(data.phase)||data.camp))return null;
     if(!adventure.sideQuest&&adventure.rescued.length)return null;
     if(adventure.sideQuest&&data.phase==='won'&&adventure.rescued.length!==3)return null;
@@ -554,13 +651,13 @@ export function restore(raw: string): Battle | null {
     Object.assign(battle,environment);
     if (data.units.length !== battle.units.length) return null;
     const heroRoles:Record<string,Role>={arin:'sword',theo:'spear',ria:'mage',noah:'healer',sera:'ranger',kai:'rogue'};const roster=[...data.units.filter(u=>u.team==='ally'),...data.reserve];
-    if(roster.length<4||new Set(roster.map(u=>u.id)).size!==roster.length||data.units.filter(u=>u.team==='ally').length!==4||roster.some(u=>u.team!=='ally'||heroRoles[u.id]!==u.role||u.id==='kai'&&data.stage<1)||['arin','theo','ria','noah'].some(id=>!roster.some(u=>u.id===id)))return null;
+    if(roster.length<4||new Set(roster.map(u=>u.id)).size!==roster.length||data.units.filter(u=>u.team==='ally').length!==4||roster.some(u=>u.team!=='ally'||heroRoles[u.id]!==u.role||u.id==='kai'&&reached<1)||['arin','theo','ria','noah'].some(id=>!roster.some(u=>u.id===id)))return null;
     if (!battle.units.filter(u=>u.team==='enemy').every(expected => data.units.some(u => u.id === expected.id && u.team==='enemy' && (u.role === expected.role || data.stage>=3&&['goblin','archer'].includes(u.role)&&['shield','watermage','shaman'].includes(expected.role))))) return null;
     if(new Set(data.traps.map(key)).size!==data.traps.length||data.traps.some(t=>!roster.some(u=>u.id===t.ownerId&&u.role==='ranger')||battle.tile(t).terrain==='water')||Object.keys(data.facings).some(id=>!data.units.some(u=>u.id===id)))return null;
-    for(const u of [...data.units,...data.reserve])u.name=unitName(u.id,u.role,data.stage);
+    for(const u of [...data.units,...data.reserve])u.name=unitName(u.id,u.role,data.stage,!!trial?.finale);
     battle.reserve=data.reserve;battle.traps=data.traps;battle.facings=data.facings;
     if (!data.units.some(u => u.id === data.selected && u.team === 'ally')) return null;
-    if(new Set(data.inventory).size!==data.inventory.length||data.inventory.some(id=>!GEAR[id])||new Set(data.opened).size!==data.opened.length||data.opened.some(id=>!ALL_CHEST_IDS.includes(id))||new Set(data.rewarded).size!==data.rewarded.length||data.rewarded.some(stage=>stage>data.stage))return null;
+    if(new Set(data.inventory).size!==data.inventory.length||data.inventory.some(id=>!GEAR[id])||new Set(data.opened).size!==data.opened.length||data.opened.some(id=>!ALL_CHEST_IDS.includes(id))||new Set(data.rewarded).size!==data.rewarded.length||data.rewarded.some(stage=>stage>reached))return null;
     const equipped: string[]=[];
     for(const [id,slots] of Object.entries(data.loadouts)) {
       const u=roster.find(v=>v.id===id&&v.team==='ally');if(!u)return null;
@@ -570,7 +667,7 @@ export function restore(raw: string): Battle | null {
       if(data.stage>0||['won','camp','ending'].includes(data.phase)){if(!data.inventory.includes('acc-focus'))data.inventory.push('acc-focus');if(!data.rewarded.includes(0))data.rewarded.push(0);}
       if(data.stage===2&&['won','ending'].includes(data.phase)){data.inventory.push('armor-star');if(!data.rewarded.includes(2))data.rewarded.push(2);}
     }
-    if(data.opened.some(id=>!TREASURES.slice(0,data.stage+1).flat().some(t=>t.id===id)))return null;
+    if(data.opened.some(id=>!TREASURES.slice(0,reached+1).flat().some(t=>t.id===id)))return null;
     battle.inventory=data.inventory;battle.loadouts=data.loadouts;battle.opened=data.opened;battle.rewarded=data.rewarded;
     const alive = data.units.filter(u => u.hp > 0);
     if (new Set(alive.map(key)).size !== alive.length || alive.some(u => battle.tile(u).terrain === 'water')) return null;
@@ -580,6 +677,7 @@ export function restore(raw: string): Battle | null {
       if (new Set(data.camp.heard).size !== data.camp.heard.length) return null;
       if (data.camp.topic ? data.camp.line >= CAMPS[data.stage].talks[data.camp.topic].length : data.camp.line !== 0) return null;
     } else if (data.camp) return null;
+    if (data.phase === 'stars' && (data.stage !== FINAL_STAGE || alive.some(u=>u.team==='enemy') || !alive.some(u=>u.team==='ally'))) return null;
     if (data.phase === 'ending' && data.stage !== 2 && data.stage !== FINAL_STAGE) return null;
     if (data.undo) data.routes[data.undo.id] = data.undo.path;
     for (const [id, path] of Object.entries(data.routes)) {

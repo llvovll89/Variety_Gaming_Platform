@@ -31,6 +31,9 @@ export const EQUIPMENT: Equipment[] = [
   item('acc-heal',L('생명의 브로치', 'Brooch of Life'),'accessory',everyone,{healing:5},L('치유 스킬 회복량 +5.', 'Healing skills restore 5 more.')),
   item('acc-guard',L('수호의 반지', 'Guardian Ring'),'accessory',everyone,{defense:2},L('동료를 지키는 작은 반지.', 'A small ring that protects.')),
   item('acc-focus',L('집중의 수정', 'Focus Crystal'),'accessory',everyone,{attack:2},L('다리 전투의 첫 승리 보상.', 'Reward for the first win at the bridge.')),
+  item('acc-comet',L('혜성 발찌', 'Comet Anklet'),'accessory',everyone,{move:1,defense:1},L('이동력 +1, 방어력 +1.', 'Move +1, defense +1.')),
+  item('acc-nova',L('초신성 목걸이', 'Supernova Necklace'),'accessory',everyone,{attack:4,mpDiscount:1},L('공격력 +4, 스킬 소모 MP -1.', 'Attack +4, skills cost 1 less MP.')),
+  item('acc-constellation',L('별자리 반지', 'Constellation Ring'),'accessory',everyone,{attack:3,defense:3,healing:5},L('공격력 +3, 방어력 +3, 회복량 +5.', 'Attack +3, defense +3, healing +5.')),
 ];
 export const GEAR = Object.fromEntries(EQUIPMENT.map(g=>[g.id,g])) as Record<string,Equipment>;
 export const SLOTS: Slot[] = ['weapon','armor','accessory'];

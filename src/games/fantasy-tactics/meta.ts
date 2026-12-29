@@ -61,6 +61,39 @@ export const meta: GameMeta = {
       }
     },
     {
+      "id": "stars6",
+      "title": L("별자리 길잡이", "Star guide"),
+      "description": L("별자리 원정에서 별 6개 모으기", "Gather 6 stars in the Star Trials"),
+      "tier": 2,
+      "rule": {
+        "kind": "progress",
+        "key": "stars",
+        "atLeast": 6
+      }
+    },
+    {
+      "id": "stars18",
+      "title": L("밤하늘의 주인", "Keeper of the night sky"),
+      "description": L("별자리 원정에서 별 18개 모으기", "Gather all 18 stars in the Star Trials"),
+      "tier": 3,
+      "rule": {
+        "kind": "progress",
+        "key": "stars",
+        "atLeast": 18
+      }
+    },
+    {
+      "id": "finale",
+      "title": L("이어진 별자리", "Constellations joined"),
+      "description": L("마지막 전투 ‘별을 삼킨 밤’ 승리", "Win the final battle, The Night That Swallowed the Stars"),
+      "tier": 3,
+      "rule": {
+        "kind": "progress",
+        "key": "finale",
+        "atLeast": 1
+      }
+    },
+    {
       "id": "wins20",
       "title": L("백전노장", "Seasoned veteran"),
       "description": L("전투 20번 승리", "Win 20 battles"),
@@ -84,8 +117,10 @@ export const meta: GameMeta = {
     version: 1,
     read(get, parse) {
       // The save holds the chapter in play (0-based); after its battle is won it counts as finished.
-      const s = parse.json(get('gh-arcade:fantasy-tactics:v1')) as { stage?: unknown; phase?: unknown } | null;
+      const s = parse.json(get('gh-arcade:fantasy-tactics:v1')) as { stage?: unknown; phase?: unknown; trial?: unknown } | null;
       if (!Number.isInteger(s?.stage) || (s!.stage as number) < 0 || (s!.stage as number) > 5) return {};
+      // The star trials come after the last chapter and go back to earlier stages.
+      if (s!.trial || s!.phase === 'stars') return { progress: { chapter: 6 } };
       const finished = ['won', 'camp', 'ending'].includes(String(s!.phase)) ? (s!.stage as number) + 1 : (s!.stage as number);
       return finished > 0 ? { progress: { chapter: finished } } : {};
     },

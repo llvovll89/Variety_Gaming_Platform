@@ -9,5 +9,6 @@ export async function resumeLabel(): Promise<string | null> {
   if (!raw) return null;
   const { restore } = await import('./game');
   const battle = restore(raw);
+  if (battle && (battle.trial || battle.phase === 'stars')) return L(`별자리 원정 · 별 ${battle.starTotal}개`, `Star Trials · ${battle.starTotal} stars`);
   return battle ? L('제' + (battle.stage + 1) + '장 · ' + battle.round + '번째 차례', 'Chapter ' + (battle.stage + 1) + ' · Round ' + battle.round) : null;
 }

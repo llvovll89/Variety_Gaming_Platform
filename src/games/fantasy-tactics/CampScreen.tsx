@@ -2,6 +2,7 @@ import { L } from '../../shared/lang';
 import { useEffect, useRef } from 'react';
 import { CAMPS, type CampTopic } from './camp';
 import { Battle, STAGES } from './game';
+import { EQUIPMENT } from './equipment';
 import { artReady, sprite } from './art';
 import { Portrait } from './Portrait';
 import type { Facing } from './animation';
@@ -56,7 +57,7 @@ export function CampScreen({ battle, revision, locked, onGear, onUpdate, onDepar
         <div className="ft-camp-rest">{L(`휴식 완료 · 동료 모두 HP·MP 회복 · 회복약 ${battle.potions}개`, `Rested · everyone’s HP and MP restored · potions: ${battle.potions}`)}</div>
       </div>
       <aside className="ft-camp-window">
-        <h2>{L('모닥불 옆 이야기', 'By the campfire')}</h2><button className="ft-secondary ft-camp-tools" onClick={onGear}>{L(`장비 정비 · 보유 ${battle.inventory.length} / 24`, `Gear · owned ${battle.inventory.length} / 24`)}</button>
+        <h2>{L('모닥불 옆 이야기', 'By the campfire')}</h2><button className="ft-secondary ft-camp-tools" onClick={onGear}>{L(`장비 정비 · 보유 ${battle.inventory.length} / ${EQUIPMENT.length}`, `Gear · owned ${battle.inventory.length} / ${EQUIPMENT.length}`)}</button>
         <nav ref={roster} className="ft-camp-portraits" aria-label={L('대화할 동료', 'Companions to talk to')}>{battle.roster.filter(u=>['arin','theo','ria','noah'].includes(u.id)).map(u => <button key={u.id} data-topic={u.id} onClick={() => talk(u.id as CampTopic)} aria-label={L(`${u.name} 초상으로 대화`, `Talk to ${u.name} (portrait)`)} aria-pressed={camp.topic===u.id}><Portrait promoted={u.promoted} role={u.role} /><span>{u.name}{camp.heard.includes(u.id as CampTopic)&&<small>✓</small>}</span></button>)}</nav>
         <div className="ft-camp-conversation" aria-live="polite" aria-atomic="true">
           {line ? <><div className="ft-camp-speaker"><Portrait role={line.role} promoted={battle.roster.filter(u=>['arin','theo','ria','noah'].includes(u.id)).find(u=>u.name===line.speaker)?.promoted}/><b>{line.speaker}</b></div><p>{line.text}</p><div className="ft-camp-next"><small>{camp.line+1} / {lines!.length}</small><button ref={advance} className="ft-primary" onClick={nextLine}>{camp.line===lines!.length-1?L('대화 마치기', 'End talk'):L('다음 대화', 'Next')}</button></div></> : <><p>{L('불이 잦아들기 전에 동료와 이야기해 보세요.', 'Talk with your companions before the fire dies down.')}</p><span>{L('대화를 다시 듣거나 바로 출발할 수 있습니다.', 'You can hear a talk again or set out right away.')}</span></>}
