@@ -281,7 +281,8 @@ export const GAMES: GameDefinition[] = [
     accentColor: "#77cba3",
     genres: ["액션"], // ko-only
     tags: [L("생존", "survival"), "RPG", L("자동 전투", "auto battle"), L("레벨업", "level up")],
-    play: { duration: L('약 10분 / 원정', 'About 10 min / run'), minutes: 10, controls: L('한 손 터치', 'One-hand touch'), experience: L('자동 사격 · 성장', 'Auto-fire · Growth'), save: L('한 판씩 플레이', 'One round at a time') },
+    play: { duration: L('약 10분 / 원정', 'About 10 min / run'), minutes: 10, controls: L('한 손 터치', 'One-hand touch'), experience: L('자동 사격 · 성장', 'Auto-fire · Growth'), save: L('진행 자동 저장', 'Progress autosaved') },
+    resume: { key: 'rune-ranger-run', label: () => import('../games/hachuping-dodge/resume').then(m => m.resumeLabel()) },
     Component: RuneRangerApp,
   },
   {
