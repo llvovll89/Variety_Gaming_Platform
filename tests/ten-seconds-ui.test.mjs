@@ -12,7 +12,7 @@ test('lobby renders Korean instructions, playable entry points and accessible so
 test('all room models, animated actors and fallback graphics have finite coordinates',()=>{
  const context=new Proxy({}, {get:(target,name)=>target[name]??((...args)=>{for(const a of args)if(typeof a==='number')assert.ok(Number.isFinite(a),String(name));}),set:(target,name,value)=>{target[name]=value;return true;}});
  for(let i=0;i<LEVELS.length;i++){
-  const run=new TimeRun(i),room=buildRoom(i);run.start();run.player={...run.level.plates[0],direction:0};run.advance(.1);run.rewind();updateRoom(room,run,12,true);assert.ok(room.ghosts[0].visible);assert.ok(!room.ghosts[1].visible);assert.equal(room.gates.length,run.level.gates.length);room.scene.traverse(o=>{assert.ok([o.position.x,o.position.y,o.position.z,o.rotation.x,o.rotation.y,o.rotation.z].every(Number.isFinite));});drawFallback(context,run,900,600);drawFallback(context,run,360,640);
+  const run=new TimeRun(i),room=buildRoom(i);run.start();run.player={...(run.level.plates[0]??run.level.start),direction:0};run.advance(.1);run.rewind();updateRoom(room,run,12,true);assert.ok(room.ghosts[0].visible);assert.ok(!room.ghosts[1].visible);assert.equal(room.gates.length,run.level.gates.length);room.scene.traverse(o=>{assert.ok([o.position.x,o.position.y,o.position.z,o.rotation.x,o.rotation.y,o.rotation.z].every(Number.isFinite));});drawFallback(context,run,900,600);drawFallback(context,run,360,640);
  }
 });
 
