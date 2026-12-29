@@ -9,7 +9,7 @@ import { hasRewards, RewardStrip } from '../../platform/meta/RewardStrip';
 import type { RunRewards } from '../../platform/meta/types';
 import type { GameProps } from '../../platform/types';
 import { GameDialog } from '../../shared/kit/GameDialog';
-import { HelpDialog } from '../../shared/kit/HelpDialog';
+import { HelpDialog, shouldShowHelp } from '../../shared/kit/HelpDialog';
 import { PauseDialog } from '../../shared/kit/PauseDialog';
 import { ResultPanel } from '../../shared/kit/ResultPanel';
 import { createSnapshotStore } from '../../shared/kit/snapshotStore';
@@ -22,7 +22,8 @@ import { usePlayReport } from '../../shared/kit/usePlayReport';
 import { useUISnapshot } from '../../shared/hooks/useUISnapshot';
 import { createSong, DEFAULT_LEVEL, isLevel, LEVEL_IDS, LEVELS, maxScore, praise, settle, startPlay, tap, type LevelId, type PlayState } from './engine';
 import { FRIEND_NAMES, ForestFriend, LANE_COLORS } from './ForestFriends';
-import { beatAt, chordAt, cuesBetween } from './music';
+import { beatAt, chordAt, cuesBetween, trackOf } from './music';
+import { createTuneSong, TUNE_IDS, TUNES, type TuneId } from './songs';
 import { draw, viewOf, type Pop } from './render';
 import { playCue, playLane, rhythmSound } from './sound';
 import './rhythm.css';
@@ -45,7 +46,7 @@ const HELP_PAGES = [
     title: L('박자에 맞춰 손뼉!', 'Clap to the beat!'),
     body: <ul className="kr-help">
       <li>{L('빛나는 막대가 아래 하얀 줄에 닿을 때, 그 줄 아래 동물 친구를 눌러요.', 'When a glowing bar reaches the white line, tap the animal friend below it.')}</li>
-      <li>{L('쿵·짝 노래에 맞춰 치면 가락이 생겨요.', 'Clap along with the song and you make the tune.')}</li>
+      <li>{L('오늘의 노래나 아는 노래를 골라요. 맞춰 치면 가락이 또렷하게 울려요.', 'Pick today’s song or one you know. Clap along and the tune rings out.')}</li>
       <li>{L('조금 빨라도, 조금 늦어도 괜찮아요. 넉넉하게 봐 줘요.', 'A little early or a little late is fine. There’s plenty of room.')}</li>
     </ul>,
   },
@@ -84,9 +85,11 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
     const saved = settingsStore.get().games[GAME_ID]?.extra?.difficulty;
     return isLevel(saved) ? saved : DEFAULT_LEVEL;
   });
+  // 고른 곡은 저장하지 않는다. 허브의 오늘의 도전으로 들어오면 늘 오늘의 노래가 골라져 있어야 한다.
+  const [tune, setTune] = useState<TuneId | null>(null);
   const [screen, setScreen] = useState<'menu' | 'playing' | 'done'>('menu');
   const [paused, setPaused] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
   const [rewards, setRewards] = useState<RunRewards | null>(null);
   const [finished, setFinished] = useState<PlayState | null>(null);
   const resultTitle = useId();
@@ -109,17 +112,17 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
   const play = usePlayReport(clock, records, screen === 'playing');
 
   // 오늘의 노래는 날짜 시드로 만든다. 빠르기가 달라도 같은 날이면 같은 가락이다.
-  const song = useMemo(() => (lv: LevelId) => createSong(mulberry32(hashSeed(`${today}:${GAME_ID}`)), LEVELS[lv]), [today]);
+  const song = useMemo(() => (lv: LevelId, id: TuneId | null) => id ? createTuneSong(TUNES[id], lv) : createSong(mulberry32(hashSeed(`${today}:${GAME_ID}`)), LEVELS[lv]), [today]);
 
   const chooseLevel = (next: LevelId) => {
     setLevel(next);
     settingsStore.setGame(GAME_ID, { extra: { difficulty: next } });
   };
 
-  const start = useCallback((lv: LevelId) => {
+  const start = useCallback((lv: LevelId, id: TuneId | null) => {
     play.reset();
     setRewards(null); setFinished(null); setPaused(false);
-    state.current = startPlay(song(lv));
+    state.current = startPlay(song(lv, id));
     started.current = performance.now();
     elapsedAt.current = 0;
     flash.current = [0, 0, 0];
@@ -167,16 +170,16 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
       const settled = settle(current, now);
       if (settled !== current) state.current = settled;
       const s = state.current!;
-      const level = s.song.level;
+      const track = trackOf(s.song);
       if (running) {
         // 반주는 조금 앞까지 미리 예약한다. 멈췄다 돌아오면 지난 구간은 건너뛴다.
         if (scheduledTo.current < now - 40) scheduledTo.current = now;
         const until = now + LOOKAHEAD_MS;
-        for (const cue of cuesBetween(level, LEVELS[level].beats, scheduledTo.current, until)) playCue(cue.id, (cue.at - now) / 1000);
+        for (const cue of cuesBetween(track, scheduledTo.current, until)) playCue(cue.id, (cue.at - now) / 1000);
         scheduledTo.current = until;
         // 무대 위 친구들이 박마다 까딱인다. React를 거치지 않고 DOM에 박 표시만 바꾼다.
-        const beatNow = Math.floor(beatAt(level, now));
-        if (beatNow !== lastBeat.current && beatNow >= -3 && beatNow < LEVELS[level].beats) { lastBeat.current = beatNow; retrigger(stage.current, 'beat'); }
+        const beatNow = Math.floor(beatAt(track, now));
+        if (beatNow !== lastBeat.current && beatNow >= -3 && beatNow < track.beats) { lastBeat.current = beatNow; retrigger(stage.current, 'beat'); }
       }
       const view = viewOf(el, dpr, stage.current?.offsetHeight ?? 0, calm);
       draw(ctx, view, s, now, flash.current, pops.current);
@@ -195,12 +198,12 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
     flash.current = flash.current.map((v, i) => (i === lane ? now : v));
     // 키보드로 쳐도 패드가 눌린 것처럼 보이게. 매 손뼉마다 React를 다시 그리지 않으려고 DOM에 직접 표시한다.
     retrigger(pads.current[lane], 'hit');
-    const chord = chordAt(current.song.level, now);
+    const chord = chordAt(trackOf(current.song), now);
     if (result.grade && result.grade !== 'miss') {
       state.current = result.state;
       pops.current = [...pops.current.filter(p => now - p.at < 600), { lane, at: now, grade: result.grade }];
       retrigger(friends.current[lane], 'hit');
-      playLane(lane, chord, result.grade);
+      playLane(lane, chord, result.grade, result.note?.pitch);
       haptic(result.grade === 'perfect' ? 18 : 10);
     } else playLane(lane, chord, null);
   }, [running, songTime]);
@@ -224,9 +227,11 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
     if (screen !== 'done' || !finished || counted.current === finished) return;
     counted.current = finished;
     rhythmSound.play('finish');
-    const challenge = records.daily();
-    setRewards(records.reportRun({
-      mode: 'daily',
+    const played = finished.song.tune;
+    // 오늘의 도전은 오늘의 노래에서만 센다. 아는 노래는 곡 이름을 모드로 써서 최고 점수가 따로 남는다.
+    const challenge = played ? null : records.daily();
+    const earned = records.reportRun({
+      mode: played ?? 'daily',
       difficulty: finished.song.level,
       score: finished.score,
       durationMs: clock.elapsed(), reportedMs: play.reportedMs(),
@@ -234,11 +239,17 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
       outcome: 'complete',
       stats: { hits: finished.perfect + finished.good, perfect: finished.perfect, combo: finished.bestCombo },
       dailyId: challenge?.id,
-    }));
+    });
+    const stickers = [
+      ...records.reportProgress('tunes', TUNE_IDS.filter(id => LEVEL_IDS.some(lv => records.best(id, lv) !== null)).length),
+      ...finished.missed === 0 ? records.reportProgress('full', 1) : [],
+      ...played === 'lullaby' ? records.reportProgress('lullaby', 1) : [],
+    ];
+    setRewards({ ...earned, unlocked: [...earned.unlocked, ...stickers] });
   }, [screen, finished, records, clock, play]);
 
   return (
-    <div className="kr-root" style={KIT_THEME}>
+    <div className="kr-root" data-scene={tune ? TUNES[tune].scene : 'forest'} style={KIT_THEME}>
       <header className="kr-top">
         <button type="button" className="kr-icon" onClick={screen === 'menu' ? onExit : toMenu} aria-label={screen === 'menu' ? L('게임 목록', 'Game list') : L('처음 화면으로', 'Start screen')}>
           <ArrowLeftIcon size={20} weight="bold" />
@@ -264,10 +275,19 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
             ))}
           </div>
           <div className="kr-panel">
+            <fieldset className="kr-songs">
+              <legend>{L('노래 고르기', 'Pick a song')}</legend>
+              {[null, ...TUNE_IDS].map(id => (
+                <button key={id ?? 'today'} type="button" aria-pressed={tune === id} onClick={() => setTune(id)}>
+                  <span aria-hidden="true">{id ? TUNES[id].icon : '🎵'}</span>
+                  <b>{id ? TUNES[id].title : L('오늘의 노래', 'Today’s song')}</b>
+                </button>
+              ))}
+            </fieldset>
             <fieldset className="kr-levels">
               <legend>{L('빠르기 고르기', 'Pick a speed')}</legend>
               {LEVEL_IDS.map(id => {
-                const best = records.best('daily', id);
+                const best = records.best(tune ?? 'daily', id);
                 return (
                   <button key={id} type="button" aria-pressed={level === id} onClick={() => chooseLevel(id)}>
                     <span className="kr-level-icon" aria-hidden="true">{LEVEL_ICONS[id]}</span>
@@ -277,9 +297,9 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
                 );
               })}
             </fieldset>
-            {daily && <p className="kr-daily"><span aria-hidden="true">🌟</span> {L('오늘의 도전', 'Today’s challenge')}: {daily.label}</p>}
-            <button type="button" className="kr-primary" onClick={() => start(level)}>{L(`${LEVELS[level].label} 노래 시작하기`, `Start the ${LEVELS[level].label.toLowerCase()} song`)}</button>
-            <p className="kr-note">{L('오늘의 노래는 하루 동안 같아요.', 'Today’s song stays the same all day.')}</p>
+            {daily && !tune && <p className="kr-daily"><span aria-hidden="true">🌟</span> {L('오늘의 도전', 'Today’s challenge')}: {daily.label}</p>}
+            <button type="button" className="kr-primary" onClick={() => start(level, tune)}>{tune ? L(`${TUNES[tune].title} 시작하기`, `Start ${TUNES[tune].title}`) : L(`${LEVELS[level].label} 노래 시작하기`, `Start the ${LEVELS[level].label.toLowerCase()} song`)}</button>
+            <p className="kr-note">{tune ? TUNES[tune].hint : L('오늘의 노래는 하루 동안 같아요.', 'Today’s song stays the same all day.')}</p>
           </div>
         </main>
       ) : (
@@ -321,7 +341,7 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
         <GameDialog labelledBy={resultTitle} onClose={toMenu}>
           <ResultPanel
             titleId={resultTitle}
-            eyebrow={`${L('숲속 리듬단', 'Forest Rhythm Band')} · ${LEVELS[finished.song.level].label}`}
+            eyebrow={`${finished.song.tune ? TUNES[finished.song.tune].title : L('숲속 리듬단', 'Forest Rhythm Band')} · ${LEVELS[finished.song.level].label}`}
             headline={praise(finished)}
             score={{ value: finished.score, unit: L('점', ' pts') }}
             stats={[
@@ -330,7 +350,7 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
               { label: L('가장 높은 점수', 'Top possible'), value: L(`${maxScore(finished.song)}점`, `${maxScore(finished.song)} pts`) },
             ]}
             rewards={hasRewards(rewards) ? <RewardStrip rewards={rewards} audience="kids" /> : undefined}
-            primary={{ label: L('한 번 더', 'One more time'), onClick: () => start(level) }}
+            primary={{ label: L('한 번 더', 'One more time'), onClick: () => start(level, tune) }}
             secondary={[{ label: L('처음 화면으로', 'Start screen'), onClick: toMenu }]}
           />
         </GameDialog>

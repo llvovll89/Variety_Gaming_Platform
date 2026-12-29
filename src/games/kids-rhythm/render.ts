@@ -1,7 +1,8 @@
 import { L } from '../../shared/lang';
 import { LANES, LEAD_IN_MS, type Grade, type PlayState } from './engine';
 import { LANE_COLORS } from './ForestFriends';
-import { beatMs, COUNT_IN } from './music';
+import { beatMs, COUNT_IN, trackOf } from './music';
+import { TUNES, type Scene } from './songs';
 
 /** 음표가 먼 끝에서 판정선까지 오는 데 걸리는 시간. 길수록 미리 보고 준비할 수 있다. */
 export const FALL_MS = 2000;
@@ -64,8 +65,73 @@ function trapezoid(ctx: CanvasRenderingContext2D, view: View, e0: number, e1: nu
 
 const frac = (n: number) => n - Math.floor(n);
 
-function forest(ctx: CanvasRenderingContext2D, view: View, now: number) {
+/** 곡마다 다른 배경. 하늘색은 CSS(`data-scene`)가, 떠다니는 것과 땅은 여기서 그린다. */
+function scenery(ctx: CanvasRenderingContext2D, view: View, now: number, scene: Scene) {
+  if (scene === 'meadow') meadow(ctx, view, now);
+  else if (scene === 'lake') lake(ctx, view, now);
+  else forest(ctx, view, now, scene);
+}
+
+/** 나비야: 봄 들판 언덕과 꽃, 날아다니는 나비. */
+function meadow(ctx: CanvasRenderingContext2D, view: View, now: number) {
   const { width, height } = view;
+  for (const [level, color, bend] of [[0.62, '#2b6a5b', 0.5], [0.74, '#21574c', 2.1]] as const) {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(0, height);
+    for (let x = 0; x <= width + 24; x += 24) ctx.lineTo(x, height * level + Math.sin(x / 150 + bend) * height * 0.035);
+    ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
+  }
+  const flowers = ['#ffb3c7', '#ffe08a', '#e8d4ff'];
+  for (let i = 0; i < 34; i++) {
+    const x = frac(Math.sin(i * 12.9898) * 43758.5) * width, y = height * (0.72 + 0.26 * frac(Math.sin(i * 78.233) * 12345.6));
+    ctx.fillStyle = flowers[i % 3];
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(x + Math.cos(k * 1.57) * 3, y + Math.sin(k * 1.57) * 3, 2.4, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (view.calm) return;
+  for (let i = 0; i < 6; i++) {
+    const side = i % 2 ? 0.86 : 0.14;
+    const x = width * side + Math.sin(now / 1300 + i * 2) * width * 0.1, y = height * (0.18 + i * 0.09) + Math.cos(now / 900 + i) * 16;
+    const wing = 3 + Math.abs(Math.sin(now / 130 + i)) * 5;
+    ctx.fillStyle = flowers[i % 3];
+    ctx.beginPath(); ctx.ellipse(x - wing * 0.7, y, wing, 6, -0.4, 0, Math.PI * 2); ctx.ellipse(x + wing * 0.7, y, wing, 6, 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** 자장가: 호수에 비친 달. 물결만 아주 천천히 흔들린다. */
+function lake(ctx: CanvasRenderingContext2D, view: View, now: number) {
+  const { width, height } = view;
+  const shore = height * 0.52, mx = width * 0.84, r = Math.min(34, width * 0.075);
+  ctx.fillStyle = '#fff3cf';
+  ctx.beginPath(); ctx.arc(mx, height * 0.2, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#0b1c3a'; ctx.fillRect(0, shore, width, height - shore);
+  ctx.fillStyle = '#0a1730';
+  ctx.beginPath(); ctx.moveTo(0, shore);
+  for (let x = 0; x <= width + 20; x += 20) ctx.lineTo(x, shore - 12 - Math.abs(Math.sin(x / 70)) * 18);
+  ctx.lineTo(width, shore); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff3cf';
+  for (let i = 0; i < 12; i++) {
+    const sway = view.calm ? 0 : Math.sin(now / 1500 + i * 0.9) * 7, w = r * (1.5 - i * 0.07);
+    ctx.globalAlpha = 0.34 - i * 0.02;
+    ctx.fillRect(mx - w / 2 + sway, shore + 12 + i * (height - shore) * 0.075, w, 3);
+  }
+  ctx.globalAlpha = 1;
+  stars(ctx, view, now, 26, 0.42);
+}
+
+/** 별. 움직임 줄이기에서는 깜빡이지 않고 가만히 떠 있다. */
+function stars(ctx: CanvasRenderingContext2D, view: View, now: number, count: number, depth: number) {
+  ctx.fillStyle = '#fff6d0';
+  for (let i = 0; i < count; i++) {
+    const x = frac(Math.sin(i * 12.9898) * 43758.5) * view.width, y = frac(Math.sin(i * 78.233) * 12345.6) * view.height * depth;
+    const s = (i % 5 === 0 ? 5 : 2.4) * (view.calm ? 0.9 : 0.75 + 0.25 * Math.sin(now / 600 + i * 1.7));
+    ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.3, y - s * 0.3); ctx.lineTo(x + s, y); ctx.lineTo(x + s * 0.3, y + s * 0.3);
+    ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.3, y + s * 0.3); ctx.lineTo(x - s, y); ctx.lineTo(x - s * 0.3, y - s * 0.3); ctx.closePath(); ctx.fill();
+  }
+}
+
+function forest(ctx: CanvasRenderingContext2D, view: View, now: number, scene: Scene) {
+  const { width, height } = view;
+  if (scene === 'stars') stars(ctx, view, now, 60, 0.75);
   // 양옆 전나무 그림자. 화면 폭에서 정해지는 고정 배치라 프레임마다 같다.
   ctx.fillStyle = '#0a1a24';
   const trees = Math.ceil(width / 90) + 2;
@@ -81,8 +147,23 @@ function forest(ctx: CanvasRenderingContext2D, view: View, now: number) {
     ctx.lineTo(x - w, height);
     ctx.closePath();
     ctx.fill();
+    if (scene !== 'snow') continue;
+    ctx.fillStyle = '#e8f1ff';
+    ctx.beginPath(); ctx.moveTo(x, height - h); ctx.lineTo(x + w * 0.24, height - h * 0.76); ctx.lineTo(x, height - h * 0.8); ctx.lineTo(x - w * 0.24, height - h * 0.76); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#0a1a24';
   }
-  if (view.calm) return;
+  if (view.calm || scene === 'stars') return;
+  if (scene === 'snow') {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 46; i++) {
+      const x = frac(Math.sin(i * 12.9898) * 43758.5) * width + Math.sin(now / 1100 + i) * 12;
+      const y = frac(frac(Math.sin(i * 78.233) * 12345.6) + now / (9000 + (i % 5) * 1700)) * height;
+      ctx.globalAlpha = 0.45 + (i % 3) * 0.2;
+      ctx.beginPath(); ctx.arc(x, y, 1.4 + (i % 4) * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
   // 반딧불: 천천히 떠다니며 깜빡인다.
   for (let i = 0; i < 16; i++) {
     const x = frac(Math.sin(i * 12.9898) * 43758.5) * width + Math.sin(now / 2100 + i) * 14;
@@ -115,9 +196,9 @@ export function draw(ctx: CanvasRenderingContext2D, view: View, state: PlayState
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
 
-  forest(ctx, view, now);
+  scenery(ctx, view, now, state.song.tune ? TUNES[state.song.tune].scene : 'forest');
 
-  const beat = beatMs(state.song.level);
+  const beat = beatMs(trackOf(state.song));
   const phase = now >= LEAD_IN_MS ? frac((now - LEAD_IN_MS) / beat) : 1;
   const pulse = view.calm ? 0 : Math.max(0, 1 - phase * 3.5);
   const pFar = 0;

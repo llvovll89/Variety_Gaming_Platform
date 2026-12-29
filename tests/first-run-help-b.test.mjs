@@ -17,8 +17,9 @@ const { React, createElement, renderToStaticMarkup, settingsStore, shouldShowHel
   import Dodge from './src/games/hachuping-dodge/survivor/SurvivorApp';
   import Mole from './src/games/hachuping-whack-a-mole/HachupingWhackAMoleApp';
   import Tactics from './src/games/fantasy-tactics/FantasyTacticsApp';
+  import Rhythm from './src/games/kids-rhythm/KidsRhythmApp';
   import ThreeKingdoms from './src/games/three-kingdoms/ThreeKingdomsApp';
-  export const apps = {EchoMaze, Slither, Dodge, Mole, Tactics, ThreeKingdoms};
+  export const apps = {EchoMaze, Slither, Dodge, Mole, Tactics, Rhythm, ThreeKingdoms};
   export {FirstTurns} from './src/games/three-kingdoms/components/FirstTurns';
   export {createGameState} from './src/games/three-kingdoms/game/state';
   export {Battle, serialize} from './src/games/fantasy-tactics/game';
@@ -38,6 +39,7 @@ const GAMES = [
   { id: 'hachuping-slither', App: apps.Slither, says: ['먹이를 먹으면', '손가락', '번개 단추'] },
   { id: 'hachuping-dodge', App: apps.Dodge, says: ['보스를 쓰러뜨리면', 'WASD', '터치'] },
   { id: 'hachuping-whack-a-mole', App: apps.Mole, says: ['톡 눌러요', '30초', '키보드'] },
+  { id: 'kids-rhythm', App: apps.Rhythm, says: ['하얀 줄', '동물 친구', '아는 노래'] },
   { id: 'fantasy-tactics', App: apps.Tactics, says: ['목표를 이루면', '파란 칸', '키보드'] },
 ];
 
