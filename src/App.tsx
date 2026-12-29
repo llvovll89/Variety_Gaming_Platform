@@ -6,6 +6,7 @@ import { useProfile } from "./shared/profile/useProfile";
 import { DEFAULT_CHARACTER_ID, GAME_CHARACTER_IMAGES } from "./shared/profile/characters";
 import { recordRecentGame } from "./platform/hubCatalog";
 import GameErrorBoundary from "./platform/GameErrorBoundary";
+import { GameLoading } from "./platform/GameLoading";
 import { HubErrorBoundary } from "./platform/HubErrorBoundary";
 import { ExitGuardSlot } from "./platform/exitGuard";
 import { KitStyles } from "./shared/kit/KitStyles";
@@ -14,7 +15,6 @@ import { documentTitle, gameIdFromPath, gamePath, isPlayable } from "./platform/
 import { audienceOf } from "./platform/types";
 import { createRecordsApi, importLegacyRecords } from "./platform/meta/api";
 import { safeGetItem } from "./shared/storage";
-import { L } from "./shared/lang";
 
 type Intent = "start" | "resume";
 const GAME_STATE = (id: string) => ({ arcade: "game", id });
@@ -110,7 +110,7 @@ export default function App() {
       <div className="relative h-full w-full">
         <KitStyles />
         <GameErrorBoundary key={activeGame.id} title={activeGame.title} onExit={exitGame}>
-          <Suspense fallback={<div className="flex h-full items-center justify-center text-sm" role="status">{L('게임을 준비하고 있습니다…', 'Getting the game ready…')}</div>}>
+          <Suspense fallback={<GameLoading game={activeGame} onExit={exitGame} />}>
             <PlaySession.Provider value={{ games: GAMES, gameId: activeGame.id, selectGame, exit: exitGame, records }}>
               <KitGameContext.Provider value={kitGame}>
                 <ExitGuardSlot.Provider value={registerExitGuard}>
