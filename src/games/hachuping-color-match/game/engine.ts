@@ -21,7 +21,7 @@ import {
 } from "./constants";
 import { createUIStore } from "./uiStore";
 import type { GameState, OptionSlot, PlayEvent, UISnapshot } from "./types";
-import { playCorrectSound, playWrongSound, playGameOverSound, playLevelUpSound } from "./sound";
+import { playCorrectSound, playWrongSound, playGameOverSound, playLevelUpSound, playTimeoutSound } from "./sound";
 
 function shuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -287,6 +287,7 @@ export class ColorMatchEngine {
         this.gameState.streak = 0;
         this.gameState.totalWrong += 1;
         this.emit({ kind: "timeout" });
+        playTimeoutSound();
         this.startNewRound();
       }
     }

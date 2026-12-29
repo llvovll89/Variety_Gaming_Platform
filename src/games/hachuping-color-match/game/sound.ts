@@ -80,6 +80,34 @@ export function playWrongSound(): void {
   }
 }
 
+/** Play a soft falling note when the answer time runs out: gentler than the buzz, since nothing was tapped wrong */
+export function playTimeoutSound(): void {
+  if (muted || isGameMuted(GAME_ID)) return;
+  try {
+    const ctx = getAudioContext();
+    if (ctx.state === "suspended") ctx.resume();
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.connect(gain);
+    gain.connect(kitOutput(ctx, GAME_ID));
+
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.2);
+    osc.type = "sine";
+
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+
+    osc.start(now);
+    osc.stop(now + 0.2);
+  } catch {
+    // Audio context not available or permission denied
+  }
+}
+
 /** Play a sound for game over */
 export function playGameOverSound(): void {
   if (muted || isGameMuted(GAME_ID)) return;

@@ -346,7 +346,7 @@ export const GAMES: GameDefinition[] = [
     accentColor: "#22c55e",
     genres: ["키즈", "캐주얼"], // ko-only
     tags: [L("색깔", "color"), L("반응 속도", "reaction speed"), L("교육", "educational")],
-    play: { duration: L('약 1분 / 도전', 'About 1 min / try'), minutes: 1, controls: L('한 손 터치', 'One-hand touch'), experience: L('색깔 · 순발력', 'Colors · Reflexes'), save: L('한 판씩 플레이', 'One round at a time') },
+    play: { duration: L('30초 / 한 판', '30 sec / round'), minutes: .5, controls: L('한 손 터치', 'One-hand touch'), experience: L('색깔 · 순발력', 'Colors · Reflexes'), save: L('한 판씩 플레이', 'One round at a time') },
     Component: HachupingColorMatchApp,
   },
   {

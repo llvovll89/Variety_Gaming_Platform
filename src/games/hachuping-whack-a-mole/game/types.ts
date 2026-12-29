@@ -18,6 +18,8 @@ export interface GameState {
   attempts: number;
   combo: number;
   bestCombo: number;
+  /** The combo that just ended, while the screen says so; otherwise 0. */
+  endedCombo: number;
   /** Points the last hit scored (combo multiplier included), for the "+15" label. */
   lastPoints: number;
   gameOver: boolean;

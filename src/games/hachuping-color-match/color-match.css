@@ -65,6 +65,9 @@
 .cm-stage{display:grid;grid-template-rows:auto 1fr;align-items:center;justify-items:center;min-height:0;gap:10px}
 .cm-ask{margin:0;min-height:34px;display:flex;align-items:center;font-size:17px;font-weight:800;text-align:center}
 .cm-cheer{padding:0 16px;border-radius:999px;background:var(--cm-ink);color:#fff;animation:cm-pop .32s cubic-bezier(.2,.9,.3,1.4)}
+.cm-late{padding:0 16px;border-radius:999px;background:var(--cm-card);box-shadow:inset 0 0 0 2px var(--cm-danger);color:var(--cm-danger);animation:cm-pop .32s cubic-bezier(.2,.9,.3,1.4)}
+/* Paused: the question is covered, so a break is not extra time to look for the answer. Opacity keeps keyboard focus on its pot. */
+.cm-play.is-paused .cm-stage,.cm-play.is-paused .cm-pots{opacity:0}
 .cm-target{position:relative;width:min(56vw,30dvh,240px);aspect-ratio:1;display:grid;place-items:center}
 .cm-target>svg{position:absolute;inset:0;width:100%;height:100%}
 .cm-ring{transform:rotate(-90deg);transform-origin:50% 50%}
