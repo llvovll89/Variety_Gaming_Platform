@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { makeBot } from './three-kingdoms-defense-bot.mjs';
 
@@ -863,7 +864,7 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, enemies: [{ id: 1, kind: 'brute', hp: 5, tier: 7 }] } })), null, 'an enemy tier the game does not know');
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, spawns: [{ at: 0, kind: 'brute', tier: 1.5 }] } })), null, 'a broken tier on a spawn');
   assert.equal(S.loadRun(JSON.stringify({ v: 5, run: s })), null, 'runs saved before the phase-4 rules (events as techniques, kill awakening, myths) are dropped');
-  assert.equal(S.loadRun(JSON.stringify({ v: 6, run: s })), null, 'runs saved on the old road (castle at 53) are dropped');
+  for (const v of [S.VERSION + 1, 6.5, '7', null, undefined, NaN]) assert.equal(S.loadRun(JSON.stringify({ v, run: s })), null, `a save of version ${v}`);
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, awakened: undefined } })), null);
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, bench: [{ uid: 1, id: 'troop-spear', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'troops stop at elite');
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, bench: [{ uid: 1, id: 'guanyu', grade: 3, cd: 0 }, ...s.bench.slice(1)] } })), null, 'a general only at its own grade');
@@ -871,6 +872,42 @@ test('a run is saved whole and picks up exactly where it left off, even mid-batt
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, difficulty: 'constructor' } })), null, 'inherited names are not difficulties');
   assert.equal(S.loadRun(JSON.stringify({ v: 7, run: { ...s, awakened: ['toString'] } })), null, 'nor generals');
   assert.deepEqual(S.loadRun(JSON.stringify({ v: 7, run: s })).played, { ms: 0, reported: 0 }, 'missing play time starts at zero');
+});
+
+// 표본은 그 버전의 게임이 실제로 저장한 판이다. VERSION만 올리고 이행 단계나 새 표본을 빠뜨리면 여기서 걸린다.
+test('a run saved by every version since the oldest supported one can still be played on', async () => {
+  const { OLDEST_VERSION } = await load('src/games/three-kingdoms-defense/migrate.ts');
+  for (let v = OLDEST_VERSION; v <= S.VERSION; v++) {
+    const raw = readFileSync(new URL(`./fixtures/defense-save-v${v}.json`, import.meta.url), 'utf8'), old = JSON.parse(raw);
+    assert.equal(old.v, v);
+    const got = S.loadRun(raw);
+    assert.ok(got, `version ${v} is kept`);
+    assert.deepEqual(got.played, old.played, `version ${v} keeps the play time`);
+    for (const key of ['phase', 'wave', 'waveLeft', 'gold', 'grid', 'bench', 'upgrades', 'awakened', 'spawns', 'spawnIdx', 'stats', 'seed']) assert.deepEqual(got.run[key], old.run[key], `version ${v} keeps ${key}`);
+    assert.deepEqual(got.run.enemies.map(e => [e.eid, e.hp]), old.run.enemies.map(e => [e.eid, e.hp]), `version ${v} keeps every enemy`);
+    assert.ok(got.run.enemies.every(e => e.d >= -D.SPAWN_LEAD && e.d < e.nextHit), 'each still on its way to the castle');
+    assert.equal(got.run.hp / got.run.maxHp, old.run.hp / old.run.maxHp);
+    for (let t = 0; t < 600 && got.run.wave === old.run.wave && got.run.phase === 'battle'; t++) E.step(got.run, 0.2);
+    assert.ok(got.run.wave > old.run.wave, `version ${v} plays on to the next wave`);
+    assert.ok(S.loadRun(JSON.stringify({ v: S.VERSION, run: got.run })), 'and is saved again as the current version');
+  }
+});
+
+test('a version 6 run keeps its enemies at the same point of the new, shorter road', () => {
+  const s = E.newRun('easy', 9);
+  place(s, 'guanyu', 0, 3);
+  E.startBattle(s); E.step(s, 3);
+  const foe = (d, nextHit) => ({ ...s.enemies[0], d, nextHit });
+  const at = (d, nextHit) => { const e = S.loadRun(JSON.stringify({ v: 6, run: { ...s, enemies: [foe(d, nextHit)] } })).run.enemies[0]; return [e.d, e.nextHit].map(x => Math.round(x * 1e6) / 1e6); };
+  assert.deepEqual(at(-2, 53), [-D.SPAWN_LEAD, D.CASTLE_D], 'just out of the camp');
+  assert.deepEqual(at(25.5, 53), [(D.CASTLE_D - D.SPAWN_LEAD) / 2, D.CASTLE_D], 'half way');
+  assert.deepEqual(at(53, 53), [D.CASTLE_D, D.CASTLE_D], 'at the gate');
+  assert.deepEqual(at(60, 53 + D.LAP), [49, D.CASTLE_D + D.LAP], 'the last boss, on its way to hit the castle again');
+
+  for (const run of [E.newRun('easy', 9), { ...E.newRun('easy', 9), phase: 'won', wave: s.waves }]) {
+    assert.deepEqual(S.loadRun(JSON.stringify({ v: 6, run })).run, JSON.parse(JSON.stringify(run)), `${run.phase}: nothing on the road, nothing to move`);
+  }
+  for (const enemies of [undefined, null, 3, [null]]) assert.equal(S.loadRun(JSON.stringify({ v: 6, run: { ...s, enemies } })), null, JSON.stringify(enemies));
 });
 
 test('a cleared run stays saved so a reload can still go on to the extra waves', async () => {

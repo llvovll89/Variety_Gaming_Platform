@@ -1,11 +1,12 @@
 import { safeGetItem, safeSetItem } from '../../shared/storage';
 import { BOON_BY_ID, BENCH, CHAPTERS, COLS, DIFFICULTIES, ENEMY_TIERS, RISK_CASTLE, RISKS, ROLES, GENERAL_GRADE, isTroop, MYTH_GRADE, ROWS, UNIT_BY_ID, UPGRADE_GROUPS } from './data';
 import type { RunState, Unit } from './engine';
+import { migrate } from './migrate';
 import { RUN_KEY } from './resume';
 
 /**
  * 하던 판을 브라우저에 둔다. 새로고침하거나 창을 닫았다 와도 그 자리(전투 중이면 전투 한가운데)에서 이어 한다.
- * 판 상태가 모두 평범한 값이라 통째로 JSON에 담는다. 모양이 바뀌면 VERSION을 올려 예전 저장본을 버린다.
+ * 판 상태가 모두 평범한 값이라 통째로 JSON에 담는다. 모양이 바뀌면 VERSION을 올리고 예전 저장본을 고치는 단계를 migrate.ts에 더한다.
  * 평정한 판(won)도 둔다: 새로고침해도 「추가 웨이브 이어 싸우기」를 고를 수 있게. 평정 기록은 이미 남겼으므로 다시 내지 않는다.
  * 성이 뚫린 판(lost)과 추가 웨이브에 들어선 뒤의 won(없는 모양)은 버린다.
  */
@@ -16,7 +17,7 @@ import { RUN_KEY } from './resume';
 // 5: 참고 게임 맞추기 3단계(2026-12-08). 진지를 8×8에서 7×5로 줄이고 길을 한 겹 고리로 바꿨다.
 // 6: 참고 게임 맞추기 4단계(2026-12-08). 사건이 주기 기술(techAt)이 되고, 세력 시너지·각성·스킬 발동이 바뀌었다.
 // 7: 참고 게임과 같게(2026-12-08). 입구·성문 거리(CASTLE_D 53 → 42)·걸음이 바뀌어 싸우던 적의 자리가 어긋난다.
-const VERSION = 7;
+export const VERSION = 7;
 
 /** 판과 함께 두는 플레이 시간: 지금까지 잰 시간(ms), 그중 이미 보고한 시간. 기록의 걸린 시간을 이어 세려고 둔다. */
 export interface PlayedTime { ms: number; reported: number }
@@ -79,7 +80,7 @@ export function loadRun(raw: string | null): { run: RunState; played: PlayedTime
   let data: Partial<Saved>;
   try { data = JSON.parse(raw); } catch { return null; }
   const run = data?.run as Partial<RunState> | undefined;
-  if (!data || data.v !== VERSION || !run || typeof run !== 'object') return null;
+  if (!data || !run || typeof run !== 'object' || !migrate(run, data.v, VERSION)) return null;
   // 세력을 뽑던 때 저장한 판에 남은 칸. 이제는 모든 세력이 나오므로 버린다.
   delete (run as { factions?: unknown }).factions;
   // 대기열이 6칸이던 때(2026-12-07 이전) 저장한 판은 빈 칸을 붙여 9칸으로 늘린다.
