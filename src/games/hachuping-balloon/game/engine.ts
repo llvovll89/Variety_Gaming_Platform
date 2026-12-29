@@ -1,6 +1,7 @@
 import {
   BALLOONS_PER_WAVE_MAX,
   BALLOONS_PER_WAVE_START,
+  FREE_BALLOONS_PER_WAVE,
   GAME_DURATION_SECONDS,
   MAX_DT,
   POP_EFFECT_LIFETIME,
@@ -54,16 +55,20 @@ export class BalloonEngine {
   private ended = false;
   private timeRemaining = GAME_DURATION_SECONDS;
   private bestScoreAtStart: number;
+  /** 자유 놀이: goes on at the same gentle pace until finish(). */
+  private free: boolean;
   private muted = false;
   private keyboardPoint: { x: number; y: number } | null = null;
 
-  constructor(canvas: HTMLCanvasElement, characterImageUrl: string, bestScore: number) {
+  constructor(canvas: HTMLCanvasElement, characterImageUrl: string, bestScore: number, free = false) {
     this.canvas = canvas;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context unavailable");
     this.ctx = ctx;
 
     this.bestScoreAtStart = bestScore;
+    this.free = free;
+    if (free) this.balloonsPerWave = FREE_BALLOONS_PER_WAVE;
 
     this.mascotImage = new Image();
     this.mascotImage.src = characterImageUrl;
@@ -124,6 +129,14 @@ export class BalloonEngine {
     this.uiStore.publish(this.buildSnapshot());
   }
 
+  /** 그만 놀기: ends free play, also while paused. A timed round only ends with its clock. */
+  finish(): void {
+    if (!this.free || this.ended) return;
+    this.ended = true;
+    this.paused = false;
+    this.uiStore.publish(this.buildSnapshot());
+  }
+
   togglePause(): void {
     if (this.paused) this.resume();
     else this.pause();
@@ -171,14 +184,14 @@ export class BalloonEngine {
     this.decorTime += dt;
 
     if (!this.ended) {
-      this.timeRemaining -= dt;
+      if (!this.free) this.timeRemaining -= dt;
       if (this.timeRemaining <= 0) {
         this.timeRemaining = 0;
         this.ended = true;
         this.uiStore.publish(this.buildSnapshot());
       } else {
         this.stepWorld(dt);
-        this.stepDifficulty(dt);
+        if (!this.free) this.stepDifficulty(dt);
       }
     }
     this.advancePopEffects(dt);

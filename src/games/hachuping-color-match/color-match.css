@@ -21,12 +21,13 @@
 .cm-title{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
 .cm-title h1{font-size:34px;font-weight:900;letter-spacing:-.04em;margin:0;line-height:1.15}
 .cm-title p{margin:0;font-size:15px;line-height:1.6;color:var(--cm-muted)}
-.cm-drops{display:flex;gap:6px;align-items:flex-end;height:46px}
-.cm-drops svg{width:30px;height:38px}
+.cm-drops{display:flex;gap:6px;max-width:100%;align-items:flex-end;height:46px}
+.cm-drops svg{flex:0 1 30px;min-width:0;height:38px}
 .cm-drops svg:nth-child(2n){transform:translateY(-6px)}
 .cm-field{margin-top:24px}
 .cm-field>p{font-size:14px;font-weight:800;margin:0 0 8px}
-.cm-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cm-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:400px){.cm-levels{grid-template-columns:repeat(2,1fr)}}
 .cm-levels button{min-height:64px;border:1.5px solid var(--cm-line);border-radius:16px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:15px}
 .cm-levels button small{font-weight:600;font-size:12px;color:var(--cm-muted)}
 .cm-levels button[aria-pressed=true]{border-color:var(--cm-ink);background:var(--cm-ink);color:#fff}

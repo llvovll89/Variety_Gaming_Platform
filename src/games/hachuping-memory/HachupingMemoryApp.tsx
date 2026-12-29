@@ -4,7 +4,7 @@ import { useBest, useRecords } from "../../platform/meta/api";
 import { hasRewards, RewardStrip } from "../../platform/meta/RewardStrip";
 import type { RunRewards } from "../../platform/meta/types";
 import { settingsStore } from "../../shared/kit/settings";
-import { SPEEDS, type MemorySpeed } from "./game/constants";
+import { defaultSpeed, type MemorySpeed } from "./game/constants";
 import { memorySound } from "./game/sound";
 import { ArrowLeftIcon } from "@phosphor-icons/react/dist/icons/ArrowLeft";
 import GameCanvas from "./components/GameCanvas";
@@ -43,7 +43,8 @@ const HELP_PAGES = [{
     <li>{L('동물 카드가 하나씩 차례로 보여요. 잘 봐요!', 'Animal cards light up one by one. Watch closely!')}</li>
     <li>{L('내 차례가 되면 본 차례대로 카드를 눌러요.', 'On your turn, tap the cards in the same order.')}</li>
     <li>{L('다 맞히면 1점! 외울 차례가 점점 길어져요.', 'Get them all for 1 point! The pattern keeps growing.')}</li>
-    <li>{L('틀리면 그 판은 끝나요. 다시 하면 돼요.', 'One wrong tap ends the round. You can always try again.')}</li>
+    <li>{L('「기회 세 번」은 틀려도 다시 보여 줘요. 세 번 틀리면 끝나요.', 'With Three tries, a miss shows the pattern again. The third miss ends the round.')}</li>
+    <li>{L('「천천히」와 「보통」은 한 번 틀리면 끝나요. 다시 하면 돼요.', 'On Slow and Normal, one wrong tap ends the round. You can always try again.')}</li>
   </ul>,
 }];
 const FALLBACK_SNAPSHOT = emptySnapshot({
@@ -56,21 +57,16 @@ const FALLBACK_SNAPSHOT = emptySnapshot({
   gameOver: false,
   score: 0,
   highScore: 0,
+  hearts: 1,
+  maxHearts: 1,
   message: L("시작하세요!", "Go ahead!"),
   status: "idle",
 });
 
 export default function HachupingMemoryApp({ onExit }: GameProps) {
   // Remembered between visits, like the other games' difficulty.
-  const [speed, setSpeed] = useState<MemorySpeed>(() => {
-    const extra = settingsStore.get().games[GAME_ID]?.extra;
-    // The speed is what this game reports as the run's difficulty, so "오늘의 도전" asks for it under
-    // that name. Accept either spelling rather than silently ignoring the day's choice.
-    for (const saved of [extra?.speed, extra?.difficulty]) {
-      if (typeof saved === "string" && Object.hasOwn(SPEEDS, saved)) return saved as MemorySpeed;
-    }
-    return "normal";
-  });
+  const records = useRecords();
+  const [speed, setSpeed] = useState<MemorySpeed>(() => defaultSpeed(settingsStore.get().games[GAME_ID]?.extra, id => records.best("default", id)));
   const chooseSpeed = (next: MemorySpeed) => { setSpeed(next); settingsStore.setGame(GAME_ID, { extra: { speed: next, difficulty: next } }); };
   // 빠르기를 바꾸면 엔진과 판을 새로 연다. 기록은 빠르기별로 따로 남는다.
   return <MemorySession key={speed} onExit={onExit} speed={speed} chooseSpeed={chooseSpeed} />;

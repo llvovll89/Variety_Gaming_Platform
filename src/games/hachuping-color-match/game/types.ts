@@ -1,3 +1,5 @@
+import type { PlayMode } from "./constants";
+
 export interface OptionSlot {
   id: number;
   colorId: string;
@@ -11,6 +13,9 @@ export interface PlayEvent {
   optionId?: number;
   value?: number;
 }
+
+/** 배우기: which paint was just tapped, so the screen can say its name. Null until the first tap of a question. */
+export type Lesson = { kind: "right" | "wrong"; colorId: string } | null;
 
 export interface GameState {
   status: "idle" | "playing" | "paused" | "game-over";
@@ -28,7 +33,8 @@ export interface GameState {
   answerTimeLimit: number;
   gameOver: boolean;
   finalScore: number | null;
-  difficulty: "easy" | "normal" | "hard";
+  difficulty: PlayMode;
+  lesson: Lesson;
 }
 
 export interface UISnapshot {
@@ -47,6 +53,7 @@ export interface UISnapshot {
   /** 1 → full answer window left, 0 → out of time. */
   answerProgress: number;
   wrongOptionIds: number[];
+  lesson: Lesson;
   events: PlayEvent[];
   finalScore: number | null;
   bestScore: number;

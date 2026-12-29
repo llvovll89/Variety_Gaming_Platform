@@ -18,8 +18,9 @@ export interface RecordsApi {
   /**
    * 저장해 두고 나가는 등 아직 끝나지 않은 run에서 플레이한 시간. 플레이 시간과 연속 플레이 도장에만 들어가고
    * runs·best·업적은 건드리지 않는다. 나중에 그 run을 reportRun할 때 보고한 합계를 reportedMs로 넘긴다.
+   * finished: 기록에 넣지 않는 놀이(색깔 맞추기의 배우기)를 끝까지 했을 때. 짧아도 도장을 받는다.
    */
-  reportPlay(durationMs: number): { days: number; extendedToday: boolean };
+  reportPlay(durationMs: number, finished?: boolean): { days: number; extendedToday: boolean };
   /** Furthest point reached (world, chapter). Only ever moves forward. */
   reportProgress(key: string, value: number): UnlockedAchievement[];
   /** For achievements the game decides itself (rule kind 'manual'). */
@@ -77,11 +78,11 @@ export function createRecordsApi(gameId: string, meta: GameMeta | undefined, clo
       });
       return rewards;
     },
-    reportPlay(durationMs) {
+    reportPlay(durationMs, finished = false) {
       const now = clock();
       let streak = NO_REWARDS.streak;
       metaStore.update(state => {
-        const added = addStreakDay(addPlay(state, gameId, durationMs, now.getTime()), localDateKey(now), { durationMs, outcome: 'quit' });
+        const added = addStreakDay(addPlay(state, gameId, durationMs, now.getTime()), localDateKey(now), { durationMs, outcome: finished ? 'complete' : 'quit' });
         streak = added.streak;
         return added.state;
       });

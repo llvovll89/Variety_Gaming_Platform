@@ -95,7 +95,8 @@ export class MemoryGameRenderer {
     this.ctx.font = `bold ${layout.stageFont}px sans-serif`;
     this.ctx.textAlign = "center";
     this.ctx.textBaseline = "top";
-    this.fillHeaderText(L(`${state.stage}단계`, `Stage ${state.stage}`), layout.headerPad);
+    const hearts = state.maxHearts > 1 ? `  ${"❤️".repeat(state.hearts)}${"🤍".repeat(state.maxHearts - state.hearts)}` : "";
+    this.fillHeaderText(L(`${state.stage}단계`, `Stage ${state.stage}`) + hearts, layout.headerPad);
 
     // 점수 (하단)
     this.ctx.font = `bold ${layout.scoreFont}px sans-serif`;

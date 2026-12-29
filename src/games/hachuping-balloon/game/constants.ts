@@ -56,3 +56,6 @@ export const UI_PUBLISH_INTERVAL = 0.12;
 
 // Session length — was endless with no way to finish; a fixed round gives it a clear end.
 export const GAME_DURATION_SECONDS = 60;
+
+// 자유 놀이: no clock and no ramp. A wave may hold two from the start, since it never grows.
+export const FREE_BALLOONS_PER_WAVE = 2;

@@ -14,6 +14,7 @@ export class MemoryGameEngine {
   private readonly pace: number;
   constructor(bestScore = 0, speed: MemorySpeed = 'normal') {
     this.pace = SPEEDS[speed]?.factor ?? 1;
+    const hearts = SPEEDS[speed]?.hearts ?? 1;
     this.state = {
       stage: 1,
       sequence: [],
@@ -24,6 +25,8 @@ export class MemoryGameEngine {
       gameOver: false,
       score: 0,
       highScore: Number.isFinite(bestScore) && bestScore >= 0 ? Math.floor(bestScore) : 0,
+      hearts,
+      maxHearts: hearts,
       message: L("시작하세요!", "Go ahead!"),
       status: "idle",
     };
@@ -67,6 +70,7 @@ export class MemoryGameEngine {
     this.state.isPlayerTurn = false;
     this.state.playerSequence = [];
     this.state.score = 0;
+    this.state.hearts = this.state.maxHearts;
     this.state.gameOver = false;
     this.state.stage = 1;
     this.state.sequence = [];
@@ -164,6 +168,14 @@ export class MemoryGameEngine {
     // 틀린 경우
     if (cardIndex !== expectedIndex) {
       this.state.isPlayerTurn = false;
+      this.state.hearts -= 1;
+      if (this.state.hearts > 0) {
+        // 기회가 남았으면 같은 차례를 처음부터 다시 보여 준다. 점수와 차례 길이는 그대로다.
+        this.state.message = L(`💗 괜찮아! 다시 보여 줄게 (기회 ${this.state.hearts}번)`, `💗 That's okay! Watch again (${this.state.hearts} left)`);
+        this.uiStore.publish(this.state);
+        this.schedule(() => this.playSequence(), GAME_CONFIG.retryDelay);
+        return;
+      }
       this.uiStore.publish(this.state);
       this.schedule(() => this.endGame(), 500);
       return;

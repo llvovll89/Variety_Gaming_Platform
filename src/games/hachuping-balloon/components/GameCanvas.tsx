@@ -6,12 +6,13 @@ import type { BalloonEngine } from "../game/engine";
 interface GameCanvasProps {
   characterImageUrl: string;
   bestScore: number;
+  free: boolean;
   onReady: (engine: BalloonEngine) => void;
 }
 
-export default function GameCanvas({ characterImageUrl, bestScore, onReady }: GameCanvasProps) {
+export default function GameCanvas({ characterImageUrl, bestScore, free, onReady }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  useBalloonEngine(canvasRef, characterImageUrl, bestScore, onReady);
+  useBalloonEngine(canvasRef, characterImageUrl, bestScore, free, onReady);
 
   return (
     <div className="absolute inset-0 overflow-hidden">

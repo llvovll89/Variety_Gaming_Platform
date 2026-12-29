@@ -6,11 +6,13 @@ import PlayField from "./components/PlayField";
 import StartMenu from "./components/StartMenu";
 import PauseDialog from "./components/PauseDialog";
 import { HelpDialog, shouldShowHelp } from "../../shared/kit/HelpDialog";
+import LearnDone from "./components/LearnDone";
 import GameOverWithLeaderboard from "./components/GameOverWithLeaderboard";
 import { useUISnapshot } from "../../shared/hooks/useUISnapshot";
 import { useLeaderboard, type LeaderboardEntry } from "../../shared/hooks/useLeaderboard";
 import { useBest, useRecords } from "../../platform/meta/api";
 import { usePlayClock } from "../../shared/kit/usePlayClock";
+import { usePlayReport } from "../../shared/kit/usePlayReport";
 import { RewardStrip } from "../../platform/meta/RewardStrip";
 import type { RunRewards } from "../../platform/meta/types";
 import { gameStorageKey, safeGetItem, safeSetItem } from "../../shared/storage";
@@ -18,7 +20,7 @@ import { settingsStore } from "../../shared/kit/settings";
 import { emptySnapshot } from "./game/uiStore";
 import { ColorMatchEngine } from "./game/engine";
 import { setMuted as setSoundMuted } from "./game/sound";
-import { DEFAULT_DIFFICULTY, DIFFICULTY_CONFIGS, type DifficultyLevel } from "./game/constants";
+import { DEFAULT_DIFFICULTY, DIFFICULTY_CONFIGS, LEARN, type DifficultyLevel, type PlayMode } from "./game/constants";
 import type { GameProps } from "../../platform/types";
 import "./color-match.css";
 
@@ -35,6 +37,7 @@ const HELP_PAGES = [{
     <p style={{ margin: 0 }}>{L("", "Tap the ")}<b>{L("같은 색 물감 통", "paint pot of the same color")}</b>{L("을 눌러요.", ".")}</p>
     <p style={{ margin: 0 }}>{L('맞히면 점수가 올라요. 이어서 맞히면 더 많이!', 'Each match scores points. Streaks score even more!')}</p>
     <p style={{ margin: 0 }}>{L('틀리면 남은 시간이 조금 줄어요.', 'A miss takes a little time off the clock.')}</p>
+    <p style={{ margin: 0 }}>{L('「배우기」를 고르면 시간 제한 없이 색 이름을 배워요.', 'Pick Learn to learn the color names with no clock.')}</p>
   </div>,
 }];
 const HELP_BUTTONS = { primary: "cm-primary", secondary: "cm-secondary" };
@@ -73,45 +76,59 @@ export default function HachupingColorMatchApp({ onExit }: GameProps) {
   const { leaderboard: legacyLeaderboard } = useLeaderboard(GAME_ID);
   // The menu remounts with the new difficulty, so it puts keyboard focus back on the chosen level.
   const [focusDifficulty, setFocusDifficulty] = useState(false);
-  const choose: SessionProps["chooseDifficulty"] = (difficulty) => { setFocusDifficulty(true); settingsStore.setGame(GAME_ID, { extra: { difficulty } }); setPrefs((p) => ({ ...p, difficulty })); };
+  // 배우기 lasts until the game is left and is never saved: runs in it do not count, so a saved choice would
+  // open today's challenge ("5번 연속 맞히기") in a mode that can never complete it.
+  const [learning, setLearning] = useState(false);
+  const mode: PlayMode = learning ? LEARN : prefs.difficulty;
+  const choose: SessionProps["chooseMode"] = (difficulty) => { setFocusDifficulty(true); setLearning(difficulty === LEARN); if (difficulty === LEARN) return; settingsStore.setGame(GAME_ID, { extra: { difficulty } }); setPrefs((p) => ({ ...p, difficulty })); };
   // Only that one remount: a later return to the menu (after a game) must not pull focus.
   useEffect(() => { if (focusDifficulty) setFocusDifficulty(false); }, [focusDifficulty]);
   useEffect(() => { setSoundMuted(prefs.muted); safeSetItem(PREFS_KEY, JSON.stringify(prefs)); }, [prefs]);
   // Score hooks load on mount, so each difficulty gets its own session (and its own best and TOP 10).
-  return <DifficultySession key={prefs.difficulty} prefs={prefs} setPrefs={setPrefs} chooseDifficulty={choose} focusDifficulty={focusDifficulty} legacyBest={legacyBest} legacyLeaderboard={legacyLeaderboard} onExit={onExit} />;
+  return <DifficultySession key={mode} mode={mode} prefs={prefs} setPrefs={setPrefs} chooseMode={choose} focusDifficulty={focusDifficulty} legacyBest={legacyBest} legacyLeaderboard={legacyLeaderboard} onExit={onExit} />;
 }
 
 interface SessionProps extends Pick<GameProps, "onExit"> {
   prefs: Prefs;
   setPrefs: Dispatch<SetStateAction<Prefs>>;
-  chooseDifficulty: (difficulty: DifficultyLevel) => void;
+  mode: PlayMode;
+  chooseMode: (mode: PlayMode) => void;
   focusDifficulty: boolean;
   legacyBest: number;
   legacyLeaderboard: LeaderboardEntry[];
 }
 
-function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDifficulty, legacyBest, legacyLeaderboard }: SessionProps) {
+function DifficultySession({ onExit, mode, prefs, setPrefs, chooseMode, focusDifficulty, legacyBest, legacyLeaderboard }: SessionProps) {
   const [screen, setScreen] = useState<Screen>("menu");
   const [engine, setEngine] = useState<ColorMatchEngine | null>(null);
   const [finalScore, setFinalScore] = useState(0);
   const [help, setHelp] = useState(() => shouldShowHelp(GAME_ID));
   const [playerRank, setPlayerRank] = useState<number | null>(null);
-  const best = useBest(undefined, prefs.difficulty) ?? 0;
+  const best = useBest(undefined, mode) ?? 0;
   // TOP 10은 아케이드 기록이 담지 않는 목록이라 이 게임이 난이도별로 따로 들고 있다.
-  const { leaderboard, submitScore: submitToLeaderboard } = useLeaderboard(`${GAME_ID}:${prefs.difficulty}`);
+  const { leaderboard, submitScore: submitToLeaderboard } = useLeaderboard(`${GAME_ID}:${mode}`);
   const snapshot = useUISnapshot(engine?.uiStore ?? null, FALLBACK_SNAPSHOT);
 
   // The engine reports game over from inside its loop; keep the latest callbacks without restarting it.
   const records = useRecords();
   const [rewards, setRewards] = useState<RunRewards | null>(null);
   const playClock = usePlayClock(screen === "playing" && snapshot.status === "playing");
+  // A lesson left halfway still counts as time played; timed rounds are reported only when they end.
+  const play = usePlayReport(playClock, records, mode === LEARN && screen === "playing");
   const finish = useRef<(score: number) => void>(() => {});
   finish.current = (score: number) => {
+    if (mode === LEARN) {
+      // Only the time played and the day's stamp: with no clock, a score or a sticker would mean nothing.
+      records.reportPlay(playClock.elapsed() - play.reportedMs(), true);
+      play.markReported();
+      setScreen("game-over");
+      return;
+    }
     setFinalScore(score);
     const final = engine?.uiStore.getSnapshot();
     const tries = final ? final.totalCorrect + final.totalWrong : 0;
     setRewards(records.reportRun({
-      difficulty: prefs.difficulty, score, durationMs: playClock.elapsed(), outcome: "complete",
+      difficulty: mode, score, durationMs: playClock.elapsed(), outcome: "complete",
       stats: final ? { correct: final.totalCorrect, streak: final.bestStreak, accuracy: tries ? Math.round(final.totalCorrect / tries * 100) : 0 } : undefined,
     }));
     setPlayerRank(submitToLeaderboard(score));
@@ -121,17 +138,18 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
   const begin = useCallback(() => {
     setPlayerRank(null);
     setRewards(null);
-    playClock.reset();
-    const next = new ColorMatchEngine(best, (score) => finish.current(score), prefs.difficulty);
+    play.reset();
+    const next = new ColorMatchEngine(best, (score) => finish.current(score), mode);
     setEngine(next);
     setScreen("playing");
     next.startGame();
-  }, [best, prefs.difficulty, playClock]);
+  }, [best, mode, play]);
 
   const toMenu = useCallback(() => {
+    play.flush();
     setEngine(null);
     setScreen("menu");
-  }, []);
+  }, [play]);
 
   const togglePause = useCallback(() => {
     if (!engine) return;
@@ -170,8 +188,8 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
         <>
           <button className="cm-back" onClick={onExit}><ArrowLeftIcon size={14} weight="bold" /> {L("허브로", "Hub")}</button>
           <StartMenu
-            difficulty={prefs.difficulty}
-            onDifficultyChange={chooseDifficulty}
+            difficulty={mode}
+            onDifficultyChange={chooseMode}
             focusDifficulty={focusDifficulty}
             patterns={prefs.patterns}
             bestScore={best}
@@ -185,6 +203,7 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
       {screen !== "menu" && engine && (
         <PlayField
           snapshot={snapshot}
+          learning={mode === LEARN}
           patterns={prefs.patterns}
           muted={prefs.muted}
           onToggleMute={() => setPrefs((p) => ({ ...p, muted: !p.muted }))}
@@ -194,15 +213,16 @@ function DifficultySession({ onExit, prefs, setPrefs, chooseDifficulty, focusDif
       )}
       {help && <HelpDialog className="cm-card cm-dialog cm-dialog-pause" buttons={HELP_BUTTONS} firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
       {screen === "playing" && snapshot.status === "paused" && !help && (
-        <PauseDialog score={snapshot.score} seconds={Math.ceil(snapshot.timeRemaining)} onResume={togglePause} onHelp={() => setHelp(true)} onMainMenu={toMenu} />
+        <PauseDialog score={snapshot.score} seconds={Math.ceil(snapshot.timeRemaining)} found={mode === LEARN ? snapshot.totalCorrect : undefined} onResume={togglePause} onHelp={() => setHelp(true)} onMainMenu={toMenu} />
       )}
-      {screen === "game-over" && (
+      {screen === "game-over" && mode === LEARN && <LearnDone onRestart={begin} onMainMenu={toMenu} />}
+      {screen === "game-over" && mode !== LEARN && (
         <GameOverWithLeaderboard
           finalScore={finalScore}
           previousBest={rewards?.previousBest ?? 0}
           snapshot={snapshot}
           leaderboard={leaderboard}
-          difficultyName={DIFFICULTY_CONFIGS[prefs.difficulty].name}
+          difficultyName={DIFFICULTY_CONFIGS[mode].name}
           rewards={<RewardStrip rewards={rewards} audience="kids" />}
           playerRank={playerRank}
           onRestart={begin}
