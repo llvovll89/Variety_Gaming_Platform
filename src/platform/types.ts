@@ -16,6 +16,8 @@ export interface PlayInfo {
   controls: string;
   experience: string;
   save: string;
+  /** 키보드·마우스가 있어야 제대로 하는 게임. 터치만 되는 기기에서는 추천을 뒤로 미룬다(목록에는 그대로 있다). */
+  desktop?: boolean;
 }
 
 export interface GameDefinition {

@@ -94,7 +94,7 @@ export const GAMES: GameDefinition[] = [
     genres: ['액션', '캐주얼'], // ko-only
     tags: [L('격투', 'fighting'), '3D', L('주걱', 'rice paddle'), L('콤보', 'combo'), L('필살기', 'special move'), L('2인', '2 players')],
     featuredText: L('CPU 또는 친구와 같은 키보드로 붙는 3판 2선승 주방 격투. 내 사진을 넣어 선수로 쓸 수도 있습니다.', 'A best-of-three kitchen fighter against the CPU or a friend on the same keyboard. You can also add your own photo and play as the fighter.'),
-    play: { duration: L('약 3분 / 경기', 'About 3 min / match'), minutes: 3, controls: L('키보드 권장', 'Keyboard recommended'), experience: L('격투 · 콤보', 'Fighting · Combos'), save: L('한 판씩 플레이', 'One round at a time') },
+    play: { duration: L('약 3분 / 경기', 'About 3 min / match'), minutes: 3, desktop: true, controls: L('키보드 권장', 'Keyboard recommended'), experience: L('격투 · 콤보', 'Fighting · Combos'), save: L('한 판씩 플레이', 'One round at a time') },
     Component: KitchenFighterApp,
   },
   {
@@ -248,7 +248,7 @@ export const GAMES: GameDefinition[] = [
     accentColor: "#7a2020",
     genres: ["전략"], // ko-only
     tags: [L("삼국지", "three kingdoms"), "3D", L("턴제", "turn-based"), "PK", L("전쟁", "war")],
-    play: { duration: L('20분 이상 몰입', '20+ min deep play'), minutes: 20, controls: L('마우스 권장', 'Mouse recommended'), experience: L('내정 · 전쟁 전략', 'Governance · War strategy'), save: L('턴 진행 저장', 'Turn progress saved') },
+    play: { duration: L('20분 이상 몰입', '20+ min deep play'), minutes: 20, desktop: true, controls: L('마우스 권장', 'Mouse recommended'), experience: L('내정 · 전쟁 전략', 'Governance · War strategy'), save: L('턴 진행 저장', 'Turn progress saved') },
     resume: { key: 'arcade:three-kingdoms:save', label: () => import('../games/three-kingdoms/resume').then(m => m.resumeLabel()) },
     Component: ThreeKingdomsApp,
   },
