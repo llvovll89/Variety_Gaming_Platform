@@ -13,6 +13,8 @@ export const meta: GameMeta = {
     { id: 'solved25', title: L('낱말 수집가', 'Word collector'), description: L('낱말 25개 맞히기', 'Guess 25 words'), tier: 2, rule: { kind: 'total', stat: 'solved', atLeast: 25 } },
     { id: 'quick', title: L('세 번 만에', 'In three tries'), description: L('세 번 안에 맞히기', 'Guess within three tries'), tier: 2, rule: { kind: 'best', atLeast: 3 } },
     { id: 'daily30', title: L('서른 날의 낱말', 'Thirty days of words'), description: L('오늘의 도전 30번 달성', "Complete today's challenge 30 times"), tier: 3, rule: { kind: 'daily', atLeast: 30 } },
+    { id: 'streak7', title: L('일주일 내내', 'All week long'), description: L('오늘의 낱말 7일 연속 맞히기', "Guess today's word 7 days in a row"), tier: 2, rule: { kind: 'progress', key: 'streak', atLeast: 7 } },
+    { id: 'streak30', title: L('한 달 개근', 'Perfect month'), description: L('오늘의 낱말 30일 연속 맞히기', "Guess today's word 30 days in a row"), tier: 3, rule: { kind: 'progress', key: 'streak', atLeast: 30 } },
     { id: 'solved100', title: L('낱말의 달인', 'Word master'), description: L('낱말 100개 맞히기', 'Guess 100 words'), tier: 3, rule: { kind: 'total', stat: 'solved', atLeast: 100 } },
   ],
   /**

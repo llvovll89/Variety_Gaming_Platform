@@ -114,8 +114,7 @@ export function guess(board: Board, word: string): Board {
 }
 
 /**
- * 오늘의 낱말. 허브가 주는 날짜 시드로 고르므로 같은 날에는 모두가 같은 낱말을 푼다.
- * 낱말 수보다 날이 많아지면 한 바퀴 돌아 다시 나온다.
+ * 시드로 고른 낱말. 같은 시드면 늘 같은 낱말이다. 날짜마다 어떤 낱말인지는 daily.ts가 정한다.
  */
 export function wordForSeed(seed: number): string {
   return WORDS[Math.abs(Math.trunc(seed)) % WORDS.length];
