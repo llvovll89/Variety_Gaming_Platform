@@ -39,3 +39,12 @@
 .prep-heroes button.is-locked strong{display:inline-flex;align-items:center;gap:4px}
 .prep-heroes button.is-locked small{line-height:1.4}
 .prep-lock{display:flex;align-items:center;gap:4px;font-size:11px;margin-bottom:6px;opacity:.9}
+/* A kept expedition: Continue comes first, a new run is the quiet button under it. */
+.prep-saved{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.prep-launch:has(.prep-saved){grid-template-columns:minmax(0,1fr) minmax(0,290px)}
+.prep-saved>.survivor-primary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;text-align:left;white-space:normal}
+.prep-saved>.survivor-primary>svg{flex-shrink:0}
+.survivor-preparation .prep-saved small{display:block;margin-top:2px;font-size:12px;font-weight:500;color:inherit;word-break:keep-all}
+.prep-saved>button:not(.survivor-primary){min-height:44px;padding:8px 12px;border:1px solid #8d879a70;border-radius:3px;background:#30343e;color:#dedee5;font-size:14px;font-weight:700;word-break:keep-all}
+/* Phones: the two buttons share a full row, and the first-timer hint gives them its room. */
+@media(max-width:767px){.prep-launch>.prep-saved{grid-column:1/-1;grid-row:1;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.prep-launch>.prep-saved>.survivor-primary{padding:10px 12px}.prep-launch:has(.prep-saved) .prep-difficulty-hint{display:none}.prep-launch:has(.prep-saved)>div:not(.prep-saved){grid-column:1/-1}}

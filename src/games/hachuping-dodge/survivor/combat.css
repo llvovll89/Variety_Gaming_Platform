@@ -28,3 +28,37 @@
 .survivor .survivor-dialog.kit-dialog::backdrop{background:#191d27d9;backdrop-filter:blur(4px)}
 .survivor{--kit-surface:#30333d;--kit-ink:#efeaf4;--kit-muted:#c4bccd;--kit-accent:#d9b8ff}
 .survivor-opened{margin:12px 0 0;padding:10px 12px;border:1px solid #d9b8ff66;border-radius:6px;font-size:13px;line-height:1.6;text-align:left}.survivor-opened small{color:#c4bccd}
+
+/* Touch stick: a ring where the finger landed. It only shows; the canvas below reads the finger. */
+.survivor-field{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.survivor-stick{position:absolute;left:-66px;top:-66px;width:132px;height:132px;display:grid;place-items:center;border:2px solid #eeebf166;border-radius:50%;background:#24283133;pointer-events:none}
+.survivor-stick[hidden]{display:none}
+.survivor-stick>i{width:52px;height:52px;border-radius:50%;background:#eeebf1a6;box-shadow:0 2px 8px #191b2566}
+
+/* Phones, upright or sideways: the weapon and stat bar moves into the pause dialog, and the class
+   panel keeps only the skill and its wait, so the field stays in view. Everything clears the notch. */
+.survivor .survivor-pause-stats{display:none}
+@media(max-width:767px),(max-height:500px){
+  .survivor{--in-t:max(12px,env(safe-area-inset-top));--in-l:max(12px,env(safe-area-inset-left));--in-r:max(12px,env(safe-area-inset-right));--in-b:max(12px,env(safe-area-inset-bottom))}
+  .survivor .survivor-bottom{display:none}
+  .survivor .survivor-hud{top:var(--in-t);left:var(--in-l);right:var(--in-r);padding:6px 8px 6px 12px}
+  .survivor .survivor-progress{top:calc(var(--in-t) + 66px);left:var(--in-l);width:max-content;min-width:230px;max-width:calc(100% - var(--in-l) - var(--in-r));padding:6px 10px}
+  .survivor .survivor-vitals{min-width:128px}
+  .survivor .survivor-bar-label{gap:12px;white-space:nowrap}
+  .survivor .survivor-stage{min-width:0}
+  .survivor .survivor-stage strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .survivor .survivor-tally{flex-shrink:0;white-space:nowrap}
+  .survivor .survivor-objective{top:calc(var(--in-t) + 66px);left:auto;right:var(--in-r);padding:8px 10px}
+  .survivor .survivor-boss{top:calc(var(--in-t) + 124px);left:var(--in-l);right:var(--in-r);width:auto;transform:none;padding:8px 12px}
+  .survivor .survivor-job-hud{top:auto;bottom:var(--in-b);left:var(--in-l);max-width:calc(100% - var(--in-l) - var(--in-r));padding:6px 10px}
+  .survivor .survivor-job-hud small,.survivor .survivor-job-hud[data-skill]>strong,.survivor .survivor-job-hud[data-skill]>strong+span{display:none}
+  .survivor .survivor-pause-stats{display:grid;gap:6px;margin:4px 0 14px;padding:10px 12px;border:1px solid #a29aaa60;border-radius:3px;font-size:12px;line-height:1.6;color:#c9c2d5;text-align:left;word-break:keep-all}
+  .survivor .survivor-pause-stats p{margin:0}
+  .survivor .survivor-pause-stats>div{display:flex;flex-wrap:wrap;gap:4px 14px}
+  .survivor .survivor-pause-stats b{color:#eeebf1}
+}
+/* Upright, the objective goes under the HP panel: side by side they do not fit. */
+@media(max-width:559px){.survivor .survivor-objective{top:calc(var(--in-t) + 124px)}}
+@media(max-width:359px){.survivor .survivor-hud{gap:8px;padding-left:10px}.survivor .survivor-stage strong{font-size:13px}.survivor .survivor-tally{gap:8px}.survivor .survivor-tally>span,.survivor .survivor-tally strong{font-size:15px}.survivor .survivor-tally small{display:none}}
+/* Sideways, the boss bar fits beside the HP panel. */
+@media(max-height:500px) and (min-width:560px){.survivor .survivor-boss{top:calc(var(--in-t) + 66px);left:auto;width:min(300px,calc(100% - 330px - var(--in-l) - var(--in-r)))}}
