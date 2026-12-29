@@ -4,10 +4,13 @@ import { PauseIcon } from "@phosphor-icons/react/dist/icons/Pause";
 import { SpeakerHighIcon } from "@phosphor-icons/react/dist/icons/SpeakerHigh";
 import { SpeakerSlashIcon } from "@phosphor-icons/react/dist/icons/SpeakerSlash";
 import { PaintBlob, PaintPot, PatternDefs, colorOf } from "./Paint";
+import { LEARN_QUESTIONS } from "../game/constants";
 import type { PlayEvent, UISnapshot } from "../game/types";
 
 interface PlayFieldProps {
   snapshot: UISnapshot;
+  /** 배우기: progress instead of a clock, and the name of each tapped color instead of points. */
+  learning: boolean;
   patterns: boolean;
   muted: boolean;
   onToggleMute: () => void;
@@ -34,7 +37,7 @@ function useFreshEvents(events: PlayEvent[]) {
   return shown;
 }
 
-export default function PlayField({ snapshot, patterns, muted, onToggleMute, onPause, onSelect }: PlayFieldProps) {
+export default function PlayField({ snapshot, learning, patterns, muted, onToggleMute, onPause, onSelect }: PlayFieldProps) {
   const fresh = useFreshEvents(snapshot.events);
   const seconds = Math.ceil(snapshot.timeRemaining);
   const low = seconds <= 5;
@@ -50,16 +53,24 @@ export default function PlayField({ snapshot, patterns, muted, onToggleMute, onP
         <button className="cm-icon" onClick={onPause} aria-label={L("일시정지", "Pause")}>
           <PauseIcon size={20} weight="fill" />
         </button>
-        <div className={`cm-clock ${low ? "low" : ""}`} role="timer" aria-label={L(`남은 시간 ${seconds}초`, `${seconds} seconds left`)}>
+        {learning ? <div className="cm-clock" role="progressbar" aria-label={L("찾은 색", "Colors found")} aria-valuemin={0} aria-valuemax={LEARN_QUESTIONS} aria-valuenow={snapshot.totalCorrect}>
+          <div className="cm-clock-track"><i style={{ transform: `scaleX(${snapshot.totalCorrect / LEARN_QUESTIONS})` }} /></div>
+          <b className="cm-num">{snapshot.totalCorrect}/{LEARN_QUESTIONS}</b>
+        </div> : <div className={`cm-clock ${low ? "low" : ""}`} role="timer" aria-label={L(`남은 시간 ${seconds}초`, `${seconds} seconds left`)}>
           <div className="cm-clock-track"><i style={{ transform: `scaleX(${snapshot.timeRemaining / snapshot.duration})` }} /></div>
           <b className="cm-num">{L(`${seconds}초`, `${seconds}s`)}</b>
-        </div>
+        </div>}
         <button className="cm-icon" onClick={onToggleMute} aria-label={muted ? L("소리 켜기", "Turn sound on") : L("소리 끄기", "Turn sound off")} aria-pressed={muted}>
           {muted ? <SpeakerSlashIcon size={20} /> : <SpeakerHighIcon size={20} />}
         </button>
       </div>
 
-      <div className="cm-stats">
+      {learning ? <div className="cm-stats">
+        <div className="cm-stat">
+          <span>{L('찾을 색', 'Color to find')}</span>
+          <b>{target.name}</b>
+        </div>
+      </div> : <div className="cm-stats">
         <div className="cm-stat">
           <span>{L('점수', 'Score')}</span>
           <b className="cm-num">
@@ -75,10 +86,16 @@ export default function PlayField({ snapshot, patterns, muted, onToggleMute, onP
           <span>{L('레벨', 'Level')}</span>
           <b className="cm-num">{snapshot.level}</b>
         </div>
-      </div>
+      </div>}
 
       <div className="cm-stage">
-        {banner ? (
+        {learning ? (
+          <p className={`cm-ask ${snapshot.lesson?.kind === "right" ? "cm-cheer" : ""}`} role="status">
+            {snapshot.lesson?.kind === "right" ? L(`맞아요! ${target.name} 물감이에요`, `Yes! This is ${target.name.toLowerCase()}`)
+              : snapshot.lesson ? L(`${colorOf(snapshot.lesson.colorId).name} 물감이에요. ${target.name} 물감을 찾아봐요`, `That is ${colorOf(snapshot.lesson.colorId).name.toLowerCase()}. Try to find ${target.name.toLowerCase()}`)
+              : L('이 색을 찾아요', 'Find this color')}
+          </p>
+        ) : banner ? (
           <p key={banner.id} className="cm-ask cm-cheer" role="status">
             {banner.kind === "level-up" ? L(`레벨 ${banner.value}! 조금 더 빨라져요`, `Level ${banner.value}! A little faster now`) : L(`${banner.value}연속 정답!`, `${banner.value} in a row!`)}
           </p>
@@ -86,10 +103,10 @@ export default function PlayField({ snapshot, patterns, muted, onToggleMute, onP
           <p className="cm-ask">{L('이 색을 찾아요', 'Find this color')}</p>
         )}
         <div className="cm-target" role="img" aria-label={L(`찾을 색: ${target.name}`, `Color to find: ${target.name}`)}>
-          <svg viewBox="0 0 100 100" className={`cm-ring ${snapshot.answerProgress < 0.3 ? "low" : ""}`} aria-hidden="true">
+          {!learning && <svg viewBox="0 0 100 100" className={`cm-ring ${snapshot.answerProgress < 0.3 ? "low" : ""}`} aria-hidden="true">
             <circle className="track" cx="50" cy="50" r={RING_R} />
             <circle className="left" cx="50" cy="50" r={RING_R} strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - snapshot.answerProgress)} />
-          </svg>
+          </svg>}
           <PaintBlob key={snapshot.round} colorId={snapshot.targetColorId} patterns={patterns} className="cm-blob cm-pop" />
         </div>
       </div>
@@ -108,10 +125,10 @@ export default function PlayField({ snapshot, patterns, muted, onToggleMute, onP
         })}
       </div>
 
-      <div className="cm-footer" aria-live="polite">
+      {learning ? <div className="cm-footer"><span>{L('천천히 골라도 괜찮아요', 'Take all the time you need')}</span></div> : <div className="cm-footer" aria-live="polite">
         <span>{L("연속", "Streak")} <b className="cm-num">{snapshot.streak}</b></span>
         <span>{L("맞힌 개수", "Correct")} <b className="cm-num">{snapshot.totalCorrect}</b></span>
-      </div>
+      </div>}
 
     </div>
   );

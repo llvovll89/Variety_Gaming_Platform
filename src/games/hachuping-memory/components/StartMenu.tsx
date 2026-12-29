@@ -70,7 +70,7 @@ export default function StartMenu({ highScore, onStart, speed, onSpeedChange }: 
       )}
 
       <DifficultyPicker
-        legend={L("빠르기", "Speed")}
+        legend={L("놀이 방식", "Way to play")}
         className="memory-speed"
         value={speed}
         onChange={onSpeedChange}

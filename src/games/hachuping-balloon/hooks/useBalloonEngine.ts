@@ -5,13 +5,14 @@ export function useBalloonEngine(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   characterImageUrl: string,
   bestScore: number,
+  free: boolean,
   onReady: (engine: BalloonEngine) => void,
 ): void {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const engine = new BalloonEngine(canvas, characterImageUrl, bestScore);
+    const engine = new BalloonEngine(canvas, characterImageUrl, bestScore, free);
     onReady(engine);
 
     const resize = (): void => {

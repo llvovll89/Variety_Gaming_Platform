@@ -86,3 +86,12 @@ test('reportPlay counts play time and the streak, never a run', () => {
     assert.deepEqual([api.record().runs, api.record().playMs], [1, 50000]);
   });
 });
+
+test('something played to its end without a record stamps the day at any length', () => {
+  withStorage(() => {
+    const api = M.createRecordsApi('jump', meta, () => new Date(2026, 10, 17, 20, 0));
+    assert.deepEqual(api.reportPlay(5000, true), { days: 1, extendedToday: true });
+    const record = api.record();
+    assert.deepEqual([record.runs, record.wins, record.playMs, Object.keys(record.best).length], [0, 0, 5000, 0]);
+  });
+});

@@ -17,6 +17,7 @@ export function emptySnapshot(): UISnapshot {
     options: [],
     answerProgress: 1,
     wrongOptionIds: [],
+    lesson: null,
     events: [],
     finalScore: null,
     bestScore: 0,

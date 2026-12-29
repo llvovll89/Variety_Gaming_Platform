@@ -12,7 +12,12 @@ import {
   MIN_TIME_FACTOR,
   OPTION_GROWTH_LEVELS,
   STREAK_MILESTONE,
+  LEARN,
+  LEARN_POTS,
+  LEARN_PRAISE_SECONDS,
+  LEARN_QUESTIONS,
   type DifficultyLevel,
+  type PlayMode,
 } from "./constants";
 import { createUIStore } from "./uiStore";
 import type { GameState, OptionSlot, PlayEvent, UISnapshot } from "./types";
@@ -53,12 +58,14 @@ export class ColorMatchEngine {
   private onGameOver: (finalScore: number) => void;
   private uiTimer = 0;
   private UI_PUBLISH_INTERVAL = 0.016; // ~60fps
-  private difficulty: DifficultyLevel = DEFAULT_DIFFICULTY;
+  private difficulty: PlayMode = DEFAULT_DIFFICULTY;
+  private praiseTimer = 0; // 배우기: time left before the next question
+  private colorsToAsk: string[] = []; // 배우기: colors not asked yet, so ten questions cover them all
 
   constructor(
     bestScore: number,
     onGameOver: (finalScore: number) => void,
-    difficulty: DifficultyLevel = DEFAULT_DIFFICULTY,
+    difficulty: PlayMode = DEFAULT_DIFFICULTY,
   ) {
     this.bestScoreAtStart = bestScore;
     this.onGameOver = onGameOver;
@@ -68,6 +75,7 @@ export class ColorMatchEngine {
   }
 
   private buildRound(level: number, previousTarget?: string): { targetColorId: string; options: OptionSlot[]; answerTimeLimit: number } {
+    if (this.difficulty === LEARN) return this.buildLesson(previousTarget);
     const { optionCount, answerTimeLimit } = roundRules(this.difficulty, level);
     const chosenColors = shuffle(COLOR_PALETTE).slice(0, optionCount);
     // The same target twice in a row reads like the tap didn't register, so pick a different one when possible.
@@ -78,14 +86,23 @@ export class ColorMatchEngine {
     return { targetColorId, options, answerTimeLimit };
   }
 
+  private buildLesson(previousTarget?: string): { targetColorId: string; options: OptionSlot[]; answerTimeLimit: number } {
+    if (this.colorsToAsk.length === 0) this.colorsToAsk = shuffle(COLOR_PALETTE.map((c) => c.id).filter((id) => id !== previousTarget));
+    const targetColorId = this.colorsToAsk.pop()!;
+    const others = shuffle(COLOR_PALETTE.filter((c) => c.id !== targetColorId)).slice(0, LEARN_POTS - 1).map((c) => c.id);
+    const options = shuffle([targetColorId, ...others]).map((colorId, i) => ({ id: i, colorId }));
+    return { targetColorId, options, answerTimeLimit: 1 };
+  }
+
   private initializeGameState(): GameState {
-    const config = DIFFICULTY_CONFIGS[this.difficulty];
+    this.colorsToAsk = [];
+    this.praiseTimer = 0;
     const round = this.buildRound(1);
 
     return {
       status: "idle",
       score: 0,
-      timeRemaining: config.duration,
+      timeRemaining: this.difficulty === LEARN ? 0 : DIFFICULTY_CONFIGS[this.difficulty].duration,
       streak: 0,
       bestStreak: 0,
       totalCorrect: 0,
@@ -99,6 +116,7 @@ export class ColorMatchEngine {
       gameOver: false,
       finalScore: null,
       difficulty: this.difficulty,
+      lesson: null,
     };
   }
 
@@ -143,7 +161,9 @@ export class ColorMatchEngine {
     this.gameState.status = "game-over";
     this.gameState.gameOver = true;
     this.gameState.finalScore = this.gameState.score;
-    playGameOverSound();
+    // Finishing a lesson is only ever good news.
+    if (this.difficulty === LEARN) playLevelUpSound();
+    else playGameOverSound();
     this.updateUI();
     this.onGameOver(this.gameState.score);
   };
@@ -155,6 +175,7 @@ export class ColorMatchEngine {
     this.gameState.answerTimeRemaining = round.answerTimeLimit;
     this.gameState.answerTimeLimit = round.answerTimeLimit;
     this.gameState.round += 1;
+    this.gameState.lesson = null;
     this.wrongFlashTimers.clear();
   };
 
@@ -163,6 +184,7 @@ export class ColorMatchEngine {
 
     const option = this.gameState.options.find((o) => o.id === optionId);
     if (!option) return;
+    if (this.difficulty === LEARN) { this.answerLesson(option); return; }
 
     if (option.colorId === this.gameState.targetColorId) {
       const state = this.gameState;
@@ -201,6 +223,25 @@ export class ColorMatchEngine {
     this.updateUI();
   };
 
+  /** 배우기: says the name of the tapped paint; a wrong one costs nothing and the question stays. */
+  private answerLesson(option: OptionSlot): void {
+    const state = this.gameState;
+    if (this.praiseTimer > 0) return; // already matched: the next question is on its way
+    const right = option.colorId === state.targetColorId;
+    state.lesson = { kind: right ? "right" : "wrong", colorId: option.colorId };
+    if (right) {
+      state.totalCorrect += 1;
+      this.praiseTimer = LEARN_PRAISE_SECONDS;
+      this.wrongFlashTimers.clear();
+      playCorrectSound();
+    } else {
+      state.totalWrong += 1;
+      this.wrongFlashTimers.set(option.id, WRONG_FLASH_DURATION);
+      playWrongSound();
+    }
+    this.updateUI();
+  }
+
   /** Pick the pot at a 0-based screen position (keyboard 1–6). */
   selectOptionAt = (index: number): void => {
     const option = this.gameState.options[index];
@@ -225,19 +266,29 @@ export class ColorMatchEngine {
   private update = (dt: number): void => {
     if (this.gameState.status !== "playing") return;
 
-    this.gameState.timeRemaining -= dt;
-    if (this.gameState.timeRemaining <= 0) {
-      this.gameState.timeRemaining = 0;
-      this.endGame();
-      return;
-    }
+    if (this.difficulty === LEARN) {
+      if (this.praiseTimer > 0) {
+        this.praiseTimer -= dt;
+        if (this.praiseTimer <= 0) {
+          if (this.gameState.totalCorrect >= LEARN_QUESTIONS) { this.endGame(); return; }
+          this.startNewRound();
+        }
+      }
+    } else {
+      this.gameState.timeRemaining -= dt;
+      if (this.gameState.timeRemaining <= 0) {
+        this.gameState.timeRemaining = 0;
+        this.endGame();
+        return;
+      }
 
-    this.gameState.answerTimeRemaining -= dt;
-    if (this.gameState.answerTimeRemaining <= 0) {
-      this.gameState.streak = 0;
-      this.gameState.totalWrong += 1;
-      this.emit({ kind: "timeout" });
-      this.startNewRound();
+      this.gameState.answerTimeRemaining -= dt;
+      if (this.gameState.answerTimeRemaining <= 0) {
+        this.gameState.streak = 0;
+        this.gameState.totalWrong += 1;
+        this.emit({ kind: "timeout" });
+        this.startNewRound();
+      }
     }
 
     for (const [optionId, timer] of this.wrongFlashTimers) {
@@ -260,7 +311,7 @@ export class ColorMatchEngine {
       status: state.status,
       score: state.score,
       timeRemaining: Math.max(0, state.timeRemaining),
-      duration: DIFFICULTY_CONFIGS[this.difficulty].duration,
+      duration: this.difficulty === LEARN ? 0 : DIFFICULTY_CONFIGS[this.difficulty].duration,
       streak: state.streak,
       bestStreak: state.bestStreak,
       totalCorrect: state.totalCorrect,
@@ -271,6 +322,7 @@ export class ColorMatchEngine {
       options: state.options,
       answerProgress: Math.max(0, Math.min(1, state.answerTimeRemaining / state.answerTimeLimit)),
       wrongOptionIds: [...this.wrongFlashTimers.keys()],
+      lesson: state.lesson,
       events: this.events,
       finalScore: state.finalScore,
       bestScore: this.bestScoreAtStart,

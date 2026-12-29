@@ -42,6 +42,16 @@ export const DIFFICULTY_CONFIGS: Record<DifficultyLevel, DifficultyConfig> = {
 
 export const DEFAULT_DIFFICULTY: DifficultyLevel = "normal";
 
+/**
+ * 배우기: no clock, no score, no penalty. Kept out of DIFFICULTY_CONFIGS because nothing in it applies
+ * (it has no records, no TOP 10 and no daily challenge).
+ */
+export const LEARN = "learn";
+export type PlayMode = DifficultyLevel | typeof LEARN;
+export const LEARN_QUESTIONS = 10; // every color once, plus one
+export const LEARN_POTS = 3;
+export const LEARN_PRAISE_SECONDS = 1.1; // the matched color's name stays this long before the next question
+
 // Levels: every few correct answers the pace picks up.
 export const CORRECT_PER_LEVEL = 5;
 export const LEVEL_TIME_FACTOR = 0.9; // answer window shrinks by 10% per level…

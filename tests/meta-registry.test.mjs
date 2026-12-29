@@ -89,7 +89,7 @@ test('puzzle par challenges only count runs started from the challenge', () => {
  * `win-${weapon}`.
  */
 const REPORTED = {
-  'hachuping-memory': { modes: [], difficulties: ['slow', 'normal'], stats: ['score', 'stage'] },
+  'hachuping-memory': { modes: [], difficulties: ['gentle', 'slow', 'normal'], stats: ['score', 'stage'] },
   'hachuping-balloon': { modes: [], difficulties: [], stats: ['score', 'popped'] },
   'hachuping-color-match': { modes: [], difficulties: ['easy', 'normal', 'hard'], stats: ['score', 'correct', 'streak', 'accuracy'] },
   'hachuping-whack-a-mole': { modes: [], difficulties: ['easy', 'normal', 'hard'], stats: ['score', 'hits', 'combo', 'accuracy'] },

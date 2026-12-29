@@ -16,6 +16,9 @@ export interface GameState {
   gameOver: boolean;
   score: number;
   highScore: number;
+  /** Misses left before the run ends. Shown only when a run starts with more than one. */
+  hearts: number;
+  maxHearts: number;
   message: string;
   status: "idle" | "playing" | "paused" | "game-over";
 }
