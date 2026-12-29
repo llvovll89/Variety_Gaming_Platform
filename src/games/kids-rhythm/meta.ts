@@ -12,6 +12,9 @@ export const meta: GameMeta = {
     { id: 'combo15', title: L('열다섯 번 척척', 'Fifteen in a row'), description: L('열다섯 번 이어서 맞히기', 'Hit fifteen notes in a row'), tier: 2, kids: { title: L('반짝 스티커', 'Sparkle sticker'), sticker: '✨' }, rule: { kind: 'peak', stat: 'combo', atLeast: 15 } },
     { id: 'runs20', title: L('숲속 단골', 'Forest regular'), description: L('스무 판 해 보기', 'Play twenty rounds'), tier: 3, kids: { title: L('나무 스티커', 'Tree sticker'), sticker: '🌳' }, rule: { kind: 'runs', atLeast: 20 } },
     { id: 'daily10', title: L('열 밤의 공연', 'Ten nights of shows'), description: L('오늘의 도전 열 번 달성', "Complete today's challenge ten times"), tier: 3, kids: { title: L('별 스티커', 'Star sticker'), sticker: '🌟' }, rule: { kind: 'daily', atLeast: 10 } },
+    { id: 'tunes4', title: L('네 곡 음악회', 'Four-song concert'), description: L('아는 노래 네 곡을 모두 해 보기', 'Play all four songs you know'), tier: 2, kids: { title: L('음악회 스티커', 'Concert sticker'), sticker: '🎻' }, rule: { kind: 'progress', key: 'tunes', atLeast: 4 } },
+    { id: 'full', title: L('손뼉 끝까지', 'Every single clap'), description: L('한 곡에서 하나도 빠뜨리지 않기', 'Hit every note in one song'), tier: 3, kids: { title: L('무지개 스티커', 'Rainbow sticker'), sticker: '🌈' }, rule: { kind: 'progress', key: 'full', atLeast: 1 } },
+    { id: 'lullaby', title: L('잘 자요, 숲속 친구들', 'Good night, forest friends'), description: L('자장가를 끝까지 해 주기', 'Play the lullaby to the end'), tier: 1, kids: { title: L('달님 스티커', 'Moon sticker'), sticker: '🌙' }, rule: { kind: 'progress', key: 'lullaby', atLeast: 1 } },
   ],
   /**
    * 빠르기에 따라 음표 수가 크게 달라서(천천히 ~32개, 보통 ~59개) 점수 목표를 하나로 묶을 수

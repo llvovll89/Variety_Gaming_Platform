@@ -28,6 +28,12 @@
 .kr-root button { font-family: inherit; }
 .kr-root button:focus-visible { outline: 3px solid var(--kr-firefly); outline-offset: 3px; }
 
+/* 곡마다 다른 하늘. 글씨가 밝은색이라 낮 풍경도 해 질 녘 색으로 둔다. */
+.kr-root[data-scene='stars'] { background: linear-gradient(180deg, #131447 0%, #2b2a6b 60%, #1d2f55 100%); }
+.kr-root[data-scene='meadow'] { background: linear-gradient(180deg, #43346e 0%, #6a4a78 42%, #2b6a5b 78%); }
+.kr-root[data-scene='lake'] { background: linear-gradient(180deg, #0c1836 0%, #1e3a68 58%, #0b1c3a 100%); }
+.kr-root[data-scene='snow'] { background: linear-gradient(180deg, #1b2c52 0%, #35527e 70%, #46648c 100%); }
+
 /* 캐노피: 밤하늘을 가리는 잎 그림자. 아래 가장자리가 동글동글하다. */
 .kr-top {
   position: relative;
@@ -126,6 +132,34 @@
 @keyframes kr-bob { to { transform: translateY(-6px) rotate(-3deg); } }
 
 .kr-panel { display: grid; gap: 14px; }
+
+.kr-songs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.kr-songs legend { padding: 0 0 8px; font-size: 14px; font-weight: 800; color: var(--kr-ink); }
+.kr-songs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 2px solid var(--kr-line);
+  border-radius: 18px;
+  background: var(--kr-glass);
+  color: var(--kr-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.kr-songs button:first-of-type { grid-column: 1 / -1; }
+.kr-songs span { font-size: 24px; line-height: 1; }
+.kr-songs b { min-width: 0; font-size: 16px; font-weight: 800; line-height: 1.25; }
+.kr-songs button[aria-pressed='true'] { border-color: var(--kr-firefly); background: #ffe28a1f; box-shadow: 0 0 18px #ffe28a33; }
+.kr-songs button[aria-pressed='true'] b { color: var(--kr-firefly); }
 
 .kr-levels {
   display: grid;
@@ -319,6 +353,20 @@
   .kr-player::after { width: 128px; height: 26px; }
 }
 
+/* 세로 휴대폰: 노래와 빠르기를 고르는 동안에도 시작 단추가 늘 보이게 위쪽을 줄이고 단추를 아래에 붙인다. */
+@media (orientation: portrait) and (max-width: 560px) {
+  .kr-menu { gap: 12px; padding-top: 24px; }
+  .kr-hero { gap: 6px; }
+  .kr-title { font-size: clamp(34px, 10vw, 42px); }
+  .kr-lead { font-size: 15px; line-height: 1.45; }
+  .kr-player svg { width: clamp(54px, 17vw, 70px); }
+  .kr-player::after { width: clamp(62px, 19vw, 78px); height: 18px; }
+  .kr-panel { gap: 10px; }
+  .kr-songs legend, .kr-levels legend { padding-bottom: 5px; }
+  .kr-levels button { min-height: 62px; padding: 8px 12px; }
+  .kr-primary { position: sticky; bottom: 8px; z-index: 1; min-height: 56px; padding: 12px; }
+}
+
 /* 가로로 누운 휴대폰: 세로가 짧으니 무대·패드를 낮추고 트랙을 넓게 쓴다. */
 @media (orientation: landscape) and (max-height: 500px) {
   .kr-top { padding-top: 6px; padding-bottom: 6px; }
@@ -335,10 +383,13 @@
   .kr-lead { font-size: 14px; }
   .kr-player svg { width: 62px; }
   .kr-player::after { width: 70px; }
+  .kr-songs legend { padding-bottom: 4px; }
+  .kr-songs { gap: 6px; }
+  .kr-songs button { min-height: 44px; padding: 4px 10px; }
   .kr-levels legend { padding-bottom: 4px; }
   .kr-levels button { min-height: 58px; padding: 8px 12px; }
   .kr-daily { padding: 6px 12px; }
-  .kr-primary { min-height: 52px; font-size: 18px; }
+  .kr-primary { position: sticky; bottom: 6px; z-index: 1; min-height: 48px; padding: 8px; font-size: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

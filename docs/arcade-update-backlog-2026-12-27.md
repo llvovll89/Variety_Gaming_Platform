@@ -355,3 +355,4 @@
 | 2026-12-29 | 텐 세컨즈 2막 "열한 번째 초" (콘텐츠 추가의 두 번째 게임). 방 6개, 잔상 그늘과 스위치, 힌트 확인, 업적 2개. 기록은 [ten-seconds-act2.md](ten-seconds-act2.md) | #212 |
 | 2026-12-29 | 삼국 영지 출정 계략 (콘텐츠 추가의 세 번째 게임). 적의 움직임을 보고 화공·급습·굳히기 가운데 하나를 고른다. 기록은 [three-kingdoms-card-schemes.md](three-kingdoms-card-schemes.md) | #213 |
 | 2026-12-29 | 별빛 원정대 별자리 원정 (콘텐츠 추가의 네 번째 게임). 엔딩 뒤 여섯 장을 세 단계로 다시 도전하고 별을 모아 마지막 전투를 연다. 장신구 3개, 업적 3개. 기록은 [fantasy-tactics-star-trials.md](fantasy-tactics-star-trials.md) | #214 |
+| 2026-12-29 | 숲속 리듬단 아는 노래 네 곡 (콘텐츠 추가의 다섯 번째 게임). 작은 별·나비야·브람스 자장가·징글벨, 곡마다 다른 배경, 스티커 3개, 첫 실행 도움말. 기록은 [게임 README](../src/games/kids-rhythm/README.md) | #215 |

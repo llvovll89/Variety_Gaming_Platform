@@ -1,4 +1,6 @@
 import { L } from '../../shared/lang';
+import type { TuneId } from './songs';
+
 /**
  * 숲속 리듬단: 동물 친구 셋이 박자에 맞춰 손뼉을 치는 놀이.
  *
@@ -30,8 +32,10 @@ export const DEFAULT_LEVEL: LevelId = 'easy';
 
 export const isLevel = (value: unknown): value is LevelId => typeof value === 'string' && (LEVEL_IDS as readonly string[]).includes(value);
 
-export interface Note { id: number; time: number; lane: number }
-export interface Song { level: LevelId; notes: Note[]; durationMs: number }
+/** pitch는 아는 노래의 음표에만 있다. 맞히면 그 음이 울린다. */
+export interface Note { id: number; time: number; lane: number; pitch?: number }
+/** tune이 null이면 날마다 새로 만드는 오늘의 노래다. */
+export interface Song { level: LevelId; tune: TuneId | null; notes: Note[]; durationMs: number }
 
 export type Grade = 'perfect' | 'good' | 'miss';
 /** 딱 맞으면 2점, 그래도 맞으면 1점. 놓친 것은 0점이고 깎지 않는다. */
@@ -61,7 +65,7 @@ export function createSong(random: () => number, level: Level): Song {
     if (i >= 4 && level.offbeat > 0 && random() < level.offbeat) place(i * beat + beat / 2);
   }
   notes.sort((a, b) => a.time - b.time);
-  return { level: level.id, notes: notes.map((n, i) => ({ ...n, id: i })), durationMs: Math.round(LEAD_IN_MS + level.beats * beat + GOOD_MS) };
+  return { level: level.id, tune: null, notes: notes.map((n, i) => ({ ...n, id: i })), durationMs: Math.round(LEAD_IN_MS + level.beats * beat + GOOD_MS) };
 }
 
 export interface PlayState {
