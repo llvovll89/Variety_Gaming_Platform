@@ -23,6 +23,10 @@ export function roundFor(timeRemaining: number): 1 | 2 | 3 {
   return timeRemaining > 20 ? 1 : timeRemaining > 10 ? 2 : 3;
 }
 export const HIT_FLASH_DURATION = .45;
+/** How long "+10" or "앗!" floats over a hole. Same as its CSS animation. */
+export const HOLE_LABEL_DURATION = .45;
+/** How long the screen says that a combo ended. A single hit is not a combo yet, so it ends quietly. */
+export const COMBO_END_DURATION = 1.3;
 export const DEFAULT_DIFFICULTY: DifficultyLevel = 'normal';
 export const DIFFICULTY_CONFIGS = {
   easy: { name: L('쉬움', 'Easy'), activeMoleCount: 1, moleActiveDurationMin: 1.1, moleActiveDurationMax: 1.6, moleInactiveDurationMin: .65, moleInactiveDurationMax: 1.3 },

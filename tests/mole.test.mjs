@@ -25,7 +25,7 @@ test('pause and repeated resume own exactly one animation loop',()=>{
 test('one hit awards ten once, misses reset the streak, and paused input is ignored',()=>{
   const e=make();play(e);const s=e.getGameState();s.moles[0].isActive=true;
   assert.equal(e.hitMole(0),true);assert.equal(s.score,10);assert.equal(s.combo,1);
-  assert.equal(e.hitMole(0),false);assert.equal(s.score,10);assert.equal(s.attempts,2);assert.equal(s.combo,0);
+  s.moles[5].isActive=false;assert.equal(e.hitMole(5),false);assert.equal(s.score,10);assert.equal(s.attempts,2);assert.equal(s.combo,0);
   s.moles[1].isActive=true;e.hitMole(1);s.moles[2].isActive=true;e.hitMole(2);assert.equal(s.bestCombo,2);
   const attempts=s.attempts;e.pauseGame();e.hitMole(2);assert.equal(s.attempts,attempts);e.destroy();
 });
@@ -55,6 +55,49 @@ test('hits in a row pay more, and a miss resets the multiplier',()=>{
   assert.equal(s.score,total);assert.equal(s.lastPoints,20,'the 10th hit in a row is worth 20');
   s.moles[1].isActive=false;e.hitMole(1);s.moles[0].isActive=true;e.hitMole(0);
   assert.equal(s.lastPoints,10,'back to 10 after a miss');
+});
+test('a tap on an empty hole says so on that hole, and an ended combo is announced for a moment',()=>{
+  const e=make();play(e);const s=e.getGameState();
+  const only=id=>{for(const m of s.moles){m.isActive=m.id===id;m.activeSince=0;m.duration=99;}};
+  for(let i=0;i<3;i++){only(0);assert.ok(e.hitMole(0));}
+  only(1);e.hitMole(4);
+  assert.equal(e.getHoleLabel(4).miss,true);assert.equal(e.getHoleLabel(5),undefined);
+  assert.equal(s.combo,0);assert.equal(e.uiStore.getSnapshot().endedCombo,3);
+  e.update(.5);assert.equal(e.getHoleLabel(4),undefined);assert.equal(s.endedCombo,3,'the notice outlasts the label');
+  e.update(1);assert.equal(s.endedCombo,0);
+  // 한 번만 맞힌 것은 콤보가 아니니 끝났다고 하지 않는다.
+  only(0);e.hitMole(0);only(1);e.hitMole(4);assert.equal(s.combo,0);assert.equal(s.endedCombo,0);
+  // 맞히면 빈 구멍 표시는 바로 점수로 바뀐다.
+  only(4);assert.ok(e.hitMole(4));assert.equal(e.getHoleLabel(4).miss,false);e.destroy();
+});
+test('every tap gets a label of its own: repeated misses, and a miss then a hit',()=>{
+  const e=make();play(e);const s=e.getGameState();
+  for(const m of s.moles){m.isActive=false;m.activeSince=0;m.duration=99;}
+  const keys=[];const tap=()=>{e.hitMole(0);const l=e.getHoleLabel(0);keys.push(l.key);return l.miss;};
+  assert.equal(tap(),true);e.update(.3);assert.equal(tap(),true);
+  e.update(.3);assert.ok(e.getHoleLabel(0),'the second miss is shown for its own full time');
+  s.moles[0].isActive=true;assert.equal(tap(),false);
+  assert.equal(new Set(keys).size,3);e.destroy();
+});
+test('a second tap on the mole just hit is forgiven, until its flash is over',()=>{
+  const e=make();play(e);const s=e.getGameState();
+  for(const m of s.moles){m.isActive=false;m.activeSince=0;m.duration=99;}
+  for(const id of [0,1]){s.moles[id].isActive=true;e.hitMole(id);s.moles[id].duration=99;}
+  e.update(.3);
+  assert.equal(e.hitMole(1),false);assert.equal(s.combo,2);assert.equal(s.attempts,2);assert.equal(s.score,20);
+  assert.equal(e.getHoleLabel(1).miss,false,'the score stays on the hole');
+  e.update(.2);
+  assert.equal(e.hitMole(1),false);assert.equal(s.combo,0,'after the flash an empty hole is a miss again');assert.equal(s.attempts,3);
+  assert.equal(e.getHoleLabel(1).miss,true);e.destroy();
+});
+test('a mole that gets away ends the combo out loud too, and a restart starts clean',()=>{
+  const e=make();play(e);const s=e.getGameState();
+  for(const m of s.moles){m.isActive=false;m.activeSince=0;m.duration=99;}
+  for(let i=0;i<2;i++){s.moles[0].isActive=true;e.hitMole(0);}
+  for(const m of s.moles)m.duration=99;
+  Object.assign(s.moles[3],{isActive:true,activeSince:0,duration:.05});
+  e.update(.1);assert.equal(s.combo,0);assert.equal(s.endedCombo,2);
+  e.hitMole(5);e.startGame();assert.equal(e.getGameState().endedCombo,0);assert.equal(e.getHoleLabel(5),undefined);e.destroy();
 });
 test('each 10-second round makes moles faster',()=>{
   const e=make('normal');play(e);const s=e.getGameState(),c=DIFFICULTY_CONFIGS.normal;
