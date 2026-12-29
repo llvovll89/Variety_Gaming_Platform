@@ -55,7 +55,7 @@ export class GameEngine {
     this.ctx = ctx;
 
     this.world = new World(playerName, playerBodyPalette);
-    this.input = new InputController(canvas);
+    this.input = new InputController(canvas, () => !this.paused && !this.ended && this.world.player.alive);
     this.onDeath = onDeath;
 
     this.playerImage = new Image();
@@ -68,7 +68,13 @@ export class GameEngine {
     this.uiStore.publish(this.buildSnapshot());
   }
 
+  /** Where the touch stick is drawn: it lies over the canvas, so React owns the element. */
+  onStick(show: InputController["onStick"]): void {
+    this.input.onStick = show;
+  }
+
   resize(width: number, height: number, dpr: number): void {
+    this.input.releaseStick();
     this.canvas.width = Math.round(width * dpr);
     this.canvas.height = Math.round(height * dpr);
     this.canvas.style.width = `${width}px`;
@@ -156,6 +162,7 @@ export class GameEngine {
     if (this.wasPlayerAlive && (!this.world.player.alive || timeUp)) {
       this.wasPlayerAlive = false;
       this.ended = timeUp;
+      this.input.reset();
       const player = this.world.player;
       this.onDeath({ score: Math.floor(player.score), kills: this.world.playerKills, seconds: Math.min(this.world.time, this.timeLimit ?? Infinity), level: player.level, timedOut: timeUp });
       this.uiStore.publish(this.buildSnapshot());

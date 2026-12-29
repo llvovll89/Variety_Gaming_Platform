@@ -40,9 +40,10 @@ const HELP_PAGES = [{
   title: L('냠냠 먹고 길어져요', 'Eat up and grow longer'),
   body: <ul className="mt-3 list-disc space-y-2 break-keep pl-5 text-left leading-relaxed">
     <li>{L('빛나는 먹이를 먹으면 몸이 길어져요.', 'Eat glowing food to grow longer.')}</li>
-    <li>{L('마우스나 손가락이 있는 쪽으로 기어가요.', 'You crawl toward your mouse or finger.')}</li>
+    <li>{L('화면을 누른 채 손가락을 밀면 그 방향으로 기어가요. 어디를 눌러도 돼요.', 'Press anywhere and push your finger to crawl that way.')}</li>
+    <li>{L('마우스는 가리키는 쪽으로, 키보드는 방향키나 WASD로 움직여요.', 'With a mouse, point where to go. On a keyboard, use the arrow keys or WASD.')}</li>
     <li>{L('지렁이 몸이나 벽에 머리를 부딪히면 끝나요.', 'Hit a worm’s body or the wall with your head and it’s over.')}</li>
-    <li>{L('번개 단추를 꾹 누르면 빨라져요. 마우스도 꾹! 대신 몸이 조금 줄어요.', 'Hold the bolt button, or the mouse, to speed up. It costs a little length.')}</li>
+    <li>{L('번개 단추, 마우스, Space를 꾹 누르면 빨라져요. 대신 몸이 조금 줄어요.', 'Hold the bolt button, the mouse or Space to speed up. It costs a little length.')}</li>
   </ul>,
 }];
 const FALLBACK_SNAPSHOT = emptySnapshot();

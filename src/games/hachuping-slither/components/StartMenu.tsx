@@ -34,7 +34,7 @@ export default function StartMenu({ profile, bodyPaletteId, onSelectBodyPalette,
         <button className="slither-primary slither-start" onClick={onStart}>{L('플레이', 'Play')} <ArrowRightIcon size={21} /></button>
         <button className="slither-timed" onClick={onStartTimed}><span><strong>{L('3분 점수전', '3-minute score match')}</strong><small>{timedBest !== null ? L(`최고 길이 ${timedBest.toLocaleString()}`, `Best length ${timedBest.toLocaleString()}`) : L('3분 동안 가장 길게', 'Grow as long as you can')}</small></span><ArrowRightIcon size={19} /></button>
         {daily && <p className="slither-daily"><strong>{L('오늘의 도전', 'Today’s challenge')}</strong> {daily}</p>}
-        <div className="slither-controls"><span>{L('마우스 / 터치로 방향 조절', 'Steer with mouse or touch')}</span><span>{L('마우스 꾹 누르기 / 번개 버튼으로 부스트', 'Hold the mouse or the bolt button to boost')}</span></div>
+        <div className="slither-controls"><span>{L('마우스 / 터치 / 방향키(WASD)로 방향 조절', 'Steer with mouse, touch or arrow keys (WASD)')}</span><span>{L('마우스 꾹 누르기 / 번개 버튼 / Space로 부스트', 'Hold the mouse, the bolt button or Space to boost')}</span></div>
       </div>
       <section className="slither-showcase" aria-label={L('캐릭터 꾸미기', 'Customize')}>
         <WormPreview paletteId={bodyPaletteId} imageUrl={usePortrait ? profile.characterImage : ''} />

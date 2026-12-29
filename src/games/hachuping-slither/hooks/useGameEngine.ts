@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import { GameEngine } from "../game/engine";
+import type { Grip } from "../../hachuping-dodge/survivor/stick";
 import type { RunEnd } from "../game/types";
 
 export function useGameEngine(
@@ -10,12 +11,14 @@ export function useGameEngine(
   onDeath: (end: RunEnd) => void,
   onReady: (engine: GameEngine) => void,
   timeLimit: number | null = null,
+  onStick: ((grip: Grip | null) => void) | null = null,
 ): void {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
     const engine = new GameEngine(canvas, playerName, characterImageUrl, onDeath, bodyPaletteColors, timeLimit);
+    engine.onStick(onStick);
     onReady(engine);
 
     const resize = (): void => {

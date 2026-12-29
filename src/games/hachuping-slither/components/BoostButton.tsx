@@ -10,7 +10,7 @@ interface BoostButtonProps {
 
 /**
  * Press-and-hold boost control for touch devices. Steering already happens via
- * drag-anywhere-on-canvas (see input.ts), so boost needs its own hit target rather than
+ * the stick that appears anywhere on the canvas (see input.ts), so boost needs its own hit target rather than
  * piggybacking on the steering touch — otherwise every move drains score.
  */
 export default function BoostButton({ engine, canBoost }: BoostButtonProps) {
