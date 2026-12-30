@@ -190,11 +190,64 @@ export default function SurvivorApp({onExit,launchIntent}:GameProps) {
       <div className="survivor-bottom"><span>{heroWeaponName(ui.loadout)} <b>{currentJob} · {L('자동 공격', 'auto')}</b></span><div>{stats}</div><small>{L('WASD / 방향키 · 터치 이동 · P 일시정지', 'WASD / arrows / touch · P to pause')}</small></div>
     </>}
     {modal&&<GameDialog key={ui.status} className={`survivor-dialog ${ui.status==='upgrade'||ui.status==='promotion'?'survivor-upgrade-dialog':''}`} labelledBy="ranger-dialog-title" dismissible={ui.status==='paused'} onClose={pause}>
-      {ui.status==='promotion'?<><span className="survivor-kicker">LV {ui.level} · {L('전직 선택', 'Class change')}</span><h2 id="ranger-dialog-title">{L(`${job.history.length+1}차 전직 · 새로운 힘`, `Class change ${job.history.length+1} · New strength`)}</h2><p>{job.history.length===0?L('캐릭터의 직업 계열을 선택하세요. 이후 전직은 선택한 계열을 이어갑니다.', 'Choose a class path for your hero. Later class changes follow it.'):L('강습은 직업 스킬 위력, 수호는 체력과 방어를 강화합니다.', 'Assault boosts your class skill. Guard boosts HP and defense.')}<br/>{L('선택 중에는 전투가 멈추며, 기존 강화는 유지됩니다.', 'The fight stops while you choose, and you keep your upgrades.')}</p><div className="survivor-upgrades survivor-career-options">{options.map((option,i)=><button {...(i===0?AUTOFOCUS:{})} key={option.id} onClick={()=>{choosePromotion(world.current,option.id);resetInput();publish();}}><span className="survivor-upgrade-symbol">{L(`${option.tier}차`, `T${option.tier}`)}</span><Portrait loadout={ui.loadout} appearance={option}/><strong>{option.name}</strong><p><b>{PATHS[option.path].skill} {L(`${option.tier}단계`, `Lv ${option.tier}`)}</b><br/>{PATHS[option.path].description}<br/>{skillDescription(option.path,option.tier,job.power+(option.tier>1&&option.focus==='power'?.35:0))}</p><small>{promotionTrait(option)}</small><span className="survivor-upgrade-select">{L('전직하기', 'Choose')} <kbd>{i+1}</kbd></span></button>)}</div><small>{L('전직 보너스와 별개로 이번 레벨의 일반 강화도 선택합니다.', 'You also pick this level’s normal upgrade.')}</small></>:
+      {ui.status==='promotion'?<>
+        <span className="survivor-kicker">LV {ui.level} · {L('전직 선택', 'Class change')}</span>
+        <h2 id="ranger-dialog-title">{L(`${job.history.length+1}차 전직 · 새로운 힘`, `Class change ${job.history.length+1} · New strength`)}</h2>
+        <p>
+          {job.history.length===0
+            ?L('캐릭터의 직업 계열을 선택하세요. 이후 전직은 선택한 계열을 이어갑니다.', 'Choose a class path for your hero. Later class changes follow it.')
+            :L('강습은 직업 스킬 위력, 수호는 체력과 방어를 강화합니다.', 'Assault boosts your class skill. Guard boosts HP and defense.')}
+          <br/>
+          {L('선택 중에는 전투가 멈추며, 기존 강화는 유지됩니다.', 'The fight stops while you choose, and you keep your upgrades.')}
+        </p>
+        <div className="survivor-upgrades survivor-career-options">
+          {options.map((option,i)=><button {...(i===0?AUTOFOCUS:{})} key={option.id} onClick={()=>{choosePromotion(world.current,option.id);resetInput();publish();}}>
+            <span className="survivor-upgrade-symbol">{L(`${option.tier}차`, `T${option.tier}`)}</span>
+            <Portrait loadout={ui.loadout} appearance={option}/>
+            <strong>{option.name}</strong>
+            <p>
+              <b>{PATHS[option.path].skill} {L(`${option.tier}단계`, `Lv ${option.tier}`)}</b>
+              <br/>
+              {PATHS[option.path].description}
+              <br/>
+              {skillDescription(option.path,option.tier,job.power+(option.tier>1&&option.focus==='power'?.35:0))}
+            </p>
+            <small>{promotionTrait(option)}</small>
+            <span className="survivor-upgrade-select">{L('전직하기', 'Choose')} <kbd>{i+1}</kbd></span>
+          </button>)}
+        </div>
+        <small>{L('전직 보너스와 별개로 이번 레벨의 일반 강화도 선택합니다.', 'You also pick this level’s normal upgrade.')}</small>
+      </>:
       ui.status==='upgrade'?<><span className="survivor-kicker">{L('레벨', 'Level')} {ui.level}</span><h2 id="ranger-dialog-title">{L('룬을 새겨 힘을 얻으세요', 'Carve a rune, gain its power')}</h2><p>{L('능력 하나를 선택하세요. 선택하는 동안 전투가 멈춥니다.', 'Pick one power. The fight stops while you choose.')}</p><div className="survivor-upgrades">{ui.choices.map((key,i)=>{const Icon=upgradeIcons[key];return <button {...(i===0?AUTOFOCUS:{})} key={key} onClick={()=>{chooseUpgrade(world.current,key);resetInput();publish();}}><span className="survivor-upgrade-symbol"><Icon size={26} weight="duotone"/></span><small>{ui.upgrades[key]>0?L(`강화 ${ui.upgrades[key]+1}단계`, `Upgrade level ${ui.upgrades[key]+1}`):L('새로운 능력', 'New power')}</small><strong>{UPGRADES[key].name}</strong><p>{UPGRADES[key].description}</p><span className="survivor-upgrade-select">{L('선택하기', 'Choose')} <kbd>{i+1}</kbd></span></button>;})}</div><small>{L('모든 레벨업은 체력 10을 회복합니다.', 'Every level up heals 10 HP.')}</small></>:
       ui.status==='paused'?<><span className="survivor-kicker">{L('원정 일시정지', 'Expedition paused')}</span><h2 id="ranger-dialog-title">{L('잠시 쉬어가기', 'Taking a break')}</h2><p>{DIFFICULTIES[ui.difficulty].name} · LV {ui.level} · {ui.kills} {L('처치', 'kills')} · {clock(ui.time)}</p><div className="survivor-pause-stats"><p>{heroWeaponName(ui.loadout)} · <b>{currentJob}</b> · {nextJob}</p><div>{stats}</div>{career&&<p><b>{career.skill}</b> · {skillDescription(job.path!,job.history.length,job.power)}</p>}</div><button {...AUTOFOCUS} className="survivor-primary" onClick={pause}>{L('계속하기', 'Continue')}</button><button onClick={saveAndLeave}>{L('저장하고 나가기', 'Save and leave')}</button>{saveFailed&&<p role="alert">{L('이 브라우저에 저장하지 못했어요. 나가면 이 원정은 사라져요.', 'This browser could not save. If you leave, this expedition is lost.')}</p>}<button onClick={()=>setHelp(true)}>{L('게임 방법', 'How to play')}</button><button onClick={()=>{mainMenu();start();}}>{L('처음부터', 'Restart')}</button><button onClick={mainMenu}>{L('원정 포기', 'Give up this run')}</button><div className="kit-section text-left"><SettingsPanel compact gameId={GAME_ID}/></div></>:
       ui.status==='clear'?<><span className="survivor-kicker">{L('지역 탈환', 'Region taken back')}</span><h2 id="ranger-dialog-title">{L(`${stage.name} 탈환!`, `${stage.name} is yours!`)}</h2><p>{L('능력치는 유지되고 체력이 모두 회복됩니다.', 'You keep your stats and recover all HP.')}<br/>{L('다음 목적지', 'Next stop')}: {STAGES[ui.stage+1].name}</p><button {...AUTOFOCUS} className="survivor-primary" onClick={()=>{nextStage(world.current);resetInput();publish();}}>{L('다음 지역으로', 'Next region')}</button></>:
-      <><span className="survivor-kicker">{ui.status==='victory'?L('원정 완료', 'Expedition complete'):L('원정 종료', 'Expedition over')}</span><h2 id="ranger-dialog-title">{ui.status==='victory'?L('왕좌를 되찾았습니다.', 'You took back the throne.'):L('다음 원정을 기약하며.', 'Until the next expedition.')}</h2><p>{DIFFICULTIES[ui.difficulty].name} · {ui.status==='victory'?L(`${STAGES.length}개 지역의 보스를 모두 쓰러뜨렸습니다.`, `You beat the bosses of all ${STAGES.length} regions.`):L(`${stage.name}에서 원정이 끝났습니다.`, `Your expedition ended at ${stage.name}.`)}</p><div className="survivor-results"><div><strong>{ui.kills}</strong><span>{L('몬스터 처치', 'Monsters killed')}</span></div><div><strong>{ui.level}</strong><span>{L('도달 레벨', 'Level reached')}</span></div><div><strong>{clock(ui.time)}</strong><span>{L('생존 시간', 'Survived')}</span></div></div><p>{L(`이 난이도 최고 기록 ${best}처치`, `Best on this difficulty: ${best} kills`)}</p><ScoreFeedback score={ui.kills} previousBest={previousBest} unit={L('처치', ' kills')}/><RewardStrip rewards={rewards} audience="general"/>{opened.length>0&&<p className="survivor-opened">{L('새로 열렸어요', 'Unlocked')} · <b>{opened.join(', ')}</b><br/><small>{L('원정 준비에서 고를 수 있어요.', 'You can pick these before you set out.')}</small></p>}<button {...AUTOFOCUS} className="survivor-primary" onClick={start}>{L('새 원정 시작', 'New expedition')}</button><button onClick={mainMenu}>{L('게임 메뉴', 'Game menu')}</button><NextGameActions/></>}
+      <>
+        <span className="survivor-kicker">{ui.status==='victory'?L('원정 완료', 'Expedition complete'):L('원정 종료', 'Expedition over')}</span>
+        <h2 id="ranger-dialog-title">
+          {ui.status==='victory'?L('왕좌를 되찾았습니다.', 'You took back the throne.'):L('다음 원정을 기약하며.', 'Until the next expedition.')}
+        </h2>
+        <p>
+          {DIFFICULTIES[ui.difficulty].name} · {ui.status==='victory'
+            ?L(`${STAGES.length}개 지역의 보스를 모두 쓰러뜨렸습니다.`, `You beat the bosses of all ${STAGES.length} regions.`)
+            :L(`${stage.name}에서 원정이 끝났습니다.`, `Your expedition ended at ${stage.name}.`)}
+        </p>
+        <div className="survivor-results">
+          <div><strong>{ui.kills}</strong><span>{L('몬스터 처치', 'Monsters killed')}</span></div>
+          <div><strong>{ui.level}</strong><span>{L('도달 레벨', 'Level reached')}</span></div>
+          <div><strong>{clock(ui.time)}</strong><span>{L('생존 시간', 'Survived')}</span></div>
+        </div>
+        <p>{L(`이 난이도 최고 기록 ${best}처치`, `Best on this difficulty: ${best} kills`)}</p>
+        <ScoreFeedback score={ui.kills} previousBest={previousBest} unit={L('처치', ' kills')}/>
+        <RewardStrip rewards={rewards} audience="general"/>
+        {opened.length>0&&<p className="survivor-opened">
+          {L('새로 열렸어요', 'Unlocked')} · <b>{opened.join(', ')}</b>
+          <br/>
+          <small>{L('원정 준비에서 고를 수 있어요.', 'You can pick these before you set out.')}</small>
+        </p>}
+        <button {...AUTOFOCUS} className="survivor-primary" onClick={start}>{L('새 원정 시작', 'New expedition')}</button>
+        <button onClick={mainMenu}>{L('게임 메뉴', 'Game menu')}</button>
+        <NextGameActions/>
+      </>}
     </GameDialog>}
     {help&&<HelpDialog firstRunKey={GAME_ID} onClose={()=>setHelp(false)} pages={HELP_PAGES} className={HELP_LOOK} buttons={{primary:'survivor-primary'}}/>}
     <span className="sr-only">{L('전장 크기', 'Battlefield size')} {WIDTH} × {HEIGHT}</span>

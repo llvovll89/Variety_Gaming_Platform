@@ -62,8 +62,72 @@ export default function ChallengesTab({ state, act, mode, onNavigate }: TabProps
         <div className="difficulty-picker" role="group" aria-label={L('요일 전장 난이도', 'Daily battlefield difficulty')}>{[1, 2, 3].map(n => <button key={n} aria-pressed={tier === n} onClick={() => setTier(n)}><strong>{[L('초급', 'Easy'), L('중급', 'Medium'), L('상급', 'Hard')][n - 1]}</strong><small>{L(`승리 보상 전공 ${dailyWarReward(n).medals}`, `${dailyWarReward(n).medals} merit`)}</small></button>)}</div>
         <details className="battlefield-calendar"><summary>{L('요일별 전장 효과', 'Battlefield effects by day')}</summary>{BATTLEFIELDS.map((field, i) => <div key={field.name} className={i === new Date(now).getDay() ? "is-today" : ""}><b>{weekdays[i]}</b><strong>{field.name}</strong><span>{field.description}</span></div>)}</details>
       </>}
-      {opponent && <article ref={opponentRef} tabIndex={-1} className="challenge-opponent"><div className="challenge-enemy">{opponentKey && <HeroPortrait templateKey={opponentKey} />}<div><small>{isTower ? L(`${floor}층 수문장`, `Gatekeeper of floor ${floor}`) : L(`${tier}단계 상대`, `Level ${tier} opponent`)}</small><h2>{opponent.commander.name}</h2><p>{UNITS[opponent.unit!].name} · {L('훈련 병력', 'Training troops')} {number(TRAINING_TROOPS)}</p><small>{L(`통솔 ${opponent.commander.leadership} · 무력 ${opponent.commander.strength} · 지력 ${opponent.commander.intelligence}`, `Lead ${opponent.commander.leadership} · War ${opponent.commander.strength} · Intellect ${opponent.commander.intelligence}`)}{opponent.deputies.length ? L(` · 부장 ${opponent.deputies.length}명`, ` · Deputies ${opponent.deputies.length}`) : ""}</small></div></div>{commander && <SchemePicker troop={playerTroop(state)} stance={challengeStance(isTower ? "tower" : "daily", level, dayKey(now))} value={scheme} onChange={scheme => setPlan({ gate, scheme })} />}<div className="challenge-order"><strong>{replay ? L('돌파한 층 복습', 'Replay a cleared floor') : L('승리 보상', 'Reward for a win')}</strong><p>{replay ? L('추가 보상 없음 · 횟수 제한 없음', 'No more rewards · no limit') : L(`전공 ${reward.medals} · 금 ${number(reward.gold)} · 경험치 ${reward.experience}`, `${reward.medals} merit · ${number(reward.gold)} gold · ${reward.experience} XP`)}</p><small>{isTower ? L('도전 횟수 제한 없음', 'No limit on tries.') : L('승패에 관계없이 1회 차감됩니다.', 'Uses one try, win or lose.')} {L('같은 조건과 편성, 계략은 동일한 결과로 재현됩니다.', 'The same squad, scheme and rules give the same result.')}</small><button className="seal-button" disabled={!commander || (!isTower && room.dailyAttempts >= DAILY_CHALLENGE_LIMIT)} onClick={() => act({ type: "challenge", mode: isTower ? "tower" : "daily", level, scheme })}>{isTower ? replay ? L(`${floor}층 다시 도전`, `Replay floor ${floor}`) : L(`${floor}층 돌파 도전`, `Try floor ${floor}`) : room.dailyAttempts >= DAILY_CHALLENGE_LIMIT ? L('오늘 도전 완료', 'Done for today') : L(`${tier}단계 전장 도전`, `Try level ${tier}`)}</button><button className="outline-button" onClick={() => onNavigate("formation")}>{L('병종·진형 변경', 'Change type or formation')}</button></div></article>}
-      {report && <article className="challenge-report" aria-label={L('도전전 결과', 'Challenge result')} ref={reportRef} tabIndex={-1}><div className="section-heading"><div><h2>{report.targetName} · {report.winner === "ATTACKER" ? L('승리', 'Victory') : report.winner === "DRAW" ? L('무승부', 'Draw') : L('패배', 'Defeat')}</h2><p className="muted small">{new Date(report.createdAt).toLocaleString(LOCALE)} · {L('실제 병력 손실 없음', 'No real losses')}</p><SchemeResult scheme={report.scheme} /></div><span>{report.rewarded ? L(`전공 +${report.medals} · 금 +${report.goldReward} · 경험치 +${report.experienceReward} / 철재 +${report.materialReward ?? 0}`, `+${report.medals} merit · +${report.goldReward} gold · +${report.experienceReward} XP / +${report.materialReward ?? 0} iron`) : L('지급 보상 없음', 'No reward')}</span></div>{isTower && room.towerFloor < TOWER_FLOORS && <button className="outline-button next-tower-floor" onClick={() => { setFloor(room.towerFloor + 1); opponentRef.current?.focus(); opponentRef.current?.scrollIntoView({ block: "center" }); }}>{L(`다음 관문 ${room.towerFloor + 1}층 준비`, `Next: floor ${room.towerFloor + 1}`)}</button>}<BattleReplay key={report.id} report={report} training /><details className="report-transcript"><summary>{L('전투 전문', 'Full log')}</summary><ol className="battle-lines">{report.logs.map((line, i) => <li className={i === 0 && report.scheme ? "strategy-line" : ""} key={i}>{line}</li>)}</ol></details></article>}
+      {opponent && <article ref={opponentRef} tabIndex={-1} className="challenge-opponent">
+        <div className="challenge-enemy">
+          {opponentKey && <HeroPortrait templateKey={opponentKey} />}
+          <div>
+            <small>{isTower ? L(`${floor}층 수문장`, `Gatekeeper of floor ${floor}`) : L(`${tier}단계 상대`, `Level ${tier} opponent`)}</small>
+            <h2>{opponent.commander.name}</h2>
+            <p>{UNITS[opponent.unit!].name} · {L('훈련 병력', 'Training troops')} {number(TRAINING_TROOPS)}</p>
+            <small>
+              {L(`통솔 ${opponent.commander.leadership} · 무력 ${opponent.commander.strength} · 지력 ${opponent.commander.intelligence}`, `Lead ${opponent.commander.leadership} · War ${opponent.commander.strength} · Intellect ${opponent.commander.intelligence}`)}
+              {opponent.deputies.length ? L(` · 부장 ${opponent.deputies.length}명`, ` · Deputies ${opponent.deputies.length}`) : ""}
+            </small>
+          </div>
+        </div>
+        {commander && <SchemePicker
+          troop={playerTroop(state)}
+          stance={challengeStance(isTower ? "tower" : "daily", level, dayKey(now))}
+          value={scheme}
+          onChange={scheme => setPlan({ gate, scheme })}
+        />}
+        <div className="challenge-order">
+          <strong>{replay ? L('돌파한 층 복습', 'Replay a cleared floor') : L('승리 보상', 'Reward for a win')}</strong>
+          <p>
+            {replay
+              ? L('추가 보상 없음 · 횟수 제한 없음', 'No more rewards · no limit')
+              : L(`전공 ${reward.medals} · 금 ${number(reward.gold)} · 경험치 ${reward.experience}`, `${reward.medals} merit · ${number(reward.gold)} gold · ${reward.experience} XP`)}
+          </p>
+          <small>
+            {isTower ? L('도전 횟수 제한 없음', 'No limit on tries.') : L('승패에 관계없이 1회 차감됩니다.', 'Uses one try, win or lose.')} {L('같은 조건과 편성, 계략은 동일한 결과로 재현됩니다.', 'The same squad, scheme and rules give the same result.')}
+          </small>
+          <button
+            className="seal-button"
+            disabled={!commander || (!isTower && room.dailyAttempts >= DAILY_CHALLENGE_LIMIT)}
+            onClick={() => act({ type: "challenge", mode: isTower ? "tower" : "daily", level, scheme })}
+          >
+            {isTower
+              ? replay ? L(`${floor}층 다시 도전`, `Replay floor ${floor}`) : L(`${floor}층 돌파 도전`, `Try floor ${floor}`)
+              : room.dailyAttempts >= DAILY_CHALLENGE_LIMIT ? L('오늘 도전 완료', 'Done for today') : L(`${tier}단계 전장 도전`, `Try level ${tier}`)}
+          </button>
+          <button className="outline-button" onClick={() => onNavigate("formation")}>{L('병종·진형 변경', 'Change type or formation')}</button>
+        </div>
+      </article>}
+      {report && <article className="challenge-report" aria-label={L('도전전 결과', 'Challenge result')} ref={reportRef} tabIndex={-1}>
+        <div className="section-heading">
+          <div>
+            <h2>{report.targetName} · {report.winner === "ATTACKER" ? L('승리', 'Victory') : report.winner === "DRAW" ? L('무승부', 'Draw') : L('패배', 'Defeat')}</h2>
+            <p className="muted small">{new Date(report.createdAt).toLocaleString(LOCALE)} · {L('실제 병력 손실 없음', 'No real losses')}</p>
+            <SchemeResult scheme={report.scheme} />
+          </div>
+          <span>
+            {report.rewarded
+              ? L(`전공 +${report.medals} · 금 +${report.goldReward} · 경험치 +${report.experienceReward} / 철재 +${report.materialReward ?? 0}`, `+${report.medals} merit · +${report.goldReward} gold · +${report.experienceReward} XP / +${report.materialReward ?? 0} iron`)
+              : L('지급 보상 없음', 'No reward')}
+          </span>
+        </div>
+        {isTower && room.towerFloor < TOWER_FLOORS && <button
+          className="outline-button next-tower-floor"
+          onClick={() => { setFloor(room.towerFloor + 1); opponentRef.current?.focus(); opponentRef.current?.scrollIntoView({ block: "center" }); }}
+        >
+          {L(`다음 관문 ${room.towerFloor + 1}층 준비`, `Next: floor ${room.towerFloor + 1}`)}
+        </button>}
+        <BattleReplay key={report.id} report={report} training />
+        <details className="report-transcript">
+          <summary>{L('전투 전문', 'Full log')}</summary>
+          <ol className="battle-lines">{report.logs.map((line, i) => <li className={i === 0 && report.scheme ? "strategy-line" : ""} key={i}>{line}</li>)}</ol>
+        </details>
+      </article>}
     </>}
   </section>;
 }

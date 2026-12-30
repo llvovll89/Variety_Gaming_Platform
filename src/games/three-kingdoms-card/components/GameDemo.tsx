@@ -31,7 +31,59 @@ const BATTLE_VIEWS: Record<"sortie" | ChallengeView, string> = { sortie: L("토�
 function Onboarding({ onStart, error, children }: { onStart: (lord: string, castle: string) => void; error: string; children: ReactNode }) {
   const [lord, setLord] = useState(""); const [castle, setCastle] = useState("");
   function submit(event: FormEvent) { event.preventDefault(); onStart(lord, castle); }
-  return <main className="onboarding"><div className="onboard-art" /><div className="onboard-content"><a className="brand-lockup" href="#start"><span className="brand-seal">三</span><span>{L('삼국 영지', 'Three Kingdoms Domain')}<small>{L('장수를 모아 영지를 경영하다', 'Gather officers, run your domain')}</small></span></a><div className="onboard-intro"><p className="eyebrow">{L('군주 등록', 'New lord')}</p><h1>{L('삼국 영지', 'Three Kingdoms Domain')}</h1><p>{L('장수를 모집하고, 병력을 길러 영지 밖으로 출정하십시오.', 'Recruit officers, raise troops and march beyond your domain.')}<br />{L('군주와 본성의 이름을 정하면 시작합니다.', 'Name your lord and castle to begin.')}</p></div><form id="start" className="onboard-form" onSubmit={submit}><div><label htmlFor="lord-name">{L('군주 이름', 'Lord name')}</label><input autoComplete="off" id="lord-name" placeholder={L('군주 이름 입력', 'Your name as lord')} value={lord} onChange={e => setLord(e.target.value)} required maxLength={12} /></div><div><label htmlFor="castle-name">{L('영지 이름', 'Domain name')}</label><input autoComplete="off" id="castle-name" placeholder={L('본성 이름 입력', 'Name of your castle')} value={castle} onChange={e => setCastle(e.target.value)} required maxLength={12} /></div><p className="starter-note"><span>{L('장수 0명', '0 officers')}</span><span>{L('빈 부대', 'Empty squad')}</span><span>{L('첫 모집 초빙장 3장', '3 invitations to start')}</span></p>{error && <p role="alert" className="error-text">{error}</p>}<button className="seal-button" type="submit">{L('영지 개척', 'Found the domain')}</button></form>{children}<p className="onboard-save">{L('가입 없이 플레이 · 이 브라우저에 자동 저장', 'No sign-up · saves in this browser')}</p></div></main>;
+  return <main className="onboarding">
+    <div className="onboard-art" />
+    <div className="onboard-content">
+      <a className="brand-lockup" href="#start">
+        <span className="brand-seal">三</span>
+        <span>{L('삼국 영지', 'Three Kingdoms Domain')}<small>{L('장수를 모아 영지를 경영하다', 'Gather officers, run your domain')}</small></span>
+      </a>
+      <div className="onboard-intro">
+        <p className="eyebrow">{L('군주 등록', 'New lord')}</p>
+        <h1>{L('삼국 영지', 'Three Kingdoms Domain')}</h1>
+        <p>
+          {L('장수를 모집하고, 병력을 길러 영지 밖으로 출정하십시오.', 'Recruit officers, raise troops and march beyond your domain.')}
+          <br />
+          {L('군주와 본성의 이름을 정하면 시작합니다.', 'Name your lord and castle to begin.')}
+        </p>
+      </div>
+      <form id="start" className="onboard-form" onSubmit={submit}>
+        <div>
+          <label htmlFor="lord-name">{L('군주 이름', 'Lord name')}</label>
+          <input
+            autoComplete="off"
+            id="lord-name"
+            placeholder={L('군주 이름 입력', 'Your name as lord')}
+            value={lord}
+            onChange={e => setLord(e.target.value)}
+            required
+            maxLength={12}
+          />
+        </div>
+        <div>
+          <label htmlFor="castle-name">{L('영지 이름', 'Domain name')}</label>
+          <input
+            autoComplete="off"
+            id="castle-name"
+            placeholder={L('본성 이름 입력', 'Name of your castle')}
+            value={castle}
+            onChange={e => setCastle(e.target.value)}
+            required
+            maxLength={12}
+          />
+        </div>
+        <p className="starter-note">
+          <span>{L('장수 0명', '0 officers')}</span>
+          <span>{L('빈 부대', 'Empty squad')}</span>
+          <span>{L('첫 모집 초빙장 3장', '3 invitations to start')}</span>
+        </p>
+        {error && <p role="alert" className="error-text">{error}</p>}
+        <button className="seal-button" type="submit">{L('영지 개척', 'Found the domain')}</button>
+      </form>
+      {children}
+      <p className="onboard-save">{L('가입 없이 플레이 · 이 브라우저에 자동 저장', 'No sign-up · saves in this browser')}</p>
+    </div>
+  </main>;
 }
 
 function SaveControls({ onBackup, onRestore, onReset, blocked = false }: {

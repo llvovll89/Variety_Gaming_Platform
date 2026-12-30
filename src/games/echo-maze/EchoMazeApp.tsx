@@ -132,7 +132,39 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
     </div> : <div className="maze-play">
       <div className="maze-hud"><div><span>{LEVELS[run.difficulty].label} · {profile.name||L('탐험가', 'Explorer')}</span><strong>{run.sealsRemaining ? L('봉인을 모아 출구를 열어라', 'Collect the seals to open the exit') : L('빛나는 출구로 이동하세요', 'Head for the glowing exit')}</strong></div><div className={run.remaining<=20?'maze-time urgent':'maze-time'}><small>{L('남은 시간', 'Time left')}</small><b>{Math.floor(Math.ceil(run.remaining)/60)}:{String(Math.ceil(run.remaining)%60).padStart(2,'0')}</b></div><button onClick={()=>{run.paused=!run.paused;held.current=null;refresh(v=>v+1);}} disabled={run.status!=='playing'} aria-label={L('일시 정지', 'Pause')}><Pause size={20} weight="fill"/></button></div>
       <RunStatus run={run}/>
-      <div className="maze-board" onPointerDown={e=>{if(e.pointerType==='mouse'||(e.target as HTMLElement).closest('button,.maze-overlay'))return;swipe.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerUp={e=>{const start=swipe.current;swipe.current=null;if(!start||start.id!==e.pointerId)return;const x=e.clientX-start.x,y=e.clientY-start.y;if(Math.max(Math.abs(x),Math.abs(y))<18)return;run.move(Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0));refresh(v=>v+1);}} onPointerCancel={()=>{swipe.current=null;}} onLostPointerCapture={()=>{swipe.current=null;}}><MazeViewport run={run} source={source}/><div className="maze-run-stats"><span><Footprints size={16} aria-hidden="true"/>{L(`${run.steps} 걸음`, `${run.steps} steps`)}</span><span><Diamond size={16} aria-hidden="true"/>{L(`시간 조각 ${run.collected}개`, `Time shards ${run.collected}`)}</span><span><Diamond size={16} aria-hidden="true"/>{L("봉인", "Seals")} {run.sealsCollected}/{run.requiredSeals}</span><span className="maze-north">{L('↑ 북쪽', '↑ North')}</span></div><div className="maze-legend"><span>{L('보라색 수정 · 봉인', 'Purple crystal · seal')}</span><span>{run.trapsActive?L('함정 활성 -6초', 'Trap active -6s'):L('함정 휴면', 'Trap asleep')}</span><span>{L('모래시계 +10초', 'Hourglass +10s')}</span><span>{L('고리 · 내 발자국', 'Rings · my footprints')}</span><span>{L('▣ 빛나는 출구', '▣ Glowing exit')}</span></div>
+      <div
+        className="maze-board"
+        onPointerDown={e=>{
+          if(e.pointerType==='mouse'||(e.target as HTMLElement).closest('button,.maze-overlay'))return;
+          swipe.current={id:e.pointerId,x:e.clientX,y:e.clientY};
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerUp={e=>{
+          const start=swipe.current;
+          swipe.current=null;
+          if(!start||start.id!==e.pointerId)return;
+          const x=e.clientX-start.x,y=e.clientY-start.y;
+          if(Math.max(Math.abs(x),Math.abs(y))<18)return;
+          run.move(Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0));
+          refresh(v=>v+1);
+        }}
+        onPointerCancel={()=>{swipe.current=null;}}
+        onLostPointerCapture={()=>{swipe.current=null;}}
+      >
+      <MazeViewport run={run} source={source}/>
+      <div className="maze-run-stats">
+        <span><Footprints size={16} aria-hidden="true"/>{L(`${run.steps} 걸음`, `${run.steps} steps`)}</span>
+        <span><Diamond size={16} aria-hidden="true"/>{L(`시간 조각 ${run.collected}개`, `Time shards ${run.collected}`)}</span>
+        <span><Diamond size={16} aria-hidden="true"/>{L("봉인", "Seals")} {run.sealsCollected}/{run.requiredSeals}</span>
+        <span className="maze-north">{L('↑ 북쪽', '↑ North')}</span>
+      </div>
+      <div className="maze-legend">
+        <span>{L('보라색 수정 · 봉인', 'Purple crystal · seal')}</span>
+        <span>{run.trapsActive?L('함정 활성 -6초', 'Trap active -6s'):L('함정 휴면', 'Trap asleep')}</span>
+        <span>{L('모래시계 +10초', 'Hourglass +10s')}</span>
+        <span>{L('고리 · 내 발자국', 'Rings · my footprints')}</span>
+        <span>{L('▣ 빛나는 출구', '▣ Glowing exit')}</span>
+      </div>
       {run.status!=='playing'&&<GameDialog className={DIALOG_LOOK} labelledBy="maze-result-title" dismissible={false} onClose={()=>setRun(null)}>
         <ResultPanel titleId="maze-result-title" eyebrow={run.status==='won'?'EXPLORATION COMPLETE':'TIME OVER'} headline={run.status==='won'?L('무사히 탈출했어요!', 'You escaped!'):L('시간이 다 되었어요', 'Time ran out')} summary={daily?L('오늘의 미로', 'Today’s maze'):undefined}
           stats={[...(run.status==='won'?[{label:L('탈출 시간', 'Escape time'),value:L(`${Math.ceil(run.elapsed)}초`, `${Math.ceil(run.elapsed)}s`)}]:[]),{label:L('걸음', 'Steps'),value:run.steps},{label:L('시간 조각', 'Time shards'),value:L(`${run.collected}개`, `${run.collected}`)},...(best(run.difficulty)!==null?[{label:L('최단 탈출', 'Fastest escape'),value:L(`${best(run.difficulty)}초`, `${best(run.difficulty)}s`)}]:[])]}
@@ -140,7 +172,50 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
           primary={{label:daily&&run.status!=='won'?L('오늘의 미로 다시 도전', 'Try today’s maze again'):L('새 미로 도전', 'Try a new maze'),onClick:retry}} secondary={[{label:L('캐릭터 · 난이도 설정', 'Character · difficulty'),onClick:()=>setRun(null)}]} buttons={{primary:'maze-primary'}}/>
       </GameDialog>}
       </div>
-      <div className="maze-bottom"><div className="maze-tools"><p>{L('기억 닻으로 갈림길을 저장하세요. 함정의 빛은 3초마다 바뀝니다.', 'Save crossroads with the memory anchor. Trap lights change every 3 seconds.')}</p><div className="maze-message" role="status">{run.message}</div><div className="maze-actions"><button disabled={run.paused||run.status!=='playing'} onClick={()=>run.action('anchor')}><Anchor size={24} aria-hidden="true"/><span><b>{L('기억 닻 저장', 'Drop anchor')}</b><small>{L('E · 이곳을 기억하기', 'E · remember this spot')}</small></span></button><button disabled={run.paused||run.status!=='playing'||!run.anchor||!run.returns} onClick={()=>run.action('return')}><ArrowUUpLeft size={24} aria-hidden="true"/><span><b>{L('닻으로 귀환', 'Return to anchor')}</b><small>R · {L(`${run.returns}회 남음`, `${run.returns} left`)}</small></span></button><button disabled={run.paused||run.status!=='playing'||!run.pulses||run.remaining<=4} onClick={()=>run.action('pulse')}><Broadcast size={24} aria-hidden="true"/><span><b>{L('메아리', 'Echo')}</b><small>Space · {L(`−4초 · ${run.pulses}회`, `−4s · ${run.pulses} left`)}</small></span></button></div><p>{L('방향키 / WASD · 인접한 길 클릭 · Esc 일시 정지', 'Arrows / WASD · click a nearby path · Esc to pause')}</p></div><div className="maze-dpad" aria-label={L('터치 이동', 'Touch controls')}>{[0,3,2,1].map(d=><button key={d} className={`dir-${d}`} aria-label={[L('위로 이동', 'Move up'),L('오른쪽 이동', 'Move right'),L('아래로 이동', 'Move down'),L('왼쪽 이동', 'Move left')][d]} disabled={run.paused||run.status!=='playing'} onPointerDown={e=>{e.preventDefault();if(held.current!==null)return;e.currentTarget.setPointerCapture(e.pointerId);held.current=d;run.move(d);lastMove.current=performance.now();refresh(v=>v+1);}} onPointerUp={()=>{held.current=null;}} onPointerCancel={()=>{held.current=null;}} onLostPointerCapture={()=>{held.current=null;}} onClick={e=>{if(e.detail===0)run.move(d);}}>{['↑','→','↓','←'][d]}</button>)}</div></div>
+      <div className="maze-bottom">
+        <div className="maze-tools">
+          <p>{L('기억 닻으로 갈림길을 저장하세요. 함정의 빛은 3초마다 바뀝니다.', 'Save crossroads with the memory anchor. Trap lights change every 3 seconds.')}</p>
+          <div className="maze-message" role="status">{run.message}</div>
+          <div className="maze-actions">
+            <button disabled={run.paused||run.status!=='playing'} onClick={()=>run.action('anchor')}>
+              <Anchor size={24} aria-hidden="true"/>
+              <span><b>{L('기억 닻 저장', 'Drop anchor')}</b><small>{L('E · 이곳을 기억하기', 'E · remember this spot')}</small></span>
+            </button>
+            <button disabled={run.paused||run.status!=='playing'||!run.anchor||!run.returns} onClick={()=>run.action('return')}>
+              <ArrowUUpLeft size={24} aria-hidden="true"/>
+              <span><b>{L('닻으로 귀환', 'Return to anchor')}</b><small>R · {L(`${run.returns}회 남음`, `${run.returns} left`)}</small></span>
+            </button>
+            <button disabled={run.paused||run.status!=='playing'||!run.pulses||run.remaining<=4} onClick={()=>run.action('pulse')}>
+              <Broadcast size={24} aria-hidden="true"/>
+              <span><b>{L('메아리', 'Echo')}</b><small>Space · {L(`−4초 · ${run.pulses}회`, `−4s · ${run.pulses} left`)}</small></span>
+            </button>
+          </div>
+          <p>{L('방향키 / WASD · 인접한 길 클릭 · Esc 일시 정지', 'Arrows / WASD · click a nearby path · Esc to pause')}</p>
+        </div>
+        <div className="maze-dpad" aria-label={L('터치 이동', 'Touch controls')}>
+          {[0,3,2,1].map(d=><button
+            key={d}
+            className={`dir-${d}`}
+            aria-label={[L('위로 이동', 'Move up'),L('오른쪽 이동', 'Move right'),L('아래로 이동', 'Move down'),L('왼쪽 이동', 'Move left')][d]}
+            disabled={run.paused||run.status!=='playing'}
+            onPointerDown={e=>{
+              e.preventDefault();
+              if(held.current!==null)return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              held.current=d;
+              run.move(d);
+              lastMove.current=performance.now();
+              refresh(v=>v+1);
+            }}
+            onPointerUp={()=>{held.current=null;}}
+            onPointerCancel={()=>{held.current=null;}}
+            onLostPointerCapture={()=>{held.current=null;}}
+            onClick={e=>{if(e.detail===0)run.move(d);}}
+          >
+            {['↑','→','↓','←'][d]}
+          </button>)}
+        </div>
+      </div>
     </div>}
     {/* Outside the board, so touches here are not taken for swipes. The run stays paused under the help opened from here. */}
     {run?.status==='playing'&&run.paused&&!help&&<PauseDialog className={DIALOG_LOOK} buttons={{primary:'maze-primary'}} title={L('잠시 쉬어 가요', 'Taking a break')} summary={L('시간도 함께 멈췄어요. 준비되면 이어서 탐험하세요.', 'The clock is stopped too. Carry on when you’re ready.')} onResume={resume} onRestart={retry} onHelp={()=>setHelp(true)} onQuit={()=>setRun(null)} quitLabel={L('캐릭터 · 난이도 설정', 'Character · difficulty')}/>}
