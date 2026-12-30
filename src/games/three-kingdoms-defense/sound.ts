@@ -42,7 +42,7 @@ const recipes: Record<SoundId, Recipe> = {
 export const GAME_SOUND_ID = 'three-kingdoms-defense';
 const sound = createGameSound<SoundId>(GAME_SOUND_ID, recipes);
 /** 이 게임의 소리 통로(배경음이 같은 음량·음소거를 따르게). 부르면 소리 장치가 만들어진다. */
-export const soundBus = () => sound.bus();
+export const soundBus = () => sound.bus('music');
 /** 같은 소리 사이 최소 간격(ms)과 음높이 흔들림. 없으면 늘 낸다. */
 const GAP: Partial<Record<SoundId, [number, number]>> = {
   sword: [70, 0.06], spear: [70, 0.06], archer: [70, 0.06], cavalry: [90, 0.05], strategist: [90, 0.05],

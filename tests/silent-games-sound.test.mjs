@@ -209,6 +209,9 @@ test('with Web Audio, a pickup or a step plays once on one shared context and ob
     assert.equal(voices(), muted);
     B.card.cue('win');
     assert.ok(voices() > muted);
+    // A new channel starts at its own level at once, so its first sound never plays louder than asked.
+    B.settingsStore.set({ music: 0.3 });
+    assert.equal(B.jump.jumpSound.bus('music').out.gain.value, 0.3);
     B.settingsStore.resetForTests();
   } finally { delete globalThis.window; delete globalThis.document; delete globalThis.localStorage; }
 });

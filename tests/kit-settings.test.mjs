@@ -67,6 +67,15 @@ test('a game plays at master volume times its own, and either switch mutes it', 
   assert.deepEqual(effectiveAudio({ ...base, muted: true }, 'a'), { muted: true, volume: 0 });
 });
 
+test('배경음과 효과음 음량은 전체 음량에 따로 곱하고, 전에 저장한 설정에는 1로 채운다', () => {
+  const old = parseSettings('{"v":1,"volume":0.5,"games":{"a":{"volume":0.5}}}');
+  assert.deepEqual([old.music, old.effects], [1, 1], '음량을 나누기 전에 듣던 크기 그대로');
+  const s = { ...old, music: 0.4, effects: 0 };
+  assert.deepEqual(['music', 'effects', undefined].map(c => Math.round(effectiveAudio(s, 'a', c).volume * 1000)), [100, 0, 250]);
+  assert.equal(effectiveAudio({ ...s, muted: true }, 'a', 'music').volume, 0);
+  assert.deepEqual([parseSettings('{"v":1,"music":9,"effects":"x"}').music, parseSettings('{"v":1,"music":9,"effects":"x"}').effects], [1, 1]);
+});
+
 test('one bad game or help entry is dropped on its own, and over-long keys are never stored', () => {
   const long = 'x'.repeat(81);
   const parsed = parseSettings(JSON.stringify({ v: 1, games: { a: { volume: 0.5 }, [long]: { muted: true }, b: 'broken' }, seenHelp: { ok: 1, [long]: 2, bad: 'no' } }));

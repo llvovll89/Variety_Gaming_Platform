@@ -64,6 +64,22 @@ test('kids games are found from their genre unless a game says otherwise', () =>
   assert.equal(audienceOf({ genres: ['액션'], audience: 'kids' }), 'kids');
 });
 
+test('one audio context gives music and effects their own output, each following its own volume', async () => {
+  // 새로 불러온다: 이 모듈은 설정을 한 번만 구독하는데, 아래 resetForTests가 다른 시험의 구독까지 지운다.
+  const { kitOutput, settingsStore } = await loadBundle(`export {settingsStore} from './src/shared/kit/settings.ts'; export {kitOutput} from './src/shared/kit/sound.ts';`);
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  settingsStore.resetForTests();
+  try {
+    const ctx = { currentTime: 0, destination: {}, createGain: () => ({ gain: { value: 1, setTargetAtTime(v) { this.value = v; } }, connect() {} }) };
+    const effects = kitOutput(ctx, 'train'), music = kitOutput(ctx, 'train', 'music');
+    assert.notEqual(effects, music);
+    assert.equal(kitOutput(ctx, 'train', 'music'), music);
+    settingsStore.set({ volume: 1, music: 0.25, effects: 0.5 });
+    assert.deepEqual([music.gain.value, effects.gain.value], [0.25, 0.5]);
+  } finally { delete globalThis.localStorage; settingsStore.resetForTests(); }
+});
+
 test('a game with its own audio follows the arcade mute and volume, live', async () => {
   const { readdirSync, readFileSync, statSync } = await import('node:fs');
   const { join } = await import('node:path');
