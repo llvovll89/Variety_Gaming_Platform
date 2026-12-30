@@ -1,7 +1,7 @@
 import { L } from '../../shared/lang';
 import { NextGameActions } from '../../platform/PlaySession';
 import { GameDialog } from '../../shared/kit/GameDialog';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowCounterClockwise, Sword, Footprints, Sparkle, Hourglass, Flask, Pause, GridFour, FastForward, Shield, FloppyDisk, TreasureChest } from '@phosphor-icons/react';
 import type { GameProps } from '../../platform/types';
 import { Battle, FINAL_STAGE, ROLE_LABEL, key, restore, serialize, type Mode, type Point, type Unit } from './game';
@@ -172,12 +172,16 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
     else setHint(u?.team === 'enemy' && (mode === 'move' || mode === 'attack') ? L('공격 가능한 이동 칸이 없어요. 다른 동료나 대상을 선택하세요.', 'No tile to attack from. Choose another companion or target.') : mode === 'chest' ? L('상자의 인접 칸으로 이동하세요. 적이 서 있는 상자는 열 수 없어요.', 'Move next to the chest. You can’t open one with an enemy on it.') : mode === 'move' ? L('파란 이동 칸을 선택하고 미리보기에서 확인하세요.', 'Choose a blue tile, then confirm in the preview.') : L('사거리, 마나와 대상의 상태를 확인하세요.', 'Check the range, your MP and the target.'));
   };
   // Always in reach of the end-turn button, but never on it: a double press there must not skip, or end the next turn.
-  // Upright phones show it over the unit and action pickers, phones on their side above the controls, wide screens in the unit panel.
+  // Upright phones show it over the companion buttons, phones on their side above the controls, wide screens in the unit panel.
   const paceButtons = screen === 'battle' && battle.phase === 'enemy' && <div className="ft-pace" role="group" aria-label={L('적 차례 보기', 'Enemy turn playback')}>
     <button aria-pressed={fast} disabled={!!overlay} onClick={toggleFast}>{L('빠르게', 'Fast')} ×{FAST_RATE}</button>
     <button disabled={!!overlay} onClick={e => skipEnemyTurn(e.detail === 0)}>{L('건너뛰기', 'Skip')}<FastForward size={14} weight="fill" /></button>
   </div>;
   const actor = battle.actor, actorStats = battle.stats(battle.actor), skill = battle.skill(mode), canAct = screen === 'battle' && battle.canAct() && !busy && !overlay;
+  /** One tap on a phone picks the action; the picked one stays lit. */
+  const modeButton = (m: Mode, label: ReactNode, blocked = false) => <button key={m} aria-pressed={mode === m} disabled={!canAct || blocked} onClick={() => { setMode(m); setHint(''); }}>{label}</button>;
+  // The terrain panel explains these under the map; the phone controls show only the ones with a target in reach.
+  const terrain = battle.environmentEnabled ? ([['cut', L('다리 끊기', 'Cut bridge')], ['push', L('밀어내기', 'Push')], ['ignite', L('불붙이기', 'Set fire')]] as [Mode, string][]).filter(([m]) => battle.targets(m).length > 0) : [];
   const targetTeam = skill?.effect === 'heal' || skill?.effect === 'ward' ? 'ally' : 'enemy';
   const placingTrap=actor.role==='ranger'&&mode==='skill0';
   const nativeTargets = placingTrap || mode === 'move' || mode === 'chest' || mode === 'rescue' || mode === 'cut' || mode === 'ignite' ? [] : battle.units.filter(u => u.hp > 0 && u.team === targetTeam);
@@ -202,12 +206,15 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
           {screen === 'battle' && (pending || hover) && !overlay && !busy && battle.canAct() && <div ref={previewPanel} className="ft-action-preview" aria-label={L('행동 미리보기', 'Action preview')}><div role="status"><b>{pending?L('실행 전 확인', 'Confirm'):L('미리보기', 'Preview')} · {L(`${(pending??hover)!.x+1}열 ${(pending??hover)!.y+1}행`, `col ${(pending??hover)!.x+1}, row ${(pending??hover)!.y+1}`)}</b><p>{battle.preview((pending??hover)!,mode)}</p>{skill&&<small>{L(`MP ${battle.skillCost(mode)} 사용 · 남은 MP ${Math.max(0,actor.mp-battle.skillCost(mode))}`, `Uses ${battle.skillCost(mode)} MP · ${Math.max(0,actor.mp-battle.skillCost(mode))} MP left`)}</small>}</div>{pending&&<div className="ft-preview-buttons"><button onClick={()=>actAt(pending,true)}>{L('확인', 'Confirm')} · {battle.at(pending)?.team==='enemy'?L('공격', 'attack'):L('이동', 'move')}</button><button onClick={()=>{setPending(null);setHover(null);}}>{L('취소', 'Cancel')}</button></div>}</div>}
           {screen === 'battle' && <div className="ft-mobile-controls" inert={!!overlay}>
             {paceButtons}
-            <label>{L('동료', 'Unit')}<select aria-label={L('전장의 동료 선택', 'Choose a companion')} value={actor.id} disabled={battle.phase !== 'player' || busy} onChange={e => { const u = battle.allies.find(v => v.id === e.target.value); if (u) select(u); }}>{battle.allies.map(u => <option key={u.id} value={u.id} disabled={u.hp === 0}>{u.name}{u.hp === 0 ? L(' · 쓰러짐', ' · down') : u.acted ? L(' · 완료', ' · done') : ''}</option>)}</select></label>
-            <label>{L('행동', 'Action')}<select aria-label={L('전장의 행동 선택', 'Choose an action')} value={mode} disabled={!canAct} onChange={e => { setMode(e.target.value as Mode); setHint(''); }}><option value="move" disabled={actor.moved}>{L('이동', 'Move')}</option><option value="attack">{L('공격', 'Attack')}</option><option value="chest">{L('보물상자 열기', 'Open chest')}</option>{battle.sideQuest&&<option value="rescue">{L('주민 구출', 'Rescue')}</option>}{battle.environmentEnabled&&<><option value="cut" disabled={!battle.targets('cut').length}>{L('다리 끊기', 'Cut bridge')}</option><option value="push" disabled={!battle.targets('push').length}>{L('밀어내기', 'Push')}</option><option value="ignite" disabled={!battle.targets('ignite').length}>{L('불붙이기', 'Set fire')}</option></>}{battle.skills(actor).map((s, i) => <option key={s.name} value={`skill${i}`} disabled={actor.mp < battle.skillCost(`skill${i}` as Mode)}>{s.name} · MP {battle.skillCost(`skill${i}` as Mode)}</option>)}</select></label>
-            <button disabled={!canAct} onClick={() => { battle.wait(); resetMode(); update(); }}>{L('대기', 'Wait')}</button>
-            <button disabled={!canAct || !battle.canUndo()} onClick={() => { battle.undoMove(); resetMode(); update(); }} aria-label={L('전장에서 이동 취소', 'Undo move')}><ArrowCounterClockwise size={18} /></button>
+            <div className="ft-mobile-units" role="group" aria-label={L('전장의 동료 선택', 'Choose a companion')}>{battle.allies.map(u => <button key={u.id} className={u.acted ? 'is-done' : ''} aria-pressed={u.id === actor.id} disabled={battle.phase !== 'player' || busy || u.hp === 0} onClick={() => select(u)}><Portrait promoted={u.promoted} role={u.role} /><span><b>{u.name}</b><small>{u.hp === 0 ? L('쓰러짐', 'Down') : u.acted ? L('완료', 'Done') : `${u.hp}/${u.maxHp}`}</small></span><i className="ft-mini-meter"><i style={{ width: `${u.hp / u.maxHp * 100}%` }} /></i></button>)}</div>
+            <div className="ft-mobile-modes" role="group" aria-label={L('전장의 행동 선택', 'Choose an action')}>
+              <div className="ft-mobile-row">{modeButton('move', L('이동', 'Move'), actor.moved)}{modeButton('attack', L('공격', 'Attack'))}{modeButton('chest', L('상자', 'Chest'))}{battle.sideQuest && modeButton('rescue', L('구출', 'Rescue'))}<button disabled={!canAct} onClick={() => { battle.wait(); resetMode(); update(); }}>{L('대기', 'Wait')}</button></div>
+              <div className="ft-mobile-row">{battle.skills(actor).map((s, i) => { const m = `skill${i}` as Mode, cost = battle.skillCost(m); return modeButton(m, <>{s.name}<small>MP {cost}</small></>, actor.mp < cost); })}</div>
+              {terrain.length > 0 && <div className="ft-mobile-row ft-mobile-terrain">{terrain.map(([m, label]) => modeButton(m, label))}</div>}
+            </div>
             <div className="ft-mobile-status" role="status" aria-live="polite"><span>{actor.name} · HP {actor.hp}/{actor.maxHp} · MP {actor.mp}/{actor.maxMp}</span><b>{hint || (battle.phase === 'enemy' ? L('적이 움직이고 있어요', 'The enemy is moving') : actor.acted ? L('다른 동료를 선택하세요', 'Choose another companion') : mode === 'move' ? L('칸·적 선택 → 미리보기 → 확인', 'Tile or enemy → preview → confirm') : mode === 'rescue' ? L('인접한 주민 칸을 눌러 구출하세요', 'Press a villager next to you') : mode === 'chest' ? L('인접한 상자를 누르세요', 'Press a chest next to you') : L(`${skill?.name ?? '공격'} · 대상을 누르세요`, `${skill?.name ?? 'Attack'} · press a target`))}</b></div>
             <div className="ft-mobile-actions">
+              <button className="ft-mobile-undo" disabled={!canAct || !battle.canUndo()} onClick={() => { battle.undoMove(); resetMode(); update(); }} aria-label={L('전장에서 이동 취소', 'Undo move')}><ArrowCounterClockwise size={18} /></button>
               <button disabled={!canAct || !battle.potions || actor.hp === actor.maxHp} onClick={() => { if (battle.potion()) { lockBriefly(); update(); resetMode(); } }}><Flask size={16} />{L('회복', 'Heal')} {battle.potions}</button>
               <button ref={unitToggle} aria-expanded={mobilePanel === 'unit'} aria-controls="ft-unit-panel" onClick={() => mobilePanel==='unit'?closeMobilePanel():setMobilePanel('unit')}>{L('상세', 'Unit')}</button>
               <button ref={logToggle} aria-expanded={mobilePanel === 'log'} aria-controls="ft-battle-log" onClick={() => mobilePanel==='log'?closeMobilePanel():setMobilePanel('log')}>{L('기록', 'Log')}</button>
