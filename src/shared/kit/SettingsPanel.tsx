@@ -1,11 +1,16 @@
 import { useId } from 'react';
-import { settingsStore, useSettings, type HintLevel } from './settings';
+import { settingsStore, useSettings, type HintLevel, type SoundChannel } from './settings';
 import { L } from '../lang';
 
 const HINTS: { id: HintLevel; label: string }[] = [
   { id: 'off', label: L('끄기', 'Off') },
   { id: 'gentle', label: L('조금', 'A little') },
   { id: 'full', label: L('자세히', 'Detailed') },
+];
+
+const CHANNELS: { id: SoundChannel; label: string; note: string }[] = [
+  { id: 'music', label: L('배경음', 'Background sound'), note: L('음악, 바람과 빗소리', 'Music, wind, rain') },
+  { id: 'effects', label: L('효과음', 'Sound effects'), note: L('누르고 맞히는 소리', 'Taps and hits') },
 ];
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -29,6 +34,12 @@ export function SettingsPanel({ gameId, gameTitle, compact = false }: { gameId?:
         <span>{L('전체 음량', 'Master volume')}<small>{percent(settings.volume)}</small></span>
         <input id={`${id}-volume`} type="range" min={0} max={1} step={0.05} value={settings.volume} disabled={settings.muted} onChange={event => settingsStore.set({ volume: Number(event.target.value) })} />
       </label>
+      {!compact && CHANNELS.map(channel => (
+        <label key={channel.id} className="kit-setting" htmlFor={`${id}-${channel.id}`}>
+          <span>{channel.label}<small>{percent(settings[channel.id])} · {channel.note}</small></span>
+          <input id={`${id}-${channel.id}`} type="range" min={0} max={1} step={0.05} value={settings[channel.id]} disabled={settings.muted} onChange={event => settingsStore.set({ [channel.id]: Number(event.target.value) })} />
+        </label>
+      ))}
       {gameId && game && <>
         <label className="kit-setting" htmlFor={`${id}-game-sound`}>
           <span>{L(`${gameTitle ?? '이 게임'} 소리`, `${gameTitle ?? 'This game'} sound`)}</span>

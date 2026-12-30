@@ -3510,7 +3510,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
 
       // 배경 소리와 긴장 음악(33단계): 멈추거나 쓰러지면 잦아든다. 자는 동안에는 작게.
       const airLevel = AMBIENCE_GAIN[ambienceRef.current];
-      if (live.current && airLevel) air.start(sound.bus());
+      if (live.current && airLevel) air.start(sound.bus('music'));
       const airOn = live.current && !p.dead && airLevel > 0, indoorsNow = run.current.indoors.active;
       if (airOn) {
         const H = indoorsNow?.horde ?? horde;
@@ -3519,15 +3519,15 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const now = { inside: !!indoorsNow, dark: light.dark, rain: weather.rain, fog: weather.fog, tension: mood.tension };
         air.update(ambientMix(now), mood.tension, airLevel * (p.asleep ? 0.4 : 1));
         const gap = pulseGap(mood.tension);
-        if (gap && !p.asleep && (mood.pulse -= dt) <= 0) { mood.pulse = gap; sound.play('pulse', { gain: airLevel * (0.5 + 0.5 * mood.tension) }); }
+        if (gap && !p.asleep && (mood.pulse -= dt) <= 0) { mood.pulse = gap; sound.play('pulse', { channel: 'music', gain: airLevel * (0.5 + 0.5 * mood.tension) }); }
         if ((mood.ambient -= dt) <= 0) {
           const a = nextAmbient(now, Math.random);
           mood.ambient = a.wait;
-          if (a.id && !p.asleep) sound.play(a.id, { rate: a.rate, pan: Math.random() * 1.6 - 0.8, gain: airLevel * (1 - 0.6 * mood.tension) });
+          if (a.id && !p.asleep) sound.play(a.id, { channel: 'music', rate: a.rate, pan: Math.random() * 1.6 - 0.8, gain: airLevel * (1 - 0.6 * mood.tension) });
         }
         if ((mood.note -= dt) <= 0) {
           mood.note = 9 + Math.random() * 14;
-          if (mood.tension < 0.15 && !p.asleep) { mood.last = nextNote(mood.last, Math.random); sound.play('note', { rate: mood.last, gain: airLevel }); }
+          if (mood.tension < 0.15 && !p.asleep) { mood.last = nextNote(mood.last, Math.random); sound.play('note', { channel: 'music', rate: mood.last, gain: airLevel }); }
         }
       } else air.update(ambientMix({ inside: false, dark: 0, rain: 0, fog: 0, tension: 0 }), 0, 0);
       // 번개는 배경 소리를 꺼도 친다. 천둥은 배경 소리의 크기를 따른다.
@@ -3535,7 +3535,7 @@ export default function DeadZoneApp({ onExit, launchIntent }: GameProps) {
         const [lo, hi] = WEATHER.thunder;
         mood.thunder = lo + Math.random() * (hi - lo);
         if (!indoorsNow && !prefersReducedMotion()) scene.flash();
-        if (airLevel) sound.play('thunder', { delay: 0.6 + Math.random() * 1.8, rate: 0.85 + Math.random() * 0.3, pan: Math.random() * 1.2 - 0.6, gain: airLevel * (indoorsNow ? 0.5 : 1) });
+        if (airLevel) sound.play('thunder', { channel: 'music', delay: 0.6 + Math.random() * 1.8, rate: 0.85 + Math.random() * 0.3, pan: Math.random() * 1.2 - 0.6, gain: airLevel * (indoorsNow ? 0.5 : 1) });
       }
 
       // 엔진 소리(11단계): 탄 차의 시동이 걸려 있고 게임이 도는 동안만. 빠르기와 가속 페달로 높낮이를 바꾼다.

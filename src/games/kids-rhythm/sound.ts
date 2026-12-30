@@ -51,7 +51,7 @@ const recipes = {
 export const rhythmSound = createGameSound<SoundId>('kids-rhythm', recipes);
 
 export function playCue(id: CueId, delaySec: number): void {
-  rhythmSound.play(id, { delay: Math.max(0, delaySec) });
+  rhythmSound.play(id, { delay: Math.max(0, delaySec), channel: 'music' });
 }
 
 /** 음표를 맞히면 가락 음을, 빈 곳을 치면 짧은 손뼉을 낸다. pitch가 있으면(아는 노래) 그 음을 그대로 낸다. */

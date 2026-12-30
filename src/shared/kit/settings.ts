@@ -18,6 +18,9 @@ export interface PlatformSettings {
   muted: boolean;
   /** Master volume, 0..1. */
   volume: number;
+  /** Volume of each kind of sound in every game, 0..1, on top of the master volume. */
+  music: number;
+  effects: number;
   games: Record<string, GameSettings>;
   /** CSS cannot undo the OS "reduce motion" setting, so the only override is an extra "reduce". */
   motion: 'system' | 'reduce';
@@ -27,7 +30,10 @@ export interface PlatformSettings {
   seenHelp: Record<string, number>;
 }
 
-export const DEFAULT_SETTINGS: PlatformSettings = { v: 1, muted: false, volume: 0.8, games: {}, motion: 'system', haptics: true, hints: 'gentle', seenHelp: {} };
+/** 'music': what keeps playing in the background (songs, backing tracks, wind and rain). 'effects': everything that answers an action. */
+export type SoundChannel = 'music' | 'effects';
+
+export const DEFAULT_SETTINGS: PlatformSettings = { v: 1, muted: false, volume: 0.8, music: 1, effects: 1, games: {}, motion: 'system', haptics: true, hints: 'gentle', seenHelp: {} };
 
 const unit = z.number().finite().transform(n => Math.min(1, Math.max(0, n)));
 const gameSchema = z.object({
@@ -54,6 +60,8 @@ const schema = z.object({
   v: z.literal(1).catch(1),
   muted: z.boolean().catch(DEFAULT_SETTINGS.muted),
   volume: unit.catch(DEFAULT_SETTINGS.volume),
+  music: unit.catch(DEFAULT_SETTINGS.music),
+  effects: unit.catch(DEFAULT_SETTINGS.effects),
   games: entries(gameSchema),
   motion: z.enum(['system', 'reduce']).catch('system'),
   haptics: z.boolean().catch(true),
@@ -166,11 +174,11 @@ export const settingsStore = {
   resetForTests() { if (writeTimer) clearTimeout(writeTimer); writeTimer = null; current = null; listeners.clear(); },
 };
 
-/** What a game should actually play at: the global switch and master volume times its own. */
-export function effectiveAudio(settings: PlatformSettings, gameId?: string): { muted: boolean; volume: number } {
+/** What a game should actually play at: the global switch and master volume times its own, and the channel's if given. */
+export function effectiveAudio(settings: PlatformSettings, gameId?: string, channel?: SoundChannel): { muted: boolean; volume: number } {
   const game = gameId ? settings.games[gameId] : undefined;
   const muted = settings.muted || game?.muted === true;
-  return { muted, volume: muted ? 0 : settings.volume * (game?.volume ?? 1) };
+  return { muted, volume: muted ? 0 : settings.volume * (game?.volume ?? 1) * (channel ? settings[channel] : 1) };
 }
 
 export function useSettings(): PlatformSettings {

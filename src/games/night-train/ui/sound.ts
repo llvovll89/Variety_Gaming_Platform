@@ -54,7 +54,10 @@ class SoundEngine {
       this.sfxBus = this.ctx.createGain();
       this.ambientBus = this.ctx.createGain();
       this.sfxBus.connect(this.master);
-      this.ambientBus.connect(this.master);
+      // 달리는 소리는 배경음이라 효과음과 따로 음량을 따른다. 작은 소리라 누르개(compressor)는 거치지 않는다.
+      const ambientLevel = this.ctx.createGain();
+      ambientLevel.gain.value = this.master.gain.value;
+      this.ambientBus.connect(ambientLevel).connect(kitOutput(this.ctx, 'night-train', 'music'));
       this.ambientBus.gain.value = 0;
       const length = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
