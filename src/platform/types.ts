@@ -42,6 +42,8 @@ export interface GameDefinition {
   releaseStatus?: "available" | "coming-soon";
   /** Who the game is mainly for; decides how rewards are shown. Defaults from the 키즈 genre. */
   audience?: Audience;
+  /** The game reads gamepads itself; otherwise the shell's PadLayer moves the focus and sends keys (usePadPlay). */
+  ownPad?: boolean;
   /** Records, achievements and daily challenges the game takes part in (data only). */
   meta?: GameMeta;
   /**

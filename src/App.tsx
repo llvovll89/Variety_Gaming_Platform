@@ -10,6 +10,7 @@ import { GameLoading } from "./platform/GameLoading";
 import { HubErrorBoundary } from "./platform/HubErrorBoundary";
 import { ExitGuardSlot } from "./platform/exitGuard";
 import { KitStyles } from "./shared/kit/KitStyles";
+import { PadLayer } from "./shared/kit/PadLayer";
 import { KitGameContext } from "./shared/kit/context";
 import { documentTitle, gameIdFromPath, gamePath, isPlayable } from "./platform/route";
 import { audienceOf } from "./platform/types";
@@ -109,6 +110,7 @@ export default function App() {
     return (
       <div className="relative h-full w-full">
         <KitStyles />
+        <PadLayer enabled={!activeGame.ownPad} scene={activeGame.id} />
         <GameErrorBoundary key={activeGame.id} title={activeGame.title} onExit={exitGame}>
           <Suspense fallback={<GameLoading game={activeGame} onExit={exitGame} />}>
             <PlaySession.Provider value={{ games: GAMES, gameId: activeGame.id, selectGame, exit: exitGame, records }}>
@@ -127,6 +129,7 @@ export default function App() {
   return (
     <div className="relative h-full w-full">
       <KitStyles />
+      <PadLayer enabled scene="hub" />
       <HubErrorBoundary>
         <Hub games={GAMES} onSelect={selectGame} profile={profile} />
       </HubErrorBoundary>

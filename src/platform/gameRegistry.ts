@@ -46,6 +46,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'dead-zone',
     meta: DeadZoneMeta,
+    ownPad: true,
     addedOn: '2026-12-15',
     english: true,
     title: L('펜스라인: 새벽까지', 'Fenceline: Hold Till Dawn'),
@@ -85,6 +86,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'kitchen-fighter',
     meta: KitchenFighterMeta,
+    ownPad: true,
     addedOn: '2026-10-08',
     english: true,
     title: L('밥상 대격돌', 'Kitchen Clash'),

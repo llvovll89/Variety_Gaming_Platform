@@ -23,6 +23,7 @@ import { emptySnapshot } from "./game/uiStore";
 import type { GameProps } from "../../platform/types";
 import type { JumpEngine } from "./game/engine";
 import { jumpSound, unlockJumpSound } from "./game/sound";
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 type Screen = "menu" | "practice" | "playing" | "dead" | "won";
 
@@ -123,6 +124,8 @@ export default function HachupingJumpApp({ onExit, profile }: GameProps) {
   const gameActive = screen === "practice" || screen === "playing" || screen === "dead" || screen === "won";
   const isPaused = snapshot.status === "paused";
   // Escape / P pause too. Leaving the window is handled in useJumpEngine.
+  usePadPlay((screen === "practice" || screen === "playing") && snapshot.status === "playing", { keys: { a: "Space", b: "Space", rt: "Space", up: "Space" }, actions: screen === "practice" ? { y: finishPractice } : undefined,
+    hint: screen === "practice" ? L("A 점프 · Y 연습을 마치고 출발", "A to flap · Y to finish practice and set off") : L("A 점프 · Menu 일시정지", "A to flap · Menu to pause") });
   useAutoPause({ active: (screen === "practice" || screen === "playing") && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
 
   return (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { isKitDialogOpen } from '../../shared/kit/GameDialog';
-import { DirRepeat, focusStep, padBusy, readPad, stickDir, type PadButton } from '../dead-zone/gamepad';
+import { DirRepeat, focusStep, padBusy, readPad, stickDir, type PadButton } from '../../shared/kit/gamepad';
 import { padCodes, seatPads, standardPads, type PadMode } from './pad';
 
 const TABBABLE = 'button:not(:disabled), a[href], input[type=range]:not(:disabled), input[type=checkbox]:not(:disabled), select:not(:disabled), summary';

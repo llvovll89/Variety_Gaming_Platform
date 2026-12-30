@@ -20,6 +20,7 @@ import { emptySnapshot } from "./game/uiStore";
 import type { GameProps } from "../../platform/types";
 import type { BalloonEngine } from "./game/engine";
 import "./balloon.css";
+import { usePadPlay } from '../../shared/kit/padPlay';
 const FALLBACK = emptySnapshot();
 const GAME_ID = "hachuping-balloon";
 // Shown once on the first visit, on the start screen; "놀이 방법" in the pause dialog opens it again.
@@ -70,6 +71,7 @@ export default function HachupingBalloonApp({ onExit, profile }: GameProps) {
  const menu = () => { setRewards(null); setEngine(null); setPlaying(false); };
  // Escape or P pauses, the kit's way: the dialog opens after the key press, so the same Escape cannot close it again
  // (the old listener here paused and resumed in one press). Looking away is already handled by useBalloonEngine.
+ usePadPlay(playing && snapshot.status === "playing", { keys: { a: "Space" }, diagonal: true, target: () => document.querySelector<HTMLElement>(".balloon-app canvas"), hint: L("스틱으로 겨누고 A로 터뜨려요", "Aim with the stick, pop with A") });
  useAutoPause({ active: playing && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
  const paused = playing && snapshot.status === "paused";
  const ended = playing && snapshot.status === "gameover";

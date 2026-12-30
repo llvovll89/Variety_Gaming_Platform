@@ -20,6 +20,7 @@ import { MemoryGameEngine } from "./game/engine";
 import { emptySnapshot } from "./game/uiStore";
 import type { GameProps } from "../../platform/types";
 import "./memory.css";
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 type Screen = "menu" | "playing";
 
@@ -123,6 +124,7 @@ function MemorySession({ onExit, speed, chooseSpeed }: Pick<GameProps, "onExit">
   // Escape, P or looking away pauses (the game had no keyboard pause before).
   // togglePause would resume if two triggers (blur + hidden tab) arrive together, so only pause a running game.
   const pauseIfPlaying = useCallback(() => { if (engine?.uiStore.getSnapshot().status === "playing") engine.togglePause(); }, [engine]);
+  usePadPlay(gameActive && snapshot.status === "playing", { keys: { a: "Enter" }, target: () => document.querySelector<HTMLElement>('canvas[role="application"]'), hint: L("십자로 카드를 고르고 A로 눌러요", "Pick a card with the D-pad, press A") });
   useAutoPause({ active: gameActive && snapshot.status === "playing", onPause: pauseIfPlaying });
   const isPaused = snapshot.status === "paused";
 

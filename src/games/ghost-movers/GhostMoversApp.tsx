@@ -22,6 +22,7 @@ import RoutePreview from './RoutePreview';
 import { planTravel, type TravelCommand, type TravelPlan } from './engine';
 import { CampaignMap, ChapterOverview, AbilityIcon } from './CampaignUI';
 import './ghost-movers.css';
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 function Stars({count}:{count:number}) {return <span className="gm-stars" role="img" aria-label={L(`별 ${count}개`, `${count} ${count===1?'star':'stars'}`)}>{[1,2,3].map(i=><Star key={i} weight={i<=count?'fill':'regular'}/>)}</span>;}
 function Modal({children,label,onClose}:{children:ReactNode;label:string;onClose:()=>void}) {
@@ -64,6 +65,7 @@ export default function GhostMoversApp({onExit,launchIntent}:GameProps) {
   const launch=(index:number,mode=relaxed,challenge:DailyChallenge|null=null)=>{play.reset();setRewards(null);setDaily(challenge);setRun(createState(index,challenge?false:mode));setPanel(null);setPaused(false);setAskRestart(false);root.current?.scrollTo({top:0});};
   const restart=()=>{if(run)launch(run.levelIndex,run.relaxed,daily);};
   // 하던 의뢰는 물어보고 지운다. 아직 움직이지 않았거나 이미 끝난 의뢰는 잃을 것이 없으니 바로 시작한다.
+  usePadPlay(!!run&&!modal,{keys:{a:'Space',x:'KeyQ',y:'KeyE',b:'KeyZ',view:'KeyR'},hint:L('십자 이동 · A 능력 · X 방향 · Y 다음 가구 · B 되돌리기', 'D-pad to move · A ability · X turn · Y next furniture · B undo')});
   const requestRestart=()=>{if(run?.status==='playing'&&run.steps>0)setAskRestart(true);else restart();};
   const rotate=()=>{if(f)command({type:'face',direction:((f.direction+1)%4) as Direction});};
   const nextFurniture=()=>{if(!run)return;const index=run.furniture.findIndex(f=>f.id===run.active);command({type:'possess',id:run.furniture[(index+1)%run.furniture.length].id});};

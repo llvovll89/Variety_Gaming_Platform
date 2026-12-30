@@ -33,6 +33,8 @@ export const kitCss = `@layer kit{
 :where(.kit-btn-secondary){border:1px solid ${line};background:transparent;color:inherit}
 :where(.kit-btn):focus-visible,:where(.kit-dialog) :where(button,a,input,select,[tabindex]):focus-visible{outline:3px solid ${accent};outline-offset:2px}
 :where(.kit-btn):disabled{opacity:.5;cursor:not-allowed}
+[data-pad-focus]:focus{outline:3px solid #ffc83d!important;outline-offset:2px!important;box-shadow:0 0 0 2px #14141a,0 0 0 7px #14141a!important}
+:where(.kit-pad-hint){position:fixed;z-index:9999;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;box-sizing:border-box;width:max-content;max-width:calc(100% - 32px);margin:0;padding:10px 16px;border-radius:12px;background:#14141a;color:#fff;font:600 .875rem/1.5 ${font};text-align:center;word-break:keep-all;pointer-events:none;transform:translateX(-50%)}
 :where(.kit-score){margin:4px 0 0;font-size:3rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 :where(.kit-score small){margin-left:4px;font-size:1.25rem}
 :where(.kit-stats){display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px;margin:16px 0 0;padding:0}
