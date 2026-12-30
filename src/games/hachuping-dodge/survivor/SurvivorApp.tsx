@@ -29,6 +29,7 @@ import { drag, grab, type Grip } from './stick';
 import { toUnlocked } from '../../../platform/meta/achievements';
 import { meta } from '../meta';
 import { allowedLoadout, heroOpen, newlyOpened, readKept, weaponOpen, type UnlockProgress } from './unlocks';
+import { usePadPlay } from '../../../shared/kit/padPlay';
 
 function readLoadout(): Loadout {
   try { const v=JSON.parse(localStorage.getItem('rune-ranger-loadout')||'null');
@@ -110,6 +111,7 @@ export default function SurvivorApp({onExit,launchIntent}:GameProps) {
   // The help opened from the pause screen keeps the run paused, whatever key is pressed.
   const pause=()=>{ if(helpRef.current)return;const w=world.current; if(w.status==='playing')w.status='paused';else if(w.status==='paused')w.status='playing';setSaveFailed(false);keep();resetInput();publish();};
   // Escape / P pause the same way as every kit game (no modifiers, not while typing); leaving the window is handled below.
+  usePadPlay(ui.status==='playing',{diagonal:true,hint:L('스틱으로 움직여요. 사격은 자동 · Menu 일시정지', 'Move with the stick, firing is automatic · Menu to pause')});
   useAutoPause({active:ui.status==='playing',onPause:()=>{if(world.current.status==='playing')pause();},blur:false,visibility:false});
   useEffect(()=>{
     const element=canvas.current; if(!element)return;

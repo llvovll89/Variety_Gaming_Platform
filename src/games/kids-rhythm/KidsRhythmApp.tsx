@@ -27,6 +27,7 @@ import { createTuneSong, TUNE_IDS, TUNES, type TuneId } from './songs';
 import { draw, viewOf, type Pop } from './render';
 import { playCue, playLane, rhythmSound } from './sound';
 import './rhythm.css';
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 const GAME_ID = 'kids-rhythm';
 
@@ -136,6 +137,7 @@ export default function KidsRhythmApp({ onExit }: GameProps) {
 
   const toMenu = useCallback(() => { play.flush(); state.current = null; setScreen('menu'); setPaused(false); }, [play]);
 
+  usePadPlay(running, { keys: { x: 'Digit1', a: 'Digit2', b: 'Digit3', up: 'Digit2' }, hint: L('X·A·B 또는 십자 ←↓→로 박자를 맞춰요', 'Keep the beat with X·A·B or D-pad ←↓→') });
   useAutoPause({ active: screen === 'playing' && !help, onPause: () => setPaused(true) });
 
   /** 노래 안에서 흐른 시간. 멈춘 동안은 흐르지 않는다. */

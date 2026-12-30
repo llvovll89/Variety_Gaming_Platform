@@ -17,6 +17,7 @@ import { MazeScene } from './render';
 import RunStatus from './RunStatus';
 import { hearMaze, unlockMazeSound } from './sound';
 import './maze.css';
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 const GAME_ID = 'echo-maze';
 /** The kit's help and pause dialogs in the maze's own colours; wide on a phone held sideways, so the help fits without scrolling. */
@@ -56,6 +57,7 @@ export default function EchoMazeApp({ onExit, profile }: GameProps) {
   const pause = () => { held.current = null; if (run?.status === 'playing') { run.paused = true; refresh(v => v + 1); } };
   const resume = () => { if (run) run.paused = false; refresh(v => v + 1); };
   // Looking away, Escape or P pauses; Escape on the pause dialog resumes.
+  usePadPlay(run?.status === 'playing' && !run.paused && !help, { keys: { a: 'Space', x: 'KeyE', b: 'KeyR' }, hint: L('스틱 이동 · A 메아리 · X 기억 닻 · B 귀환 · Menu 일시정지', 'Stick to move · A echo · X anchor · B return · Menu to pause') });
   useAutoPause({ active: run?.status === 'playing' && !run.paused, onPause: pause });
   useEffect(() => {
     if (!run) return;

@@ -28,6 +28,7 @@ import type { GameEngine } from "./game/engine";
 import type { RunEnd } from "./game/types";
 import { TIMED_RUN_SECONDS } from "./game/constants";
 import { hearSlither, unlockSlitherSound } from "./game/sound";
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 type Screen = "menu" | "playing" | "dead";
 /** Endless: grow until you crash. Timed: the longest you can get in three minutes. */
@@ -107,6 +108,7 @@ export default function HachupingSliderApp({ onExit, profile }: GameProps) {
   const gameActive = screen === "playing" || screen === "dead";
   const isPaused = snapshot.status === "paused";
   // Escape / P pause too. Leaving the window is handled by the engine itself.
+  usePadPlay(screen === 'playing' && snapshot.status === 'playing', { keys: { a: 'Space', rt: 'Space', x: 'Digit1', y: 'Digit2', b: 'Digit3' }, diagonal: true, hint: L('스틱 방향 · A 가속 · X·Y·B 강화 고르기 · Menu 일시정지', 'Stick to steer · A boost · X·Y·B upgrades · Menu to pause') });
   useAutoPause({ active: screen === "playing" && snapshot.status === "playing", onPause: () => engine?.pause(), blur: false, visibility: false });
 
   return (

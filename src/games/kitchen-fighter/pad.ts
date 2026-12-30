@@ -1,16 +1,13 @@
-import { PAD_LABEL, type PadButton, type PadRead } from '../dead-zone/gamepad';
+import { PAD_LABEL, type PadButton, type PadRead } from '../../shared/kit/gamepad';
 
 /**
- * Gamepads for this game. Reading the sticks and moving the menu focus come from dead-zone/gamepad.ts.
+ * Gamepads for this game. Reading the sticks and moving the menu focus come from shared/kit/gamepad.ts.
  * A pad button becomes the keyboard code that does the same thing, so the fight's key rules
  * (dash, sidestep, S-forward-J) work unchanged for pads.
  */
 export type PadMode = 'cpu' | 'local';
 
-/** Only the standard layout: a steering wheel's resting axes would read as a pushed stick. */
-export function standardPads<T extends { connected: boolean; mapping: string }>(pads: readonly (T | null)[]): T[] {
-  return pads.filter((p): p is T => !!p && p.connected && p.mapping === 'standard');
-}
+export { standardPads } from '../../shared/kit/gamepad';
 
 /**
  * Who each connected pad plays, in order. Solo: any pad is 1P. Two players: a single pad is 2P beside

@@ -17,6 +17,7 @@ import { ACT1_LAST, COLORS, LEVELS, SAVE_KEY, SWITCH_COLORS, TimeRun, completeRo
 import { HowToPlay, TutorialGuide } from './Guide';
 import { TimeScene } from './scene';
 import './time.css';
+import { usePadPlay } from '../../shared/kit/padPlay';
 
 const directionKeys:Record<string,Direction>={ArrowUp:0,w:0,ArrowRight:1,d:1,ArrowDown:2,s:2,ArrowLeft:3,a:3};
 function Stars({count=0}:{count?:number}){return <span className="ts-stars" aria-label={L(`${count}개 별`, `Stars: ${count}`)}>{[1,2,3].map(i=><Star key={i} weight={i<=count?'fill':'regular'}/>)}</span>;}
@@ -92,6 +93,7 @@ export default function TenSecondsApp({onExit,launchIntent}:GameProps){
   const openHelp=()=>{resumeAfterHelp.current=run?.status==='playing';pause();setHelpOpen(true);};
   const closeHelp=()=>{setHelpOpen(false);if(resumeAfterHelp.current)run?.start();update();};
   const modal=helpOpen||mapOpen||!!run&&run.status!=='playing';
+  usePadPlay(!!run&&!modal,{keys:{a:'KeyR',b:'KeyR'},hint:L('스틱 이동 · A 되감기 · Menu 일시정지', 'Stick to move · A rewind · Menu to pause')});
   // Escape로 닫을 수 있는 모달과, 그때 닫는 방법. 대화상자와 키보드 처리가 같은 것을 보게 한다.
   const dismissible=helpOpen||mapOpen||run?.status==='paused';
   const dismiss=()=>{if(helpOpen)closeHelp();else if(mapOpen)setMapOpen(false);else if(run?.status==='paused'){run.start();update();}};
@@ -109,8 +111,9 @@ export default function TenSecondsApp({onExit,launchIntent}:GameProps){
     const down=(e:KeyboardEvent)=>{
       if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName))return;
       const k=keyOf(e);
-      // 모달이 열려 있으면 Escape는 대화상자가 맡는다(네이티브 <dialog>의 cancel).
-      if(k==='Escape'&&!e.repeat){if(modal)return;e.preventDefault();if(run?.status==='playing')pause();return;}
+      // 모달이 열려 있으면 Escape는 대화상자가 맡는다(네이티브 <dialog>의 cancel). run은 제자리에서 바뀌므로 modal이 아니라
+      // run을 그때 본다. 창은 누름이 끝난 뒤에 연다(바로 열면 같은 Escape가 도로 닫는다).
+      if(k==='Escape'&&!e.repeat){if(helpOpen||mapOpen||run?.status!=='playing')return;e.preventDefault();setTimeout(pause,0);return;}
       if(!run||helpOpen||mapOpen||run.status!=='playing')return;
       if(k in directionKeys){e.preventDefault();held.current=directionKeys[k];if(!e.repeat){run.move(held.current);update();}}
       if(k==='r'&&!e.repeat){e.preventDefault();rewind();}
