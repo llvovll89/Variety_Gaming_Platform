@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 const compiled = await build({ entryPoints: ['src/platform/hubCatalog.ts'], bundle: true, write: false, format: 'esm', platform: 'node' });
-const { availableGames, comingSoonGames, filterHubGames, parseRecentGameIds, readRecentGameIds, recordRecentGame } =
+const { availableGames, comingSoonGames, filterHubGames, parseRecentGameIds, readRecentGameIds, recordRecentGame, readFavoriteIds, toggleFavorite, readHubSort, sortHubGames, isNewGame } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 
 const game = (id, title, genres, tags = [], disabled = false) => ({
@@ -39,6 +39,34 @@ test('recording recent games keeps newest first and ignores unavailable games', 
   assert.deepEqual(recordRecentGame('strategy', games), ['strategy', 'action']);
   assert.deepEqual(recordRecentGame('kids', games), ['strategy', 'action']);
   assert.deepEqual(readRecentGameIds(games), ['strategy', 'action']);
+});
+
+test('즐겨찾기는 넣고 빼는 대로 저장되고, 깨졌거나 없는 게임은 버린다', () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => { store.set(k, v); } };
+  assert.deepEqual(readFavoriteIds(games), []);
+  let ids = toggleFavorite([], 'action', games); ids = toggleFavorite(ids, 'strategy', games);
+  assert.deepEqual(readFavoriteIds(games), ['action', 'strategy']);
+  assert.deepEqual(toggleFavorite(ids, 'action', games), ['strategy']);
+  assert.deepEqual(readFavoriteIds(games), ['strategy']);
+  assert.deepEqual(toggleFavorite([], 'action', games), ['strategy', 'action'], '다른 탭에서 넣은 것을 지우지 않는다');
+  store.set('arcade:hub:favorites', '["missing","kids","action","action"]');
+  assert.deepEqual(readFavoriteIds(games), ['action']);
+  store.set('arcade:hub:favorites', '{');
+  assert.deepEqual(readFavoriteIds(games), []);
+});
+
+test('정렬: 값이 같으면 추천 순서를 지키고, 모르는 값이면 추천 순이다', () => {
+  const list = [['a', '나', 5, '2026-12-01'], ['b', '가', 2, '2026-12-20'], ['c', '다', 5, '2026-12-01']].map(([id, title, minutes, addedOn]) => ({ ...game(id, title, []), play: { minutes }, addedOn }));
+  const played = { c: 10, a: 5 }, ids = sort => sortHubGames(list, sort, id => played[id] ?? 0).map(g => g.id).join('');
+  assert.deepEqual(['picks', 'recent', 'new', 'short', 'name'].map(ids), ['abc', 'cab', 'bac', 'bac', 'bac']);
+  globalThis.localStorage = { getItem: () => 'nope' };
+  assert.equal(readHubSort(), 'picks');
+});
+
+test('새 게임 표시는 올린 날부터 한 달 동안만', () => {
+  const at = day => isNewGame({ addedOn: '2026-12-01' }, Date.parse(day));
+  assert.deepEqual([at('2026-11-30'), at('2026-12-01'), at('2026-12-30'), at('2026-12-31')], [false, true, true, false]);
 });
 
 test('cartridge text colour follows shell luminance', async () => {

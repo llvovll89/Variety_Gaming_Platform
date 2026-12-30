@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowRightIcon, ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon, DesktopIcon, GameControllerIcon, GearSixIcon, MagnifyingGlassIcon, MoonIcon, PlayIcon, SunIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, ArrowUpRightIcon, CaretLeftIcon, CaretRightIcon, DesktopIcon, GameControllerIcon, GearSixIcon, MagnifyingGlassIcon, MoonIcon, PlayIcon, StarIcon, SunIcon, XIcon } from "@phosphor-icons/react";
 import type { GameDefinition, GameGenre } from "./types";
-import { availableGames, comingSoonGames, filterHubGames, genreLabel, HUB_GENRES, HUB_THEME_KEY, readRecentGameIds } from "./hubCatalog";
+import { availableGames, comingSoonGames, filterHubGames, genreLabel, HUB_GENRES, HUB_SORT_KEY, HUB_SORTS, HUB_THEME_KEY, isNewGame, readFavoriteIds, readHubSort, readRecentGameIds, sortHubGames, toggleFavorite, type HubSort } from "./hubCatalog";
 import { safeGetItem, safeSetItem } from "../shared/storage";
 import { TIME_CHOICES, quickAudience, quickGamesFor, quickTimeFor, type TimeChoice } from "./playExperience";
 import { savedProgressLabel } from "./savedProgress";
@@ -56,8 +56,8 @@ function Cover({ game, featured = false }: { game: GameDefinition; featured?: bo
   </span>;
 }
 
-// 게임에 다녀오면 허브가 새로 그려진다. 그동안 보던 자리(스크롤·검색어·장르)를 이 탭에서만 기억한다(새로고침하면 처음부터).
-const hubMemory: { scroll: number; query: string; genre: "전체" | GameGenre } = { scroll: 0, query: "", genre: "전체" }; // ko-only
+// 게임에 다녀오면 허브가 새로 그려진다. 그동안 보던 자리(스크롤·검색어·장르·즐겨찾기만 보기)를 이 탭에서만 기억한다(새로고침하면 처음부터).
+const hubMemory: { scroll: number; query: string; genre: "전체" | GameGenre; onlyFavorites: boolean } = { scroll: 0, query: "", genre: "전체", onlyFavorites: false }; // ko-only
 
 // 허브의 창(설정·내 기록)이 열려 있는 동안의 history 항목. 휴대폰의 뒤로 가기가 사이트를 떠나지 않고 창을 닫게 한다.
 const HUB_DIALOG = "hub-dialog";
@@ -81,6 +81,9 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
   const [savesLoading, setSavesLoading] = useState(true);
   const [query, setQuery] = useState(hubMemory.query);
   const [genre, setGenre] = useState<"전체" | GameGenre>(hubMemory.genre); // ko-only
+  const [onlyFavorites, setOnlyFavorites] = useState(hubMemory.onlyFavorites);
+  const [favorites, setFavorites] = useState(() => readFavoriteIds(games));
+  const [sort, setSort] = useState<HubSort>(readHubSort);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const meta = useMeta();
@@ -94,10 +97,15 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
   const shelfRef = useRef<HTMLElement>(null);
   const featureRail = useRef<HTMLDivElement>(null);
   const playableAll = useMemo(() => availableGames(games), [games]);
-  const playable = useMemo(() => filterHubGames(games, query, genre), [games, query, genre]);
   const upcoming = useMemo(() => comingSoonGames(games), [games]);
   const recent = useMemo(() => readRecentGameIds(games).map(id => games.find(game => game.id === id))
     .filter((game): game is GameDefinition => Boolean(game)), [games]);
+  const playable = useMemo(() => {
+    // 최근 목록이 앞선다: 끝까지 하지 않은 판은 기록(lastPlayed)에 없을 수 있다.
+    const lastPlayed = (id: string) => { const at = recent.findIndex(game => game.id === id); return at < 0 ? meta.games[id]?.lastPlayed ?? 0 : Number.MAX_SAFE_INTEGER - at; };
+    const shown = filterHubGames(games, query, genre).filter(game => !onlyFavorites || favorites.includes(game.id));
+    return sortHubGames(shown, sort, lastPlayed);
+  }, [games, query, genre, onlyFavorites, favorites, sort, recent, meta]);
   const quickGames = quickGamesFor(games, timeChoice, audience);
   const quickGame = quickGames[quickIndex % (quickGames.length || 1)];
   const resumable = [...recent, ...playableAll.filter(game => !recent.some(item => item.id === game.id))].filter(game => saves[game.id]);
@@ -110,7 +118,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
     });
     return () => { cancelled = true; };
   }, [playableAll]);
-  useEffect(() => { hubMemory.query = query; hubMemory.genre = genre; }, [query, genre]);
+  useEffect(() => { hubMemory.query = query; hubMemory.genre = genre; hubMemory.onlyFavorites = onlyFavorites; }, [query, genre, onlyFavorites]);
   // 보던 자리로 돌아간다. 저장된 진행을 읽고 나면 위쪽 높이가 조금 바뀌므로, 그사이 사람이 움직이지 않았으면 한 번 더 맞춘다.
   const restoreScroll = useRef<{ to: number; applied: number } | null>(hubMemory.scroll > 0 ? { to: hubMemory.scroll, applied: -1 } : null);
   useLayoutEffect(() => {
@@ -157,7 +165,21 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
     return () => media.removeEventListener("change", change);
   }, []);
   const cycleTheme = () => { const next = NEXT_THEME[theme]; setTheme(next); safeSetItem(THEME_KEY, next); };
-  const clearFilters = () => { setQuery(""); setGenre("전체"); searchRef.current?.focus(); }; // ko-only
+  const clearFilters = () => { setQuery(""); setGenre("전체"); setOnlyFavorites(false); searchRef.current?.focus(); }; // ko-only
+  // 즐겨찾기만 볼 때 별을 끄면 그 카드가 사라진다. 키보드로 누르던 사람이 자리를 잃지 않게 그 자리에 온 별로 포커스를 옮긴다.
+  const refocusStar = useRef(-1);
+  const toggleStar = (id: string) => {
+    if (onlyFavorites) refocusStar.current = playable.findIndex(game => game.id === id);
+    setFavorites(toggleFavorite(favorites, id, games));
+  };
+  useLayoutEffect(() => {
+    const at = refocusStar.current;
+    refocusStar.current = -1;
+    if (at < 0) return;
+    const stars = shelfRef.current?.querySelectorAll<HTMLElement>(".hub-star");
+    (stars?.[Math.min(at, stars.length - 1)] ?? shelfRef.current?.querySelector<HTMLElement>(".hub-empty button"))?.focus();
+  }, [favorites]);
+  const showFavorites = () => { setGenre("전체"); setOnlyFavorites(true); }; // ko-only
   const anyGenre = genre === "전체"; // ko-only
   const jumpToSearch = () => {
     const reduced = prefersReducedMotion();
@@ -231,12 +253,18 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
             <input ref={searchRef} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={L("게임 이름이나 태그로 찾기", "Search by name or tag")} />
             {query && <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label={L("검색어 지우기", "Clear search")}><XIcon size={16} /></button>}
           </label>
+          <label className="hub-sort"><span className="sr-only">{L("정렬", "Sort by")}</span>
+            <select value={sort} onChange={event => { const next = event.target.value as HubSort; setSort(next); safeSetItem(HUB_SORT_KEY, next); }}>{HUB_SORTS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
+          </label>
         </div>
-        <div className="hub-genres" role="group" aria-label={L("장르", "Genre")}>{HUB_GENRES.map(item => <button key={item} type="button" aria-pressed={genre === item} onClick={() => setGenre(item)}>{genreLabel(item)}<small>{filterHubGames(games, "", item).length}</small></button>)}</div>
+        <div className="hub-genres" role="group" aria-label={L("장르", "Genre")}>{HUB_GENRES.map(item => <button key={item} type="button" aria-pressed={genre === item && !onlyFavorites} onClick={() => { setGenre(item); setOnlyFavorites(false); }}>{genreLabel(item)}<small>{filterHubGames(games, "", item).length}</small></button>)}
+          <button type="button" aria-pressed={onlyFavorites} onClick={showFavorites}>{L("즐겨찾기", "Favorites")}<small>{favorites.length}</small></button></div>
         <p className="sr-only" role="status">{L(`게임 ${playable.length}개`, `${playable.length} games`)}</p>
-        {playable.length > 0 ? <div className="hub-game-grid">{playable.map(game => <button key={game.id} type="button" className="hub-game" onClick={() => onSelect(game.id)} aria-label={L(`${game.title} 시작하기`, `Play ${game.title}`) + (saves[game.id] ? L(`, 저장된 진행: ${saves[game.id]}`, `, saved progress: ${saves[game.id]}`) : '')}>
-          <Cover game={game} /><span className="hub-game-caption"><span className="hub-game-genre">{game.genres.map(genreLabel).join(" / ")}</span><strong>{game.title}</strong><span className="hub-game-description">{game.description}</span><PlayFacts game={game} />{saves[game.id] && <span className="hub-game-saved"><b>{L('저장됨', 'Saved')}</b> {saves[game.id]}</span>}<CardProgress game={game} meta={meta} /><span className="hub-game-launch">{L('시작하기', 'Play')}<ArrowUpRightIcon size={17} /></span></span>
-        </button>)}</div> : <div className="hub-empty"><MagnifyingGlassIcon size={36} /><h3>{L('검색 결과가 없어요', 'No results')}</h3><p>{query ? L(`‘${query}’에 맞는 ${anyGenre ? "" : `${genre} `}게임을 찾지 못했어요.`, `No ${anyGenre ? "" : `${genreLabel(genre)} `}games match ‘${query}’.`) : L(`${genre} 게임이 아직 없어요.`, `No ${genreLabel(genre)} games yet.`)}<br />{L('검색어를 바꾸거나 다른 장르를 선택해 주세요.', 'Try another search or genre.')}</p><button type="button" onClick={clearFilters}>{L('검색 초기화', 'Reset search')}</button></div>}
+        {playable.length > 0 ? <div className="hub-game-grid">{playable.map(game => <div key={game.id} className="hub-game-cell"><button type="button" className="hub-game" onClick={() => onSelect(game.id)} aria-label={L(`${game.title} 시작하기`, `Play ${game.title}`) + (saves[game.id] ? L(`, 저장된 진행: ${saves[game.id]}`, `, saved progress: ${saves[game.id]}`) : '')}>
+          <Cover game={game} /><span className="hub-game-caption"><span className="hub-game-genre">{isNewGame(game) && <b>{L("새 게임", "New")}</b>}{game.genres.map(genreLabel).join(" / ")}</span><strong>{game.title}</strong><span className="hub-game-description">{game.description}</span><PlayFacts game={game} />{saves[game.id] && <span className="hub-game-saved"><b>{L('저장됨', 'Saved')}</b> {saves[game.id]}</span>}<CardProgress game={game} meta={meta} /><span className="hub-game-launch">{L('시작하기', 'Play')}<ArrowUpRightIcon size={17} /></span></span>
+        </button><button type="button" className="hub-star" aria-pressed={favorites.includes(game.id)} aria-label={L(`${game.title} 즐겨찾기`, `${game.title}: favorite`)} title={L("즐겨찾기", "Favorite")} onClick={() => toggleStar(game.id)}><StarIcon size={20} weight={favorites.includes(game.id) ? "fill" : "bold"} aria-hidden="true" /></button></div>)}</div>
+        : onlyFavorites && !favorites.length ? <div className="hub-empty"><StarIcon size={36} /><h3>{L('즐겨찾기가 비어 있어요', 'No favorites yet')}</h3><p>{L('게임 그림 위의 별을 누르면 여기에 모여요.', 'Tap the star on a game and it shows up here.')}</p><button type="button" onClick={clearFilters}>{L('전체 게임 보기', 'Show all games')}</button></div>
+        : <div className="hub-empty"><MagnifyingGlassIcon size={36} /><h3>{L('검색 결과가 없어요', 'No results')}</h3><p>{query ? L(`‘${query}’에 맞는 ${anyGenre ? "" : `${genre} `}게임을 찾지 못했어요.`, `No ${anyGenre ? "" : `${genreLabel(genre)} `}games match ‘${query}’.`) : L(`${genre} 게임이 아직 없어요.`, `No ${genreLabel(genre)} games yet.`)}<br />{L('검색어를 바꾸거나 다른 장르를 선택해 주세요.', 'Try another search or genre.')}</p><button type="button" onClick={clearFilters}>{L('검색 초기화', 'Reset search')}</button></div>}
       </section>
 
       {upcoming.length > 0 && <section className="hub-block hub-upcoming" aria-labelledby="soon-title"><h2 id="soon-title">{L('준비 중인 게임', 'Coming soon')}</h2>
