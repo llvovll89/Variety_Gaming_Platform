@@ -240,7 +240,7 @@ export const sheetLoading = (id: string, star = 1) => sheetPending(id, star) && 
 /**
  * 미리 읽기 줄(앞에 둔 것부터). 한꺼번에 다 요청하면 대역폭을 나눠 써 전장에 선 장수까지 늦게 읽히므로 몇 장씩만 읽는다.
  * 줄은 둘이다(2026-12-11). 먼저 읽을 것(지금 화면에 서는 장수·적: 메뉴 전장, 병사, 첫 세력)은 여섯 장씩,
- * 나머지(아직 안 뽑은 장수, 뒤 세력의 적: 100장 남짓, 10MB쯤)는 먼저 읽을 것이 끝난 뒤 두 장씩 천천히 읽는다.
+ * 나머지(아직 안 뽑은 장수: 80장 남짓, 6MB쯤)는 판을 시작하면 먼저 읽을 것이 끝난 뒤 두 장씩 천천히 읽는다.
  * 그전에는 120장을 한 줄로 읽어, 캐시가 빈 첫 방문에 메뉴 전장과 첫 웨이브의 그림이 늦게 떴다.
  */
 const preloadQueue: [string, number][] = [];
@@ -286,9 +286,6 @@ export function preloadSheets(ids: Iterable<string>, later = false) {
 export const preloadLeft = () => firstLeft;
 /** 먼저 읽을 그림이 한 장 읽힐 때마다 부른다. 돌려주는 함수로 그만둔다. */
 export function onPreload(cb: () => void) { listeners.add(cb); return () => { listeners.delete(cb); }; }
-
-/** 시트가 있는 모든 id. 판마다 나오는 황건적을 먼저, 그다음 장수. */
-export const allSheetIds = () => [...new Set([...Object.keys(ENEMY_LOOKS), ...Object.keys(UNIT_ART).filter(id => id.startsWith('enemy-'))]), ...Object.keys(LOOKS)];
 
 /**
  * 시트를 읽으면(또는 못 읽으면) 한 번 부른다. 이미 읽었으면 바로. 초상처럼 한 번만 그리는 곳이 다시 그릴 때 쓴다.

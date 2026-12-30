@@ -54,7 +54,7 @@ import {
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
-import { allSheetIds, enemySheetId, onPreload, preloadLeft, preloadSheets } from './art';
+import { enemySheetId, onPreload, preloadLeft, preloadSheets } from './art';
 import { cellAt, cellBox, draw, NO_CAMERA, panBy, POP_LIFE, viewOf, zoomAt, ZOOM_MAX, ZOOM_MIN, type Camera, type DragView, type Reach, type View } from './render';
 import { GAME_ID, arriveMs, collectKey, ArriveBanner, AwakenBanner, EventCall, BOSS_AHEAD, ChapterSealRow, GradeTag, Meter, Portrait, ResultChips, sealNames, ResultRanks, Seal, Tip, UnitTip, WaveCall, rangeText, rolesAgainst } from './hudParts';
 import { HELP_PAGES } from './helpPages';
@@ -184,13 +184,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /** 메뉴에서 이어 할 수 있는 판. */
   const [saved, setSaved] = useState(() => readSavedRun());
   // 들어오자마자 지금 화면에 설 그림부터 읽는다: 이어 할 판에 선 장수와 그 웨이브의 적 → 메뉴 전장 → 병사 다섯(뽑기의 대부분) → 첫 세력.
-  // 나머지(아직 안 뽑은 장수, 뒤 세력의 적)는 그 뒤에 천천히 읽는다. 전장에 처음 설 때 읽기 시작하면 그동안 비어 보인다.
   useEffect(() => {
     const cur = resumed?.run ?? saved?.run;
     const onRun = cur ? [...cur.grid, ...cur.bench].flatMap(u => (u ? [u.id] : [])) : [];
     preloadSheets([...onRun, ...(cur ? foesAround(cur.wave, cur.difficulty, cur.chapter) : []), ...MENU_ARMY.map(a => a[0]), ...MENU_FOES.map(f => `enemy-${f[0]}`), ...Object.values(TROOPS).map(t => t.id), ...foesAround(1, 'easy')]);
-    // 장수는 흔한 등급(희귀)부터, 적은 나오는 순서대로.
-    preloadSheets([...(Object.keys(ENEMIES) as EnemyKind[]).map(enemySheetId), ...[...UNITS].sort((a, b) => a.grade - b.grade).map(u => u.id), ...allSheetIds()], true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- 들어올 때 한 번만
   /** 메뉴 전장과 첫 웨이브의 그림을 아직 읽는 중인가(캐시가 빈 첫 방문). */
   const artLeft = useSyncExternalStore(onPreload, preloadLeft, preloadLeft);
@@ -202,6 +199,10 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   const [riskPick, setRiskPick] = useState(false);
   const riskOpen = (meta.games[GAME_ID]?.wins ?? 0) > 0;
   const [screen, setScreen] = useState<'menu' | 'playing'>(resumed ? 'playing' : 'menu');
+  // 아직 안 뽑은 장수는 판을 시작한 뒤에 흔한 등급(희귀)부터 천천히 읽는다: 메뉴만 보고 나가는 사람이 모두(6MB 남짓) 받지 않게.
+  // 뒤 세력의 적은 웨이브가 넘어갈 때마다 foesAround로 먼저 읽는다.
+  const playing = screen === 'playing';
+  useEffect(() => { if (playing) preloadSheets([...UNITS].sort((a, b) => a.grade - b.grade).map(u => u.id), true); }, [playing]);
   const [, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion(v => v + 1), []);
   const [selected, setSelected] = useState<Loc | null>(null);
