@@ -6,6 +6,8 @@ export const meta: GameMeta = {
   reportsRuns: true,
   "scoreOrder": "low",
   "scoreUnit": L("초", " s"),
+  modes: { daily: L('오늘의 도전', 'Daily') },
+  difficulties: { easy: L('쉬움', 'Easy'), normal: L('보통', 'Normal'), hard: L('어려움', 'Hard') },
   "achievements": [
     {
       "id": "first",

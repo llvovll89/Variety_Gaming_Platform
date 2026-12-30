@@ -119,6 +119,12 @@ export interface GameMeta {
   scoreUnit?: string;
   /** The mode whose best is "the" best on cards and in the profile (e.g. full runs only). */
   bestMode?: string;
+  /**
+   * Names for the ids this game reports as `mode` and `difficulty`, in the order the profile lists the bests.
+   * 'default' names runs reported without a mode; leave it out when the difficulty says enough.
+   */
+  modes?: Record<string, string>;
+  difficulties?: Record<string, string>;
   achievements: AchievementDef[];
   daily?: DailyTemplate[];
   legacy?: LegacyAdapter;

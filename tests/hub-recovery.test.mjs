@@ -25,7 +25,7 @@ test('the profile opens on the tab that fits what was played', async () => {
     globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
     P.metaStore.resetForTests();
     try {
-      const html = P.renderToStaticMarkup(P.createElement(P.ProfileSheet, { games, name: '', onClose() {} }));
+      const html = P.renderToStaticMarkup(P.createElement(P.ProfileSheet, { games, profile: { name: '' }, onClose() {} }));
       return /aria-selected="true"[^>]*>([^<]+)</.exec(html)?.[1];
     } finally { delete globalThis.localStorage; P.metaStore.resetForTests(); }
   };

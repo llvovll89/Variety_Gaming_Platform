@@ -1,33 +1,42 @@
 import { useCallback, useRef, useState } from "react";
 import { CHARACTERS, DEFAULT_CHARACTER_ID, getCharacterById } from "./characters";
-import { gameStorageKey, safeGetItem, safeSetItem } from "../storage";
+import { isPhotoData, readPhoto } from "./photo";
+import { gameStorageKey, safeGetItem, safeRemoveItem, safeSetItem } from "../storage";
 import { L } from "../lang";
 
 const NAME_KEY = gameStorageKey("profile", "name");
 const CHARACTER_ID_KEY = gameStorageKey("profile", "characterId");
+const PHOTO_KEY = gameStorageKey("profile", "photo");
+/** Who the player is, as opposed to what they did: kept when the records are erased. */
+export const PROFILE_KEYS: readonly string[] = [NAME_KEY, CHARACTER_ID_KEY, PHOTO_KEY];
 export const CUSTOM_CHARACTER_ID = "custom";
+
+/** "session": in use now, but the browser refused to store it. "unreadable": not a picture, nothing changed. */
+export type PhotoResult = "saved" | "session" | "unreadable";
 
 export interface Profile {
   name: string;
-  setName: (name: string) => void;
-  /** A built-in CHARACTERS id, or CUSTOM_CHARACTER_ID when a photo was uploaded this session. */
+  /** False when the browser refused to store it (it still holds for this visit). */
+  setName: (name: string) => boolean;
+  /** A built-in CHARACTERS id, or CUSTOM_CHARACTER_ID when the uploaded photo is in use. */
   characterId: string;
   selectCharacter: (id: string) => void;
-  /** Session-only blob URL for an uploaded photo; never persisted (see uploadPhoto). */
+  /** The uploaded photo as a data URL, or null. */
   customImage: string | null;
-  uploadPhoto: (file: File) => void;
+  uploadPhoto: (file: File) => Promise<PhotoResult>;
+  /** Deletes the photo from this browser and goes back to the default character. */
+  removePhoto: () => void;
+  /** Storage key → value for what the browser refused to store, so an exported file can still carry it. */
+  unsaved: () => Readonly<Record<string, string>>;
   /** The image URL to actually render for the current selection. */
   characterImage: string;
   defaultCharacterImage: string;
 }
 
 /**
- * Cross-game player identity: name + built-in character choice persist in localStorage so a
- * pick carries over between games. An uploaded photo is a `blob:` URL, which only exists for
- * the tab's lifetime, so it is intentionally never written to storage and its id is never
- * persisted — only its in-memory URL, owned exclusively by this hook. Revoking happens only
- * when superseded by a new upload; a screen's own unmount must never revoke it (that bug bit
- * us once already: a StartMenu that owned the blob revoked it right as gameplay started).
+ * Cross-game player identity: name, character choice and uploaded photo persist in localStorage, so
+ * they carry over between games and visits. The photo is shrunk first (photo.ts) and never leaves
+ * this browser, except in the record file the player exports.
  */
 export function useProfile(): Profile {
   const [name, setNameState] = useState(() => {
@@ -35,37 +44,59 @@ export function useProfile(): Profile {
     // Replace the retired default name while keeping user-entered names.
     return stored && stored !== '\uD558\uCE04\uD551' ? stored : L('플레이어', 'Player');
   });
+  const [customImage, setCustomImage] = useState<string | null>(() => {
+    const stored = safeGetItem(PHOTO_KEY);
+    return isPhotoData(stored) ? stored : null;
+  });
   const [characterId, setCharacterIdState] = useState(() => {
     const stored = safeGetItem(CHARACTER_ID_KEY);
+    if (stored === CUSTOM_CHARACTER_ID && customImage) return stored;
     return stored && CHARACTERS.some(character => character.id === stored) ? stored : DEFAULT_CHARACTER_ID;
   });
-  const [customImage, setCustomImage] = useState<string | null>(null);
-  const customImageRef = useRef<string | null>(null);
+
+  const unsavedRef = useRef<Record<string, string>>({});
+  const store = useCallback((key: string, value: string): boolean => {
+    const saved = safeSetItem(key, value);
+    if (saved) delete unsavedRef.current[key];
+    else unsavedRef.current[key] = value;
+    return saved;
+  }, []);
+  const unsaved = useCallback(() => unsavedRef.current, []);
 
   const setName = useCallback((next: string) => {
     setNameState(next);
-    safeSetItem(NAME_KEY, next);
-  }, []);
+    return store(NAME_KEY, next);
+  }, [store]);
 
   const selectCharacter = useCallback((id: string) => {
     setCharacterIdState(id);
-    if (id !== CUSTOM_CHARACTER_ID) safeSetItem(CHARACTER_ID_KEY, id);
-  }, []);
+    store(CHARACTER_ID_KEY, id);
+  }, [store]);
 
-  const uploadPhoto = useCallback((file: File) => {
-    const url = URL.createObjectURL(file);
-    if (customImageRef.current) URL.revokeObjectURL(customImageRef.current);
-    customImageRef.current = url;
-    setCustomImage(url);
+  const uploadPhoto = useCallback(async (file: File): Promise<PhotoResult> => {
+    let photo: string;
+    try { photo = await readPhoto(file); } catch { return "unreadable"; }
+    setCustomImage(photo);
     setCharacterIdState(CUSTOM_CHARACTER_ID);
-  }, []);
+    const photoSaved = store(PHOTO_KEY, photo);
+    // The photo it replaced must not come back on the next visit.
+    if (!photoSaved) safeRemoveItem(PHOTO_KEY);
+    return store(CHARACTER_ID_KEY, CUSTOM_CHARACTER_ID) && photoSaved ? "saved" : "session";
+  }, [store]);
+
+  const removePhoto = useCallback(() => {
+    safeRemoveItem(PHOTO_KEY);
+    delete unsavedRef.current[PHOTO_KEY];
+    setCustomImage(null);
+    selectCharacter(DEFAULT_CHARACTER_ID);
+  }, [selectCharacter]);
 
   const characterImage =
     characterId === CUSTOM_CHARACTER_ID && customImage
       ? customImage
       : getCharacterById(characterId).image;
 
-  return { name, setName, characterId, selectCharacter, customImage, uploadPhoto, characterImage, defaultCharacterImage: getCharacterById(DEFAULT_CHARACTER_ID).image };
+  return { name, setName, characterId, selectCharacter, customImage, uploadPhoto, removePhoto, unsaved, characterImage, defaultCharacterImage: getCharacterById(DEFAULT_CHARACTER_ID).image };
 }
 
 export { CHARACTERS };

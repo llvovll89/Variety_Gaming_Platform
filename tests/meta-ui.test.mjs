@@ -83,7 +83,7 @@ test('the profile never shows "0 runs" for imported bests and explains an empty 
   P.metaStore.resetForTests();
   try {
     const games = [{ id: 'balloon', title: '풍선', genres: ['키즈'], meta: { scoreUnit: '개', achievements: [{ id: 'a', title: 'A', description: 'a', tier: 1, rule: { kind: 'runs', atLeast: 1 } }] } }];
-    const html = P.renderToStaticMarkup(P.createElement(P.ProfileSheet, { games, name: '', onClose() {} }));
+    const html = P.renderToStaticMarkup(P.createElement(P.ProfileSheet, { games, profile: { name: '' }, onClose() {} }));
     assert.match(html, /아직 받은 스티커가 없어요/, 'a game that cannot earn stickers yet leaves the sticker book explained, not blank');
   } finally { delete globalThis.localStorage; P.metaStore.resetForTests(); }
 });

@@ -5,6 +5,8 @@ import { L } from '../../shared/lang';
 export const meta: GameMeta = {
   reportsRuns: true,
   scoreUnit: L('점', ' pts'),
+  modes: { daily: L('오늘의 노래', "Today's song"), twinkle: L('작은 별', 'Twinkle, Twinkle'), butterfly: L('나비야', 'Lightly Row'), lullaby: L('브람스 자장가', 'Brahms’ Lullaby'), jingle: L('징글벨', 'Jingle Bells') },
+  difficulties: { easy: L('천천히', 'Slow'), normal: L('보통', 'Normal') },
   achievements: [
     { id: 'first', title: L('첫 공연', 'First show'), description: L('한 판을 끝까지 해요', 'Finish one round'), tier: 1, kids: { title: L('음표 스티커', 'Music note sticker'), sticker: '🎵' }, rule: { kind: 'runs', atLeast: 1 } },
     { id: 'hit20', title: L('손뼉 스무 번', 'Twenty claps'), description: L('한 판에 스무 번 맞히기', 'Hit twenty notes in one round'), tier: 1, kids: { title: L('손뼉 스티커', 'Clap sticker'), sticker: '👏' }, rule: { kind: 'peak', stat: 'hits', atLeast: 20 } },

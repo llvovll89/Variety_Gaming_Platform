@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { loadBundle } from './bundle.mjs';
 
-const { collectBackup, parseBackup, restoreBackup, isBackupKey, backupFileName, openSlotsForExport, BACKUP_VERSION } = await loadBundle(`export * from './src/platform/backup';`);
+const { collectBackup, parseBackup, restoreBackup, isBackupKey, readableStorage, backupFileName, openSlotsIfPlayed, eraseRecords, BACKUP_VERSION } = await loadBundle(`export * from './src/platform/backup';`);
 
 /** limit: 저장할 수 있는 글자 수. 넘으면 브라우저처럼 던진다. */
 function storage(initial = {}, limit = Infinity) {
@@ -34,6 +34,24 @@ test('저장 공간이 모자라면 두 저장소 모두 원래 기록으로 되
   assert.deepEqual(dead.saves, { main: { day: 1 }, backup: null });
 });
 
+test('기록 지우기: 모든 게임의 기록과 저장이 사라지고, 이름·캐릭터와 화면·소리·언어만 남는다', async () => {
+  const kept = { 'arcade:lang': 'en', 'arcade:platform:settings': '{"v":1}', 'gh-hub-theme': 'dark', 'arcade:profile:name': '미나', 'arcade:profile:characterId': 'custom', 'arcade:profile:photo': 'data:', other: '남의 것', 'other:corrupt': '남의 것' };
+  const store = storage({ ...kept, 'arcade:meta:v1': 'm', 'arcade:meta:v1:corrupt': 'c', 'gh-ghost-movers-v1': 'g', 'rune-ranger-run': 'r', 'three-kingdoms-local-v2': 't', 'arcade:hub:recentGames': '[]' });
+  const dead = slots({ main: { day: 4 }, backup: { day: 3 } });
+  await eraseRecords(store, dead);
+  assert.deepEqual(store.dump(), kept);
+  assert.deepEqual(dead.saves, { main: null, backup: null });
+});
+
+test('기록을 지우다가 실패하면 하나도 지우지 않은 채로 둔다', async () => {
+  const before = { 'arcade:lang': 'ko', 'arcade:meta:v1': 'm', 'arcade:night-train:run': 'n' }, store = storage(before), dead = slots({ main: { day: 4 }, backup: null });
+  let writes = 0; const replace = dead.replace;
+  dead.replace = async function (next) { if (++writes === 1) throw new Error('막힘'); return replace.call(this, next); };
+  await assert.rejects(eraseRecords(store, dead), /지우지 못했어요/);
+  assert.deepEqual(store.dump(), before);
+  assert.deepEqual(dead.saves.main, { day: 4 });
+});
+
 test('펜스라인 저장을 넣을 수 없는 브라우저면 아무것도 바꾸지 않는다', async () => {
   const store = storage({ 'arcade:meta:v1': 'old' });
   const file = parseBackup(JSON.stringify({ app: 'gh-arcade', v: 1, local: { 'arcade:meta:v1': 'new' }, deadZone: { main: { day: 9 } } }));
@@ -58,8 +76,8 @@ test('되돌리기까지 실패하면 다른 쪽은 살리고, 원래 기록을 
 
 test('펜스라인 저장소를 열지 못하면, 한 적이 있을 때는 내보내기를 멈춘다', async () => {
   const fail = async () => { throw new Error('응답 없음'); };
-  assert.equal(await openSlotsForExport(storage({ 'arcade:lang': 'ko' }), fail), null);
-  await assert.rejects(openSlotsForExport(storage({ 'arcade:dead-zone:save': '{}' }), fail));
+  assert.equal(await openSlotsIfPlayed(storage({ 'arcade:lang': 'ko' }), fail), null);
+  await assert.rejects(openSlotsIfPlayed(storage({ 'arcade:dead-zone:save': '{}' }), fail));
 });
 
 test('다른 파일, 더 새 버전, 빈 파일은 받지 않고, 아케이드의 글자 값만 읽는다', () => {
@@ -69,6 +87,21 @@ test('다른 파일, 더 새 버전, 빈 파일은 받지 않고, 아케이드�
   const read = parseBackup('{"app":"gh-arcade","v":1,"createdAt":"언제","local":{"arcade:a":"b","arcade:n":3,"evil":"x","__proto__":"y"}}');
   assert.deepEqual(read.local, { 'arcade:a': 'b' }); assert.equal(read.createdAt, '');
   assert.equal(backupFileName(new Date(2026, 0, 5)), 'gh-arcade-2026-01-05.json');
+});
+
+test('게임이 옛 기록을 읽어 오는 키도 모두 내보내고 지운다', async () => {
+  // 하나라도 빠지면 모두 지운 뒤 다시 켤 때 그 기록이 되살아난다(importLegacyRecords).
+  const ids = readdirSync('src/games').filter(id => existsSync(`src/games/${id}/meta.ts`));
+  const metas = await loadBundle(ids.map((id, i) => `export {meta as m${i}} from './src/games/${id}/meta.ts';`).join('\n'));
+  const read = new Set();
+  for (const meta of Object.values(metas)) meta.legacy?.read(key => { read.add(key); return null; }, { num: () => 0, json: () => null });
+  assert.ok(read.size >= 10, `${read.size}개`);
+  assert.deepEqual([...read].filter(key => !isBackupKey(key)), []);
+});
+
+test('저장소가 막혀 읽는 것만으로 던져도, 화면에 있는 기록은 내보낼 수 있게 빈 저장소로 본다', async () => {
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  try { assert.deepEqual((await collectBackup(readableStorage(), null)).local, {}); } finally { delete globalThis.localStorage; }
 });
 
 test('코드에 있는 모든 저장 키가 내보내기에 들어간다', () => {

@@ -5,6 +5,7 @@ import { L } from '../../shared/lang';
 export const meta: GameMeta = {
   reportsRuns: true,
   "scoreUnit": L("점", " pts"),
+  difficulties: { gentle: L('기회 세 번', 'Three tries'), slow: L('천천히', 'Slow'), normal: L('보통', 'Normal') },
   "achievements": [
     {
       "id": "first",

@@ -1,12 +1,15 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { GameDialog } from '../../shared/kit/GameDialog';
 import { audienceOf, type GameDefinition } from '../types';
 import { achievementKey, ruleProgress } from './achievements';
 import { currentStreak, localDateKey } from './daily';
 import { levelInfo, totalXp } from './level';
 import { bestOf } from './records';
+import { bestRows } from './bestRows';
+import { ProfileEditor } from './ProfileEditor';
 import { useMeta } from './store';
 import type { GameRecord, MetaState } from './types';
+import type { Profile } from '../../shared/profile/useProfile';
 import { L } from '../../shared/lang';
 
 type Tab = 'stickers' | 'achievements' | 'records';
@@ -48,7 +51,7 @@ function playMsBy(meta: MetaState, games: readonly GameDefinition[], audience: '
 }
 
 /** The player's sticker book, achievements and records across every game. */
-export function ProfileSheet({ games, name, onClose }: { games: readonly GameDefinition[]; name: string; onClose: () => void }) {
+export function ProfileSheet({ games, profile, dark = false, onClose }: { games: readonly GameDefinition[]; profile: Profile; dark?: boolean; onClose: () => void }) {
   const meta = useMeta();
   const titleId = useId();
   const kidsGames = games.filter(g => audienceOf(g) === 'kids' && visibleAchievements(g, meta).length);
@@ -62,13 +65,19 @@ export function ProfileSheet({ games, name, onClose }: { games: readonly GameDef
       || games.filter(g => meta.games[g.id]).reduce((sum, g) => sum + (audienceOf(g) === 'kids' ? 1 : -1), 0);
     return lead > 0 ? 'stickers' : 'achievements';
   });
+  const [editing, setEditing] = useState(false);
   const played = games.filter(g => meta.games[g.id]);
   const totalMs = games.reduce((sum, g) => sum + (meta.games[g.id]?.playMs ?? 0), 0);
 
   return (
     <GameDialog labelledBy={titleId} onClose={onClose} closeOnBackdrop className="hub-settings hub-profile">
       <p className="kit-eyebrow">{L('내 기록', 'My records')}</p>
-      <h2 id={titleId} className="kit-title">{name || L('플레이어', 'Player')}</h2>
+      <div className="hub-profile-who">
+        <img src={profile.characterImage} alt="" width={56} height={56} />
+        <h2 id={titleId} className="kit-title">{profile.name || L('플레이어', 'Player')}</h2>
+        <button type="button" aria-expanded={editing} aria-controls={`${titleId}-edit`} onClick={() => setEditing(!editing)}>{editing ? L('다 바꿨어요', 'Done') : L('이름·캐릭터 바꾸기', 'Edit')}</button>
+      </div>
+      {editing && <ProfileEditor id={`${titleId}-edit`} profile={profile} dark={dark} />}
       <div className="hub-level-card">
         <p><b>Lv.{level.level}</b> {level.title}{level.next && <small>{L(`Lv.${level.next.level}에 「${level.next.title}」`, `"${level.next.title}" at Lv.${level.next.level}`)}</small>}</p>
         <progress value={level.into} max={level.span} aria-label={L(`다음 레벨까지 경험치 ${level.span - level.into}`, `${level.span - level.into} XP to the next level`)} />
@@ -118,7 +127,14 @@ export function ProfileSheet({ games, name, onClose }: { games: readonly GameDef
           <tbody>{played.map(game => {
             const record = meta.games[game.id] as GameRecord;
             const best = bestOf(record, game.meta?.scoreOrder ?? 'high', game.meta?.bestMode);
-            return <tr key={game.id}><th scope="row">{game.title}</th><td>{record.runs || '-'}</td><td>{best === null ? '-' : `${best.toLocaleString()}${game.meta?.scoreUnit ?? ''}`}</td><td>{record.playMs ? minutes(record.playMs) : '-'}</td></tr>;
+            const unit = game.meta?.scoreUnit ?? '';
+            // 나눠 볼 것이 있을 때만: 난이도도 모드도 없는 기록 하나는 위 줄의 최고와 같다.
+            const rows = bestRows(record, game.meta);
+            const split = rows.length > 1 || (rows.length === 1 && rows[0].key !== 'default|-');
+            return <Fragment key={game.id}>
+              <tr data-split={split || undefined}><th scope="row">{game.title}</th><td>{record.runs || '-'}</td><td>{best === null ? '-' : `${best.toLocaleString()}${unit}`}</td><td>{record.playMs ? minutes(record.playMs) : '-'}</td></tr>
+              {split && <tr className="hub-records-split"><td colSpan={4}><ul aria-label={L(`${game.title} 난이도별 최고`, `${game.title}: best by difficulty`)}>{rows.map(row => <li key={row.key}>{row.label} <b>{row.value.toLocaleString()}{unit}</b></li>)}</ul></td></tr>}
+            </Fragment>;
           })}</tbody>
         </table> : <p className="kit-summary">{L('아직 기록이 없어요. 한 판 하고 오면 여기에 쌓여요.', 'No records yet. Play a game and they show up here.')}</p>)}
       </div>

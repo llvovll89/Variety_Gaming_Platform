@@ -4,6 +4,7 @@ import { L } from '../../shared/lang';
 /** Records, achievements and daily challenges for this game. Data only, loaded with the registry. */
 export const meta: GameMeta = {
   reportsRuns: true,
+  modes: { default: L('끝없이', 'Endless'), timed: L('3분 점수전', '3-minute match') },
   "achievements": [
     {
       "id": "first",

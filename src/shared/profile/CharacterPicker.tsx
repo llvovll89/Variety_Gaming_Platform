@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { PlusIcon } from "@phosphor-icons/react/dist/icons/Plus";
 import { CHARACTERS, DEFAULT_CHARACTER_ID } from "./characters";
-import { CUSTOM_CHARACTER_ID } from "./useProfile";
+import { CUSTOM_CHARACTER_ID, type PhotoResult } from "./useProfile";
 import { L } from "../lang";
 
 interface CharacterPickerProps {
@@ -9,7 +9,7 @@ interface CharacterPickerProps {
   selectedId: string;
   onSelect: (id: string) => void;
   customImage: string | null;
-  onUploadFile: (file: File) => void;
+  onUploadFile: (file: File) => Promise<PhotoResult>;
   /** Match the StartMenu's own theme — "dark" (default) for the neon games, "light" for
    * hachuping-balloon's pastel sky theme. A single white-based translucent style reads fine
    * on dark cards but goes nearly invisible on a light card, so the empty-tile styling needs
@@ -26,12 +26,15 @@ export default function CharacterPicker({
   tone = "dark",
 }: CharacterPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<Exclude<PhotoResult, "saved"> | null>(null);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !file.type.startsWith("image/")) return;
-    onUploadFile(file);
+    if (!file) return;
+    setProblem(null);
+    const result = file.type.startsWith("image/") ? await onUploadFile(file) : "unreadable";
+    setProblem(result === "saved" ? null : result);
   };
 
   const idleTileClass =
@@ -76,7 +79,11 @@ export default function CharacterPicker({
         <PlusIcon size={18} weight="bold" />
         <span className="text-[11px] leading-none">{L("내 사진", "My photo")}</span>
       </button>
-      <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+      <input ref={fileInputRef} type="file" accept="image/*" onChange={e => void handleFileChange(e)} className="hidden" />
+      <p role="status" className={problem ? `w-full text-center text-[13px] leading-snug ${tone === "light" ? "text-black/70" : "text-white/80"}` : "hidden"}>
+        {problem === "unreadable" && L("사진을 읽지 못했어요. JPG나 PNG 사진을 골라 주세요.", "Could not read that photo. Choose a JPG or PNG.")}
+        {problem === "session" && L("저장 공간이 모자라 이번에만 쓰여요.", "Storage is full, so this photo is kept for this visit only.")}
+      </p>
     </div>
   );
 }

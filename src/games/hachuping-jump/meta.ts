@@ -6,6 +6,10 @@ export const meta: GameMeta = {
   reportsRuns: true,
   // Runs started from a later world are their own mode; only full journeys count as records.
   bestMode: "full",
+  modes: {
+    full: L('처음부터', 'Full journey'),
+    ...Object.fromEntries([2, 3, 4, 5, 6].map(n => [`from-world-${n}`, L(`${n}번째 세계부터`, `From world ${n}`)])),
+  },
   "scoreUnit": L("점", " pts"),
   "achievements": [
     {
