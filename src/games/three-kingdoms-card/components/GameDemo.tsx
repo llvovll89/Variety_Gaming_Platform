@@ -2,6 +2,7 @@ import { L } from '../../../shared/lang';
 
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useConfirm } from "../../../shared/kit/ConfirmDialog";
 import { useExitGuard } from "../../../platform/exitGuard";
 import { actDemo, assignedIds, OFFLINE_CAP_SECONDS, offlineSummary, createCollectedHero, createDemo, demoSchema, production, STORAGE_KEY, syncDemo, type DemoAction, type DemoHero, type DemoState } from "../lib/demoGame";
 import { HERO_CATALOG } from "../lib/heroCatalog";
@@ -62,6 +63,7 @@ function awayMessage(away: ReturnType<typeof offlineSummary>) {
 }
 
 export default function GameDemo({ onExit }: { onExit?: () => void }) {
+  const confirm = useConfirm();
   const [civicMode, setCivicMode] = useState(false);
   const [state, setState] = useState<DemoState | null>(null);
   const current = useRef<DemoState | null>(null);
@@ -149,15 +151,24 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
       if (!current.current) { onExit?.(); return; }
       if (await write(current.current)) { onExit?.(); return; }
       if (!mounted.current) return;
-      if (window.confirm(L('현재 진행을 저장하지 못했습니다. 필요한 기록을 먼저 백업하세요. 저장하지 않고 허브로 돌아갈까요?', 'Your progress could not be saved. Back it up first if you need it. Go back to the hub without saving?'))) onExit?.();
+      const leave = await confirm({
+        title: L('저장하지 않고 허브로 돌아갈까요?', 'Go back to the hub without saving?'),
+        body: L('현재 진행을 저장하지 못했습니다. 필요한 기록을 먼저 백업하세요.', 'Your progress could not be saved. Back it up first if you need it.'),
+        confirmLabel: L('저장하지 않고 나가기', 'Leave without saving'),
+      });
+      if (leave) onExit?.();
     } finally {
       exiting.current = false;
     }
   }
   // Browser back runs the same save-then-leave routine as the hub button.
   useExitGuard(onExit ? () => void exit() : null);
-  function loadLatest() {
-    if (!window.confirm(L('현재 화면의 미저장 진행을 버리고 최신 저장 기록을 불러올까요? 필요하면 먼저 백업하세요.', 'Drop the unsaved progress on this screen and load the latest save? Back it up first if you need it.'))) return;
+  async function loadLatest() {
+    if (!await confirm({
+      title: L('최신 저장 기록을 불러올까요?', 'Load the latest save?'),
+      body: L('현재 화면의 저장하지 않은 진행은 사라집니다. 필요하면 먼저 백업하세요.', 'The unsaved progress on this screen will be gone. Back it up first if you need it.'),
+      confirmLabel: L('최신 기록 불러오기', 'Load the latest'),
+    })) return;
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const next = raw ? demoSchema.parse(JSON.parse(raw)) : createDemo(Date.now());
@@ -254,9 +265,13 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
     const earned = pendingRewards.current; pendingRewards.current = null;
     if (earned) { const note = L('새 업적을 달성했습니다.', 'You unlocked a new achievement.'); setMessage(note); setError(false); setRewardNote({ message: note, rewards: earned }); }
   }
-  function reset() {
+  async function reset() {
     if (!canChange()) return;
-    if (!window.confirm(L('현재 군주와 모든 진행 기록을 지우고 새로 시작할까요? 필요한 기록은 먼저 백업하세요.', 'Erase this lord and all progress and start over? Back it up first if you need it.'))) return;
+    if (!await confirm({
+      title: L('새로운 이야기를 시작할까요?', 'Start a new story?'),
+      body: L('현재 군주와 모든 진행 기록이 지워집니다. 필요한 기록은 먼저 백업하세요.', 'This lord and all progress will be erased. Back it up first if you need it.'),
+      confirmLabel: L('지우고 새로 시작', 'Erase and start over'),
+    }) || !canChange()) return;
     persist(createDemo(Date.now())); setBattleMode("sortie"); setTab("recruit"); setMessage(""); setOnboardError(""); setInspect(null); closeReveal();
   }
   function backup() {
@@ -272,8 +287,12 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
       if (file.size > 2_000_000) throw new Error(L('백업 파일이 너무 큽니다.', 'The backup file is too big.'));
       const parsed = demoSchema.safeParse(JSON.parse(await file.text()));
       if (!parsed.success) throw new Error(L('이 버전의 게임 백업 파일이 아닙니다.', 'This is not a backup of this version of the game.'));
-      if (!window.confirm(L('현재 진행 상황을 이 백업 기록으로 바꿀까요?', 'Replace your progress with this backup?'))) return;
-      if (!canChange()) return;
+      if (!await confirm({
+        title: L('이 백업 기록으로 바꿀까요?', 'Replace your progress with this backup?'),
+        body: L('현재 진행 상황은 백업 기록으로 바뀝니다.', 'The backup takes the place of your current progress.'),
+        confirmLabel: L('백업 불러오기', 'Load the backup'),
+      })) return;
+      if (!mounted.current || !canChange()) return;
       saveBlocked.current = false; setRecoverySave(null);
       const next = syncDemo(parsed.data, Date.now());
       current.current = next; setState(next); dirty.current = true;
@@ -291,17 +310,22 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
   }
   const savePanel = <section ref={statusRef} tabIndex={-1} className="save-status-panel" aria-label={L('저장 상태', 'Save status')}>
     <p role="status">{conflict ? L('다른 탭에서 저장 기록이 변경되어 진행을 멈췄습니다.', 'The save was changed in another tab, so this one has stopped.') : storageWarning ? L('저장 실패 · 현재 진행은 이 화면에만 있습니다.', 'Save failed · your progress is only on this screen.') : saving ? L('저장 중…', 'Saving…') : savedAt ? L(`저장 완료 · ${new Date(savedAt).toLocaleTimeString(LOCALE)}`, `Saved · ${new Date(savedAt).toLocaleTimeString(LOCALE)}`) : L('아직 저장하지 않았습니다.', 'Not saved yet.')}</p>
-    {conflict ? <><p>{L('현재 진행이 필요하면 먼저 백업하세요. 최신 기록은 덮어쓰지 않습니다.', 'Back up first if you need this progress. The latest save will not be overwritten.')}</p><button className="outline-button" onClick={loadLatest}>{L('최신 기록 불러오기', 'Load the latest')}</button></> : storageWarning && <button className="outline-button" onClick={() => { if (current.current) void write(current.current); }}>{L('저장 재시도', 'Try saving again')}</button>}
+    {conflict ? <><p>{L('현재 진행이 필요하면 먼저 백업하세요. 최신 기록은 덮어쓰지 않습니다.', 'Back up first if you need this progress. The latest save will not be overwritten.')}</p><button className="outline-button" onClick={() => void loadLatest()}>{L('최신 기록 불러오기', 'Load the latest')}</button></> : storageWarning && <button className="outline-button" onClick={() => { if (current.current) void write(current.current); }}>{L('저장 재시도', 'Try saving again')}</button>}
     {(conflict || storageWarning) && <button className="outline-button" onClick={backup}>{L('현재 진행 백업', 'Back up this progress')}</button>}
     {previousAvailable && !conflict && <button className="outline-button" onClick={() => void restorePrevious()}>{L('직전 저장본 복구', 'Restore the earlier save')}</button>}
   </section>;
   const exitButton = onExit && <button className="hub-exit-button" type="button" onClick={() => void exit()} aria-label={L('게임 허브로 돌아가기', 'Back to the game hub')}>{L('← 게임 허브', '← Games')}</button>;
 
   if (!state) return <main className="game-loading"><span className="brand-seal">三</span><h1>{L('천하의 기록을 펼치는 중…', 'Opening the records of the land…')}</h1></main>;
-  if (!state.lordName) return <>{exitButton}<Onboarding error={onboardError} onStart={(lordName, castleName) => {
+  if (!state.lordName) return <>{exitButton}<Onboarding error={onboardError} onStart={async (lordName, castleName) => {
     if (!canChange()) return;
-    if (recoverySave && !window.confirm(L('읽을 수 없는 기존 기록이 있습니다. 원본 백업을 보관했나요? 새 영지를 개척하면 현재 저장 기록을 교체합니다.', 'There is an old save that can’t be read. Did you keep the original? Founding a new domain replaces it.'))) return;
-    try { const result = actDemo(state, { type: "start", lordName, castleName }, Date.now(), Math.random, "start"); saveBlocked.current = false; setRecoverySave(null); persist(result.state); setMessage(result.message); setOnboardError(""); }
+    if (recoverySave && !await confirm({
+      title: L('기존 기록을 새 영지로 바꿀까요?', 'Replace the old save with a new domain?'),
+      body: L('읽을 수 없는 기존 기록이 있습니다. 새 영지를 개척하면 그 기록은 사라지니, 원본을 먼저 내려받아 보관하세요.', 'There is an old save that can’t be read. Founding a new domain replaces it, so download the original first.'),
+      confirmLabel: L('새 영지 개척', 'Found a new domain'),
+    })) return;
+    if (!canChange()) return;
+    try { const result = actDemo(current.current ?? state, { type: "start", lordName, castleName }, Date.now(), Math.random, "start"); saveBlocked.current = false; setRecoverySave(null); persist(result.state); setMessage(result.message); setOnboardError(""); }
     catch (e) { setOnboardError(e instanceof Error ? e.message : L('이름을 확인하세요.', 'Check the names.')); }
   }}>{savePanel}{recoverySave && <div className="save-recovery" role="alert"><p>{L('기존 저장 기록은 덮어쓰지 않고 보존 중입니다.', 'Your old save is kept and has not been overwritten.')}</p><button className="outline-button" onClick={() => { const url = URL.createObjectURL(new Blob([recoverySave], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "three-kingdoms-recovery.json"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>{L('기존 기록 원본 내려받기', 'Download the original save')}</button></div>}<SaveControls blocked={conflict} onRestore={restore} /><p role="status">{!onboardError && message}</p>{storageWarning && <p role="alert" className="error-text">{L('자동 저장을 사용할 수 없습니다. 게임 시작 후 백업으로 기록을 보관하세요.', 'Autosave is not available. After you start, keep your progress with Backup.')}</p>}</Onboarding></>;
 
@@ -312,7 +336,7 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
     + MILESTONES.filter(m => !state.campaign.claimedMilestones.includes(m.id) && milestoneProgress(state, m.metric) >= m.goal).length;
   const preview = (key: typeof HERO_CATALOG[number]["key"]) => setInspect({ hero: createCollectedHero(key, 5, `preview-${key}`), owned: false });
 
-  return <>{exitButton}<div className="game-shell" ref={contentRef}><aside className="side-rail"><a className="brand-lockup" href="#main"><span className="brand-seal">三</span><span>{L('삼국 영지', 'Three Kingdoms Domain')}<small>{L('장수 · 군략 · 영지', 'Officers · Strategy · Domain')}</small></span></a><div className="lord-profile"><span>{state.lordName.slice(0, 1)}</span><div><strong>{state.lordName}</strong><small>{L(`${state.castleName}의 군주`, `Lord of ${state.castleName}`)}</small></div></div><nav aria-label={L('게임 메뉴', 'Game menu')}>{menus.map(menu => <button key={menu.id} aria-current={tab === menu.id ? "page" : undefined} onClick={() => { setTab(menu.id); setMessage(""); }}><span className="nav-symbol" aria-hidden="true">{menu.symbol}</span><span>{menu.name}{menu.id === "council" && campaignReady > 0 && <b className="nav-count" aria-label={L(`수령 가능한 보상 ${campaignReady}건`, `Rewards to claim: ${campaignReady}`)}>{campaignReady}</b>}<small>{menu.caption}</small></span></button>)}</nav><div className="rail-bottom"><div className="local-indicator"><i />{L('로컬 자동 저장', 'Saved on this device')}</div><SaveControls blocked={conflict} onBackup={backup} onRestore={restore} onReset={reset} /></div></aside>
+  return <>{exitButton}<div className="game-shell" ref={contentRef}><aside className="side-rail"><a className="brand-lockup" href="#main"><span className="brand-seal">三</span><span>{L('삼국 영지', 'Three Kingdoms Domain')}<small>{L('장수 · 군략 · 영지', 'Officers · Strategy · Domain')}</small></span></a><div className="lord-profile"><span>{state.lordName.slice(0, 1)}</span><div><strong>{state.lordName}</strong><small>{L(`${state.castleName}의 군주`, `Lord of ${state.castleName}`)}</small></div></div><nav aria-label={L('게임 메뉴', 'Game menu')}>{menus.map(menu => <button key={menu.id} aria-current={tab === menu.id ? "page" : undefined} onClick={() => { setTab(menu.id); setMessage(""); }}><span className="nav-symbol" aria-hidden="true">{menu.symbol}</span><span>{menu.name}{menu.id === "council" && campaignReady > 0 && <b className="nav-count" aria-label={L(`수령 가능한 보상 ${campaignReady}건`, `Rewards to claim: ${campaignReady}`)}>{campaignReady}</b>}<small>{menu.caption}</small></span></button>)}</nav><div className="rail-bottom"><div className="local-indicator"><i />{L('로컬 자동 저장', 'Saved on this device')}</div><SaveControls blocked={conflict} onBackup={backup} onRestore={restore} onReset={() => void reset()} /></div></aside>
     <div className="game-body"><header className="resource-header"><div className="current-location"><span>{state.castleName}</span><small>{L('나의 영지', 'My domain')}</small></div><div className="resource-items">{(["gold", "food", "reserves"] as const).map((key, i) => <div className="resource" key={key}><span className={`resource-symbol symbol-${key}`} aria-hidden="true">{["金", "糧", "兵"][i]}</span><div><small>{[L('금', 'Gold'), L('식량', 'Food'), L('예비군', 'Reserves')][i]}</small><strong title={number(state.castle[key])} aria-label={number(state.castle[key])}>{resourceNumber(state.castle[key])}</strong></div><span className="resource-rate">+{rates[key].toFixed(1)}{L('/분', '/min')}</span></div>)}</div><div className="ticket-count"><span aria-hidden="true">令</span><small>{L('초빙장', 'Invitations')}</small><strong>{state.recruitmentTickets}</strong></div></header>
     <main id="main" className="game-main">{savePanel}<fieldset className="game-progress-fields" disabled={conflict}>{message && <div className={`toast ${error ? "toast-error" : ""}`} role={error ? "alert" : "status"}><div className="toast-body">{message}{!error && <RewardStrip rewards={rewards} audience="general" />}</div><button aria-label={L('알림 닫기', 'Close message')} onClick={() => { setMessage(""); setRewardNote(null); }}>×</button></div>}{storageWarning && <p className="error-text" role="alert">{L('저장소를 사용할 수 없습니다. 종료 전에 백업 파일을 내려받으세요.', 'Storage is not available. Download a backup before you leave.')}</p>}
 
@@ -326,7 +350,7 @@ export default function GameDemo({ onExit }: { onExit?: () => void }) {
 
     {tab === "sortie" && <><div className="battle-hub-tabs" role="group" aria-label={L('전장 선택', 'Choose a battlefield')}>{(["sortie", "tower", "daily", "shop"] as const).map(mode => <button key={mode} aria-pressed={battleMode === mode} onClick={() => setBattleMode(mode)}>{BATTLE_VIEWS[mode]}</button>)}</div>{battleMode === "sortie" ? <SortieTab state={state} act={act} onNavigate={setTab} selectedBattle={selectedBattle} onSelectBattle={setSelectedBattle} /> : <ChallengesTab state={state} act={act} onNavigate={setTab} mode={battleMode} />}</>}
     {tab === "council" && <><div className="battle-hub-tabs"><button aria-pressed={!civicMode} onClick={() => setCivicMode(false)}>{L('군정', 'Council')}</button><button aria-pressed={civicMode} onClick={() => setCivicMode(true)}>{L('대장간', 'Forge')}</button></div>{civicMode ? <ForgeTab state={state} act={act} /> : <CampaignTab state={state} act={act} />}</>}
-    </fieldset></main><footer className="game-footer"><div className="mobile-save-controls"><SaveControls blocked={conflict} onBackup={backup} onRestore={restore} onReset={reset} /></div><span>{L('삼국 영지 · 로컬 플레이', 'Three Kingdoms Domain · Local play')}</span><span>{L('기록은 현재 브라우저에 저장됩니다. 백업 파일로 진행 상황을 보관할 수 있습니다.', 'Progress is saved in this browser. You can keep it safe with a backup file.')}</span></footer></div>
+    </fieldset></main><footer className="game-footer"><div className="mobile-save-controls"><SaveControls blocked={conflict} onBackup={backup} onRestore={restore} onReset={() => void reset()} /></div><span>{L('삼국 영지 · 로컬 플레이', 'Three Kingdoms Domain · Local play')}</span><span>{L('기록은 현재 브라우저에 저장됩니다. 백업 파일로 진행 상황을 보관할 수 있습니다.', 'Progress is saved in this browser. You can keep it safe with a backup file.')}</span></footer></div>
     {reveal && <SummonReveal heroes={reveal} onClose={closeReveal} onRoster={() => { closeReveal(); setShowCatalog(false); setTab("roster"); }} />}
     {inspect && <HeroDetails key={inspect.hero.id} hero={inspect.owned ? state.heroes.find(h => h.id === inspect.hero.id) ?? inspect.hero : inspect.hero} equipment={state.forge.items} onEquipment={() => { setInspect(null); setCivicMode(true); setTab("council"); }} owned={inspect.owned} gold={state.castle.gold} heroes={state.heroes} troopIds={[...assignedIds(state), ...busyIds]} onAct={action => { const next = act(action); if (next && (action.type === "dismiss" || !next.heroes.some(h => h.id === inspect.hero.id))) setInspect(null); }} onClose={() => setInspect(null)} onFormation={() => { setInspect(null); setTab("formation"); }} />}
   </div></>;

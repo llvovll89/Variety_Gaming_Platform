@@ -1,4 +1,5 @@
 import { L } from '../../../shared/lang';
+import { ConfirmDialog } from '../../../shared/kit/ConfirmDialog';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, MapTrifoldIcon } from '@phosphor-icons/react';
 import { FACTION_BLURBS, PLAYABLE_FACTIONS } from '../game/scenario';
@@ -12,6 +13,7 @@ import type { FactionId } from '../game/types';
 interface Props { onStart: (factionId: FactionId) => void; onResume: () => void; onExit: () => void }
 const DIFFICULTY: Record<FactionId, string> = { caocao: L('입문 추천', 'Good first pick'), liubei: L('매우 어려움', 'Very hard'), lubu: L('어려움', 'Hard'), yuanshao: L('보통', 'Normal'), yuanshu: L('보통', 'Normal'), liubiao: L('보통', 'Normal'), lijue: L('어려움', 'Hard') };
 export function StartMenu({ onStart, onResume, onExit }: Props) {
+  const [askReplace, setAskReplace] = useState(false);
   const [selected, setSelected] = useState<FactionId>('caocao');
   const state = useMemo(() => createGameState('caocao', 194), []);
   const save = useMemo(() => readSave(), []);
@@ -23,8 +25,8 @@ export function StartMenu({ onStart, onResume, onExit }: Props) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const start = () => {
-    if (save.status === 'invalid' && !window.confirm(L('새 국면을 저장하면 기존 기록이 바뀝니다. 필요한 원본을 먼저 내려받으셨나요? 새로 시작할까요?', 'Saving a new campaign replaces the old record. Have you downloaded the original if you need it? Start a new one?'))) return;
-    onStart(selected);
+    if (save.status === 'invalid') setAskReplace(true);
+    else onStart(selected);
   };
   const faction = state.factions[selected];
   const cities = citiesOf(state, selected);
@@ -48,5 +50,6 @@ export function StartMenu({ onStart, onResume, onExit }: Props) {
         <p className="tk-start-note">{L('10일마다 내정과 전장이 함께 움직입니다.', 'Cities and battles move together every 10 days.')}<br/>{L('장수·신장수 편집은 게임 내 PK 메뉴에서 이용하세요.', 'Edit or add officers from the PK menu in the game.')}</p>
       </section>
     </div>
+    {askReplace && <ConfirmDialog className="tk-confirm" title={L('새 국면을 시작할까요?', 'Start a new campaign?')} body={L('새 국면을 저장하면 기존 기록이 바뀝니다. 필요한 원본을 먼저 내려받으세요.', 'Saving a new campaign replaces the old record. Download the original first if you need it.')} confirmLabel={L('새 국면 시작', 'Start a new one')} onConfirm={() => onStart(selected)} onCancel={() => setAskReplace(false)}/>}
   </main>;
 }

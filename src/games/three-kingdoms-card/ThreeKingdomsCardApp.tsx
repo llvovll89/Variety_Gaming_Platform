@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GameProps } from "../../platform/types";
 import GameDemo from "./components/GameDemo";
+import { ConfirmProvider } from "../../shared/kit/ConfirmDialog";
 import { KitStyles } from "../../shared/kit/KitStyles";
 import { useReducedMotion } from "../../shared/kit/settings";
 import { LANG } from "../../shared/lang";
 import styles from "./three-kingdoms-card.css?inline";
 // Font faces belong to the document; they are available inside the game's shadow root.
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+
+const CONFIRM_BUTTONS = { primary: "seal-button", secondary: "outline-button" };
 
 export default function ThreeKingdomsCardApp({ onExit }: GameProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -27,7 +30,9 @@ export default function ThreeKingdomsCardApp({ onExit }: GameProps) {
           <KitStyles />
           <style>{styles}</style>
           <div className={`tkw-root${reduceMotion ? " kit-motion-reduce" : ""}${LANG === "en" ? " lang-en" : ""}`}>
-            <GameDemo onExit={onExit} />
+            <ConfirmProvider className="confirm-dialog" buttons={CONFIRM_BUTTONS}>
+              <GameDemo onExit={onExit} />
+            </ConfirmProvider>
           </div>
         </>,
         shadowRoot,

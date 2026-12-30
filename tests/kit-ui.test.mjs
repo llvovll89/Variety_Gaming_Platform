@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { loadBundle } from './bundle.mjs';
 
 const kit = await loadBundle(`
@@ -10,6 +10,7 @@ const kit = await loadBundle(`
   export {KitStyles} from './src/shared/kit/KitStyles.tsx';
   export {kitCss} from './src/shared/kit/kitCss.ts';
   export {createSnapshotStore} from './src/shared/kit/snapshotStore.ts';
+  export {ConfirmDialog} from './src/shared/kit/ConfirmDialog.tsx';
   export {PauseDialog} from './src/shared/kit/PauseDialog.tsx';
   export {ResultPanel} from './src/shared/kit/ResultPanel.tsx';
   export {HelpDialog} from './src/shared/kit/HelpDialog.tsx';
@@ -122,4 +123,17 @@ test('loopFocus wraps Tab only at the ends of the dialog', () => {
   assert.equal(kit.wrapTarget(items, 'c', true), null);
   assert.equal(kit.wrapTarget(items, null, true), 'c', 'focus on the dialog itself');
   assert.equal(kit.wrapTarget([], null, false), null);
+});
+
+test('a confirm dialog names what happens and starts on cancel, so a stray Enter loses nothing', () => {
+  const html = render(h(kit.ConfirmDialog, { title: '처음부터 다시 할까요?', body: '행동 3번이 사라져요.', confirmLabel: '다시 시작', onConfirm() {}, onCancel() {}, buttons: { primary: 'gm-primary' } }));
+  assert.match(html, /aria-describedby="([^"]+)".*<p id="\1"[^>]*>행동 3번이 사라져요\./);
+  assert.match(html, /<button type="button" class="kit-btn kit-btn-primary gm-primary">다시 시작<\/button>/);
+  assert.match(html, /<button type="button" data-kit-autofocus="" class="kit-btn kit-btn-secondary">취소<\/button>/);
+});
+
+test('games ask with their own dialog, never with the browser box', () => {
+  const files = readdirSync('src', { recursive: true }).map(String).filter(name => /\.tsx?$/.test(name));
+  const offenders = files.filter(name => /window\.(confirm|alert|prompt)\(/.test(readFileSync(`src/${name}`, 'utf8')));
+  assert.deepEqual(offenders, []);
 });

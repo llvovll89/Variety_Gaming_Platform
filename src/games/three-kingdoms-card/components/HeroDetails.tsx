@@ -1,4 +1,5 @@
 import { L } from '../../../shared/lang';
+import { useConfirm } from '../../../shared/kit/ConfirmDialog';
 
 import { useEffect, useRef } from "react";
 import { DISMISS_REFUND, promoteCost, resetStatsCost, STAT_CAP, STAT_KEYS, STAT_POINTS_PER_LEVEL, type DemoAction, type DemoHero } from "../lib/demoGame";
@@ -13,6 +14,7 @@ import { EQUIPMENT, equipmentStats, type EquipmentItem } from "../lib/equipment"
 const STAT_NAMES = [L("통솔", "Lead"), L("무력", "War"), L("지력", "Intellect"), L("정치", "Politics"), L("매력", "Charm")];
 
 export default function HeroDetails({ hero, owned, gold, heroes = [], troopIds = [], equipment = [], onEquipment, onAct, onClose, onFormation }: { hero: DemoHero; owned: boolean; gold: number; heroes?: DemoHero[]; troopIds?: readonly (string | null)[]; equipment?: EquipmentItem[]; onEquipment?: () => void; onAct: (action: DemoAction) => unknown; onClose: () => void; onFormation: () => void }) {
+  const confirm = useConfirm();
   const dialog = useRef<HTMLDialogElement>(null);
   const template = catalogHero(hero.templateKey);
   const bonds = HERO_BONDS.filter(b => b.keys.includes(hero.templateKey));
@@ -34,7 +36,7 @@ export default function HeroDetails({ hero, owned, gold, heroes = [], troopIds =
         const inTroop = troopIds.includes(hero.id);
         return <div className="hero-manage">
           <button className="seal-button" disabled={hero.stars >= 5 || !material || gold < promoteCost(hero.stars)} onClick={() => material && onAct({ type: "promote", heroId: hero.id, materialId: material.id })}>{hero.stars >= 5 ? L('최고 등급', 'Top grade') : L(`${hero.stars + 1}성 승급 (재료 ${materials.length}장 · 금 ${promoteCost(hero.stars)})`, `Promote to ${hero.stars + 1}★ (cards ${materials.length} · ${promoteCost(hero.stars)} gold)`)}</button>
-          <button className="outline-button" disabled={inTroop || hero.locked} title={hero.locked ? L('잠금을 해제한 뒤 방출하세요.', 'Unlock the officer before dismissing.') : inTroop ? L('편성·파견 중인 장수는 방출할 수 없습니다.', 'Officers in a squad or on a mission can’t be dismissed.') : undefined} onClick={() => { if (window.confirm(L(`${hero.name}(${hero.stars}성)을 방출하고 금 ${DISMISS_REFUND[hero.stars - 1]}을 받을까요?`, `Dismiss ${hero.name} (${hero.stars}★) for ${DISMISS_REFUND[hero.stars - 1]} gold?`))) onAct({ type: "dismiss", heroId: hero.id }); }}>{L(`방출 (금 +${DISMISS_REFUND[hero.stars - 1]})`, `Dismiss (+${DISMISS_REFUND[hero.stars - 1]} gold)`)}</button>
+          <button className="outline-button" disabled={inTroop || hero.locked} title={hero.locked ? L('잠금을 해제한 뒤 방출하세요.', 'Unlock the officer before dismissing.') : inTroop ? L('편성·파견 중인 장수는 방출할 수 없습니다.', 'Officers in a squad or on a mission can’t be dismissed.') : undefined} onClick={async () => { if (await confirm({ title: L(`${hero.name}(${hero.stars}성) 장수를 방출할까요?`, `Dismiss ${hero.name} (${hero.stars}★)?`), body: L(`금 ${DISMISS_REFUND[hero.stars - 1]}을 받습니다. 방출한 장수는 되돌릴 수 없습니다.`, `You get ${DISMISS_REFUND[hero.stars - 1]} gold. This can’t be undone.`), confirmLabel: L('방출하기', 'Dismiss') })) onAct({ type: "dismiss", heroId: hero.id }); }}>{L(`방출 (금 +${DISMISS_REFUND[hero.stars - 1]})`, `Dismiss (+${DISMISS_REFUND[hero.stars - 1]} gold)`)}</button>
           <small className="muted">{L('같은 장수·같은 등급 카드 1장을 재료로 등급을 올립니다. 레벨과 배분 능력치는 유지됩니다.', 'Uses up one card of the same officer and grade. Level and spent points are kept.')}</small>
         </div>;
       })()}
