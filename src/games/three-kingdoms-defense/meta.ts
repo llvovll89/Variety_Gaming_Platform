@@ -12,6 +12,13 @@ export const meta: GameMeta = {
   scoreUnit: L('점', ' pts'),
   // 평정한 뒤 이어 싸운 추가 웨이브는 'endless'로 따로 남긴다. 카드·프로필의 최고 점수는 본편(campaign)으로.
   bestMode: 'campaign',
+  modes: {
+    campaign: L('난세 평정', 'Age of Chaos'), endless: L('난세 평정 추가 웨이브', 'Age of Chaos, extra waves'),
+    'campaign-2': L('반동탁 연합', 'Coalition Against Dong Zhuo'), 'endless-2': L('반동탁 연합 추가 웨이브', 'Coalition Against Dong Zhuo, extra waves'),
+    'campaign-3': L('적벽대전', 'Battle of Red Cliffs'), 'endless-3': L('적벽대전 추가 웨이브', 'Battle of Red Cliffs, extra waves'),
+    daily: L('오늘의 출진', "Today's sortie"),
+  },
+  difficulties: { easy: L('쉬움', 'Easy'), hard: L('어려움', 'Hard'), quick: L('단판', 'Quick') },
   daily: [
     { id: 'easy-waves', label: L('오늘의 판(쉬움)에서 {n}웨이브 넘기기', "Clear {n} waves in today's run (Easy)"), stat: 'waves', range: [20, 40], step: 5, mode: 'daily', difficulty: [{ id: 'easy', label: L('쉬움', 'Easy') }], seeded: true },
     { id: 'hard-waves', label: L('오늘의 판(어려움)에서 {n}웨이브 넘기기', "Clear {n} waves in today's run (Hard)"), stat: 'waves', range: [20, 40], step: 5, mode: 'daily', difficulty: [{ id: 'hard', label: L('어려움', 'Hard') }], seeded: true },

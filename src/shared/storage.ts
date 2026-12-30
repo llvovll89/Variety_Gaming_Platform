@@ -23,3 +23,11 @@ export function safeSetItem(key: string, value: string): boolean {
     return false;
   }
 }
+
+export function safeRemoveItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // blocked storage has nothing to remove
+  }
+}

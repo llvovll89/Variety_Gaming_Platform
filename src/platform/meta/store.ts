@@ -97,6 +97,14 @@ export const metaStore = {
     return next;
   },
   writeFailed: () => writeFailed,
+  /** Try again to store what this visit holds (the player freed some space). True when nothing is left unsaved. */
+  retry(): boolean {
+    if (writeFailed && current) {
+      writeFailed = !write(current);
+      emit();
+    }
+    return !writeFailed;
+  },
   subscribe(listener: Listener) {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
@@ -104,6 +112,11 @@ export const metaStore = {
   /** Tests only. */
   resetForTests() { current = null; currentRaw = null; writeFailed = false; listeners.clear(); },
 };
+
+/** True while this visit holds records the browser refused to store. */
+export function useWriteFailed(): boolean {
+  return useSyncExternalStore(metaStore.subscribe, metaStore.writeFailed, metaStore.writeFailed);
+}
 
 export function useMeta(): MetaState {
   return useSyncExternalStore(metaStore.subscribe, metaStore.get, metaStore.get);

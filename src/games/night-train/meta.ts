@@ -5,6 +5,8 @@ import { L } from '../../shared/lang';
 export const meta: GameMeta = {
   reportsRuns: true,
   "scoreUnit": L("점", " pts"),
+  modes: { default: L('일반석', 'Standard'), easy: L('침대석', 'Sleeper'), daily: L('오늘의 노선', "Today's route") },
+  difficulties: { tier1: L('심야 급행', 'Midnight Express'), tier2: L('폭풍 노선', 'Storm Line'), tier3: L('그믐 운행', 'Moonless Run') },
   "achievements": [
     { "id": "first", "title": L("첫 승차", "First boarding"), "description": L("첫 여행 마치기", "Finish your first trip"), "tier": 1, "rule": { "kind": "runs", "atLeast": 1 } },
     { "id": "station7", "title": L("중간역", "Midway station"), "description": L("일곱 번째 역 도착", "Reach the seventh station"), "tier": 1, "rule": { "kind": "progress", "key": "station", "atLeast": 7 } },

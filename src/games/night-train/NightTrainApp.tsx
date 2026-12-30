@@ -83,7 +83,7 @@ function HelpContent() {
       <h3>{L('키보드', 'Keyboard')}</h3>
       <p>{L('1~9·0 카드 고르기 · Enter 사용 · ←/→ 대상 바꾸기 · E 턴 종료 · 상대 차례에 F 빠르게, S 건너뛰기 · D 덱 보기 · Esc 메뉴', '1–9, 0 pick a card · Enter play · ←/→ change target · E end turn · F fast and S skip on the enemy turn · D deck · Esc menu')}</p>
       <h3>{L('만든 것들', 'Credits')}</h3>
-      <p>{L('캐릭터·카드·아이콘·배경은 모두 이 게임을 위해 새로 그린 그림이에요. 진행 기록은 이 브라우저에만 저장되고 어디로도 보내지 않아요. 내 사진 캐릭터는 이 탭이 열려 있는 동안만 쓰이고 저장되지 않아요.', 'All characters, cards, icons and backgrounds were drawn for this game. Your progress is saved only in this browser and sent nowhere. A character made from your photo is used only while this tab is open and is not saved.')}</p>
+      <p>{L('캐릭터·카드·아이콘·배경은 모두 이 게임을 위해 새로 그린 그림이에요. 진행 기록은 이 브라우저에만 저장되고 어디로도 보내지 않아요. 내 사진 캐릭터도 이 브라우저에만 저장되고, 허브의 내 기록에서 지울 수 있어요.', 'All characters, cards, icons and backgrounds were drawn for this game. Your progress is saved only in this browser and sent nowhere. A character made from your photo is also saved only in this browser, and you can delete it from My records on the hub.')}</p>
       <p>{L('효과음과 기차 주행음은 녹음 파일 없이 브라우저에서 바로 합성해요. 화면을 처음 누르기 전에는 소리가 나지 않고, 상단의 스피커 단추와 메뉴에서 끌 수 있어요.', 'Sound effects and train sounds are made in the browser, with no recordings. There is no sound until you first press the screen, and you can turn it off with the speaker button at the top or in the menu.')}</p>
       <p>{L('서체', 'Font')}: Pretendard Variable © Kil Hyung-jin · SIL Open Font License 1.1 · <a href="/fonts/OFL-pretendard.txt" target="_blank" rel="noopener noreferrer">{L('라이선스 전문', 'Full license')}</a></p>
     </div>

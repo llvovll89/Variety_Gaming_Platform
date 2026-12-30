@@ -1,4 +1,7 @@
-import { L } from '../shared/lang';
+import { L, LANG_KEY } from '../shared/lang';
+import { SETTINGS_KEY } from '../shared/kit/settings';
+import { PROFILE_KEYS } from '../shared/profile/useProfile';
+import { HUB_THEME_KEY } from './hubCatalog';
 import { RESUME_KEY as DEAD_ZONE_MARKER } from '../games/dead-zone/resume';
 
 /**
@@ -15,7 +18,7 @@ const APP = 'gh-arcade';
 export const MAX_BACKUP_BYTES = 30_000_000;
 
 /** 아케이드가 쓰는 키의 앞부분. 새 게임은 `arcade:`(gameStorageKey)를 쓴다. 나머지는 옛 게임의 키다. */
-const PREFIXES = ['arcade:', 'gh-arcade:', 'gh-ghost-movers', 'gh-hub-', 'rune-ranger-', 'ten-seconds-', 'three-kingdoms-local'];
+const PREFIXES = ['arcade:', 'gh-arcade:', 'gh-ghost-movers', 'gh-hub-', 'rune-ranger-', 'ten-seconds-', 'three-kingdoms-local', 'hachuping-memory-highscore'];
 export const isBackupKey = (key: string): boolean => PREFIXES.some(prefix => key.startsWith(prefix)) && !key.endsWith(':corrupt');
 
 export interface DeadZoneSaves { main: unknown; backup: unknown }
@@ -79,11 +82,22 @@ function replaceLocal(store: LocalStore, next: Record<string, string>) {
   for (const [key, value] of Object.entries(next)) store.setItem(key, value);
 }
 
+/** 바꾸다가 실패했을 때 할 말. undone: 원래 기록으로 되돌렸다. broken: 되돌리지 못한 것이 있어 파일로 건넨다. */
+interface ReplaceMessages { undone: string; broken: string }
+const IMPORTING: ReplaceMessages = {
+  undone: L('저장 공간이 모자라거나 막혀 있어 가져오지 못했어요. 지금 기록은 그대로예요.', 'Storage is full or blocked, so nothing was imported. Your current records are unchanged.'),
+  broken: L('가져오다가 실패했고, 원래 기록도 일부 되돌리지 못했어요. 원래 기록을 파일로 내려받았으니 저장 공간을 비운 뒤 그 파일을 가져와 주세요.', 'The import failed and some of your original records could not be put back. They were downloaded as a file: free up some storage, then import that file.'),
+};
+const ERASING: ReplaceMessages = {
+  undone: L('저장 공간이 막혀 있어 지우지 못했어요. 지금 기록은 그대로예요.', 'Storage is blocked, so nothing was erased. Your current records are unchanged.'),
+  broken: L('지우다가 실패했고, 원래 기록도 일부 되돌리지 못했어요. 원래 기록을 파일로 내려받았으니, 남겨 두려면 그 파일을 가져와 주세요.', 'Erasing failed and some of your original records could not be put back. They were downloaded as a file: import it if you want to keep them.'),
+};
+
 /**
  * 지금 기록을 파일의 기록으로 통째로 바꾼다. 어디서든 실패하면 원래 기록으로 되돌리고 던진다.
  * 끝나면 페이지를 새로고침해야 한다(열려 있는 화면은 예전 기록을 들고 있다).
  */
-export async function restoreBackup(backup: Backup, store: LocalStore, slots: DeadZoneSlots | null): Promise<void> {
+export async function restoreBackup(backup: Backup, store: LocalStore, slots: DeadZoneSlots | null, say: ReplaceMessages = IMPORTING): Promise<void> {
   if (backup.deadZone && !slots) throw new BackupError(L('이 브라우저에서는 펜스라인 저장을 넣을 수 없어 가져오지 않았어요. 시크릿 창이 아닌지 확인해 주세요.', 'This browser cannot store the Fenceline save, so nothing was imported. Check that this is not a private window.'));
   const before = readLocal(store);
   const slotsBefore = slots ? await slots.read() : null;
@@ -97,10 +111,30 @@ export async function restoreBackup(backup: Backup, store: LocalStore, slots: De
     try { if (slots && slotsBefore) await slots.replace(slotsBefore); } catch { undone = false; }
     if (!undone) {
       const rescue: Backup = { app: APP, v: BACKUP_VERSION, createdAt: new Date().toISOString(), local: before, deadZone: slotsBefore };
-      throw new BackupError(L('가져오다가 실패했고, 원래 기록도 일부 되돌리지 못했어요. 원래 기록을 파일로 내려받았으니 저장 공간을 비운 뒤 그 파일을 가져와 주세요.', 'The import failed and some of your original records could not be put back. They were downloaded as a file: free up some storage, then import that file.'), { cause: error, rescue });
+      throw new BackupError(say.broken, { cause: error, rescue });
     }
-    throw new BackupError(L('저장 공간이 모자라거나 막혀 있어 가져오지 못했어요. 지금 기록은 그대로예요.', 'Storage is full or blocked, so nothing was imported. Your current records are unchanged.'), { cause: error });
+    throw new BackupError(say.undone, { cause: error });
   }
+}
+
+/** 이 브라우저의 localStorage. 사이트 데이터를 막아 두면 읽으려는 것만으로 던지므로, 그때는 빈 저장소로 본다. */
+export function readableStorage(): LocalStore {
+  try { return localStorage; } catch { return { length: 0, key: () => null, getItem: () => null, setItem() {}, removeItem() {} }; }
+}
+
+/** 초기화해도 남기는 것: 누구인지(이름·캐릭터)와 화면·소리·언어. 한 일이 아니라 고른 것이라서다. */
+const KEPT_KEYS: readonly string[] = [SETTINGS_KEY, LANG_KEY, HUB_THEME_KEY, ...PROFILE_KEYS];
+
+/**
+ * 모든 게임의 기록과 저장된 진행을 지운다. 가져오기와 같은 길로 바꾸므로, 도중에 실패하면 원래 기록으로 되돌리고 던진다.
+ * 끝나면 페이지를 새로고침해야 한다.
+ */
+export async function eraseRecords(store: LocalStore, slots: DeadZoneSlots | null): Promise<void> {
+  const local = Object.fromEntries(Object.entries(readLocal(store)).filter(([key]) => KEPT_KEYS.includes(key)));
+  await restoreBackup({ app: APP, v: BACKUP_VERSION, createdAt: '', local, deadZone: null }, store, slots, ERASING);
+  // 읽지 못해 따로 둔 사본(…:corrupt)은 내보내지 않으니 위에서 빠진다. 지웠다고 말하려면 함께 지워야 한다.
+  const copies = Array.from({ length: store.length }, (_, i) => store.key(i)).filter(key => key !== null && key.endsWith(':corrupt') && isBackupKey(key.slice(0, -':corrupt'.length)));
+  for (const key of copies) store.removeItem(key!);
 }
 
 /**
@@ -124,8 +158,8 @@ export async function openDeadZoneSlots(): Promise<DeadZoneSlots | null> {
   };
 }
 
-/** 내보낼 때: 열지 못해도 펜스라인을 한 적이 없으면(요약이 없으면) 빠질 것이 없으니 그대로 내보낸다. */
-export async function openSlotsForExport(store: LocalStore, open = openDeadZoneSlots): Promise<DeadZoneSlots | null> {
+/** 내보내거나 지울 때: 열지 못해도 펜스라인을 한 적이 없으면(요약이 없으면) 빠질 것이 없으니 그대로 내보낸다. */
+export async function openSlotsIfPlayed(store: LocalStore, open = openDeadZoneSlots): Promise<DeadZoneSlots | null> {
   try { return await open(); } catch (error) {
     if (store.getItem(DEAD_ZONE_MARKER) !== null) throw error;
     return null;

@@ -9,6 +9,8 @@ import { GameDialog } from "../shared/kit/GameDialog";
 import { SettingsPanel } from "../shared/kit/SettingsPanel";
 import { prefersReducedMotion } from "../shared/kit/settings";
 import { BackupPanel } from "./BackupPanel";
+import { SaveNotice } from "./SaveNotice";
+import type { Profile } from "../shared/profile/useProfile";
 import { TodayCard } from "./meta/TodayCard";
 import { cardProgress, ProfileSheet } from "./meta/ProfileSheet";
 import { useMeta } from "./meta/store";
@@ -19,7 +21,7 @@ import "./hub.css";
 interface HubProps {
   games: GameDefinition[];
   onSelect: (gameId: string, intent?: "start" | "resume") => void;
-  profile: { name: string; characterImage: string };
+  profile: Profile;
 }
 function PlayFacts({ game }: { game: GameDefinition }) {
   const info = game.play;
@@ -177,6 +179,7 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
       </div>
     </header>
     <main className="hub-main">
+      <SaveNotice onExport={() => openDialog(setSettingsOpen)} />
       <section className="hub-start" aria-label={L("바로 플레이", "Play now")}>
         <div className="hub-continue">
           <h2>{resumable.length ? L('이어서 하기', 'Continue') : recent.length ? L('다시 만나 반가워요', 'Welcome back') : L('오늘의 첫 한 판', "Today's first game")}</h2>
@@ -240,14 +243,14 @@ export default function Hub({ games, onSelect, profile }: HubProps) {
         <div className="hub-soon-grid">{upcoming.map(game => <article key={game.id} className="hub-soon"><Cover game={game} /><div><span className="hub-soon-status">{L('준비 중', 'Coming soon')}</span><h3>{game.title}</h3><p>{game.description}</p></div></article>)}</div>
       </section>}
     </main>
-    {profileOpen && <ProfileSheet games={playableAll} name={profile.name} onClose={closeDialogs} />}
+    {profileOpen && <ProfileSheet games={playableAll} profile={profile} dark={resolvedTheme === "dark"} onClose={closeDialogs} />}
     {settingsOpen && <GameDialog label={L("설정", "Settings")} onClose={closeDialogs} dismissible={!movingRecords} closeOnBackdrop className="hub-settings">
       <h2 className="kit-title">{L('설정', 'Settings')}</h2>
       <p className="kit-summary">{L('모든 게임에 함께 적용돼요.', 'Applies to all games.')}</p>
       <SettingsPanel />
       {/* 언어를 바꾸면 페이지를 다시 불러온다. 그래서 게임도 함께 쓰는 SettingsPanel이 아니라 허브의 창에만 둔다. */}
       <div className="kit-setting hub-settings-lang"><span>{L('언어', 'Language')}<small>{L('바꾸면 화면을 다시 불러와요', 'Changing it reloads the page')}</small></span><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div></div>
-      <BackupPanel onBusy={onMovingRecords} />
+      <BackupPanel profile={profile} onBusy={onMovingRecords} />
       <div className="kit-actions"><button type="button" className="kit-btn kit-btn-primary" disabled={movingRecords} onClick={closeDialogs}>{L('닫기', 'Close')}</button></div>
     </GameDialog>}
     <footer className="hub-foot"><span className="hub-logo">GH ARCADE</span><p>{L(`지금 할 수 있는 게임 ${playableAll.length}개${upcoming.length > 0 ? `, 준비 중인 게임 ${upcoming.length}개` : ''}`, `${playableAll.length} games to play now${upcoming.length > 0 ? `, ${upcoming.length} coming soon` : ''}`)}</p><div className="hub-lang" role="group" aria-label="Language">{LANGS.map(l => <button key={l} type="button" lang={l} aria-pressed={LANG === l} onClick={() => pickLang(l)}>{LANG_LABEL[l]}</button>)}</div><button type="button" onClick={jumpToSearch}>{L('게임 찾기', 'Find games')}<ArrowRightIcon size={16} /></button></footer>

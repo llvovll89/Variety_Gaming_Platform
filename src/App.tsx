@@ -128,7 +128,7 @@ export default function App() {
     <div className="relative h-full w-full">
       <KitStyles />
       <HubErrorBoundary>
-        <Hub games={GAMES} onSelect={selectGame} profile={{ name: profile.name, characterImage: profile.characterImage }} />
+        <Hub games={GAMES} onSelect={selectGame} profile={profile} />
       </HubErrorBoundary>
     </div>
   );

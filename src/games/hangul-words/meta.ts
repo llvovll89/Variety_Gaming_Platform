@@ -7,6 +7,7 @@ export const meta: GameMeta = {
   // 적게 맞힐수록 좋은 기록이다. '세 번 만에'는 3이 4보다 낫다.
   scoreOrder: 'low',
   scoreUnit: L('번', ' tries'),
+  modes: { daily: L('오늘의 낱말', "Today's word"), free: L('연습 낱말', 'Practice word') },
   achievements: [
     { id: 'first', title: L('첫 낱말', 'First word'), description: L('한 판 해 보기', 'Play one round'), tier: 1, rule: { kind: 'runs', atLeast: 1 } },
     { id: 'solved', title: L('정답', 'Right answer'), description: L('낱말 하나 맞히기', 'Guess one word'), tier: 1, rule: { kind: 'total', stat: 'solved', atLeast: 1 } },
