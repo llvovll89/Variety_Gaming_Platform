@@ -46,6 +46,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'dead-zone',
     meta: DeadZoneMeta,
+    addedOn: '2026-12-15',
     english: true,
     title: L('펜스라인: 새벽까지', 'Fenceline: Hold Till Dawn'),
     description: L('무너진 주택가를 탐험하는 3D 쿼터뷰 좀비 생존 게임 · 개발 중인 시험판(탐험, 뒤지기, 좀비와의 싸움, 허기·갈증과 가방 쓰기, 자동 저장과 이어하기, 쉘터 건설과 방어, 낮밤·피로·잠과 밤 습격, 퀵슬롯과 근접 무기·총, 건물 안 탐색)', 'A 3D quarter-view zombie survival game set in a ruined neighborhood · Early build in development (exploring, searching, fighting zombies, hunger·thirst and bag use, autosave and continue, shelter building and defense, day/night·fatigue·sleep and night raids, quick slots with melee weapons·guns, searching inside buildings)'),
@@ -65,6 +66,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'night-train',
     meta: NightTrainMeta,
+    addedOn: '2026-11-13',
     english: true,
     title: L('별빛 야간열차', 'Starlight Night Train'),
     description: L('카드로 덱을 키워 새벽역까지 달리는 로그라이크 덱빌딩 · 매번 달라지는 13개 역', 'A roguelike deckbuilder where you grow your deck and ride to Dawn Station · 13 stations that change every run'),
@@ -83,6 +85,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'kitchen-fighter',
     meta: KitchenFighterMeta,
+    addedOn: '2026-10-08',
     english: true,
     title: L('밥상 대격돌', 'Kitchen Clash'),
     description: L('주걱·파리채·골프채를 들고 주방에서 붙는 3D 격투. 사이드스텝, 대시, 띄우기 콤보까지.', 'A 3D fighter fought in the kitchen with rice paddles, fly swatters and golf clubs. Sidesteps, dashes and launcher combos too.'),
@@ -100,6 +103,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'ghost-movers',
     meta: GhostMoversMeta,
+    addedOn: '2026-10-06',
     english: true,
     title: L('유령 이삿짐센터', 'Ghost Movers'),
     description: L('일곱 가구에 빙의하는 3D 이사 퍼즐 · 3개 챕터와 24개 야간 배송 현장', 'A 3D moving puzzle where you possess seven pieces of furniture · 3 chapters and 24 night delivery sites'),
@@ -118,6 +122,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'ten-seconds',
     meta: TenSecondsMeta,
+    addedOn: '2026-10-05',
     english: true,
     title: L('텐 세컨즈 · 시간의 잔상', 'Ten Seconds · Echoes of Time'),
     description: L('10초 전의 나와 협동하는 3D 시간 퍼즐 · 과거의 발걸음으로 다음 순간을 열어 보세요', 'A 3D time puzzle where you team up with yourself from 10 seconds ago · Open the next moment with your past footsteps'),
@@ -136,6 +141,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'kids-rhythm',
     meta: KidsRhythmMeta,
+    addedOn: '2026-11-22',
     english: true,
     title: L('숲속 리듬단', 'Forest Rhythm Band'),
     description: L('동물 친구와 박자에 맞춰 손뼉 치는 리듬 놀이 · 놓쳐도 노래는 끝까지 가요', 'A rhythm game where you clap to the beat with animal friends · Miss a note and the song still plays to the end'),
@@ -153,6 +159,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'hangul-words',
     meta: HangulWordsMeta,
+    addedOn: '2026-11-22',
     title: L('오늘의 낱말', "Today's Word"),
     description: L('두 글자 낱말을 여섯 번 안에 맞히는 추리 놀이 · 오늘의 낱말은 모두에게 같아요', "A guessing game: find the two-character word within six tries · Today's word is the same for everyone"),
     thumbnail: '/art/hub/hangul-words.jpg',
@@ -169,6 +176,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'fantasy-tactics',
     meta: FantasyTacticsMeta,
+    addedOn: '2026-10-02',
     english: true,
     title: L('별빛 원정대', 'Starlight Expedition'),
     description: L('네 동료와 떠나는 6개 챕터의 전술 RPG · 전직과 지형 전술로 바다 건너 별빛까지', 'A 6-chapter tactical RPG with four companions · Class changes and terrain tactics take you across the sea to the starlight'),
@@ -187,6 +195,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "echo-maze",
     meta: EchoMazeMeta,
+    addedOn: "2026-09-30",
     english: true,
     title: L("메아리 미로", "Echo Maze"),
     description: L("내 사진으로 떠나는 3D 미로 탐험 · 기억 닻과 시간 조각을 이용해 탈출하세요", "A 3D maze adventure with your own photo · Escape using memory anchors and time shards"),
@@ -203,6 +212,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "three-kingdoms-card",
     meta: ThreeKingdomsCardMeta,
+    addedOn: "2026-09-29",
     english: true,
     title: L("삼국 영지", "Three Kingdoms Domain"),
     description: L("장수를 모집하고 부대를 편성해 나만의 영지를 키우는 삼국지 카드 전략", "A Three Kingdoms card strategy game: recruit officers, form squads and grow your own domain"),
@@ -221,6 +231,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "three-kingdoms-defense",
     meta: ThreeKingdomsDefenseMeta,
+    addedOn: "2026-12-07",
     english: true,
     title: L("삼국 진형 디펜스", "Three Kingdoms Formation Defense"),
     description: L("죽간에서 장수를 뽑아 진형을 짜고, 연의의 장면을 재현해 난세의 적에게서 성을 지키는 랜덤 디펜스", "A random defense game: draw officers from bamboo slips, build formations, replay scenes from the Romance and defend your castle from the enemies of a chaotic age"),
@@ -238,6 +249,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "three-kingdoms",
     meta: ThreeKingdomsMeta,
+    addedOn: "2026-09-17",
     english: true,
     title: L("삼국지 패업 PK", "Three Kingdoms Conquest PK"),
     description: L("3D 중원 전장 · 장수별 모델과 PK 편집 · 육각 턴제 전략", "3D Central Plains battlefield · Per-officer models and PK editing · Hex turn-based strategy"),
@@ -255,6 +267,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-slither",
     meta: HachupingSlitherMeta,
+    addedOn: "2026-08-19",
     english: true,
     title: L("슬리더", "Slither"),
     description: L("별을 먹고 커지는 지렁이 게임", "A worm game where you eat stars and grow"),
@@ -271,6 +284,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-dodge",
     meta: HachupingDodgeMeta,
+    addedOn: "2026-08-24",
     english: true,
     title: L("룬 레인저", "Rune Ranger"),
     description: L("자동 사격과 레벨업으로 미니언 군단을 돌파하는 생존 액션 RPG", "A survival action RPG where you break through minion legions with auto-fire and level-ups"),
@@ -288,6 +302,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-jump",
     meta: HachupingJumpMeta,
+    addedOn: "2026-08-19",
     english: true,
     title: L("점프", "Jump"),
     description: L("장애물 사이를 뚫고 날아가는 점프 게임", "A jumping game where you fly through the gaps between obstacles"),
@@ -304,6 +319,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-memory",
     meta: HachupingMemoryMeta,
+    addedOn: "2026-08-24",
     english: true,
     title: L("동물 친구 기억력", "Animal Friends Memory"),
     description: L("패턴을 보고 따라하는 7세 두뇌 발달 게임", "A brain-building game for 7-year-olds: watch the pattern and repeat it"),
@@ -320,6 +336,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-whack-a-mole",
     meta: HachupingWhackAMoleMeta,
+    addedOn: "2026-08-25",
     english: true,
     title: L("두더지 잡기", "Whack-a-Mole"),
     description: L("톡! 톡! 3D 두더지와 즐기는 30초 순발력 챌린지", "Tap! Tap! A 30-second reflex challenge with 3D moles"),
@@ -336,6 +353,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-color-match",
     meta: HachupingColorMatchMeta,
+    addedOn: "2026-08-31",
     english: true,
     title: L("색깔 맞추기", "Color Match"),
     description: L("물감 방울과 같은 색 물감 통을 고르는 30초 게임 · 5개마다 레벨 업, 무늬로도 구별 가능", "A 30-second game: pick the paint can that matches the paint drop · Level up every 5, patterns also tell colors apart"),
@@ -352,6 +370,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-balloon",
     meta: HachupingBalloonMeta,
+    addedOn: "2026-08-24",
     english: true,
     title: L("풍선 터뜨리기", "Balloon Pop"),
     description: L("반짝이는 풍선과 별, 하트를 톡! 60초 동안 즐기는 하늘 위 풍선 축제.", "Tap sparkling balloons, stars and hearts! A 60-second balloon festival up in the sky."),

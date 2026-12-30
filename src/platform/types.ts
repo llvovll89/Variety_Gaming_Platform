@@ -22,6 +22,8 @@ export interface PlayInfo {
 
 export interface GameDefinition {
   id: string;
+  /** 허브에 올린 날(YYYY-MM-DD). "새 게임" 표시와 새로 나온 순 정렬에 쓴다. */
+  addedOn: string;
   title: string;
   description: string;
   /** Short text for link previews (KakaoTalk, Slack, X), used when the description would be cut off there. */

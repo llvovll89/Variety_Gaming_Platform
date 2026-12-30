@@ -97,7 +97,7 @@ export function BackupPanel({ profile, onBusy }: { profile: Profile; onBusy: (bu
     </section>
     <section className="hub-backup" aria-labelledby="hub-erase-title">
       <h3 id="hub-erase-title">{L('기록 지우기', 'Erase your records')}</h3>
-      <p>{L('모든 게임의 기록, 업적, 저장된 진행을 지우고 처음부터 시작해요. 이름과 캐릭터, 이 창의 설정은 그대로 남아요.', 'Erases the records, achievements and saved progress of every game, so you start fresh. Your name, character and the settings here stay.')}</p>
+      <p>{L('모든 게임의 기록, 업적, 저장된 진행을 지우고 처음부터 시작해요. 이름과 캐릭터, 즐겨찾기, 이 창의 설정은 그대로 남아요.', 'Erases the records, achievements and saved progress of every game, so you start fresh. Your name, character, favorites and the settings here stay.')}</p>
       <div className="kit-actions"><button type="button" className="kit-btn kit-btn-secondary" disabled={busy} onClick={() => setAskErase(true)}>{L('모든 기록 지우기', 'Erase all records')}</button></div>
     </section>
     {askErase && <ConfirmDialog className="hub-settings" title={L('모든 기록을 지울까요?', 'Erase all records?')}

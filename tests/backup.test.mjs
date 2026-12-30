@@ -35,7 +35,7 @@ test('저장 공간이 모자라면 두 저장소 모두 원래 기록으로 되
 });
 
 test('기록 지우기: 모든 게임의 기록과 저장이 사라지고, 이름·캐릭터와 화면·소리·언어만 남는다', async () => {
-  const kept = { 'arcade:lang': 'en', 'arcade:platform:settings': '{"v":1}', 'gh-hub-theme': 'dark', 'arcade:profile:name': '미나', 'arcade:profile:characterId': 'custom', 'arcade:profile:photo': 'data:', other: '남의 것', 'other:corrupt': '남의 것' };
+  const kept = { 'arcade:lang': 'en', 'arcade:platform:settings': '{"v":1}', 'gh-hub-theme': 'dark', 'arcade:hub:favorites': '[]', 'arcade:hub:sort': 'new', 'arcade:profile:name': '미나', 'arcade:profile:characterId': 'custom', 'arcade:profile:photo': 'data:', other: '남의 것', 'other:corrupt': '남의 것' };
   const store = storage({ ...kept, 'arcade:meta:v1': 'm', 'arcade:meta:v1:corrupt': 'c', 'gh-ghost-movers-v1': 'g', 'rune-ranger-run': 'r', 'three-kingdoms-local-v2': 't', 'arcade:hub:recentGames': '[]' });
   const dead = slots({ main: { day: 4 }, backup: { day: 3 } });
   await eraseRecords(store, dead);

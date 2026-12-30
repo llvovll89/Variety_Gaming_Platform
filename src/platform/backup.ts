@@ -1,7 +1,7 @@
 import { L, LANG_KEY } from '../shared/lang';
 import { SETTINGS_KEY } from '../shared/kit/settings';
 import { PROFILE_KEYS } from '../shared/profile/useProfile';
-import { HUB_THEME_KEY } from './hubCatalog';
+import { HUB_FAVORITES_KEY, HUB_SORT_KEY, HUB_THEME_KEY } from './hubCatalog';
 import { RESUME_KEY as DEAD_ZONE_MARKER } from '../games/dead-zone/resume';
 
 /**
@@ -122,8 +122,8 @@ export function readableStorage(): LocalStore {
   try { return localStorage; } catch { return { length: 0, key: () => null, getItem: () => null, setItem() {}, removeItem() {} }; }
 }
 
-/** 초기화해도 남기는 것: 누구인지(이름·캐릭터)와 화면·소리·언어. 한 일이 아니라 고른 것이라서다. */
-const KEPT_KEYS: readonly string[] = [SETTINGS_KEY, LANG_KEY, HUB_THEME_KEY, ...PROFILE_KEYS];
+/** 초기화해도 남기는 것: 누구인지(이름·캐릭터)와 화면·소리·언어·즐겨찾기. 한 일이 아니라 고른 것이라서다. */
+const KEPT_KEYS: readonly string[] = [SETTINGS_KEY, LANG_KEY, HUB_THEME_KEY, HUB_FAVORITES_KEY, HUB_SORT_KEY, ...PROFILE_KEYS];
 
 /**
  * 모든 게임의 기록과 저장된 진행을 지운다. 가져오기와 같은 길로 바꾸므로, 도중에 실패하면 원래 기록으로 되돌리고 던진다.
