@@ -1,4 +1,5 @@
 import { L, LANG } from '../../../shared/lang';
+import { useConfirm } from '../../../shared/kit/ConfirmDialog';
 
 
 import { useState } from "react";
@@ -28,6 +29,7 @@ export default function HeroRoster({ heroes, equipment = [], assignedIds, busyId
   onPreview: (key: HeroKey) => void;
   onDismissMany: (heroIds: string[]) => void;
 }) {
+  const confirm = useConfirm();
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"cards" | "list">("cards");
   const [faction, setFaction] = useState<"all" | HeroFaction>("all");
@@ -64,7 +66,7 @@ export default function HeroRoster({ heroes, equipment = [], assignedIds, busyId
     <div className="faction-tabs" role="group" aria-label={L('세력 필터', 'Filter by faction')}>{(["all", ...FACTIONS] as const).map(value => <button key={value} aria-pressed={faction === value} onClick={() => setFaction(value)}><span>{value === "all" ? L("전체", "All") : FACTION_NAMES[value]}</span><small>{value === "all" ? pool.length : pool.filter(h => catalogHero(h.templateKey).faction === value).length}</small></button>)}</div>
     {!showCatalog && heroes.length > 0 && <div className="bulk-dismiss">
       <label className="filter-label">{L('일괄 방출', 'Dismiss many')}<select value={bulkStars} onChange={e => setBulkStars(Number(e.target.value))}>{[1, 2, 3, 4].map(n => <option key={n} value={n}>{L(`${n}성 이하`, `${n}★ or less`)}</option>)}</select></label>
-      <button className="outline-button" disabled={!bulk.length} onClick={() => { if (window.confirm(L(`편성·파견하지 않은 ${bulkStars}성 이하 장수 ${bulk.length}명을 방출하고 금 ${bulkRefund}을 받을까요?`, `Dismiss ${bulk.length} idle officers of ${bulkStars}★ or less for ${bulkRefund} gold?`))) onDismissMany(bulk.map(h => h.id)); }}>
+      <button className="outline-button" disabled={!bulk.length} onClick={async () => { if (await confirm({ title: L(`장수 ${bulk.length}명을 방출할까요?`, `Dismiss ${bulk.length} ${bulk.length === 1 ? "officer" : "officers"}?`), body: L(`편성·파견하지 않은 ${bulkStars}성 이하 장수입니다. 금 ${bulkRefund}을 받으며 되돌릴 수 없습니다.`, `These are your idle officers of ${bulkStars}★ or less. You get ${bulkRefund} gold. This can’t be undone.`), confirmLabel: L(`${bulk.length}명 방출하기`, `Dismiss ${bulk.length}`) })) onDismissMany(bulk.map(h => h.id)); }}>
         {L(`대기 ${bulk.length}명 방출 (금 +${bulkRefund})`, `Dismiss ${bulk.length} idle (+${bulkRefund} gold)`)}
       </button>
     </div>}
