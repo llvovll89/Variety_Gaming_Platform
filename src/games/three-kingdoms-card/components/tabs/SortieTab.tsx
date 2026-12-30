@@ -55,7 +55,53 @@ export default function SortieTab({ state, act, onNavigate, selectedBattle, onSe
     <TroopTabs state={state} act={act} />
     <div className="sortie-doctrine"><strong>{L('교전 규칙', 'Rules of battle')}</strong><span>{L("창병 > 기병 > 궁병 > 창병", "Spearmen > Cavalry > Archers > Spearmen")}</span><span>{L("유리한 병종 피해 ×1.25 · 불리한 병종 ×0.8", "Strong matchup ×1.25 damage · weak ×0.8")}</span><span>{L('통솔로 선공 결정 · 최대 10턴 자동 교전', 'Higher lead strikes first · auto battle, up to 10 turns')}</span><span>{L('출정할 때 적의 움직임에 맞는 계략을 하나 고릅니다', 'Pick one scheme that fits what the enemy is doing')}</span></div>
     <UnitMatchups selected={troop.unit} />
-    {destination && order && <div ref={orderRef} tabIndex={-1} className="sortie-order" role="region" aria-label={L('출정 명령 확인', 'Confirm the order')}><div><h2>{L(`${destination.name} 토벌 명령`, `Attack ${destination.name}`)}</h2><p>{order.all ? L(`출전 가능한 ${readyTroops}개 부대가 순서대로 교전합니다.`, `${readyTroops === 1 ? "1 ready squad fights" : `${readyTroops} ready squads fight in turn`}.`) : L(`${troop.name} · 주장 ${commander?.name ?? "미배치"} · ${UNITS[troop.unit].name} ${number(troop.currentTroops)}명 · ${FORMATIONS[troop.formation].name}`, `${troop.name} · Chief ${commander?.name ?? "none"} · ${number(troop.currentTroops)} ${UNITS[troop.unit].name} · ${FORMATIONS[troop.formation].name}`)}</p><p>{L(`적장 ${destination.commander.name} · ${UNITS[destination.unit].name} ${number(destination.currentTroops)}명`, `Enemy chief ${destination.commander.name} · ${number(destination.currentTroops)} ${UNITS[destination.unit].name}`)}</p>{!order.all && stats && <small>{L(`아군 종합 통솔 ${stats.leadership.toFixed(1)} / 무력 ${stats.strength.toFixed(1)} / 지력 ${stats.intelligence.toFixed(1)}`, `Our total: Lead ${stats.leadership.toFixed(1)} / War ${stats.strength.toFixed(1)} / Intellect ${stats.intelligence.toFixed(1)}`)}</small>}{order.all ? <p className="muted small">{L('전군 출정은 계략 없이 싸웁니다.', 'All squads march without a scheme.')}</p> : army && <SchemePicker troop={army} stance={stanceOf(destination.id, destination.currentTroops)} value={order.scheme} onChange={scheme => setOrder({ ...order, scheme })} />}<p className="order-warning">{L('교전 중 손실된 병력은 돌아오지 않습니다. 편성과 상성을 확인하십시오.', 'Troops lost in battle do not come back. Check your squad and the matchup.')}</p></div><div className="order-actions"><button className="seal-button" disabled={destination.currentTroops === 0 || (order.all ? !readyTroops : !commander || !troop.currentTroops)} onClick={() => { act(order.all ? { type: "battleAll", targetId: destination.id } : { type: "battle", targetId: destination.id, scheme: order.scheme }); setOrder(null); }}>{L('출정 실행', 'March')}</button>{!order.all && <button className="outline-button" disabled={!army || !troop.currentTroops || destination.currentTroops === 0} onClick={() => practice(destination.id, order.scheme)}>{L('이대로 모의전', 'Try it as a mock battle')}</button>}<button className="outline-button" onClick={() => setOrder(null)}>{L('명령 취소', 'Cancel')}</button></div></div>}
+    {destination && order && <div ref={orderRef} tabIndex={-1} className="sortie-order" role="region" aria-label={L('출정 명령 확인', 'Confirm the order')}>
+      <div>
+        <h2>{L(`${destination.name} 토벌 명령`, `Attack ${destination.name}`)}</h2>
+        <p>
+          {order.all
+            ? L(`출전 가능한 ${readyTroops}개 부대가 순서대로 교전합니다.`, `${readyTroops === 1 ? "1 ready squad fights" : `${readyTroops} ready squads fight in turn`}.`)
+            : L(`${troop.name} · 주장 ${commander?.name ?? "미배치"} · ${UNITS[troop.unit].name} ${number(troop.currentTroops)}명 · ${FORMATIONS[troop.formation].name}`, `${troop.name} · Chief ${commander?.name ?? "none"} · ${number(troop.currentTroops)} ${UNITS[troop.unit].name} · ${FORMATIONS[troop.formation].name}`)}
+        </p>
+        <p>
+          {L(`적장 ${destination.commander.name} · ${UNITS[destination.unit].name} ${number(destination.currentTroops)}명`, `Enemy chief ${destination.commander.name} · ${number(destination.currentTroops)} ${UNITS[destination.unit].name}`)}
+        </p>
+        {!order.all && stats && <small>
+          {L(`아군 종합 통솔 ${stats.leadership.toFixed(1)} / 무력 ${stats.strength.toFixed(1)} / 지력 ${stats.intelligence.toFixed(1)}`, `Our total: Lead ${stats.leadership.toFixed(1)} / War ${stats.strength.toFixed(1)} / Intellect ${stats.intelligence.toFixed(1)}`)}
+        </small>}
+        {order.all
+          ? <p className="muted small">{L('전군 출정은 계략 없이 싸웁니다.', 'All squads march without a scheme.')}</p>
+          : army && <SchemePicker
+            troop={army}
+            stance={stanceOf(destination.id, destination.currentTroops)}
+            value={order.scheme}
+            onChange={scheme => setOrder({ ...order, scheme })}
+          />}
+        <p className="order-warning">
+          {L('교전 중 손실된 병력은 돌아오지 않습니다. 편성과 상성을 확인하십시오.', 'Troops lost in battle do not come back. Check your squad and the matchup.')}
+        </p>
+      </div>
+      <div className="order-actions">
+        <button
+          className="seal-button"
+          disabled={destination.currentTroops === 0 || (order.all ? !readyTroops : !commander || !troop.currentTroops)}
+          onClick={() => {
+            act(order.all ? { type: "battleAll", targetId: destination.id } : { type: "battle", targetId: destination.id, scheme: order.scheme });
+            setOrder(null);
+          }}
+        >
+          {L('출정 실행', 'March')}
+        </button>
+        {!order.all && <button
+          className="outline-button"
+          disabled={!army || !troop.currentTroops || destination.currentTroops === 0}
+          onClick={() => practice(destination.id, order.scheme)}
+        >
+          {L('이대로 모의전', 'Try it as a mock battle')}
+        </button>}
+        <button className="outline-button" onClick={() => setOrder(null)}>{L('명령 취소', 'Cancel')}</button>
+      </div>
+    </div>}
     {!commander && <div className="inline-guide">
       <p>{L('아직 출전할 주장이 없습니다. 모집과 부대 편성부터 시작하세요.', 'No chief is ready yet. Start with Recruit and Squads.')}</p>
       <button className="seal-button" onClick={() => onNavigate(state.heroes.length ? "formation" : "recruit")}>{L('출정 준비', 'Get ready')}</button>

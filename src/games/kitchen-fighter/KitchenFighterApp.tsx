@@ -325,12 +325,102 @@ export default function KitchenFighterApp({ onExit, profile }: GameProps) {
         </section>)}</div>
         {error && <p className="kf-error" role="alert">{error}</p>}
         {photoWarning && <p className="kf-error" role="status">{L('사진이 커서 브라우저에 저장하지 못했어요. 이번 게임에서는 그대로 쓰이지만, 새로고침하면 사라집니다.', 'The photo is too big for the browser to save. You can use it now, but it will be gone after a refresh.')}</p>}
-        <div className="kf-start-row"><div className="kf-mode"><button aria-pressed={mode === 'cpu'} className={mode === 'cpu' ? 'selected' : ''} onClick={() => setMode('cpu')}>{L('혼자 · CPU 대전', 'Solo · vs CPU')}</button><button aria-pressed={mode === 'local'} className={mode === 'local' ? 'selected' : ''} disabled={!localReady} aria-describedby={localReady ? undefined : 'kf-mode-note'} onClick={() => setMode('local')}>{L('둘이 · 한 화면', 'Two players · one screen')}</button></div>{!localReady && <p id="kf-mode-note" className="kf-mode-note">{L('둘이 대전은 키보드나 게임패드 두 개가 있어야 해요. 연결하고 아무 키나 누르면 고를 수 있어요.', 'Two-player matches need a keyboard or two gamepads. Connect them and press any key to unlock this.')}</p>}{mode === 'local' && pads.count > 0 && <p className="kf-mode-note" role="status">{pads.count === 1 ? L('1P는 키보드, 2P는 게임패드로 움직여요.', '1P uses the keyboard, 2P the gamepad.') : L('먼저 연결된 게임패드가 1P, 다음이 2P예요. 키보드도 그대로 쓸 수 있어요.', 'The first gamepad is 1P and the next is 2P. The keyboard still works too.')}</p>}{mode === 'cpu' && <select aria-label={L('CPU 난이도', 'CPU difficulty')} value={difficulty} onChange={e => setDifficulty(e.target.value as 'easy' | 'normal')}><option value="easy">{L('CPU 쉬움', 'CPU Easy')}</option><option value="normal">{L('CPU 보통', 'CPU Normal')}</option></select>}<button className="kf-primary kf-start" data-kit-autofocus="" disabled={loading !== null || !renderReady} onClick={() => start(null)}>{L('한 판 붙기', 'Fight')} <Play weight="fill" /></button><button className="kf-practice-start" disabled={loading !== null || !renderReady} onClick={startPractice}>{L('연습장', 'Practice')} <small>{tasksDone.length === TASK_IDS.length ? L('과제를 모두 끝냈어요', 'All tasks done') : L(`기술 과제 ${tasksDone.length}/${TASK_IDS.length}`, `Tasks ${tasksDone.length}/${TASK_IDS.length}`)}</small></button></div>
+        <div className="kf-start-row">
+          <div className="kf-mode">
+            <button aria-pressed={mode === 'cpu'} className={mode === 'cpu' ? 'selected' : ''} onClick={() => setMode('cpu')}>
+              {L('혼자 · CPU 대전', 'Solo · vs CPU')}
+            </button>
+            <button
+              aria-pressed={mode === 'local'}
+              className={mode === 'local' ? 'selected' : ''}
+              disabled={!localReady}
+              aria-describedby={localReady ? undefined : 'kf-mode-note'}
+              onClick={() => setMode('local')}
+            >
+              {L('둘이 · 한 화면', 'Two players · one screen')}
+            </button>
+          </div>
+          {!localReady && <p id="kf-mode-note" className="kf-mode-note">
+            {L('둘이 대전은 키보드나 게임패드 두 개가 있어야 해요. 연결하고 아무 키나 누르면 고를 수 있어요.', 'Two-player matches need a keyboard or two gamepads. Connect them and press any key to unlock this.')}
+          </p>}
+          {mode === 'local' && pads.count > 0 && <p className="kf-mode-note" role="status">
+            {pads.count === 1
+              ? L('1P는 키보드, 2P는 게임패드로 움직여요.', '1P uses the keyboard, 2P the gamepad.')
+              : L('먼저 연결된 게임패드가 1P, 다음이 2P예요. 키보드도 그대로 쓸 수 있어요.', 'The first gamepad is 1P and the next is 2P. The keyboard still works too.')}
+          </p>}
+          {mode === 'cpu' && <select aria-label={L('CPU 난이도', 'CPU difficulty')} value={difficulty} onChange={e => setDifficulty(e.target.value as 'easy' | 'normal')}>
+            <option value="easy">{L('CPU 쉬움', 'CPU Easy')}</option>
+            <option value="normal">{L('CPU 보통', 'CPU Normal')}</option>
+          </select>}
+          <button className="kf-primary kf-start" data-kit-autofocus="" disabled={loading !== null || !renderReady} onClick={() => start(null)}>
+            {L('한 판 붙기', 'Fight')} <Play weight="fill" />
+          </button>
+          <button className="kf-practice-start" disabled={loading !== null || !renderReady} onClick={startPractice}>
+            {L('연습장', 'Practice')} <small>
+              {tasksDone.length === TASK_IDS.length
+                ? L('과제를 모두 끝냈어요', 'All tasks done')
+                : L(`기술 과제 ${tasksDone.length}/${TASK_IDS.length}`, `Tasks ${tasksDone.length}/${TASK_IDS.length}`)}
+            </small>
+          </button>
+        </div>
         <div className="kf-ladder" role="group" aria-label={L('CPU 사다리', 'CPU ladder')}><p><b>{L('CPU 사다리', 'CPU ladder')}</b> {L('다섯 상대를 차례로 이겨 보세요', 'Beat five opponents, one after another')} · {L(`${ladderCleared}/5 돌파`, `${ladderCleared}/5 cleared`)}</p><ol>{([1, 2, 3, 4, 5] as LadderStep[]).map(step => <li key={step}><button type="button" disabled={step > ladderCleared + 1 || loading !== null || !renderReady} aria-label={L(`${step}단계 ${LADDER[step].name}${step <= ladderCleared ? ' (돌파)' : step > ladderCleared + 1 ? ' (잠김)' : ''}`, `Step ${step} ${LADDER[step].name}${step <= ladderCleared ? ' (cleared)' : step > ladderCleared + 1 ? ' (locked)' : ''}`)} onClick={() => start(step)} data-cleared={step <= ladderCleared}><b>{step}</b><small>{LADDER[step].name}</small></button></li>)}</ol></div>
         <p className="kf-privacy">{L('사진 전체를 자르지 않고 사용합니다. 전신 사진이나 배경이 투명한 PNG를 넣으면 더 자연스럽습니다. 사진은 이 브라우저에만 저장됩니다.', 'The whole photo is used without cropping. A full-body photo or a PNG with a transparent background looks best. Photos are stored only in this browser.')}</p>
       </> : <div className="kf-touch-controls" data-idle={paused || hud.phase === 'matchover'}><div className="kf-move-pad" role="group" aria-label={L('이동', 'Move')}>{holdButton('KeyQ', L('안쪽', 'In'), 'kf-pad-in')}{holdButton('KeyA', L('왼쪽', 'Left'), 'kf-pad-left')}{holdButton('KeyD', L('오른쪽', 'Right'), 'kf-pad-right')}{holdButton('KeyE', L('바깥쪽', 'Out'), 'kf-pad-out')}</div><div className="kf-action-pad"><div className="kf-stance" role="group" aria-label={L('자세', 'Stance')}>{holdButton('KeyW', L('점프', 'Jump'))}{holdButton('ShiftLeft', L('가드', 'Guard'))}{holdButton('KeyS', L('앉기', 'Crouch'))}</div><div className="kf-attack-buttons" role="group" aria-label={L('공격', 'Attack')}>{moveLabels.map(([move, label, code]) => <button key={move} className={move === 'ultimate' ? 'kf-super' : ''} disabled={paused || hud.phase !== 'fight' || (move === 'ultimate' && hud.gauge[0] < 100)} onClick={e => { if (e.detail === 0) perform(0, move); }} onPointerDown={e => { e.preventDefault(); perform(0, move); }}><kbd>{keyName(code, padHints)}</kbd>{label}</button>)}</div></div></div>}
       {screen === 'battle' && !paused && practicePanel()}
-      <details className="kf-help"><summary>{L('기술과 조작법', 'Moves and controls')} <span>{L('60초, 2선승', '60s, first to 2')}</span></summary><div className="kf-help-grid"><p><b>1P</b> {L('A/D 이동, W 점프, S 앉기', 'A/D move, W jump, S crouch')}<br />{L('Q/E 톡 치면 사이드스텝, 누르고 있으면 옆걸음', 'Tap Q/E to sidestep, hold to walk sideways')}<br />{L('Shift 또는 Space 가드. 뒤로 걸어도 자동 가드.', 'Shift or Space to guard. Walking backward guards too.')}<br />{L('J 약공격, K 강공격, L 하단, U 띄우기, I 필살기', 'J light, K heavy, L low, U launcher, I super')}<br />{L('CPU 대전에서는 방향키 좌우 이동, ↑ 점프, ↓ 앉기.', 'Against the CPU, arrow keys also move, ↑ jumps and ↓ crouches.')}</p><p><b>{L('연결 기술', 'Combos')}</b> {L('A A / D D 빠르게 입력하면 백대시 / 대시.', 'Tap A A / D D quickly to backdash / dash.')}<br />{L('S → 상대 방향(A/D) → J: 띄우기.', 'S → toward the opponent (A/D) → J: launcher.')}<br />{L('공격이 끝나기 직전에 다음 공격을 입력하면 연결됩니다.', 'Press the next attack just before one ends to chain them.')}<br />{L('S + Shift 하단 가드. 게이지 100%에서 I.', 'S + Shift guards low. Press I at 100% gauge.')}</p><p><b>{fight.current.mode === 'local' ? '2P' : L('모바일', 'Mobile')}</b>{fight.current.mode === 'local' ? <><br />{L('←/→ 이동, ↑ 점프, ↓ 앉기, Home/End 옆걸음', '←/→ move, ↑ jump, ↓ crouch, Home/End walk sideways')}<br />{L('1/2/3 공격, 4 띄우기, 5 필살기, 0 가드', '1/2/3 attack, 4 launcher, 5 super, 0 guard')}</> : <><br />{L('버튼을 누르고 있으면 이동·가드·앉기.', 'Hold a button to move, guard or crouch.')}<br />{L('여러 버튼을 함께 눌러도 됩니다.', 'You can press several buttons at once.')}</>}<br />{L('Esc 일시정지', 'Esc to pause')}</p><p><b>{L('게임패드', 'Gamepad')}</b><br />{L('왼쪽 스틱이나 십자로 이동·점프·앉기, 두 번 밀면 대시', 'Left stick or d-pad to move, jump and crouch; push twice to dash')}<br />{L('오른쪽 스틱 위·아래로 사이드스텝, LB·LT 가드', 'Right stick up/down to sidestep, LB or LT to guard')}<br />{L('X 약공격, Y 강공격, A 하단, B 띄우기, RT 필살기', 'X light, Y heavy, A low, B launcher, RT super')}<br />{L('Menu 일시정지. 메뉴에서는 십자로 고르고 A로 눌러요.', 'Menu to pause. In menus, move with the d-pad and press A.')}</p></div></details>
+      <details className="kf-help">
+        <summary>{L('기술과 조작법', 'Moves and controls')} <span>{L('60초, 2선승', '60s, first to 2')}</span></summary>
+        <div className="kf-help-grid">
+          <p>
+            <b>1P</b> {L('A/D 이동, W 점프, S 앉기', 'A/D move, W jump, S crouch')}
+            <br />
+            {L('Q/E 톡 치면 사이드스텝, 누르고 있으면 옆걸음', 'Tap Q/E to sidestep, hold to walk sideways')}
+            <br />
+            {L('Shift 또는 Space 가드. 뒤로 걸어도 자동 가드.', 'Shift or Space to guard. Walking backward guards too.')}
+            <br />
+            {L('J 약공격, K 강공격, L 하단, U 띄우기, I 필살기', 'J light, K heavy, L low, U launcher, I super')}
+            <br />
+            {L('CPU 대전에서는 방향키 좌우 이동, ↑ 점프, ↓ 앉기.', 'Against the CPU, arrow keys also move, ↑ jumps and ↓ crouches.')}
+          </p>
+          <p>
+            <b>{L('연결 기술', 'Combos')}</b> {L('A A / D D 빠르게 입력하면 백대시 / 대시.', 'Tap A A / D D quickly to backdash / dash.')}
+            <br />
+            {L('S → 상대 방향(A/D) → J: 띄우기.', 'S → toward the opponent (A/D) → J: launcher.')}
+            <br />
+            {L('공격이 끝나기 직전에 다음 공격을 입력하면 연결됩니다.', 'Press the next attack just before one ends to chain them.')}
+            <br />
+            {L('S + Shift 하단 가드. 게이지 100%에서 I.', 'S + Shift guards low. Press I at 100% gauge.')}
+          </p>
+          <p>
+            <b>{fight.current.mode === 'local' ? '2P' : L('모바일', 'Mobile')}</b>
+            {fight.current.mode === 'local'
+              ? <>
+                <br />
+                {L('←/→ 이동, ↑ 점프, ↓ 앉기, Home/End 옆걸음', '←/→ move, ↑ jump, ↓ crouch, Home/End walk sideways')}
+                <br />
+                {L('1/2/3 공격, 4 띄우기, 5 필살기, 0 가드', '1/2/3 attack, 4 launcher, 5 super, 0 guard')}
+              </>
+              : <>
+                <br />
+                {L('버튼을 누르고 있으면 이동·가드·앉기.', 'Hold a button to move, guard or crouch.')}
+                <br />
+                {L('여러 버튼을 함께 눌러도 됩니다.', 'You can press several buttons at once.')}
+              </>}
+            <br />
+            {L('Esc 일시정지', 'Esc to pause')}
+          </p>
+          <p>
+            <b>{L('게임패드', 'Gamepad')}</b>
+            <br />
+            {L('왼쪽 스틱이나 십자로 이동·점프·앉기, 두 번 밀면 대시', 'Left stick or d-pad to move, jump and crouch; push twice to dash')}
+            <br />
+            {L('오른쪽 스틱 위·아래로 사이드스텝, LB·LT 가드', 'Right stick up/down to sidestep, LB or LT to guard')}
+            <br />
+            {L('X 약공격, Y 강공격, A 하단, B 띄우기, RT 필살기', 'X light, Y heavy, A low, B launcher, RT super')}
+            <br />
+            {L('Menu 일시정지. 메뉴에서는 십자로 고르고 A로 눌러요.', 'Menu to pause. In menus, move with the d-pad and press A.')}
+          </p>
+        </div>
+      </details>
     </div>
     {help && <HelpDialog firstRunKey={GAME_ID} onClose={() => setHelp(false)} pages={HELP_PAGES} />}
   </main>;

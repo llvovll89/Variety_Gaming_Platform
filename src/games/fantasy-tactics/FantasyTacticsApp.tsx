@@ -263,11 +263,133 @@ export default function FantasyTacticsApp({ onExit, launchIntent }: GameProps) {
     </div>}
     {!!overlay && <GameDialog key={`${overlay}:${battle.dialogue}`} className={`ft-modal ${overlay === 'intro' ? 'ft-dialogue' : ''}`} label={overlay === 'intro' ? L(`${line.speaker}의 대화`, `${line.speaker} speaking`) : L('원정 안내', 'Expedition guide')} dismissible={escapable} onClose={dismissOverlay}>
       {overlay === 'gear' ? <><GearPanel battle={battle} onUpdate={update}/><button className="ft-secondary" onClick={()=>setGearOpen(false)}>{L('장비창 닫기', 'Close gear')}</button></> : overlay === 'intro' ? <><Portrait promoted={speaker?.promoted} role={speaker?.role ?? 'sword'} large /><div className="ft-dialogue-copy"><span>{stage.name}</span><h2>{line.speaker}</h2><p>{line.text}</p><div className="ft-dialogue-actions"><small>{battle.dialogue + 1} / {stage.dialogue.length}</small><button className="ft-primary" onClick={() => { battle.advanceDialogue(); update(); if (battle.phase === 'player') board.current?.focus({ preventScroll: true }); }}>{battle.dialogue === stage.dialogue.length - 1 ? L('전투 시작', 'Start battle') : L('다음 대화', 'Next')}</button></div></div></>
-        : overlay === 'won' ? <><Sparkle className="ft-result-icon" size={45} weight="duotone" /><span className="ft-modal-kicker">{trialName ?? L(`제${battle.stage + 1}장 완료`, `Chapter ${battle.stage + 1} complete`)}</span><h2>{battle.sideQuest?L('주민 구출 성공', 'Villagers rescued'):L('전투 승리', 'Victory')}</h2><p>{battle.victoryText}</p>{trial ? <div className="ft-rewards"><span>{L('동료 모두 경험치', 'EXP for everyone')} +{trial.reward?.xp ?? 0}</span><span>{L(`모은 별 ${battle.starTotal} / 18`, `Stars ${battle.starTotal} / 18`)}</span>{!trial.finale&&<span>{L(`보물상자 ${trial.found.length} / 3 개봉`, `Chests opened ${trial.found.length} / 3`)}</span>}{trial.reward?.gear.map(id=><span key={id}>{L(`별 보상 · ${GEAR[id].name}`, `Star reward · ${GEAR[id].name}`)}</span>)}</div> : <div className="ft-rewards"><span>{L('동료 모두 경험치', 'EXP for everyone')} +{battle.sideQuest?(battle.stage===0?120:160):25}</span>{!battle.sideQuest&&<span>{L(`보물상자 ${battle.treasures.filter(t=>battle.opened.includes(t.id)).length} / 3 개봉`, `Chests opened ${battle.treasures.filter(t=>battle.opened.includes(t.id)).length} / 3`)}</span>}{!battle.sideQuest&&<span>{battle.stage===0?L('집중의 수정 획득', 'Got the Focus Crystal'):battle.stage===2?L('등대 수호갑 획득', 'Got the Lighthouse Plate'):L('획득 장비는 캠프에서 장착', 'Equip new gear at camp')}</span>}<span>{battle.stage === 2 ? L('별의 등대에 빛을 되찾았어요', 'The Star Lighthouse shines again') : L('다음 전투 전 HP·MP 회복', 'HP and MP restored before the next battle')}</span></div>}<RewardStrip rewards={rewards} audience="general"/><button className="ft-secondary" onClick={()=>setGearOpen(true)}>{L('획득 장비 보기', 'See your gear')}</button><button className="ft-primary" onClick={() => { if(trial&&!trial.finale){go(battle.openStarMap());return;} if(battle.sideQuest){const next=battle.returnFromSideQuest();if(next)setBattle(next);} else if (battle.stage===2||battle.stage===FINAL_STAGE) battle.phase='ending'; else battle.enterCamp(); resetMode(); update(); }}>{trial?(trial.finale?L('이야기의 끝', 'End of the story'):L('별자리 지도로', 'Back to the star map')):battle.sideQuest?L('야영지로 귀환', 'Return to camp'):battle.stage === 2 ? L('1부를 마치고 다음 이야기', 'Finish part 1 and go on') : battle.stage===FINAL_STAGE ? L('원정의 끝', 'End of the expedition') : L('야영지로 이동', 'Go to camp')}</button><NextGameActions/></>
+        : overlay === 'won' ? <>
+          <Sparkle className="ft-result-icon" size={45} weight="duotone" />
+          <span className="ft-modal-kicker">{trialName ?? L(`제${battle.stage + 1}장 완료`, `Chapter ${battle.stage + 1} complete`)}</span>
+          <h2>{battle.sideQuest?L('주민 구출 성공', 'Villagers rescued'):L('전투 승리', 'Victory')}</h2>
+          <p>{battle.victoryText}</p>
+          {trial
+            ? <div className="ft-rewards">
+              <span>{L('동료 모두 경험치', 'EXP for everyone')} +{trial.reward?.xp ?? 0}</span>
+              <span>{L(`모은 별 ${battle.starTotal} / 18`, `Stars ${battle.starTotal} / 18`)}</span>
+              {!trial.finale&&<span>{L(`보물상자 ${trial.found.length} / 3 개봉`, `Chests opened ${trial.found.length} / 3`)}</span>}
+              {trial.reward?.gear.map(id=><span key={id}>{L(`별 보상 · ${GEAR[id].name}`, `Star reward · ${GEAR[id].name}`)}</span>)}
+            </div>
+            : <div className="ft-rewards">
+              <span>{L('동료 모두 경험치', 'EXP for everyone')} +{battle.sideQuest?(battle.stage===0?120:160):25}</span>
+              {!battle.sideQuest&&<span>
+                {L(`보물상자 ${battle.treasures.filter(t=>battle.opened.includes(t.id)).length} / 3 개봉`, `Chests opened ${battle.treasures.filter(t=>battle.opened.includes(t.id)).length} / 3`)}
+              </span>}
+              {!battle.sideQuest&&<span>
+                {battle.stage===0
+                  ?L('집중의 수정 획득', 'Got the Focus Crystal')
+                  :battle.stage===2?L('등대 수호갑 획득', 'Got the Lighthouse Plate'):L('획득 장비는 캠프에서 장착', 'Equip new gear at camp')}
+              </span>}
+              <span>
+                {battle.stage === 2 ? L('별의 등대에 빛을 되찾았어요', 'The Star Lighthouse shines again') : L('다음 전투 전 HP·MP 회복', 'HP and MP restored before the next battle')}
+              </span>
+            </div>}
+          <RewardStrip rewards={rewards} audience="general"/>
+          <button className="ft-secondary" onClick={()=>setGearOpen(true)}>{L('획득 장비 보기', 'See your gear')}</button>
+          <button
+            className="ft-primary"
+            onClick={() => {
+              if(trial&&!trial.finale){go(battle.openStarMap());return;}
+              if(battle.sideQuest){const next=battle.returnFromSideQuest();if(next)setBattle(next);} else if (battle.stage===2||battle.stage===FINAL_STAGE) battle.phase='ending'; else battle.enterCamp();
+              resetMode();
+              update();
+            }}
+          >
+            {trial
+              ?(trial.finale?L('이야기의 끝', 'End of the story'):L('별자리 지도로', 'Back to the star map'))
+              :battle.sideQuest
+                ?L('야영지로 귀환', 'Return to camp')
+                :battle.stage === 2
+                  ? L('1부를 마치고 다음 이야기', 'Finish part 1 and go on')
+                  : battle.stage===FINAL_STAGE ? L('원정의 끝', 'End of the expedition') : L('야영지로 이동', 'Go to camp')}
+          </button>
+          <NextGameActions/>
+        </>
         : overlay === 'lost' ? <><Shield className="ft-result-icon" size={44} /><h2>{battle.sideQuest?L('구출 작전 실패', 'Rescue failed'):L('전투 패배', 'Defeat')}</h2>{battle.sideQuest&&<><p>{L('8턴 안에 주민 3명을 구출하세요. 적을 모두 처치해도 구출 임무는 계속됩니다.', 'Rescue 3 villagers within 8 rounds. The mission goes on even if every enemy is defeated.')}</p><button className="ft-secondary" onClick={()=>{const next=battle.returnFromSideQuest();if(next){setBattle(next);resetMode();update();}}}>{L('야영지로 귀환', 'Return to camp')}</button></>}<p>{L('원정이 잠시 멈췄어요. 회복과 보호 마법을 활용하고, 적이 모였을 때 범위 마법을 사용해 보세요.', 'The expedition has paused. Use healing and wards, and cast area magic when enemies bunch up.')}</p><RewardStrip rewards={rewards} audience="general"/><button className="ft-primary" onClick={() => { setBattle(battle.retryStage()); resetMode(); update(); }}>{L('이 전투 다시 도전', 'Retry this battle')}</button>{trial&&<button className="ft-secondary" onClick={()=>go(battle.openStarMap())}>{L('별자리 지도로', 'Back to the star map')}</button>}<button className="ft-secondary" onClick={() => setScreen('title')}>{L('시작 화면으로', 'Title screen')}</button><NextGameActions/></>
-        : overlay === 'ending' ? <><Sparkle className="ft-result-icon" size={48} weight="duotone" /><span className="ft-modal-kicker">{trialName ? L('별자리 원정 완결', 'Star Trials complete') : battle.stage===2?L('1부 완료 · 바다 건너에서 온 응답', 'Part 1 complete · An answer from across the sea'):L('2부 완료 · 바다를 잇는 별빛', 'Part 2 complete · Starlight across the sea')}</span><h2>{trial ? L('밤하늘에 새 별자리가 떴다.', 'A new constellation in the night sky.') : battle.stage===2?L('우리의 빛은 꺼지지 않아.', 'Our light never goes out.'):L('어떤 별도 혼자 남지 않도록.', 'So that no star is left alone.')}</h2><p>{stage.after}</p>{battle.stage===FINAL_STAGE&&<>{!trial&&<p>{L('밤하늘에 여섯 개의 별자리가 떠올랐습니다. 지나온 전장에 다시 도전해 별을 모아 보세요. 성장과 장비는 그대로 이어집니다.', 'Six constellations have risen in the night sky. Return to your battlefields and gather their stars. Your levels and gear stay with you.')}</p>}<button className="ft-primary" onClick={()=>go(battle.openStarMap())}>{trial?L('별자리 지도로', 'Back to the star map'):L('별자리 원정 떠나기', 'Set out on the Star Trials')}</button></>}{battle.stage===2&&<><p>{L('등대에 돌아온 별빛에 바다 건너 신호가 응답했습니다. 성장과 장비를 이어 새 원정을 떠나세요.', 'A signal from across the sea answered the light in the lighthouse. Set out again with your levels and gear.')}</p><button className="ft-primary" onClick={()=>{if(battle.continuePartTwo()){resetMode();update();}}}>{L('2부 · 바다 건너의 별빛으로', 'Part 2 · To the starlight across the sea')}</button></>}<div className="ft-ending-party">{battle.allies.map(u => <div key={u.id}><Portrait promoted={u.promoted} role={u.role} /><b>{u.name} · Lv.{u.level}</b></div>)}</div><button className="ft-secondary" onClick={()=>setGearOpen(true)}>{L('획득 장비 보기', 'See your gear')}</button><button className="ft-primary" onClick={() => setScreen('title')}>{L('원정을 마치기', 'Finish the expedition')}</button><button className="ft-secondary" onClick={onExit}>{L('게임 목록으로', 'All games')}</button><NextGameActions/></>
+        : overlay === 'ending' ? <>
+          <Sparkle className="ft-result-icon" size={48} weight="duotone" />
+          <span className="ft-modal-kicker">
+            {trialName
+              ? L('별자리 원정 완결', 'Star Trials complete')
+              : battle.stage===2
+                ?L('1부 완료 · 바다 건너에서 온 응답', 'Part 1 complete · An answer from across the sea')
+                :L('2부 완료 · 바다를 잇는 별빛', 'Part 2 complete · Starlight across the sea')}
+          </span>
+          <h2>
+            {trial
+              ? L('밤하늘에 새 별자리가 떴다.', 'A new constellation in the night sky.')
+              : battle.stage===2?L('우리의 빛은 꺼지지 않아.', 'Our light never goes out.'):L('어떤 별도 혼자 남지 않도록.', 'So that no star is left alone.')}
+          </h2>
+          <p>{stage.after}</p>
+          {battle.stage===FINAL_STAGE&&<>
+            {!trial&&<p>
+              {L('밤하늘에 여섯 개의 별자리가 떠올랐습니다. 지나온 전장에 다시 도전해 별을 모아 보세요. 성장과 장비는 그대로 이어집니다.', 'Six constellations have risen in the night sky. Return to your battlefields and gather their stars. Your levels and gear stay with you.')}
+            </p>}
+            <button className="ft-primary" onClick={()=>go(battle.openStarMap())}>
+              {trial?L('별자리 지도로', 'Back to the star map'):L('별자리 원정 떠나기', 'Set out on the Star Trials')}
+            </button>
+          </>}
+          {battle.stage===2&&<>
+            <p>
+              {L('등대에 돌아온 별빛에 바다 건너 신호가 응답했습니다. 성장과 장비를 이어 새 원정을 떠나세요.', 'A signal from across the sea answered the light in the lighthouse. Set out again with your levels and gear.')}
+            </p>
+            <button className="ft-primary" onClick={()=>{if(battle.continuePartTwo()){resetMode();update();}}}>
+              {L('2부 · 바다 건너의 별빛으로', 'Part 2 · To the starlight across the sea')}
+            </button>
+          </>}
+          <div className="ft-ending-party">
+            {battle.allies.map(u => <div key={u.id}><Portrait promoted={u.promoted} role={u.role} /><b>{u.name} · Lv.{u.level}</b></div>)}
+          </div>
+          <button className="ft-secondary" onClick={()=>setGearOpen(true)}>{L('획득 장비 보기', 'See your gear')}</button>
+          <button className="ft-primary" onClick={() => setScreen('title')}>{L('원정을 마치기', 'Finish the expedition')}</button>
+          <button className="ft-secondary" onClick={onExit}>{L('게임 목록으로', 'All games')}</button>
+          <NextGameActions/>
+        </>
         : overlay === 'new' ? <><h2>{L('새 원정을 시작할까요?', 'Start a new expedition?')}</h2><p>{saved?.starTotal || saved?.finaleWon ? L('기존 원정의 저장 기록이 새 이야기로 바뀝니다. 별자리 원정에서 모은 별과 보상도 함께 사라집니다.', 'Your saved expedition will be replaced by the new one. The stars and rewards from the Star Trials go with it.') : L('기존 원정의 저장 기록이 새 이야기로 바뀝니다.', 'Your saved expedition will be replaced by the new one.')}</p><button className="ft-primary" onClick={() => start()}>{L('처음부터 시작', 'Start over')}</button><button className="ft-secondary" onClick={() => setConfirmNew(false)}>{L('돌아가기', 'Go back')}</button></>
-        : overlay === 'help' ? <><h2>{L('동료와 함께 싸우는 법', 'How to fight together')}</h2><ol><li>{L('전장 위에 적힌 목표를 이루면 승리합니다. 첫 전투는 적을 모두 물리치면 돼요.', 'Reach the goal written above the map to win. In the first battle, defeat every enemy.')}</li><li>{L('동료를 선택하고 파란 칸이나 적을 누른 뒤, 미리보기에서 ‘확인’을 누르세요. 적을 누르면 닿는 칸까지 이동해 공격합니다.', 'Choose a companion, press a blue tile or an enemy, then press Confirm in the preview. Pressing an enemy moves into reach and attacks.')}</li><li>{L('공격이나 마법을 고른 뒤 대상을 선택하세요. 마법은 MP를 소모합니다.', 'Pick an attack or a spell, then a target. Spells use MP.')}</li><li>{L('모두 행동하면 적의 차례가 됩니다. 일찍 마치려면 ‘차례 종료’(큰 화면은 ‘아군 차례 마치기’)를 누르세요.', 'When everyone has acted, it is the enemy’s turn. To finish early, press End turn (End your turn on a large screen).')}</li></ol><p>{L('키보드: 전장에서 방향키로 칸을 고르고 Enter, 버튼은 Tab으로 이동해요.', 'Keyboard: arrow keys pick a tile on the map, Enter confirms, and Tab moves between buttons.')}</p><button className="ft-primary" onClick={() => { closeHelp(); if (screen === 'battle') board.current?.focus({ preventScroll: true }); }}>{L('이제 알겠어요', 'Got it')}</button><details><summary className="min-h-11 cursor-pointer py-2.5 text-sm font-bold">{L('더 알아보기 · 지형, 전직, 2부', 'More · terrain, class change, part 2')}</summary><ol><li>{L('높은 곳에서 공격하면 피해가 커집니다. 직선 3칸 이동 후 앞의 적을 근접 공격하면 돌진합니다.', 'Attacks from high ground do more damage. Move 3 tiles straight and attack the enemy ahead to charge.')}</li><li>{L('노아의 치유와 보호, 리아의 범위 마법을 활용하세요. 물은 건널 수 없고 동료도 통과할 수 없어요.', 'Use Noah’s healing and wards and Ria’s area magic. You can’t cross water or pass through companions.')}</li><li>{L('Lv.3부터 야영지에서 전직과 기술 강화를 선택합니다. 전직 후 Lv.5가 되면 히든스킬이 열립니다. 외전에서는 주민 옆으로 이동한 뒤 구출 버튼을 누르세요.', 'From Lv.3 you can change class and boost a skill at camp. After that, Lv.5 opens a hidden skill. In the side story, move next to a villager and press Rescue.')}</li><li>{L('2부에서는 지형 전술을 사용하세요. 낡은 빈 다리는 옆에서 끊고, 인접 적을 밀어 낙하 피해를 줍니다. 보스는 밀어내기 면역이에요. 점화와 리아의 불꽃 마법은 풀밭을 태웁니다. 불은 아군 차례 종료마다 8 피해를 두 번 주며 아군도 다칩니다.', 'In part 2, use the terrain. Cut the empty old bridge from next to it, and push enemies beside you for fall damage. Bosses can’t be pushed. Set fire and Ria’s fire magic burn grass. Fire deals 8 damage at the end of your turn, twice, and hurts allies too.')}</li><li>{L('보스의 붉은 공격 예고 칸을 피하세요. 체력이 절반 이하가 되면 2페이즈로 강화됩니다.', 'Stay off the boss’s red warning tiles. At half HP or less it enters a stronger phase 2.')}</li></ol></details></>
+        : overlay === 'help' ? <>
+          <h2>{L('동료와 함께 싸우는 법', 'How to fight together')}</h2>
+          <ol>
+            <li>{L('전장 위에 적힌 목표를 이루면 승리합니다. 첫 전투는 적을 모두 물리치면 돼요.', 'Reach the goal written above the map to win. In the first battle, defeat every enemy.')}</li>
+            <li>
+              {L('동료를 선택하고 파란 칸이나 적을 누른 뒤, 미리보기에서 ‘확인’을 누르세요. 적을 누르면 닿는 칸까지 이동해 공격합니다.', 'Choose a companion, press a blue tile or an enemy, then press Confirm in the preview. Pressing an enemy moves into reach and attacks.')}
+            </li>
+            <li>{L('공격이나 마법을 고른 뒤 대상을 선택하세요. 마법은 MP를 소모합니다.', 'Pick an attack or a spell, then a target. Spells use MP.')}</li>
+            <li>
+              {L('모두 행동하면 적의 차례가 됩니다. 일찍 마치려면 ‘차례 종료’(큰 화면은 ‘아군 차례 마치기’)를 누르세요.', 'When everyone has acted, it is the enemy’s turn. To finish early, press End turn (End your turn on a large screen).')}
+            </li>
+          </ol>
+          <p>
+            {L('키보드: 전장에서 방향키로 칸을 고르고 Enter, 버튼은 Tab으로 이동해요.', 'Keyboard: arrow keys pick a tile on the map, Enter confirms, and Tab moves between buttons.')}
+          </p>
+          <button className="ft-primary" onClick={() => { closeHelp(); if (screen === 'battle') board.current?.focus({ preventScroll: true }); }}>
+            {L('이제 알겠어요', 'Got it')}
+          </button>
+          <details>
+            <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-bold">{L('더 알아보기 · 지형, 전직, 2부', 'More · terrain, class change, part 2')}</summary>
+            <ol>
+              <li>
+                {L('높은 곳에서 공격하면 피해가 커집니다. 직선 3칸 이동 후 앞의 적을 근접 공격하면 돌진합니다.', 'Attacks from high ground do more damage. Move 3 tiles straight and attack the enemy ahead to charge.')}
+              </li>
+              <li>
+                {L('노아의 치유와 보호, 리아의 범위 마법을 활용하세요. 물은 건널 수 없고 동료도 통과할 수 없어요.', 'Use Noah’s healing and wards and Ria’s area magic. You can’t cross water or pass through companions.')}
+              </li>
+              <li>
+                {L('Lv.3부터 야영지에서 전직과 기술 강화를 선택합니다. 전직 후 Lv.5가 되면 히든스킬이 열립니다. 외전에서는 주민 옆으로 이동한 뒤 구출 버튼을 누르세요.', 'From Lv.3 you can change class and boost a skill at camp. After that, Lv.5 opens a hidden skill. In the side story, move next to a villager and press Rescue.')}
+              </li>
+              <li>
+                {L('2부에서는 지형 전술을 사용하세요. 낡은 빈 다리는 옆에서 끊고, 인접 적을 밀어 낙하 피해를 줍니다. 보스는 밀어내기 면역이에요. 점화와 리아의 불꽃 마법은 풀밭을 태웁니다. 불은 아군 차례 종료마다 8 피해를 두 번 주며 아군도 다칩니다.', 'In part 2, use the terrain. Cut the empty old bridge from next to it, and push enemies beside you for fall damage. Bosses can’t be pushed. Set fire and Ria’s fire magic burn grass. Fire deals 8 damage at the end of your turn, twice, and hurts allies too.')}
+              </li>
+              <li>
+                {L('보스의 붉은 공격 예고 칸을 피하세요. 체력이 절반 이하가 되면 2페이즈로 강화됩니다.', 'Stay off the boss’s red warning tiles. At half HP or less it enters a stronger phase 2.')}
+              </li>
+            </ol>
+          </details>
+        </>
         : <><h2>{L('일시 정지', 'Pause')}</h2><p>{L('진행 상황은 이 브라우저에 저장됩니다.', 'Your progress is saved in this browser.')}</p><button className="ft-primary" onClick={() => { setPaused(false); board.current?.focus({ preventScroll: true }); }}>{L('계속하기', 'Continue')}</button>{trial&&<button className="ft-secondary" onClick={()=>go(battle.openStarMap())}>{L('그만두고 별자리 지도로', 'Give up and go to the star map')}</button>}<button className="ft-secondary" onClick={() => { setPaused(false); setScreen('title'); }}>{L('시작 화면으로', 'Title screen')}</button></>}
     </GameDialog>}
   </main>;

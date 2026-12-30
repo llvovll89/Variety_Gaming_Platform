@@ -135,9 +135,65 @@ export default function TenSecondsApp({onExit,launchIntent}:GameProps){
         <footer className="ts-footer"><span>{L('WASD / 방향키 이동 · R 되감기 · 모바일 터치 지원', 'WASD / arrows to move · R to rewind · touch supported')}</span><span>{L('시간은 반복돼도, 당신은 앞으로.', 'Time repeats. You move on.')}</span></footer>
       </>:<>
         <section className="ts-mission-header"><div><span className="ts-eyebrow">{daily?'TODAY · ':''}ROOM {String(run.levelIndex+1).padStart(2,'0')} / {String(LEVELS.length).padStart(2,'0')}</span><h1>{run.level.name}</h1><p>{run.level.subtitle}</p></div><div className="ts-mission-badges"><span><Ghost size={18}/>{run.echoes.length} / {run.echoLimit} {L('잔상', 'echoes')}</span><Stars count={progress.best[run.levelIndex]?.stars}/></div></section>
-        {run.practice&&<TutorialGuide run={run}/>}<section className="ts-device-briefing" aria-label={L('이번 방의 장치', 'Devices in this room')}><b>{run.levelIndex>ACT1_LAST?L('2막', 'Act 2'):run.levelIndex>=6?L('고급 실험', 'Advanced test'):L('이번 방의 규칙', 'Rules of this room')}</b><span>{run.level.briefing??L(`발판 ${run.level.plates.map(p=>p.id).join('·')}로 문을 연결하세요. 별 3개 목표: 되감기 ${run.level.par}회 이하, 레이저 접촉·힌트 없이 완료.`, `Link the gates with plate ${run.level.plates.map(p=>p.id).join(', ')}. For 3 stars: rewinds ${run.level.par} or fewer, no laser hits, no hint.`)}</span></section><div className="ts-play-layout"><section className="ts-stage" aria-label={L('시간 퍼즐 전장', 'Time puzzle board')}><div className="ts-stage-top"><span><i className="ts-status-dot"/>LIVE TIMELINE</span><span>{run.practice?L('시간 제한 없는 연습', 'Practice, no time limit'):`${run.secondsLeft.toFixed(1)}${L('초', 's')} · LOOP ${String(run.loops+1).padStart(2,'0')}`}</span></div><Board run={run} held={held} onRefresh={update} onSwitch={()=>tone(run.switchOn(run.level.switches?.[0]?.id??'')?880:440)} onNavigate={p=>{held.current=null;if(!run.navigateTo(p))run.notice=run.unreachableNotice;update();}}/><div className="ts-board-legend"><span><i style={{background:'#ede4c6'}}/>{L('지금의 나', 'Present me')}</span><span><i style={{background:COLORS[0]}}/>{L('시간 잔상', 'Echo')}</span><span><i style={{background:'#bcdfbe'}}/>{L('출구 ↗', 'Exit ↗')}</span></div></section>
+        {run.practice&&<TutorialGuide run={run}/>}
+        <section className="ts-device-briefing" aria-label={L('이번 방의 장치', 'Devices in this room')}>
+          <b>{run.levelIndex>ACT1_LAST?L('2막', 'Act 2'):run.levelIndex>=6?L('고급 실험', 'Advanced test'):L('이번 방의 규칙', 'Rules of this room')}</b>
+          <span>
+            {run.level.briefing??L(`발판 ${run.level.plates.map(p=>p.id).join('·')}로 문을 연결하세요. 별 3개 목표: 되감기 ${run.level.par}회 이하, 레이저 접촉·힌트 없이 완료.`, `Link the gates with plate ${run.level.plates.map(p=>p.id).join(', ')}. For 3 stars: rewinds ${run.level.par} or fewer, no laser hits, no hint.`)}
+          </span>
+        </section>
+        <div className="ts-play-layout">
+        <section className="ts-stage" aria-label={L('시간 퍼즐 전장', 'Time puzzle board')}>
+          <div className="ts-stage-top">
+            <span><i className="ts-status-dot"/>LIVE TIMELINE</span>
+            <span>
+              {run.practice?L('시간 제한 없는 연습', 'Practice, no time limit'):`${run.secondsLeft.toFixed(1)}${L('초', 's')} · LOOP ${String(run.loops+1).padStart(2,'0')}`}
+            </span>
+          </div>
+          <Board
+            run={run}
+            held={held}
+            onRefresh={update}
+            onSwitch={()=>tone(run.switchOn(run.level.switches?.[0]?.id??'')?880:440)}
+            onNavigate={p=>{held.current=null;if(!run.navigateTo(p))run.notice=run.unreachableNotice;update();}}
+          />
+          <div className="ts-board-legend">
+            <span><i style={{background:'#ede4c6'}}/>{L('지금의 나', 'Present me')}</span>
+            <span><i style={{background:COLORS[0]}}/>{L('시간 잔상', 'Echo')}</span>
+            <span><i style={{background:'#bcdfbe'}}/>{L('출구 ↗', 'Exit ↗')}</span>
+          </div>
+        </section>
           <aside className="ts-control-panel"><section className="ts-clock-panel"><span>{L('다음 시간까지', 'Until the next loop')}</span><div className={`ts-countdown ${!run.practice&&run.secondsLeft<3?'ts-urgent':''}`}><b>{run.practice?'∞':run.secondsLeft.toFixed(1)}</b><small>{run.practice?L('연습', 'Practice'):'SEC'}</small></div><div className="ts-countdown-track"><i style={{width:`${run.practice?100:run.secondsLeft*10}%`}}/></div><p>{run.practice?L('천천히 연습하세요. 직접 되감으면 유령이 생겨요.', 'Take your time. Rewind to create an echo.'):L('10초가 끝나면 잔상이 하나 생겨요.', 'When 10 seconds end, you leave an echo.')}</p></section>
-            <section className="ts-objective"><span className="ts-panel-label">{L('이번 방의 연결', 'Links in this room')}</span><h2>{goalText(run)}</h2><div className="ts-plate-list">{run.level.plates.map(p=><div key={p.id} className={run.occupiedPlates.includes(p.id)?'is-active':''}><b style={{color:p.color}}>{p.id}</b><span>{run.level.gates.some(g=>g.blockedBy?.includes(p.id))?(run.occupiedPlates.includes(p.id)?L('문 잠금!', 'Gate locked!'):L('비워 두기', 'Keep empty')):run.occupiedPlates.includes(p.id)?(p.pulse?L(`${(run.plateRemaining(p)/60).toFixed(1)}초`, `${(run.plateRemaining(p)/60).toFixed(1)}s`): L('연결됨', 'Linked')):(p.echoOnly?L('유령 전용', 'Echo only'):L('발판 대기', 'Waiting'))}</span><i/></div>)}{run.level.switches?.map(s=><div key={s.id}><b style={{color:run.switchOn(s.id)?SWITCH_COLORS.on:SWITCH_COLORS.off}}>{s.id}</b><span>{L('스위치', 'Switch')} · {onOff(run.switchOn(s.id))}</span></div>)}</div>{run.level.gates.some(g=>g.window||g.switch)&&<div className="ts-gate-times">{run.level.gates.filter(g=>g.window||g.switch).map((g,i)=><p key={i}>{gateRule(g)} · {run.gateOpen(g)?L('열림', 'open'):g.window&&run.tick>=g.window[1]?L('이번 시간 종료', 'over for this loop'):L('대기', 'waiting')}</p>)}</div>}{run.level.crystals.length>0&&<p className="ts-crystal-count"><Sparkle size={16}/>{L('기억 결정', 'Memory crystals')} {run.collected.length} / {run.level.crystals.length} · {run.level.crystals.some(c=>c.volatile)?L('이번 10초 안에', 'within these 10s'):L('되감아도 유지', 'stays after a rewind')}</p>}</section>
+            <section className="ts-objective">
+              <span className="ts-panel-label">{L('이번 방의 연결', 'Links in this room')}</span>
+              <h2>{goalText(run)}</h2>
+              <div className="ts-plate-list">
+                {run.level.plates.map(p=><div key={p.id} className={run.occupiedPlates.includes(p.id)?'is-active':''}>
+                  <b style={{color:p.color}}>{p.id}</b>
+                  <span>
+                    {run.level.gates.some(g=>g.blockedBy?.includes(p.id))
+                      ?(run.occupiedPlates.includes(p.id)?L('문 잠금!', 'Gate locked!'):L('비워 두기', 'Keep empty'))
+                      :run.occupiedPlates.includes(p.id)
+                        ?(p.pulse?L(`${(run.plateRemaining(p)/60).toFixed(1)}초`, `${(run.plateRemaining(p)/60).toFixed(1)}s`): L('연결됨', 'Linked'))
+                        :(p.echoOnly?L('유령 전용', 'Echo only'):L('발판 대기', 'Waiting'))}
+                  </span>
+                  <i/>
+                </div>)}
+                {run.level.switches?.map(s=><div key={s.id}>
+                  <b style={{color:run.switchOn(s.id)?SWITCH_COLORS.on:SWITCH_COLORS.off}}>{s.id}</b>
+                  <span>{L('스위치', 'Switch')} · {onOff(run.switchOn(s.id))}</span>
+                </div>)}
+              </div>
+              {run.level.gates.some(g=>g.window||g.switch)&&<div className="ts-gate-times">
+                {run.level.gates.filter(g=>g.window||g.switch).map((g,i)=><p key={i}>
+                  {gateRule(g)} · {run.gateOpen(g)?L('열림', 'open'):g.window&&run.tick>=g.window[1]?L('이번 시간 종료', 'over for this loop'):L('대기', 'waiting')}
+                </p>)}
+              </div>}
+              {run.level.crystals.length>0&&<p className="ts-crystal-count">
+                <Sparkle size={16}/>
+                {L('기억 결정', 'Memory crystals')} {run.collected.length} / {run.level.crystals.length} · {run.level.crystals.some(c=>c.volatile)?L('이번 10초 안에', 'within these 10s'):L('되감아도 유지', 'stays after a rewind')}
+              </p>}
+            </section>
             <section className="ts-echoes"><span className="ts-panel-label">{L('나의 시간 잔상', 'My echoes')}</span>{Array.from({length:run.echoLimit},(_,i)=>i).map(i=><div key={i} className={i<run.echoes.length?'is-recorded':''}><Ghost size={19} style={{color:i<run.echoes.length?COLORS[i]:'#566773'}}/><b>{String(i+1).padStart(2,'0')}</b><span>{i<run.echoes.length?L('이전 경로 재생 중', 'Replaying its path'):L('아직 남기지 않은 시간', 'Not recorded yet')}</span></div>)}</section>
             <button className="ts-primary ts-rewind" disabled={run.status!=='playing'} onClick={rewind}><ArrowCounterClockwise size={21}/>{L('지금 되감기', 'Rewind now')}<kbd>R</kbd></button><button className="ts-erase" disabled={!run.echoes.length} onClick={()=>{run.removeLastEcho();held.current=null;update();}}><ArrowUUpLeft size={16}/>{L('마지막 잔상 지우기', 'Remove last echo')}</button>
           </aside></div>
@@ -145,10 +201,80 @@ export default function TenSecondsApp({onExit,launchIntent}:GameProps){
         <section className="ts-bottom"><details><summary>{L('해법 힌트 보기', 'Show the solution hint')}{!run.practice&&L(' · 사용 시 최대 ★★', ' · ★★ at most if used')}</summary>{run.practice||run.hintsUsed?<p>{run.level.hint}</p>:<div className="ts-hint-ask"><p>{L('힌트를 열면 이번 도전은 별 2개까지예요.', 'If you open the hint, this attempt can earn 2 stars at most.')}</p><button className="ts-secondary" onClick={()=>{run.hintsUsed=1;update();}}>{L('그래도 볼게요', 'Show it anyway')}</button></div>}</details><div className="ts-key-guide"><kbd>W A S D</kbd><span>/</span><kbd>↑ ← ↓ →</kbd><span>{L('이동', 'move')}</span><kbd>R</kbd><span>{L('되감기', 'rewind')}</span><kbd>ESC</kbd><span>{L('일시 정지', 'Pause')}</span></div></section>
       </>}
     </div>
-    {run&&<section className="ts-touch-controls" aria-label={L('터치 조작과 시간', 'Touch controls and time')} inert={modal}><div className="ts-touch-summary"><b><Clock size={16}/>{run.practice?L('연습 · 시간 제한 없음', 'Practice · no time limit'):L(`${run.secondsLeft.toFixed(1)}초 남음`, `${run.secondsLeft.toFixed(1)}s left`)}</b><span><Ghost size={15}/>{L('잔상', 'Echoes')} {run.echoes.length} / {run.echoLimit}</span></div><button className="ts-primary ts-touch-rewind" disabled={run.status!=='playing'} onClick={rewind}><ArrowCounterClockwise size={20}/>{L('지금 되감기', 'Rewind now')}<kbd>R</kbd></button><div className="ts-dpad" aria-label={L('터치 이동', 'Touch controls')}>{([0,3,2,1] as Direction[]).map(d=><button key={d} aria-label={[L('위로 이동', 'Move up'),L('오른쪽으로 이동', 'Move right'),L('아래로 이동', 'Move down'),L('왼쪽으로 이동', 'Move left')][d]} style={{gridArea:['up','right','down','left'][d]}} onPointerDown={e=>{e.preventDefault();if(run.status!=='playing'||held.current!==null)return;e.currentTarget.setPointerCapture(e.pointerId);touchMove.current=e.pointerId;run.route=[];held.current=d;run.move(d);update();}} onPointerUp={e=>{if(touchMove.current===e.pointerId){touchMove.current=null;held.current=null;}}} onPointerCancel={e=>{if(touchMove.current===e.pointerId){touchMove.current=null;held.current=null;}}} onLostPointerCapture={e=>{if(touchMove.current===e.pointerId){touchMove.current=null;held.current=null;}}}>{[<ArrowUp/>,<ArrowRight/>,<ArrowDown/>,<ArrowLeft/>][d]}</button>)}</div></section>}
+    {run&&<section className="ts-touch-controls" aria-label={L('터치 조작과 시간', 'Touch controls and time')} inert={modal}>
+      <div className="ts-touch-summary">
+        <b>
+          <Clock size={16}/>
+          {run.practice?L('연습 · 시간 제한 없음', 'Practice · no time limit'):L(`${run.secondsLeft.toFixed(1)}초 남음`, `${run.secondsLeft.toFixed(1)}s left`)}
+        </b>
+        <span><Ghost size={15}/>{L('잔상', 'Echoes')} {run.echoes.length} / {run.echoLimit}</span>
+      </div>
+      <button className="ts-primary ts-touch-rewind" disabled={run.status!=='playing'} onClick={rewind}>
+        <ArrowCounterClockwise size={20}/>
+        {L('지금 되감기', 'Rewind now')}
+        <kbd>R</kbd>
+      </button>
+      <div className="ts-dpad" aria-label={L('터치 이동', 'Touch controls')}>
+        {([0,3,2,1] as Direction[]).map(d=><button
+          key={d}
+          aria-label={[L('위로 이동', 'Move up'),L('오른쪽으로 이동', 'Move right'),L('아래로 이동', 'Move down'),L('왼쪽으로 이동', 'Move left')][d]}
+          style={{gridArea:['up','right','down','left'][d]}}
+          onPointerDown={e=>{
+            e.preventDefault();
+            if(run.status!=='playing'||held.current!==null)return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            touchMove.current=e.pointerId;
+            run.route=[];
+            held.current=d;
+            run.move(d);
+            update();
+          }}
+          onPointerUp={e=>{if(touchMove.current===e.pointerId){touchMove.current=null;held.current=null;}}}
+          onPointerCancel={e=>{if(touchMove.current===e.pointerId){touchMove.current=null;held.current=null;}}}
+          onLostPointerCapture={e=>{if(touchMove.current===e.pointerId){touchMove.current=null;held.current=null;}}}
+        >
+          {[<ArrowUp/>,<ArrowRight/>,<ArrowDown/>,<ArrowLeft/>][d]}
+        </button>)}
+      </div>
+    </section>}
     {modal&&<GameDialog key={helpOpen?'help':mapOpen?'map':run?.status} className={`ts-modal ${mapOpen?'ts-map-modal':''} ${helpOpen?'ts-help-modal':''}`} label={helpOpen?L('게임 방법', 'How to play'):mapOpen?L('연구소 방 선택', 'Choose a lab room'):run?.status==='won'?L('시간 퍼즐 완료', 'Time puzzle complete'):run?.status==='ready'?L('시간 퍼즐 준비', 'Time puzzle ready'):L('일시 정지', 'Pause')} dismissible={dismissible} onClose={dismiss}>
       {helpOpen?<HowToPlay onPractice={()=>launch(0,true,true)} onClose={closeHelp}/>:mapOpen?<><div className="ts-modal-heading"><div><span className="ts-eyebrow">THE TIME LABORATORY</span><h2>{L('열다섯 개의 시간', 'Fifteen Rooms of Time')}</h2></div><button className="ts-icon" aria-label={L('방 선택 닫기', 'Close room list')} onClick={()=>setMapOpen(false)}><X size={21}/></button></div><p>{L('닫힌 방은 앞의 퍼즐을 완성하면 열립니다. 기록은 자동으로 저장돼요.', 'Finish a room to unlock the next one. Progress is saved automatically.')}</p><div className="ts-room-grid">{LEVELS.map((level,i)=><Fragment key={level.name}>{(i===0||i===ACT1_LAST+1)&&<h3 className="ts-room-act">{i===0?L('1막 · 멈춘 연구소', 'Act 1 · The Frozen Lab'):L('2막 · 열한 번째 초', 'Act 2 · The Eleventh Second')}</h3>}<button className={i>progress.unlocked?'is-locked':''} disabled={i>progress.unlocked} onClick={()=>launch(i)}><span className="ts-room-number">{String(i+1).padStart(2,'0')}{i>progress.unlocked?<Lock size={21}/>:<ArrowRight size={21}/>}</span><b>{level.name}</b><small>{level.subtitle}</small><Stars count={progress.best[i]?.stars}/></button></Fragment>)}</div></>
-      :run?.status==='won'?<><span className="ts-win-mark"><Clock size={45}/></span><span className="ts-eyebrow">TIMELINE CONNECTED</span><h2>{run.levelIndex===LEVELS.length-1?L('함께 걷는 시간', 'Walking on together'):run.levelIndex===ACT1_LAST?L('다시 흐르는 시간', 'Time flows again'):L('우리의 시간이 만났어요', 'Our moments have met')}</h2><Stars count={run.stars}/>{run.level.memory&&<div className="ts-story-memory"><Sparkle size={20}/><p>{run.level.memory}</p></div>}<p>{run.levelIndex===LEVELS.length-1?L('열한 번째 초가 끝나고, 열두 번째 초가 시작됩니다. 이제 되감지 않아도 됩니다.', 'The eleventh second ends and the twelfth begins. There is no need to rewind anymore.'):run.levelIndex===ACT1_LAST?L('연구소의 마지막 시계가 열한 번째 초를 향해 움직입니다. 그런데 그 너머에서 누군가의 발소리가 들립니다.', 'The last clock in the lab moves toward the eleventh second. But from beyond it come someone’s footsteps.'):L('과거의 발걸음이 지금의 당신에게 길을 열어 주었습니다.', 'The steps of your past opened the way for you now.')}</p><div className="ts-result-stats"><div><b>{run.loops}</b><span>{L('되감기', 'Rewinds')}</span></div><div><b>{run.deaths}</b><span>{L('레이저 접촉', 'Laser hits')}</span></div><div><b>{(run.totalTicks/60).toFixed(1)}s</b><span>{L('움직인 시간', 'Time played')}</span></div></div><RewardStrip rewards={rewards} audience="general"/>{saveError&&<p className="ts-save-error">{L('이 브라우저에서 기록을 저장할 수 없어요. 현재 접속 중에는 계속 이어갈 수 있습니다.', 'This browser cannot save your progress. You can keep playing until you leave.')}</p>}<button className="ts-primary" onClick={()=>run.levelIndex<LEVELS.length-1?launch(run.levelIndex+1):setRun(null)}>{run.levelIndex<LEVELS.length-1?L('다음 시간으로', 'Next room'):L('연구소 원정 완료', 'Finish the expedition')}<ArrowRight size={20}/></button><div className="ts-modal-minor"><button onClick={()=>launch(run.levelIndex,true,undefined,daily)}>{L('다시 도전', 'Try again')}</button><button onClick={openMap}>{L('방 선택하기', 'Choose a room')}</button></div><NextGameActions/></>
+      :run?.status==='won'?<>
+        <span className="ts-win-mark"><Clock size={45}/></span>
+        <span className="ts-eyebrow">TIMELINE CONNECTED</span>
+        <h2>
+          {run.levelIndex===LEVELS.length-1
+            ?L('함께 걷는 시간', 'Walking on together')
+            :run.levelIndex===ACT1_LAST?L('다시 흐르는 시간', 'Time flows again'):L('우리의 시간이 만났어요', 'Our moments have met')}
+        </h2>
+        <Stars count={run.stars}/>
+        {run.level.memory&&<div className="ts-story-memory"><Sparkle size={20}/><p>{run.level.memory}</p></div>}
+        <p>
+          {run.levelIndex===LEVELS.length-1
+            ?L('열한 번째 초가 끝나고, 열두 번째 초가 시작됩니다. 이제 되감지 않아도 됩니다.', 'The eleventh second ends and the twelfth begins. There is no need to rewind anymore.')
+            :run.levelIndex===ACT1_LAST
+              ?L('연구소의 마지막 시계가 열한 번째 초를 향해 움직입니다. 그런데 그 너머에서 누군가의 발소리가 들립니다.', 'The last clock in the lab moves toward the eleventh second. But from beyond it come someone’s footsteps.')
+              :L('과거의 발걸음이 지금의 당신에게 길을 열어 주었습니다.', 'The steps of your past opened the way for you now.')}
+        </p>
+        <div className="ts-result-stats">
+          <div><b>{run.loops}</b><span>{L('되감기', 'Rewinds')}</span></div>
+          <div><b>{run.deaths}</b><span>{L('레이저 접촉', 'Laser hits')}</span></div>
+          <div><b>{(run.totalTicks/60).toFixed(1)}s</b><span>{L('움직인 시간', 'Time played')}</span></div>
+        </div>
+        <RewardStrip rewards={rewards} audience="general"/>
+        {saveError&&<p className="ts-save-error">
+          {L('이 브라우저에서 기록을 저장할 수 없어요. 현재 접속 중에는 계속 이어갈 수 있습니다.', 'This browser cannot save your progress. You can keep playing until you leave.')}
+        </p>}
+        <button className="ts-primary" onClick={()=>run.levelIndex<LEVELS.length-1?launch(run.levelIndex+1):setRun(null)}>
+          {run.levelIndex<LEVELS.length-1?L('다음 시간으로', 'Next room'):L('연구소 원정 완료', 'Finish the expedition')}
+          <ArrowRight size={20}/>
+        </button>
+        <div className="ts-modal-minor">
+          <button onClick={()=>launch(run.levelIndex,true,undefined,daily)}>{L('다시 도전', 'Try again')}</button>
+          <button onClick={openMap}>{L('방 선택하기', 'Choose a room')}</button>
+        </div>
+        <NextGameActions/>
+      </>
       :run?.status==='ready'?<><span className="ts-eyebrow">ROOM {String(run.levelIndex+1).padStart(2,'0')}</span><h2>{run.level.name}</h2><p>{run.practice?L('첫 방은 시간 제한 없이 배워요. A 발판에 올라가 되감고, 유령에게 발판을 맡긴 뒤 출구로 가세요.', 'The first room has no time limit. Step on plate A, rewind, leave the plate to your echo and go to the exit.'):run.level.story}</p><div className="ts-modal-tip"><Ghost size={22}/><span>{run.level.briefing??run.level.hint}</span></div><button className="ts-primary" onClick={()=>{run.start();update();}}>{L('이 시간에 들어가기', 'Enter this room')}<Play weight="fill" size={19}/></button><button className="ts-erase" onClick={openMap}>{L('다른 방 보기', 'See other rooms')}</button></>
       :run&&<><span className="ts-eyebrow">A MOMENT TO BREATHE</span><h2>{L('시간을 잠시 멈췄어요', 'Time is on hold')}</h2><p>{run.echoes.length>=run.echoLimit?run.notice:L('잔상과 기록은 그대로입니다. 준비되면 이어가세요.', 'Your echoes and progress are safe. Carry on when you are ready.')}</p><button className="ts-primary" onClick={()=>{run.start();update();}}><Play size={20}/>{L('계속하기', 'Continue')}</button>{run.echoes.length>0&&<button className="ts-secondary" onClick={()=>{run.removeLastEcho();run.start();update();}}>{L('마지막 잔상을 지우고 계속', 'Remove the last echo and continue')}</button>}<div className="ts-modal-minor"><button onClick={()=>launch(run.levelIndex,true,undefined,daily)}>{L('방 처음부터', 'Restart room')}</button><button onClick={()=>{setRun(null);setMapOpen(false);}}>{L('시작 화면', 'Start screen')}</button></div></>}
     </GameDialog>}

@@ -50,8 +50,40 @@ LEVELS[5].memory=L('기억 02 · 루프는 자신이 남긴 잔상에서, 사라
 LEVELS[5].name=L('재가동 관문', 'Restart Gate');
 LEVELS.push(
   {name:L('찰나의 발판', 'Fleeting Plates'),subtitle:L('멈춰 있는 유령으로는 부족하다', 'Standing still is not enough'),story:L('문은 이제 긴 기다림을 허락하지 않는다. 발판의 빛이 사라지기 전에 다음 구역을 연결해야 한다.', 'The gates no longer allow a long wait. Link the next area before the light of the plate fades.'),hint:L('A와 B는 유령만 활성화할 수 있고 도착 후 2초면 꺼져요. A 잔상을 만든 뒤, 첫 문을 지나 B까지 가는 경로를 녹화하세요. 두 잔상의 도착 순서를 맞춰 마지막 문을 통과하세요.', 'Only echoes can trigger A and B, and each goes out 2s after arrival. Make the A echo, then record a path through the first gate to B. Time the two arrivals to pass the last gate.'),start:{x:2,y:6},exit:{x:11,y:2},walls:[...partition(5,4),...partition(9,3)],plates:[{...plate('A',3,2,0),echoOnly:true,pulse:120},{...plate('B',7,6,1),echoOnly:true,pulse:120}],gates:[{x:5,y:4,plates:['A']},{x:9,y:3,plates:['B']}],lasers:[{...beam(10),period:120,active:60}],crystals:[],par:2,echoLimit:2,briefing:L('유령 전용 발판 · 활성화 2초 · 잔상 최대 2명', 'Echo-only plates · active for 2s · up to 2 echoes'),memory:L('기억 03 · 멈춰 있던 연구소가 과거를 놓아주기 시작했다. 이제 잔상도 계속 움직여야 한다.', 'Memory 03 · The frozen lab began to let go of the past. Now the echoes must keep moving too.')},
-  {name:L('간섭하는 기억', 'Interfering Memories'),subtitle:L('열어야 할 문, 꺼야 할 발판', 'A gate to open, a plate to leave alone'),story:L('모든 기억이 도움이 되는 것은 아니다. 붉은 발판을 지키는 잔상은 출구를 잠가 버린다.', 'Not every memory helps. An echo standing on the red plate locks the way out.'),hint:L('A는 유령에게 맡기세요. 붉은 B는 아무도 밟지 않아야 첫 문이 열립니다. C 잔상을 남기고, 한 번의 10초 안에 불안정 결정을 수집해 6~9초에 출구 문을 통과하세요.', 'Leave A to an echo. The first gate opens only while nobody is on the red B. Leave an echo on C, then take the unstable crystal and pass the exit gate at 6–9s, all in one 10-second run.'),start:{x:2,y:6},exit:{x:11,y:4},walls:[...partition(5,4),...partition(10,4)],plates:[{...plate('A',3,2,0),echoOnly:true},plate('B',4,4,2),{...plate('C',7,2,1),echoOnly:true}],gates:[{x:5,y:4,plates:['A'],blockedBy:['B']},{x:10,y:4,plates:['C'],window:[360,540]}],lasers:[{...beam(8),period:120,active:70}],crystals:[{id:'unstable',x:9,y:6,volatile:true}],par:2,echoLimit:2,briefing:L('붉은 B: 문 잠금 · 출구 문: 6~9초 · 결정은 매번 초기화', 'Red B: locks the gate · Exit gate: 6–9s · Crystal resets every loop'),memory:L('기억 04 · 그는 시간을 돌려 동료를 구하려 했다. 그러나 같은 순간에 머무르면 미래는 열리지 않았다.', 'Memory 04 · The researcher turned back time to save a colleague. But the future never opens to those who stay in one moment.')},
-  {name:L('마지막 10초', 'The Last 10 Seconds'),subtitle:L('세 잔상과 함께 완성하는 미래', 'A future finished with three echoes'),story:L('연구소의 중심 시계에 도착했다. 과거의 세 발자국을 같은 순간에 맞추고, 이번 10초 안에 미래의 조각을 모아라.', 'You have reached the central clock. Bring three past trails into one moment, and gather the shards of the future within these 10 seconds.'),hint:L('A·B·C는 유령 전용이며 도착 후 2초만 켜집니다. 발판 옆에서 기다렸다가 약 4초에 들어가는 경로를 각각 녹화하세요. 4.5~5.5초 중앙 문을 통과하고, 두 불안정 결정을 모아 8~9.5초 마지막 문으로 탈출하세요.', 'A, B and C are echo-only and stay on for 2s after arrival. For each, record a path that waits beside the plate and steps on at about 4s. Pass the middle gate at 4.5–5.5s, take both unstable crystals and leave by the last gate at 8–9.5s.'),start:{x:2,y:4},exit:{x:11,y:4},walls:[...partition(6,4),...partition(10,4)],plates:[{...plate('A',2,2,0),echoOnly:true,pulse:120},{...plate('B',4,2,1),echoOnly:true,pulse:120},{...plate('C',2,6,2),echoOnly:true,pulse:120}],gates:[{x:6,y:4,plates:['A','B','C'],window:[270,330]},{x:10,y:4,plates:[],window:[480,570]}],lasers:[{...beam(8,30),period:120,active:60}],crystals:[{id:'dawn',x:9,y:2,volatile:true},{id:'future',x:9,y:6,volatile:true}],par:3,echoLimit:3,briefing:L('중앙 문 4.5~5.5초 / 출구 문 8~9.5초 / 결정 2개는 이번 루프 안에', 'Middle gate 4.5–5.5s / Exit gate 8–9.5s / Both crystals in one loop'),memory:L('루프는 과거의 자신들에게 마지막 인사를 건넸다. 시계는 열한 번째 초를 향해 움직이기 시작했다.', 'Loop said a last goodbye to every past self. The clock began to move toward the eleventh second.')},
+  {
+    name:L('간섭하는 기억', 'Interfering Memories'),
+    subtitle:L('열어야 할 문, 꺼야 할 발판', 'A gate to open, a plate to leave alone'),
+    story:L('모든 기억이 도움이 되는 것은 아니다. 붉은 발판을 지키는 잔상은 출구를 잠가 버린다.', 'Not every memory helps. An echo standing on the red plate locks the way out.'),
+    hint:L('A는 유령에게 맡기세요. 붉은 B는 아무도 밟지 않아야 첫 문이 열립니다. C 잔상을 남기고, 한 번의 10초 안에 불안정 결정을 수집해 6~9초에 출구 문을 통과하세요.', 'Leave A to an echo. The first gate opens only while nobody is on the red B. Leave an echo on C, then take the unstable crystal and pass the exit gate at 6–9s, all in one 10-second run.'),
+    start:{x:2,y:6},
+    exit:{x:11,y:4},
+    walls:[...partition(5,4),...partition(10,4)],
+    plates:[{...plate('A',3,2,0),echoOnly:true},plate('B',4,4,2),{...plate('C',7,2,1),echoOnly:true}],
+    gates:[{x:5,y:4,plates:['A'],blockedBy:['B']},{x:10,y:4,plates:['C'],window:[360,540]}],
+    lasers:[{...beam(8),period:120,active:70}],
+    crystals:[{id:'unstable',x:9,y:6,volatile:true}],
+    par:2,
+    echoLimit:2,
+    briefing:L('붉은 B: 문 잠금 · 출구 문: 6~9초 · 결정은 매번 초기화', 'Red B: locks the gate · Exit gate: 6–9s · Crystal resets every loop'),
+    memory:L('기억 04 · 그는 시간을 돌려 동료를 구하려 했다. 그러나 같은 순간에 머무르면 미래는 열리지 않았다.', 'Memory 04 · The researcher turned back time to save a colleague. But the future never opens to those who stay in one moment.')
+  },
+  {
+    name:L('마지막 10초', 'The Last 10 Seconds'),
+    subtitle:L('세 잔상과 함께 완성하는 미래', 'A future finished with three echoes'),
+    story:L('연구소의 중심 시계에 도착했다. 과거의 세 발자국을 같은 순간에 맞추고, 이번 10초 안에 미래의 조각을 모아라.', 'You have reached the central clock. Bring three past trails into one moment, and gather the shards of the future within these 10 seconds.'),
+    hint:L('A·B·C는 유령 전용이며 도착 후 2초만 켜집니다. 발판 옆에서 기다렸다가 약 4초에 들어가는 경로를 각각 녹화하세요. 4.5~5.5초 중앙 문을 통과하고, 두 불안정 결정을 모아 8~9.5초 마지막 문으로 탈출하세요.', 'A, B and C are echo-only and stay on for 2s after arrival. For each, record a path that waits beside the plate and steps on at about 4s. Pass the middle gate at 4.5–5.5s, take both unstable crystals and leave by the last gate at 8–9.5s.'),
+    start:{x:2,y:4},
+    exit:{x:11,y:4},
+    walls:[...partition(6,4),...partition(10,4)],
+    plates:[{...plate('A',2,2,0),echoOnly:true,pulse:120},{...plate('B',4,2,1),echoOnly:true,pulse:120},{...plate('C',2,6,2),echoOnly:true,pulse:120}],
+    gates:[{x:6,y:4,plates:['A','B','C'],window:[270,330]},{x:10,y:4,plates:[],window:[480,570]}],
+    lasers:[{...beam(8,30),period:120,active:60}],
+    crystals:[{id:'dawn',x:9,y:2,volatile:true},{id:'future',x:9,y:6,volatile:true}],
+    par:3,
+    echoLimit:3,
+    briefing:L('중앙 문 4.5~5.5초 / 출구 문 8~9.5초 / 결정 2개는 이번 루프 안에', 'Middle gate 4.5–5.5s / Exit gate 8–9.5s / Both crystals in one loop'),
+    memory:L('루프는 과거의 자신들에게 마지막 인사를 건넸다. 시계는 열한 번째 초를 향해 움직이기 시작했다.', 'Loop said a last goodbye to every past self. The clock began to move toward the eleventh second.')
+  },
 );
 LEVELS[7].plates.find(p=>p.id==='B')!.x=3;
 LEVELS[7].plates.find(p=>p.id==='B')!.color='#ff8e79';
