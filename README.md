@@ -3,7 +3,7 @@
 브라우저에서 바로 할 수 있는 웹 게임 모음입니다.   
 홈 화면은 게임기 옆에 카트리지가 꽂혀 있는 선반 느낌으로 만들어보았습니다.
 
-> 배포 주소: https://variety-gaming-platform.vercel.app/
+> 배포 주소: https://variety-gaming-platform.kimgeonho.workers.dev/
 
 | 메인 | 슬리더 |
 | --- | --- |
