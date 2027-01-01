@@ -39,8 +39,7 @@ test('the service worker parses, skips other origins and never caches pages fore
   assert.doesNotThrow(() => new vm.Script(source));
   assert.match(source, /request\.mode === 'navigate'/);
   assert.match(source, /url\.origin !== self\.location\.origin/);
-  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-  assert.ok(vercel.headers.some(h => h.source === '/sw.js' && h.headers.some(x => x.key === 'Cache-Control' && x.value === 'no-cache')));
+  assert.match(readFileSync('public/_headers', 'utf8'), /^\/sw\.js\r?\n\s+Cache-Control: no-cache$/m);
 });
 
 test('shipped files stay small enough for phones (convert large art to WebP/JPEG first)', async () => {

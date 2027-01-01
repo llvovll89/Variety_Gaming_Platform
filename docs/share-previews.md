@@ -19,10 +19,11 @@
 - 글은 한국어다. 영어 페이지를 따로 만들지 않고 `og:locale:alternate`만 적었다.
 - 레지스트리의 글은 모두 HTML 이스케이프해서 넣는다.
 
-## Vercel과 서비스 워커
+## Cloudflare와 서비스 워커
 
-- Vercel은 rewrite보다 파일을 먼저 본다([vercel.json 문서의 rewrites 항목](https://vercel.com/docs/project-configuration/vercel-json): "precedence is given to the filesystem prior to rewrites being applied"). 그래서 `vercel.json`은 고치지 않았다. 페이지가 없는 주소(없는 게임 id)는 전처럼 rewrite가 허브 `index.html`을 준다.
-- 다만 슬래시 없는 `/play/<id>`가 `play/<id>/index.html`을 바로 준다는 문장은 문서에 없다. 배포 뒤 아래 "확인하는 법"으로 한 번 본다. 만약 허브 페이지가 나오면 미리보기만 전과 같을 뿐 게임은 그대로 열린다.
+- 배포는 Cloudflare Workers 정적 자산이다(`wrangler.jsonc`). 파일이 있으면 그 파일을 주고, 없는 주소(없는 게임 id)만 `not_found_handling: "single-page-application"`으로 허브 `index.html`을 준다.
+- 기본값(`auto-trailing-slash`)은 `/play/<id>`를 `/play/<id>/`로 307 리다이렉트한다. canonical·sitemap 주소와 맞추려고 `html_handling: "drop-trailing-slash"`로 슬래시 없는 주소가 200을 주게 했다.
+- `sw.js`의 `Cache-Control: no-cache`는 `public/_headers`에 적는다.
 - 서비스 워커(`public/sw.js`)는 고치지 않았다. 페이지는 네트워크에서 먼저 받고, 받은 HTML을 오프라인용 껍데기로 저장한다. 게임 페이지가 껍데기로 저장돼도 스크립트가 같아서 앱은 똑같이 뜨고, 제목은 앱이 곧바로 다시 쓴다.
 
 ## 확인하는 법

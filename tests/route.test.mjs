@@ -31,7 +31,10 @@ test('tab titles name the game', () => {
   assert.equal(documentTitle(undefined), 'GH ARCADE');
 });
 
-test('Vercel serves the app shell for every game link', () => {
-  const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
-  assert.ok(config.rewrites.some(r => r.source === '/play/:path*' && r.destination === '/index.html'));
+test('Cloudflare serves the app shell for every game link', () => {
+  const { assets } = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+  assert.equal(assets.directory, './dist');
+  assert.equal(assets.not_found_handling, 'single-page-application');
+  // canonical·sitemap이 슬래시 없는 /play/<id>라서 리다이렉트 없이 200이어야 미리보기가 잡힌다.
+  assert.equal(assets.html_handling, 'drop-trailing-slash');
 });
