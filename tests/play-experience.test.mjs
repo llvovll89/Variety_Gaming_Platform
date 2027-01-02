@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 
 const compiled = await build({ stdin: { contents: "export * from './src/platform/playExperience'; export * from './src/platform/savedProgress'; export { Battle, serialize } from './src/games/fantasy-tactics/game'; export { createRun, act, availableNodes } from './src/games/night-train/engine'; export { createDemo } from './src/games/three-kingdoms-card/lib/demoGame'; export * as nightTrainResume from './src/games/night-train/resume'; export * as ghostResume from './src/games/ghost-movers/resume'; export * as tenResume from './src/games/ten-seconds/resume'; export * as tacticsResume from './src/games/fantasy-tactics/resume'; export * as threeKingdomsResume from './src/games/three-kingdoms/resume'; export * as cardResume from './src/games/three-kingdoms-card/resume';", resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node' });
 const bundle = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64'));
-const { gamesForTime, quickAudience, quickTimeFor, quickGamesFor, recommendNext, scoreMessage, savedProgressLabel, Battle, serialize, createRun, act, availableNodes, createDemo } = bundle;
+const { recommendNext, scoreMessage, savedProgressLabel, Battle, serialize, createRun, act, availableNodes, createDemo } = bundle;
 
 /** 레지스트리가 게임마다 들고 있는 이어하기 서술. 여기서는 게임 폴더의 resume 모듈로 똑같이 만든다. */
 const RESUME = {
@@ -29,14 +29,6 @@ const play = minutes => ({ duration: `${minutes}분`, minutes, controls: '터치
 const game = (id, genres, minutes, tags=[], extra={}) => ({id,genres,tags,play:play(minutes),...extra});
 const games = [game('hachuping-balloon',['키즈','캐주얼'],1),game('hachuping-whack-a-mole',['액션','캐주얼'],.5),game('hachuping-jump',['액션','캐주얼'],3),game('fantasy-tactics',['전략'],15),game('three-kingdoms',['전략'],20),game('hachuping-color-match',['캐주얼'],1,[],{releaseStatus:'coming-soon'})];
 
-test('time choices partition available games without recommending coming-soon entries',()=>{
-  assert.deepEqual(gamesForTime(games,'short').map(g=>g.id),['hachuping-balloon','hachuping-whack-a-mole']);
-  assert.deepEqual(gamesForTime(games,'medium').map(g=>g.id),['hachuping-jump']);
-  assert.deepEqual(gamesForTime(games,'long').map(g=>g.id),['fantasy-tactics','three-kingdoms']);
-  // 예전에는 플랫폼의 PLAY_INFO 맵에서 빠진 게임도 여기서 조용히 사라졌다. 이제 play는
-  // GameDefinition의 필수 필드라 그런 게임은 아예 만들 수 없고, 남는 제외 사유는 둘뿐이다.
-  assert.deepEqual(gamesForTime([game('hachuping-balloon',[],1,[],{disabled:true}),game('soon',[],1,[],{releaseStatus:'coming-soon'})],'short'),[]);
-});
 test('next-game recommendations match shared genres, offer a different genre and never change shelf order',()=>{
   const before=games.map(g=>g.id);
   assert.equal(recommendNext(games,'hachuping-jump','similar').id,'hachuping-whack-a-mole');
@@ -56,21 +48,6 @@ test('next-game recommendations stay inside the audience: kids to kids, general 
   // 키즈 게임 다음에 권할 키즈 게임이 없으면 아무것도 권하지 않는다. 일반 게임은 남는 게 키즈뿐일 때만 키즈를 권한다.
   assert.equal(recommendNext([mixed[0],mixed[1]],'balloon','different'),undefined);
   assert.equal(recommendNext([mixed[0],mixed[1]],'zombie','similar').id,'balloon');
-});
-test('the quick pick follows the audience of the last played game, and starts general for a first-time visitor',()=>{
-  // 짧은 게임이 전부 키즈면, 일반 게임이 있는 첫 시간대에서 시작한다.
-  const shelf=[game('rhythm',['키즈','캐주얼'],1),game('fighter',['액션'],3),game('memory',['키즈','캐주얼'],3),game('tactics',['전략'],15)];
-  assert.equal(quickAudience(undefined),'general');
-  assert.equal(quickAudience(shelf[3]),'general');
-  assert.equal(quickAudience(shelf[0]),'kids');
-  assert.equal(quickTimeFor(shelf,'general'),'medium');
-  assert.equal(quickTimeFor(shelf,'kids'),'short');
-  assert.equal(quickTimeFor([game('maze',['캐주얼'],1),...shelf],'general'),'short');
-  assert.equal(quickTimeFor([shelf[0]],'general'),'short');
-  const order=[game('memory',['키즈','캐주얼'],3),game('fighter',['액션'],3),game('words',['캐주얼'],3)];
-  assert.deepEqual(quickGamesFor(order,'medium','general').map(g=>g.id),['fighter','words','memory']);
-  assert.deepEqual(quickGamesFor(order,'medium','kids').map(g=>g.id),['memory','fighter','words']);
-  assert.deepEqual(order.map(g=>g.id),['memory','fighter','words']);
 });
 test('score feedback distinguishes first, improved, tied and missed records using the pre-round best',()=>{
   assert.match(scoreMessage(30,0),/첫 기록/);

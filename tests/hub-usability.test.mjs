@@ -8,7 +8,7 @@ const B = await loadBundle(`
   export {GAMES} from './src/platform/gameRegistry.ts';
   export {GameLoading} from './src/platform/GameLoading.tsx';
   export * from './src/platform/playExperience.ts';
-  export {audienceOf} from './src/platform/types.ts';
+  export {pickOrder} from './src/platform/hubCatalog.ts';
 `);
 const { GAMES, suitsHere } = B;
 const phone = g => suitsHere(g, true, 'ko'), pc = g => suitsHere(g, false, 'ko'), english = g => suitsHere(g, false, 'en');
@@ -20,17 +20,11 @@ test('a game whose controls ask for a keyboard or mouse is marked as one for des
   assert.deepEqual(GAMES.filter(g => !english(g)).map(g => g.id), GAMES.filter(g => !g.english).map(g => g.id));
 });
 
-test('a first visit on a phone starts from a general game made for touch', () => {
-  const time = B.quickTimeFor(GAMES, 'general', phone), first = B.quickGamesFor(GAMES, time, 'general', phone)[0];
-  assert.ok(!first.play.desktop, first.id);
-  assert.equal(B.audienceOf(first), 'general');
-});
-
-test('games that do not suit the device move to the end of the quick picks but stay in them', () => {
-  for (const suits of [phone, english]) for (const { id } of B.TIME_CHOICES) for (const audience of ['kids', 'general']) {
-    const list = B.quickGamesFor(GAMES, id, audience, suits), flags = list.map(suits);
-    assert.deepEqual(flags, [...flags].sort((a, b) => b - a), `${id} ${audience}`);
-    assert.deepEqual(new Set(list), new Set(B.gamesForTime(GAMES, id)));
+test('on a phone and in English, the games that do not suit come last on the wall but stay on it', () => {
+  for (const suits of [phone, english]) {
+    const flags = B.pickOrder(GAMES, [], new Set(), suits).map(suits);
+    assert.deepEqual(flags, [...flags].sort((a, b) => b - a));
+    assert.equal(flags.length, GAMES.length);
   }
 });
 
