@@ -20,6 +20,7 @@
 - 펜스라인: 새벽까지(`src/games/dead-zone/`). 코드 이름은 데드 존: 폴더·게임 ID·저장 키·문서 이름은 그대로 `dead-zone`이다.
   - [docs/dead-zone-context.md](docs/dead-zone-context.md): 사용자가 준 전체 기획·개발 지침(원문). 단계(Phase)별로 하나씩 만든다.
   - [docs/dead-zone-dev.md](docs/dead-zone-dev.md): 기술 선택(three.js 명령형, R3F·Rapier 안 씀), 파일 구성, 좌표·카메라, 에셋 규격, **진행 상황과 다음 단계**.
+- 허브(`src/platform/Hub.tsx`, `hub.css`): [docs/hub-redesign.md](docs/hub-redesign.md). 게임 벽의 구성, 기분별 입구, 글꼴 만들기.
 - 그 밖의 게임은 `docs/`의 해당 문서(`*-redesign.md`, `*-art-refresh.md` 등)를 본다.
 
 ## 주의

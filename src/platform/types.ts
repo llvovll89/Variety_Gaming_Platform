@@ -40,6 +40,8 @@ export interface GameDefinition {
   tags: readonly string[];
   featuredText?: string;
   releaseStatus?: "available" | "coming-soon";
+  /** 머리를 써서 푸는 게임(퍼즐·낱말·덱 짜기). 허브의 "머리 쓰기"에 모인다. */
+  puzzle?: boolean;
   /** Who the game is mainly for; decides how rewards are shown. Defaults from the 키즈 genre. */
   audience?: Audience;
   /** The game reads gamepads itself; otherwise the shell's PadLayer moves the focus and sends keys (usePadPlay). */
@@ -47,7 +49,7 @@ export interface GameDefinition {
   /** Records, achievements and daily challenges the game takes part in (data only). */
   meta?: GameMeta;
   /**
-   * 허브가 시간별 추천과 오늘의 도전 후보를 고를 때 읽는다. 필수로 둔 것은, 예전에 이 값이
+   * 허브가 기분별 모음과 오늘의 도전 후보를 고를 때 읽는다. 필수로 둔 것은, 예전에 이 값이
    * 플랫폼의 별도 맵에 있어서 빠뜨린 게임이 아무 말 없이 두 곳에서 사라졌기 때문이다.
    */
   play: PlayInfo;

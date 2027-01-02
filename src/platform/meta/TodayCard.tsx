@@ -54,7 +54,6 @@ export function TodayCard({ games, onSelect, today = localDateKey() }: { games: 
     <section className="hub-today" aria-labelledby="today-title">
       <div className="hub-today-head">
         <h2 id="today-title">{L('오늘의 도전', 'Daily challenge')} <span>{done}/{picks.length}</span></h2>
-        <p>{L('매일 바뀌어요. 끝까지 한 판 하면 도장이 찍혀요.', 'Changes every day. Finish a game to get a stamp.')}</p>
         {done > 0 && <button type="button" className="hub-today-share" onClick={share}><span aria-live="polite">{copied ? L('복사했어요', 'Copied') : L('결과 공유', 'Share results')}</span></button>}
       </div>
       <ol className="hub-today-list">

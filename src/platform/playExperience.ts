@@ -1,19 +1,5 @@
-import { audienceOf, type Audience, type GameDefinition } from './types';
+import { audienceOf, type GameDefinition } from './types';
 import { L, LANG } from '../shared/lang';
-
-export type TimeChoice = 'short' | 'medium' | 'long';
-export const TIME_CHOICES: { id: TimeChoice; label: string; description: string }[] = [
-  { id: 'short', label: L('1분 한 판', '1-minute round'), description: L('짧고 가볍게', 'Short and light') },
-  { id: 'medium', label: L('5분 쉬어가기', '5-minute break'), description: L('퍼즐과 짧은 도전', 'Puzzles and short challenges') },
-  { id: 'long', label: L('느긋하게 몰입', 'Settle in'), description: L('전략과 성장', 'Strategy and growth') },
-];
-
-export function gamesForTime(games: readonly GameDefinition[], choice: TimeChoice) {
-  return games.filter(g => !g.disabled && g.releaseStatus !== 'coming-soon').filter(g => {
-    const minutes = g.play.minutes;
-    return choice === 'short' ? minutes <= 1 : choice === 'medium' ? minutes > 1 && minutes <= 5 : minutes > 5;
-  });
-}
 
 /** 터치만 되는 기기인가(휴대폰, 키보드·마우스 없는 태블릿). */
 const touchOnly = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
@@ -24,25 +10,6 @@ const touchOnly = () => typeof window !== 'undefined' && !!window.matchMedia?.('
  */
 export function suitsHere(game: GameDefinition, touch = touchOnly(), lang = LANG) {
   return !(touch && game.play.desktop) && (lang !== 'en' || !!game.english);
-}
-
-/**
- * "지금 한 판"이 누구를 위한 게임부터 보여 줄지. 가장 최근에 한 게임의 대상을 따르고, 기록이 없으면 모두를 위한 게임이다
- * (등록 순서로는 짧은 게임이 전부 키즈 게임이라, 첫 추천이 늘 키즈 게임이었다).
- */
-export function quickAudience(recent: GameDefinition | undefined): Audience {
-  return recent ? audienceOf(recent) : 'general';
-}
-
-/** 처음 고를 시간: 그 대상의 권할 만한 게임이 있는 가장 짧은 시간대. */
-export function quickTimeFor(games: readonly GameDefinition[], audience: Audience, suits = (g: GameDefinition) => suitsHere(g)): TimeChoice {
-  return TIME_CHOICES.find(choice => gamesForTime(games, choice.id).some(g => audienceOf(g) === audience && suits(g)))?.id ?? 'short';
-}
-
-/** 그 시간대의 게임들. 이 기기에서 권할 만한 게임이 먼저, 그다음 대상이 맞는 게임이 먼저고, 그 안에서는 등록 순서다. */
-export function quickGamesFor(games: readonly GameDefinition[], choice: TimeChoice, audience: Audience, suits = (g: GameDefinition) => suitsHere(g)) {
-  const rank = (g: GameDefinition) => (suits(g) ? 0 : 2) + (audienceOf(g) === audience ? 0 : 1);
-  return gamesForTime(games, choice).sort((a, b) => rank(a) - rank(b));
 }
 
 /**

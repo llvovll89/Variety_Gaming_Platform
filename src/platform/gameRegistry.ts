@@ -67,6 +67,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'night-train',
     meta: NightTrainMeta,
+    puzzle: true,
     addedOn: '2026-11-13',
     english: true,
     title: L('별빛 야간열차', 'Starlight Night Train'),
@@ -105,6 +106,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'ghost-movers',
     meta: GhostMoversMeta,
+    puzzle: true,
     addedOn: '2026-10-06',
     english: true,
     title: L('유령 이삿짐센터', 'Ghost Movers'),
@@ -124,6 +126,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'ten-seconds',
     meta: TenSecondsMeta,
+    puzzle: true,
     addedOn: '2026-10-05',
     english: true,
     title: L('텐 세컨즈 · 시간의 잔상', 'Ten Seconds · Echoes of Time'),
@@ -161,6 +164,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: 'hangul-words',
     meta: HangulWordsMeta,
+    puzzle: true,
     addedOn: '2026-11-22',
     title: L('오늘의 낱말', "Today's Word"),
     description: L('두 글자 낱말을 여섯 번 안에 맞히는 추리 놀이 · 오늘의 낱말은 모두에게 같아요', "A guessing game: find the two-character word within six tries · Today's word is the same for everyone"),
@@ -197,6 +201,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "echo-maze",
     meta: EchoMazeMeta,
+    puzzle: true,
     addedOn: "2026-09-30",
     english: true,
     title: L("메아리 미로", "Echo Maze"),
@@ -321,6 +326,7 @@ export const GAMES: GameDefinition[] = [
   {
     id: "hachuping-memory",
     meta: HachupingMemoryMeta,
+    puzzle: true,
     addedOn: "2026-08-24",
     english: true,
     title: L("동물 친구 기억력", "Animal Friends Memory"),
