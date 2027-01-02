@@ -52,6 +52,8 @@ export const enemyPos = (e: Enemy) => pathPoint(e.d);
 /** 적의 병과(상성). */
 export const enemyClass = (e: Pick<Enemy, 'kind' | 'cls'>): EnemyClass | undefined => e.cls ?? ENEMIES[e.kind].cls;
 export type Loc = { kind: 'grid'; r: number; c: number } | { kind: 'bench'; i: number };
+/** 누르기(마우스·터치)만으로 놓는 경우: 대기열에서 고른 유닛을 빈 격자 칸에. 격자의 유닛은 빈 칸을 눌러 고르기를 풀다가 움직이지 않게 끌어서만 옮긴다. */
+export const tapPlaces = (selected: Loc | null, to: Loc, occupied: boolean) => selected?.kind === 'bench' && to.kind === 'grid' && !occupied;
 /** 스킬이 잠깐 올려 주는 능력치. */
 /** 스킬 강화 하나. src는 어디서 왔는지(펼친 장수 uid와 스킬 종류)로, 같은 src의 강화는 겹치지 않고 새로 건다. */
 export interface Boost { uid: number; src: string; until: number; atk: number; speed: number; crit: number; range: number }

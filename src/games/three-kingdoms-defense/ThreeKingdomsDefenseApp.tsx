@@ -50,7 +50,7 @@ import { objectParticle } from '../../shared/korean';
 import {
   analyze, chooseBoon, waveTrait, mergeCost, callNext, canCallNext, canDraw, canStand, locOf, canManage, canMerge, canUpgrade, clearedOf, continueEndless, draw as drawUnit, extraOf, fieldFull,
   gradedName, gridIndex, isAwake, merge, mergeAll, mergeAllUses, mergeOptions, mergePartners, move, newDailyRun, newRun, NO_BUFF, onGrid, PREP_TIME, ROUND_TIME, scoreOf, sell, startBattle, statsOf,
-  step, tickPlan, toggleKeep, ultOpen, undoUpgrade, unitAt, unitName, unitValue, upgrade, upgradeCost, upgradeRefund, waveClass, type Analysis, type Loc, type RunState, type Unit,
+  step, tickPlan, toggleKeep, ultOpen, undoUpgrade, unitAt, unitName, unitValue, upgrade, upgradeCost, upgradeRefund, waveClass, type Analysis, type Loc, type RunState, type Unit, tapPlaces
 } from './engine';
 import { clearRun, readSavedRun, saveRun, type PlayedTime } from './save';
 import { dailyName, inExtra, runSummary } from './resume';
@@ -615,14 +615,16 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
   /**
    * 칸이나 대기열을 눌렀을 때(왼쪽 단추·탭·키보드).
    * 유닛을 누르면 그 유닛을 고르고 정보를 보여 준다(다른 유닛을 누르면 정보만 바뀐다). 빈 곳을 누르면 고르기를 푼다.
-   * 옮기기·맞바꾸기는 끌어서 한다. 끌기가 없는 키보드(swap)만 고른 채 다른 칸을 누르면 그리로 옮기거나 맞바꾼다.
+   * 옮기기·맞바꾸기는 끌어서 한다. 누르기로는 대기열에서 고른 유닛을 빈 칸에 놓는 것만 된다(tapPlaces).
+   * 끌기가 없는 키보드(swap)는 고른 채 다른 칸을 누르면 그리로 옮기거나 맞바꾼다.
    * withMenu면 명령 창도 연다(키보드. 마우스는 오른쪽 단추, 터치는 길게 누르기).
    */
   const pickLoc = useCallback((loc: Loc, withMenu = false, swap = false) => {
     const cur = run.current;
     if (!cur) return;
     setTip(null);
-    const swapping = swap && !!selected && !sameLoc(selected, loc) && canManage(cur) && !!unitAt(cur, selected);
+    const placing = tapPlaces(selected, loc, !!unitAt(cur, loc));
+    const swapping = (swap || placing) && !!selected && !sameLoc(selected, loc) && canManage(cur) && !!unitAt(cur, selected);
     // 키보드는 끌기가 없어서, 고른 채 다른 칸을 누르면 그리로 옮기거나 맞바꾼다.
     if (unitAt(cur, loc) && !swapping) {
       // 같은 자리면 객체를 그대로 둔다(장수 판매 확인이 풀리지 않게).
@@ -636,6 +638,7 @@ export default function ThreeKingdomsDefenseApp({ onExit, launchIntent }: GamePr
         cue('deny');
         if (meleeBlocked(cur, selected!, loc)) say(MELEE_ONLY_EDGE);
         else if (fieldFull(cur)) say(L(`격자에는 ${FIELD_MAX}명까지 설 수 있어요.`, `The grid holds up to ${FIELD_MAX} units.`));
+        if (placing && !swap) return; // 못 서는 칸을 눌렀다: 고른 채 두어 다른 칸을 바로 누르게 한다
       } else { cue('place'); pop('land', loc, 0); }
       refresh();
     }
