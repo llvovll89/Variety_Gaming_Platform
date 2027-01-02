@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { ArrowRightIcon, DesktopIcon, GameControllerIcon, GearSixIcon, MagnifyingGlassIcon, MoonIcon, PlayIcon, ShuffleIcon, StarIcon, SunIcon, XIcon } from "@phosphor-icons/react";
 import type { GameDefinition } from "./types";
 import { availableGames, comingSoonGames, filterHubGames, HUB_SORT_KEY, HUB_SORTS, HUB_THEME_KEY, isNewGame, leadGame, moodCovers, MOODS, pickOrder, randomGame, readableInk, readFavoriteIds, readHubSort, readRecentGameIds, sortHubGames, toggleFavorite, type HubSort, type Mood } from "./hubCatalog";
@@ -37,11 +37,37 @@ const THEME_KEY = HUB_THEME_KEY;
 const THEME_NAMES = { system: L("시스템 설정", "System setting"), light: L("밝은 화면", "Light"), dark: L("어두운 화면", "Dark") };
 const NEXT_THEME: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
 
+const PREVIEW_DELAY_MS = 180;
+/**
+ * 마우스를 타일에 잠깐 올려 두면 참: 실제 플레이 영상(scripts/hub-previews.mjs)을 그때 받아 튼다.
+ * 지나가는 마우스에는 받지 않고, 터치, 움직임 줄이기, 데이터 절약에서는 틀지 않는다.
+ */
+function usePreview(box: RefObject<HTMLElement | null>) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const tile = box.current?.closest<HTMLElement>(".hub-tile, .hub-lead");
+    if (!tile) return;
+    let timer = 0;
+    const enter = (event: PointerEvent) => {
+      const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+      if (event.pointerType !== "mouse" || prefersReducedMotion() || connection?.saveData) return;
+      timer = window.setTimeout(() => setOn(true), PREVIEW_DELAY_MS);
+    };
+    const leave = () => { window.clearTimeout(timer); setOn(false); };
+    tile.addEventListener("pointerenter", enter);
+    tile.addEventListener("pointerleave", leave);
+    return () => { window.clearTimeout(timer); tile.removeEventListener("pointerenter", enter); tile.removeEventListener("pointerleave", leave); };
+  }, [box]);
+  return on;
+}
+
 // Covers are promotional artwork, not screenshots of the game interface.
 function Cover({ game, lead = false }: { game: GameDefinition; lead?: boolean }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  return <span className={`hub-image${loaded ? " is-loaded" : ""}`}>
+  const box = useRef<HTMLSpanElement>(null);
+  const preview = usePreview(box);
+  return <span ref={box} className={`hub-image${loaded ? " is-loaded" : ""}`}>
     {failed ? <span className="hub-image-fallback"><GameControllerIcon size={32} /></span> :
       // lead의 sizes는 index.html의 미리 받기와 같아야 같은 파일을 한 번만 받는다.
       <img src={game.thumbnail}
@@ -50,6 +76,7 @@ function Cover({ game, lead = false }: { game: GameDefinition; lead?: boolean })
         alt="" width={1280} height={720}
         loading={lead ? "eager" : "lazy"} fetchPriority={lead ? "high" : "auto"} decoding="async"
         onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
+    {preview && <video src={`/art/hub/preview/${game.id}.webm`} autoPlay muted loop playsInline disablePictureInPicture aria-hidden="true" tabIndex={-1} onPlaying={event => { event.currentTarget.dataset.playing = ""; }} />}
   </span>;
 }
 

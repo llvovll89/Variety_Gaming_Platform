@@ -51,6 +51,9 @@
 .hub-image{display:block;position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:var(--game,var(--skeleton))}
 .hub-image>img{display:block;width:100%;height:100%;object-fit:cover;opacity:0}
 .hub-image.is-loaded>img{opacity:1}
+/* 실제 플레이 영상: 첫 장면이 나올 때까지 그림을 그대로 둔다. */
+.hub-image>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}
+.hub-image>video[data-playing]{opacity:1}
 .hub-image-fallback{display:grid;place-items:center;width:100%;height:100%;color:#1d2130}
 .hub-tile{position:relative;min-width:0}
 .hub-game{display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;padding:0;border-radius:10px;background:none;text-align:left}

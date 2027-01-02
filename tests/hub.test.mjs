@@ -116,6 +116,14 @@ test('큰 타일: 하던 판, 처음이면 정해 둔 게임, 아니면 안 해 
   assert.ok(hub.includes(`"${/imageSizes: '([^']+)'/.exec(html)[1]}"`), '미리 받기와 실제 그림의 sizes가 같다');
 });
 
+test('모든 게임에 가벼운 플레이 영상이 있다(없으면 scripts/hub-previews.mjs로 찍는다)', () => {
+  for (const g of GAMES) {
+    const file = `public/art/hub/preview/${g.id}.webm`;
+    assert.ok(fs.existsSync(file), file);
+    assert.ok(fs.statSync(file).size < 500_000, `${file}: 마우스를 올리면 바로 나올 크기`);
+  }
+});
+
 test('아무거나: 방금 한 게임과 기기에 안 맞는 게임은 남는 것이 없을 때만', () => {
   const [a, b, c] = GAMES, last = () => .999;
   assert.equal(randomGame([a, b, c], c.id, any, last), b);
