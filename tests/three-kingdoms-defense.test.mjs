@@ -2313,3 +2313,12 @@ test('English shows no Korean and leaves the rules alone', async () => {
   assert.deepEqual(en.notes.filter(n => HANGUL.test(n)), []);
   assert.equal(JSON.stringify({ ...en, notes: ko.notes }), JSON.stringify(ko));
 });
+
+test('누르기로는 대기열에서 고른 유닛을 빈 칸에 놓는 것만 된다(안내문 그대로)', () => {
+  const bench = { kind: 'bench', i: 0 }, cell = { kind: 'grid', r: 0, c: 0 }, other = { kind: 'grid', r: 1, c: 0 };
+  assert.equal(E.tapPlaces(bench, cell, false), true);
+  assert.equal(E.tapPlaces(bench, cell, true), false, '유닛이 있는 칸은 그 유닛을 고른다');
+  assert.equal(E.tapPlaces(other, cell, false), false, '격자의 유닛은 빈 칸을 눌러 고르기를 풀 때 움직이지 않는다');
+  assert.equal(E.tapPlaces(bench, { kind: 'bench', i: 1 }, false), false);
+  assert.equal(E.tapPlaces(null, cell, false), false);
+});
